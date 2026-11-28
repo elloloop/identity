@@ -157,6 +157,12 @@ server serves, with their own account and no admin secret.
   replaces the stored one, so during a rollout that adds a field to an
   editable section, a member saving that section through a replica on the
   old version clears the new field.
+- A member's settings write is a project config write like an operator's,
+  so the project trigger (Postgres 0071, SQLite 0035) applies to it: a
+  change to `access`, `age_gate`, `jurisdictions`, `login` or
+  `recovery_emails`, which agent authority depends on, revokes the
+  project's agent machines and agent authorizations, while a change to
+  `accounts`, `anonymous`, `cors`, `guardian` or `tenants` leaves them.
 - `cors` is a member's, so a member chooses which browser origins their
   project answers with credentials allowed. That is theirs to get wrong for
   their own project, as its access mode is. It does not reach another

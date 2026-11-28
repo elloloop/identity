@@ -35,6 +35,10 @@ Nothing changes until `GATEWAY_CONSOLE_ENABLED` is set. See
   same way. A key this version does not know is refused on a write and not
   shown on a read, and saving a section replaces it, so let a rollout finish
   before members edit a section it adds a field to.
+- **Agent machines.** A member's change to `access`, `age_gate`,
+  `jurisdictions`, `login` or `recovery_emails` revokes the project's agent
+  machines and agent authorizations, as the same change by an operator does
+  (migration 0071); the other member-editable sections leave them.
 - **Product age guardrails.** While any product of a project sets
   `minimum_age_band`, its members cannot change `age_gate` or
   `jurisdictions`, which the guardrail is built on. A project with no
