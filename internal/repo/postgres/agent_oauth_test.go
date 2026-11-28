@@ -58,47 +58,10 @@ func TestAgentOAuthRowLevelSecurityAndControlPlaneRevocation(t *testing.T) {
 	}
 	_, err = raw.Exec(ctx, `SELECT set_config('app.current_project_id','',false)`)
 	require.NoError(t, err)
-	_, err = raw.Exec(ctx, `UPDATE projects SET status='suspended' WHERE id=$1`, projectA)
-	require.NoError(t, err)
-	var originalScope string
-	require.NoError(t, raw.QueryRow(ctx, `SELECT current_setting('app.current_project_id',true)`).Scan(&originalScope))
-	require.Empty(t, originalScope, "control-plane mutation must restore connection scope")
-	stored, err := repo.GetAgentAuthorization(ctx, request.ID)
-	require.NoError(t, err)
-	require.NotZero(t, stored.RevokedAtMs, "project control-plane mutation must fence grants even without data-plane GUC")
-	requireRevocationRecorded(ctx, t, raw, projectA, request.ID, `{"cause":"project_settings","changed":["status"]}`)
-	// A settings write through the control-plane store, under the
-	// application role: branding leaves the grant, access revokes it and
-	// records why.
-	projects := NewProjectStore(repo, false, nil)
-	for i, write := range []struct {
-		config  string
-		revokes bool
-	}{
-		{`{"access":{"mode":"open"}}`, true},
-		{`{"access":{"mode":"open"},"branding":{"product_name":"Acme"}}`, false},
-		{`{"access":{"mode":"closed"},"branding":{"product_name":"Acme"}}`, true},
-	} {
-		grant := request.Clone()
-		grant.ID = fmt.Sprintf("settings-%d", i)
-		require.NoError(t, repo.CreateAgentAuthorization(ctx, grant))
-		_, version, err := projects.GetProjectConfig(ctx, projectA)
-		require.NoError(t, err)
-		_, _, err = projects.UpdateProjectConfig(ctx, projectA, version, write.config)
-		require.NoError(t, err)
-		stored, err := repo.GetAgentAuthorization(ctx, grant.ID)
-		require.NoError(t, err)
-		require.Equal(t, write.revokes, stored.RevokedAtMs != 0, write.config)
-		cause := ""
-		if write.revokes {
-			cause = `{"cause":"project_settings","changed":["access"]}`
-		}
-		requireRevocationRecorded(ctx, t, raw, projectA, grant.ID, cause)
-	}
-	tenantID, err := NewTenantStore(repo).CreateTenant(ctx, &service.Tenant{ProjectID: projectA, Status: service.TenantStatusClaimed})
-	require.NoError(t, err)
 	// Tenant and domain changes revoke only the authority of the people they
 	// govern (0046): give each grant they must revoke an owner on the domain.
+	// The database records the revocation of an owned grant, never of a
+	// request no owner has approved.
 	now := time.Now()
 	governed, err := repo.CreateUser(ctx, &service.User{Email: "person@governance.example.test", Status: "active", CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
@@ -114,6 +77,49 @@ func TestAgentOAuthRowLevelSecurityAndControlPlaneRevocation(t *testing.T) {
 		_, err = raw.Exec(ctx, `SELECT set_config('app.current_project_id','',false)`)
 		require.NoError(t, err)
 	}
+	recorded := func(cause string) string {
+		return fmt.Sprintf(`{%s,"owner_id":%q}`, cause, governed)
+	}
+	createOwned("status-owned")
+	_, err = raw.Exec(ctx, `UPDATE projects SET status='suspended' WHERE id=$1`, projectA)
+	require.NoError(t, err)
+	var originalScope string
+	require.NoError(t, raw.QueryRow(ctx, `SELECT current_setting('app.current_project_id',true)`).Scan(&originalScope))
+	require.Empty(t, originalScope, "control-plane mutation must restore connection scope")
+	stored, err := repo.GetAgentAuthorization(ctx, request.ID)
+	require.NoError(t, err)
+	require.NotZero(t, stored.RevokedAtMs, "project control-plane mutation must fence grants even without data-plane GUC")
+	requireRevocationRecorded(ctx, t, raw, projectA, request.ID, "")
+	requireRevocationRecorded(ctx, t, raw, projectA, "status-owned", recorded(`"cause":"project_settings","changed":["status"]`))
+	// A settings write through the control-plane store, under the
+	// application role: branding leaves the grant, access revokes it and
+	// records why.
+	projects := NewProjectStore(repo, false, nil)
+	for i, write := range []struct {
+		config  string
+		revokes bool
+	}{
+		{`{"access":{"mode":"open"}}`, true},
+		{`{"access":{"mode":"open"},"branding":{"product_name":"Acme"}}`, false},
+		{`{"access":{"mode":"closed"},"branding":{"product_name":"Acme"}}`, true},
+	} {
+		id := fmt.Sprintf("settings-%d", i)
+		createOwned(id)
+		_, version, err := projects.GetProjectConfig(ctx, projectA)
+		require.NoError(t, err)
+		_, _, err = projects.UpdateProjectConfig(ctx, projectA, version, write.config)
+		require.NoError(t, err)
+		stored, err := repo.GetAgentAuthorization(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, write.revokes, stored.RevokedAtMs != 0, write.config)
+		details := ""
+		if write.revokes {
+			details = recorded(`"cause":"project_settings","changed":["access"]`)
+		}
+		requireRevocationRecorded(ctx, t, raw, projectA, id, details)
+	}
+	tenantID, err := NewTenantStore(repo).CreateTenant(ctx, &service.Tenant{ProjectID: projectA, Status: service.TenantStatusClaimed})
+	require.NoError(t, err)
 	createOwned("new-verified-domain")
 	domainID, err := NewDomainStore(repo).CreateDomain(ctx, &service.Domain{ProjectID: projectA, TenantID: tenantID, Domain: "governance.example.test", VerificationMethod: "dns_txt", Status: service.DomainStatusVerified})
 	require.NoError(t, err)
@@ -154,9 +160,12 @@ func TestAgentOAuthRowLevelSecurityAndControlPlaneRevocation(t *testing.T) {
 		stored, err = repo.GetAgentAuthorization(ctx, ownerless.ID)
 		require.NoError(t, err)
 		require.Equal(t, operation.projectWide, stored.RevokedAtMs != 0, operation.name+": the ownerless request")
+		requireRevocationRecorded(ctx, t, raw, projectA, ownerless.ID, "")
+		details := ""
 		if operation.projectWide {
-			requireRevocationRecorded(ctx, t, raw, projectA, ownerless.ID, `{"cause":"login_policy"}`)
+			details = recorded(`"cause":"login_policy"`)
 		}
+		requireRevocationRecorded(ctx, t, raw, projectA, operation.name, details)
 		require.NoError(t, raw.QueryRow(ctx, `SELECT current_setting('app.current_project_id',true)`).Scan(&originalScope))
 		require.Empty(t, originalScope)
 	}
@@ -166,9 +175,9 @@ func TestAgentOAuthRowLevelSecurityAndControlPlaneRevocation(t *testing.T) {
 }
 
 // requireRevocationRecorded asserts the one agent_oauth_revoked event the
-// database recorded for the grant, with details cause, or none when cause is
-// empty. raw is left with no project scope.
-func requireRevocationRecorded(ctx context.Context, t *testing.T, raw *pgx.Conn, project, grant, cause string) {
+// database recorded for the grant, by the system with the details given, or
+// none when details is empty. raw is left with no project scope.
+func requireRevocationRecorded(ctx context.Context, t *testing.T, raw *pgx.Conn, project, grant, details string) {
 	t.Helper()
 	_, err := raw.Exec(ctx, `SELECT set_config('app.current_project_id',$1,false)`, project)
 	require.NoError(t, err)
@@ -176,16 +185,18 @@ func requireRevocationRecorded(ctx context.Context, t *testing.T, raw *pgx.Conn,
 		_, err := raw.Exec(ctx, `SELECT set_config('app.current_project_id','',false)`)
 		require.NoError(t, err)
 	}()
-	rows, err := raw.Query(ctx, `SELECT details::text FROM audit_events WHERE project_id=$1 AND event_type='agent_oauth_revoked' AND target=$2`, project, grant)
+	rows, err := raw.Query(ctx, `SELECT actor||' '||details::text FROM audit_events WHERE project_id=$1 AND event_type='agent_oauth_revoked' AND target=$2`, project, grant)
 	require.NoError(t, err)
-	details, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	events, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
-	if cause == "" {
-		require.Empty(t, details, grant)
+	if details == "" {
+		require.Empty(t, events, grant)
 		return
 	}
-	require.Len(t, details, 1, grant)
-	require.JSONEq(t, cause, details[0], grant)
+	require.Len(t, events, 1, grant)
+	actor, got, _ := strings.Cut(events[0], " ")
+	require.Equal(t, "system:agent_authority", actor, grant)
+	require.JSONEq(t, details, got, grant)
 }
 
 func TestAgentOAuthMigrationRoundTrip(t *testing.T) {

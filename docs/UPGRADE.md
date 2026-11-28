@@ -7,19 +7,23 @@
   `products.<slug>.branding`), `cors`, `email_delivery`, `accounts`,
   `tenants`, `phone`, `anonymous` and `guardian`, revokes every agent machine
   and agent authorization in the project, as before. A key this version does
-  not know revokes too. A login-policy change still revokes project-wide.
+  not know revokes too, as does a value that is not a JSON object. A
+  login-policy change still revokes project-wide.
 - **What no longer does.** A write that changes only the settings listed
   above, or writes the same settings again, leaves machines and grants as
   they are. Before, any change to `config_json` revoked them all, so each
   machine's owner had to sign in again to register it.
 - **Audit.** Each machine and grant a project settings or login-policy change
   revokes is now recorded, by the database in the same transaction, as
-  `agent_machine_revoked` or `agent_oauth_revoked` with the owner as actor,
-  the machine or grant as target and details `cause` (`project_settings` or
-  `login_policy`) and, for project settings, `changed`: the names of the
-  settings that changed, with `status` when the status did. A write that
-  revokes nothing records nothing. A machine's grants, which its revocation
-  ends with it, are not recorded one by one.
+  `agent_machine_revoked` or `agent_oauth_revoked` with actor
+  `system:agent_authority`, the machine or grant as target and details
+  `cause` (`project_settings` or `login_policy`), `owner_id` and, for project
+  settings, `changed`: the names of the settings that changed (`config_json`
+  for a value that is not an object), with `status` when the status did. Find
+  an owner's revocations by `owner_id`, not by actor. A write that revokes
+  nothing records nothing. A request no owner has approved is not recorded,
+  and a machine's grants, which its revocation ends with it, are not recorded
+  one by one. These rows go to the datastore only, not the audit log line.
 - **Migration.** 0071 replaces the `agent_oauth_project_policy` trigger and
   `invalidate_agent_oauth_project`, which now takes the cause, and adds
   `agent_authority_settings` and `agent_authority_changes`. It revokes

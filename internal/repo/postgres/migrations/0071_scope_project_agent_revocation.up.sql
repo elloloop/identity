@@ -23,13 +23,16 @@
 -- setting revokes until a later migration says it does not. A status change
 -- still revokes everything, as does a config_json that is not an object.
 --
--- agent_authority_changes names the kept keys whose value differs. The trigger
--- fires only when it names one or the status changes, and passes the names to
+-- agent_authority_changes names the kept keys whose value differs, or
+-- config_json when either side is not an object. The trigger revokes only
+-- when it names one or the status changes, and passes the names to
 -- invalidate_agent_oauth_project, which now records each machine and grant it
--- revokes in audit_events (agent_machine_revoked, agent_oauth_revoked) with
--- the cause and the names, so an owner can see why. A login-policy change
--- revokes project-wide as before and is recorded the same way. A write that
--- revokes nothing records nothing.
+-- revokes in audit_events (agent_machine_revoked, agent_oauth_revoked): actor
+-- system:agent_authority, since the database cannot tell who wrote the
+-- change, target the machine or grant, and details the cause, the owner_id
+-- and the names. A request no owner has approved is revoked unrecorded. A
+-- login-policy change revokes project-wide as before and is recorded the same
+-- way. A write that revokes nothing records nothing.
 --
 -- Locks: DROP TRIGGER takes ACCESS EXCLUSIVE on projects, blocking reads and
 -- writes of it for as long as the catalog change takes. lock_timeout bounds
@@ -66,12 +69,14 @@ BEGIN
   UPDATE agent_machines SET revoked_at_ms=GREATEST(1,(EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT),revision=revision+1
    WHERE project_id=affected_project AND revoked_at_ms=0 RETURNING id,owner_id,revoked_at_ms)
  INSERT INTO audit_events(id,project_id,event_type,actor,target,success,details,occurred_at_ms)
-  SELECT replace(gen_random_uuid()::text,'-',''),affected_project,'agent_machine_revoked',owner_id,id,TRUE,cause,revoked_at_ms FROM revoked;
+  SELECT replace(gen_random_uuid()::text,'-',''),affected_project,'agent_machine_revoked','system:agent_authority',id,TRUE,
+   cause || jsonb_build_object('owner_id',owner_id),revoked_at_ms FROM revoked;
  WITH revoked AS (
   UPDATE agent_authorizations SET revoked_at_ms=GREATEST(1,(EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT),revision=revision+1
    WHERE project_id=affected_project AND revoked_at_ms=0 RETURNING id,owner_id,revoked_at_ms)
  INSERT INTO audit_events(id,project_id,event_type,actor,target,success,details,occurred_at_ms)
-  SELECT replace(gen_random_uuid()::text,'-',''),affected_project,'agent_oauth_revoked',owner_id,id,TRUE,cause,revoked_at_ms FROM revoked;
+  SELECT replace(gen_random_uuid()::text,'-',''),affected_project,'agent_oauth_revoked','system:agent_authority',id,TRUE,
+   cause || jsonb_build_object('owner_id',owner_id),revoked_at_ms FROM revoked WHERE owner_id<>'';
  PERFORM set_config('app.current_project_id',COALESCE(prior_project,''),true);
 END; $$;
 
@@ -80,6 +85,9 @@ DECLARE changed TEXT[] := agent_authority_changes(OLD.config_json, NEW.config_js
 BEGIN
  IF OLD.status IS DISTINCT FROM NEW.status THEN
   changed := array_prepend('status', changed);
+ END IF;
+ IF cardinality(changed) = 0 THEN
+  RETURN NULL;
  END IF;
  PERFORM invalidate_agent_oauth_project(OLD.id, jsonb_build_object('cause','project_settings','changed',to_jsonb(changed)));
  RETURN NULL;
@@ -97,5 +105,5 @@ END; $$;
 
 DROP TRIGGER agent_oauth_project_policy ON projects;
 CREATE TRIGGER agent_oauth_project_policy AFTER UPDATE OF config_json,status ON projects FOR EACH ROW
- WHEN (OLD.status IS DISTINCT FROM NEW.status OR cardinality(agent_authority_changes(OLD.config_json, NEW.config_json)) > 0)
+ WHEN (OLD.config_json IS DISTINCT FROM NEW.config_json OR OLD.status IS DISTINCT FROM NEW.status)
  EXECUTE FUNCTION revoke_agent_oauth_project_policy();
