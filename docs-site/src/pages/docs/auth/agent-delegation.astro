@@ -58,10 +58,27 @@ fails closed because that response has no challenge fields.</p>
 seconds (maximum thirty days); refresh idle defaults to 3600 seconds. Original
 human session lifetime and tenant idle/absolute policy can shorten these bounds.
 Delegation does not keep a human session active. Ownership changes, signout,
-status or credential changes, guardian loss, client edits and project changes
-invalidate old grants. Restoring a previous owner or enabling a client again
-never restores the old grant. Product and age policy derives from the current
-human owner and the registered product, never a caller-supplied age claim.</p>
+status or credential changes, guardian loss, client edits, login-policy changes
+and project changes invalidate old grants. Restoring a previous owner or
+enabling a client again never restores the old grant. Product and age policy
+derives from the current human owner and the registered product, never a
+caller-supplied age claim.</p>
+<p>A project change ends every grant and machine in the project when it
+changes the project's status or any setting other than branding (each
+product's included), CORS origins, email delivery, accounts (the account domain
+and sign-up modes), tenant self-service, phone verification, anonymous sign-in
+and guardian step-up, none of which an agent's authority depends on. A setting
+this server does not know ends them too, as does a value that is not a JSON
+object. Writing the same settings again, or changing only those listed, ends
+nothing. Each machine and approved grant a project or login-policy change ends
+is recorded as <code>agent_machine_revoked</code> or
+<code>agent_oauth_revoked</code>, with actor <code>system:agent_authority</code>,
+the machine or grant as target and details <code>cause</code>
+(<code>project_settings</code> or <code>login_policy</code>),
+<code>owner_id</code> and, for project settings, <code>changed</code>: the
+names of the settings that changed (<code>config_json</code> when the value is
+not an object), with <code>status</code> when the project's status did. A
+request no owner has approved yet ends unrecorded.</p>
 <p>When a tenant manages the owner's account, the owner's standing in that
 tenant is checked at every exchange too: a grant or a machine whose owner is
 suspended or removed from the tenant, or whose tenant is suspended, is

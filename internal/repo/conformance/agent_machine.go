@@ -574,7 +574,10 @@ func RunAgentMachineConformance(t *testing.T, driver Driver) {
 			candidate, fingerprint := f.candidate(ctx, t, "restored-policy-child")
 			_, err = f.repo.EnsureAgentMachineDelegation(ctx, f.machine.ID, candidate, f.machine.PublicKey, fingerprint)
 			require.ErrorIs(t, err, service.ErrAgentOAuthGrant)
+			require.Equal(t, []projectRevocation{{event: "agent_machine_revoked", target: f.machine.ID, cause: "project_settings", changed: []string{"status"}}}, f.projectRevocations(ctx, t, f.machine.ID, child.ID),
+				"the suspension records why it revoked the machine; the restore revokes and records nothing")
 		})
+		runProjectSettingsRevocation(t, driver)
 		t.Run("RestartPreservesGrantAndTombstone", func(t *testing.T) {
 			if driver.Reopen == nil {
 				t.Skip("driver has no durable restart")

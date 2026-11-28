@@ -77,6 +77,19 @@ const eventTypes = auditEvents as string[];
   Timestamp created_at   = 9;
 }`} lang="proto" />
 
+  <p>
+    <code>actor_user_id</code> is who acted: an account id, a project
+    credential as <code>credential:&lt;id&gt;</code>, or the system as
+    <code>system:&lt;source&gt;</code>. SCIM provisioning is
+    <code>system:scim</code>. <code>system:agent_authority</code> is the
+    database ending agent machines and grants because a project's settings
+    or login policy changed; it cannot tell who wrote the change, so the
+    operator's own write is in <code>project_config_updated</code> or
+    <code>login_policy_upserted</code>, and the machine's or grant's owner is
+    in the details' <code>owner_id</code>. The database writes those rows in
+    the change's transaction, so they are in the datastore only, not the log.
+  </p>
+
   <h2>Querying</h2>
   <p>
     <code>ListAuditEvents</code> is admin-only and supports filtering by

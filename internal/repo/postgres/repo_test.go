@@ -80,6 +80,13 @@ func TestConformance(t *testing.T) {
 				}
 			}
 		},
+		WriteProjectConfig: func(t *testing.T, base service.Repository, configJSON string) {
+			t.Helper()
+			scoped := base.(*pgRepository)
+			if _, err := scoped.pool.Exec(context.Background(), "UPDATE projects SET config_json=$2::jsonb WHERE id=$1", scoped.projectID, configJSON); err != nil {
+				t.Fatal(err)
+			}
+		},
 		Reopen: func(t *testing.T, base service.Repository) service.Repository {
 			t.Helper()
 			old := base.(*pgRepository)

@@ -1,5 +1,38 @@
 # Upgrade guide
 
+## Next — a project settings write ends agent machines and grants only when it changes what their authority depends on (migration `0071_scope_project_agent_revocation`, schema 71; SQLite `0035`; no API or configuration change)
+
+- **What still ends them.** A change to the project's status, or to any
+  `config_json` setting other than `branding` (and each
+  `products.<slug>.branding`), `cors`, `email_delivery`, `accounts`,
+  `tenants`, `phone`, `anonymous` and `guardian`, revokes every agent machine
+  and agent authorization in the project, as before. A key this version does
+  not know revokes too, as does a value that is not a JSON object. A
+  login-policy change still revokes project-wide.
+- **What no longer does.** A write that changes only the settings listed
+  above, or writes the same settings again, leaves machines and grants as
+  they are. Before, any change to `config_json` revoked them all, so each
+  machine's owner had to sign in again to register it.
+- **Audit.** Each machine and grant a project settings or login-policy change
+  revokes is now recorded, by the database in the same transaction, as
+  `agent_machine_revoked` or `agent_oauth_revoked` with actor
+  `system:agent_authority`, the machine or grant as target and details
+  `cause` (`project_settings` or `login_policy`), `owner_id` and, for project
+  settings, `changed`: the names of the settings that changed (`config_json`
+  for a value that is not an object), with `status` when the status did. Find
+  an owner's revocations by `owner_id`, not by actor. A write that revokes
+  nothing records nothing. A request no owner has approved is not recorded,
+  and a machine's grants, which its revocation ends with it, are not recorded
+  one by one. These rows go to the datastore only, not the audit log line.
+- **Migration.** 0071 replaces the `agent_oauth_project_policy` trigger and
+  `invalidate_agent_oauth_project`, which now takes the cause, and adds
+  `agent_authority_settings` and `agent_authority_changes`. It revokes
+  nothing itself. It takes an ACCESS EXCLUSIVE lock on `projects` briefly; on
+  a lock timeout, `identity migrate force 70` and `identity migrate` again.
+  Rolling back restores the old trigger; the audit events written stay.
+- **SQLite.** The comparison is the same, but on the stored text: a setting
+  whose nested keys are written in another order counts as changed.
+
 ## Next — managed-account polish: a deactivated agent comes back only behind an owner in standing; the managed token ceiling always holds; `owners_notice_due`; `identity_managed_help_limited_total`; an unread standing is `UNAVAILABLE` (no migration; an audit detail and a log field renamed; one metric; one stricter start-up check)
 
 - **`ReactivateAgent` needs the owner's standing.** An agent whose owner is a

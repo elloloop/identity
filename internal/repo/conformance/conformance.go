@@ -67,6 +67,10 @@ type Driver struct {
 	// ChangeProjectPolicy changes and restores source policy without restoring grants.
 	ChangeProjectPolicy func(*testing.T, service.Repository)
 
+	// WriteProjectConfig replaces the config_json of the project base is
+	// bound to, as any writer of the projects table may.
+	WriteProjectConfig func(t *testing.T, base service.Repository, configJSON string)
+
 	// Reopen closes and reopens the same durable backing store when supported.
 	Reopen func(*testing.T, service.Repository) service.Repository
 
