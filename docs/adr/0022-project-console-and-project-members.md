@@ -165,13 +165,16 @@ server serves, with their own account and no admin secret.
   `accounts`, `anonymous`, `cors`, `guardian` or `tenants` leaves them.
 - `cors` is a member's, so a member chooses which browser origins their
   project answers with credentials allowed. That is theirs to get wrong for
-  their own project, as its access mode is. It does not reach another
-  project: a project's origins are added only for a request that resolved
-  to that project, and a preflight carries no project key, so it resolves by
-  Host. On a host several projects share, a project's own list therefore
-  admits nothing a preflight is needed for, which every call carrying a
-  token or a project key is; it takes effect on the project's own auth
-  domain.
+  their own project, as its access mode is. A project's origins are added
+  only for a request that resolved to that project, so they never answer
+  for another project's requests. They do answer on a host several projects
+  share: the hosted `/auth/` and `/oauth/` routes select a project by a
+  `project_key` query or form parameter, which a simple request carries
+  without a preflight, so a member-set origin is answered there with
+  credentials for that project's own pages. Adding a project's origins only
+  when it was resolved by its own auth domain or the `X-Project-Key` header
+  would close that; it is a change to the CORS layer for operator-set
+  origins too, and is left to its own change.
 - Nothing floors the age thresholds of a project that has no product
   guardrail: its members may set `jurisdictions` below the deployment's
   `GATEWAY_AGEGATE_*` pair. An operator who adds a guardrail to a project

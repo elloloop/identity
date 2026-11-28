@@ -14,7 +14,9 @@ Nothing changes until `GATEWAY_CONSOLE_ENABLED` is set. See
   lets a console account create a project it owns (`CreateProject`), up to
   `GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT` (0 to 100; 0 selects the
   default, 10), and spends a per-address budget the size of
-  `GATEWAY_RATE_LIMIT_SIGNUP_PER_IP`. It needs `GATEWAY_CONSOLE_ENABLED`. A project made this way
+  `GATEWAY_RATE_LIMIT_SIGNUP_PER_IP` over HTTP. Through an embedder's native
+  gRPC server that budget is the host's to enforce, as it is for
+  `CreateTenant`. It needs `GATEWAY_CONSOLE_ENABLED`. A project made this way
   has one publishable credential and **no access mode, so nobody can sign up
   or sign in to it until its owner chooses one** in the console.
 - **Who can reach it.** Console accounts are the default project's accounts,
@@ -98,7 +100,6 @@ projects.
   Rolling back restores the old trigger; the audit events written stay.
 - **SQLite.** The comparison is the same, but on the stored text: a setting
   whose nested keys are written in another order counts as changed.
-||||||| parent of 2e7b8932 (feat(console): let a project's own members manage it, signed in with an account)
 
 ## Next — managed-account polish: a deactivated agent comes back only behind an owner in standing; the managed token ceiling always holds; `owners_notice_due`; `identity_managed_help_limited_total`; an unread standing is `UNAVAILABLE` (no migration; an audit detail and a log field renamed; one metric; one stricter start-up check)
 
