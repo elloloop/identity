@@ -309,6 +309,11 @@ const (
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
+	// A project settings or login-policy change that ends an agent machine or
+	// grant is recorded by the database itself under agent_machine_revoked or
+	// agent_oauth_revoked, with details cause ("project_settings",
+	// "login_policy") and, for project settings, changed (the names of the
+	// settings that changed, with "status" when the project's status did).
 	EventAgentMachineRegistered    EventType = "agent_machine_registered"
 	EventAgentMachineAgentEnrolled EventType = "agent_machine_agent_enrolled"
 	EventAgentMachineSelection     EventType = "agent_machine_selection"

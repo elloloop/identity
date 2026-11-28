@@ -77,6 +77,13 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 				}
 			}
 		},
+		WriteProjectConfig: func(t *testing.T, base service.Repository, configJSON string) {
+			t.Helper()
+			scoped := base.(*sqliteRepository)
+			if _, err := scoped.db.Exec(context.Background(), "UPDATE projects SET config_json=$2 WHERE id=$1", scoped.projectID, configJSON); err != nil {
+				t.Fatal(err)
+			}
+		},
 		Reopen: func(t *testing.T, base service.Repository) service.Repository {
 			t.Helper()
 			old := base.(*sqliteRepository)
