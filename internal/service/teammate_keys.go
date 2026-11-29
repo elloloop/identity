@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
@@ -27,6 +26,9 @@ const (
 	teammateKeyChallengeDomain   = "identity.agent-machine.v1"
 	teammateKeyExchangeOperation = "exchange_teammate"
 	maxTeammatePublicKeyBytes    = 256
+
+	teammateRevokedImmediately = "immediate"
+	teammateRevokedAtDeadline  = "deadline"
 )
 
 var (
@@ -34,6 +36,14 @@ var (
 	ErrTeammateKeyConflict  = errors.New("teammate key conflicts with an existing registration")
 	errTeammateKeyManager   = fmt.Errorf("%w: invalid teammate key manager credential", ErrPermissionDenied)
 	errHireGrant            = fmt.Errorf("%w: the hire grant is missing, expired, used by another claim or for another hire", ErrPermissionDenied)
+	errTeammateKeyUnknown   = fmt.Errorf("%w: the teammate has no such key", ErrNotFound)
+)
+
+// The operations a person makes on a teammate's keys, authorized and audited
+// as every operation on an agent is (authorizeAgentAction).
+var (
+	teammateOpListKeys = agentOperation{audit.EventTeammateKeysListed}
+	teammateOpStopKey  = agentOperation{audit.EventTeammateKeyRevoked}
 )
 
 // TeammateKeyRegistration is one RegisterTeammateKey request. Algorithm is
@@ -52,34 +62,22 @@ type TeammateKeyRegistration struct {
 
 // TeammateKeyService lets a signed-in person grant a hire, a service holding
 // a teammate_key_manager credential register a teammate key with that grant
-// and revoke it, and a workstation exchange a challenge signed with the key
-// for a teammate access token. The token's identity fields always come from
-// the stored key, and its owner from the grant.
+// and revoke it, a workstation exchange a challenge signed with the key for a
+// teammate access token, and the teammate's owner or a project admin see its
+// keys and stop them. The token's identity fields always come from the
+// stored key, and its owner from the grant.
+//
+// The rules it shares with every other way an agent gets a token are
+// AuthService's, never its own: who may act on an agent
+// (authorizeAgentAction), who may grant authority that outlasts a session
+// (delegatingPerson) and whether a person is admitted to stand behind an
+// agent's token (admitAgentOwner).
 type TeammateKeyService struct {
-	credentials    DirectoryCredentialStore
-	base           Repository
-	signer         jwtpkg.TeammateSigner
-	issuer         string
-	audience       string
-	defaultProject string
-	audit          *audit.Logger
-	logger         *zap.Logger
-	now            func() time.Time
-	metrics        teammateKeyMetrics
-	// standing judges a managed grantor's or owner's standing in its tenant
-	// (WithManagedStanding); its zero value refuses every managed account.
-	standing managedStanding
-	// managedAccessSeconds caps the lifetime of a token a managed account
-	// stands behind (GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS).
-	managedAccessSeconds int64
-}
-
-// WithManagedStanding wires the readers that judge whether a managed
-// account may grant a hire or stand behind a teammate's tokens, and returns
-// the service for chaining.
-func (s *TeammateKeyService) WithManagedStanding(memberships ManagedMembershipReader, tenants ManagedTenantStatusReader) *TeammateKeyService {
-	s.standing = managedStanding{memberships: memberships, tenants: tenants, logger: s.logger}
-	return s
+	auth        *AuthService
+	credentials DirectoryCredentialStore
+	base        Repository
+	signer      jwtpkg.TeammateSigner
+	metrics     teammateKeyMetrics
 }
 
 type teammateKeyMetrics struct {
@@ -98,7 +96,7 @@ func newTeammateKeyMetrics(reg prometheus.Registerer) (teammateKeyMetrics, error
 		}, []string{"result"}),
 		revoked: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "identity_teammate_keys_revoked_total",
-			Help: "RevokeTeammateKey calls that set or brought forward when a key stops working, labelled by schedule: immediate, or a later deadline.",
+			Help: "RevokeTeammateKey and StopTeammateKey calls that set or brought forward when a key stops working, labelled by schedule: immediate, or a later deadline.",
 		}, []string{"schedule"}),
 	}
 	for _, c := range []prometheus.Collector{metrics.registered, metrics.revoked} {
@@ -109,17 +107,23 @@ func newTeammateKeyMetrics(reg prometheus.Registerer) (teammateKeyMetrics, error
 	return metrics, nil
 }
 
-func NewTeammateKeyService(cfg *config.Config, credentials DirectoryCredentialStore, base Repository, signer jwtpkg.Signer, auditLog *audit.Logger, logger *zap.Logger, reg prometheus.Registerer) (*TeammateKeyService, error) {
-	if err := cfg.ValidateTeammateKeys(); err != nil {
+// NewTeammateKeyService builds the service on auth, whose configuration,
+// signer, clock and audit log it uses. base is the account and key store,
+// read with no session cache in front of it.
+func NewTeammateKeyService(auth *AuthService, credentials DirectoryCredentialStore, base Repository, reg prometheus.Registerer) (*TeammateKeyService, error) {
+	if auth == nil || auth.cfg == nil || !auth.cfg.TeammateKeysEnabled {
+		return nil, ErrTeammateKeysDisabled
+	}
+	if err := auth.cfg.ValidateTeammateKeys(); err != nil {
 		return nil, err
 	}
 	if credentials == nil {
 		return nil, errors.New("teammate keys require the postgres control plane for teammate_key_manager credentials")
 	}
-	if _, ok := base.WithProject(cfg.DefaultProjectID).(TeammateKeyRepository); !ok {
+	if _, ok := base.WithProject(auth.cfg.DefaultProjectID).(TeammateKeyRepository); !ok {
 		return nil, errors.New("teammate keys require the postgres repository")
 	}
-	teammateSigner, ok := signer.(jwtpkg.TeammateSigner)
+	signer, ok := auth.signer.(jwtpkg.TeammateSigner)
 	if !ok {
 		return nil, errors.New("teammate keys require a signer with the teammate at+jwt profile")
 	}
@@ -127,43 +131,38 @@ func NewTeammateKeyService(cfg *config.Config, credentials DirectoryCredentialSt
 	if err != nil {
 		return nil, err
 	}
-	if auditLog == nil {
-		auditLog = audit.NewLogger(nil, "", zap.NewNop())
-	}
-	if logger == nil {
-		logger = zap.NewNop()
-	}
-	return &TeammateKeyService{credentials: credentials, base: base, signer: teammateSigner, issuer: cfg.JWTIssuer, audience: cfg.JWTAudience, defaultProject: cfg.DefaultProjectID, audit: auditLog, logger: logger, now: time.Now, metrics: metrics, managedAccessSeconds: int64(cfg.ManagedAccessTokenExpiry() / time.Second)}, nil
+	return &TeammateKeyService{auth: auth, credentials: credentials, base: base, signer: signer, metrics: metrics}, nil
 }
 
-func (s *TeammateKeyService) repo(project string) TeammateKeyRepository {
-	return s.base.WithProject(project).(TeammateKeyRepository)
+// accounts is the account and session store of the request's project.
+func (s *TeammateKeyService) accounts(ctx context.Context) Repository {
+	return s.base.WithProject(s.auth.projectID(ctx))
 }
 
-func (s *TeammateKeyService) requestProject(ctx context.Context) string {
-	if scope := ProjectScopeFromContext(ctx); scope != nil && scope.ProjectID != "" {
-		return scope.ProjectID
-	}
-	return s.defaultProject
+func (s *TeammateKeyService) repo(ctx context.Context) TeammateKeyRepository {
+	return s.accounts(ctx).(TeammateKeyRepository)
 }
 
-func (s *TeammateKeyService) manager(ctx context.Context, presentedKey string) (*AdminProjectCredential, error) {
+// manager authenticates presentedKey as a teammate_key_manager credential
+// and returns it with ctx scoped to its project.
+func (s *TeammateKeyService) manager(ctx context.Context, presentedKey string) (context.Context, *AdminProjectCredential, error) {
 	publicID, secret, ok := strings.Cut(presentedKey, rawKeySeparator)
 	if !ok || publicID == "" || secret == "" {
-		return nil, errTeammateKeyManager
+		return ctx, nil, errTeammateKeyManager
 	}
 	cred, reason, err := checkProjectCredential(ctx, s.credentials, CredentialKindTeammateKeyManager, publicID, secret)
 	if err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 	if cred == nil {
-		return nil, errTeammateKeyManager
+		return ctx, nil, errTeammateKeyManager
 	}
+	ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID})
 	if reason != "" {
-		s.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID}), audit.EventTeammateKeyManagerRefused, audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
-		return nil, errTeammateKeyManager
+		s.auth.audit.Log(ctx, audit.EventTeammateKeyManagerRefused, audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
+		return ctx, nil, errTeammateKeyManager
 	}
-	return cred, nil
+	return ctx, cred, nil
 }
 
 // RegisterTeammateKey stores the claim's key, or returns the key id the claim
@@ -175,24 +174,27 @@ func (s *TeammateKeyService) RegisterTeammateKey(ctx context.Context, presentedK
 }
 
 func (s *TeammateKeyService) register(ctx context.Context, presentedKey string, input TeammateKeyRegistration) (string, string, error) {
-	cred, err := s.manager(ctx, presentedKey)
+	ctx, cred, err := s.manager(ctx, presentedKey)
 	if err != nil {
 		return "", registrationResult(err), err
 	}
 	if !validOAuthClientID(input.ClaimID) || !validOAuthClientID(input.TeammateID) || !validOAuthClientID(input.CompanyID) || !validOAuthClientID(input.WorkstationID) || !validOAuthClientID(input.PlacementID) || !validTeammatePublicKey(input.Algorithm, input.PublicKey) {
 		return "", "invalid", ErrInvalidArgument
 	}
-	ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID})
 	if !validOAuthClientID(input.GrantID) {
 		return "", "grant_refused", s.refuseHireGrant(ctx, cred, input)
 	}
-	if err = s.activeTeammate(ctx, cred.ProjectID, input.TeammateID, ErrInvalidArgument); err != nil {
+	teammate, err := s.activeTeammate(ctx, input.TeammateID)
+	if err != nil {
 		return "", registrationResult(err), err
 	}
-	proposal := &TeammateKey{ID: rand.Text(), ClaimID: input.ClaimID, TeammateID: input.TeammateID, CompanyID: input.CompanyID, WorkstationID: input.WorkstationID, PublicKey: input.PublicKey, Algorithm: input.Algorithm, GrantID: input.GrantID, CreatedAtMs: s.now().UnixMilli()}
-	stored, err := s.repo(cred.ProjectID).RegisterTeammateKey(ctx, proposal, input.PlacementID)
+	if teammate == nil {
+		return "", "invalid", ErrInvalidArgument
+	}
+	proposal := &TeammateKey{ID: rand.Text(), ClaimID: input.ClaimID, TeammateID: input.TeammateID, CompanyID: input.CompanyID, WorkstationID: input.WorkstationID, PublicKey: input.PublicKey, Algorithm: input.Algorithm, GrantID: input.GrantID, TeammateOwnerID: teammate.OwnerUserID, RegistrarCredentialID: cred.ID, CreatedAtMs: s.auth.nowMs()}
+	stored, err := s.repo(ctx).RegisterTeammateKey(ctx, proposal, input.PlacementID)
 	switch {
-	case errors.Is(err, ErrAlreadyExists):
+	case errors.Is(err, ErrAlreadyExists), errors.Is(err, ErrTeammateClaimRevoked):
 		return "", "conflict", ErrTeammateKeyConflict
 	case errors.Is(err, ErrHireGrantRefused):
 		return "", "grant_refused", s.refuseHireGrant(ctx, cred, input)
@@ -206,12 +208,12 @@ func (s *TeammateKeyService) register(ctx context.Context, presentedKey string, 
 		return stored.ID, "existing", nil
 	}
 	fingerprint := sha256.Sum256(stored.PublicKey)
-	s.audit.Log(ctx, audit.EventTeammateKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.TeammateID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "claim_id": stored.ClaimID, "workstation_id": stored.WorkstationID, "company_id": stored.CompanyID, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "grant_id": stored.GrantID, "owner_user_id": stored.OwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventTeammateKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.TeammateID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "claim_id": stored.ClaimID, "workstation_id": stored.WorkstationID, "company_id": stored.CompanyID, "placement_id": input.PlacementID, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "grant_id": stored.GrantID, "owner_user_id": stored.OwnerUserID, "teammate_owner_id": stored.TeammateOwnerID}))
 	return stored.ID, "created", nil
 }
 
 func (s *TeammateKeyService) refuseHireGrant(ctx context.Context, cred *AdminProjectCredential, input TeammateKeyRegistration) error {
-	s.audit.Log(ctx, audit.EventHireGrantRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.TeammateID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"claim_id": input.ClaimID, "placement_id": input.PlacementID, "company_id": input.CompanyID, "has_grant_id": input.GrantID != ""}))
+	s.auth.audit.Log(ctx, audit.EventHireGrantRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.TeammateID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"claim_id": input.ClaimID, "placement_id": input.PlacementID, "company_id": input.CompanyID, "has_grant_id": input.GrantID != ""}))
 	return errHireGrant
 }
 
@@ -227,34 +229,106 @@ func registrationResult(err error) string {
 }
 
 // RevokeTeammateKey makes the claim's key stop working at deadline, or now
-// when deadline is zero or past, and returns when it stops working: zero for
-// a claim with no key. A key that already stops sooner keeps its time.
+// when deadline is zero or past, and returns when it stops working. A key
+// that already stops sooner keeps its time. A claim with no key is ended at
+// once, so that no key can be registered for it afterwards, and the time
+// returned is zero.
 func (s *TeammateKeyService) RevokeTeammateKey(ctx context.Context, presentedKey, claimID, reason string, deadline time.Time) (time.Time, error) {
-	cred, err := s.manager(ctx, presentedKey)
+	ctx, cred, err := s.manager(ctx, presentedKey)
 	if err != nil {
 		return time.Time{}, err
 	}
-	now := s.now()
+	now := s.auth.nowFunc()
 	if !validOAuthClientID(claimID) || !validTeammateKeyRevocationReason(reason) || deadline.After(now.Add(MaxTeammateKeyDrain)) {
 		return time.Time{}, ErrInvalidArgument
 	}
-	at, schedule := now, "immediate"
+	at, schedule := now, teammateRevokedImmediately
 	if deadline.After(now) {
-		at, schedule = deadline, "deadline"
+		at, schedule = deadline, teammateRevokedAtDeadline
 	}
-	ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID})
-	stopsAtMs, changed, err := s.repo(cred.ProjectID).RevokeTeammateKey(ctx, claimID, reason, at.UnixMilli(), now.UnixMilli())
+	revocation, err := s.repo(ctx).RevokeTeammateKey(ctx, claimID, reason, at.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return time.Time{}, err
 	}
-	if stopsAtMs == 0 {
+	s.recordRevocation(ctx, revocation, claimID, reason, schedule, audit.WithActor(credentialActor(cred)))
+	if revocation.KeyID == "" {
 		return time.Time{}, nil
 	}
-	if changed {
-		s.metrics.revoked.WithLabelValues(schedule).Inc()
-		s.audit.Log(ctx, audit.EventTeammateKeyRevoked, audit.WithActor(credentialActor(cred)), audit.WithSuccess(true), audit.WithDetails(map[string]any{"claim_id": claimID, "reason": reason, "revoked_at_ms": stopsAtMs}))
+	return time.UnixMilli(revocation.StopsAtMs), nil
+}
+
+// recordRevocation counts and audits a revocation that recorded something
+// new; by names who made it. The event's target is the key. A claim ended
+// before it had a key names none, says so in key_registered, and is not
+// counted: no key stopped.
+func (s *TeammateKeyService) recordRevocation(ctx context.Context, revocation TeammateKeyRevocation, claimID, reason, schedule string, by ...audit.Option) {
+	if !revocation.Changed {
+		return
 	}
-	return time.UnixMilli(stopsAtMs), nil
+	details := map[string]any{"claim_id": claimID, "reason": reason, "key_registered": revocation.KeyID != ""}
+	options := []audit.Option{audit.WithSuccess(true), audit.WithDetails(details)}
+	if revocation.KeyID != "" {
+		details["revoked_at_ms"] = revocation.StopsAtMs
+		options = append(options, audit.WithTarget(revocation.KeyID))
+		s.metrics.revoked.WithLabelValues(schedule).Inc()
+	}
+	s.auth.audit.Log(ctx, audit.EventTeammateKeyRevoked, append(options, by...)...)
+}
+
+// ListTeammateKeys returns a page of teammateID's keys, revoked ones
+// included, to its owner or a project admin. A project admin's look at
+// someone else's teammate is recorded; an owner's at their own is not, as
+// with their agents.
+func (s *TeammateKeyService) ListTeammateKeys(ctx context.Context, callerID, teammateID, after string, limit int, ip, userAgent string) ([]*TeammateKey, error) {
+	if limit == 0 {
+		limit = defaultTeammateKeyListLimit
+	}
+	if !validOAuthClientID(teammateID) || limit < 1 || limit > MaxTeammateKeyListLimit || after != "" && !validOAuthClientID(after) {
+		return nil, ErrInvalidArgument
+	}
+	teammate, err := s.auth.authorizeAgentAction(ctx, teammateOpListKeys, callerID, teammateID, ip, userAgent)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := s.repo(ctx).ListTeammateKeys(ctx, teammate.ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	if teammate.OwnerUserID != callerID {
+		s.auth.auditAgentAction(ctx, teammateOpListKeys, callerID, teammate.ID, true, ip, userAgent, nil)
+	}
+	return keys, nil
+}
+
+// StopTeammateKey makes keyID, one of teammateID's keys, stop working now,
+// for the teammate's owner or a project admin, and returns when it stopped:
+// now, or the earlier time something else stopped it.
+func (s *TeammateKeyService) StopTeammateKey(ctx context.Context, callerID, teammateID, keyID, ip, userAgent string) (time.Time, error) {
+	if !validOAuthClientID(teammateID) || !validOAuthClientID(keyID) {
+		return time.Time{}, ErrInvalidArgument
+	}
+	teammate, err := s.auth.authorizeAgentAction(ctx, teammateOpStopKey, callerID, teammateID, ip, userAgent)
+	if err != nil {
+		return time.Time{}, err
+	}
+	repo := s.repo(ctx)
+	key, err := repo.GetTeammateKey(ctx, keyID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if key == nil || key.TeammateID != teammate.ID {
+		return time.Time{}, errTeammateKeyUnknown
+	}
+	now := s.auth.nowMs()
+	revocation, err := repo.RevokeTeammateKey(ctx, key.ClaimID, TeammateKeyStopped, now, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if revocation.KeyID != key.ID {
+		return time.Time{}, errTeammateKeyUnknown
+	}
+	s.recordRevocation(ctx, revocation, key.ClaimID, TeammateKeyStopped, teammateRevokedImmediately, audit.WithActor(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
+	return time.UnixMilli(revocation.StopsAtMs), nil
 }
 
 // CreateChallenge issues a single-use challenge for an unrevoked key of the
@@ -264,8 +338,8 @@ func (s *TeammateKeyService) CreateChallenge(ctx context.Context, keyID string) 
 	if err != nil {
 		return nil, err
 	}
-	project := s.requestProject(ctx)
-	now := s.now().UnixMilli()
+	project := s.auth.projectID(ctx)
+	now := s.auth.nowMs()
 	challenge := &TeammateKeyChallenge{ID: rand.Text(), KeyID: key.ID, CreatedAtMs: now, ExpiresAtMs: now + AgentMachineChallengeLifetimeMs}
 	message, err := json.Marshal(struct {
 		Domain      string `json:"domain"`
@@ -275,12 +349,12 @@ func (s *TeammateKeyService) CreateChallenge(ctx context.Context, keyID string) 
 		Operation   string `json:"operation"`
 		Nonce       string `json:"nonce"`
 		ExpiresAtMs int64  `json:"expires_at_ms"`
-	}{teammateKeyChallengeDomain, s.issuer, project, key.ID, teammateKeyExchangeOperation, challenge.ID, challenge.ExpiresAtMs})
+	}{teammateKeyChallengeDomain, s.auth.cfg.JWTIssuer, project, key.ID, teammateKeyExchangeOperation, challenge.ID, challenge.ExpiresAtMs})
 	if err != nil {
 		return nil, err
 	}
 	challenge.Message = string(message)
-	if err = s.repo(project).CreateTeammateKeyChallenge(ctx, challenge); err != nil {
+	if err = s.repo(ctx).CreateTeammateKeyChallenge(ctx, challenge); err != nil {
 		return nil, err
 	}
 	return challenge, nil
@@ -294,8 +368,7 @@ func (s *TeammateKeyService) Exchange(ctx context.Context, keyID string, proof A
 	if err != nil {
 		return nil, err
 	}
-	project := s.requestProject(ctx)
-	repo := s.repo(project)
+	repo := s.repo(ctx)
 	if !validOAuthClientID(proof.ChallengeID) {
 		return nil, ErrUnauthenticated
 	}
@@ -303,39 +376,40 @@ func (s *TeammateKeyService) Exchange(ctx context.Context, keyID string, proof A
 	if err != nil {
 		return nil, err
 	}
-	now := s.now()
-	if challenge == nil || challenge.KeyID != key.ID || challenge.CreatedAtMs > now.UnixMilli() || challenge.ExpiresAtMs <= now.UnixMilli() || !verifyTeammateSignature(key, []byte(challenge.Message), proof.Signature) {
+	nowMs := s.auth.nowMs()
+	if challenge == nil || challenge.KeyID != key.ID || challenge.CreatedAtMs > nowMs || challenge.ExpiresAtMs <= nowMs || !verifyTeammateSignature(key, []byte(challenge.Message), proof.Signature) {
 		return nil, ErrUnauthenticated
 	}
-	managed, err := s.ownerStandsBehind(ctx, project, key)
+	behind, err := s.standingBehind(ctx, key)
 	if err != nil {
 		return nil, err
 	}
-	consumed, stopsAtMs, err := repo.ConsumeTeammateKeyChallenge(ctx, challenge.ID, key.ID, now.UnixMilli())
+	consumed, stopsAtMs, err := repo.ConsumeTeammateKeyChallenge(ctx, challenge.ID, key.ID, nowMs)
 	if err != nil {
 		return nil, err
 	}
 	if !consumed {
 		return nil, ErrUnauthenticated
 	}
-	issuedAt := now.Unix()
-	expiresAt := issuedAt + config.TeammateAccessSeconds
+	expiresAtMs := nowMs + config.TeammateAccessSeconds*time.Second.Milliseconds()
 	if stopsAtMs != 0 {
-		expiresAt = min(expiresAt, stopsAtMs/1000)
+		expiresAtMs = min(expiresAtMs, stopsAtMs)
 	}
-	if managed {
-		expiresAt = min(expiresAt, issuedAt+s.managedAccessSeconds)
+	for _, person := range behind {
+		expiresAtMs = managedTokenCapMs(s.auth.cfg, person, nowMs, expiresAtMs)
 	}
+	issuedAt, expiresAt := nowMs/time.Second.Milliseconds(), expiresAtMs/time.Second.Milliseconds()
 	lifetime := expiresAt - issuedAt
 	if lifetime <= 0 {
 		return nil, ErrUnauthenticated
 	}
-	claims := jwtpkg.TeammateAccessClaims{Sub: key.TeammateID, Kind: UserKindAgent, Actor: jwtpkg.DelegatedActor{Sub: key.OwnerUserID}, Issuer: s.issuer, Project: project, Audience: []string{s.audience}, ClaimID: key.ClaimID, WorkstationID: key.WorkstationID, CompanyID: key.CompanyID, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
+	project := s.auth.projectID(ctx)
+	claims := jwtpkg.TeammateAccessClaims{Sub: key.TeammateID, Kind: UserKindAgent, Actor: jwtpkg.DelegatedActor{Sub: key.OwnerUserID}, Issuer: s.auth.cfg.JWTIssuer, Project: project, Audience: []string{s.auth.cfg.JWTAudience}, ClaimID: key.ClaimID, WorkstationID: key.WorkstationID, CompanyID: key.CompanyID, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
 	token, err := s.signer.SignTeammateAccessToken(ctx, claims)
 	if err != nil {
 		return nil, err
 	}
-	s.audit.Log(ctx, audit.EventTeammateAccessIssued, audit.WithActor(key.TeammateID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"claim_id": key.ClaimID, "workstation_id": key.WorkstationID, "company_id": key.CompanyID, "owner_user_id": key.OwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventTeammateAccessIssued, audit.WithActor(key.TeammateID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"claim_id": key.ClaimID, "workstation_id": key.WorkstationID, "company_id": key.CompanyID, "owner_user_id": key.OwnerUserID, "teammate_owner_id": key.TeammateOwnerID}))
 	return &AgentOAuthTokens{AccessToken: token, ExpiresIn: uint64(lifetime)}, nil
 }
 
@@ -343,89 +417,93 @@ func (s *TeammateKeyService) activeKey(ctx context.Context, keyID string) (*Team
 	if !validOAuthClientID(keyID) {
 		return nil, ErrUnauthenticated
 	}
-	key, err := s.repo(s.requestProject(ctx)).GetTeammateKey(ctx, keyID)
+	key, err := s.repo(ctx).GetTeammateKey(ctx, keyID)
 	if err != nil {
 		return nil, err
 	}
-	if key == nil || key.revokedBy(s.now().UnixMilli()) {
+	if key == nil || key.revokedBy(s.auth.nowMs()) {
 		return nil, ErrUnauthenticated
 	}
 	return key, nil
 }
 
-// ownerStandsBehind refuses a token unless the teammate is an active agent
-// and the person who granted its hire may still grant it: an active person
-// who owns it now, or a project admin now. An agent can never do more than
-// the person named as its owner, so a transfer or a lost admin role ends the
-// key's tokens as the grant rule would refuse a new grant. The grantor, and
-// the teammate's owner, must also be in standing in the tenant that manages
-// their account, if one does (managedStanding), so suspending or removing a
-// managed member stops the tokens at the next exchange. The teammate's
-// owner, whoever granted the hire, must be an active person
-// (isEligibleAgentOwner): an owner who is deactivated, suspended or deleted
-// stands behind no teammate token. A refusal is ErrUnauthenticated; a
-// standing that could not be read is errManagedStandingUnread, which mints
-// nothing and may be retried. It reports whether either is an account a
-// tenant manages, whose tokens are short-lived.
-func (s *TeammateKeyService) ownerStandsBehind(ctx context.Context, project string, key *TeammateKey) (bool, error) {
-	users := s.base.WithProject(project)
-	teammate, err := users.GetUser(ctx, key.TeammateID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return false, err
-	}
-	owner, err := users.GetUser(ctx, key.OwnerUserID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return false, err
-	}
-	if !mayGrantHire(owner, teammate) {
-		return false, ErrUnauthenticated
-	}
-	if err := standingRefusal(s.standing.refuse(ctx, project, owner, "teammate_exchange")); err != nil {
-		return false, err
-	}
-	teammateOwner := owner
-	if teammate.OwnerUserID != owner.ID {
-		if teammateOwner, err = users.GetUser(ctx, teammate.OwnerUserID); err != nil && !errors.Is(err, ErrNotFound) {
-			return false, err
-		}
-	}
-	if err := standingRefusal(s.standing.ownerStands(ctx, project, teammateOwner, "teammate_exchange")); err != nil {
-		return false, err
-	}
-	return owner.ManagedByTenantID != "" || (teammateOwner != nil && teammateOwner.ManagedByTenantID != ""), nil
-}
-
-// standingRefusal is err as a teammate exchange answers it: a standing
-// that could not be read stays a retryable error, and any other refusal is
-// ErrUnauthenticated, as every refusal of a teammate token is.
-func standingRefusal(err error) error {
-	if err == nil || isManagedStandingUnread(err) {
-		return err
-	}
-	return ErrUnauthenticated
-}
-
-// mayGrantHire is the rule every action on an agent follows: an active
-// person who owns the active agent, or a project admin.
-func mayGrantHire(person, teammate *User) bool {
-	return isActivePerson(person) && teammate.IsAgent() && isActiveStatus(teammate.Status) &&
-		(teammate.OwnerUserID == person.ID || strings.EqualFold(person.Role, RoleAdmin))
-}
-
-func (s *TeammateKeyService) activeTeammate(ctx context.Context, project, teammateID string, refusal error) error {
-	user, err := s.base.WithProject(project).GetUser(ctx, teammateID)
-	if errors.Is(err, ErrNotFound) {
-		return refusal
-	}
+// standingBehind refuses a token unless the people key's tokens stand on
+// still stand behind them, and returns those people: the teammate's owner,
+// and the person who granted the hire when that is someone else.
+//
+// The teammate must be an active agent that still has the owner the hire was
+// granted under (key.TeammateOwnerID): a transfer ends the key, whoever
+// granted it, since nothing approved for a previous owner carries over. That
+// owner must be admitted as an agent's owner is on every other token an agent
+// gets (admitAgentOwner). The grantor, named as the token's act.sub, must
+// still be able to grant the hire (mayGrantHire), so a project admin's grant
+// ends when they lose the role, and must be admitted too.
+//
+// A refusal is ErrUnauthenticated, whatever refused. An admission that could
+// not be judged (a managed standing or a project policy that could not be
+// read) mints nothing and is returned as it is, to be retried.
+func (s *TeammateKeyService) standingBehind(ctx context.Context, key *TeammateKey) ([]*User, error) {
+	ctx, err := s.auth.activeProjectPolicyContext(ctx)
 	if err != nil {
-		return err
+		return nil, refusedExchange(err)
 	}
-	if user == nil || !user.IsAgent() || !isActiveStatus(user.Status) {
-		return refusal
+	teammate, err := s.activeTeammate(ctx, key.TeammateID)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	if teammate == nil || key.TeammateOwnerID == "" || teammate.OwnerUserID != key.TeammateOwnerID {
+		return nil, ErrUnauthenticated
+	}
+	ids := []string{key.TeammateOwnerID}
+	if key.OwnerUserID != key.TeammateOwnerID {
+		ids = append(ids, key.OwnerUserID)
+	}
+	behind := make([]*User, 0, len(ids))
+	for _, id := range ids {
+		person, err := s.accounts(ctx).GetUser(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !mayGrantHire(person, teammate) {
+			return nil, ErrUnauthenticated
+		}
+		if err := s.auth.admitAgentOwner(ctx, person, ""); err != nil {
+			return nil, refusedExchange(err)
+		}
+		behind = append(behind, person)
+	}
+	return behind, nil
 }
 
+// refusedExchange is an admission error as a teammate exchange answers it: a
+// refusal of the person is ErrUnauthenticated, as every refusal of a
+// teammate token is, and anything else (an admission that could not be
+// judged) stays what it was.
+func refusedExchange(err error) error {
+	if isAgentOAuthAdmissionRefusal(err) {
+		return ErrUnauthenticated
+	}
+	return err
+}
+
+// mayGrantHire is the rule every action on an agent follows (mayActOnAgent),
+// for a hire: an active person who owns the active agent, or a project admin.
+func mayGrantHire(person, teammate *User) bool {
+	return isActivePerson(person) && mayActOnAgent(person, teammate) && isActiveStatus(teammate.Status)
+}
+
+// activeTeammate returns teammateID's account when it is an active agent of
+// the request's project, and nil when it is anything else.
+func (s *TeammateKeyService) activeTeammate(ctx context.Context, teammateID string) (*User, error) {
+	user, err := s.accounts(ctx).GetUser(ctx, teammateID)
+	if err != nil || !user.IsAgent() || !isActiveStatus(user.Status) {
+		return nil, err
+	}
+	return user, nil
+}
+
+// validTeammateKeyRevocationReason reports whether a managing service may
+// give reason; TeammateKeyStopped is a person's alone.
 func validTeammateKeyRevocationReason(reason string) bool {
 	switch reason {
 	case TeammateKeyReleased, TeammateKeyReclaimed, TeammateKeyRemoved, TeammateKeyDrifted:

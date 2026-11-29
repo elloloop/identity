@@ -31,8 +31,8 @@ func TestManagedStandingUnread_IsUnavailableEverywhere(t *testing.T) {
 	repo.mu.Unlock()
 	lead := seedPerson(repo, "lead@example.com")
 	teammate := seedAgent(repo, lead.ID)
-	keys := (&TeammateKeyService{base: repo, logger: zap.NewNop()}).WithManagedStanding(failing, tenantIn(TenantStatusClaimed))
-	_, err = keys.ownerStandsBehind(context.Background(), mTestProject, &TeammateKey{OwnerUserID: grantor.ID, TeammateID: teammate.ID})
+	keys := &TeammateKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(failing, tenantIn(TenantStatusClaimed)), base: repo}
+	_, err = keys.standingBehind(managedScope(admitted()), &TeammateKey{OwnerUserID: grantor.ID, TeammateOwnerID: lead.ID, TeammateID: teammate.ID})
 	require.ErrorIs(t, err, ErrUnavailable, "teammate exchange")
 }
 
@@ -78,12 +78,13 @@ func TestManagedStanding_RefusalLogNamesTheSurfaceOnce(t *testing.T) {
 	core, logs := observer.New(zap.InfoLevel)
 	j := managedStanding{memberships: &managedMembershipsMock{get: membershipIn(MembershipStatusSuspended)}, tenants: tenantIn(TenantStatusClaimed), logger: zap.New(core)}
 	user := &User{ID: "m", Status: StatusActive, ManagedByTenantID: mTestTenant, SetUpAtMs: 1}
-	for _, surface := range []string{"session", "refresh", "agent_owner", "teammate_exchange", "hire_grant"} {
+	surfaces := []string{"session", "refresh", "agent_owner"}
+	for _, surface := range surfaces {
 		require.ErrorIs(t, j.refuse(context.Background(), mTestProject, user, surface), ErrAccountNotActive)
 	}
 	entries := logs.FilterMessage("managed_account_refused").All()
-	require.Len(t, entries, 5, "one line per refusal")
-	for i, surface := range []string{"session", "refresh", "agent_owner", "teammate_exchange", "hire_grant"} {
+	require.Len(t, entries, len(surfaces), "one line per refusal")
+	for i, surface := range surfaces {
 		require.Equal(t, surface, entries[i].ContextMap()["surface"])
 	}
 }
@@ -92,8 +93,8 @@ func TestManagedStanding_RefusalLogNamesTheSurfaceOnce(t *testing.T) {
 // person, and, when a tenant manages the owner's account, in standing in it:
 // an owner suspended, deactivated or deleted, or out of standing in its
 // tenant, stands behind no token.
-func TestTeammateOwnerStandsBehind_AdminGrantNeedsAnActivePersonalOwner(t *testing.T) {
-	ctx := context.Background()
+func TestTeammateStandingBehind_AdminGrantNeedsAnActivePersonalOwner(t *testing.T) {
+	ctx := managedScope(admitted())
 	for name, mutate := range map[string]func(repo *fakeRepo, owner *User, reader *managedMembershipsMock){
 		"owner suspended":   func(_ *fakeRepo, o *User, _ *managedMembershipsMock) { o.Status = "suspended" },
 		"owner deactivated": func(_ *fakeRepo, o *User, _ *managedMembershipsMock) { o.Status = StatusDeactivated },
@@ -112,14 +113,14 @@ func TestTeammateOwnerStandsBehind_AdminGrantNeedsAnActivePersonalOwner(t *testi
 			repo.mu.Unlock()
 			teammate := seedAgent(repo, owner.ID)
 			reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
-			keys := (&TeammateKeyService{base: repo, logger: zap.NewNop()}).WithManagedStanding(reader, tenantIn(TenantStatusClaimed))
-			key := &TeammateKey{OwnerUserID: admin.ID, TeammateID: teammate.ID}
-			_, err := keys.ownerStandsBehind(ctx, mTestProject, key)
+			keys := &TeammateKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(reader, tenantIn(TenantStatusClaimed)), base: repo}
+			key := &TeammateKey{OwnerUserID: admin.ID, TeammateOwnerID: owner.ID, TeammateID: teammate.ID}
+			_, err := keys.standingBehind(ctx, key)
 			require.NoError(t, err, "an active personal owner")
 			repo.mu.Lock()
 			mutate(repo, owner, reader)
 			repo.mu.Unlock()
-			_, err = keys.ownerStandsBehind(ctx, mTestProject, key)
+			_, err = keys.standingBehind(ctx, key)
 			require.ErrorIs(t, err, ErrUnauthenticated)
 		})
 	}

@@ -257,7 +257,6 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 	memberships := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
 	f.svc.WithManagedMemberships(memberships, tenantIn(TenantStatusClaimed))
 	live := liveSession(t, f.repo, managed.ID)
-	oauth := &AgentOAuthService{auth: f.svc}
 	suspend := func(suspended bool) {
 		memberships.get = membershipIn(MembershipStatusActive)
 		if suspended {
@@ -290,7 +289,7 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 	_, err = f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, orphan.ID, managed.ID, "", "")
 	require.ErrorIs(t, err, errAgentOwnerNotEligible, "an orphan's reassignment to it")
 	require.ErrorIs(t, f.svc.checkAgentStanding(ctx, agentOf(owned.ID)), ErrAccountNotActive, "its agent's session")
-	require.ErrorIs(t, oauth.ownerStanding(ctx, managed), ErrAccountNotActive, "OAuth and machine admission")
+	require.ErrorIs(t, f.svc.delegatedOwnerStanding(ctx, managed), ErrAccountNotActive, "OAuth and machine admission")
 	f.repo.mu.Lock()
 	f.repo.users[owned.ID].Status = StatusDeactivated
 	f.repo.mu.Unlock()
@@ -320,7 +319,7 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, orphan.ID, managed.ID, "", "")
 	require.NoError(t, err)
-	require.NoError(t, oauth.ownerStanding(ctx, managed))
+	require.NoError(t, f.svc.delegatedOwnerStanding(ctx, managed))
 }
 
 // Every token an agent of a managed owner gets lasts the managed lifetime

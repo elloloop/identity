@@ -177,32 +177,40 @@ func (s *AgentOAuthService) Start(ctx context.Context, input AgentOAuthStart) (*
 	return request, nil
 }
 
-// human resolves the person behind a delegated-access call. grants is
-// whether the call grants, or decides whether to grant, authority that
-// outlasts the session (a delegation, a machine, the agents a machine acts
-// as): such a call needs a recent sign-in, and is refused to a session a
-// recovery hold binds or whose recovery email is gone (refuseHeldSession).
+// human is delegatingPerson read from this service's store.
 func (s *AgentOAuthService) human(ctx context.Context, human AgentOAuthHuman, grants bool) (*User, error) {
+	return s.auth.delegatingPerson(ctx, s.base.WithProject(s.auth.projectID(ctx)), human, grants)
+}
+
+// delegatingPerson resolves the person behind a call about what an agent may
+// do outside a session, reading their account and their session from
+// accounts, a store of the request's project that no session cache fronts.
+// grants is whether the call grants, or decides whether to grant, authority
+// that outlasts the session (a delegation, a machine, the agents a machine
+// acts as, a teammate's hire): such a call needs a recent sign-in, and is
+// refused to a session a recovery hold binds or whose recovery email is gone
+// (refuseHeldSession).
+func (s *AuthService) delegatingPerson(ctx context.Context, accounts Repository, human AgentOAuthHuman, grants bool) (*User, error) {
 	if human.UserID == "" || human.SignIn.SessionID == "" {
 		return nil, ErrAgentOAuthReauthenticationRequired
 	}
 	if grants {
-		age := s.auth.nowMs()/1000 - human.SignIn.AuthTimeSec
+		age := s.nowMs()/1000 - human.SignIn.AuthTimeSec
 		if human.SignIn.AuthTimeSec <= 0 || age < -int64(authTimeClockSkew.Seconds()) || age > int64(config.AgentOAuthRecentSignIn.Seconds()) {
 			return nil, ErrAgentOAuthReauthenticationRequired
 		}
-		if err := s.auth.refuseHeldSession(ctx, human.UserID, human.SignIn); err != nil {
+		if err := s.refuseHeldSession(ctx, human.UserID, human.SignIn); err != nil {
 			return nil, err
 		}
 	}
-	user, err := s.base.WithProject(s.auth.projectID(ctx)).GetUser(ctx, human.UserID)
+	user, err := accounts.GetUser(ctx, human.UserID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.ownerStanding(ctx, user); err != nil {
+	if err := s.delegatedOwnerStanding(ctx, user); err != nil {
 		return nil, err
 	}
-	session, err := s.base.WithProject(s.auth.projectID(ctx)).GetSessionBySid(ctx, human.SignIn.SessionID)
+	session, err := accounts.GetSessionBySid(ctx, human.SignIn.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -212,39 +220,47 @@ func (s *AgentOAuthService) human(ctx context.Context, human AgentOAuthHuman, gr
 	return user, nil
 }
 
-func (s *AgentOAuthService) admitOwner(ctx context.Context, user *User, product string) error {
+// admitAgentOwner is the one rule for whether owner may stand behind a token
+// an agent gets outside a session, now: a delegated grant, a machine's
+// exchange, a teammate key's. It is the owner's whole admission to the
+// project, as a sign-in would judge it: standing (delegatedOwnerStanding),
+// a verified email and identity where the deployment requires them, a date
+// of birth where the project does, the project's access mode and deny
+// layer, and product's age gate. Every issue runs it, so a change to any of
+// them ends the tokens at the next one.
+func (s *AuthService) admitAgentOwner(ctx context.Context, owner *User, product string) error {
 	var err error
-	ctx, err = s.auth.activeProjectPolicyContext(ctx)
+	ctx, err = s.activeProjectPolicyContext(ctx)
 	if err != nil {
 		return err
 	}
-	if err := s.ownerStanding(ctx, user); err != nil {
+	if err := s.delegatedOwnerStanding(ctx, owner); err != nil {
 		return err
 	}
-	if s.auth.needsEmailVerification(user) {
+	if s.needsEmailVerification(owner) {
 		return ErrEmailVerificationRequired
 	}
-	if s.auth.cfg.IDVRequired && !user.IDVVerified {
+	if s.cfg.IDVRequired && !owner.IDVVerified {
 		return ErrIDVRequired
 	}
-	if s.auth.requiresDateOfBirth(ctx) {
-		if user.DateOfBirthMs == nil {
+	if s.requiresDateOfBirth(ctx) {
+		if owner.DateOfBirthMs == nil {
 			return ErrDOBRequired
 		}
-		if err := validateCompletionDOB(user.DateOfBirthMs, s.auth.nowFunc()); err != nil {
+		if err := validateCompletionDOB(owner.DateOfBirthMs, s.nowFunc()); err != nil {
 			return ErrDOBRequired
 		}
 	}
-	if err := s.auth.requireAgeGateForDOB(ctx); err != nil {
+	if err := s.requireAgeGateForDOB(ctx); err != nil {
 		return err
 	}
 	ctx = WithProduct(ctx, product)
-	if err := s.auth.enforceAccountAccessLogin(ctx, user); err != nil {
+	if err := s.enforceAccountAccessLogin(ctx, owner); err != nil {
 		return err
 	}
-	copy := *user
-	s.auth.stampAgeBand(ctx, &copy)
-	return s.auth.enforceProductAgeGate(ctx, &copy)
+	copy := *owner
+	s.stampAgeBand(ctx, &copy)
+	return s.enforceProductAgeGate(ctx, &copy)
 }
 
 func (s *AgentOAuthService) grantExpiry(ctx context.Context, user *User, session *SessionRecord) (int64, error) {
@@ -281,7 +297,7 @@ func (s *AgentOAuthService) GetConsent(ctx context.Context, human AgentOAuthHuma
 	if request == nil || request.Decision != AgentAuthorizationPending || request.ExpiresAtMs <= s.auth.nowMs() || request.RevokedAtMs != 0 {
 		return nil, ErrAgentOAuthGrant
 	}
-	if err = s.admitOwner(ctx, owner, request.Product); err != nil {
+	if err = s.auth.admitAgentOwner(ctx, owner, request.Product); err != nil {
 		return nil, err
 	}
 	client, err := s.auth.repo(ctx).GetOAuthClient(ctx, request.ClientID)
@@ -355,7 +371,7 @@ func (s *AgentOAuthService) Decide(ctx context.Context, human AgentOAuthHuman, i
 		if !authority.Valid(candidate) {
 			return "", ErrPermissionDenied
 		}
-		if err = s.admitOwner(ctx, authority.Owner, request.Product); err != nil {
+		if err = s.auth.admitAgentOwner(ctx, authority.Owner, request.Product); err != nil {
 			return "", err
 		}
 		code = rand.Text()
@@ -436,7 +452,7 @@ func (s *AgentOAuthService) admittedAuthority(ctx context.Context, request *Agen
 	if !a.Valid(request) || (request.MachineID == "" && request.GrantExpiresAtMs <= s.auth.nowMs()) {
 		return a, 0, s.invalidate(ctx, request)
 	}
-	if err = s.admitOwner(ctx, a.Owner, request.Product); err != nil {
+	if err = s.auth.admitAgentOwner(ctx, a.Owner, request.Product); err != nil {
 		if isAgentOAuthAdmissionRefusal(err) {
 			if request.MachineID != "" {
 				return a, 0, s.invalidateMachine(ctx, a.Machine)
@@ -461,12 +477,12 @@ func (s *AgentOAuthService) admittedAuthority(ctx context.Context, request *Agen
 	return a, currentExpiry, nil
 }
 
-// ownerStanding is agentOwnerStanding for an agent's OAuth or machine
-// exchange: an owner who may not own an agent is ErrPermissionDenied, and a
-// managed owner out of standing in its tenant is refused as
-// refuseManagedAccount refuses it.
-func (s *AgentOAuthService) ownerStanding(ctx context.Context, owner *User) error {
-	err := s.auth.agentOwnerStanding(ctx, owner)
+// delegatedOwnerStanding is agentOwnerStanding for a token an agent gets
+// outside a session: an owner who may not own an agent is
+// ErrPermissionDenied, and a managed owner out of standing in its tenant is
+// refused as refuseManagedAccount refuses it.
+func (s *AuthService) delegatedOwnerStanding(ctx context.Context, owner *User) error {
+	err := s.agentOwnerStanding(ctx, owner)
 	if errors.Is(err, errAgentOwnerNotActive) {
 		return ErrPermissionDenied
 	}

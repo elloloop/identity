@@ -9849,6 +9849,8 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 const (
 	TeammateKeyService_RegisterTeammateKey_FullMethodName = "/identity.v1.TeammateKeyService/RegisterTeammateKey"
 	TeammateKeyService_RevokeTeammateKey_FullMethodName   = "/identity.v1.TeammateKeyService/RevokeTeammateKey"
+	TeammateKeyService_ListTeammateKeys_FullMethodName    = "/identity.v1.TeammateKeyService/ListTeammateKeys"
+	TeammateKeyService_StopTeammateKey_FullMethodName     = "/identity.v1.TeammateKeyService/StopTeammateKey"
 )
 
 // TeammateKeyServiceClient is the client API for TeammateKeyService service.
@@ -9856,26 +9858,55 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-// on. Every call presents a teammate_key_manager project credential
+// on, over Connect and HTTP. It has two callers.
+//
+// A service that manages workstations calls RegisterTeammateKey and
+// RevokeTeammateKey with a teammate_key_manager project credential
 // ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
 // credential selects the project. PERMISSION_DENIED: no valid credential of
-// that kind.
+// that kind. Revoking the credential (AdminRevokeProjectCredential) stops
+// every key it registered: each is refused at its next challenge or
+// exchange, and is not brought back by another credential.
+//
+// A person signed in to the project calls ListTeammateKeys and
+// StopTeammateKey, with their access token in the Authorization header.
 type TeammateKeyServiceClient interface {
 	// Registering a claim again with the same teammate, company, workstation,
 	// key, algorithm and grant returns the same key_id, even after the grant
 	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, or the key is registered for another claim.
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered for another claim.
 	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, or names another teammate, placement or company; a
+	// another claim, names another teammate, placement or company, or was made
+	// before the teammate changed owner; a
 	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
 	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
 	// of the project.
 	RegisterTeammateKey(ctx context.Context, in *RegisterTeammateKeyRequest, opts ...grpc.CallOption) (*RegisterTeammateKeyResponse, error)
-	// Revoking an unknown claim, or one whose key already stops at or before
-	// the deadline, succeeds and changes nothing. INVALID_ARGUMENT: a blank
-	// claim_id, an unspecified reason or a deadline more than an hour away.
+	// Revoking a claim whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking a claim that has no key ends the
+	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
+	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
+	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
+	// more than an hour away.
 	RevokeTeammateKey(ctx context.Context, in *RevokeTeammateKeyRequest, opts ...grpc.CallOption) (*RevokeTeammateKeyResponse, error)
+	// Lists a teammate's keys for the person responsible for it. As for every
+	// action on an agent, the caller must be an active person who owns the
+	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: any other caller, with the same answer whether
+	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// FAILED_PRECONDITION: the caller's account is not active.
+	ListTeammateKeys(ctx context.Context, in *ListTeammateKeysRequest, opts ...grpc.CallOption) (*ListTeammateKeysResponse, error)
+	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
+	// serves and with its refusals. Every challenge and exchange is refused
+	// from this call; a token already issued keeps its own expiry, at most 300
+	// seconds later. A key that has already stopped keeps its time, and one
+	// that is draining stops now. NOT_FOUND: the teammate has no such key.
+	// A stopped key is never started again: hire the teammate under a new
+	// claim.
+	StopTeammateKey(ctx context.Context, in *StopTeammateKeyRequest, opts ...grpc.CallOption) (*StopTeammateKeyResponse, error)
 }
 
 type teammateKeyServiceClient struct {
@@ -9906,31 +9937,80 @@ func (c *teammateKeyServiceClient) RevokeTeammateKey(ctx context.Context, in *Re
 	return out, nil
 }
 
+func (c *teammateKeyServiceClient) ListTeammateKeys(ctx context.Context, in *ListTeammateKeysRequest, opts ...grpc.CallOption) (*ListTeammateKeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTeammateKeysResponse)
+	err := c.cc.Invoke(ctx, TeammateKeyService_ListTeammateKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *teammateKeyServiceClient) StopTeammateKey(ctx context.Context, in *StopTeammateKeyRequest, opts ...grpc.CallOption) (*StopTeammateKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StopTeammateKeyResponse)
+	err := c.cc.Invoke(ctx, TeammateKeyService_StopTeammateKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TeammateKeyServiceServer is the server API for TeammateKeyService service.
 // All implementations must embed UnimplementedTeammateKeyServiceServer
 // for forward compatibility.
 //
 // TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-// on. Every call presents a teammate_key_manager project credential
+// on, over Connect and HTTP. It has two callers.
+//
+// A service that manages workstations calls RegisterTeammateKey and
+// RevokeTeammateKey with a teammate_key_manager project credential
 // ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
 // credential selects the project. PERMISSION_DENIED: no valid credential of
-// that kind.
+// that kind. Revoking the credential (AdminRevokeProjectCredential) stops
+// every key it registered: each is refused at its next challenge or
+// exchange, and is not brought back by another credential.
+//
+// A person signed in to the project calls ListTeammateKeys and
+// StopTeammateKey, with their access token in the Authorization header.
 type TeammateKeyServiceServer interface {
 	// Registering a claim again with the same teammate, company, workstation,
 	// key, algorithm and grant returns the same key_id, even after the grant
 	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, or the key is registered for another claim.
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered for another claim.
 	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, or names another teammate, placement or company; a
+	// another claim, names another teammate, placement or company, or was made
+	// before the teammate changed owner; a
 	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
 	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
 	// of the project.
 	RegisterTeammateKey(context.Context, *RegisterTeammateKeyRequest) (*RegisterTeammateKeyResponse, error)
-	// Revoking an unknown claim, or one whose key already stops at or before
-	// the deadline, succeeds and changes nothing. INVALID_ARGUMENT: a blank
-	// claim_id, an unspecified reason or a deadline more than an hour away.
+	// Revoking a claim whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking a claim that has no key ends the
+	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
+	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
+	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
+	// more than an hour away.
 	RevokeTeammateKey(context.Context, *RevokeTeammateKeyRequest) (*RevokeTeammateKeyResponse, error)
+	// Lists a teammate's keys for the person responsible for it. As for every
+	// action on an agent, the caller must be an active person who owns the
+	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: any other caller, with the same answer whether
+	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// FAILED_PRECONDITION: the caller's account is not active.
+	ListTeammateKeys(context.Context, *ListTeammateKeysRequest) (*ListTeammateKeysResponse, error)
+	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
+	// serves and with its refusals. Every challenge and exchange is refused
+	// from this call; a token already issued keeps its own expiry, at most 300
+	// seconds later. A key that has already stopped keeps its time, and one
+	// that is draining stops now. NOT_FOUND: the teammate has no such key.
+	// A stopped key is never started again: hire the teammate under a new
+	// claim.
+	StopTeammateKey(context.Context, *StopTeammateKeyRequest) (*StopTeammateKeyResponse, error)
 	mustEmbedUnimplementedTeammateKeyServiceServer()
 }
 
@@ -9946,6 +10026,12 @@ func (UnimplementedTeammateKeyServiceServer) RegisterTeammateKey(context.Context
 }
 func (UnimplementedTeammateKeyServiceServer) RevokeTeammateKey(context.Context, *RevokeTeammateKeyRequest) (*RevokeTeammateKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeTeammateKey not implemented")
+}
+func (UnimplementedTeammateKeyServiceServer) ListTeammateKeys(context.Context, *ListTeammateKeysRequest) (*ListTeammateKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTeammateKeys not implemented")
+}
+func (UnimplementedTeammateKeyServiceServer) StopTeammateKey(context.Context, *StopTeammateKeyRequest) (*StopTeammateKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopTeammateKey not implemented")
 }
 func (UnimplementedTeammateKeyServiceServer) mustEmbedUnimplementedTeammateKeyServiceServer() {}
 func (UnimplementedTeammateKeyServiceServer) testEmbeddedByValue()                            {}
@@ -10004,6 +10090,42 @@ func _TeammateKeyService_RevokeTeammateKey_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TeammateKeyService_ListTeammateKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTeammateKeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TeammateKeyServiceServer).ListTeammateKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TeammateKeyService_ListTeammateKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TeammateKeyServiceServer).ListTeammateKeys(ctx, req.(*ListTeammateKeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _TeammateKeyService_StopTeammateKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopTeammateKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TeammateKeyServiceServer).StopTeammateKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TeammateKeyService_StopTeammateKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TeammateKeyServiceServer).StopTeammateKey(ctx, req.(*StopTeammateKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TeammateKeyService_ServiceDesc is the grpc.ServiceDesc for TeammateKeyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -10018,6 +10140,14 @@ var TeammateKeyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RevokeTeammateKey",
 			Handler:    _TeammateKeyService_RevokeTeammateKey_Handler,
+		},
+		{
+			MethodName: "ListTeammateKeys",
+			Handler:    _TeammateKeyService_ListTeammateKeys_Handler,
+		},
+		{
+			MethodName: "StopTeammateKey",
+			Handler:    _TeammateKeyService_StopTeammateKey_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -10038,11 +10168,21 @@ const (
 type HireGrantServiceClient interface {
 	// Records that the signed-in person hires the teammate into the placement
 	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. UNAUTHENTICATED: no
+	// for one claim, and it expires after 24 hours unused. It records who owns
+	// the teammate, and registers nothing once the teammate has another owner.
+	// The key it registers outlasts the session, so the call needs what
+	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
+	// session the server still holds, read from the store on this call.
+	// UNAUTHENTICATED: no
 	// session. PERMISSION_DENIED: the caller is not an active person, or is
 	// neither the teammate's owner nor a project admin, or teammate_id is not
 	// an active agent account of the project; every such caller gets the same
 	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
+	// (`reauthentication_required`): the sign-in is older than five minutes or
+	// the session has ended; sign in again. FAILED_PRECONDITION or
+	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
+	// (an unverified email or identity, a missing date of birth, the access
+	// mode or the deny list). FAILED_PRECONDITION
 	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
 	// UNAUTHENTICATED, too, for a session whose recovery email the account no
 	// longer holds.
@@ -10077,11 +10217,21 @@ func (c *hireGrantServiceClient) CreateHireGrant(ctx context.Context, in *Create
 type HireGrantServiceServer interface {
 	// Records that the signed-in person hires the teammate into the placement
 	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. UNAUTHENTICATED: no
+	// for one claim, and it expires after 24 hours unused. It records who owns
+	// the teammate, and registers nothing once the teammate has another owner.
+	// The key it registers outlasts the session, so the call needs what
+	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
+	// session the server still holds, read from the store on this call.
+	// UNAUTHENTICATED: no
 	// session. PERMISSION_DENIED: the caller is not an active person, or is
 	// neither the teammate's owner nor a project admin, or teammate_id is not
 	// an active agent account of the project; every such caller gets the same
 	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
+	// (`reauthentication_required`): the sign-in is older than five minutes or
+	// the session has ended; sign in again. FAILED_PRECONDITION or
+	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
+	// (an unverified email or identity, a missing date of birth, the access
+	// mode or the deny list). FAILED_PRECONDITION
 	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
 	// UNAUTHENTICATED, too, for a session whose recovery email the account no
 	// longer holds.

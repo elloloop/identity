@@ -9,11 +9,21 @@ paths:
       description: |-
         Records that the signed-in person hires the teammate into the placement
          for the company. The grant is single use: RegisterTeammateKey consumes it
-         for one claim, and it expires after 24 hours unused. UNAUTHENTICATED: no
+         for one claim, and it expires after 24 hours unused. It records who owns
+         the teammate, and registers nothing once the teammate has another owner.
+         The key it registers outlasts the session, so the call needs what
+         RegisterAgentMachine needs: a sign-in within the last five minutes, and a
+         session the server still holds, read from the store on this call.
+         UNAUTHENTICATED: no
          session. PERMISSION_DENIED: the caller is not an active person, or is
          neither the teammate's owner nor a project admin, or teammate_id is not
          an active agent account of the project; every such caller gets the same
          answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
+         (`reauthentication_required`): the sign-in is older than five minutes or
+         the session has ended; sign in again. FAILED_PRECONDITION or
+         PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
+         (an unverified email or identity, a missing date of birth, the access
+         mode or the deny list). FAILED_PRECONDITION
          (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
          UNAUTHENTICATED, too, for a session whose recovery email the account no
          longer holds.
@@ -8374,6 +8384,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.VerifyTotpSetupResponse'
+  /identity.v1.TeammateKeyService/ListTeammateKeys:
+    post:
+      tags:
+        - identity.v1.TeammateKeyService
+      summary: ListTeammateKeys
+      description: |-
+        Lists a teammate's keys for the person responsible for it. As for every
+         action on an agent, the caller must be an active person who owns the
+         teammate, or a project admin. UNAUTHENTICATED: no session.
+         PERMISSION_DENIED: any other caller, with the same answer whether
+         teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+         blank teammate_id, a malformed after_key_id or a limit out of range.
+         FAILED_PRECONDITION: the caller's account is not active.
+      operationId: identity.v1.TeammateKeyService.ListTeammateKeys
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListTeammateKeysRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListTeammateKeysResponse'
   /identity.v1.TeammateKeyService/RegisterTeammateKey:
     post:
       tags:
@@ -8383,9 +8436,11 @@ paths:
         Registering a claim again with the same teammate, company, workstation,
          key, algorithm and grant returns the same key_id, even after the grant
          expired. FAILED_PRECONDITION: the claim already has a different
-         registration or was revoked, or the key is registered for another claim.
+         registration or was revoked, with a key or before it had one, or the key
+         is registered for another claim.
          PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-         another claim, or names another teammate, placement or company; a
+         another claim, names another teammate, placement or company, or was made
+         before the teammate changed owner; a
          grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
          blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
          an ECDSA P-256 key, or a teammate_id that is not an active agent account
@@ -8426,9 +8481,12 @@ paths:
         - identity.v1.TeammateKeyService
       summary: RevokeTeammateKey
       description: |-
-        Revoking an unknown claim, or one whose key already stops at or before
-         the deadline, succeeds and changes nothing. INVALID_ARGUMENT: a blank
-         claim_id, an unspecified reason or a deadline more than an hour away.
+        Revoking a claim whose key already stops at or before the deadline
+         succeeds and changes nothing. Revoking a claim that has no key ends the
+         claim at once, whatever the deadline: a later RegisterTeammateKey for it
+         is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
+         is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
+         more than an hour away.
       operationId: identity.v1.TeammateKeyService.RevokeTeammateKey
       parameters:
         - name: Connect-Protocol-Version
@@ -8459,6 +8517,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RevokeTeammateKeyResponse'
+  /identity.v1.TeammateKeyService/StopTeammateKey:
+    post:
+      tags:
+        - identity.v1.TeammateKeyService
+      summary: StopTeammateKey
+      description: |-
+        Stops one of a teammate's keys at once, for the callers ListTeammateKeys
+         serves and with its refusals. Every challenge and exchange is refused
+         from this call; a token already issued keeps its own expiry, at most 300
+         seconds later. A key that has already stopped keeps its time, and one
+         that is draining stops now. NOT_FOUND: the teammate has no such key.
+         A stopped key is never started again: hire the teammate under a new
+         claim.
+      operationId: identity.v1.TeammateKeyService.StopTeammateKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.StopTeammateKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.StopTeammateKeyResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -9469,7 +9570,10 @@ components:
          account_classifier, teammate_key_manager or tenant_operator key is refused on its next call; a revoked publishable,
          secret or mTLS key stops selecting its
          project within GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on
-         each replica, which caches project resolution. The row is kept for audit.
+         each replica, which caches project resolution. Revoking a
+         teammate_key_manager credential also stops every teammate key it
+         registered, at each key's next challenge or exchange. The row is kept for
+         audit.
     identity.v1.AdminRevokeProjectCredentialResponse:
       type: object
       title: AdminRevokeProjectCredentialResponse
@@ -12364,6 +12468,15 @@ components:
          CreateAgentMachineChallenge and ExchangeAgentMachineCredential
          (teammate_key_id) and receives a short access token for the teammate whose
          owner (act.sub) is the person who granted it.
+
+         A key is bound to the teammate's owner when the hire was granted and to the
+         credential that registered it. It is exchanged for a token only while the
+         teammate still has that owner, the owner and the person who granted the
+         hire are admitted to the project as an agent's owner is on every other
+         token an agent gets (active, in standing in a tenant that manages the
+         account, email and identity verified where the deployment requires it, a
+         date of birth where the project does, and let in by the project's access
+         mode and deny list), and the registering credential is not revoked.
     identity.v1.LinkIdentityRequest:
       type: object
       properties:
@@ -12965,6 +13078,43 @@ components:
             hold_until is when the account's recovery hold ends (epoch ms), or 0
              when none is in force. See RecoveryHoldDetails.
       title: ListRecoveryEmailsResponse
+      additionalProperties: false
+    identity.v1.ListTeammateKeysRequest:
+      type: object
+      properties:
+        teammateId:
+          type: string
+          title: teammate_id
+          description: |-
+            teammate_id is an agent account of the caller's project that the caller
+             owns, or any one when the caller is a project admin.
+        afterKeyId:
+          type: string
+          title: after_key_id
+          description: after_key_id is the previous page's next_cursor; empty starts the list.
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: limit is at most 100; zero means 50.
+      title: ListTeammateKeysRequest
+      additionalProperties: false
+    identity.v1.ListTeammateKeysResponse:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.TeammateKey'
+          title: keys
+          description: |-
+            keys are the teammate's keys in key_id order. A revoked key stays listed
+             until the sweeper deletes it, a year after it stopped.
+        nextCursor:
+          type: string
+          title: next_cursor
+          description: next_cursor is the last key_id of this page; empty when the page is.
+      title: ListTeammateKeysResponse
       additionalProperties: false
     identity.v1.ListTenantDomainsRequest:
       type: object
@@ -14922,8 +15072,9 @@ components:
           title: grant_id
           description: |-
             grant_id is a hire grant of the credential's project for this teammate,
-             placement and company, unexpired and not used by another claim. Its
-             person becomes the owner of every token the key is exchanged for.
+             placement and company, unexpired, not used by another claim, and made
+             while the teammate had the owner it has now. Its person becomes the
+             owner (act.sub) of every token the key is exchanged for.
         placementId:
           type: string
           title: placement_id
@@ -15932,6 +16083,30 @@ components:
           description: Access token lifetime in seconds
       title: SignUpWithTenantInvitationResponse
       additionalProperties: false
+    identity.v1.StopTeammateKeyRequest:
+      type: object
+      properties:
+        teammateId:
+          type: string
+          title: teammate_id
+          description: teammate_id is the agent account the key belongs to.
+        keyId:
+          type: string
+          title: key_id
+          description: key_id is a key_id ListTeammateKeys returned for that teammate.
+      title: StopTeammateKeyRequest
+      additionalProperties: false
+    identity.v1.StopTeammateKeyResponse:
+      type: object
+      properties:
+        revokedAt:
+          title: revoked_at
+          description: |-
+            revoked_at is when the key stopped working: this call, or the earlier
+             time something else stopped it.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: StopTeammateKeyResponse
+      additionalProperties: false
     identity.v1.SubmitDateOfBirthRequest:
       type: object
       properties:
@@ -16011,6 +16186,54 @@ components:
           $ref: '#/components/schemas/identity.v1.TenantMembership'
       title: SuspendTenantMemberResponse
       additionalProperties: false
+    identity.v1.TeammateKey:
+      type: object
+      properties:
+        keyId:
+          type: string
+          title: key_id
+        claimId:
+          type: string
+          title: claim_id
+        teammateId:
+          type: string
+          title: teammate_id
+        companyId:
+          type: string
+          title: company_id
+        workstationId:
+          type: string
+          title: workstation_id
+        grantedByUserId:
+          type: string
+          title: granted_by_user_id
+          description: |-
+            granted_by_user_id is the person whose hire grant the key was registered
+             with: act.sub of every token the key is exchanged for.
+        ownerUserId:
+          type: string
+          title: owner_user_id
+          description: |-
+            owner_user_id is the teammate's owner when the hire was granted. The key
+             is exchanged for a token only while the teammate still has this owner.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        revokedAt:
+          title: revoked_at
+          description: |-
+            revoked_at is when the key stops working: past for a key that has
+             stopped, ahead for one that is draining, unset while nothing revoked it.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        revocationReason:
+          title: revocation_reason
+          description: revocation_reason is set whenever revoked_at is.
+          $ref: '#/components/schemas/identity.v1.TeammateKeyRevocationReason'
+      title: TeammateKey
+      additionalProperties: false
+      description: |-
+        TeammateKey is one claim's key as the teammate's owner or a project admin
+         sees it.
     identity.v1.TeammateKeyRevocationReason:
       type: string
       title: TeammateKeyRevocationReason
@@ -16020,6 +16243,7 @@ components:
         - TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED
         - TEAMMATE_KEY_REVOCATION_REASON_REMOVED
         - TEAMMATE_KEY_REVOCATION_REASON_DRIFTED
+        - TEAMMATE_KEY_REVOCATION_REASON_STOPPED
     identity.v1.Tenant:
       type: object
       properties:
@@ -17168,10 +17392,18 @@ tags:
   - name: identity.v1.TeammateKeyService
     description: |-
       TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-       on. Every call presents a teammate_key_manager project credential
+       on, over Connect and HTTP. It has two callers.
+
+       A service that manages workstations calls RegisterTeammateKey and
+       RevokeTeammateKey with a teammate_key_manager project credential
        ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
        credential selects the project. PERMISSION_DENIED: no valid credential of
-       that kind.
+       that kind. Revoking the credential (AdminRevokeProjectCredential) stops
+       every key it registered: each is refused at its next challenge or
+       exchange, and is not brought back by another credential.
+
+       A person signed in to the project calls ListTeammateKeys and
+       StopTeammateKey, with their access token in the Authorization header.
   - name: identity.v1.HireGrantService
     description: |-
       HireGrantService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is on,

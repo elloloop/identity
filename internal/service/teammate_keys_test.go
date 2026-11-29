@@ -108,22 +108,37 @@ func TestTeammateKeyRevocationReasonsAndResults(t *testing.T) {
 	}
 	require.False(t, validTeammateKeyRevocationReason(""))
 	require.False(t, validTeammateKeyRevocationReason("RELEASED"))
+	require.False(t, validTeammateKeyRevocationReason(TeammateKeyStopped), "a managing service cannot say a person stopped the key")
 	require.Equal(t, "denied", registrationResult(errTeammateKeyManager))
 	require.Equal(t, "invalid", registrationResult(ErrInvalidArgument))
 	require.Equal(t, "error", registrationResult(ErrUnavailable))
 }
 
 func TestNewTeammateKeyServiceRefusesWhatCannotServeIt(t *testing.T) {
-	enabled := func() *config.Config {
-		return &config.Config{TeammateKeysEnabled: true, JWTIssuer: "https://auth.example.test", JWTAudience: "https://api.example.test", DefaultProjectID: "project"}
+	auth := func(configure func(*config.Config)) *AuthService {
+		svc := newTestAuthService(t, newFakeRepo())
+		svc.cfg.TeammateKeysEnabled, svc.cfg.AgentsEnabled, svc.cfg.RevocationMode = true, true, config.RevocationModeSession
+		svc.cfg.JWTIssuer, svc.cfg.JWTAudience, svc.cfg.DefaultProjectID = "https://auth.example.test", "https://api.example.test", "project"
+		configure(svc.cfg)
+		return svc
 	}
-	signer := testKeyRing(t)
-	_, err := NewTeammateKeyService(&config.Config{TeammateKeysEnabled: true}, newFakeControlPlaneStore(), newFakeRepo(), signer, nil, nil, nil)
-	require.ErrorContains(t, err, "GATEWAY_JWT_AUDIENCE")
-	_, err = NewTeammateKeyService(enabled(), nil, newFakeRepo(), signer, nil, nil, nil)
+	asConfigured := func(*config.Config) {}
+	store := newTeammateKeyStore(newFakeRepo())
+
+	_, err := NewTeammateKeyService(nil, newFakeControlPlaneStore(), store, nil)
+	require.ErrorIs(t, err, ErrTeammateKeysDisabled)
+	_, err = NewTeammateKeyService(auth(func(c *config.Config) { c.TeammateKeysEnabled = false }), newFakeControlPlaneStore(), store, nil)
+	require.ErrorIs(t, err, ErrTeammateKeysDisabled)
+	_, err = NewTeammateKeyService(auth(func(c *config.Config) { c.JWTAudience = "" }), newFakeControlPlaneStore(), store, nil)
+	require.ErrorContains(t, err, config.EnvJwtAudience)
+	_, err = NewTeammateKeyService(auth(func(c *config.Config) { c.AgentsEnabled = false }), newFakeControlPlaneStore(), store, nil)
+	require.ErrorContains(t, err, config.EnvAgentsEnabled, "teammate tokens stop with agent accounts")
+	_, err = NewTeammateKeyService(auth(asConfigured), nil, store, nil)
 	require.ErrorContains(t, err, "control plane")
-	_, err = NewTeammateKeyService(enabled(), newFakeControlPlaneStore(), newFakeRepo(), signer, nil, nil, nil)
+	_, err = NewTeammateKeyService(auth(asConfigured), newFakeControlPlaneStore(), newFakeRepo(), nil)
 	require.ErrorContains(t, err, "postgres repository")
+	_, err = NewTeammateKeyService(auth(asConfigured), newFakeControlPlaneStore(), store, nil)
+	require.NoError(t, err)
 }
 
 func TestTeammateKeyMetricsRegisterOnce(t *testing.T) {

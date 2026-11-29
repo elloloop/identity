@@ -11,59 +11,59 @@ import (
 
 var errHireGrantCaller = fmt.Errorf("%w: only the teammate's owner or a project admin can grant its hire", ErrPermissionDenied)
 
-// CreateHireGrant records that callerID, the person signed in to the
-// request's project by signIn's session, hires teammateID into placementID
-// for companyID. As for every action on an agent, only its owner or a
-// project admin may, and every other caller is refused alike whether the id
-// names an agent, a person or nothing. The exchange applies the same rule
-// again on every token. The grant is single use and expires after
-// HireGrantLifetime. The key RegisterTeammateKey registers with it outlasts
-// the session, so a session a recovery hold binds, or whose recovery email
-// is gone, is refused (refuseHeldSession).
-func (s *TeammateKeyService) CreateHireGrant(ctx context.Context, callerID string, signIn SessionSignIn, teammateID, placementID, companyID string) (*HireGrant, error) {
-	if callerID == "" {
+// CreateHireGrant records that human, the person signed in to the request's
+// project, hires teammateID into placementID for companyID. As for every
+// action on an agent, only its owner or a project admin may, and every other
+// caller is refused alike whether the id names an agent, a person or
+// nothing. The exchange applies the same rule again on every token. The
+// grant is single use, expires after HireGrantLifetime and records who owns
+// the teammate, so it registers nothing once the teammate has another owner.
+//
+// The key RegisterTeammateKey registers with it outlasts the session, so the
+// call meets the bar of every call that grants such authority
+// (delegatingPerson): a recent sign-in, a session the store still holds, and
+// no recovery hold. The caller must also be admitted as the exchange will
+// require of them on every token (admitAgentOwner).
+func (s *TeammateKeyService) CreateHireGrant(ctx context.Context, human AgentOAuthHuman, teammateID, placementID, companyID string) (*HireGrant, error) {
+	if human.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
 	if !validOAuthClientID(teammateID) || !validOAuthClientID(placementID) || !validOAuthClientID(companyID) {
 		return nil, ErrInvalidArgument
 	}
-	project := s.requestProject(ctx)
-	users := s.base.WithProject(project)
-	if err := refuseHeldSession(ctx, users, s.logger, callerID, signIn, s.now().UnixMilli()); err != nil {
+	refuse := func(step string, refusal error) error {
+		s.auth.audit.Log(ctx, audit.EventHireGrantRefused, audit.WithActor(human.UserID), audit.WithTarget(teammateID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"step": step, "placement_id": placementID, "company_id": companyID}))
+		return refusal
+	}
+	caller, err := s.auth.delegatingPerson(ctx, s.accounts(ctx), human, true)
+	switch {
+	case isManagedStandingUnread(err):
+		return nil, err
+	case errors.Is(err, ErrPermissionDenied):
+		return nil, refuse("caller_not_active_person", errHireGrantCaller)
+	case errors.Is(err, ErrAccountNotActive):
+		return nil, refuse("caller_not_in_standing", errHireGrantCaller)
+	case err != nil:
 		return nil, err
 	}
-	caller, err := users.GetUser(ctx, callerID)
-	if errors.Is(err, ErrNotFound) || err == nil && caller == nil {
-		return nil, ErrUnauthenticated
+	if err := s.auth.admitAgentOwner(ctx, caller, ""); err != nil {
+		if isAgentOAuthAdmissionRefusal(err) {
+			return nil, refuse("caller_not_admitted", err)
+		}
+		return nil, err
 	}
+	teammate, err := s.activeTeammate(ctx, teammateID)
 	if err != nil {
 		return nil, err
 	}
-	refuse := func(step string) error {
-		s.audit.Log(ctx, audit.EventHireGrantRefused, audit.WithActor(callerID), audit.WithTarget(teammateID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"step": step, "placement_id": placementID, "company_id": companyID}))
-		return errHireGrantCaller
-	}
-	if !isActivePerson(caller) {
-		return nil, refuse("caller_not_active_person")
-	}
-	if err := s.standing.refuse(ctx, project, caller, "hire_grant"); err != nil {
-		if isManagedStandingUnread(err) {
-			return nil, err
-		}
-		return nil, refuse("caller_not_in_standing")
-	}
-	teammate, err := users.GetUser(ctx, teammateID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return nil, err
-	}
 	if !mayGrantHire(caller, teammate) {
-		return nil, refuse("not_permitted")
+		return nil, refuse("not_permitted", errHireGrantCaller)
 	}
-	now := s.now()
-	grant := &HireGrant{ID: rand.Text(), OwnerUserID: caller.ID, TeammateID: teammateID, PlacementID: placementID, CompanyID: companyID, CreatedAtMs: now.UnixMilli(), ExpiresAtMs: now.Add(HireGrantLifetime).UnixMilli()}
-	if err = s.repo(project).CreateHireGrant(ctx, grant); err != nil {
+	now := s.auth.nowFunc()
+	grant := &HireGrant{ID: rand.Text(), OwnerUserID: caller.ID, TeammateOwnerID: teammate.OwnerUserID, TeammateID: teammateID, PlacementID: placementID, CompanyID: companyID, CreatedAtMs: now.UnixMilli(), ExpiresAtMs: now.Add(HireGrantLifetime).UnixMilli()}
+	if err = s.repo(ctx).CreateHireGrant(ctx, grant); err != nil {
 		return nil, err
 	}
-	s.audit.Log(ctx, audit.EventHireGrantCreated, audit.WithActor(caller.ID), audit.WithTarget(teammateID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"placement_id": placementID, "company_id": companyID}))
+	s.auth.audit.Log(ctx, audit.EventHireGrantCreated, audit.WithActor(caller.ID), audit.WithTarget(teammateID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"grant_id": grant.ID, "placement_id": placementID, "company_id": companyID, "teammate_owner_id": grant.TeammateOwnerID}))
 	return grant, nil
 }

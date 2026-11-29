@@ -14,8 +14,9 @@ import (
 )
 
 // TeammateKeyManagerHeader carries a teammate_key_manager project credential
-// ("<public id>.<secret>") to TeammateKeyService. Like DirectoryKeyHeader it
-// is not the Authorization header, so the JWT layer never sees it.
+// ("<public id>.<secret>") to TeammateKeyService's RegisterTeammateKey and
+// RevokeTeammateKey. Like DirectoryKeyHeader it is not the Authorization
+// header, so the JWT layer never sees it.
 const TeammateKeyManagerHeader = "X-Teammate-Key-Manager-Key"
 
 const (
@@ -23,13 +24,73 @@ const (
 	exchangeKindTeammate     = "teammate"
 )
 
-// TeammateKeyHandler serves TeammateKeyService.
+// teammateKeyRevocationReasons pairs each revocation reason on the wire with
+// the reason stored on the key.
+var teammateKeyRevocationReasons = map[identitypb.TeammateKeyRevocationReason]string{
+	identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RELEASED:  service.TeammateKeyReleased,
+	identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED: service.TeammateKeyReclaimed,
+	identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_REMOVED:   service.TeammateKeyRemoved,
+	identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_DRIFTED:   service.TeammateKeyDrifted,
+	identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_STOPPED:   service.TeammateKeyStopped,
+}
+
+// teammateKeyRevocationReason is the wire value of a stored reason;
+// unspecified for a key nothing revoked.
+func teammateKeyRevocationReason(stored string) identitypb.TeammateKeyRevocationReason {
+	for wire, reason := range teammateKeyRevocationReasons {
+		if reason == stored {
+			return wire
+		}
+	}
+	return identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED
+}
+
+func teammateKeyToProto(key *service.TeammateKey) *identitypb.TeammateKey {
+	out := &identitypb.TeammateKey{KeyId: key.ID, ClaimId: key.ClaimID, TeammateId: key.TeammateID, CompanyId: key.CompanyID, WorkstationId: key.WorkstationID, GrantedByUserId: key.OwnerUserID, OwnerUserId: key.TeammateOwnerID, CreatedAt: timestamppb.New(time.UnixMilli(key.CreatedAtMs)), RevocationReason: teammateKeyRevocationReason(key.RevocationReason)}
+	if key.RevokedAtMs != 0 {
+		out.RevokedAt = timestamppb.New(time.UnixMilli(key.RevokedAtMs))
+	}
+	return out
+}
+
+// TeammateKeyHandler serves TeammateKeyService: RegisterTeammateKey and
+// RevokeTeammateKey for a managing service's credential, ListTeammateKeys and
+// StopTeammateKey for the signed-in person.
 type TeammateKeyHandler struct {
 	keys *service.TeammateKeyService
 }
 
 func NewTeammateKeyHandler(keys *service.TeammateKeyService) *TeammateKeyHandler {
 	return &TeammateKeyHandler{keys: keys}
+}
+
+func (h *TeammateKeyHandler) ListTeammateKeys(ctx context.Context, req *connect.Request[identitypb.ListTeammateKeysRequest]) (*connect.Response[identitypb.ListTeammateKeysResponse], error) {
+	callerID := authenticatedUserID(req.Header())
+	if callerID == "" {
+		return nil, toConnectError(service.ErrUnauthenticated)
+	}
+	keys, err := h.keys.ListTeammateKeys(ctx, callerID, req.Msg.TeammateId, req.Msg.AfterKeyId, int(req.Msg.Limit), clientIP(req.Header()), clientUserAgent(req.Header()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	out := &identitypb.ListTeammateKeysResponse{}
+	for _, key := range keys {
+		out.Keys = append(out.Keys, teammateKeyToProto(key))
+		out.NextCursor = key.ID
+	}
+	return machineResponse(out), nil
+}
+
+func (h *TeammateKeyHandler) StopTeammateKey(ctx context.Context, req *connect.Request[identitypb.StopTeammateKeyRequest]) (*connect.Response[identitypb.StopTeammateKeyResponse], error) {
+	callerID := authenticatedUserID(req.Header())
+	if callerID == "" {
+		return nil, toConnectError(service.ErrUnauthenticated)
+	}
+	stoppedAt, err := h.keys.StopTeammateKey(ctx, callerID, req.Msg.TeammateId, req.Msg.KeyId, clientIP(req.Header()), clientUserAgent(req.Header()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return machineResponse(&identitypb.StopTeammateKeyResponse{RevokedAt: timestamppb.New(stoppedAt)}), nil
 }
 
 func (h *TeammateKeyHandler) RegisterTeammateKey(ctx context.Context, req *connect.Request[identitypb.RegisterTeammateKeyRequest]) (*connect.Response[identitypb.RegisterTeammateKeyResponse], error) {
@@ -45,17 +106,6 @@ func (h *TeammateKeyHandler) RegisterTeammateKey(ctx context.Context, req *conne
 }
 
 func (h *TeammateKeyHandler) RevokeTeammateKey(ctx context.Context, req *connect.Request[identitypb.RevokeTeammateKeyRequest]) (*connect.Response[identitypb.RevokeTeammateKeyResponse], error) {
-	reason := ""
-	switch req.Msg.Reason {
-	case identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RELEASED:
-		reason = service.TeammateKeyReleased
-	case identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED:
-		reason = service.TeammateKeyReclaimed
-	case identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_REMOVED:
-		reason = service.TeammateKeyRemoved
-	case identitypb.TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_DRIFTED:
-		reason = service.TeammateKeyDrifted
-	}
 	var deadline time.Time
 	if req.Msg.Deadline != nil {
 		if err := req.Msg.Deadline.CheckValid(); err != nil {
@@ -63,7 +113,7 @@ func (h *TeammateKeyHandler) RevokeTeammateKey(ctx context.Context, req *connect
 		}
 		deadline = req.Msg.Deadline.AsTime()
 	}
-	revokedAt, err := h.keys.RevokeTeammateKey(ctx, req.Header().Get(TeammateKeyManagerHeader), req.Msg.ClaimId, reason, deadline)
+	revokedAt, err := h.keys.RevokeTeammateKey(ctx, req.Header().Get(TeammateKeyManagerHeader), req.Msg.ClaimId, teammateKeyRevocationReasons[req.Msg.Reason], deadline)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -84,7 +134,7 @@ func NewHireGrantHandler(keys *service.TeammateKeyService) *HireGrantHandler {
 }
 
 func (h *HireGrantHandler) CreateHireGrant(ctx context.Context, req *connect.Request[identitypb.CreateHireGrantRequest]) (*connect.Response[identitypb.CreateHireGrantResponse], error) {
-	grant, err := h.keys.CreateHireGrant(ctx, authenticatedUserID(req.Header()), authenticatedSignIn(req.Header()), req.Msg.TeammateId, req.Msg.PlacementId, req.Msg.CompanyId)
+	grant, err := h.keys.CreateHireGrant(ctx, agentOAuthHuman(req.Header()), req.Msg.TeammateId, req.Msg.PlacementId, req.Msg.CompanyId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}

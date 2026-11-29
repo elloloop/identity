@@ -15,6 +15,9 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
+// teammateKeyRepo is a repository of a new project that has one active
+// teammate_key_manager credential, the one teammateKey's keys are registered
+// by.
 func teammateKeyRepo(t *testing.T) (*pgRepository, string) {
 	t.Helper()
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
@@ -27,23 +30,38 @@ func teammateKeyRepo(t *testing.T) (*pgRepository, string) {
 	require.NoError(t, err)
 	t.Cleanup(repo.Close)
 	seedProject(ctx, t, repo, project)
+	seedTeammateRegistrar(ctx, t, repo, teammateRegistrar(repo))
 	return repo, project
 }
 
-const teammatePlacement = "placement-1"
+// teammateRegistrar is the id of the credential teammateKey's keys are
+// registered by. Credential ids are unique across projects, so it carries
+// the project's.
+func teammateRegistrar(repo *pgRepository) string { return "registrar-" + repo.projectID }
 
-func teammateKey(claim string, publicKey byte) *service.TeammateKey {
-	return &service.TeammateKey{ID: "key-" + claim, ClaimID: claim, TeammateID: "agent-1", CompanyID: "company-1", WorkstationID: "workstation-1", PublicKey: []byte{0x30, publicKey}, Algorithm: service.TeammateKeyECDSAP256, GrantID: "grant-" + claim, CreatedAtMs: 1000}
+func seedTeammateRegistrar(ctx context.Context, t *testing.T, repo *pgRepository, id string) {
+	t.Helper()
+	_, err := NewProjectStore(repo, true, nil).createProjectCredential(ctx, &ProjectCredential{ID: id, ProjectID: repo.projectID, Kind: service.CredentialKindTeammateKeyManager, PublicID: "tk_" + id, SecretHash: "hash"})
+	require.NoError(t, err)
 }
 
-func storedTeammateKey(claim string, publicKey byte) *service.TeammateKey {
-	key := teammateKey(claim, publicKey)
-	key.OwnerUserID = "lead-1"
+const (
+	teammatePlacement = "placement-1"
+	teammateOwner     = "lead-1"
+)
+
+func teammateKey(repo *pgRepository, claim string, publicKey byte) *service.TeammateKey {
+	return &service.TeammateKey{ID: "key-" + claim, ClaimID: claim, TeammateID: "agent-1", CompanyID: "company-1", WorkstationID: "workstation-1", PublicKey: []byte{0x30, publicKey}, Algorithm: service.TeammateKeyECDSAP256, GrantID: "grant-" + claim, TeammateOwnerID: teammateOwner, RegistrarCredentialID: teammateRegistrar(repo), CreatedAtMs: 1000}
+}
+
+func storedTeammateKey(repo *pgRepository, claim string, publicKey byte) *service.TeammateKey {
+	key := teammateKey(repo, claim, publicKey)
+	key.OwnerUserID = teammateOwner
 	return key
 }
 
 func hireGrant(id string) *service.HireGrant {
-	return &service.HireGrant{ID: id, OwnerUserID: "lead-1", TeammateID: "agent-1", PlacementID: teammatePlacement, CompanyID: "company-1", CreatedAtMs: 500, ExpiresAtMs: 10000}
+	return &service.HireGrant{ID: id, OwnerUserID: teammateOwner, TeammateOwnerID: teammateOwner, TeammateID: "agent-1", PlacementID: teammatePlacement, CompanyID: "company-1", CreatedAtMs: 500, ExpiresAtMs: 10000}
 }
 
 func registerGranted(ctx context.Context, t *testing.T, repo *pgRepository, key *service.TeammateKey) (*service.TeammateKey, error) {
@@ -123,23 +141,23 @@ func TestHireGrantMigrationRoundTrip(t *testing.T) {
 func TestTeammateKeyRegistrationIsOnePerClaimAndKey(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
-	stored, err := registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	stored, err := registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
-	require.Equal(t, storedTeammateKey("claim-a", 1), stored)
+	require.Equal(t, storedTeammateKey(repo, "claim-a", 1), stored)
 
-	retry := teammateKey("claim-a", 2)
+	retry := teammateKey(repo, "claim-a", 2)
 	retry.ID = "key-other"
 	retry.GrantID = "grant-retry"
 	stored, err = registerGranted(ctx, t, repo, retry)
 	require.NoError(t, err)
 	require.Equal(t, "key-claim-a", stored.ID)
 	require.Equal(t, []byte{0x30, 1}, stored.PublicKey)
-	unused := teammateKey("claim-z", 3)
+	unused := teammateKey(repo, "claim-z", 3)
 	unused.GrantID = "grant-retry"
 	_, err = repo.RegisterTeammateKey(ctx, unused, teammatePlacement)
 	require.NoError(t, err, "a claim that already had a key leaves the grant unused")
 
-	_, err = registerGranted(ctx, t, repo, teammateKey("claim-b", 1))
+	_, err = registerGranted(ctx, t, repo, teammateKey(repo, "claim-b", 1))
 	require.ErrorIs(t, err, service.ErrAlreadyExists)
 	missing, err := repo.GetTeammateKey(ctx, "key-claim-b")
 	require.NoError(t, err)
@@ -147,7 +165,7 @@ func TestTeammateKeyRegistrationIsOnePerClaimAndKey(t *testing.T) {
 
 	got, err := repo.GetTeammateKey(ctx, "key-claim-a")
 	require.NoError(t, err)
-	require.Equal(t, storedTeammateKey("claim-a", 1), got)
+	require.Equal(t, storedTeammateKey(repo, "claim-a", 1), got)
 	other, ok := repo.WithProject("another-project").(*pgRepository)
 	require.True(t, ok)
 	hidden, err := other.GetTeammateKey(ctx, "key-claim-a")
@@ -178,51 +196,45 @@ func TestTeammateKeyRegistrationConsumesOnlyAMatchingGrant(t *testing.T) {
 			full.ExpiresAtMs = grant.ExpiresAtMs
 		}
 		require.NoError(t, repo.CreateHireGrant(ctx, full))
-		key := teammateKey("claim-"+strings.ReplaceAll(name, " ", "-"), 9)
+		key := teammateKey(repo, "claim-"+strings.ReplaceAll(name, " ", "-"), 9)
 		key.GrantID = full.ID
 		_, err := repo.RegisterTeammateKey(ctx, key, teammatePlacement)
 		require.ErrorIs(t, err, service.ErrHireGrantRefused, name)
 	}
-	unknown := teammateKey("claim-unknown", 8)
+	unknown := teammateKey(repo, "claim-unknown", 8)
 	unknown.GrantID = "grant-unknown"
 	_, err := repo.RegisterTeammateKey(ctx, unknown, teammatePlacement)
 	require.ErrorIs(t, err, service.ErrHireGrantRefused)
 
-	_, err = registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	_, err = registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
-	again, err := repo.RegisterTeammateKey(ctx, teammateKey("claim-a", 1), teammatePlacement)
+	again, err := repo.RegisterTeammateKey(ctx, teammateKey(repo, "claim-a", 1), teammatePlacement)
 	require.NoError(t, err, "a retry of the claim that used the grant")
 	require.Equal(t, "key-claim-a", again.ID)
-	reused := teammateKey("claim-b", 2)
+	reused := teammateKey(repo, "claim-b", 2)
 	reused.GrantID = "grant-claim-a"
 	_, err = repo.RegisterTeammateKey(ctx, reused, teammatePlacement)
 	require.ErrorIs(t, err, service.ErrHireGrantRefused, "a grant used by another claim")
 	other, ok := repo.WithProject("another-project").(*pgRepository)
 	require.True(t, ok)
 	require.NoError(t, repo.CreateHireGrant(ctx, hireGrant("grant-claim-c")))
-	_, err = other.RegisterTeammateKey(ctx, teammateKey("claim-c", 3), teammatePlacement)
+	_, err = other.RegisterTeammateKey(ctx, teammateKey(repo, "claim-c", 3), teammatePlacement)
 	require.ErrorIs(t, err, service.ErrHireGrantRefused, "a grant of another project")
 }
 
 func TestTeammateKeyRevocationEndsChallenges(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
-	_, err := registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	_, err := registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "challenge-1", KeyID: "key-claim-a", Message: "m", CreatedAtMs: 2000, ExpiresAtMs: 62000}))
 
-	stopsAt, changed, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 3000, 3000)
+	revocation, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 3000, 3000)
 	require.NoError(t, err)
-	require.True(t, changed)
-	require.Equal(t, int64(3000), stopsAt)
-	stopsAt, changed, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyRemoved, 4000, 4000)
+	require.Equal(t, service.TeammateKeyRevocation{KeyID: "key-claim-a", StopsAtMs: 3000, Changed: true}, revocation)
+	revocation, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyRemoved, 4000, 4000)
 	require.NoError(t, err)
-	require.False(t, changed)
-	require.Equal(t, int64(3000), stopsAt)
-	stopsAt, changed, err = repo.RevokeTeammateKey(ctx, "claim-unknown", service.TeammateKeyReleased, 4000, 4000)
-	require.NoError(t, err)
-	require.False(t, changed)
-	require.Zero(t, stopsAt)
+	require.Equal(t, service.TeammateKeyRevocation{KeyID: "key-claim-a", StopsAtMs: 3000}, revocation, "a key that already stopped keeps its time")
 
 	key, err := repo.GetTeammateKey(ctx, "key-claim-a")
 	require.NoError(t, err)
@@ -236,7 +248,7 @@ func TestTeammateKeyRevocationEndsChallenges(t *testing.T) {
 	err = repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "challenge-3", KeyID: "key-unknown", Message: "m", CreatedAtMs: 5000, ExpiresAtMs: 65000})
 	require.ErrorIs(t, err, service.ErrUnauthenticated)
 
-	stored, err := repo.RegisterTeammateKey(ctx, teammateKey("claim-a", 1), teammatePlacement)
+	stored, err := repo.RegisterTeammateKey(ctx, teammateKey(repo, "claim-a", 1), teammatePlacement)
 	require.NoError(t, err)
 	require.Equal(t, int64(3000), stored.RevokedAtMs)
 }
@@ -244,18 +256,16 @@ func TestTeammateKeyRevocationEndsChallenges(t *testing.T) {
 func TestTeammateKeyRevocationDeadlineEndsTheKeyWithNoFurtherCall(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
-	_, err := registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	_, err := registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "pending", KeyID: "key-claim-a", Message: "m", CreatedAtMs: 2000, ExpiresAtMs: 62000}))
 
-	stopsAt, changed, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 50000, 3000)
+	revocation, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 50000, 3000)
 	require.NoError(t, err)
-	require.True(t, changed)
-	require.Equal(t, int64(50000), stopsAt)
-	stopsAt, changed, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 90000, 4000)
+	require.Equal(t, service.TeammateKeyRevocation{KeyID: "key-claim-a", StopsAtMs: 50000, Changed: true}, revocation)
+	revocation, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReleased, 90000, 4000)
 	require.NoError(t, err)
-	require.False(t, changed, "a later deadline never moves it back")
-	require.Equal(t, int64(50000), stopsAt)
+	require.Equal(t, service.TeammateKeyRevocation{KeyID: "key-claim-a", StopsAtMs: 50000}, revocation, "a later deadline never moves it back")
 
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "draining", KeyID: "key-claim-a", Message: "m", CreatedAtMs: 49000, ExpiresAtMs: 109000}))
 	consumed, stopsAt, err := repo.ConsumeTeammateKeyChallenge(ctx, "pending", "key-claim-a", 49999)
@@ -268,10 +278,9 @@ func TestTeammateKeyRevocationDeadlineEndsTheKeyWithNoFurtherCall(t *testing.T) 
 	err = repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "late", KeyID: "key-claim-a", Message: "m", CreatedAtMs: 50000, ExpiresAtMs: 110000})
 	require.ErrorIs(t, err, service.ErrUnauthenticated)
 
-	stopsAt, changed, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyDrifted, 20000, 20000)
+	revocation, err = repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyDrifted, 20000, 20000)
 	require.NoError(t, err)
-	require.True(t, changed, "an earlier time brings it forward")
-	require.Equal(t, int64(20000), stopsAt)
+	require.Equal(t, service.TeammateKeyRevocation{KeyID: "key-claim-a", StopsAtMs: 20000, Changed: true}, revocation, "an earlier time brings it forward")
 	key, err := repo.GetTeammateKey(ctx, "key-claim-a")
 	require.NoError(t, err)
 	require.Equal(t, service.TeammateKeyDrifted, key.RevocationReason)
@@ -283,9 +292,9 @@ func TestTeammateKeyRevocationDeadlineEndsTheKeyWithNoFurtherCall(t *testing.T) 
 func TestTeammateKeyChallengeIsSingleUseAndBounded(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
-	_, err := registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	_, err := registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
-	_, err = registerGranted(ctx, t, repo, teammateKey("claim-b", 2))
+	_, err = registerGranted(ctx, t, repo, teammateKey(repo, "claim-b", 2))
 	require.NoError(t, err)
 	for i := range service.MaxTeammateKeyChallenges {
 		require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: fmt.Sprintf("challenge-%d", i), KeyID: "key-claim-a", Message: "m", CreatedAtMs: 1000, ExpiresAtMs: 61000}))
@@ -317,7 +326,7 @@ func TestTeammateKeyChallengeIsSingleUseAndBounded(t *testing.T) {
 func TestTeammateKeyConsumeRefusesARevokedKey(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
-	_, err := registerGranted(ctx, t, repo, teammateKey("claim-a", 1))
+	_, err := registerGranted(ctx, t, repo, teammateKey(repo, "claim-a", 1))
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "challenge-1", KeyID: "key-claim-a", Message: "m", CreatedAtMs: 1000, ExpiresAtMs: 61000}))
 	_, err = repo.pool.Exec(ctx, `UPDATE teammate_keys SET revoked_at_ms=2000,revocation_reason='drifted' WHERE project_id=$1 AND id='key-claim-a'`, repo.projectID)
@@ -331,16 +340,22 @@ func TestTeammateKeySweeps(t *testing.T) {
 	repo, _ := teammateKeyRepo(t)
 	ctx := context.Background()
 	for i, claim := range []string{"claim-a", "claim-b", "claim-c"} {
-		_, err := registerGranted(ctx, t, repo, teammateKey(claim, byte(i)))
+		_, err := registerGranted(ctx, t, repo, teammateKey(repo, claim, byte(i)))
 		require.NoError(t, err)
 	}
-	require.NoError(t, repo.CreateHireGrant(ctx, &service.HireGrant{ID: "grant-late", OwnerUserID: "lead-1", TeammateID: "agent-1", PlacementID: teammatePlacement, CompanyID: "company-1", CreatedAtMs: 500, ExpiresAtMs: 20000}))
+	late := hireGrant("grant-late")
+	late.ExpiresAtMs = 20000
+	require.NoError(t, repo.CreateHireGrant(ctx, late))
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "old", KeyID: "key-claim-c", Message: "m", CreatedAtMs: 1000, ExpiresAtMs: 61000}))
 	require.NoError(t, repo.CreateTeammateKeyChallenge(ctx, &service.TeammateKeyChallenge{ID: "new", KeyID: "key-claim-c", Message: "m", CreatedAtMs: 60000, ExpiresAtMs: 120000}))
-	_, _, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReclaimed, 1000, 1000)
+	_, err := repo.RevokeTeammateKey(ctx, "claim-a", service.TeammateKeyReclaimed, 1000, 1000)
 	require.NoError(t, err)
-	_, _, err = repo.RevokeTeammateKey(ctx, "claim-b", service.TeammateKeyReclaimed, 5000, 5000)
+	_, err = repo.RevokeTeammateKey(ctx, "claim-b", service.TeammateKeyReclaimed, 5000, 5000)
 	require.NoError(t, err)
+	for claim, at := range map[string]int64{"claim-never-old": 1000, "claim-never-new": 5000} {
+		_, err = repo.RevokeTeammateKey(ctx, claim, service.TeammateKeyReclaimed, at, at)
+		require.NoError(t, err)
+	}
 
 	for _, limit := range []int{0, 10001} {
 		require.ErrorIs(t, repo.DeleteExpiredTeammateKeyChallenges(ctx, 61000, limit), service.ErrInvalidArgument)
@@ -361,6 +376,7 @@ func TestTeammateKeySweeps(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, present, key != nil, id)
 	}
+	require.Equal(t, []string{"claim-never-new"}, revokedTeammateClaims(ctx, t, repo), "a claim revoked without a key is remembered as long as a revoked key")
 
 	require.NoError(t, repo.DeleteHireGrantsExpiredBefore(ctx, 10000, 100))
 	var grants []string
@@ -373,7 +389,7 @@ func TestTeammateKeySweeps(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	require.Equal(t, []string{"grant-late"}, grants)
-	again, err := repo.RegisterTeammateKey(ctx, teammateKey("claim-c", 2), teammatePlacement)
+	again, err := repo.RegisterTeammateKey(ctx, teammateKey(repo, "claim-c", 2), teammatePlacement)
 	require.NoError(t, err, "a retry needs no live grant once its claim has the key")
 	require.Equal(t, "key-claim-c", again.ID)
 }

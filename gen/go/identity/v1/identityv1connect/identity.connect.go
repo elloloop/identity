@@ -674,6 +674,12 @@ const (
 	// TeammateKeyServiceRevokeTeammateKeyProcedure is the fully-qualified name of the
 	// TeammateKeyService's RevokeTeammateKey RPC.
 	TeammateKeyServiceRevokeTeammateKeyProcedure = "/identity.v1.TeammateKeyService/RevokeTeammateKey"
+	// TeammateKeyServiceListTeammateKeysProcedure is the fully-qualified name of the
+	// TeammateKeyService's ListTeammateKeys RPC.
+	TeammateKeyServiceListTeammateKeysProcedure = "/identity.v1.TeammateKeyService/ListTeammateKeys"
+	// TeammateKeyServiceStopTeammateKeyProcedure is the fully-qualified name of the
+	// TeammateKeyService's StopTeammateKey RPC.
+	TeammateKeyServiceStopTeammateKeyProcedure = "/identity.v1.TeammateKeyService/StopTeammateKey"
 	// HireGrantServiceCreateHireGrantProcedure is the fully-qualified name of the HireGrantService's
 	// CreateHireGrant RPC.
 	HireGrantServiceCreateHireGrantProcedure = "/identity.v1.HireGrantService/CreateHireGrant"
@@ -7966,18 +7972,39 @@ type TeammateKeyServiceClient interface {
 	// Registering a claim again with the same teammate, company, workstation,
 	// key, algorithm and grant returns the same key_id, even after the grant
 	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, or the key is registered for another claim.
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered for another claim.
 	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, or names another teammate, placement or company; a
+	// another claim, names another teammate, placement or company, or was made
+	// before the teammate changed owner; a
 	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
 	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
 	// of the project.
 	RegisterTeammateKey(context.Context, *connect.Request[v1.RegisterTeammateKeyRequest]) (*connect.Response[v1.RegisterTeammateKeyResponse], error)
-	// Revoking an unknown claim, or one whose key already stops at or before
-	// the deadline, succeeds and changes nothing. INVALID_ARGUMENT: a blank
-	// claim_id, an unspecified reason or a deadline more than an hour away.
+	// Revoking a claim whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking a claim that has no key ends the
+	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
+	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
+	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
+	// more than an hour away.
 	RevokeTeammateKey(context.Context, *connect.Request[v1.RevokeTeammateKeyRequest]) (*connect.Response[v1.RevokeTeammateKeyResponse], error)
+	// Lists a teammate's keys for the person responsible for it. As for every
+	// action on an agent, the caller must be an active person who owns the
+	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: any other caller, with the same answer whether
+	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// FAILED_PRECONDITION: the caller's account is not active.
+	ListTeammateKeys(context.Context, *connect.Request[v1.ListTeammateKeysRequest]) (*connect.Response[v1.ListTeammateKeysResponse], error)
+	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
+	// serves and with its refusals. Every challenge and exchange is refused
+	// from this call; a token already issued keeps its own expiry, at most 300
+	// seconds later. A key that has already stopped keeps its time, and one
+	// that is draining stops now. NOT_FOUND: the teammate has no such key.
+	// A stopped key is never started again: hire the teammate under a new
+	// claim.
+	StopTeammateKey(context.Context, *connect.Request[v1.StopTeammateKeyRequest]) (*connect.Response[v1.StopTeammateKeyResponse], error)
 }
 
 // NewTeammateKeyServiceClient constructs a client for the identity.v1.TeammateKeyService service.
@@ -8003,6 +8030,18 @@ func NewTeammateKeyServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(teammateKeyServiceMethods.ByName("RevokeTeammateKey")),
 			connect.WithClientOptions(opts...),
 		),
+		listTeammateKeys: connect.NewClient[v1.ListTeammateKeysRequest, v1.ListTeammateKeysResponse](
+			httpClient,
+			baseURL+TeammateKeyServiceListTeammateKeysProcedure,
+			connect.WithSchema(teammateKeyServiceMethods.ByName("ListTeammateKeys")),
+			connect.WithClientOptions(opts...),
+		),
+		stopTeammateKey: connect.NewClient[v1.StopTeammateKeyRequest, v1.StopTeammateKeyResponse](
+			httpClient,
+			baseURL+TeammateKeyServiceStopTeammateKeyProcedure,
+			connect.WithSchema(teammateKeyServiceMethods.ByName("StopTeammateKey")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -8010,6 +8049,8 @@ func NewTeammateKeyServiceClient(httpClient connect.HTTPClient, baseURL string, 
 type teammateKeyServiceClient struct {
 	registerTeammateKey *connect.Client[v1.RegisterTeammateKeyRequest, v1.RegisterTeammateKeyResponse]
 	revokeTeammateKey   *connect.Client[v1.RevokeTeammateKeyRequest, v1.RevokeTeammateKeyResponse]
+	listTeammateKeys    *connect.Client[v1.ListTeammateKeysRequest, v1.ListTeammateKeysResponse]
+	stopTeammateKey     *connect.Client[v1.StopTeammateKeyRequest, v1.StopTeammateKeyResponse]
 }
 
 // RegisterTeammateKey calls identity.v1.TeammateKeyService.RegisterTeammateKey.
@@ -8022,23 +8063,54 @@ func (c *teammateKeyServiceClient) RevokeTeammateKey(ctx context.Context, req *c
 	return c.revokeTeammateKey.CallUnary(ctx, req)
 }
 
+// ListTeammateKeys calls identity.v1.TeammateKeyService.ListTeammateKeys.
+func (c *teammateKeyServiceClient) ListTeammateKeys(ctx context.Context, req *connect.Request[v1.ListTeammateKeysRequest]) (*connect.Response[v1.ListTeammateKeysResponse], error) {
+	return c.listTeammateKeys.CallUnary(ctx, req)
+}
+
+// StopTeammateKey calls identity.v1.TeammateKeyService.StopTeammateKey.
+func (c *teammateKeyServiceClient) StopTeammateKey(ctx context.Context, req *connect.Request[v1.StopTeammateKeyRequest]) (*connect.Response[v1.StopTeammateKeyResponse], error) {
+	return c.stopTeammateKey.CallUnary(ctx, req)
+}
+
 // TeammateKeyServiceHandler is an implementation of the identity.v1.TeammateKeyService service.
 type TeammateKeyServiceHandler interface {
 	// Registering a claim again with the same teammate, company, workstation,
 	// key, algorithm and grant returns the same key_id, even after the grant
 	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, or the key is registered for another claim.
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered for another claim.
 	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, or names another teammate, placement or company; a
+	// another claim, names another teammate, placement or company, or was made
+	// before the teammate changed owner; a
 	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
 	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
 	// of the project.
 	RegisterTeammateKey(context.Context, *connect.Request[v1.RegisterTeammateKeyRequest]) (*connect.Response[v1.RegisterTeammateKeyResponse], error)
-	// Revoking an unknown claim, or one whose key already stops at or before
-	// the deadline, succeeds and changes nothing. INVALID_ARGUMENT: a blank
-	// claim_id, an unspecified reason or a deadline more than an hour away.
+	// Revoking a claim whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking a claim that has no key ends the
+	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
+	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
+	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
+	// more than an hour away.
 	RevokeTeammateKey(context.Context, *connect.Request[v1.RevokeTeammateKeyRequest]) (*connect.Response[v1.RevokeTeammateKeyResponse], error)
+	// Lists a teammate's keys for the person responsible for it. As for every
+	// action on an agent, the caller must be an active person who owns the
+	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: any other caller, with the same answer whether
+	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// FAILED_PRECONDITION: the caller's account is not active.
+	ListTeammateKeys(context.Context, *connect.Request[v1.ListTeammateKeysRequest]) (*connect.Response[v1.ListTeammateKeysResponse], error)
+	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
+	// serves and with its refusals. Every challenge and exchange is refused
+	// from this call; a token already issued keeps its own expiry, at most 300
+	// seconds later. A key that has already stopped keeps its time, and one
+	// that is draining stops now. NOT_FOUND: the teammate has no such key.
+	// A stopped key is never started again: hire the teammate under a new
+	// claim.
+	StopTeammateKey(context.Context, *connect.Request[v1.StopTeammateKeyRequest]) (*connect.Response[v1.StopTeammateKeyResponse], error)
 }
 
 // NewTeammateKeyServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -8060,12 +8132,28 @@ func NewTeammateKeyServiceHandler(svc TeammateKeyServiceHandler, opts ...connect
 		connect.WithSchema(teammateKeyServiceMethods.ByName("RevokeTeammateKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	teammateKeyServiceListTeammateKeysHandler := connect.NewUnaryHandler(
+		TeammateKeyServiceListTeammateKeysProcedure,
+		svc.ListTeammateKeys,
+		connect.WithSchema(teammateKeyServiceMethods.ByName("ListTeammateKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
+	teammateKeyServiceStopTeammateKeyHandler := connect.NewUnaryHandler(
+		TeammateKeyServiceStopTeammateKeyProcedure,
+		svc.StopTeammateKey,
+		connect.WithSchema(teammateKeyServiceMethods.ByName("StopTeammateKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.TeammateKeyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TeammateKeyServiceRegisterTeammateKeyProcedure:
 			teammateKeyServiceRegisterTeammateKeyHandler.ServeHTTP(w, r)
 		case TeammateKeyServiceRevokeTeammateKeyProcedure:
 			teammateKeyServiceRevokeTeammateKeyHandler.ServeHTTP(w, r)
+		case TeammateKeyServiceListTeammateKeysProcedure:
+			teammateKeyServiceListTeammateKeysHandler.ServeHTTP(w, r)
+		case TeammateKeyServiceStopTeammateKeyProcedure:
+			teammateKeyServiceStopTeammateKeyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8083,15 +8171,33 @@ func (UnimplementedTeammateKeyServiceHandler) RevokeTeammateKey(context.Context,
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.TeammateKeyService.RevokeTeammateKey is not implemented"))
 }
 
+func (UnimplementedTeammateKeyServiceHandler) ListTeammateKeys(context.Context, *connect.Request[v1.ListTeammateKeysRequest]) (*connect.Response[v1.ListTeammateKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.TeammateKeyService.ListTeammateKeys is not implemented"))
+}
+
+func (UnimplementedTeammateKeyServiceHandler) StopTeammateKey(context.Context, *connect.Request[v1.StopTeammateKeyRequest]) (*connect.Response[v1.StopTeammateKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.TeammateKeyService.StopTeammateKey is not implemented"))
+}
+
 // HireGrantServiceClient is a client for the identity.v1.HireGrantService service.
 type HireGrantServiceClient interface {
 	// Records that the signed-in person hires the teammate into the placement
 	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. UNAUTHENTICATED: no
+	// for one claim, and it expires after 24 hours unused. It records who owns
+	// the teammate, and registers nothing once the teammate has another owner.
+	// The key it registers outlasts the session, so the call needs what
+	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
+	// session the server still holds, read from the store on this call.
+	// UNAUTHENTICATED: no
 	// session. PERMISSION_DENIED: the caller is not an active person, or is
 	// neither the teammate's owner nor a project admin, or teammate_id is not
 	// an active agent account of the project; every such caller gets the same
 	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
+	// (`reauthentication_required`): the sign-in is older than five minutes or
+	// the session has ended; sign in again. FAILED_PRECONDITION or
+	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
+	// (an unverified email or identity, a missing date of birth, the access
+	// mode or the deny list). FAILED_PRECONDITION
 	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
 	// UNAUTHENTICATED, too, for a session whose recovery email the account no
 	// longer holds.
@@ -8132,11 +8238,21 @@ func (c *hireGrantServiceClient) CreateHireGrant(ctx context.Context, req *conne
 type HireGrantServiceHandler interface {
 	// Records that the signed-in person hires the teammate into the placement
 	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. UNAUTHENTICATED: no
+	// for one claim, and it expires after 24 hours unused. It records who owns
+	// the teammate, and registers nothing once the teammate has another owner.
+	// The key it registers outlasts the session, so the call needs what
+	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
+	// session the server still holds, read from the store on this call.
+	// UNAUTHENTICATED: no
 	// session. PERMISSION_DENIED: the caller is not an active person, or is
 	// neither the teammate's owner nor a project admin, or teammate_id is not
 	// an active agent account of the project; every such caller gets the same
 	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
+	// (`reauthentication_required`): the sign-in is older than five minutes or
+	// the session has ended; sign in again. FAILED_PRECONDITION or
+	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
+	// (an unverified email or identity, a missing date of birth, the access
+	// mode or the deny list). FAILED_PRECONDITION
 	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
 	// UNAUTHENTICATED, too, for a session whose recovery email the account no
 	// longer holds.

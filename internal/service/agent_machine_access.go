@@ -34,7 +34,7 @@ func (s *AgentOAuthService) currentMachine(ctx context.Context, id, agent string
 	if !s.resourceConfigured(ctx, machine.Resource) {
 		return nil, authority, s.invalidateMachine(ctx, machine)
 	}
-	if err = s.admitOwner(ctx, authority.Owner, machine.Product); err != nil {
+	if err = s.auth.admitAgentOwner(ctx, authority.Owner, machine.Product); err != nil {
 		if isAgentOAuthAdmissionRefusal(err) {
 			return nil, authority, s.invalidateMachine(ctx, machine)
 		}

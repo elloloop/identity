@@ -162,9 +162,11 @@ var AuthExemptPaths = map[string]bool{
 	// MatchTenantMemberPhones is authenticated the same way, by the
 	// directory service, and never by a user's token.
 	"/identity.v1.IdentityService/MatchTenantMemberPhones": true,
-	// TeammateKeyService is called by a service holding a teammate_key_manager
-	// project credential in X-Teammate-Key-Manager-Key, which the service
-	// verifies and which selects the project.
+	// These two TeammateKeyService calls are made by a service holding a
+	// teammate_key_manager project credential in X-Teammate-Key-Manager-Key,
+	// which the service verifies and which selects the project. Its other
+	// calls, ListTeammateKeys and StopTeammateKey, are a signed-in person's
+	// and stay behind the JWT.
 	"/identity.v1.TeammateKeyService/RegisterTeammateKey": true,
 	"/identity.v1.TeammateKeyService/RevokeTeammateKey":   true,
 	"/.well-known/jwks.json":                              true,

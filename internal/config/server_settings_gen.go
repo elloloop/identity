@@ -770,7 +770,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_JWT_ISSUER",
 		Value:       func(c *Config) any { return c.JWTIssuer },
 		Type:        SettingTypeString,
-		Required:    true,
 		Description: "when non-empty, is stamped on every minted token as the \"iss\" claim, so a verifier can pin the issuer.",
 		Category:    "JWT & tokens",
 	},
@@ -1429,7 +1428,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitDirectoryPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "120",
-		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the TeammateKeyService (teammate_key_manager) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and HireGrantService over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the TeammateKeyService (teammate_key_manager) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and HireGrantService and the TeammateKeyService calls a person makes (ListTeammateKeys, StopTeammateKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
 		Category:    "Rate limiting",
 	},
 	{

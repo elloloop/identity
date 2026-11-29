@@ -163,8 +163,13 @@ No application machine policy or existing expiring approval is silently extended
 agent a key bound to one claim on one workstation, made where the private key
 cannot leave the machine. Teammate keys are ECDSA P-256, the key a TPM makes;
 Ed25519 is refused. Enable <code>GATEWAY_TEAMMATE_KEYS_ENABLED</code> (off by
-default; it needs the postgres driver, <code>GATEWAY_JWT_ISSUER</code> and
-<code>GATEWAY_JWT_AUDIENCE</code>). Off, <code>TeammateKeyService</code> and
+default). It needs the postgres driver and <code>GATEWAY_JWT_AUDIENCE</code>,
+and what <code>GATEWAY_AGENT_OAUTH_ENABLED</code> needs:
+<code>GATEWAY_AGENTS_ENABLED</code>, so that turning agent accounts off stops
+teammate tokens; <code>GATEWAY_REVOCATION_MODE=session</code>, so that a hire
+is granted from a session the server can end; and a
+<code>GATEWAY_JWT_ISSUER</code> that is an HTTPS origin. Without one of them
+the server refuses to start. Off, <code>TeammateKeyService</code> and
 <code>HireGrantService</code> are not served and a challenge or exchange naming
 a teammate key answers <code>FAILED_PRECONDITION</code>.</p>
 <h3>The hire grant</h3>
@@ -178,16 +183,29 @@ who owns the teammate, or a project admin; anyone else, and a
 hours unused. The grant is what lets a key be registered for the teammate, so
 the managing service's credential alone cannot mint tokens for anyone, and its
 person becomes the owner of every token the key is exchanged for.</p>
+<p>The key outlasts the session that granted it, so the call needs what
+<code>RegisterAgentMachine</code> needs. The person must have signed in within
+the last five minutes, and their session must be one the server still holds,
+read from the store on this call and not from a replica's session cache:
+otherwise it is <code>FAILED_PRECONDITION</code>
+(<code>reauthentication_required</code>), and the application sends them to sign
+in again. The project must also admit the caller now, by the rule the exchange
+applies on every token (below); a caller it no longer admits gets the answer a
+sign-in would give them. The grant records who owns the teammate, and registers
+nothing once the teammate has another owner. It is audited as
+<code>hire_grant_created</code> with its <code>grant_id</code>.</p>
 <h3>Registering and revoking a key</h3>
 <p>An operator mints a <code>teammate_key_manager</code> project credential with
 <code>AdminCreateProjectCredential</code>. The managing service presents it in the
 <code>X-Teammate-Key-Manager-Key</code> header; it authorizes
-<code>TeammateKeyService</code> in that project and nothing else.
+<code>RegisterTeammateKey</code> and <code>RevokeTeammateKey</code> in that
+project and nothing else.
 <code>RegisterTeammateKey(claim_id, teammate_id, company_id, workstation_id,
 public_key, algorithm, grant_id, placement_id)</code> takes a DER
 SubjectPublicKeyInfo of a P-256 key and an active agent account of the project,
 and consumes the grant: it must name this teammate, placement and company, be
-unexpired and be unused, or used by this claim. Otherwise it is
+unexpired, be unused or used by this claim, and have been made while the
+teammate had the owner it has now. Otherwise it is
 <code>PERMISSION_DENIED</code>, counted as
 <code>identity_teammate_keys_registered_total{`{result="grant_refused"}`}</code> and
 audited as <code>hire_grant_refused</code>. The claim is the idempotency key: the
@@ -196,7 +214,18 @@ expired; one claim has one key, so a different key or grant for it, a revoked
 claim or a key already registered for another claim, revoked or not, is
 <code>FAILED_PRECONDITION</code>: a new claim needs a new key pair. A blank or
 malformed <code>placement_id</code> or other field is
-<code>INVALID_ARGUMENT</code>; a <code>grant_id</code> never is.</p>
+<code>INVALID_ARGUMENT</code>; a <code>grant_id</code> never is. A registration is
+audited as <code>teammate_key_registered</code> with the <code>grant_id</code>
+and <code>placement_id</code> it was made for, which join it to the grant's
+<code>hire_grant_created</code> after the grant's row is gone.</p>
+<p>A key records the credential that registered it and works only while that
+credential is active. Revoking the credential with
+<code>AdminRevokeProjectCredential</code> therefore stops every key it
+registered, each at its next challenge or exchange, with no call per claim:
+that is how to shut off a credential that leaked. Repeating a registration
+under another credential returns the same <code>key_id</code> and does not
+bring the key back. To replace a credential without stopping work, register
+new claims with the new one before revoking the old.</p>
 <p><code>RevokeTeammateKey(claim_id, reason, deadline)</code> sets when the key
 stops working: at <code>deadline</code>, at most an hour away, or at once when it
 is unset or past. Identity enforces the deadline itself, with no further call: a
@@ -206,9 +235,46 @@ is refused. A token issued before the call keeps its own expiry, at most 300
 seconds later. A later call
 can bring the time forward, never move it back. The reply's
 <code>revoked_at</code> is when the key stops working, so a caller that retries
-until it gets one knows Identity has recorded it. An unknown claim succeeds with
-no <code>revoked_at</code>. Revoked keys are kept for a year, then the sweeper
-deletes them; it deletes expired grants too.</p>
+until it gets one knows Identity has recorded it. A claim that has no key
+succeeds with no <code>revoked_at</code> and is ended by the call, at once
+whatever the deadline: a registration that arrives for it afterwards is
+<code>FAILED_PRECONDITION</code>. Revoked keys, and the record of a claim revoked
+before it had one, are kept for a year, then the sweeper deletes them; it
+deletes expired grants too. A revocation is audited as
+<code>teammate_key_revoked</code> with the key as its target.</p>
+<h3>Seeing and stopping a teammate's keys</h3>
+<p>The person who answers for a teammate can see what holds a key for it and
+shut one off without the managing service. Both calls are on
+<code>TeammateKeyService</code> and take that person's access token, not the
+managing credential. As for every action on an agent, the caller must be an
+active person who owns the teammate, or a project admin; anyone else gets the
+same <code>PERMISSION_DENIED</code> whether <code>teammate_id</code> names an
+agent, a person or nothing.</p>
+<ul>
+<li><code>ListTeammateKeys(teammate_id, after_key_id, limit)</code> returns the
+teammate's keys in <code>key_id</code> order, 50 to a page unless
+<code>limit</code> (at most 100) says otherwise; pass a page's
+<code>next_cursor</code> as <code>after_key_id</code> for the next. Each key
+shows its claim, company and workstation, who granted the hire
+(<code>granted_by_user_id</code>), whose teammate it was then
+(<code>owner_user_id</code>), and when and why it stops, if anything revoked
+it. Revoked keys stay listed until the sweeper deletes them.</li>
+<li><code>StopTeammateKey(teammate_id, key_id)</code> stops one key at once:
+every challenge and exchange is refused from the call, and a token already
+issued keeps its own expiry, at most 300 seconds later. The key's reason
+becomes <code>TEAMMATE_KEY_REVOCATION_REASON_STOPPED</code>, which a managing
+service cannot give. A key that has already stopped keeps its time; a key the
+teammate does not have is <code>NOT_FOUND</code>. A stopped key is never
+started again: hire the teammate under a new claim.</li>
+</ul>
+<p>After a transfer the new owner sees the keys granted before it, which no
+longer work (below), and can stop them; the previous owner is refused. A
+project admin's listing of someone else's teammate, every call refused to
+someone who may not act on the teammate, and every stop are audited
+(<code>teammate_keys_listed</code>, <code>teammate_key_revoked</code>). The
+two calls share one per-address budget
+of <code>GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP</code>, counted apart from the
+managing service's.</p>
 <h3>Exchanging the key</h3>
 <p>The workstation calls <code>CreateAgentMachineChallenge</code> with
 <code>teammate_key_id</code> and <code>AGENT_MACHINE_OPERATION_EXCHANGE_AGENT</code>,
@@ -223,19 +289,36 @@ revocation deadline when that is sooner, with <code>sub</code> the agent,
 <code>act.sub</code> the person who granted the hire, <code>kind</code>
 <code>agent</code>, <code>aud</code> the <code>GATEWAY_JWT_AUDIENCE</code> value,
 and <code>claim_id</code>, <code>workstation_id</code> and <code>company_id</code>
-read from the key, never from the request. Every exchange applies the grant
-rule again, so it is refused once that person is no longer active, or neither
-owns the teammate (after a transfer) nor is a project admin (after a
-demotion). The teammate's owner, whoever granted the hire, must be an active
-person: an owner who is suspended, deactivated or deleted stands behind no
-token, so a project admin's grant does not outlive the owner. When the
-teammate's owner or the person who granted the hire is an account a tenant
-manages, they must also be in standing in that tenant; a standing that
-cannot be read answers <code>UNAVAILABLE</code>, mints nothing and may be
-retried. The token has no client, scope or grant id, so a
-delegated-access verifier refuses it; verify it with
+read from the key, never from the request. The token has no client, scope or
+grant id, so a delegated-access verifier refuses it; verify it with
 <code>VerifyTeammateAccessToken</code> or an equivalent check of
 <code>typ</code>, issuer, project and audience.</p>
+<p>Every exchange checks again who stands behind the token, and a key mints
+nothing once any of this stops holding:</p>
+<ul>
+<li>The teammate is an active agent that still has the owner the hire was
+granted under. A transfer ends the key, whoever granted the hire: a project
+admin who is still an admin does not keep it alive. The key works again only
+if the teammate returns to that owner.</li>
+<li>That owner is admitted to the project, by the one rule every other token an
+agent gets is issued under: an active person, in standing in the tenant that
+manages the account if one does, with a verified email and a verified identity
+where the deployment requires them (<code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>,
+<code>GATEWAY_IDV_REQUIRED</code>), a date of birth where the project requires
+one, and let in by the project's access mode and deny list. So what stops an
+owner's agents from getting a session, a delegated token or a machine token
+stops their teammates too.</li>
+<li>The person who granted the hire, when a project admin granted it for
+someone else's teammate, is still a project admin and is admitted in the same
+way.</li>
+<li>The credential that registered the key is active.</li>
+</ul>
+<p>A refusal is <code>UNAUTHENTICATED</code>, whatever refused, and none of
+them rewrites the key: when the owner is admitted again, the tokens come back.
+A standing or a project policy that cannot be read answers
+<code>UNAVAILABLE</code>, mints nothing and may be retried. A token for a
+teammate whose owner, or whose grantor, is an account a tenant manages lasts
+<code>GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS</code> at most.</p>
 <p>Metrics: <code>identity_teammate_keys_registered_total{`{result}`}</code>,
 <code>identity_teammate_keys_revoked_total{`{schedule}`}</code> (<code>immediate</code>
 or <code>deadline</code>) and
