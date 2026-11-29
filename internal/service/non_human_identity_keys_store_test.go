@@ -56,7 +56,7 @@ func (s *nonHumanIdentityKeyStore) RegisterNonHumanIdentityKey(_ context.Context
 		return nil, ErrNonHumanIdentityKeyExternalIDRevoked
 	}
 	approval := s.approvals[key.ApprovalID]
-	if approval == nil || s.approvalUsers[approval.ID] != "" || approval.ExpiresAtMs <= key.CreatedAtMs || approval.AgentUserID != key.AgentUserID || approval.AgentOwnerUserID == "" || approval.AgentOwnerUserID != key.AgentOwnerUserID || !hasEveryLabel(key.Labels, approval.Labels) {
+	if approval == nil || s.approvalUsers[approval.ID] != "" || approval.ExpiresAtMs <= key.CreatedAtMs || approval.NonHumanIdentityID != key.NonHumanIdentityID || approval.NonHumanIdentityOwnerUserID == "" || approval.NonHumanIdentityOwnerUserID != key.NonHumanIdentityOwnerUserID || !hasEveryLabel(key.Labels, approval.Labels) {
 		return nil, ErrNonHumanIdentityKeyApprovalRefused
 	}
 	for _, other := range s.keys {
@@ -94,12 +94,12 @@ func (s *nonHumanIdentityKeyStore) GetNonHumanIdentityKey(_ context.Context, id 
 	return &key, nil
 }
 
-func (s *nonHumanIdentityKeyStore) ListNonHumanIdentityKeys(_ context.Context, agentUserID, after string, limit int) ([]*NonHumanIdentityKey, error) {
+func (s *nonHumanIdentityKeyStore) ListNonHumanIdentityKeys(_ context.Context, nonHumanIdentityID, after string, limit int) ([]*NonHumanIdentityKey, error) {
 	s.keyMu.Lock()
 	defer s.keyMu.Unlock()
 	var ids []string
 	for id, key := range s.keys {
-		if key.AgentUserID == agentUserID && id > after {
+		if key.NonHumanIdentityID == nonHumanIdentityID && id > after {
 			ids = append(ids, id)
 		}
 	}

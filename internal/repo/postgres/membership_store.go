@@ -521,7 +521,7 @@ var matchTenantMemberPhonesQuery = `
 	JOIN users u ON u.project_id = m.project_id AND u.id = m.user_id
 	WHERE m.project_id = $1 AND m.tenant_id = $2 AND m.status = 'active'
 	  AND (m.source <> 'domain' OR (u.email_verified AND ` + onVerifiedDomain("m", "u.email_domain") + `))
-	  AND lower(u.status) IN ('', 'active') AND u.kind <> 'agent' AND NOT u.is_anonymous
+	  AND lower(u.status) IN ('', 'active') AND u.kind <> 'non_human' AND NOT u.is_anonymous
 	  AND u.phone_verified AND u.phone_number <> ''
 	  AND sha256(convert_to(u.phone_number, 'UTF8')) IN (SELECT unnest($3::bytea[]))
 	ORDER BY m.user_id`
@@ -1298,7 +1298,7 @@ const openInvitationQuery = `SELECT i.id, i.project_id, i.tenant_id, i.token_has
 		  AND m.user_id = i.invited_by AND m.status = 'active' AND m.role IN ('owner', 'admin')
 		JOIN users u ON u.project_id = i.project_id AND u.id = i.invited_by
 		  AND lower(u.status) IN ('', 'active', 'pending_deletion')
-		  AND u.kind <> 'agent' AND NOT u.is_anonymous AND u.merged_into_user_id = ''
+		  AND u.kind <> 'non_human' AND NOT u.is_anonymous AND u.merged_into_user_id = ''
 		WHERE i.project_id = $1 AND i.user_id = ''
 		  AND i.status = 'pending' AND (i.expires_at_ms = 0 OR i.expires_at_ms >= $3)
 		  AND t.status IN ('claimed', 'latent') AND t.created_by = ''`

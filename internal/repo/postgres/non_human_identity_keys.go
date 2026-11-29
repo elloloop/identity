@@ -9,7 +9,7 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-const nonHumanIdentityKeyColumns = `id,external_id,agent_user_id,labels,public_key,algorithm,approval_id,approved_by_user_id,agent_owner_user_id,provisioner_credential_id,created_at_ms,revoked_at_ms,revocation_reason`
+const nonHumanIdentityKeyColumns = `id,external_id,non_human_identity_id,labels,public_key,algorithm,approval_id,approved_by_user_id,non_human_identity_owner_user_id,provisioner_credential_id,created_at_ms,revoked_at_ms,revocation_reason`
 
 // nonHumanIdentityKeyProvisionerActive holds for the non_human_identity_keys
 // row aliased k while the credential that registered it is active: a key
@@ -19,7 +19,7 @@ const nonHumanIdentityKeyProvisionerActive = `EXISTS (SELECT 1 FROM project_cred
 func scanNonHumanIdentityKey(row pgx.Row) (*service.NonHumanIdentityKey, error) {
 	var key service.NonHumanIdentityKey
 	var labels []byte
-	err := row.Scan(&key.ID, &key.ExternalID, &key.AgentUserID, &labels, &key.PublicKey, &key.Algorithm, &key.ApprovalID, &key.ApprovedByUserID, &key.AgentOwnerUserID, &key.ProvisionerCredentialID, &key.CreatedAtMs, &key.RevokedAtMs, &key.RevocationReason)
+	err := row.Scan(&key.ID, &key.ExternalID, &key.NonHumanIdentityID, &labels, &key.PublicKey, &key.Algorithm, &key.ApprovalID, &key.ApprovedByUserID, &key.NonHumanIdentityOwnerUserID, &key.ProvisionerCredentialID, &key.CreatedAtMs, &key.RevokedAtMs, &key.RevocationReason)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (r *pgRepository) CreateNonHumanIdentityKeyApproval(ctx context.Context, ap
 	if err != nil {
 		return err
 	}
-	_, err = r.pool.Exec(ctx, `INSERT INTO non_human_identity_key_approvals(project_id,id,approved_by_user_id,agent_owner_user_id,agent_user_id,labels,created_at_ms,expires_at_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)`, r.projectID, approval.ID, approval.ApprovedByUserID, approval.AgentOwnerUserID, approval.AgentUserID, labels, approval.CreatedAtMs, approval.ExpiresAtMs)
+	_, err = r.pool.Exec(ctx, `INSERT INTO non_human_identity_key_approvals(project_id,id,approved_by_user_id,non_human_identity_owner_user_id,non_human_identity_id,labels,created_at_ms,expires_at_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)`, r.projectID, approval.ID, approval.ApprovedByUserID, approval.NonHumanIdentityOwnerUserID, approval.NonHumanIdentityID, labels, approval.CreatedAtMs, approval.ExpiresAtMs)
 	return wrapPgErr("CreateNonHumanIdentityKeyApproval", err)
 }
 
@@ -95,11 +95,12 @@ func (r *pgRepository) RegisterNonHumanIdentityKey(ctx context.Context, key *ser
 	if registered.Labels == nil {
 		registered.Labels = map[string]string{}
 	}
-	// agent_owner_user_id<>'' keeps an approval made before owners were
-	// recorded from matching an agent that has none. $7 @> labels holds when
-	// the key carries every label of the approval with the same value.
-	err = tx.QueryRow(ctx, `UPDATE non_human_identity_key_approvals SET used_at_ms=$3,used_external_id=$4 WHERE project_id=$1 AND id=$2 AND used_external_id='' AND expires_at_ms>$3 AND agent_user_id=$5 AND agent_owner_user_id=$6 AND agent_owner_user_id<>'' AND $7::jsonb @> labels RETURNING approved_by_user_id`,
-		r.projectID, key.ApprovalID, key.CreatedAtMs, key.ExternalID, key.AgentUserID, key.AgentOwnerUserID, labels).Scan(&registered.ApprovedByUserID)
+	// non_human_identity_owner_user_id<>'' keeps an approval made before
+	// owners were recorded from matching a non-human identity that has none.
+	// $7 @> labels holds when the key carries every label of the approval with
+	// the same value.
+	err = tx.QueryRow(ctx, `UPDATE non_human_identity_key_approvals SET used_at_ms=$3,used_external_id=$4 WHERE project_id=$1 AND id=$2 AND used_external_id='' AND expires_at_ms>$3 AND non_human_identity_id=$5 AND non_human_identity_owner_user_id=$6 AND non_human_identity_owner_user_id<>'' AND $7::jsonb @> labels RETURNING approved_by_user_id`,
+		r.projectID, key.ApprovalID, key.CreatedAtMs, key.ExternalID, key.NonHumanIdentityID, key.NonHumanIdentityOwnerUserID, labels).Scan(&registered.ApprovedByUserID)
 	if noRows(err) {
 		return nil, service.ErrNonHumanIdentityKeyApprovalRefused
 	}
@@ -107,7 +108,7 @@ func (r *pgRepository) RegisterNonHumanIdentityKey(ctx context.Context, key *ser
 		return nil, wrapPgErr(op, err)
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO non_human_identity_keys(project_id,`+nonHumanIdentityKeyColumns+`) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,0,'')`,
-		r.projectID, registered.ID, registered.ExternalID, registered.AgentUserID, labels, registered.PublicKey, registered.Algorithm, registered.ApprovalID, registered.ApprovedByUserID, registered.AgentOwnerUserID, registered.ProvisionerCredentialID, registered.CreatedAtMs); err != nil {
+		r.projectID, registered.ID, registered.ExternalID, registered.NonHumanIdentityID, labels, registered.PublicKey, registered.Algorithm, registered.ApprovalID, registered.ApprovedByUserID, registered.NonHumanIdentityOwnerUserID, registered.ProvisionerCredentialID, registered.CreatedAtMs); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -124,11 +125,11 @@ func (r *pgRepository) GetNonHumanIdentityKey(ctx context.Context, id string) (*
 	return key, err
 }
 
-func (r *pgRepository) ListNonHumanIdentityKeys(ctx context.Context, agentUserID, after string, limit int) ([]*service.NonHumanIdentityKey, error) {
-	if agentUserID == "" || limit < 1 || limit > service.MaxNonHumanIdentityKeyListLimit {
+func (r *pgRepository) ListNonHumanIdentityKeys(ctx context.Context, nonHumanIdentityID, after string, limit int) ([]*service.NonHumanIdentityKey, error) {
+	if nonHumanIdentityID == "" || limit < 1 || limit > service.MaxNonHumanIdentityKeyListLimit {
 		return nil, service.ErrInvalidArgument
 	}
-	rows, err := r.pool.Query(ctx, `SELECT `+nonHumanIdentityKeyColumns+` FROM non_human_identity_keys WHERE project_id=$1 AND agent_user_id=$2 AND id>$3 ORDER BY id LIMIT $4`, r.projectID, agentUserID, after, limit)
+	rows, err := r.pool.Query(ctx, `SELECT `+nonHumanIdentityKeyColumns+` FROM non_human_identity_keys WHERE project_id=$1 AND non_human_identity_id=$2 AND id>$3 ORDER BY id LIMIT $4`, r.projectID, nonHumanIdentityID, after, limit)
 	if err != nil {
 		return nil, wrapPgErr("ListNonHumanIdentityKeys", err)
 	}

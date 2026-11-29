@@ -92,7 +92,7 @@ func TestMatchTenantMemberPhones_ReturnsOnlyMembersWithAVerifiedNumber(t *testin
 		{name: "ended membership", user: User{Email: "e@corp.test", PhoneVerified: true}, source: MembershipSourceInvited, status: MembershipStatusInactive, asked: true},
 		{name: "deactivated account", user: User{Email: "f@corp.test", PhoneVerified: true, Status: StatusDeactivated}, source: MembershipSourceAdded, status: MembershipStatusActive, asked: true},
 		{name: "anonymous account", user: User{PhoneVerified: true, IsAnonymous: true}, source: MembershipSourceAdded, status: MembershipStatusActive, asked: true},
-		{name: "agent account", user: User{Kind: UserKindAgent, OwnerUserID: "someone", PhoneVerified: true}, source: MembershipSourceAdded, status: MembershipStatusActive, asked: true},
+		{name: "non-human identity", user: User{Kind: UserKindNonHuman, OwnerUserID: "someone", PhoneVerified: true}, source: MembershipSourceAdded, status: MembershipStatusActive, asked: true},
 		{name: "domain member, verified email on the domain", user: User{Email: "g@" + phoneMatchDomain, EmailVerified: true, PhoneVerified: true}, source: MembershipSourceDomain, status: MembershipStatusActive, asked: true, match: true},
 		{name: "domain member, unverified email", user: User{Email: "h@" + phoneMatchDomain, PhoneVerified: true}, source: MembershipSourceDomain, status: MembershipStatusActive, asked: true},
 		{name: "domain member, email off the domain", user: User{Email: "i@elsewhere.test", EmailVerified: true, PhoneVerified: true}, source: MembershipSourceDomain, status: MembershipStatusActive, asked: true},

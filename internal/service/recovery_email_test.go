@@ -483,14 +483,14 @@ func TestRecoveryEmail_RefusesAccountsThatKeepNone(t *testing.T) {
 	f := newRecoveryEmailFixture(t, ProjectRecoveryEmailsConfig{Enabled: true})
 	anon := seedUser(f.repo, "", "", StatusActive)
 	anon.IsAnonymous = true
-	agent := seedUser(f.repo, "", "", StatusActive)
-	agent.Kind = UserKindAgent
+	nonHumanIdentity := seedUser(f.repo, "", "", StatusActive)
+	nonHumanIdentity.Kind = UserKindNonHuman
 
 	if err := f.svc.RequestRecoveryEmail(f.ctx, anon.ID, f.signedInNow(), "spare@example.net"); !errors.Is(err, ErrAnonymousMustUpgrade) {
 		t.Fatalf("anonymous: want ErrAnonymousMustUpgrade, got %v", err)
 	}
-	if err := f.svc.RequestRecoveryEmail(f.ctx, agent.ID, f.signedInNow(), "spare@example.net"); !errors.Is(err, ErrAgentCredential) {
-		t.Fatalf("agent: want ErrAgentCredential, got %v", err)
+	if err := f.svc.RequestRecoveryEmail(f.ctx, nonHumanIdentity.ID, f.signedInNow(), "spare@example.net"); !errors.Is(err, ErrNonHumanIdentityCredential) {
+		t.Fatalf("non-human identity: want ErrNonHumanIdentityCredential, got %v", err)
 	}
 	if err := f.svc.RequestRecoveryEmail(f.ctx, "", f.signedInNow(), "spare@example.net"); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("no caller: want ErrUnauthenticated, got %v", err)

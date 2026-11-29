@@ -7,33 +7,34 @@ import (
 )
 
 func nonHumanIdentityKeysConfig() *Config {
-	return &Config{NonHumanIdentityKeysEnabled: true, AgentsEnabled: true, RevocationMode: RevocationModeSession, JWTIssuer: "https://auth.example.test", JWTAudience: "https://api.example.test"}
+	return &Config{NonHumanIdentityKeysEnabled: true, NonHumanIdentitiesEnabled: true, RevocationMode: RevocationModeSession, JWTIssuer: "https://auth.example.test", JWTAudience: "https://api.example.test"}
 }
 
 func TestNonHumanIdentityKeysValidation(t *testing.T) {
 	require.NoError(t, (&Config{}).ValidateNonHumanIdentityKeys())
 	c := nonHumanIdentityKeysConfig()
 	require.NoError(t, c.ValidateNonHumanIdentityKeys())
-	require.Equal(t, DefaultAgentOAuthProtocolPerIP, c.AgentOAuthProtocolPerIP)
-	require.Equal(t, DefaultAgentMachineChallengePerIP, c.AgentMachineChallengePerIP)
-	c.AgentMachineChallengePerIP = -1
+	require.Equal(t, DefaultNonHumanIdentityOAuthProtocolPerIP, c.NonHumanIdentityOAuthProtocolPerIP)
+	require.Equal(t, DefaultNonHumanIdentityMachineChallengePerIP, c.NonHumanIdentityMachineChallengePerIP)
+	c.NonHumanIdentityMachineChallengePerIP = -1
 	require.Error(t, c.ValidateNonHumanIdentityKeys())
-	c.AgentMachineChallengePerIP = 0
-	c.AgentOAuthProtocolPerIP = -1
+	c.NonHumanIdentityMachineChallengePerIP = 0
+	c.NonHumanIdentityOAuthProtocolPerIP = -1
 	require.Error(t, c.ValidateNonHumanIdentityKeys())
 	require.Error(t, c.Validate())
 }
 
-// Non-human identity keys issue an agent a token on a person's standing, as
-// agent OAuth does, so they need what it needs: turning agents off stops the
-// tokens, and a key is approved from a session the server can end.
-func TestNonHumanIdentityKeysNeedWhatAgentOAuthNeeds(t *testing.T) {
+// Non-human identity keys issue a non-human identity a token on a person's
+// standing, as non-human identity OAuth does, so they need what it needs:
+// turning non-human identities off stops the tokens, and a key is approved
+// from a session the server can end.
+func TestNonHumanIdentityKeysNeedWhatIdentityOAuthNeeds(t *testing.T) {
 	for name, c := range map[string]struct {
 		mutate func(*Config)
 		want   string
 	}{
 		"no audience":        {func(c *Config) { c.JWTAudience = "" }, EnvJwtAudience},
-		"agents off":         {func(c *Config) { c.AgentsEnabled = false }, EnvAgentsEnabled},
+		"non-human identities off":         {func(c *Config) { c.NonHumanIdentitiesEnabled = false }, EnvNonHumanIdentitiesEnabled},
 		"ttl revocation":     {func(c *Config) { c.RevocationMode = RevocationModeTTL }, EnvRevocationMode},
 		"no issuer":          {func(c *Config) { c.JWTIssuer = "" }, "HTTPS origin"},
 		"http issuer":        {func(c *Config) { c.JWTIssuer = "http://auth.example.test" }, "HTTPS origin"},

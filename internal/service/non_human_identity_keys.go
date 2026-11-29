@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	nonHumanIdentityKeyChallengeDomain   = "identity.agent-machine.v1"
+	nonHumanIdentityKeyChallengeDomain   = "identity.non-human-identity-machine.v1"
 	nonHumanIdentityKeyExchangeOperation = "exchange_non_human_identity_key"
 	maxNonHumanIdentityPublicKeyBytes    = 256
 
@@ -36,24 +36,25 @@ var (
 	ErrNonHumanIdentityKeysDisabled   = errors.New("non-human identity keys are disabled")
 	ErrNonHumanIdentityKeyConflict    = errors.New("non-human identity key conflicts with an existing registration")
 	errNonHumanIdentityKeyProvisioner = fmt.Errorf("%w: invalid non-human identity key provisioner credential", ErrPermissionDenied)
-	errNonHumanIdentityKeyApproval    = fmt.Errorf("%w: the approval is missing, expired, used by another external id, for another agent, or names a label the registration does not carry", ErrPermissionDenied)
-	errNonHumanIdentityKeyUnknown     = fmt.Errorf("%w: the agent has no such key", ErrNotFound)
+	errNonHumanIdentityKeyApproval    = fmt.Errorf("%w: the approval is missing, expired, used by another external id, for another non-human identity, or names a label the registration does not carry", ErrPermissionDenied)
+	errNonHumanIdentityKeyUnknown     = fmt.Errorf("%w: the non-human identity has no such key", ErrNotFound)
 )
 
-// The operations a person makes on an agent's keys, authorized and audited
-// as every operation on an agent is (authorizeAgentAction).
+// The operations a person makes on a non-human identity's keys, authorized and
+// audited as every operation on a non-human identity is
+// (authorizeNonHumanIdentityAction).
 var (
-	nonHumanIdentityKeyOpListKeys = agentOperation{audit.EventNonHumanIdentityKeysListed}
-	nonHumanIdentityKeyOpStopKey  = agentOperation{audit.EventNonHumanIdentityKeyRevoked}
+	nonHumanIdentityKeyOpListKeys = nonHumanIdentityOperation{audit.EventNonHumanIdentityKeysListed}
+	nonHumanIdentityKeyOpStopKey  = nonHumanIdentityOperation{audit.EventNonHumanIdentityKeyRevoked}
 )
 
 // NonHumanIdentityKeyRegistration is one RegisterNonHumanIdentityKey request.
 // Algorithm is NonHumanIdentityKeyECDSAP256 and PublicKey a DER
 // SubjectPublicKeyInfo of a P-256 key; ApprovalID is an approval for
-// AgentUserID whose labels are all among Labels.
+// NonHumanIdentityID whose labels are all among Labels.
 type NonHumanIdentityKeyRegistration struct {
 	ExternalID  string
-	AgentUserID string
+	NonHumanIdentityID string
 	Labels      map[string]string
 	PublicKey   []byte
 	Algorithm   string
@@ -61,18 +62,19 @@ type NonHumanIdentityKeyRegistration struct {
 }
 
 // NonHumanIdentityKeyService lets a signed-in person approve a non-human
-// identity key for an agent, a provisioning service (a service holding a
-// non_human_identity_key_provisioner credential) register the key with that
-// approval and revoke it, the key's holder exchange a challenge signed with
-// it for an access token for the agent, and the agent's owner or a project
-// admin see its keys and stop them. What the token says of the key always
-// comes from the stored key, and its act.sub from the approval.
+// identity key for a non-human identity, a provisioning service (a service
+// holding a non_human_identity_key_provisioner credential) register the key
+// with that approval and revoke it, the key's holder exchange a challenge
+// signed with it for an access token for the non-human identity, and the
+// non-human identity's owner or a project admin see its keys and stop them.
+// What the token says of the key always comes from the stored key, and its
+// act.sub from the approval.
 //
-// The rules it shares with every other way an agent gets a token are
-// AuthService's, never its own: who may act on an agent
-// (authorizeAgentAction), who may grant authority that outlasts a session
-// (delegatingPerson) and whether a person is admitted to stand behind an
-// agent's token (admitAgentOwner).
+// The rules it shares with every other way a non-human identity gets a token
+// are AuthService's, never its own: who may act on a non-human identity
+// (authorizeNonHumanIdentityAction), who may grant authority that outlasts a
+// session (delegatingPerson) and whether a person is admitted to stand behind
+// a non-human identity's token (admitNonHumanIdentityOwner).
 type NonHumanIdentityKeyService struct {
 	auth        *AuthService
 	credentials DirectoryCredentialStore
@@ -181,21 +183,21 @@ func (s *NonHumanIdentityKeyService) register(ctx context.Context, presentedKey 
 	if err != nil {
 		return "", registrationResult(err), err
 	}
-	if !validOAuthClientID(input.ExternalID) || !validOAuthClientID(input.AgentUserID) || !validNonHumanIdentityKeyLabels(input.Labels) || !validNonHumanIdentityPublicKey(input.Algorithm, input.PublicKey) {
+	if !validOAuthClientID(input.ExternalID) || !validOAuthClientID(input.NonHumanIdentityID) || !validNonHumanIdentityKeyLabels(input.Labels) || !validNonHumanIdentityPublicKey(input.Algorithm, input.PublicKey) {
 		return "", "invalid", ErrInvalidArgument
 	}
 	input.Labels = keptLabels(input.Labels)
 	if !validOAuthClientID(input.ApprovalID) {
 		return "", "approval_refused", s.refuseApproval(ctx, cred, input)
 	}
-	agent, err := s.activeAgent(ctx, input.AgentUserID)
+	nonHumanIdentity, err := s.activeNonHumanIdentity(ctx, input.NonHumanIdentityID)
 	if err != nil {
 		return "", registrationResult(err), err
 	}
-	if agent == nil {
+	if nonHumanIdentity == nil {
 		return "", "invalid", ErrInvalidArgument
 	}
-	proposal := &NonHumanIdentityKey{ID: rand.Text(), ExternalID: input.ExternalID, AgentUserID: input.AgentUserID, Labels: input.Labels, PublicKey: input.PublicKey, Algorithm: input.Algorithm, ApprovalID: input.ApprovalID, AgentOwnerUserID: agent.OwnerUserID, ProvisionerCredentialID: cred.ID, CreatedAtMs: s.auth.nowMs()}
+	proposal := &NonHumanIdentityKey{ID: rand.Text(), ExternalID: input.ExternalID, NonHumanIdentityID: input.NonHumanIdentityID, Labels: input.Labels, PublicKey: input.PublicKey, Algorithm: input.Algorithm, ApprovalID: input.ApprovalID, NonHumanIdentityOwnerUserID: nonHumanIdentity.OwnerUserID, ProvisionerCredentialID: cred.ID, CreatedAtMs: s.auth.nowMs()}
 	stored, err := s.repo(ctx).RegisterNonHumanIdentityKey(ctx, proposal)
 	switch {
 	case errors.Is(err, ErrAlreadyExists), errors.Is(err, ErrNonHumanIdentityKeyExternalIDRevoked):
@@ -206,18 +208,18 @@ func (s *NonHumanIdentityKeyService) register(ctx context.Context, presentedKey 
 		return "", "error", err
 	}
 	if stored.ID != proposal.ID {
-		if stored.RevokedAtMs != 0 || stored.AgentUserID != input.AgentUserID || !maps.Equal(stored.Labels, input.Labels) || stored.Algorithm != input.Algorithm || stored.ApprovalID != input.ApprovalID || !bytes.Equal(stored.PublicKey, input.PublicKey) {
+		if stored.RevokedAtMs != 0 || stored.NonHumanIdentityID != input.NonHumanIdentityID || !maps.Equal(stored.Labels, input.Labels) || stored.Algorithm != input.Algorithm || stored.ApprovalID != input.ApprovalID || !bytes.Equal(stored.PublicKey, input.PublicKey) {
 			return "", "conflict", ErrNonHumanIdentityKeyConflict
 		}
 		return stored.ID, "existing", nil
 	}
 	fingerprint := sha256.Sum256(stored.PublicKey)
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.AgentUserID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "external_id": stored.ExternalID, "labels": stored.Labels, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "approval_id": stored.ApprovalID, "approved_by_user_id": stored.ApprovedByUserID, "agent_owner_user_id": stored.AgentOwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.NonHumanIdentityID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "external_id": stored.ExternalID, "labels": stored.Labels, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "approval_id": stored.ApprovalID, "approved_by_user_id": stored.ApprovedByUserID, "non_human_identity_owner_user_id": stored.NonHumanIdentityOwnerUserID}))
 	return stored.ID, "created", nil
 }
 
 func (s *NonHumanIdentityKeyService) refuseApproval(ctx context.Context, cred *AdminProjectCredential, input NonHumanIdentityKeyRegistration) error {
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.AgentUserID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"external_id": input.ExternalID, "labels": input.Labels, "has_approval_id": input.ApprovalID != ""}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.NonHumanIdentityID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"external_id": input.ExternalID, "labels": input.Labels, "has_approval_id": input.ApprovalID != ""}))
 	return errNonHumanIdentityKeyApproval
 }
 
@@ -279,39 +281,39 @@ func (s *NonHumanIdentityKeyService) recordRevocation(ctx context.Context, revoc
 	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRevoked, append(options, by...)...)
 }
 
-// ListNonHumanIdentityKeys returns a page of agentUserID's keys, revoked ones
-// included, to its owner or a project admin. A project admin's look at
-// someone else's agent is recorded; an owner's at their own is not, as with
-// their agents.
-func (s *NonHumanIdentityKeyService) ListNonHumanIdentityKeys(ctx context.Context, callerID, agentUserID, after string, limit int, ip, userAgent string) ([]*NonHumanIdentityKey, error) {
+// ListNonHumanIdentityKeys returns a page of nonHumanIdentityID's keys,
+// revoked ones included, to its owner or a project admin. A project admin's
+// look at someone else's non-human identity is recorded; an owner's at their
+// own is not, as with their non-human identities.
+func (s *NonHumanIdentityKeyService) ListNonHumanIdentityKeys(ctx context.Context, callerID, nonHumanIdentityID, after string, limit int, ip, userAgent string) ([]*NonHumanIdentityKey, error) {
 	if limit == 0 {
 		limit = defaultNonHumanIdentityKeyListLimit
 	}
-	if !validOAuthClientID(agentUserID) || limit < 1 || limit > MaxNonHumanIdentityKeyListLimit || after != "" && !validOAuthClientID(after) {
+	if !validOAuthClientID(nonHumanIdentityID) || limit < 1 || limit > MaxNonHumanIdentityKeyListLimit || after != "" && !validOAuthClientID(after) {
 		return nil, ErrInvalidArgument
 	}
-	agent, err := s.auth.authorizeAgentAction(ctx, nonHumanIdentityKeyOpListKeys, callerID, agentUserID, ip, userAgent)
+	nonHumanIdentity, err := s.auth.authorizeNonHumanIdentityAction(ctx, nonHumanIdentityKeyOpListKeys, callerID, nonHumanIdentityID, ip, userAgent)
 	if err != nil {
 		return nil, err
 	}
-	keys, err := s.repo(ctx).ListNonHumanIdentityKeys(ctx, agent.ID, after, limit)
+	keys, err := s.repo(ctx).ListNonHumanIdentityKeys(ctx, nonHumanIdentity.ID, after, limit)
 	if err != nil {
 		return nil, err
 	}
-	if agent.OwnerUserID != callerID {
-		s.auth.auditAgentAction(ctx, nonHumanIdentityKeyOpListKeys, callerID, agent.ID, true, ip, userAgent, nil)
+	if nonHumanIdentity.OwnerUserID != callerID {
+		s.auth.auditNonHumanIdentityAction(ctx, nonHumanIdentityKeyOpListKeys, callerID, nonHumanIdentity.ID, true, ip, userAgent, nil)
 	}
 	return keys, nil
 }
 
-// StopNonHumanIdentityKey makes keyID, one of agentUserID's keys, stop working
-// now, for the agent's owner or a project admin, and returns when it
-// stopped: now, or the earlier time something else stopped it.
-func (s *NonHumanIdentityKeyService) StopNonHumanIdentityKey(ctx context.Context, callerID, agentUserID, keyID, ip, userAgent string) (time.Time, error) {
-	if !validOAuthClientID(agentUserID) || !validOAuthClientID(keyID) {
+// StopNonHumanIdentityKey makes keyID, one of nonHumanIdentityID's keys, stop
+// working now, for the non-human identity's owner or a project admin, and
+// returns when it stopped: now, or the earlier time something else stopped it.
+func (s *NonHumanIdentityKeyService) StopNonHumanIdentityKey(ctx context.Context, callerID, nonHumanIdentityID, keyID, ip, userAgent string) (time.Time, error) {
+	if !validOAuthClientID(nonHumanIdentityID) || !validOAuthClientID(keyID) {
 		return time.Time{}, ErrInvalidArgument
 	}
-	agent, err := s.auth.authorizeAgentAction(ctx, nonHumanIdentityKeyOpStopKey, callerID, agentUserID, ip, userAgent)
+	nonHumanIdentity, err := s.auth.authorizeNonHumanIdentityAction(ctx, nonHumanIdentityKeyOpStopKey, callerID, nonHumanIdentityID, ip, userAgent)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -320,7 +322,7 @@ func (s *NonHumanIdentityKeyService) StopNonHumanIdentityKey(ctx context.Context
 	if err != nil {
 		return time.Time{}, err
 	}
-	if key == nil || key.AgentUserID != agent.ID {
+	if key == nil || key.NonHumanIdentityID != nonHumanIdentity.ID {
 		return time.Time{}, errNonHumanIdentityKeyUnknown
 	}
 	now := s.auth.nowMs()
@@ -344,7 +346,7 @@ func (s *NonHumanIdentityKeyService) CreateChallenge(ctx context.Context, keyID 
 	}
 	project := s.auth.projectID(ctx)
 	now := s.auth.nowMs()
-	challenge := &NonHumanIdentityKeyChallenge{ID: rand.Text(), KeyID: key.ID, CreatedAtMs: now, ExpiresAtMs: now + AgentMachineChallengeLifetimeMs}
+	challenge := &NonHumanIdentityKeyChallenge{ID: rand.Text(), KeyID: key.ID, CreatedAtMs: now, ExpiresAtMs: now + NonHumanIdentityMachineChallengeLifetimeMs}
 	message, err := json.Marshal(struct {
 		Domain              string `json:"domain"`
 		Issuer              string `json:"issuer"`
@@ -365,8 +367,8 @@ func (s *NonHumanIdentityKeyService) CreateChallenge(ctx context.Context, keyID 
 }
 
 // Exchange verifies proof against the key's single-use challenge and issues
-// an access token naming the key's agent, external id and labels.
-func (s *NonHumanIdentityKeyService) Exchange(ctx context.Context, keyID string, proof AgentMachineProof) (*AgentOAuthTokens, error) {
+// an access token naming the key's non-human identity, external id and labels.
+func (s *NonHumanIdentityKeyService) Exchange(ctx context.Context, keyID string, proof NonHumanIdentityMachineProof) (*NonHumanIdentityOAuthTokens, error) {
 	key, err := s.activeKey(ctx, keyID)
 	if err != nil {
 		return nil, err
@@ -407,13 +409,13 @@ func (s *NonHumanIdentityKeyService) Exchange(ctx context.Context, keyID string,
 		return nil, ErrUnauthenticated
 	}
 	project := s.auth.projectID(ctx)
-	claims := jwtpkg.NonHumanIdentityAccessClaims{Sub: key.AgentUserID, Kind: UserKindAgent, Actor: jwtpkg.DelegatedActor{Sub: key.ApprovedByUserID}, Issuer: s.auth.cfg.JWTIssuer, Project: project, Audience: []string{s.auth.cfg.JWTAudience}, ExternalID: key.ExternalID, Labels: key.Labels, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
+	claims := jwtpkg.NonHumanIdentityAccessClaims{Sub: key.NonHumanIdentityID, Kind: UserKindNonHuman, Actor: jwtpkg.DelegatedActor{Sub: key.ApprovedByUserID}, Issuer: s.auth.cfg.JWTIssuer, Project: project, Audience: []string{s.auth.cfg.JWTAudience}, ExternalID: key.ExternalID, Labels: key.Labels, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
 	token, err := s.signer.SignNonHumanIdentityAccessToken(ctx, claims)
 	if err != nil {
 		return nil, err
 	}
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyTokenIssued, audit.WithActor(key.AgentUserID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"external_id": key.ExternalID, "labels": key.Labels, "approved_by_user_id": key.ApprovedByUserID, "agent_owner_user_id": key.AgentOwnerUserID}))
-	return &AgentOAuthTokens{AccessToken: token, ExpiresIn: uint64(lifetime)}, nil
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyTokenIssued, audit.WithActor(key.NonHumanIdentityID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"external_id": key.ExternalID, "labels": key.Labels, "approved_by_user_id": key.ApprovedByUserID, "non_human_identity_owner_user_id": key.NonHumanIdentityOwnerUserID}))
+	return &NonHumanIdentityOAuthTokens{AccessToken: token, ExpiresIn: uint64(lifetime)}, nil
 }
 
 func (s *NonHumanIdentityKeyService) activeKey(ctx context.Context, keyID string) (*NonHumanIdentityKey, error) {
@@ -430,15 +432,16 @@ func (s *NonHumanIdentityKeyService) activeKey(ctx context.Context, keyID string
 	return key, nil
 }
 
-// standingBehind refuses a token unless the people key's tokens stand on
-// still stand behind them, and returns those people: the agent's owner, and
-// the person who approved the key when that is someone else.
+// standingBehind refuses a token unless the people key's tokens stand on still
+// stand behind them, and returns those people: the non-human identity's owner,
+// and the person who approved the key when that is someone else.
 //
-// The agent must be an active agent that still has the owner the approval
-// was given under (key.AgentOwnerUserID): a transfer ends the key, whoever
-// approved it, since nothing approved for a previous owner carries over.
-// That owner must be admitted as an agent's owner is on every other token an
-// agent gets (admitAgentOwner). The approver, named as the token's act.sub,
+// The non-human identity must be an active non-human identity that still has
+// the owner the approval was given under (key.NonHumanIdentityOwnerUserID): a
+// transfer ends the key, whoever approved it, since nothing approved for a
+// previous owner carries over. That owner must be admitted as a non-human
+// identity's owner is on every other token a non-human identity gets
+// (admitNonHumanIdentityOwner). The approver, named as the token's act.sub,
 // must still be able to approve (mayApproveNonHumanIdentityKey), so a project
 // admin's approval ends when they lose the role, and must be admitted too.
 //
@@ -450,15 +453,15 @@ func (s *NonHumanIdentityKeyService) standingBehind(ctx context.Context, key *No
 	if err != nil {
 		return nil, refusedExchange(err)
 	}
-	agent, err := s.activeAgent(ctx, key.AgentUserID)
+	nonHumanIdentity, err := s.activeNonHumanIdentity(ctx, key.NonHumanIdentityID)
 	if err != nil {
 		return nil, err
 	}
-	if agent == nil || key.AgentOwnerUserID == "" || agent.OwnerUserID != key.AgentOwnerUserID {
+	if nonHumanIdentity == nil || key.NonHumanIdentityOwnerUserID == "" || nonHumanIdentity.OwnerUserID != key.NonHumanIdentityOwnerUserID {
 		return nil, ErrUnauthenticated
 	}
-	ids := []string{key.AgentOwnerUserID}
-	if key.ApprovedByUserID != key.AgentOwnerUserID {
+	ids := []string{key.NonHumanIdentityOwnerUserID}
+	if key.ApprovedByUserID != key.NonHumanIdentityOwnerUserID {
 		ids = append(ids, key.ApprovedByUserID)
 	}
 	behind := make([]*User, 0, len(ids))
@@ -467,10 +470,10 @@ func (s *NonHumanIdentityKeyService) standingBehind(ctx context.Context, key *No
 		if err != nil {
 			return nil, err
 		}
-		if !mayApproveNonHumanIdentityKey(person, agent) {
+		if !mayApproveNonHumanIdentityKey(person, nonHumanIdentity) {
 			return nil, ErrUnauthenticated
 		}
-		if err := s.auth.admitAgentOwner(ctx, person, ""); err != nil {
+		if err := s.auth.admitNonHumanIdentityOwner(ctx, person, ""); err != nil {
 			return nil, refusedExchange(err)
 		}
 		behind = append(behind, person)
@@ -483,24 +486,26 @@ func (s *NonHumanIdentityKeyService) standingBehind(ctx context.Context, key *No
 // refusal of the exchange is, and anything else (an admission that could not
 // be judged) stays what it was.
 func refusedExchange(err error) error {
-	if isAgentOAuthAdmissionRefusal(err) {
+	if isNonHumanIdentityOAuthAdmissionRefusal(err) {
 		return ErrUnauthenticated
 	}
 	return err
 }
 
-// mayApproveNonHumanIdentityKey is the rule every action on an agent follows
-// (mayActOnAgent), for approving a non-human identity key: an active person
-// who owns the active agent, or a project admin.
-func mayApproveNonHumanIdentityKey(person, agent *User) bool {
-	return isActivePerson(person) && mayActOnAgent(person, agent) && isActiveStatus(agent.Status)
+// mayApproveNonHumanIdentityKey is the rule every action on a non-human
+// identity follows (mayActOnNonHumanIdentity), for approving a non-human
+// identity key: an active person who owns the active non-human identity, or a
+// project admin.
+func mayApproveNonHumanIdentityKey(person, nonHumanIdentity *User) bool {
+	return isActivePerson(person) && mayActOnNonHumanIdentity(person, nonHumanIdentity) && isActiveStatus(nonHumanIdentity.Status)
 }
 
-// activeAgent returns agentUserID's account when it is an active agent of
-// the request's project, and nil when it is anything else.
-func (s *NonHumanIdentityKeyService) activeAgent(ctx context.Context, agentUserID string) (*User, error) {
-	user, err := s.accounts(ctx).GetUser(ctx, agentUserID)
-	if err != nil || !user.IsAgent() || !isActiveStatus(user.Status) {
+// activeNonHumanIdentity returns nonHumanIdentityID's account when it is an
+// active non-human identity of the request's project, and nil when it is
+// anything else.
+func (s *NonHumanIdentityKeyService) activeNonHumanIdentity(ctx context.Context, nonHumanIdentityID string) (*User, error) {
+	user, err := s.accounts(ctx).GetUser(ctx, nonHumanIdentityID)
+	if err != nil || !user.IsNonHumanIdentity() || !isActiveStatus(user.Status) {
 		return nil, err
 	}
 	return user, nil

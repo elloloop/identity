@@ -140,7 +140,7 @@ func TestAdminAddTenantMember_RefusesWhatItMayNotAdd(t *testing.T) {
 	f := newTenantOperatorFixture(t, testAdminSecret)
 	f.users.set("proj", &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
 	f.users.set("proj", &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "heir", Status: StatusActive, EmailVerified: true})
+	f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "heir", Status: StatusActive, EmailVerified: true})
 	f.users.set("other", &User{ID: "outsider", Email: "o@example.test", Status: StatusActive, EmailVerified: true})
 	f.tenants.put(&Tenant{ID: "t-latent", ProjectID: "proj", Status: TenantStatusLatent})
 	f.tenants.put(&Tenant{ID: "t-other", ProjectID: "other", Status: TenantStatusClaimed})
@@ -151,7 +151,7 @@ func TestAdminAddTenantMember_RefusesWhatItMayNotAdd(t *testing.T) {
 	}{
 		"an unverified email":       {"t-2", "unverified", ErrIneligibleTenantMember},
 		"an anonymous account":      {"t-2", "anon", ErrIneligibleTenantMember},
-		"an agent":                  {"t-2", "bot", ErrIneligibleTenantMember},
+		"a non-human identity":                  {"t-2", "bot", ErrIneligibleTenantMember},
 		"a deactivated account":     {"t-2", "gone", ErrIneligibleTenantMember},
 		"a latent tenant":           {"t-latent", "aide", ErrTenantStatusConflict},
 		"another project's tenant":  {"t-other", "aide", ErrNotFound},

@@ -81,13 +81,14 @@ func userToProto(u *service.User) *identitypb.User {
 	return pb
 }
 
-// userKindToProto reports an account's kind. Every account that is not an
-// agent is a person, including a row written before kinds existed.
+// userKindToProto reports an account's kind. Every account that is not a
+// non-human identity is a person, including a row written before kinds
+// existed.
 func userKindToProto(u *service.User) identitypb.UserKind {
-	if u.IsAgent() {
-		return identitypb.UserKind_USER_KIND_AGENT
+	if u.IsNonHumanIdentity() {
+		return identitypb.UserKind_USER_KIND_NON_HUMAN
 	}
-	return identitypb.UserKind_USER_KIND_PERSON
+	return identitypb.UserKind_USER_KIND_HUMAN
 }
 
 func userStatusToProto(s string) identitypb.UserStatus {

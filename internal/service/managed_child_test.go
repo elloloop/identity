@@ -47,7 +47,7 @@ func TestCreateManagedChildAccount_Password_HappyPath(t *testing.T) {
 	f := newManagedChildFixture(t, true)
 	ctx := context.Background()
 
-	res, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, f.req(), "1.2.3.4", "agent/1.0")
+	res, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, f.req(), "1.2.3.4", "non-human-identity/1.0")
 	if err != nil {
 		t.Fatalf("CreateManagedChildAccount: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestCreateManagedChildAccount_Refusals(t *testing.T) {
 				callerID = tc.callerID
 			}
 
-			res, err := f.svc.CreateManagedChildAccount(context.Background(), callerID, SessionSignIn{}, req, "1.2.3.4", "agent/1.0")
+			res, err := f.svc.CreateManagedChildAccount(context.Background(), callerID, SessionSignIn{}, req, "1.2.3.4", "non-human-identity/1.0")
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -510,7 +510,7 @@ func TestManagedChild_UsernameLogin_EndToEnd(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	login, err := f.svc.PasswordLogin(ctx, "Kid.One", strongPW, "1.2.3.4", "agent/1.0")
+	login, err := f.svc.PasswordLogin(ctx, "Kid.One", strongPW, "1.2.3.4", "non-human-identity/1.0")
 	if err != nil {
 		t.Fatalf("PasswordLogin by username: %v", err)
 	}

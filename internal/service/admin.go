@@ -614,9 +614,9 @@ func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUser
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), target, "admin_reset_user_password"); err != nil {
 		return nil, err
 	}
-	// An agent account has no sign-in method, and a password would be one.
-	if target.IsAgent() {
-		return nil, ErrAgentCredential
+	// A non-human identity has no sign-in method, and a password would be one.
+	if target.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 	// The sixth door onto the same invariant: attaching a password here
 	// would leave is_anonymous set, so the account becomes password-loginable

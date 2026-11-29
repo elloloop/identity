@@ -125,11 +125,11 @@ func (f *managedFixture) refreshTokens(ctx context.Context, t *testing.T, userID
 	return n
 }
 
-// agentOf creates an agent account userID owns.
-func (f *managedFixture) agentOf(ctx context.Context, t *testing.T, userID string) string {
+// nonHumanIdentityOf creates a non-human identity userID owns.
+func (f *managedFixture) nonHumanIdentityOf(ctx context.Context, t *testing.T, userID string) string {
 	t.Helper()
 	now := time.Now()
-	id, err := f.accounts.CreateUser(ctx, &service.User{Name: "Helper", Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: userID, CreatedAt: now, UpdatedAt: now})
+	id, err := f.accounts.CreateUser(ctx, &service.User{Name: "Helper", Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: userID, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
 	return id
 }
@@ -388,15 +388,15 @@ func TestManagedAddressHolders(t *testing.T) {
 	assert.Equal(t, service.ManagedAddressDomainUnverified, got["ann@acme.com"], "another tenant learns nothing about acme.com")
 }
 
-// TestSuspendManaged: a suspension ends the account's sessions, refresh
-// tokens and agents in the same write, and is refused for a caller who is
-// not an owner or admin and for a personal account.
+// TestSuspendManaged: a suspension ends the account's sessions, refresh tokens
+// and non-human identities in the same write, and is refused for a caller who
+// is not an owner or admin and for a personal account.
 func TestSuspendManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
-	agentSID := f.signIn(ctx, t, agent)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
+	nonHumanIdentitySID := f.signIn(ctx, t, nonHumanIdentity)
 
 	_, err := f.ms.SuspendManaged(ctx, f.projectID, f.tenantID, ann, f.user)
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
@@ -408,13 +408,13 @@ func TestSuspendManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, change.Changed)
 	assert.Equal(t, service.MembershipStatusSuspended, change.Membership.Status)
-	assert.ElementsMatch(t, []string{sid, agentSID}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.ElementsMatch(t, []string{sid, nonHumanIdentitySID}, change.RevokedSessionIDs)
+	assert.Equal(t, []string{nonHumanIdentity}, change.DeactivatedNonHumanIdentityIDs)
 	assert.False(t, f.sessionLive(ctx, t, sid))
-	assert.False(t, f.sessionLive(ctx, t, agentSID))
+	assert.False(t, f.sessionLive(ctx, t, nonHumanIdentitySID))
 	assert.Zero(t, f.refreshTokens(ctx, t, ann))
-	assert.Zero(t, f.refreshTokens(ctx, t, agent))
-	assert.Equal(t, service.StatusDeactivated, f.readUser(ctx, t, agent).Status)
+	assert.Zero(t, f.refreshTokens(ctx, t, nonHumanIdentity))
+	assert.Equal(t, service.StatusDeactivated, f.readUser(ctx, t, nonHumanIdentity).Status)
 	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, ann).Status)
 
 	again, err := f.ms.SuspendManaged(ctx, f.projectID, f.tenantID, ann, f.other)
@@ -438,19 +438,20 @@ func TestSuspendManaged_KeepsAnOwner(t *testing.T) {
 }
 
 // TestRemoveManaged: a removal deactivates the account, keeps its id and
-// address, records the removal and ends its sessions, agents and links.
+// address, records the removal and ends its sessions, non-human identities and
+// links.
 func TestRemoveManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
 
 	change, err := f.ms.RemoveManaged(ctx, f.projectID, f.tenantID, ann, f.other)
 	require.NoError(t, err)
 	assert.True(t, change.Changed)
 	assert.Equal(t, ann, change.Membership.UserID)
 	assert.Equal(t, []string{sid}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.Equal(t, []string{nonHumanIdentity}, change.DeactivatedNonHumanIdentityIDs)
 	assert.Nil(t, f.membership(ctx, t, ann))
 	removed, err := f.ms.IsRemoved(ctx, f.projectID, f.tenantID, ann)
 	require.NoError(t, err)
@@ -482,7 +483,7 @@ func TestResetManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleAdmin)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
 	now := time.Now().UnixMilli()
 	require.NoError(t, f.accounts.AddRecoveryEmail(ctx, &service.RecoveryEmail{UserID: ann, Email: "ann.home@example.com", VerifiedAt: now}, 5))
 	_, err := f.accounts.CreatePasskeyCredential(ctx, &service.PasskeyCredRecord{CredentialID: "cred-ann", UserID: ann, PublicKey: "pk", CreatedAt: now})
@@ -504,7 +505,7 @@ func TestResetManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"ann@acme.com", "ann.home@example.com"}, done.NoticeEmails)
 	assert.Equal(t, []string{sid}, done.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, done.DeactivatedAgentIDs)
+	assert.Equal(t, []string{nonHumanIdentity}, done.DeactivatedNonHumanIdentityIDs)
 
 	account := f.readUser(ctx, t, ann)
 	assert.Equal(t, service.StatusInvited, account.Status)
@@ -952,22 +953,22 @@ func TestManagedAutoForm_SuspendedManagingTenant(t *testing.T) {
 	assert.Equal(t, service.MembershipSourceInvited, m.Source, "the membership it holds keeps its source")
 }
 
-// An agent a managed account owns is held to its owner's tenant, while an
-// agent a person owns is not.
-func TestManagedAccount_AgentsFollowTheirOwnersTenant(t *testing.T) {
+// A non-human identity a managed account owns is held to its owner's tenant,
+// while a non-human identity a person owns is not.
+func TestManagedAccount_NonHumanIdentitiesFollowTheirOwnersTenant(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
-	annsAgent := f.agentOf(ctx, t, ann)
-	personsAgent := f.agentOf(ctx, t, f.user)
+	annsNonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
+	personsNonHumanIdentity := f.nonHumanIdentityOf(ctx, t, f.user)
 	other, err := f.tenants.CreateTenant(ctx, &service.Tenant{ProjectID: f.projectID, Status: service.TenantStatusClaimed})
 	require.NoError(t, err)
 
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: annsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: annsNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
-	_, _, err = f.ms.AddMember(ctx, f.projectID, other, annsAgent)
+	_, _, err = f.ms.AddMember(ctx, f.projectID, other, annsNonHumanIdentity)
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: f.tenantID, UserID: annsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
-	require.NoError(t, err, "the managing tenant is the agent's own")
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: personsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
-	require.NoError(t, err, "a person's agent is unaffected")
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: f.tenantID, UserID: annsNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	require.NoError(t, err, "the managing tenant is the non-human identity's own")
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: personsNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	require.NoError(t, err, "a person's non-human identity is unaffected")
 }

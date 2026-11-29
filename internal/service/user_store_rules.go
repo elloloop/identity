@@ -7,13 +7,13 @@ func (f UserListFilter) Matches(u *User) bool {
 		(f.Email == "" || FoldEmail(u.Email) == FoldEmail(f.Email)) &&
 		(f.ExternalID == "" || u.ExternalID == f.ExternalID) &&
 		(f.IncludeAnonymous || !u.IsAnonymous) &&
-		(f.IncludeAgents || !u.IsAgent()) &&
+		(f.IncludeNonHumanIdentities || !u.IsNonHumanIdentity()) &&
 		(f.OwnerUserID == "" || u.OwnerUserID == f.OwnerUserID) &&
 		(f.PendingOwnerUserID == "" || u.PendingOwnerUserID == f.PendingOwnerUserID)
 }
 
-func (u *User) SettleAgentTransfer(pendingOwnerID string, accept bool, atMs int64) bool {
-	if !u.IsAgent() || pendingOwnerID == "" || u.PendingOwnerUserID != pendingOwnerID {
+func (u *User) SettleNonHumanIdentityTransfer(pendingOwnerID string, accept bool, atMs int64) bool {
+	if !u.IsNonHumanIdentity() || pendingOwnerID == "" || u.PendingOwnerUserID != pendingOwnerID {
 		return false
 	}
 	if accept {
@@ -24,8 +24,8 @@ func (u *User) SettleAgentTransfer(pendingOwnerID string, accept bool, atMs int6
 	return true
 }
 
-func (u *User) SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) bool {
-	if !u.IsAgent() || expectedOwnerID == "" || ownerID == "" || u.OwnerUserID != expectedOwnerID {
+func (u *User) SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) bool {
+	if !u.IsNonHumanIdentity() || expectedOwnerID == "" || ownerID == "" || u.OwnerUserID != expectedOwnerID {
 		return false
 	}
 	u.OwnerUserID, u.PendingOwnerUserID = ownerID, pendingOwnerID

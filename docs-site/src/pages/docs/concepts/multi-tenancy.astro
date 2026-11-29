@@ -311,7 +311,7 @@ RestoreTenantMember(tenant_id, user_id)
   </p>
   <p>
     A suspension takes effect at the member's next refresh. It ends none of
-    their sessions and revokes none of the agent grants they made, and an
+    their sessions and revokes none of the non-human identity grants they made, and an
     access token that already names the tenant works until it expires. A
     suspension is audited as <code>tenant_member_suspended</code> and a
     restore as <code>tenant_member_restored</code>, each with the
@@ -324,7 +324,7 @@ RestoreTenantMember(tenant_id, user_id)
   <p>
     An account a tenant manages belongs to the tenant, so suspending or
     removing it acts on the account as well as the membership. Both end the
-    account's sessions and refresh tokens, and deactivate its agents, in the
+    account's sessions and refresh tokens, and deactivate its non-human identities, in the
     same transaction, so its access tokens stop working on the next request
     (on another replica, within <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>).
     A removal also deactivates the account, keeping its id and address; a
@@ -345,7 +345,7 @@ RestoreTenantMember(tenant_id, user_id)
     A reset signs the account out everywhere, spends its outstanding links
     and codes, clears its password, passkeys, linked providers, recovery
     emails, two-step methods, backup codes and phone, deactivates its
-    agents, and makes it <code>invited</code> with its membership unchanged.
+    non-human identities, and makes it <code>invited</code> with its membership unchanged.
     Every address it had is told, then a new set-up link with the member's
     role goes to <code>delivery_address</code>, and only that link sets the
     account up again. When an admin resets another admin, every active
@@ -392,8 +392,8 @@ RestoreTenantMember(tenant_id, user_id)
     flight changes nothing. An admin may change another admin's role, as an
     admin may suspend or remove one; an owner's role changes only by
     <code>TransferTenantOwnership</code>. A promotion needs an account that
-    could own a tenant, since an admin sends the tenant's invitations, so an
-    agent account is never made an admin. A suspended member keeps the
+    could own a tenant, since an admin sends the tenant's invitations, so a
+    non-human identity is never made an admin. A suspended member keeps the
     suspension with the new role. A member through their email's domain made
     an admin becomes an <code>added</code> member, as a transfer makes an
     owner, so the role does not end when the email leaves the domain.
@@ -805,7 +805,7 @@ RestoreTenantMember(tenant_id, user_id)
     A managed account holds a session only while it is active, has been set
     up, its membership of the tenant that manages it is active, and that
     tenant is claimed or latent (a suspended tenant's accounts sign nothing
-    in). The same rule decides whether it may stand behind an agent: an agent
+    in). The same rule decides whether it may stand behind a non-human identity: a non-human identity
     it owns gets no session, refresh, OAuth or machine exchange, and no
     non-human identity token, while its owner, or the person who approved its
     non-human identity key, is out of standing, and gets them again once that person
@@ -852,7 +852,7 @@ RestoreTenantMember(tenant_id, user_id)
     account back: another replica may still cache its session for up to
     <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>. So every call that
     attaches a way in (a passkey, two-step, a phone, a
-    provider link, a password, an agent) and every tenant-admin call reads the
+    provider link, a password, a non-human identity) and every tenant-admin call reads the
     account and the token's session from the store, not the cache, and
     refuses a managed caller whose account is not active
     (<code>FAILED_PRECONDITION</code>) or whose session has ended or is not
@@ -861,14 +861,14 @@ RestoreTenantMember(tenant_id, user_id)
     <code>GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS</code>, a minute by
     default and never longer, even with managed accounts switched off, so a service that verifies tokens itself stops honouring one
     within a minute of a suspension, removal or reset, and the refresh that
-    follows is refused. A managed account may own agents while it stands in its tenant (set
-    up, active, an active membership); an agent whose managed owner falls out
+    follows is refused. A managed account may own non-human identities while it stands in its tenant (set
+    up, active, an active membership); a non-human identity whose managed owner falls out
     of standing holds no session, and a suspension, removal or reset
-    deactivates its agents. A restore does not reactivate them:
+    deactivates its non-human identities. A restore does not reactivate them:
     <code>RestoreTenantMember</code> answers how many stay off
-    (<code>agents_left_deactivated</code>, counted at the restore: every
-    agent of the account then deactivated), and the owner reactivates each,
-    which <code>ReactivateAgent</code> allows only while the owner stands in
+    (<code>non_human_identities_left_deactivated</code>, counted at the restore: every
+    non-human identity of the account then deactivated), and the owner reactivates each,
+    which <code>ReactivateNonHumanIdentity</code> allows only while the owner stands in
     its tenant, for the owner and for an admin alike.
   </p>
   <p>
@@ -968,7 +968,7 @@ Both:
     that chooses it is refused, its selected tokens are refused within the
     tenant-status cache TTL (<code>GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS</code>,
     30 seconds by default), and its owners and admins can no longer
-    administer it or transfer its ownership. The agent grants and machines of its members, in any
+    administer it or transfer its ownership. The non-human identity grants and machines of its members, in any
     membership status, and of the accounts on its verified domains and its
     primary domain are revoked.
   </p>
@@ -982,7 +982,7 @@ Both:
   <p>
     Restoring it gives back administration at once and selection within the
     same cache TTL, and leaves sign-in as it was. Like any change of a
-    tenant's status, it revokes again the agent grants and machines of the
+    tenant's status, it revokes again the non-human identity grants and machines of the
     same members and accounts, including any connected during the
     suspension; no grant comes back. Asking for the
     status a tenant already has returns it unchanged and records nothing, so a
@@ -1136,7 +1136,7 @@ All three:
     A tenant it creates is trusted as one the admin secret creates. Its name
     appears in the tenant's invitation emails, and its primary domain is
     taken as given, unverified: a change of the tenant's status revokes the
-    agent grants and machines of the Project's accounts on that domain, as
+    non-human identity grants and machines of the Project's accounts on that domain, as
     for any tenant. Nothing but the per-IP budget below bounds how many
     tenants it creates.
   </p>

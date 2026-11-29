@@ -17,14 +17,14 @@ import (
 // AuthExemptPaths lists URL paths that do not require a valid JWT.
 // Connect-Go uses the proto service/method as the URL path.
 var AuthExemptPaths = map[string]bool{
-	// These verify the durable machine credential themselves; human and agent
-	// JWTs are never substitutes for that proof.
-	"/identity.v1.IdentityService/ExchangeAgentMachineCredential": true,
-	"/identity.v1.IdentityService/CreateAgentMachineChallenge":    true,
-	"/identity.v1.IdentityService/RegisterAgentMachineAgentKey":   true,
+	// These verify the durable machine credential themselves; human and
+	// non-human identity JWTs are never substitutes for that proof.
+	"/identity.v1.IdentityService/ExchangeNonHumanIdentityMachineCredential": true,
+	"/identity.v1.IdentityService/CreateNonHumanIdentityMachineChallenge":    true,
+	"/identity.v1.IdentityService/RegisterNonHumanIdentityMachineIdentityKey":   true,
 	// Dedicated configured resource authentication, verified in the handler.
-	"/identity.v1.IdentityService/IntrospectAgentMachine": true,
-	"/identity.v1.IdentityService/ListAgentMachineAgents": true,
+	"/identity.v1.IdentityService/IntrospectNonHumanIdentityMachine": true,
+	"/identity.v1.IdentityService/ListNonHumanIdentityMachineIdentities": true,
 	"/identity.v1.IdentityService/BeginOAuthLogin":        true,
 	"/identity.v1.IdentityService/OAuthLogin":             true,
 	// NativeOAuthLogin verifies a native mobile-SDK ID token; the caller is

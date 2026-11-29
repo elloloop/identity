@@ -45,7 +45,7 @@ import { Code } from "astro-expressive-code/components";
   "role": "admin",             // "admin" | "member" | "guest"
   "sid": "sess_01HZ...",       // session ID
   "auth_time": 1730000000,     // sign-in time, kept across refreshes; absent when no sign-in opened the session (QR, anonymous, sessions older than this release)
-  "kind": "agent",             // only on an agent account's token; absent for a person
+  "kind": "non_human",             // only on a non-human identity's token; absent for a person
   "amr": ["recovery_email"],   // only on a session a recovery email opened; absent on every other token
   "recovery_email_id": "01HZ...", // beside that amr only: which recovery email opened the session, never the address
   "iat": 1730000000,

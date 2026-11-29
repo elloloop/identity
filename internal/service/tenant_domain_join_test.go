@@ -35,7 +35,7 @@ func TestSetDomainJoin_TurnsJoinOnAndOffAndAudits(t *testing.T) {
 	ctx := withProject(testProject)
 	event := string(audit.EventDomainJoinSet)
 
-	on, err := f.svc.SetDomainJoin(ctx, testCaller, SessionSignIn{}, " "+joinDomainID+" ", true, "203.0.113.7", "test-agent")
+	on, err := f.svc.SetDomainJoin(ctx, testCaller, SessionSignIn{}, " "+joinDomainID+" ", true, "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.True(t, on.AllowJoin)
 	assert.Equal(t, joinDomainID, on.ID)
@@ -309,7 +309,7 @@ func TestJoinTenantByDomain_JoinsAsADomainMemberAndAudits(t *testing.T) {
 	ctx := withTenantsProject(false)
 	event := string(audit.EventTenantJoinedByDomain)
 
-	m, err := f.svc.JoinTenantByDomain(ctx, joinerID, " "+ownTenant+" ", "203.0.113.7", "test-agent")
+	m, err := f.svc.JoinTenantByDomain(ctx, joinerID, " "+ownTenant+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, ownTenant, m.TenantID)
 	assert.Equal(t, joinerID, m.UserID)
@@ -490,7 +490,7 @@ func TestJoinTenantByDomain_RefusesAPersonRemovedFromTheTenant(t *testing.T) {
 
 	_, err := f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
 	require.NoError(t, err)
-	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-non-human-identity"))
 
 	assert.Empty(t, f.joinable(t, joinerID), "a removed person has nothing to join")
 	_, err = f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
@@ -543,7 +543,7 @@ func TestRemoveTenantMember_IsAudited(t *testing.T) {
 	_, err := f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
 	require.NoError(t, err)
 
-	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-non-human-identity"))
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(event, ssOwnerID, joinerID))
 	details := f.audit.detailsOf(event)
 	require.Len(t, details, 1)

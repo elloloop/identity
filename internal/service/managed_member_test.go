@@ -101,7 +101,7 @@ func managedChange(status string) *ManagedMemberChange {
 		},
 		Changed:             true,
 		RevokedSessionIDs:   []string{"sid-1", "sid-2"},
-		DeactivatedAgentIDs: []string{"agent-1"},
+		DeactivatedNonHumanIdentityIDs: []string{"non-human-identity-1"},
 	}
 }
 
@@ -115,7 +115,7 @@ func TestSuspendTenantMember_ManagedAccountSignsOutEverywhere(t *testing.T) {
 		return managedChange(MembershipStatusSuspended), nil
 	}
 
-	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent")
+	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, MembershipStatusSuspended, got.Status)
@@ -123,7 +123,7 @@ func TestSuspendTenantMember_ManagedAccountSignsOutEverywhere(t *testing.T) {
 	assert.Equal(t, []map[string]any{{
 		"project_id": ssProject, "tenant_id": ownTenant, "role": RoleMember, "source": MembershipSourceInvited,
 		"status": MembershipStatusSuspended, "managed": true, "sessions_ended": float64(2),
-		"agents_deactivated": []any{"agent-1"},
+		"non_human_identities_deactivated": []any{"non-human-identity-1"},
 	}}, f.audit.detailsOf(string(audit.EventTenantMemberSuspended)))
 	assert.Equal(t, MembershipStatusActive, f.membership(t, managedMemberID).Status,
 		"the ordinary suspension is not used for a managed account")
@@ -150,7 +150,7 @@ func TestRemoveTenantMember_ManagedAccountIsDeactivatedAndSignedOut(t *testing.T
 		return managedChange(MembershipStatusActive), nil
 	}
 
-	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity"))
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, []string{"sid-1", "sid-2"}, f.sessions.sids)
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(string(audit.EventTenantMemberRemoved), ssOwnerID, managedMemberID))
@@ -255,7 +255,7 @@ func (f *managedFixture) programResetOf(t *testing.T, got *ManagedReset, role st
 			},
 			NoticeEmails:        []string{managedAddress, managedRecovery},
 			RevokedSessionIDs:   []string{"sid-1"},
-			DeactivatedAgentIDs: []string{"agent-1"},
+			DeactivatedNonHumanIdentityIDs: []string{"non-human-identity-1"},
 		}, nil
 	}
 }
@@ -265,7 +265,7 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	var asked ManagedReset
 	f.programReset(t, &asked)
 
-	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-agent")
+	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	cfg := f.svc.config()
@@ -299,10 +299,10 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	assert.Equal(t, []map[string]any{{
 		"project_id": ssProject, "tenant_id": ownTenant, "role": RoleMember,
 		"delivery_email": redactEmail(managedDelivery), "sessions_ended": float64(1),
-		"agents_deactivated": []any{"agent-1"}, "review": managedResetReviewNote,
+		"non_human_identities_deactivated": []any{"non-human-identity-1"}, "review": managedResetReviewNote,
 		"owners_notice_due": false,
 	}}, f.audit.detailsOf(string(audit.EventManagedAccountReset)))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
 }
 
 func TestResetManagedAccount_AFailedLinkSendDoesNotFailTheReset(t *testing.T) {
@@ -643,15 +643,15 @@ func TestResetManagedAccount_InvalidArgumentsAreLogged(t *testing.T) {
 	}
 }
 
-// Restoring a managed account says how many of its agents stay
-// deactivated, in the result, the log and the audit entry; a personal
-// member's restore reads no agents and its audit entry is as before.
-func TestRestoreTenantMember_ManagedAccountReportsItsAgentsLeftOff(t *testing.T) {
+// Restoring a managed account says how many of its non-human identities stay
+// deactivated, in the result, the log and the audit entry; a personal member's
+// restore reads no non-human identities and its audit entry is as before.
+func TestRestoreTenantMember_ManagedAccountReportsItsNonHumanIdentitiesLeftOff(t *testing.T) {
 	f := newManagedFixture(t)
 	repo := newFakeRepo()
 	f.svc.WithAccounts(repo)
 	for _, status := range []string{StatusDeactivated, StatusDeactivated, StatusActive} {
-		a := seedAgent(repo, managedMemberID)
+		a := seedNonHumanIdentity(repo, managedMemberID)
 		repo.mu.Lock()
 		repo.users[a.ID].Status = status
 		repo.mu.Unlock()
@@ -668,18 +668,18 @@ func TestRestoreTenantMember_ManagedAccountReportsItsAgentsLeftOff(t *testing.T)
 	got, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, MembershipStatusActive, got.Membership.Status)
-	assert.Equal(t, 2, got.AgentsLeftDeactivated)
+	assert.Equal(t, 2, got.NonHumanIdentitiesLeftDeactivated)
 	details := f.audit.detailsOf(string(audit.EventTenantMemberRestored))
 	require.Len(t, details, 1)
 	assert.Equal(t, true, details[0]["managed"])
-	assert.Equal(t, float64(2), details[0]["agents_left_deactivated"])
+	assert.Equal(t, float64(2), details[0]["non_human_identities_left_deactivated"])
 
 	personal, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, ssOtherID, "", "")
 	require.NoError(t, err)
-	assert.Zero(t, personal.AgentsLeftDeactivated)
+	assert.Zero(t, personal.NonHumanIdentitiesLeftDeactivated)
 	details = f.audit.detailsOf(string(audit.EventTenantMemberRestored))
 	require.Len(t, details, 2)
-	assert.NotContains(t, details[1], "agents_left_deactivated")
+	assert.NotContains(t, details[1], "non_human_identities_left_deactivated")
 
 	f.svc.WithAccounts(nil)
 	_, err = f.members.UpsertMembership(context.Background(), &TenantMembership{
@@ -688,6 +688,6 @@ func TestRestoreTenantMember_ManagedAccountReportsItsAgentsLeftOff(t *testing.T)
 	})
 	require.NoError(t, err)
 	_, err = f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "", "")
-	require.ErrorIs(t, err, ErrServiceUnavailable, "a managed account's agents that cannot be read refuse the restore before it writes")
+	require.ErrorIs(t, err, ErrServiceUnavailable, "a managed account's non-human identities that cannot be read refuse the restore before it writes")
 	assert.Equal(t, MembershipStatusSuspended, f.membership(t, managedMemberID).Status)
 }

@@ -37,7 +37,7 @@ type (
 )
 
 func (c DelegatedAccessClaims) Validate() error {
-	if c.Sub == "" || c.Kind != "agent" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.ClientID == "" || c.Scope == "" || c.GrantID == "" || c.SID == "" || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
+	if c.Sub == "" || c.Kind != "non_human" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.ClientID == "" || c.Scope == "" || c.GrantID == "" || c.SID == "" || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
 		return errors.New("invalid delegated access-token claims")
 	}
 	return nil

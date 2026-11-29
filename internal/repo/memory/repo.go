@@ -45,14 +45,14 @@ type Repo struct {
 
 	seq                       int64
 	oauthClients              map[string]*service.OAuthClient
-	agentAuthorizations       map[string]*service.AgentAuthorization
-	agentOAuthCodes           map[string]string
-	agentOAuthRefresh         map[string]*service.AgentOAuthRefresh
-	agentMachines             map[string]*service.AgentMachine
-	agentMachineRegistrations map[string]*service.AgentMachine
-	agentMachineChallenges    map[string]*service.AgentMachineChallenge
+	nonHumanIdentityAuthorizations       map[string]*service.NonHumanIdentityAuthorization
+	nonHumanIdentityOAuthCodes           map[string]string
+	nonHumanIdentityOAuthRefresh         map[string]*service.NonHumanIdentityOAuthRefresh
+	nonHumanIdentityMachines             map[string]*service.NonHumanIdentityMachine
+	nonHumanIdentityMachineRegistrations map[string]*service.NonHumanIdentityMachine
+	nonHumanIdentityMachineChallenges    map[string]*service.NonHumanIdentityMachineChallenge
 	users                     map[string]*service.User
-	agentCreations            map[[2]string]service.AgentCreationReceipt
+	nonHumanIdentityCreations            map[[2]string]service.NonHumanIdentityCreationReceipt
 	refreshTokens             map[string]*service.RefreshTokenRecord
 	passkeyCreds              map[string]*service.PasskeyCredRecord
 	attestedDevices           map[string]*service.AttestedDeviceRecord
@@ -113,10 +113,10 @@ func New() *Repo {
 func newStore() *Repo {
 	return &Repo{
 		oauthClients:              make(map[string]*service.OAuthClient),
-		agentMachines:             make(map[string]*service.AgentMachine),
-		agentMachineRegistrations: make(map[string]*service.AgentMachine),
+		nonHumanIdentityMachines:             make(map[string]*service.NonHumanIdentityMachine),
+		nonHumanIdentityMachineRegistrations: make(map[string]*service.NonHumanIdentityMachine),
 		users:                     make(map[string]*service.User),
-		agentCreations:            make(map[[2]string]service.AgentCreationReceipt),
+		nonHumanIdentityCreations:            make(map[[2]string]service.NonHumanIdentityCreationReceipt),
 		refreshTokens:             make(map[string]*service.RefreshTokenRecord),
 		passkeyCreds:              make(map[string]*service.PasskeyCredRecord),
 		attestedDevices:           make(map[string]*service.AttestedDeviceRecord),
@@ -409,7 +409,7 @@ func (r *Repo) CreateUser(_ context.Context, u *service.User) (string, error) {
 	}
 	u.ID = id
 	if u.Kind == "" {
-		u.Kind = service.UserKindPerson
+		u.Kind = service.UserKindHuman
 	}
 	cp := *u.Clone()
 	r.users[id] = &cp
@@ -469,10 +469,10 @@ func (r *Repo) UpdateUser(_ context.Context, userID string, fields map[string]an
 	}
 	before := *u
 	applyUserFields(u, fields)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		r.invalidateAgentCreations(userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		r.invalidateNonHumanIdentityCreations(userID)
 	}
-	r.revokeAgentOAuthUserLocked(&before, u, time.Now().UnixMilli())
+	r.revokeNonHumanIdentityOAuthUserLocked(&before, u, time.Now().UnixMilli())
 	return nil
 }
 
@@ -550,10 +550,10 @@ func (r *Repo) SetDateOfBirthOnce(
 		u.Status = status
 	}
 	u.UpdatedAt = time.UnixMilli(nowMs)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		r.invalidateAgentCreations(userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		r.invalidateNonHumanIdentityCreations(userID)
 	}
-	r.revokeAgentOAuthUserLocked(&before, u, nowMs)
+	r.revokeNonHumanIdentityOAuthUserLocked(&before, u, nowMs)
 	return true, nil
 }
 
@@ -571,8 +571,8 @@ func (r *Repo) DeleteUser(_ context.Context, userID string) error {
 // hold r.mu — it exists so a sweep can select and delete under ONE lock
 // rather than snapshotting ids and deleting after releasing it.
 func (r *Repo) deleteUserLocked(userID string) {
-	r.invalidateAgentCreations(userID)
-	r.revokeAgentOAuthUserLocked(r.users[userID], nil, time.Now().UnixMilli())
+	r.invalidateNonHumanIdentityCreations(userID)
+	r.revokeNonHumanIdentityOAuthUserLocked(r.users[userID], nil, time.Now().UnixMilli())
 	deleteByUser(r.refreshTokens, userID, func(t *service.RefreshTokenRecord) string { return t.UserID })
 	deleteByUser(r.sessions, userID, func(s *service.SessionRecord) string { return s.UserID })
 	deleteByUser(r.passkeyCreds, userID, func(c *service.PasskeyCredRecord) string { return c.UserID })
@@ -597,7 +597,7 @@ func (r *Repo) deleteUserLocked(userID string) {
 	// the user is deleted as guardian OR as child.
 	for key, e := range r.guardianEdges {
 		if e.GuardianUserID == userID || e.ChildUserID == userID {
-			r.revokeAgentOAuthOwnerLocked(e.ChildUserID, time.Now().UnixMilli())
+			r.revokeNonHumanIdentityOAuthOwnerLocked(e.ChildUserID, time.Now().UnixMilli())
 			delete(r.guardianEdges, key)
 		}
 	}
@@ -793,7 +793,7 @@ func (r *Repo) DeleteRefreshToken(_ context.Context, nodeID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if token := r.refreshTokens[nodeID]; token != nil {
-		r.revokeAgentOAuthSIDLocked(token.SID, time.Now().UnixMilli())
+		r.revokeNonHumanIdentityOAuthSIDLocked(token.SID, time.Now().UnixMilli())
 	}
 	delete(r.refreshTokens, nodeID)
 	return nil
@@ -804,7 +804,7 @@ func (r *Repo) DeleteRefreshTokensForUser(_ context.Context, userID string) erro
 	defer r.mu.Unlock()
 	for id, t := range r.refreshTokens {
 		if t.UserID == userID {
-			r.revokeAgentOAuthSIDLocked(t.SID, time.Now().UnixMilli())
+			r.revokeNonHumanIdentityOAuthSIDLocked(t.SID, time.Now().UnixMilli())
 			delete(r.refreshTokens, id)
 		}
 	}
@@ -1485,7 +1485,7 @@ func (r *Repo) SetUserEmailVerified(_ context.Context, userID, email string, atM
 		u.PasswordHash = ""
 		u.PasswordChangeRequired = false
 	}
-	r.revokeAgentOAuthUserLocked(&before, u, atMs)
+	r.revokeNonHumanIdentityOAuthUserLocked(&before, u, atMs)
 	return true, passwordCleared, nil
 }
 
@@ -1499,7 +1499,7 @@ func (r *Repo) SetUserIDVVerified(_ context.Context, userID string, atMs int64) 
 	before := *u
 	u.IDVVerified = true
 	u.IDVVerifiedAt = atMs
-	r.revokeAgentOAuthUserLocked(&before, u, atMs)
+	r.revokeNonHumanIdentityOAuthUserLocked(&before, u, atMs)
 	return nil
 }
 
@@ -1575,7 +1575,7 @@ func (r *Repo) UpdateUserEmail(_ context.Context, userID, newEmail string, atMs 
 	u.EmailVerified = true
 	u.EmailVerifiedAt = atMs
 	u.UpdatedAt = time.UnixMilli(atMs)
-	r.revokeAgentOAuthUserLocked(&before, u, atMs)
+	r.revokeNonHumanIdentityOAuthUserLocked(&before, u, atMs)
 	return nil
 }
 
@@ -1893,7 +1893,7 @@ func (r *Repo) CreateManagedChildAccount(_ context.Context, u *service.User, edg
 	}
 	u.ID = id
 	if u.Kind == "" {
-		u.Kind = service.UserKindPerson
+		u.Kind = service.UserKindHuman
 	}
 	cp := *u.Clone()
 	r.users[id] = &cp
@@ -1938,7 +1938,7 @@ func (r *Repo) DeleteGuardianEdge(_ context.Context, guardianUserID, childUserID
 	defer r.mu.Unlock()
 	key := guardianEdgeKey(guardianUserID, childUserID)
 	if _, exists := r.guardianEdges[key]; exists {
-		r.revokeAgentOAuthOwnerLocked(childUserID, time.Now().UnixMilli())
+		r.revokeNonHumanIdentityOAuthOwnerLocked(childUserID, time.Now().UnixMilli())
 		delete(r.guardianEdges, key)
 	}
 	return nil
@@ -2312,7 +2312,7 @@ func (r *Repo) revokeSessionLocked(sid string, atMs int64) {
 		if s.SID == sid {
 			if s.RevokedAtMs == 0 {
 				s.RevokedAtMs = atMs
-				r.revokeAgentOAuthSIDLocked(s.SID, atMs)
+				r.revokeNonHumanIdentityOAuthSIDLocked(s.SID, atMs)
 			}
 			return
 		}
@@ -2331,7 +2331,7 @@ func (r *Repo) RevokeSessionsForUser(_ context.Context, userID string, atMs int6
 	for _, s := range r.sessions {
 		if s.UserID == userID && s.RevokedAtMs == 0 {
 			s.RevokedAtMs = atMs
-			r.revokeAgentOAuthSIDLocked(s.SID, atMs)
+			r.revokeNonHumanIdentityOAuthSIDLocked(s.SID, atMs)
 		}
 	}
 	return nil
@@ -2405,48 +2405,48 @@ func (r *Repo) AssignAccountAddress(_ context.Context, userID, address string) (
 	return address, nil
 }
 
-// SettleAgentTransfer settles the transfer under the store's lock, only while
-// it still waits on pendingOwnerID.
-func (r *Repo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("memory: SettleAgentTransfer: missing agent or pending owner id")
+// SettleNonHumanIdentityTransfer settles the transfer under the store's lock,
+// only while it still waits on pendingOwnerID.
+func (r *Repo) SettleNonHumanIdentityTransfer(_ context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, errors.New("memory: SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		r.invalidateAgentCreations(agentID)
+	changed := u.SettleNonHumanIdentityTransfer(pendingOwnerID, accept, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		r.invalidateNonHumanIdentityCreations(nonHumanIdentityID)
 	}
 	if changed {
-		r.revokeAgentOAuthUserLocked(&before, u, atMs)
+		r.revokeNonHumanIdentityOAuthUserLocked(&before, u, atMs)
 	}
 	return changed, nil
 }
 
-// SetAgentOwnership writes the agent's owners under the store's lock, only
-// while expectedOwnerID still owns it.
-func (r *Repo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("memory: SetAgentOwnership: missing agent or owner id")
+// SetNonHumanIdentityOwnership writes the non-human identity's owners under
+// the store's lock, only while expectedOwnerID still owns it.
+func (r *Repo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, errors.New("memory: SetNonHumanIdentityOwnership: missing non-human identity or owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		r.invalidateAgentCreations(agentID)
+	changed := u.SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		r.invalidateNonHumanIdentityCreations(nonHumanIdentityID)
 	}
 	if changed {
-		r.revokeAgentOAuthUserLocked(&before, u, atMs)
+		r.revokeNonHumanIdentityOAuthUserLocked(&before, u, atMs)
 	}
 	return changed, nil
 }
@@ -2462,7 +2462,7 @@ func (r *Repo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) erro
 	}
 	defer func() {
 		for id, u := range before {
-			r.revokeAgentOAuthUserLocked(&u, r.users[id], m.AtMs)
+			r.revokeNonHumanIdentityOAuthUserLocked(&u, r.users[id], m.AtMs)
 		}
 	}()
 	// A missing account is nil, which ApplyToUsers refuses.
@@ -2470,12 +2470,12 @@ func (r *Repo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) erro
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)
-	r.invalidateAgentCreations(m.OtherID)
+	r.invalidateNonHumanIdentityCreations(m.OtherID)
 	for _, u := range r.users {
 		before := *u
-		m.ApplyToAgent(u)
-		if service.AgentCreationAuthorityLost(&before, u) {
-			r.invalidateAgentCreations(u.ID)
+		m.ApplyToNonHumanIdentity(u)
+		if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+			r.invalidateNonHumanIdentityCreations(u.ID)
 		}
 	}
 	for _, oi := range r.oauthIdentities {

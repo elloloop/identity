@@ -127,8 +127,8 @@ func TestConformance(t *testing.T) {
 		},
 	}
 	conformance.RunConformance(t, driver)
-	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
+	conformance.RunNonHumanIdentityOAuthConformance(t, driver)
+	conformance.RunNonHumanIdentityMachineConformance(t, driver)
 }
 
 // seedProject inserts the projects(id) row a project-scoped data-plane write
@@ -226,7 +226,7 @@ func truncateAll(ctx context.Context, dsn string) error {
 
 	const stmt = `
 		TRUNCATE TABLE
-			agent_creation_receipts,
+			non_human_identity_creation_receipts,
 			admin_help_requests,
 			login_challenges,
 			recovery_codes,
@@ -386,7 +386,7 @@ func TestPostgres_DBAtomicQueriesAndEdges(t *testing.T) {
 				dbAfActorUserID:  userID,
 				dbAfTargetUserID: userID,
 				dbAfIPAddress:    "127.0.0.1",
-				dbAfUserAgent:    "test-agent",
+				dbAfUserAgent:    "test-non-human-identity",
 				dbAfSuccess:      true,
 				dbAfDetails:      `{"source":"test"}`,
 				dbAfCreatedAt:    createdAt,
@@ -400,7 +400,7 @@ func TestPostgres_DBAtomicQueriesAndEdges(t *testing.T) {
 				dbHfEmail:      "help@example.com",
 				dbHfReason:     "locked out",
 				dbHfSourceIP:   "127.0.0.2",
-				dbHfUserAgent:  "help-agent",
+				dbHfUserAgent:  "help-non-human-identity",
 				dbHfStatus:     "pending",
 				dbHfCreatedAt:  createdAt,
 				dbHfResolvedAt: int64(0),
@@ -426,7 +426,7 @@ func TestPostgres_DBAtomicQueriesAndEdges(t *testing.T) {
 		LastUsedAt: createdAt,
 		DeviceName: "laptop",
 		IPAddress:  "127.0.0.3",
-		UserAgent:  "refresh-agent",
+		UserAgent:  "refresh-non-human-identity",
 	})
 	require.NoError(t, err)
 	_, err = repo.CreatePasskeyCredential(ctx, &service.PasskeyCredRecord{
@@ -584,9 +584,10 @@ func TestPostgres_DBAtomicPasswordChangeRequired(t *testing.T) {
 	require.Equal(t, "own", u.PasswordHash)
 }
 
-// The admin surfaces read users through the graph layer: an agent's kind and
-// owner travel with it, and a person reads back as a person.
-func TestPostgres_DBUserNodeCarriesAgentKindAndOwner(t *testing.T) {
+// The admin surfaces read users through the graph layer: a non-human
+// identity's kind and owner travel with it, and a person reads back as a
+// person.
+func TestPostgres_DBUserNodeCarriesNonHumanIdentityKindAndOwner(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset — skipping postgres DB coverage test")
@@ -594,7 +595,7 @@ func TestPostgres_DBUserNodeCarriesAgentKindAndOwner(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	require.NoError(t, truncateAll(ctx, dsn))
-	projectID := fmt.Sprintf("agent-project-%d", time.Now().UnixNano())
+	projectID := fmt.Sprintf("non-human-identity-project-%d", time.Now().UnixNano())
 	repo, err := New(ctx, Config{DSN: dsn, MaxConns: 5, ConnTimeout: 5 * time.Second, AutoMigrate: true, ProjectID: projectID})
 	require.NoError(t, err)
 	defer repo.Close()
@@ -605,20 +606,20 @@ func TestPostgres_DBUserNodeCarriesAgentKindAndOwner(t *testing.T) {
 	require.NoError(t, err)
 	recipient, err := repo.CreateUser(ctx, &service.User{Email: "recipient@example.com", Status: "active", Role: "member", CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
-	agent, err := repo.CreateUser(ctx, &service.User{
+	nonHumanIdentity, err := repo.CreateUser(ctx, &service.User{
 		Name: "Helper", Status: "active", Role: "member", CreatedAt: now, UpdatedAt: now,
-		Kind: service.UserKindAgent, OwnerUserID: owner, PendingOwnerUserID: recipient,
+		Kind: service.UserKindNonHuman, OwnerUserID: owner, PendingOwnerUserID: recipient,
 	})
 	require.NoError(t, err)
 
-	node, err := repo.GetNode(ctx, projectID, "actor", dbTypeUser, agent)
+	node, err := repo.GetNode(ctx, projectID, "actor", dbTypeUser, nonHumanIdentity)
 	require.NoError(t, err)
-	require.Equal(t, service.UserKindAgent, node.Payload[dbUfKind])
+	require.Equal(t, service.UserKindNonHuman, node.Payload[dbUfKind])
 	require.Equal(t, owner, node.Payload[dbUfOwnerUserID])
 	require.Equal(t, recipient, node.Payload[dbUfPendingOwnerUserID])
 	node, err = repo.GetNode(ctx, projectID, "actor", dbTypeUser, owner)
 	require.NoError(t, err)
-	require.Equal(t, service.UserKindPerson, node.Payload[dbUfKind])
+	require.Equal(t, service.UserKindHuman, node.Payload[dbUfKind])
 	require.Equal(t, "", node.Payload[dbUfOwnerUserID])
 	require.Equal(t, "", node.Payload[dbUfPendingOwnerUserID])
 }

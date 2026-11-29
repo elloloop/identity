@@ -167,7 +167,7 @@ address. In a project whose recovery emails sign in
 (`recovery_emails.sign_in`) such a session makes none of the calls a hold
 refuses (the account security changes, and the calls that hand out access
 that outlasts the session, such as `CreateTenantInvitation`, `InviteUser` or
-`DecideAgentAuthorization`) and approves no QR sign-in
+`DecideNonHumanIdentityAuthorization`) and approves no QR sign-in
 (`FAILED_PRECONDITION`, `recovery_session`), and
 `ListMyTenants` lists only its explicit memberships, hold or not, leaving out
 every tenant it belongs to through its email's domain (`RefreshToken` still
@@ -270,16 +270,16 @@ itself, from the same per-IP budgets the HTTP surface uses:
   `GetLoginPolicy`) when the call presents `X-Tenant-Operator-Key`, one
   budget across them all (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`). A call made
   with the admin secret alone is not counted.
-- The agent machine calls, whenever agent OAuth serves them, from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` and
-  `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` budgets, except
-  `CreateAgentMachineChallenge`, which has its own
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` budget. With
-  `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` on and agent OAuth off, the bridge
-  throttles `CreateAgentMachineChallenge` from
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` and
-  `ExchangeAgentMachineCredential` from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` budget.
+- The non-human identity machine calls, whenever non-human identity OAuth serves them, from the
+  `GATEWAY_NON_HUMAN_IDENTITY_OAUTH_PROTOCOL_PER_IP` and
+  `GATEWAY_NON_HUMAN_IDENTITY_OAUTH_INTROSPECTION_PER_IP` budgets, except
+  `CreateNonHumanIdentityMachineChallenge`, which has its own
+  `GATEWAY_NON_HUMAN_IDENTITY_MACHINE_CHALLENGE_PER_IP` budget. With
+  `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` on and non-human identity OAuth off, the bridge
+  throttles `CreateNonHumanIdentityMachineChallenge` from
+  `GATEWAY_NON_HUMAN_IDENTITY_MACHINE_CHALLENGE_PER_IP` and
+  `ExchangeNonHumanIdentityMachineCredential` from the
+  `GATEWAY_NON_HUMAN_IDENTITY_OAUTH_PROTOCOL_PER_IP` budget.
 
 A throttled call fails with `RESOURCE_EXHAUSTED` and a `retry-after` response
 metadata value in seconds. The caller is the connection's peer address, or the

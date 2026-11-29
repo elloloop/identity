@@ -69,7 +69,7 @@ func (f *staffFixture) addStaffAccount(t *testing.T, email, sid string, secondFa
 	t.Helper()
 	ctx := t.Context()
 	id, err := f.repo.CreateUser(ctx, &User{
-		Email: email, Status: StatusActive, Kind: UserKindPerson, EmailVerified: true,
+		Email: email, Status: StatusActive, Kind: UserKindHuman, EmailVerified: true,
 		PasswordHash: "bcrypt-hash", Role: RoleAdmin,
 	})
 	if err != nil {
@@ -208,9 +208,9 @@ func TestPlatformAdmin_Refusals(t *testing.T) {
 			},
 		},
 		{
-			name: "agent account", reason: staffRefusedNotEligible,
+			name: "non-human identity", reason: staffRefusedNotEligible,
 			prepare: func(_ *testing.T, f *staffFixture) (context.Context, OperatorCredentials) {
-				f.repo.users[f.adminID].Kind = UserKindAgent
+				f.repo.users[f.adminID].Kind = UserKindNonHuman
 				return staffCtx(), asStaff(f.adminID, testStaffSession)
 			},
 		},

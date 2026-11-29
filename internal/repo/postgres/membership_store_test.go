@@ -1185,7 +1185,7 @@ func TestInvitationStore_OpenInvitationForEmail(t *testing.T) {
 	for name, change := range map[string]string{
 		"deactivated":   `UPDATE users SET status = 'deactivated' WHERE id = $1`,
 		"merged away":   `UPDATE users SET status = 'deactivated', merged_into_user_id = 'survivor' WHERE id = $1`,
-		"an agent":      `UPDATE users SET kind = 'agent', owner_user_id = 'some-person' WHERE id = $1`,
+		"a non-human identity":      `UPDATE users SET kind = 'non_human', owner_user_id = 'some-person' WHERE id = $1`,
 		"anonymous":     `UPDATE users SET is_anonymous = TRUE WHERE id = $1`,
 		"pending purge": `UPDATE users SET status = 'pending_deletion' WHERE id = $1`,
 	} {

@@ -250,16 +250,16 @@ func (o originRecorder) HostedUIOptions(_ context.Context, pageOrigin string) se
 	return service.HostedUIOptions{PasswordLoginEnabled: true}
 }
 
-// The sign-in page and the agent consent page ask for the options of the
-// origin they are served on, so a host's own OAuth client (ADR-0019) starts
-// on that host: the request's Host, or the forwarded host and scheme a proxy
-// in front of the server reports.
+// The sign-in page and the non-human identity consent page ask for the options
+// of the origin they are served on, so a host's own OAuth client (ADR-0019)
+// starts on that host: the request's Host, or the forwarded host and scheme a
+// proxy in front of the server reports.
 func TestHandlers_PassThePageOrigin(t *testing.T) {
 	var origins []string
 	rec := originRecorder{origins: &origins}
 	pages := map[string]http.Handler{
 		"/auth/":              Handler(&config.Config{}, rec, true),
-		"/auth/agent-consent": AgentConsentHandler(&config.Config{}, rec, service.ReturnAllowlist{}),
+		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(&config.Config{}, rec, service.ReturnAllowlist{}),
 	}
 	for path, h := range pages {
 		origins = origins[:0]

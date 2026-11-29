@@ -140,7 +140,7 @@ func projectUserToProto(u *service.ProjectUser) *identitypb.ProjectUser {
 		Role:          u.Role,
 		Status:        userStatusToProto(u.Status),
 		EmailVerified: u.EmailVerified,
-		Agent:         u.Agent,
+		NonHumanIdentity:         u.NonHumanIdentity,
 		Child:         u.Child,
 		LastLoginAt:   msToTimestamp(u.LastLoginAtMs),
 	}

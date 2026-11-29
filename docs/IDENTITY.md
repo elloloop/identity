@@ -453,7 +453,7 @@ all serving replicas before accepting presence-aware writes: older replicas
 interpret epoch zero as missing and cannot enforce its set-once semantics.
 Downgrading removes that marker and makes an epoch-zero DOB unknown again;
 stop completion/signup writes during rollback. Existing nonzero dates survive
-both directions. DOB presence changes revoke agent authority just like date
+both directions. DOB presence changes revoke non-human identity authority just like date
 changes.
 
 `GATEWAY_AGEGATE_REQUIRE_DOB` (with `GATEWAY_AGEGATE_ENABLED`) makes a date
@@ -900,10 +900,10 @@ account is a `users` row with `managed_by_tenant_id` set; its set-up link is a
 `tenant_invitations` row with its `user_id`, which never admits a sign-up or
 acceptance by email.
 
-A managed account's access tokens carry `managed: true` and, with every token of an agent it owns, last
+A managed account's access tokens carry `managed: true` and, with every token of a non-human identity it owns, last
 `GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS` (default 60, never more than 60
 whether or not managed accounts are enabled, never longer than
-`GATEWAY_JWT_EXPIRY_SECONDS`; an agent with no owner gets it too),
+`GATEWAY_JWT_EXPIRY_SECONDS`; a non-human identity with no owner gets it too),
 so a service that verifies access tokens itself stops honouring one within a
 minute of the account's suspension, removal or reset; the refresh that
 follows checks the account's standing in its tenant and is refused. Calls
@@ -960,7 +960,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
     system.
   - The console RPCs accept a token only on a request that resolved to the
     developer project, and only from an active person with a verified email:
-    not an agent, an anonymous account or a tenant-managed one.
+    not a non-human identity, an anonymous account or a tenant-managed one.
 - **The page** at `/console/` is served only on a request that resolved to
   the developer project: by its auth domain, or by `?project_key=` with its
   publishable key. Its options carry that key and it sends `X-Project-Key`
@@ -1042,8 +1042,8 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 - **The operator's path is unchanged.** `AdminCreateProject`,
   `UpsertProjectConfig` and the other admin-secret RPCs work as before, on
   every project, console-created ones and the developer project included.
-- **Agent authority.** A change to the `console` section revokes no agent
-  machine or agent authorization (postgres `0076`, SQLite `0037`): only the
+- **Non-human identity authority.** A change to the `console` section revokes no non-human identity
+  machine or non-human identity authorization (postgres `0076`, SQLite `0037`): only the
   console reads it.
 
 ## Recovery emails
@@ -1076,9 +1076,9 @@ default; a control-plane project's `config_json` only).
   factor or its recovery codes, a passkey or a linked identity provider,
   change the password or the primary email, end the account's other
   sessions, or delete the account. Nor does it hand out access that would
-  outlast the hold, from any seat the account holds: it connects no agent or
-  agent machine, approves no non-human identity key, registers or changes no
-  OAuth client, takes or uses no guardian's control over a child, gives no agent away,
+  outlast the hold, from any seat the account holds: it connects no non-human identity or
+  non-human identity machine, approves no non-human identity key, registers or changes no
+  OAuth client, takes or uses no guardian's control over a child, gives no non-human identity away,
   changes no tenant's members or roles (domains included), and, as a project
   admin, adds, merges or reactivates no account and sets no role or other
   account's password. So whoever got into one recovery mailbox can neither
@@ -1613,7 +1613,7 @@ before you ship.
       middleware twice. The exceptions are `GetManagedChildAuthorization` (its independent
       `GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP` budget), the directory reads
       (`LookupUsers`, `MatchTenantMemberPhones`), the tenant
-      operations called with a `tenant_operator` credential, and the agent
+      operations called with a `tenant_operator` credential, and the non-human identity
       machine calls (see `docs/embedding.md`): the bridge charges them
       against the same per-IP limiters the HTTP chain uses, so each budget
       holds whichever transport a caller picks.
@@ -1762,9 +1762,9 @@ If any of those needs to change, update this document in the same
 commit as the code change so the next reader sees them in sync.
 
 
-## Retry-safe agent creation
+## Retry-safe non-human identity creation
 
-An owner activating an agent may lose the `CreateAgent` response. Optional
+An owner activating a non-human identity may lose the `CreateNonHumanIdentity` response. Optional
 `client_request_id` on that RPC recovers the same subject instead of creating
 another. The request key is scoped by project and authenticated caller, and
 bound to the normalized name, avatar and resolved owner. Storage atomically

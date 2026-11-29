@@ -349,24 +349,24 @@ const (
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
-	// A project settings or login-policy change that ends an agent machine or
-	// approved grant is recorded by the database itself under
-	// agent_machine_revoked or agent_oauth_revoked, with actor
-	// "system:agent_authority" and details cause ("project_settings",
-	// "login_policy"), owner_id and, for project settings, changed (the names
-	// of the settings that changed, with "status" when the project's status
-	// did).
-	EventAgentMachineRegistered    EventType = "agent_machine_registered"
-	EventAgentMachineAgentEnrolled EventType = "agent_machine_agent_enrolled"
-	EventAgentMachineSelection     EventType = "agent_machine_selection"
-	EventAgentMachineRevoked       EventType = "agent_machine_revoked"
-	EventAgentOAuthConsent         EventType = "agent_oauth_consent"
-	EventAgentOAuthIssued          EventType = "agent_oauth_issued"
-	EventAgentOAuthRevoked         EventType = "agent_oauth_revoked"
+	// A project settings or login-policy change that ends a non-human identity
+	// machine or approved grant is recorded by the database itself under
+	// non_human_identity_machine_revoked or non_human_identity_oauth_revoked,
+	// with actor "system:non_human_identity_authority" and details cause
+	// ("project_settings", "login_policy"), owner_id and, for project
+	// settings, changed (the names of the settings that changed, with "status"
+	// when the project's status did).
+	EventNonHumanIdentityMachineRegistered    EventType = "non_human_identity_machine_registered"
+	EventNonHumanIdentityMachineIdentityEnrolled EventType = "non_human_identity_machine_identity_enrolled"
+	EventNonHumanIdentityMachineSelection     EventType = "non_human_identity_machine_selection"
+	EventNonHumanIdentityMachineRevoked       EventType = "non_human_identity_machine_revoked"
+	EventNonHumanIdentityOAuthConsent         EventType = "non_human_identity_oauth_consent"
+	EventNonHumanIdentityOAuthIssued          EventType = "non_human_identity_oauth_issued"
+	EventNonHumanIdentityOAuthRevoked         EventType = "non_human_identity_oauth_revoked"
 	// Non-human identity keys: a non_human_identity_key_provisioner credential
 	// registers a key and revokes it (actor the credential), a refused
 	// credential is recorded under its project, and every token a key
-	// exchanges for is recorded with the agent as actor.
+	// exchanges for is recorded with the non-human identity as actor.
 	// non_human_identity_key_registered carries the approval_id it was
 	// registered with, which joins it to
 	// non_human_identity_key_approval_created, and both carry their labels.
@@ -375,50 +375,54 @@ const (
 	// id revoked before it had a key: that event names no key. Its actor is
 	// the credential, or the person who stopped the key
 	// (StopNonHumanIdentityKey); a person refused that is recorded as a
-	// failure with the agent as target and the step.
+	// failure with the non-human identity as target and the step.
 	EventNonHumanIdentityKeyRegistered         EventType = "non_human_identity_key_registered"
 	EventNonHumanIdentityKeyRevoked            EventType = "non_human_identity_key_revoked"
 	EventNonHumanIdentityKeyProvisionerRefused EventType = "non_human_identity_key_provisioner_refused"
 	EventNonHumanIdentityKeyTokenIssued        EventType = "non_human_identity_key_token_issued"
-	// EventNonHumanIdentityKeysListed records a refused listing of an agent's
-	// non-human identity keys and a project admin's listing of someone else's
-	// agent's; an owner listing their own agent's keys is not logged.
+	// EventNonHumanIdentityKeysListed records a refused listing of a non-human
+	// identity's non-human identity keys and a project admin's listing of
+	// someone else's non-human identity's; an owner listing their own
+	// non-human identity's keys is not logged.
 	EventNonHumanIdentityKeysListed EventType = "non_human_identity_keys_listed"
-	// A signed-in person approves a non-human identity key for an agent, with
-	// that person as actor and the agent as target; a registration whose
-	// approval does not qualify is refused with the provisioning service's
-	// credential as actor. non_human_identity_key_approval_created carries
-	// the approval_id.
+	// A signed-in person approves a non-human identity key for a non-human
+	// identity, with that person as actor and the non-human identity as
+	// target; a registration whose approval does not qualify is refused with
+	// the provisioning service's credential as actor.
+	// non_human_identity_key_approval_created carries the approval_id.
 	EventNonHumanIdentityKeyApprovalCreated EventType = "non_human_identity_key_approval_created"
 	EventNonHumanIdentityKeyApprovalRefused EventType = "non_human_identity_key_approval_refused"
 	EventOAuthClientCreated                 EventType = "oauth_client_created"
 	EventOAuthClientUpdated                 EventType = "oauth_client_updated"
 
-	// Agent accounts (non-human accounts owned by a person): one event type
-	// per management operation, actor the caller (the owner or a project
-	// admin) and target the agent. A refused attempt is logged with
-	// success=false and a `step` detail naming the failing check, so probing
-	// someone else's agent is as visible as managing one's own. A refused
-	// interactive sign-in into an agent account is EventAgentSignInRefused.
-	// EventAgentsListed records a refused listing and an admin listing
-	// another owner's agents; an owner listing their own is not logged.
-	// A transfer is an offer the recipient answers: the offer is
-	// EventAgentTransferRequested, its acceptance (or an admin reassigning
-	// an orphaned agent, which needs no answer) is EventAgentTransferred,
-	// and EventAgentTransferDeclined / EventAgentTransferCancelled close it
-	// without a change of owner.
-	EventAgentCreated       EventType = "agent_created"
-	EventAgentUpdated       EventType = "agent_updated"
-	EventAgentTransferred   EventType = "agent_transferred"
-	EventAgentDeactivated   EventType = "agent_deactivated"
-	EventAgentReactivated   EventType = "agent_reactivated"
-	EventAgentDeleted       EventType = "agent_deleted"
-	EventAgentSignInRefused EventType = "agent_sign_in_refused"
-	EventAgentsListed       EventType = "agents_listed"
+	// Non-human identities (non-human accounts owned by a person): one event
+	// type per management operation, actor the caller (the owner or a project
+	// admin) and target the non-human identity. A refused attempt is logged
+	// with success=false and a `step` detail naming the failing check, so
+	// probing someone else's non-human identity is as visible as managing
+	// one's own. A refused interactive sign-in into a non-human identity is
+	// EventNonHumanIdentitySignInRefused. EventNonHumanIdentitiesListed
+	// records a refused listing and an admin listing another owner's non-human
+	// identities; an owner listing their own is not logged. A transfer is an
+	// offer the recipient answers: the offer is
+	// EventNonHumanIdentityTransferRequested, its acceptance (or an admin
+	// reassigning an orphaned non-human identity, which needs no answer) is
+	// EventNonHumanIdentityTransferred, and
+	// EventNonHumanIdentityTransferDeclined /
+	// EventNonHumanIdentityTransferCancelled close it without a change of
+	// owner.
+	EventNonHumanIdentityCreated       EventType = "non_human_identity_created"
+	EventNonHumanIdentityUpdated       EventType = "non_human_identity_updated"
+	EventNonHumanIdentityTransferred   EventType = "non_human_identity_transferred"
+	EventNonHumanIdentityDeactivated   EventType = "non_human_identity_deactivated"
+	EventNonHumanIdentityReactivated   EventType = "non_human_identity_reactivated"
+	EventNonHumanIdentityDeleted       EventType = "non_human_identity_deleted"
+	EventNonHumanIdentitySignInRefused EventType = "non_human_identity_sign_in_refused"
+	EventNonHumanIdentitiesListed       EventType = "non_human_identities_listed"
 
-	EventAgentTransferRequested EventType = "agent_transfer_requested"
-	EventAgentTransferDeclined  EventType = "agent_transfer_declined"
-	EventAgentTransferCancelled EventType = "agent_transfer_cancelled"
+	EventNonHumanIdentityTransferRequested EventType = "non_human_identity_transfer_requested"
+	EventNonHumanIdentityTransferDeclined  EventType = "non_human_identity_transfer_declined"
+	EventNonHumanIdentityTransferCancelled EventType = "non_human_identity_transfer_cancelled"
 
 	// EventTenantCreated records a tenant being created, with the project and
 	// the new tenant's ids in the details. A person creating a tenant they own
@@ -557,10 +561,10 @@ const (
 	// EventManagedAccountReset records a tenant owner or admin taking back an
 	// account the tenant manages (ResetManagedAccount): actor the caller and
 	// target the account, with the project and tenant ids, the member's role,
-	// the redacted address the new set-up link went to, the number of
-	// sessions ended and the agents deactivated in the details, and a note
-	// that the invitations and accounts the reset account created should be
-	// reviewed, as whoever held it may have made them.
+	// the redacted address the new set-up link went to, the number of sessions
+	// ended and the non-human identities deactivated in the details, and a
+	// note that the invitations and accounts the reset account created should
+	// be reviewed, as whoever held it may have made them.
 	EventManagedAccountReset EventType = "managed_account_reset"
 
 	// EventManagedAccountResetOwnersNotified records the notice to a tenant's
@@ -703,13 +707,13 @@ var validEventTypes = map[EventType]struct{}{
 	EventGuardianChildDeactivated:              {},
 	EventGuardianChildReactivated:              {},
 	EventGuardianChildDeleted:                  {},
-	EventAgentMachineRegistered:                {},
-	EventAgentMachineAgentEnrolled:             {},
-	EventAgentMachineSelection:                 {},
-	EventAgentMachineRevoked:                   {},
-	EventAgentOAuthConsent:                     {},
-	EventAgentOAuthIssued:                      {},
-	EventAgentOAuthRevoked:                     {},
+	EventNonHumanIdentityMachineRegistered:                {},
+	EventNonHumanIdentityMachineIdentityEnrolled:             {},
+	EventNonHumanIdentityMachineSelection:                 {},
+	EventNonHumanIdentityMachineRevoked:                   {},
+	EventNonHumanIdentityOAuthConsent:                     {},
+	EventNonHumanIdentityOAuthIssued:                      {},
+	EventNonHumanIdentityOAuthRevoked:                     {},
 	EventNonHumanIdentityKeyRegistered:         {},
 	EventNonHumanIdentityKeyRevoked:            {},
 	EventNonHumanIdentityKeyProvisionerRefused: {},
@@ -719,17 +723,17 @@ var validEventTypes = map[EventType]struct{}{
 	EventNonHumanIdentityKeyApprovalRefused:    {},
 	EventOAuthClientCreated:                    {},
 	EventOAuthClientUpdated:                    {},
-	EventAgentCreated:                          {},
-	EventAgentUpdated:                          {},
-	EventAgentTransferred:                      {},
-	EventAgentDeactivated:                      {},
-	EventAgentReactivated:                      {},
-	EventAgentDeleted:                          {},
-	EventAgentSignInRefused:                    {},
-	EventAgentsListed:                          {},
-	EventAgentTransferRequested:                {},
-	EventAgentTransferDeclined:                 {},
-	EventAgentTransferCancelled:                {},
+	EventNonHumanIdentityCreated:                          {},
+	EventNonHumanIdentityUpdated:                          {},
+	EventNonHumanIdentityTransferred:                      {},
+	EventNonHumanIdentityDeactivated:                      {},
+	EventNonHumanIdentityReactivated:                      {},
+	EventNonHumanIdentityDeleted:                          {},
+	EventNonHumanIdentitySignInRefused:                    {},
+	EventNonHumanIdentitiesListed:                          {},
+	EventNonHumanIdentityTransferRequested:                {},
+	EventNonHumanIdentityTransferDeclined:                 {},
+	EventNonHumanIdentityTransferCancelled:                {},
 	EventTenantCreated:                         {},
 	EventTenantAdminAdded:                      {},
 	EventTenantMemberAdded:                     {},

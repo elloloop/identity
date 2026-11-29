@@ -95,11 +95,11 @@ type CreatedTenant struct {
 	Membership *TenantMembership
 }
 
-// CreateTenant creates a claimed tenant named name with callerID as its
-// active owner. The project must allow it (ProjectTenantsConfig.SelfService)
-// and the caller must be an active, permanent person with a verified email:
-// an anonymous account is swept by retention and an agent cannot hold what it
-// would own, so either would leave an ownerless tenant behind.
+// CreateTenant creates a claimed tenant named name with callerID as its active
+// owner. The project must allow it (ProjectTenantsConfig.SelfService) and the
+// caller must be an active, permanent person with a verified email: an
+// anonymous account is swept by retention and a non-human identity cannot hold
+// what it would own, so either would leave an ownerless tenant behind.
 //
 // There is no idempotency key, as for the other governance creates: a client
 // that retries after a lost response may create a second tenant, bounded by

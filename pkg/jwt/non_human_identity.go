@@ -10,13 +10,13 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jws"
 )
 
-// NonHumanIdentityAccessClaims is the at+jwt access token an agent account
-// receives through one registered non-human identity key. Everything in it
-// is read from the key, never from the request that asked for it. sub and
-// act.sub are identity's own: the agent, and the person whose approval the
-// key was registered with. external_id and labels are what the provisioning
-// service said of the key when it registered it; identity repeats them and
-// has verified neither. A key with no labels carries an empty set.
+// NonHumanIdentityAccessClaims is the at+jwt access token a non-human identity
+// receives through one registered non-human identity key. Everything in it is
+// read from the key, never from the request that asked for it. sub and act.sub
+// are identity's own: the non-human identity, and the person whose approval
+// the key was registered with. external_id and labels are what the
+// provisioning service said of the key when it registered it; identity repeats
+// them and has verified neither. A key with no labels carries an empty set.
 type NonHumanIdentityAccessClaims struct {
 	Sub        string            `json:"sub"`
 	Kind       string            `json:"kind"`
@@ -39,7 +39,7 @@ type NonHumanIdentitySigner interface {
 }
 
 func (c NonHumanIdentityAccessClaims) Validate() error {
-	if c.Sub == "" || c.Kind != "agent" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.ExternalID == "" || c.Labels == nil || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
+	if c.Sub == "" || c.Kind != "non_human" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.ExternalID == "" || c.Labels == nil || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
 		return errors.New("invalid non-human identity token claims")
 	}
 	return nil

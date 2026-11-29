@@ -22,7 +22,7 @@ import (
 const NonHumanIdentityKeyProvisionerHeader = "X-Non-Human-Identity-Key-Provisioner-Key"
 
 const (
-	exchangeKindAgentMachine     = "agent_machine"
+	exchangeKindNonHumanMachine     = "non_human_identity_machine"
 	exchangeKindNonHumanIdentity = "non_human_identity"
 )
 
@@ -48,7 +48,7 @@ func nonHumanIdentityKeyRevocationReason(stored string) identitypb.NonHumanIdent
 }
 
 func nonHumanIdentityKeyToProto(key *service.NonHumanIdentityKey) *identitypb.NonHumanIdentityKey {
-	out := &identitypb.NonHumanIdentityKey{KeyId: key.ID, ExternalId: key.ExternalID, AgentUserId: key.AgentUserID, Labels: key.Labels, ApprovedByUserId: key.ApprovedByUserID, OwnerUserId: key.AgentOwnerUserID, CreatedAt: timestamppb.New(time.UnixMilli(key.CreatedAtMs)), RevocationReason: nonHumanIdentityKeyRevocationReason(key.RevocationReason)}
+	out := &identitypb.NonHumanIdentityKey{KeyId: key.ID, ExternalId: key.ExternalID, NonHumanIdentityId: key.NonHumanIdentityID, Labels: key.Labels, ApprovedByUserId: key.ApprovedByUserID, OwnerUserId: key.NonHumanIdentityOwnerUserID, CreatedAt: timestamppb.New(time.UnixMilli(key.CreatedAtMs)), RevocationReason: nonHumanIdentityKeyRevocationReason(key.RevocationReason)}
 	if key.RevokedAtMs != 0 {
 		out.RevokedAt = timestamppb.New(time.UnixMilli(key.RevokedAtMs))
 	}
@@ -69,7 +69,7 @@ func NewNonHumanIdentityKeyHandler(keys *service.NonHumanIdentityKeyService) *No
 }
 
 func (h *NonHumanIdentityKeyHandler) CreateNonHumanIdentityKeyApproval(ctx context.Context, req *connect.Request[identitypb.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[identitypb.CreateNonHumanIdentityKeyApprovalResponse], error) {
-	approval, err := h.keys.CreateNonHumanIdentityKeyApproval(ctx, agentOAuthHuman(req.Header()), req.Msg.AgentUserId, req.Msg.Labels)
+	approval, err := h.keys.CreateNonHumanIdentityKeyApproval(ctx, nonHumanIdentityOAuthHuman(req.Header()), req.Msg.NonHumanIdentityId, req.Msg.Labels)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -81,7 +81,7 @@ func (h *NonHumanIdentityKeyHandler) ListNonHumanIdentityKeys(ctx context.Contex
 	if callerID == "" {
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
-	keys, err := h.keys.ListNonHumanIdentityKeys(ctx, callerID, req.Msg.AgentUserId, req.Msg.AfterKeyId, int(req.Msg.Limit), clientIP(req.Header()), clientUserAgent(req.Header()))
+	keys, err := h.keys.ListNonHumanIdentityKeys(ctx, callerID, req.Msg.NonHumanIdentityId, req.Msg.AfterKeyId, int(req.Msg.Limit), clientIP(req.Header()), clientUserAgent(req.Header()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -98,7 +98,7 @@ func (h *NonHumanIdentityKeyHandler) StopNonHumanIdentityKey(ctx context.Context
 	if callerID == "" {
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
-	stoppedAt, err := h.keys.StopNonHumanIdentityKey(ctx, callerID, req.Msg.AgentUserId, req.Msg.KeyId, clientIP(req.Header()), clientUserAgent(req.Header()))
+	stoppedAt, err := h.keys.StopNonHumanIdentityKey(ctx, callerID, req.Msg.NonHumanIdentityId, req.Msg.KeyId, clientIP(req.Header()), clientUserAgent(req.Header()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -110,7 +110,7 @@ func (h *NonHumanIdentityKeyHandler) RegisterNonHumanIdentityKey(ctx context.Con
 	if req.Msg.Algorithm == identitypb.KeyAlgorithm_KEY_ALGORITHM_ECDSA_P256 {
 		algorithm = service.NonHumanIdentityKeyECDSAP256
 	}
-	id, err := h.keys.RegisterNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyProvisionerHeader), service.NonHumanIdentityKeyRegistration{ExternalID: req.Msg.ExternalId, AgentUserID: req.Msg.AgentUserId, Labels: req.Msg.Labels, PublicKey: req.Msg.PublicKey, Algorithm: algorithm, ApprovalID: req.Msg.ApprovalId})
+	id, err := h.keys.RegisterNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyProvisionerHeader), service.NonHumanIdentityKeyRegistration{ExternalID: req.Msg.ExternalId, NonHumanIdentityID: req.Msg.NonHumanIdentityId, Labels: req.Msg.Labels, PublicKey: req.Msg.PublicKey, Algorithm: algorithm, ApprovalID: req.Msg.ApprovalId})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -136,16 +136,16 @@ func (h *NonHumanIdentityKeyHandler) RevokeNonHumanIdentityKey(ctx context.Conte
 	return machineResponse(response), nil
 }
 
-// NewAgentExchangeMetrics registers
-// identity_agent_exchanges_total{key_kind,result}, counting
-// ExchangeAgentMachineCredential calls by the key that signed them.
-func NewAgentExchangeMetrics(reg prometheus.Registerer) (*prometheus.CounterVec, error) {
+// NewNonHumanIdentityExchangeMetrics registers
+// identity_non_human_identity_exchanges_total{key_kind,result}, counting
+// ExchangeNonHumanIdentityMachineCredential calls by the key that signed them.
+func NewNonHumanIdentityExchangeMetrics(reg prometheus.Registerer) (*prometheus.CounterVec, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
 	exchanges := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "identity_agent_exchanges_total",
-		Help: "ExchangeAgentMachineCredential calls, labelled by the kind of key that signed them and the result.",
+		Name: "identity_non_human_identity_exchanges_total",
+		Help: "ExchangeNonHumanIdentityMachineCredential calls, labelled by the kind of key that signed them and the result.",
 	}, []string{"key_kind", "result"})
 	if err := reg.Register(exchanges); err != nil {
 		return nil, err
@@ -160,7 +160,7 @@ func (h *IdentityHandler) WithNonHumanIdentityKeys(keys *service.NonHumanIdentit
 	return h
 }
 
-func (h *IdentityHandler) WithAgentExchangeMetrics(exchanges *prometheus.CounterVec) *IdentityHandler {
+func (h *IdentityHandler) WithNonHumanIdentityExchangeMetrics(exchanges *prometheus.CounterVec) *IdentityHandler {
 	h.exchanges = exchanges
 	return h
 }
@@ -190,30 +190,30 @@ func (h *IdentityHandler) nonHumanIdentityKeysEnabled() error {
 	return nil
 }
 
-func (h *IdentityHandler) createNonHumanIdentityKeyChallenge(ctx context.Context, msg *identitypb.CreateAgentMachineChallengeRequest) (*connect.Response[identitypb.CreateAgentMachineChallengeResponse], error) {
+func (h *IdentityHandler) createNonHumanIdentityKeyChallenge(ctx context.Context, msg *identitypb.CreateNonHumanIdentityMachineChallengeRequest) (*connect.Response[identitypb.CreateNonHumanIdentityMachineChallengeResponse], error) {
 	if err := h.nonHumanIdentityKeysEnabled(); err != nil {
 		return nil, err
 	}
-	if msg.Operation != identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT || msg.MachineId != "" || msg.AgentUserId != "" || msg.AgentPublicKey != "" || msg.Offset != 0 {
+	if msg.Operation != identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY || msg.MachineId != "" || msg.NonHumanIdentityId != "" || msg.NonHumanIdentityPublicKey != "" || msg.Offset != 0 {
 		return nil, toConnectError(service.ErrInvalidArgument)
 	}
 	challenge, err := h.nonHumanIdentityKeys.CreateChallenge(ctx, msg.NonHumanIdentityKeyId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return machineResponse(&identitypb.CreateAgentMachineChallengeResponse{ChallengeId: challenge.ID, Message: []byte(challenge.Message), ExpiresAtMs: challenge.ExpiresAtMs}), nil
+	return machineResponse(&identitypb.CreateNonHumanIdentityMachineChallengeResponse{ChallengeId: challenge.ID, Message: []byte(challenge.Message), ExpiresAtMs: challenge.ExpiresAtMs}), nil
 }
 
-func (h *IdentityHandler) exchangeNonHumanIdentityKey(ctx context.Context, msg *identitypb.ExchangeAgentMachineCredentialRequest) (*connect.Response[identitypb.ExchangeAgentMachineCredentialResponse], error) {
+func (h *IdentityHandler) exchangeNonHumanIdentityKey(ctx context.Context, msg *identitypb.ExchangeNonHumanIdentityMachineCredentialRequest) (*connect.Response[identitypb.ExchangeNonHumanIdentityMachineCredentialResponse], error) {
 	if err := h.nonHumanIdentityKeysEnabled(); err != nil {
 		return nil, err
 	}
-	if msg.MachineId != "" || msg.AgentUserId != "" {
+	if msg.MachineId != "" || msg.NonHumanIdentityId != "" {
 		return nil, toConnectError(service.ErrInvalidArgument)
 	}
 	tokens, err := h.nonHumanIdentityKeys.Exchange(ctx, msg.NonHumanIdentityKeyId, machineProof(msg.Proof))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return machineResponse(&identitypb.ExchangeAgentMachineCredentialResponse{AccessToken: tokens.AccessToken, ExpiresIn: tokens.ExpiresIn, TokenType: "Bearer"}), nil
+	return machineResponse(&identitypb.ExchangeNonHumanIdentityMachineCredentialResponse{AccessToken: tokens.AccessToken, ExpiresIn: tokens.ExpiresIn, TokenType: "Bearer"}), nil
 }

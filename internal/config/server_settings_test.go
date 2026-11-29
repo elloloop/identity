@@ -118,7 +118,7 @@ func TestPublicServerSettings_AreStringOrNumberSettings(t *testing.T) {
 func TestPublicServerSettings_KnownSecretsAreWithheld(t *testing.T) {
 	for _, name := range []string{
 		"GATEWAY_ADMIN_API_SECRET",
-		"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON",
+		"GATEWAY_NON_HUMAN_IDENTITY_OAUTH_RESOURCE_CREDENTIALS_JSON",
 		"GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON",
 		"GATEWAY_ASSURANCE_RECAPTCHA_SECRET",
 		"GATEWAY_ASSURANCE_TURNSTILE_SECRET",

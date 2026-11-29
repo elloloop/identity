@@ -47,8 +47,8 @@ const (
 	nonHumanIdentityKeyAudience = "https://api.example.test"
 )
 
-// The fixture's labels: what the agent's owner approves, and what its
-// provisioning service registers, which adds one of its own.
+// The fixture's labels: what the non-human identity's owner approves, and what
+// its provisioning service registers, which adds one of its own.
 func nonHumanIdentityKeyApprovedLabels() map[string]string {
 	return map[string]string{"environment": "staging"}
 }
@@ -67,15 +67,15 @@ type nonHumanIdentityKeyHarness struct {
 	Metrics   *prometheus.Registry
 }
 
-// nonHumanIdentityKeyFixture is a project with non-human identity keys on: an
-// agent, its owner signed in, and a provisioning service. keys calls
-// NonHumanIdentityKeyService with the provisioning service's credential and
-// owner with the owner's access token.
+// nonHumanIdentityKeyFixture is a project with non-human identity keys on: a
+// non-human identity, its owner signed in, and a provisioning service. keys
+// calls NonHumanIdentityKeyService with the provisioning service's credential
+// and owner with the owner's access token.
 type nonHumanIdentityKeyFixture struct {
 	h              *nonHumanIdentityKeyHarness
 	keys           identityconnectgen.NonHumanIdentityKeyServiceClient
 	owner          identityconnectgen.NonHumanIdentityKeyServiceClient
-	agentID        string
+	nonHumanIdentityID        string
 	ownerID        string
 	ownerToken     string
 	unique         string
@@ -93,7 +93,7 @@ func startNonHumanIdentityKeyHarness(t *testing.T, enabled bool, configure ...fu
 	cfg.DefaultTenantID = project
 	cfg.DefaultProjectID = project
 	cfg.NonHumanIdentityKeysEnabled = enabled
-	cfg.AgentsEnabled = true
+	cfg.NonHumanIdentitiesEnabled = true
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = nonHumanIdentityKeyIssuer
 	cfg.JWTAudience = nonHumanIdentityKeyAudience
@@ -154,16 +154,16 @@ func newNonHumanIdentityKeyFixture(t *testing.T, configure ...func(*config.Confi
 	if err != nil {
 		t.Fatalf("CreateUser(owner): %v", err)
 	}
-	agent, err := h.Users.CreateUser(ctx, &service.User{Name: "Agent", Kind: service.UserKindAgent, OwnerUserID: owner, Status: service.StatusActive})
+	nonHumanIdentity, err := h.Users.CreateUser(ctx, &service.User{Name: "Agent", Kind: service.UserKindNonHuman, OwnerUserID: owner, Status: service.StatusActive})
 	if err != nil {
-		t.Fatalf("CreateUser(agent): %v", err)
+		t.Fatalf("CreateUser(non-human identity): %v", err)
 	}
 	login, err := h.Client.PasswordLogin(ctx, connect.NewRequest(&identitypb.PasswordLoginRequest{Email: email, Password: issue3Password}))
 	if err != nil {
 		t.Fatalf("PasswordLogin(owner): %v", err)
 	}
 	provisioner := mintNonHumanIdentityKeyCredential(t, h, service.CredentialKindNonHumanIdentityKeyProvisioner, "nk_"+unique)
-	return &nonHumanIdentityKeyFixture{h: h, keys: nonHumanIdentityKeyClient(h, provisioner), owner: personKeyClient(h, login.Msg.AccessToken), agentID: agent, ownerID: owner, ownerToken: login.Msg.AccessToken, unique: unique, provisionerKey: provisioner}
+	return &nonHumanIdentityKeyFixture{h: h, keys: nonHumanIdentityKeyClient(h, provisioner), owner: personKeyClient(h, login.Msg.AccessToken), nonHumanIdentityID: nonHumanIdentity, ownerID: owner, ownerToken: login.Msg.AccessToken, unique: unique, provisionerKey: provisioner}
 }
 
 func (f *nonHumanIdentityKeyFixture) person(t *testing.T, name, role string) identityconnectgen.NonHumanIdentityKeyServiceClient {
@@ -237,11 +237,11 @@ func (c provisionerKeyClient) Do(req *http.Request) (*http.Response, error) {
 
 func (f *nonHumanIdentityKeyFixture) externalID(name string) string { return name + "-" + f.unique }
 
-// approve has the agent's owner approve a non-human identity key for it under
-// the fixture's approved labels, and returns the approval's id.
+// approve has the non-human identity's owner approve a non-human identity key
+// for it under the fixture's approved labels, and returns the approval's id.
 func (f *nonHumanIdentityKeyFixture) approve(t *testing.T) string {
 	t.Helper()
-	resp, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: f.agentID, Labels: nonHumanIdentityKeyApprovedLabels()}))
+	resp, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: f.nonHumanIdentityID, Labels: nonHumanIdentityKeyApprovedLabels()}))
 	if err != nil {
 		t.Fatalf("CreateNonHumanIdentityKeyApproval: %v", err)
 	}
@@ -252,7 +252,7 @@ func (f *nonHumanIdentityKeyFixture) approve(t *testing.T) string {
 }
 
 func (f *nonHumanIdentityKeyFixture) registration(externalID string, public []byte, approvalID string) *identitypb.RegisterNonHumanIdentityKeyRequest {
-	return &identitypb.RegisterNonHumanIdentityKeyRequest{ExternalId: externalID, AgentUserId: f.agentID, Labels: nonHumanIdentityKeyLabels(), PublicKey: public, Algorithm: identitypb.KeyAlgorithm_KEY_ALGORITHM_ECDSA_P256, ApprovalId: approvalID}
+	return &identitypb.RegisterNonHumanIdentityKeyRequest{ExternalId: externalID, NonHumanIdentityId: f.nonHumanIdentityID, Labels: nonHumanIdentityKeyLabels(), PublicKey: public, Algorithm: identitypb.KeyAlgorithm_KEY_ALGORITHM_ECDSA_P256, ApprovalId: approvalID}
 }
 
 func (f *nonHumanIdentityKeyFixture) send(req *identitypb.RegisterNonHumanIdentityKeyRequest) (string, error) {
@@ -304,33 +304,33 @@ func signP256(t *testing.T, private *ecdsa.PrivateKey) func([]byte) []byte {
 	}
 }
 
-func (f *nonHumanIdentityKeyFixture) challenge(t *testing.T, keyID string) (*identitypb.CreateAgentMachineChallengeResponse, error) {
+func (f *nonHumanIdentityKeyFixture) challenge(t *testing.T, keyID string) (*identitypb.CreateNonHumanIdentityMachineChallengeResponse, error) {
 	t.Helper()
-	resp, err := f.h.Client.CreateAgentMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateAgentMachineChallengeRequest{NonHumanIdentityKeyId: keyID, Operation: identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT}))
+	resp, err := f.h.Client.CreateNonHumanIdentityMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityMachineChallengeRequest{NonHumanIdentityKeyId: keyID, Operation: identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY}))
 	if err != nil {
 		return nil, err
 	}
 	return resp.Msg, nil
 }
 
-func (f *nonHumanIdentityKeyFixture) exchange(t *testing.T, keyID, challengeID string, signature []byte) (*identitypb.ExchangeAgentMachineCredentialResponse, error) {
+func (f *nonHumanIdentityKeyFixture) exchange(t *testing.T, keyID, challengeID string, signature []byte) (*identitypb.ExchangeNonHumanIdentityMachineCredentialResponse, error) {
 	t.Helper()
-	resp, err := f.h.Client.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{NonHumanIdentityKeyId: keyID, Proof: &identitypb.AgentMachineProof{ChallengeId: challengeID, Signature: signature}}))
+	resp, err := f.h.Client.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{NonHumanIdentityKeyId: keyID, Proof: &identitypb.NonHumanIdentityMachineProof{ChallengeId: challengeID, Signature: signature}}))
 	if err != nil {
 		return nil, err
 	}
 	return resp.Msg, nil
 }
 
-func (f *nonHumanIdentityKeyFixture) issue(t *testing.T, keyID string, sign func([]byte) []byte) *identitypb.ExchangeAgentMachineCredentialResponse {
+func (f *nonHumanIdentityKeyFixture) issue(t *testing.T, keyID string, sign func([]byte) []byte) *identitypb.ExchangeNonHumanIdentityMachineCredentialResponse {
 	t.Helper()
 	challenge, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	tokens, err := f.exchange(t, keyID, challenge.ChallengeId, sign(challenge.Message))
 	if err != nil {
-		t.Fatalf("ExchangeAgentMachineCredential: %v", err)
+		t.Fatalf("ExchangeNonHumanIdentityMachineCredential: %v", err)
 	}
 	return tokens
 }
@@ -359,7 +359,7 @@ func verifiedNonHumanIdentityClaims(t *testing.T, h *nonHumanIdentityKeyHarness,
 	}
 	payload, err := jws.Verify([]byte(token), jws.WithKeySet(keys, jws.WithInferAlgorithmFromKey(true)))
 	if err != nil {
-		t.Fatalf("verify agent token: %v", err)
+		t.Fatalf("verify non-human identity token: %v", err)
 	}
 	message, err := jws.Parse([]byte(token))
 	if err != nil {
@@ -394,8 +394,8 @@ func TestNonHumanIdentityKeys_P256Exchange(t *testing.T) {
 		t.Fatalf("exchange response = %+v", tokens)
 	}
 	claims := verifiedNonHumanIdentityClaims(t, f.h, tokens.AccessToken)
-	if claims.Sub != f.agentID || claims.Actor.Sub != f.ownerID || claims.Kind != service.UserKindAgent || claims.Issuer != nonHumanIdentityKeyIssuer || claims.Project != f.h.ProjectID || len(claims.Audience) != 1 || claims.Audience[0] != nonHumanIdentityKeyAudience || claims.ExternalID != externalID || !maps.Equal(claims.Labels, nonHumanIdentityKeyLabels()) || claims.ExpiresAt-claims.IssuedAt != config.NonHumanIdentityAccessSeconds || claims.Scope != nil {
-		t.Fatalf("agent claims = %+v", claims)
+	if claims.Sub != f.nonHumanIdentityID || claims.Actor.Sub != f.ownerID || claims.Kind != service.UserKindNonHuman || claims.Issuer != nonHumanIdentityKeyIssuer || claims.Project != f.h.ProjectID || len(claims.Audience) != 1 || claims.Audience[0] != nonHumanIdentityKeyAudience || claims.ExternalID != externalID || !maps.Equal(claims.Labels, nonHumanIdentityKeyLabels()) || claims.ExpiresAt-claims.IssuedAt != config.NonHumanIdentityAccessSeconds || claims.Scope != nil {
+		t.Fatalf("non-human identity claims = %+v", claims)
 	}
 
 	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_non_human_identity_keys_registered_total", map[string]string{"result": "created"}); got != 1 {
@@ -404,12 +404,12 @@ func TestNonHumanIdentityKeys_P256Exchange(t *testing.T) {
 	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_non_human_identity_keys_registered_total", map[string]string{"result": "existing"}); got != 1 {
 		t.Fatalf("registered{existing} = %v", got)
 	}
-	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_agent_exchanges_total", map[string]string{"key_kind": "non_human_identity", "result": "issued"}); got != 1 {
+	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_non_human_identity_exchanges_total", map[string]string{"key_kind": "non_human_identity", "result": "issued"}); got != 1 {
 		t.Fatalf("exchanges{non_human_identity,issued} = %v", got)
 	}
 }
 
-func TestNonHumanIdentityKeys_RegistrationNeedsTheOwnersApprovalForThisAgentAndItsLabels(t *testing.T) {
+func TestNonHumanIdentityKeys_RegistrationNeedsTheOwnersApprovalForThisNonHumanIdentityAndItsLabels(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
 	_, public := p256Key(t)
 	externalID := f.externalID("external-approved")
@@ -421,22 +421,22 @@ func TestNonHumanIdentityKeys_RegistrationNeedsTheOwnersApprovalForThisAgentAndI
 		_, err := f.send(req)
 		requireNonHumanIdentityKeyCode(t, name, err, connect.CodePermissionDenied)
 	}
-	otherLabels, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: f.agentID, Labels: map[string]string{"environment": "production"}}))
+	otherLabels, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: f.nonHumanIdentityID, Labels: map[string]string{"environment": "production"}}))
 	if err != nil {
 		t.Fatalf("CreateNonHumanIdentityKeyApproval(another value): %v", err)
 	}
 	_, err = f.send(f.registration(externalID, public, otherLabels.Msg.ApprovalId))
 	requireNonHumanIdentityKeyCode(t, "an approval for a label the registration carries with another value", err, connect.CodePermissionDenied)
-	other, err := f.h.Users.CreateUser(context.Background(), &service.User{Name: "Other agent", Kind: service.UserKindAgent, OwnerUserID: f.ownerID, Status: service.StatusActive})
+	other, err := f.h.Users.CreateUser(context.Background(), &service.User{Name: "Other non-human identity", Kind: service.UserKindNonHuman, OwnerUserID: f.ownerID, Status: service.StatusActive})
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherAgent, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: other, Labels: nonHumanIdentityKeyApprovedLabels()}))
+	otherNonHumanIdentity, err := f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: other, Labels: nonHumanIdentityKeyApprovedLabels()}))
 	if err != nil {
-		t.Fatalf("CreateNonHumanIdentityKeyApproval(other agent): %v", err)
+		t.Fatalf("CreateNonHumanIdentityKeyApproval(other non-human identity): %v", err)
 	}
-	_, err = f.send(f.registration(externalID, public, otherAgent.Msg.ApprovalId))
-	requireNonHumanIdentityKeyCode(t, "an approval for another agent", err, connect.CodePermissionDenied)
+	_, err = f.send(f.registration(externalID, public, otherNonHumanIdentity.Msg.ApprovalId))
+	requireNonHumanIdentityKeyCode(t, "an approval for another non-human identity", err, connect.CodePermissionDenied)
 
 	approval := f.approve(t)
 	keyID, err := f.send(f.registration(externalID, public, approval))
@@ -459,22 +459,22 @@ func TestNonHumanIdentityKeys_RegistrationNeedsTheOwnersApprovalForThisAgentAndI
 	}
 }
 
-func TestNonHumanIdentityKeys_ApprovalNeedsTheAgentsOwnerOrAnAdmin(t *testing.T) {
+func TestNonHumanIdentityKeys_ApprovalNeedsTheNonHumanIdentitiesOwnerOrAnAdmin(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	request := func(agent string) *connect.Request[identitypb.CreateNonHumanIdentityKeyApprovalRequest] {
-		return connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: agent, Labels: nonHumanIdentityKeyApprovedLabels()})
+	request := func(nonHumanIdentity string) *connect.Request[identitypb.CreateNonHumanIdentityKeyApprovalRequest] {
+		return connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: nonHumanIdentity, Labels: nonHumanIdentityKeyApprovedLabels()})
 	}
-	_, err := personKeyClient(f.h, "").CreateNonHumanIdentityKeyApproval(context.Background(), request(f.agentID))
+	_, err := personKeyClient(f.h, "").CreateNonHumanIdentityKeyApproval(context.Background(), request(f.nonHumanIdentityID))
 	requireNonHumanIdentityKeyCode(t, "no session", err, connect.CodeUnauthenticated)
 	stranger := f.person(t, "stranger", "")
-	for name, agent := range map[string]string{"another person's agent": f.agentID, "a person": f.ownerID, "nothing": "no-such-account"} {
-		_, err = stranger.CreateNonHumanIdentityKeyApproval(context.Background(), request(agent))
+	for name, nonHumanIdentity := range map[string]string{"another person's non-human identity": f.nonHumanIdentityID, "a person": f.ownerID, "nothing": "no-such-account"} {
+		_, err = stranger.CreateNonHumanIdentityKeyApproval(context.Background(), request(nonHumanIdentity))
 		requireNonHumanIdentityKeyCode(t, "a non-owner approving a key for "+name, err, connect.CodePermissionDenied)
 	}
 	_, err = f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), request(f.ownerID))
 	requireNonHumanIdentityKeyCode(t, "the owner approving a key for a person", err, connect.CodePermissionDenied)
-	if _, err = f.person(t, "admin", service.RoleAdmin).CreateNonHumanIdentityKeyApproval(context.Background(), request(f.agentID)); err != nil {
-		t.Fatalf("a project admin approving a key for the agent: %v", err)
+	if _, err = f.person(t, "admin", service.RoleAdmin).CreateNonHumanIdentityKeyApproval(context.Background(), request(f.nonHumanIdentityID)); err != nil {
+		t.Fatalf("a project admin approving a key for the non-human identity: %v", err)
 	}
 	tooMany := map[string]string{}
 	for i := range service.MaxNonHumanIdentityKeyLabels + 1 {
@@ -486,7 +486,7 @@ func TestNonHumanIdentityKeys_ApprovalNeedsTheAgentsOwnerOrAnAdmin(t *testing.T)
 		"a label value over the length bound":              {"environment": strings.Repeat("v", service.MaxNonHumanIdentityKeyLabelValueBytes+1)},
 		"more labels than a key may carry":                 tooMany,
 	} {
-		_, err = f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: f.agentID, Labels: labels}))
+		_, err = f.owner.CreateNonHumanIdentityKeyApproval(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: f.nonHumanIdentityID, Labels: labels}))
 		requireNonHumanIdentityKeyCode(t, name, err, connect.CodeInvalidArgument)
 	}
 }
@@ -510,19 +510,19 @@ func TestNonHumanIdentityKeys_ExchangesEndWhenTheApproverCouldNoLongerApprove(t 
 	if _, err = raw.Exec(ctx, `SELECT set_config('app.current_project_id',$1,false)`, f.h.ProjectID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = raw.Exec(ctx, `UPDATE users SET owner_user_id=$1 WHERE id=$2`, strangerID, f.agentID); err != nil {
-		t.Fatalf("transfer the agent: %v", err)
+	if _, err = raw.Exec(ctx, `UPDATE users SET owner_user_id=$1 WHERE id=$2`, strangerID, f.nonHumanIdentityID); err != nil {
+		t.Fatalf("transfer the non-human identity: %v", err)
 	}
 	next, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	_, err = f.exchange(t, keyID, next.ChallengeId, signP256(t, private)(next.Message))
-	requireNonHumanIdentityKeyCode(t, "an exchange after the agent moved to another owner", err, connect.CodeUnauthenticated)
+	requireNonHumanIdentityKeyCode(t, "an exchange after the non-human identity moved to another owner", err, connect.CodeUnauthenticated)
 
 	admin, adminID := f.personWithID(t, "admin", service.RoleAdmin)
 	adminExternalID := f.externalID("external-admin")
-	approval, err := admin.CreateNonHumanIdentityKeyApproval(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{AgentUserId: f.agentID, Labels: nonHumanIdentityKeyApprovedLabels()}))
+	approval, err := admin.CreateNonHumanIdentityKeyApproval(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityKeyApprovalRequest{NonHumanIdentityId: f.nonHumanIdentityID, Labels: nonHumanIdentityKeyApprovedLabels()}))
 	if err != nil {
 		t.Fatalf("CreateNonHumanIdentityKeyApproval(admin): %v", err)
 	}
@@ -539,7 +539,7 @@ func TestNonHumanIdentityKeys_ExchangesEndWhenTheApproverCouldNoLongerApprove(t 
 	}
 	next, err = f.challenge(t, adminKey)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	_, err = f.exchange(t, adminKey, next.ChallengeId, signP256(t, adminPrivate)(next.Message))
 	requireNonHumanIdentityKeyCode(t, "an exchange after the approving admin lost the role", err, connect.CodeUnauthenticated)
@@ -589,9 +589,9 @@ func TestNonHumanIdentityKeys_RegistrationRefusals(t *testing.T) {
 	requireNonHumanIdentityKeyCode(t, "a label value over the length bound", err, connect.CodeInvalidArgument)
 
 	human := f.registration(f.externalID("external-human"), other, "approval")
-	human.AgentUserId = f.ownerID
+	human.NonHumanIdentityId = f.ownerID
 	_, err = f.send(human)
-	requireNonHumanIdentityKeyCode(t, "a person as agent", err, connect.CodeInvalidArgument)
+	requireNonHumanIdentityKeyCode(t, "a person as non-human identity", err, connect.CodeInvalidArgument)
 	blank := f.registration(f.externalID("external-blank"), other, "approval")
 	blank.Labels = map[string]string{"": "value"}
 	_, err = f.send(blank)
@@ -623,7 +623,7 @@ func TestNonHumanIdentityKeys_ProofRefusals(t *testing.T) {
 	}
 	challenge, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	_, err = f.exchange(t, keyID, challenge.ChallengeId, signP256(t, impostor)(challenge.Message))
 	requireNonHumanIdentityKeyCode(t, "another key's signature", err, connect.CodeUnauthenticated)
@@ -645,36 +645,36 @@ func TestNonHumanIdentityKeys_ProofRefusals(t *testing.T) {
 	_, err = f.challenge(t, "unknown-key")
 	requireNonHumanIdentityKeyCode(t, "challenge for an unknown key", err, connect.CodeUnauthenticated)
 
-	_, err = f.h.Client.CreateAgentMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateAgentMachineChallengeRequest{NonHumanIdentityKeyId: keyID, MachineId: "machine", Operation: identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT}))
+	_, err = f.h.Client.CreateNonHumanIdentityMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityMachineChallengeRequest{NonHumanIdentityKeyId: keyID, MachineId: "machine", Operation: identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY}))
 	requireNonHumanIdentityKeyCode(t, "non-human identity key with a machine id", err, connect.CodeInvalidArgument)
-	_, err = f.h.Client.CreateAgentMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateAgentMachineChallengeRequest{NonHumanIdentityKeyId: keyID, Operation: identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_LIST_AGENTS}))
+	_, err = f.h.Client.CreateNonHumanIdentityMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityMachineChallengeRequest{NonHumanIdentityKeyId: keyID, Operation: identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_LIST_IDENTITIES}))
 	requireNonHumanIdentityKeyCode(t, "non-human identity key for another operation", err, connect.CodeInvalidArgument)
-	_, err = f.h.Client.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{NonHumanIdentityKeyId: keyID, AgentUserId: f.agentID, Proof: &identitypb.AgentMachineProof{ChallengeId: challenge.ChallengeId, Signature: signature}}))
-	requireNonHumanIdentityKeyCode(t, "agent exchange naming an agent", err, connect.CodeInvalidArgument)
+	_, err = f.h.Client.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{NonHumanIdentityKeyId: keyID, NonHumanIdentityId: f.nonHumanIdentityID, Proof: &identitypb.NonHumanIdentityMachineProof{ChallengeId: challenge.ChallengeId, Signature: signature}}))
+	requireNonHumanIdentityKeyCode(t, "non-human identity exchange naming a non-human identity", err, connect.CodeInvalidArgument)
 
 	if err = f.h.Users.UpdateUser(context.Background(), f.ownerID, map[string]any{"status": service.StatusDeactivated}); err != nil {
 		t.Fatal(err)
 	}
 	next, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	_, err = f.exchange(t, keyID, next.ChallengeId, signP256(t, private)(next.Message))
 	requireNonHumanIdentityKeyCode(t, "deactivated owner", err, connect.CodeUnauthenticated)
 	if err = f.h.Users.UpdateUser(context.Background(), f.ownerID, map[string]any{"status": service.StatusActive}); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.h.Users.UpdateUser(context.Background(), f.agentID, map[string]any{"status": service.StatusDeactivated}); err != nil {
+	if err = f.h.Users.UpdateUser(context.Background(), f.nonHumanIdentityID, map[string]any{"status": service.StatusDeactivated}); err != nil {
 		t.Fatal(err)
 	}
 	next, err = f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	_, err = f.exchange(t, keyID, next.ChallengeId, signP256(t, private)(next.Message))
-	requireNonHumanIdentityKeyCode(t, "deactivated agent", err, connect.CodeUnauthenticated)
-	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_agent_exchanges_total", map[string]string{"key_kind": "non_human_identity", "result": "refused"}); got < 6 {
-		t.Fatalf("exchanges{agent,refused} = %v", got)
+	requireNonHumanIdentityKeyCode(t, "deactivated non-human identity", err, connect.CodeUnauthenticated)
+	if got := nonHumanIdentityKeyCounter(t, f.h, "identity_non_human_identity_exchanges_total", map[string]string{"key_kind": "non_human_identity", "result": "refused"}); got < 6 {
+		t.Fatalf("exchanges{non-human identity,refused} = %v", got)
 	}
 }
 
@@ -688,7 +688,7 @@ func TestNonHumanIdentityKeys_RevocationIsImmediate(t *testing.T) {
 	}
 	pending, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge: %v", err)
 	}
 	revoke := func(externalID string, reason identitypb.NonHumanIdentityKeyRevocationReason) (*identitypb.RevokeNonHumanIdentityKeyResponse, error) {
 		resp, err := f.keys.RevokeNonHumanIdentityKey(context.Background(), connect.NewRequest(&identitypb.RevokeNonHumanIdentityKeyRequest{ExternalId: externalID, Reason: reason}))
@@ -751,7 +751,7 @@ func TestNonHumanIdentityKeys_ExchangesStopAtTheDeadlineWithoutAnotherCall(t *te
 	}
 	pending, err := f.challenge(t, keyID)
 	if err != nil {
-		t.Fatalf("CreateAgentMachineChallenge while draining: %v", err)
+		t.Fatalf("CreateNonHumanIdentityMachineChallenge while draining: %v", err)
 	}
 	time.Sleep(time.Until(deadline) + 100*time.Millisecond)
 
@@ -766,7 +766,7 @@ func TestNonHumanIdentityKeys_ExchangesStopAtTheDeadlineWithoutAnotherCall(t *te
 
 func TestNonHumanIdentityKeys_ChallengesHaveAPerAddressLimit(t *testing.T) {
 	const limit = 3
-	f := newNonHumanIdentityKeyFixture(t, func(c *config.Config) { c.AgentMachineChallengePerIP = limit })
+	f := newNonHumanIdentityKeyFixture(t, func(c *config.Config) { c.NonHumanIdentityMachineChallengePerIP = limit })
 	_, public := p256Key(t)
 	keyID, err := f.register(t, f.externalID("external-limit"), public)
 	if err != nil {
@@ -788,10 +788,10 @@ func TestNonHumanIdentityKeys_DisabledByDefault(t *testing.T) {
 	provisioner := mintNonHumanIdentityKeyCredential(t, h, service.CredentialKindNonHumanIdentityKeyProvisioner, fmt.Sprintf("nk_off_%d", time.Now().UnixNano()))
 	_, err := nonHumanIdentityKeyClient(h, provisioner).RegisterNonHumanIdentityKey(context.Background(), connect.NewRequest(&identitypb.RegisterNonHumanIdentityKeyRequest{ExternalId: "external"}))
 	requireNonHumanIdentityKeyCode(t, "unmounted NonHumanIdentityKeyService", err, connect.CodeUnimplemented)
-	_, err = h.Client.CreateAgentMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateAgentMachineChallengeRequest{NonHumanIdentityKeyId: "key", Operation: identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT}))
-	requireNonHumanIdentityKeyCode(t, "agent challenge while disabled", err, connect.CodeFailedPrecondition)
-	_, err = h.Client.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{NonHumanIdentityKeyId: "key", Proof: &identitypb.AgentMachineProof{ChallengeId: "c", Signature: []byte{1}}}))
-	requireNonHumanIdentityKeyCode(t, "agent exchange while disabled", err, connect.CodeFailedPrecondition)
+	_, err = h.Client.CreateNonHumanIdentityMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityMachineChallengeRequest{NonHumanIdentityKeyId: "key", Operation: identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY}))
+	requireNonHumanIdentityKeyCode(t, "non-human identity challenge while disabled", err, connect.CodeFailedPrecondition)
+	_, err = h.Client.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{NonHumanIdentityKeyId: "key", Proof: &identitypb.NonHumanIdentityMachineProof{ChallengeId: "c", Signature: []byte{1}}}))
+	requireNonHumanIdentityKeyCode(t, "non-human identity exchange while disabled", err, connect.CodeFailedPrecondition)
 }
 
 func nonHumanIdentityKeyCounter(t *testing.T, h *nonHumanIdentityKeyHarness, name string, labels map[string]string) float64 {
@@ -864,10 +864,10 @@ func (f *nonHumanIdentityKeyFixture) exchangeOnce(t *testing.T, keyID string, si
 	return err
 }
 
-// TestNonHumanIdentityKeys_ManagedOwnerNeedsItsStanding: an agent whose owner
-// is an account a tenant manages gets tokens, a minute long at most, while
-// the owner stands in its tenant, none once the owner is suspended there, and
-// tokens again once restored.
+// TestNonHumanIdentityKeys_ManagedOwnerNeedsItsStanding: a non-human identity
+// whose owner is an account a tenant manages gets tokens, a minute long at
+// most, while the owner stands in its tenant, none once the owner is suspended
+// there, and tokens again once restored.
 func TestNonHumanIdentityKeys_ManagedOwnerNeedsItsStanding(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
 	private, public := p256Key(t)
@@ -880,11 +880,11 @@ func TestNonHumanIdentityKeys_ManagedOwnerNeedsItsStanding(t *testing.T) {
 	tenantID := f.manageOwner(t)
 	managed := f.issue(t, keyID, signP256(t, private))
 	if before.GetExpiresIn() != 300 || managed.GetExpiresIn() > 60 {
-		t.Fatalf("agent token lifetimes = %ds before and %ds after the owner became managed, want 300 and at most 60", before.GetExpiresIn(), managed.GetExpiresIn())
+		t.Fatalf("non-human identity token lifetimes = %ds before and %ds after the owner became managed, want 300 and at most 60", before.GetExpiresIn(), managed.GetExpiresIn())
 	}
 	f.setOwnerMembership(t, tenantID, service.MembershipStatusSuspended)
 	if err := f.exchangeOnce(t, keyID, signP256(t, private)); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("exchange for a suspended managed owner's agent = %v, want Unauthenticated", err)
+		t.Fatalf("exchange for a suspended managed owner's non-human identity = %v, want Unauthenticated", err)
 	}
 	f.setOwnerMembership(t, tenantID, service.MembershipStatusActive)
 	if err := f.exchangeOnce(t, keyID, signP256(t, private)); err != nil {

@@ -68,12 +68,12 @@ func TestManagedChildAuthorization_LivePairAndProject(t *testing.T) {
 		check(false)
 		guardian.Status = StatusActive
 	}
-	child.Kind = UserKindAgent
+	child.Kind = UserKindNonHuman
 	check(false)
-	child.Kind = UserKindPerson
-	guardian.Kind = UserKindAgent
+	child.Kind = UserKindHuman
+	guardian.Kind = UserKindNonHuman
 	check(false)
-	guardian.Kind = UserKindPerson
+	guardian.Kind = UserKindHuman
 	child.IsAnonymous = true
 	check(false)
 	child.IsAnonymous = false

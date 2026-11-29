@@ -217,7 +217,7 @@ func (h *IdentityHandler) RestoreTenantMember(
 	}
 	return connect.NewResponse(&identitypb.RestoreTenantMemberResponse{
 		Membership:            membershipToProto(restored.Membership),
-		AgentsLeftDeactivated: int32(min(restored.AgentsLeftDeactivated, math.MaxInt32)), // #nosec G115 -- bounded above
+		NonHumanIdentitiesLeftDeactivated: int32(min(restored.NonHumanIdentitiesLeftDeactivated, math.MaxInt32)), // #nosec G115 -- bounded above
 	}), nil
 }
 

@@ -11,7 +11,7 @@ import (
 
 func nonHumanIdentityClaims() NonHumanIdentityAccessClaims {
 	now := time.Now().Unix()
-	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
+	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "non_human", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
 }
 
 func TestNonHumanIdentityTokenProfileAndBindings(t *testing.T) {
@@ -33,7 +33,7 @@ func TestNonHumanIdentityTokenProfileAndBindings(t *testing.T) {
 		_, err = VerifyNonHumanIdentityAccessToken(raw, signer, bound[0], bound[1], bound[2])
 		require.Error(t, err)
 	}
-	delegated, err := signer.SignDelegatedAccessToken(context.Background(), DelegatedAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "human"}, Issuer: c.Issuer, Project: c.Project, Audience: c.Audience, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: c.IssuedAt, ExpiresAt: c.ExpiresAt, JWTID: "jti"})
+	delegated, err := signer.SignDelegatedAccessToken(context.Background(), DelegatedAccessClaims{Sub: "agent", Kind: "non_human", Actor: DelegatedActor{Sub: "human"}, Issuer: c.Issuer, Project: c.Project, Audience: c.Audience, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: c.IssuedAt, ExpiresAt: c.ExpiresAt, JWTID: "jti"})
 	require.NoError(t, err)
 	_, err = VerifyNonHumanIdentityAccessToken(delegated, signer, c.Issuer, c.Project, c.Audience[0])
 	require.Error(t, err)

@@ -16,29 +16,29 @@ import (
 
 func TestNonHumanIdentityKeyRequestsAreRefusedWhileDisabled(t *testing.T) {
 	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, testConfig())
-	_, err := h.CreateAgentMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateAgentMachineChallengeRequest{NonHumanIdentityKeyId: "key", Operation: identitypb.AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT}))
+	_, err := h.CreateNonHumanIdentityMachineChallenge(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityMachineChallengeRequest{NonHumanIdentityKeyId: "key", Operation: identitypb.NonHumanIdentityMachineOperation_NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	_, err = h.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{NonHumanIdentityKeyId: "key"}))
+	_, err = h.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{NonHumanIdentityKeyId: "key"}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	_, err = h.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{MachineId: "machine"}))
+	_, err = h.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{MachineId: "machine"}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 }
 
-// The calls a person makes about an agent's keys are refused before the
-// service is reached when the request carries no verified caller.
+// The calls a person makes about a non-human identity's keys are refused
+// before the service is reached when the request carries no verified caller.
 func TestNonHumanIdentityKeyCallsAPersonMakesNeedACaller(t *testing.T) {
 	h := NewNonHumanIdentityKeyHandler(nil)
-	_, err := h.ListNonHumanIdentityKeys(context.Background(), connect.NewRequest(&identitypb.ListNonHumanIdentityKeysRequest{AgentUserId: "agent"}))
+	_, err := h.ListNonHumanIdentityKeys(context.Background(), connect.NewRequest(&identitypb.ListNonHumanIdentityKeysRequest{NonHumanIdentityId: "agent"}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
-	_, err = h.StopNonHumanIdentityKey(context.Background(), connect.NewRequest(&identitypb.StopNonHumanIdentityKeyRequest{AgentUserId: "agent", KeyId: "key"}))
+	_, err = h.StopNonHumanIdentityKey(context.Background(), connect.NewRequest(&identitypb.StopNonHumanIdentityKeyRequest{NonHumanIdentityId: "agent", KeyId: "key"}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 }
 
 func TestNonHumanIdentityKeyIsShownWithWhoApprovedItAndWhenItStops(t *testing.T) {
-	working := nonHumanIdentityKeyToProto(&service.NonHumanIdentityKey{ID: "key", ExternalID: "external", AgentUserID: "agent", Labels: map[string]string{"region": "eu-1"}, ApprovedByUserID: "admin", AgentOwnerUserID: "owner", ProvisionerCredentialID: "credential", PublicKey: []byte{1}, CreatedAtMs: 1000})
+	working := nonHumanIdentityKeyToProto(&service.NonHumanIdentityKey{ID: "key", ExternalID: "external", NonHumanIdentityID: "agent", Labels: map[string]string{"region": "eu-1"}, ApprovedByUserID: "admin", NonHumanIdentityOwnerUserID: "owner", ProvisionerCredentialID: "credential", PublicKey: []byte{1}, CreatedAtMs: 1000})
 	require.Equal(t, "key", working.KeyId)
 	require.Equal(t, "external", working.ExternalId)
-	require.Equal(t, "agent", working.AgentUserId)
+	require.Equal(t, "agent", working.NonHumanIdentityId)
 	require.Equal(t, map[string]string{"region": "eu-1"}, working.Labels)
 	require.Equal(t, "admin", working.ApprovedByUserId)
 	require.Equal(t, "owner", working.OwnerUserId)
@@ -71,23 +71,23 @@ func TestNonHumanIdentityKeyRevocationReasonsRoundTrip(t *testing.T) {
 	require.Equal(t, identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED, nonHumanIdentityKeyRevocationReason("unknown"))
 }
 
-func TestAgentExchangesAreCountedByKeyKindAndResult(t *testing.T) {
+func TestNonHumanIdentityExchangesAreCountedByKeyKindAndResult(t *testing.T) {
 	reg := prometheus.NewRegistry()
-	exchanges, err := NewAgentExchangeMetrics(reg)
+	exchanges, err := NewNonHumanIdentityExchangeMetrics(reg)
 	require.NoError(t, err)
-	_, err = NewAgentExchangeMetrics(reg)
+	_, err = NewNonHumanIdentityExchangeMetrics(reg)
 	require.Error(t, err)
-	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, testConfig()).WithAgentExchangeMetrics(exchanges)
-	_, _ = h.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{MachineId: "machine"}))
-	_, _ = h.ExchangeAgentMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeAgentMachineCredentialRequest{NonHumanIdentityKeyId: "key"}))
+	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, testConfig()).WithNonHumanIdentityExchangeMetrics(exchanges)
+	_, _ = h.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{MachineId: "machine"}))
+	_, _ = h.ExchangeNonHumanIdentityMachineCredential(context.Background(), connect.NewRequest(&identitypb.ExchangeNonHumanIdentityMachineCredentialRequest{NonHumanIdentityKeyId: "key"}))
 	h.countExchange(exchangeKindNonHumanIdentity, nil)
 	h.countExchange(exchangeKindNonHumanIdentity, errors.New("database down"))
 	h.countExchange(exchangeKindNonHumanIdentity, connect.NewError(connect.CodeUnavailable, errors.New("busy")))
-	require.InDelta(t, 1, testutil.ToFloat64(exchanges.WithLabelValues(exchangeKindAgentMachine, "refused")), 0)
+	require.InDelta(t, 1, testutil.ToFloat64(exchanges.WithLabelValues(exchangeKindNonHumanMachine, "refused")), 0)
 	require.InDelta(t, 1, testutil.ToFloat64(exchanges.WithLabelValues(exchangeKindNonHumanIdentity, "refused")), 0)
 	require.InDelta(t, 1, testutil.ToFloat64(exchanges.WithLabelValues(exchangeKindNonHumanIdentity, "issued")), 0)
 	require.InDelta(t, 2, testutil.ToFloat64(exchanges.WithLabelValues(exchangeKindNonHumanIdentity, "error")), 0)
-	_, err = NewAgentExchangeMetrics(nil)
+	_, err = NewNonHumanIdentityExchangeMetrics(nil)
 	require.NoError(t, err)
 	NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, testConfig()).countExchange(exchangeKindNonHumanIdentity, nil)
 }

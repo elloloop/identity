@@ -21,7 +21,7 @@ var errManagedSessionEnded = fmt.Errorf("%w: the session has ended", ErrUnauthen
 // active and the session behind signIn is one of its own that has not been
 // revoked, read from repo rather than any session cache. It guards every
 // change that attaches a way into the account (a passkey, two-step, a
-// phone, a provider link, a password, an agent) and every
+// phone, a provider link, a password, a non-human identity) and every
 // tenant-admin call, so a token outliving a reset, suspension or removal
 // does nothing. A personal account is never read for. Each refusal is
 // logged with path.
@@ -73,16 +73,17 @@ func (s *AuthService) fenceManagedCaller(ctx context.Context, userID string, sig
 }
 
 // accessTokenExpiry is how long an access token issued to user lasts: an
-// account a tenant manages, and an agent such an account owns, get
+// account a tenant manages, and a non-human identity such an account owns, get
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS, so a service that verifies
 // tokens itself stops honouring one within a minute of a suspension, removal
-// or reset; every other account GATEWAY_JWT_EXPIRY_SECONDS. An agent with
-// no owner, or whose owner cannot be read, gets the short lifetime.
+// or reset; every other account GATEWAY_JWT_EXPIRY_SECONDS. A non-human
+// identity with no owner, or whose owner cannot be read, gets the short
+// lifetime.
 func (s *AuthService) accessTokenExpiry(ctx context.Context, user *User) time.Duration {
 	if user.ManagedByTenantID != "" {
 		return s.cfg.ManagedAccessTokenExpiry()
 	}
-	if user.IsAgent() {
+	if user.IsNonHumanIdentity() {
 		if user.OwnerUserID == "" {
 			return s.cfg.ManagedAccessTokenExpiry()
 		}
@@ -105,7 +106,7 @@ func (s *AuthService) accessTokenExpiresIn(user *User) int32 {
 }
 
 // managedTokenCapMs caps expiresAtMs, a delegated or machine token's expiry
-// issued at nowMs for an agent whose owner is owner, at
+// issued at nowMs for a non-human identity whose owner is owner, at
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS when a tenant manages the
 // owner, or when there is no owner to judge.
 func managedTokenCapMs(cfg *config.Config, owner *User, nowMs, expiresAtMs int64) int64 {

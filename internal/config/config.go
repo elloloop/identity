@@ -172,13 +172,15 @@ const DefaultPostgresConnTimeoutMs = 5000
 // clamp) so the boundary default matches the service's own fallback.
 const DefaultExportMaxAuditEvents = 1000
 
-// DefaultAgentsMaxPerOwner is the default cap on how many agent accounts one
-// person may own when GATEWAY_AGENTS_MAX_PER_OWNER is unset or 0.
-const DefaultAgentsMaxPerOwner = 25
+// DefaultNonHumanIdentitiesMaxPerOwner is the default cap on how many
+// non-human identities one person may own when
+// GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER is unset or 0.
+const DefaultNonHumanIdentitiesMaxPerOwner = 25
 
-// MaxAgentsMaxPerOwner is the largest GATEWAY_AGENTS_MAX_PER_OWNER accepted:
-// one listing page, so ListAgents always returns every agent an owner has.
-const MaxAgentsMaxPerOwner = 500
+// MaxNonHumanIdentitiesMaxPerOwner is the largest
+// GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER accepted: one listing page, so
+// ListNonHumanIdentities always returns every non-human identity an owner has.
+const MaxNonHumanIdentitiesMaxPerOwner = 500
 
 // DefaultSelfServiceTenantsMaxPerUser is how many tenants one user may create
 // through CreateTenant in each window when
@@ -1418,7 +1420,7 @@ type Config struct {
 	// account-creating RPCs. PasswordSignup, UsernameSignup and
 	// SignUpWithTenantInvitation share one budget; SignInAnonymously,
 	// UpgradeAnonymousAccount, CreateManagedChildAccount, BeginPasskeySignup
-	// and CreateAgent each get their own budget of the same size.
+	// and CreateNonHumanIdentity each get their own budget of the same size.
 	RateLimitSignupPerIP int
 	// RateLimitUsernameTakenPerIP caps how many "that username is taken"
 	// answers UsernameSignup gives one client IP per rate-limit window
@@ -1591,58 +1593,71 @@ type Config struct {
 	// a non-positive value falls back to the safe default.
 	ExportMaxAuditEvents int
 
-	// AgentsEnabled turns on agent accounts: non-human accounts a person
-	// owns, managed by their owner or a project admin through CreateAgent
-	// and the other agent RPCs. Off, those RPCs answer FAILED_PRECONDITION;
-	// agents created while it was on stay as they are and still cannot sign
-	// in. Driven by GATEWAY_AGENTS_ENABLED (default false).
-	AgentsEnabled bool
-	// AgentOAuthEnabled enables native OAuth-only delegated agent access.
-	// Requires agents, session revocation, HTTPS issuer and authenticated
-	// resource credentials. GATEWAY_AGENT_OAUTH_ENABLED defaults to false.
-	AgentOAuthEnabled bool
-	// AgentMachineEnabled enables durable owner-managed machine public-key authentication.
-	// GATEWAY_AGENT_MACHINE_ENABLED; disabled by default, requires delegated OAuth.
-	AgentMachineEnabled bool
+	// NonHumanIdentitiesEnabled turns on non-human identities: non-human
+	// accounts a person owns, managed by their owner or a project admin
+	// through CreateNonHumanIdentity and the other non-human identity RPCs.
+	// Off, those RPCs answer FAILED_PRECONDITION; non-human identities created
+	// while it was on stay as they are and still cannot sign in. Driven by
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (default false).
+	NonHumanIdentitiesEnabled bool
+	// NonHumanIdentityOAuthEnabled enables native OAuth-only delegated
+	// non-human identity access. Requires non-human identities, session
+	// revocation, HTTPS issuer and authenticated resource credentials.
+	// GATEWAY_NON_HUMAN_IDENTITY_OAUTH_ENABLED defaults to false.
+	NonHumanIdentityOAuthEnabled bool
+	// NonHumanIdentityMachineEnabled enables durable owner-managed machine
+	// public-key authentication. GATEWAY_NON_HUMAN_IDENTITY_MACHINE_ENABLED;
+	// disabled by default, requires delegated OAuth.
+	NonHumanIdentityMachineEnabled bool
 	// NonHumanIdentityKeysEnabled serves NonHumanIdentityKeyService and lets
-	// CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a
+	// CreateNonHumanIdentityMachineChallenge and
+	// ExchangeNonHumanIdentityMachineCredential accept a
 	// non_human_identity_key_id. Off, the service is not mounted and a
 	// non-human identity key exchange is refused. Requires the postgres
-	// driver, agents, session revocation, an HTTPS issuer (as
-	// GATEWAY_AGENT_OAUTH_ENABLED does) and GATEWAY_JWT_AUDIENCE, the
-	// audience every non-human identity token carries.
+	// driver, non-human identities, session revocation, an HTTPS issuer (as
+	// GATEWAY_NON_HUMAN_IDENTITY_OAUTH_ENABLED does) and GATEWAY_JWT_AUDIENCE,
+	// the audience every non-human identity token carries.
 	// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED defaults to false.
 	NonHumanIdentityKeysEnabled bool
-	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
-	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
-	AgentOAuthAccessSeconds int
-	// AgentOAuthConsentSeconds bounds an explicit grant's lifetime, also
-	// capped by its original human session. GATEWAY_AGENT_OAUTH_CONSENT_SECONDS
-	// defaults to 86400 and cannot exceed thirty days.
-	AgentOAuthConsentSeconds int
-	// AgentOAuthRefreshIdleSeconds bounds a refresh credential's idle lifetime.
-	// GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS defaults to 3600.
-	AgentOAuthRefreshIdleSeconds int
-	// AgentOAuthResourceCredentialsJSON is a bounded JSON array of project,
-	// resource audience, credential ID and SHA-256 secret digest bindings.
-	// GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON contains no plaintext secret.
-	AgentOAuthResourceCredentialsJSON string
-	// AgentOAuthProtocolPerIP sets the protocol budget per configured rate-limit window.
-	// GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP defaults to 30; zero selects default.
-	AgentOAuthProtocolPerIP int
-	// AgentMachineChallengePerIP sets the CreateAgentMachineChallenge budget
-	// per client address per rate-limit window (default 60; zero selects the
-	// default and a negative value fails boot), on its own and not out of the
-	// protocol budget: the call takes no credential, so the address is what it
-	// can be held to. Driven by GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP.
-	AgentMachineChallengePerIP int
-	// AgentOAuthIntrospectionPerIP sets the authenticated resource
-	// budget. GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP defaults to 1200.
-	AgentOAuthIntrospectionPerIP int
-	// AgentsMaxPerOwner caps how many agent accounts one person may own, from
-	// 0 to 500 (0 selects the default, 25); creating or transferring an
-	// agent past it is refused. Driven by GATEWAY_AGENTS_MAX_PER_OWNER.
-	AgentsMaxPerOwner int
+	// NonHumanIdentityOAuthAccessSeconds bounds delegated access JWTs to 1–900
+	// seconds. GATEWAY_NON_HUMAN_IDENTITY_OAUTH_ACCESS_SECONDS defaults to
+	// 300.
+	NonHumanIdentityOAuthAccessSeconds int
+	// NonHumanIdentityOAuthConsentSeconds bounds an explicit grant's lifetime,
+	// also capped by its original human session.
+	// GATEWAY_NON_HUMAN_IDENTITY_OAUTH_CONSENT_SECONDS defaults to 86400 and
+	// cannot exceed thirty days.
+	NonHumanIdentityOAuthConsentSeconds int
+	// NonHumanIdentityOAuthRefreshIdleSeconds bounds a refresh credential's
+	// idle lifetime. GATEWAY_NON_HUMAN_IDENTITY_OAUTH_REFRESH_IDLE_SECONDS
+	// defaults to 3600.
+	NonHumanIdentityOAuthRefreshIdleSeconds int
+	// NonHumanIdentityOAuthResourceCredentialsJSON is a bounded JSON array of
+	// project, resource audience, credential ID and SHA-256 secret digest
+	// bindings. GATEWAY_NON_HUMAN_IDENTITY_OAUTH_RESOURCE_CREDENTIALS_JSON
+	// contains no plaintext secret.
+	NonHumanIdentityOAuthResourceCredentialsJSON string
+	// NonHumanIdentityOAuthProtocolPerIP sets the protocol budget per
+	// configured rate-limit window.
+	// GATEWAY_NON_HUMAN_IDENTITY_OAUTH_PROTOCOL_PER_IP defaults to 30; zero
+	// selects default.
+	NonHumanIdentityOAuthProtocolPerIP int
+	// NonHumanIdentityMachineChallengePerIP sets the
+	// CreateNonHumanIdentityMachineChallenge budget per client address per
+	// rate-limit window (default 60; zero selects the default and a negative
+	// value fails boot), on its own and not out of the protocol budget: the
+	// call takes no credential, so the address is what it can be held to.
+	// Driven by GATEWAY_NON_HUMAN_IDENTITY_MACHINE_CHALLENGE_PER_IP.
+	NonHumanIdentityMachineChallengePerIP int
+	// NonHumanIdentityOAuthIntrospectionPerIP sets the authenticated resource
+	// budget. GATEWAY_NON_HUMAN_IDENTITY_OAUTH_INTROSPECTION_PER_IP defaults
+	// to 1200.
+	NonHumanIdentityOAuthIntrospectionPerIP int
+	// NonHumanIdentitiesMaxPerOwner caps how many non-human identities one
+	// person may own, from 0 to 500 (0 selects the default, 25); creating or
+	// transferring a non-human identity past it is refused. Driven by
+	// GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER.
+	NonHumanIdentitiesMaxPerOwner int
 
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
@@ -2121,18 +2136,18 @@ func loadFromEnv() *Config {
 
 		AccountDeletionGraceDays:          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
 		ExportMaxAuditEvents:              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
-		AgentsEnabled:                     envBool("GATEWAY_AGENTS_ENABLED", false),
-		AgentOAuthProtocolPerIP:           envInt("GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP", DefaultAgentOAuthProtocolPerIP),
-		AgentMachineChallengePerIP:        envInt("GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP", DefaultAgentMachineChallengePerIP),
-		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
-		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
-		AgentMachineEnabled:               envBool("GATEWAY_AGENT_MACHINE_ENABLED", false),
+		NonHumanIdentitiesEnabled:                     envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
+		NonHumanIdentityOAuthProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_PROTOCOL_PER_IP", DefaultNonHumanIdentityOAuthProtocolPerIP),
+		NonHumanIdentityMachineChallengePerIP:        envInt("GATEWAY_NON_HUMAN_IDENTITY_MACHINE_CHALLENGE_PER_IP", DefaultNonHumanIdentityMachineChallengePerIP),
+		NonHumanIdentityOAuthIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_INTROSPECTION_PER_IP", DefaultNonHumanIdentityOAuthIntrospectionPerIP),
+		NonHumanIdentityOAuthEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_ENABLED", false),
+		NonHumanIdentityMachineEnabled:               envBool("GATEWAY_NON_HUMAN_IDENTITY_MACHINE_ENABLED", false),
 		NonHumanIdentityKeysEnabled:       envBool("GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED", false),
-		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
-		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
-		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
-		AgentOAuthResourceCredentialsJSON: envStr("GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON", ""),
-		AgentsMaxPerOwner:                 envInt("GATEWAY_AGENTS_MAX_PER_OWNER", DefaultAgentsMaxPerOwner),
+		NonHumanIdentityOAuthAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_ACCESS_SECONDS", DefaultNonHumanIdentityOAuthAccessSeconds),
+		NonHumanIdentityOAuthConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_CONSENT_SECONDS", DefaultNonHumanIdentityOAuthConsentSeconds),
+		NonHumanIdentityOAuthRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityOAuthRefreshIdleSeconds),
+		NonHumanIdentityOAuthResourceCredentialsJSON: envStr("GATEWAY_NON_HUMAN_IDENTITY_OAUTH_RESOURCE_CREDENTIALS_JSON", ""),
+		NonHumanIdentitiesMaxPerOwner:                 envInt("GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER", DefaultNonHumanIdentitiesMaxPerOwner),
 		SelfServiceTenantsEnabled:         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
 		SelfServiceTenantsMaxPerUser:      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
 		SelfServiceTenantsWindowSeconds:   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
@@ -2629,7 +2644,7 @@ func detectRemovedEnvVars() error {
 }
 
 func (c *Config) Validate() error {
-	if err := c.ValidateAgentOAuth(); err != nil {
+	if err := c.ValidateNonHumanIdentityOAuth(); err != nil {
 		return err
 	}
 	if err := c.ValidateNonHumanIdentityKeys(); err != nil {
@@ -2674,10 +2689,10 @@ func (c *Config) Validate() error {
 	if err := c.validateRateLimits(); err != nil {
 		return err
 	}
-	if c.AgentsMaxPerOwner < 0 || c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner {
+	if c.NonHumanIdentitiesMaxPerOwner < 0 || c.NonHumanIdentitiesMaxPerOwner > MaxNonHumanIdentitiesMaxPerOwner {
 		return fmt.Errorf(
-			"config: GATEWAY_AGENTS_MAX_PER_OWNER=%d must be between 0 and %d (0 selects the default, %d)",
-			c.AgentsMaxPerOwner, MaxAgentsMaxPerOwner, DefaultAgentsMaxPerOwner,
+			"config: GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER=%d must be between 0 and %d (0 selects the default, %d)",
+			c.NonHumanIdentitiesMaxPerOwner, MaxNonHumanIdentitiesMaxPerOwner, DefaultNonHumanIdentitiesMaxPerOwner,
 		)
 	}
 	if err := c.validateTenantGovernance(); err != nil {
@@ -3436,18 +3451,18 @@ const DefaultAccountMergeReauthMaxAgeSeconds = 300
 // as recent as "recent" gets. Beyond it the check stops meaning anything.
 const MaxAccountMergeReauthMaxAgeSeconds = 3600
 
-// AgentsPerOwnerLimit is how many agent accounts one person may own: the
-// configured value, or the default when unset.
-func (c *Config) AgentsPerOwnerLimit() int {
+// NonHumanIdentitiesPerOwnerLimit is how many non-human identities one person
+// may own: the configured value, or the default when unset.
+func (c *Config) NonHumanIdentitiesPerOwnerLimit() int {
 	switch {
-	case c.AgentsMaxPerOwner <= 0:
-		return DefaultAgentsMaxPerOwner
-	case c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner:
+	case c.NonHumanIdentitiesMaxPerOwner <= 0:
+		return DefaultNonHumanIdentitiesMaxPerOwner
+	case c.NonHumanIdentitiesMaxPerOwner > MaxNonHumanIdentitiesMaxPerOwner:
 		// Validate refuses this at boot; a Config built in code without it
-		// still never lists fewer agents than an owner holds.
-		return MaxAgentsMaxPerOwner
+		// still never lists fewer non-human identities than an owner holds.
+		return MaxNonHumanIdentitiesMaxPerOwner
 	default:
-		return c.AgentsMaxPerOwner
+		return c.NonHumanIdentitiesMaxPerOwner
 	}
 }
 

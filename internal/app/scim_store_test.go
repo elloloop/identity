@@ -26,8 +26,9 @@ type scimFakeRepo struct {
 	errDelRefresh error
 	errRevoke     error
 
-	// agents are the accounts ListUsers reports as owned by any user.
-	agents []*service.User
+	// non-human identities are the accounts ListUsers reports as owned by any
+	// user.
+	nonHumanIdentities []*service.User
 
 	delRefreshCalled bool
 	revokeCalled     bool
@@ -75,47 +76,48 @@ func (r *scimFakeRepo) RevokeSessionsForUser(_ context.Context, id string, _ int
 	return r.errRevoke
 }
 
-// ListUsers answers the owned-agent lookup the access revocation makes.
+// ListUsers answers the owned-non-human-identity lookup the access revocation
+// makes.
 func (r *scimFakeRepo) ListUsers(_ context.Context, f service.UserListFilter) ([]*service.User, error) {
-	if !f.IncludeAgents || f.OwnerUserID == "" || f.Offset > 0 {
+	if !f.IncludeNonHumanIdentities || f.OwnerUserID == "" || f.Offset > 0 {
 		return nil, nil
 	}
-	return r.agents, nil
+	return r.nonHumanIdentities, nil
 }
 
-// TestRepoSCIMStore_AgentsHiddenAndCutOff pins the two agent rules of the
-// SCIM surface: an agent account is not addressable by id, and deprovisioning
-// a person (PATCH active:false or DELETE) also ends the sessions of the
-// agents they own.
-func TestRepoSCIMStore_AgentsHiddenAndCutOff(t *testing.T) {
+// TestRepoSCIMStore_NonHumanIdentitiesHiddenAndCutOff pins the two non-human
+// identity rules of the SCIM surface: a non-human identity is not addressable
+// by id, and deprovisioning a person (PATCH active:false or DELETE) also ends
+// the sessions of the non-human identities they own.
+func TestRepoSCIMStore_NonHumanIdentitiesHiddenAndCutOff(t *testing.T) {
 	ctx := context.Background()
 
-	agent := &service.User{ID: "agent-1", Kind: service.UserKindAgent, OwnerUserID: "owner-1"}
-	s := &repoSCIMStore{repo: &scimFakeRepo{user: agent}}
-	if _, err := s.GetUser(ctx, "agent-1"); !errors.Is(err, scim.ErrNotFound) {
-		t.Fatalf("GetUser(agent) → %v, want ErrNotFound", err)
+	nonHumanIdentity := &service.User{ID: "non-human-identity-1", Kind: service.UserKindNonHuman, OwnerUserID: "owner-1"}
+	s := &repoSCIMStore{repo: &scimFakeRepo{user: nonHumanIdentity}}
+	if _, err := s.GetUser(ctx, "non-human-identity-1"); !errors.Is(err, scim.ErrNotFound) {
+		t.Fatalf("GetUser(non-human identity) → %v, want ErrNotFound", err)
 	}
-	if err := s.DeleteUser(ctx, "agent-1"); !errors.Is(err, scim.ErrNotFound) {
-		t.Fatalf("DeleteUser(agent) → %v, want ErrNotFound", err)
+	if err := s.DeleteUser(ctx, "non-human-identity-1"); !errors.Is(err, scim.ErrNotFound) {
+		t.Fatalf("DeleteUser(non-human identity) → %v, want ErrNotFound", err)
 	}
 
-	owner := &service.User{ID: "owner-1", Kind: service.UserKindPerson, Status: "active"}
-	fr := &scimFakeRepo{user: owner, agents: []*service.User{agent}}
+	owner := &service.User{ID: "owner-1", Kind: service.UserKindHuman, Status: "active"}
+	fr := &scimFakeRepo{user: owner, nonHumanIdentities: []*service.User{nonHumanIdentity}}
 	s = &repoSCIMStore{repo: fr}
 	if _, err := s.PatchUser(ctx, "owner-1", scim.UserPatch{Active: boolPtr(false)}); err != nil {
 		t.Fatalf("PatchUser deactivate: %v", err)
 	}
-	if got := fr.revokedIDs; len(got) != 2 || got[0] != "owner-1" || got[1] != "agent-1" {
-		t.Fatalf("revoked %v, want the owner then the owned agent", got)
+	if got := fr.revokedIDs; len(got) != 2 || got[0] != "owner-1" || got[1] != "non-human-identity-1" {
+		t.Fatalf("revoked %v, want the owner then the owned non-human identity", got)
 	}
 
-	fr = &scimFakeRepo{user: owner, agents: []*service.User{agent}}
+	fr = &scimFakeRepo{user: owner, nonHumanIdentities: []*service.User{nonHumanIdentity}}
 	s = &repoSCIMStore{repo: fr}
 	if err := s.DeleteUser(ctx, "owner-1"); err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
-	if got := fr.revokedIDs; len(got) != 2 || got[1] != "agent-1" {
-		t.Fatalf("revoked %v, want the owned agent cut off on delete", got)
+	if got := fr.revokedIDs; len(got) != 2 || got[1] != "non-human-identity-1" {
+		t.Fatalf("revoked %v, want the owned non-human identity cut off on delete", got)
 	}
 	if !fr.deleteCalled {
 		t.Fatal("DeleteUser must still delete the owner")

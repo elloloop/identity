@@ -36,7 +36,7 @@ func runParentalConsentConformance(t *testing.T, driver Driver) {
 				Factors:          "passkey,verified_phone",
 				SteppedUp:        true,
 				ConsentIP:        "203.0.113.7",
-				ConsentUserAgent: "agent/2.0",
+				ConsentUserAgent: "non-human-identity/2.0",
 				GrantedAt:        1000,
 				Market:           "IN",
 			}
@@ -54,7 +54,7 @@ func runParentalConsentConformance(t *testing.T, driver Driver) {
 			if got.PolicyVersion != "notice-v1" || got.Factors != "passkey,verified_phone" || !got.SteppedUp {
 				t.Fatalf("value round-trip mismatch: %#v", got)
 			}
-			if got.ConsentIP != "203.0.113.7" || got.ConsentUserAgent != "agent/2.0" || got.GrantedAt != 1000 {
+			if got.ConsentIP != "203.0.113.7" || got.ConsentUserAgent != "non-human-identity/2.0" || got.GrantedAt != 1000 {
 				t.Fatalf("value round-trip mismatch: %#v", got)
 			}
 			// The granted-under market snapshot must round-trip exactly; a

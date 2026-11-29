@@ -102,15 +102,15 @@ func TestOAuthClientRegistryServedChain(t *testing.T) {
 	require.NoError(t, err)
 	memberToken, err := signer.SignAccessToken(ctx, jwt.Claims{Sub: memberID, Role: "admin", Tenant: cfg.DefaultTenantID, Project: cfg.DefaultProjectID}, time.Minute)
 	require.NoError(t, err)
-	agentID, err := scoped.CreateUser(ctx, &service.User{Email: "agent@example.test", Role: "admin", Status: "active", Kind: service.UserKindAgent, OwnerUserID: adminID})
+	nonHumanIdentityID, err := scoped.CreateUser(ctx, &service.User{Email: "non-human identity@example.test", Role: "admin", Status: "active", Kind: service.UserKindNonHuman, OwnerUserID: adminID})
 	require.NoError(t, err)
-	agentToken, err := signer.SignAccessToken(ctx, jwt.Claims{Sub: agentID, Role: "admin", Kind: "agent", Tenant: cfg.DefaultTenantID, Project: cfg.DefaultProjectID}, time.Minute)
+	nonHumanIdentityToken, err := signer.SignAccessToken(ctx, jwt.Claims{Sub: nonHumanIdentityID, Role: "admin", Kind: "non_human", Tenant: cfg.DefaultTenantID, Project: cfg.DefaultProjectID}, time.Minute)
 	require.NoError(t, err)
 	for _, call := range calls {
 		t.Run(call.name, func(t *testing.T) {
 			require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(call.call("", adminID)), "spoofed trusted header must not authenticate")
 			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(call.call("Bearer "+memberToken, adminID)), "stored role decides, not token role or spoofed header")
-			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(call.call("Bearer "+agentToken, adminID)), "an agent cannot administer OAuth clients")
+			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(call.call("Bearer "+nonHumanIdentityToken, adminID)), "a non-human identity cannot administer OAuth clients")
 		})
 	}
 	require.NoError(t, scoped.UpdateUser(ctx, adminID, map[string]any{"status": "suspended"}))

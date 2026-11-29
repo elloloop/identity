@@ -215,76 +215,76 @@ func TestRedesign_ManagedAccounts_InvitedAfterResetSignsNothingIn(t *testing.T) 
 	}
 }
 
-// seedAgentRefresh gives agentID a refresh token, as an agent's own grant
-// would, and returns the raw token.
-func seedAgentRefresh(t *testing.T, h *RedesignHarness, agentID string) string {
+// seedNonHumanIdentityRefresh gives nonHumanIdentityID a refresh token, as a
+// non-human identity's own grant would, and returns the raw token.
+func seedNonHumanIdentityRefresh(t *testing.T, h *RedesignHarness, nonHumanIdentityID string) string {
 	t.Helper()
-	raw := fmt.Sprintf("agent-refresh-%d", time.Now().UnixNano())
+	raw := fmt.Sprintf("non-human-identity-refresh-%d", time.Now().UnixNano())
 	sum := sha256.Sum256([]byte(raw))
 	now := time.Now().UnixMilli()
 	if _, err := h.Stores.users.WithProject(h.ProjectID).CreateRefreshToken(context.Background(), &service.RefreshTokenRecord{
-		TokenHash: hex.EncodeToString(sum[:]), UserID: agentID, ExpiresAt: now + time.Hour.Milliseconds(),
+		TokenHash: hex.EncodeToString(sum[:]), UserID: nonHumanIdentityID, ExpiresAt: now + time.Hour.Milliseconds(),
 		CreatedAt: now, LastUsedAt: now, SessionStartedAt: now,
 	}); err != nil {
-		t.Fatalf("seed the agent's refresh token: %v", err)
+		t.Fatalf("seed the non-human identity's refresh token: %v", err)
 	}
 	return raw
 }
 
-// TestRedesign_ManagedAccounts_AgentsFollowTheirOwnersStanding: an agent
-// whose owner is a managed account refreshes while the owner is in good
-// standing, is refused once the owner is suspended in the tenant, which
-// deactivates it, stays refused once the owner is restored until the owner
-// reactivates it, and then refreshes again; a suspended tenant's managed
-// owner, and the agent with them, hold no session.
-func TestRedesign_ManagedAccounts_AgentsFollowTheirOwnersStanding(t *testing.T) {
+// TestRedesign_ManagedAccounts_NonHumanIdentitiesFollowTheirOwnersStanding: a
+// non-human identity whose owner is a managed account refreshes while the
+// owner is in good standing, is refused once the owner is suspended in the
+// tenant, which deactivates it, stays refused once the owner is restored until
+// the owner reactivates it, and then refreshes again; a suspended tenant's
+// managed owner, and the non-human identity with them, hold no session.
+func TestRedesign_ManagedAccounts_NonHumanIdentitiesFollowTheirOwnersStanding(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
 		enableManagedSignIn(c)
-		c.AgentsEnabled = true
+		c.NonHumanIdentitiesEnabled = true
 	})
 	setProjectConfig(t, h, managedAccountsConfig)
 	ctx := context.Background()
-	mt := newManagedTenant(t, h, "managed-agent")
+	mt := newManagedTenant(t, h, "managed-non-human-identity")
 	ownerID, _ := setUpManagedAccount(t, h, mt, "pat")
-	agentID, err := h.Stores.users.WithProject(h.ProjectID).CreateUser(ctx, &service.User{
-		Name: "Helper", Kind: service.UserKindAgent, OwnerUserID: ownerID, Status: service.StatusActive, Role: service.RoleMember,
+	nonHumanIdentityID, err := h.Stores.users.WithProject(h.ProjectID).CreateUser(ctx, &service.User{
+		Name: "Helper", Kind: service.UserKindNonHuman, OwnerUserID: ownerID, Status: service.StatusActive, Role: service.RoleMember,
 	})
 	if err != nil {
-		t.Fatalf("seed the agent: %v", err)
+		t.Fatalf("seed the non-human identity: %v", err)
 	}
 
-	if _, err := refresh(h, seedAgentRefresh(t, h, agentID)); err != nil {
-		t.Fatalf("agent refresh while the owner is in standing: %v", err)
+	if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, nonHumanIdentityID)); err != nil {
+		t.Fatalf("non-human identity refresh while the owner is in standing: %v", err)
 	}
 	if _, err := mt.owner.client.SuspendTenantMember(ctx, connect.NewRequest(&identitypb.SuspendTenantMemberRequest{TenantId: mt.tenantID, UserId: ownerID})); err != nil {
 		t.Fatalf("SuspendTenantMember: %v", err)
 	}
-	if _, err := refresh(h, seedAgentRefresh(t, h, agentID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("agent refresh while the owner is suspended = %v, want FailedPrecondition", err)
+	if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, nonHumanIdentityID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("non-human identity refresh while the owner is suspended = %v, want FailedPrecondition", err)
 	}
 	restored, err := mt.owner.client.RestoreTenantMember(ctx, connect.NewRequest(&identitypb.RestoreTenantMemberRequest{TenantId: mt.tenantID, UserId: ownerID}))
 	if err != nil {
 		t.Fatalf("RestoreTenantMember: %v", err)
 	}
-	if got := restored.Msg.GetAgentsLeftDeactivated(); got != 1 {
-		t.Fatalf("agents left deactivated = %d, want the one agent the suspension deactivated", got)
+	if got := restored.Msg.GetNonHumanIdentitiesLeftDeactivated(); got != 1 {
+		t.Fatalf("non-human identities left deactivated = %d, want the one non-human identity the suspension deactivated", got)
 	}
 	event := waitForAuditEvent(t, h, ownerID, "tenant_member_restored")
-	if event.Details["agents_left_deactivated"] != float64(1) || event.Details["managed"] != true {
-		t.Fatalf("restore audit details = %v, want the managed restore leaving one agent off", event.Details)
+	if event.Details["non_human_identities_left_deactivated"] != float64(1) || event.Details["managed"] != true {
+		t.Fatalf("restore audit details = %v, want the managed restore leaving one non-human identity off", event.Details)
 	}
-	if _, err := refresh(h, seedAgentRefresh(t, h, agentID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("agent refresh once the owner is restored = %v, want FailedPrecondition: the suspension deactivated the agent", err)
+	if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, nonHumanIdentityID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("non-human identity refresh once the owner is restored = %v, want FailedPrecondition: the suspension deactivated the non-human identity", err)
 	}
 	login, err := brandedClient(h, "").PasswordLogin(ctx, connect.NewRequest(&identitypb.PasswordLoginRequest{Email: "pat@" + mt.domain, Password: validPassword}))
 	if err != nil {
 		t.Fatalf("the restored owner signing in: %v", err)
 	}
-	if _, err := brandedClient(h, login.Msg.GetAccessToken()).ReactivateAgent(ctx, connect.NewRequest(&identitypb.ReactivateAgentRequest{AgentUserId: agentID})); err != nil {
-		t.Fatalf("the restored owner reactivating the agent: %v", err)
+	if _, err := brandedClient(h, login.Msg.GetAccessToken()).ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: nonHumanIdentityID})); err != nil {
+		t.Fatalf("the restored owner reactivating the non-human identity: %v", err)
 	}
-	if _, err := refresh(h, seedAgentRefresh(t, h, agentID)); err != nil {
-		t.Fatalf("agent refresh once its restored owner reactivated it: %v", err)
+	if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, nonHumanIdentityID)); err != nil {
+		t.Fatalf("non-human identity refresh once its restored owner reactivated it: %v", err)
 	}
 
 	conn, err := pgx.Connect(ctx, os.Getenv("GATEWAY_POSTGRES_DSN"))
@@ -295,8 +295,8 @@ func TestRedesign_ManagedAccounts_AgentsFollowTheirOwnersStanding(t *testing.T) 
 	if _, err := conn.Exec(ctx, `UPDATE tenants SET status = 'suspended' WHERE project_id = $1 AND id = $2`, h.ProjectID, mt.tenantID); err != nil {
 		t.Fatalf("suspend the tenant: %v", err)
 	}
-	if _, err := refresh(h, seedAgentRefresh(t, h, agentID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("agent refresh in a suspended tenant = %v, want FailedPrecondition", err)
+	if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, nonHumanIdentityID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("non-human identity refresh in a suspended tenant = %v, want FailedPrecondition", err)
 	}
 	if _, err := brandedClient(h, "").PasswordLogin(ctx, connect.NewRequest(&identitypb.PasswordLoginRequest{Email: "pat@" + mt.domain, Password: validPassword})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("sign-in in a suspended tenant = %v, want FailedPrecondition", err)

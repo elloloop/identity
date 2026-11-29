@@ -646,14 +646,14 @@ func TestPlatformAdminRPCs_Handler(t *testing.T) {
 	svc.WithStaff(service.StaffAccess{ProjectID: handlerStaffProject, ReauthMaxAge: time.Hour, Accounts: repo, Config: testConfig()})
 	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, svc, nil, testConfig())
 
-	ops, err := repo.CreateUser(ctx, &service.User{Email: "ops@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindPerson})
+	ops, err := repo.CreateUser(ctx, &service.User{Email: "ops@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindHuman})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.CreateSession(ctx, &service.SessionRecord{SID: "sid-1", UserID: ops, SecondFactor: true}); err != nil {
 		t.Fatal(err)
 	}
-	colleague, err := repo.CreateUser(ctx, &service.User{Email: "colleague@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindPerson})
+	colleague, err := repo.CreateUser(ctx, &service.User{Email: "colleague@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindHuman})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,8 +10,8 @@ import (
 )
 
 // buildNonHumanIdentityKeys builds the non-human identity key service on
-// authSvc, whose rules for an agent's owner it applies, and on deps.Repo, the
-// store no session cache fronts.
+// authSvc, whose rules for a non-human identity's owner it applies, and on
+// deps.Repo, the store no session cache fronts.
 func buildNonHumanIdentityKeys(deps Deps, authSvc *service.AuthService, logger *zap.Logger) (*service.NonHumanIdentityKeyService, error) {
 	keys, err := service.NewNonHumanIdentityKeyService(authSvc, deps.DirectoryCredentials, deps.Repo, deps.MetricsRegistry)
 	if err != nil {

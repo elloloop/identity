@@ -42,7 +42,7 @@ func (StubRepository) GetUser(context.Context, string) (*User, error) {
 	return nil, ErrServiceUnavailable
 }
 
-func (StubRepository) CreateAgent(context.Context, AgentCreation) (*User, bool, error) {
+func (StubRepository) CreateNonHumanIdentity(context.Context, NonHumanIdentityCreation) (*User, bool, error) {
 	return nil, false, ErrServiceUnavailable
 }
 
@@ -438,11 +438,11 @@ func (StubRepository) ApplyAccountMerge(context.Context, AccountMerge) error {
 	return ErrServiceUnavailable
 }
 
-func (StubRepository) SettleAgentTransfer(context.Context, string, string, bool, int64) (bool, error) {
+func (StubRepository) SettleNonHumanIdentityTransfer(context.Context, string, string, bool, int64) (bool, error) {
 	return false, ErrServiceUnavailable
 }
 
-func (StubRepository) SetAgentOwnership(context.Context, string, string, string, string, int64) (bool, error) {
+func (StubRepository) SetNonHumanIdentityOwnership(context.Context, string, string, string, string, int64) (bool, error) {
 	return false, ErrServiceUnavailable
 }
 

@@ -77,13 +77,15 @@ type User struct {
 	// MergedIntoUserID is set on user.merged: the account this one was
 	// merged into.
 	MergedIntoUserID string `json:"merged_into_user_id,omitempty"`
-	// Kind is "agent" for an agent account (a non-human account a person
+	// Kind is "agent" for a non-human identity (a non-human account a person
 	// owns) and empty for a person, so payloads about people are unchanged.
 	Kind string `json:"kind,omitempty"`
-	// OwnerUserID is set with Kind "agent": the person who owns the agent.
+	// OwnerUserID is set with Kind "agent": the person who owns the non-human
+	// identity.
 	OwnerUserID string `json:"owner_user_id,omitempty"`
 	// PendingOwnerUserID is set with Kind "agent" while a transfer of the
-	// agent awaits that person's answer; the agent is still OwnerUserID's.
+	// non-human identity awaits that person's answer; the non-human identity
+	// is still OwnerUserID's.
 	PendingOwnerUserID string `json:"pending_owner_user_id,omitempty"`
 }
 

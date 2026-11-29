@@ -414,15 +414,14 @@ func (s *Server) Handler() http.Handler {
 // service implementation Handler serves, so both surfaces share one
 // wiring.
 //
-// Note: the HTTP middleware chain (CORS, rate-limit, the JWT auth
-// middleware that populates X-Authenticated-User-Id, health, JWKS) is
-// HTTP-only. Over native gRPC the host is responsible for authentication
-// — supply a server interceptor that verifies the bearer token and
-// forwards identity's expected metadata (see docs/embedding.md) — and for
-// every per-IP limit except those of the calls a machine credential makes
-// (the directory reads, the tenant operations and the agent machine
-// calls), which the bridge enforces from the same budgets as the HTTP
-// surface.
+// Note: the HTTP middleware chain (CORS, rate-limit, the JWT auth middleware
+// that populates X-Authenticated-User-Id, health, JWKS) is HTTP-only. Over
+// native gRPC the host is responsible for authentication — supply a server
+// interceptor that verifies the bearer token and forwards identity's expected
+// metadata (see docs/embedding.md) — and for every per-IP limit except those
+// of the calls a machine credential makes (the directory reads, the tenant
+// operations and the non-human identity machine calls), which the bridge
+// enforces from the same budgets as the HTTP surface.
 func (s *Server) RegisterGRPC(reg grpc.ServiceRegistrar) {
 	if (s.grpcTrust.authTime || s.grpcTrust.sessionID) && !s.grpcTrust.amr {
 		s.logger.Warn("grpc_amr_not_trusted",

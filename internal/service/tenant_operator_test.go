@@ -309,7 +309,7 @@ func TestTenantOperator_AddTenantAdminAppointsOnlyAFirstGovernor(t *testing.T) {
 	f.seedMembership("boss", MembershipSourceCreated, RoleOwner, MembershipStatusActive)
 	f.users.set("proj", &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
 	f.users.set("proj", &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "boss", Status: StatusActive, EmailVerified: true})
+	f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "boss", Status: StatusActive, EmailVerified: true})
 	f.tenants.put(&Tenant{ID: "t-latent", ProjectID: "proj", Status: TenantStatusLatent})
 
 	for name, tc := range map[string]struct {
@@ -321,7 +321,7 @@ func TestTenantOperator_AddTenantAdminAppointsOnlyAFirstGovernor(t *testing.T) {
 		"lowering the owner":         {"t-1", "boss", RoleAdmin, ErrTenantStillGoverned},
 		"an unverified email":        {"t-2", "unverified", RoleOwner, ErrIneligibleTenantOwner},
 		"an anonymous account":       {"t-2", "anon", RoleOwner, ErrIneligibleTenantOwner},
-		"an agent":                   {"t-2", "bot", RoleAdmin, ErrIneligibleTenantOwner},
+		"a non-human identity":                   {"t-2", "bot", RoleAdmin, ErrIneligibleTenantOwner},
 		"a deactivated account":      {"t-2", "gone", RoleOwner, ErrIneligibleTenantOwner},
 		"a latent tenant":            {"t-latent", "aide", RoleOwner, ErrTenantStatusConflict},
 	} {

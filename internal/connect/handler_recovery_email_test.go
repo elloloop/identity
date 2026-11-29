@@ -610,10 +610,10 @@ func TestHandler_AnAdminsRecoverySessionSetsNoPasswordDuringTheHoldAndNeverItsOw
 // A delegated-access call is held by what the caller's token says about its
 // session, as every other held call is: the address that opened it and the
 // session it is.
-func TestAgentOAuthHuman_CarriesTheSessionsSignIn(t *testing.T) {
-	req := signedInByRecoveryEmail(connect.NewRequest(&identitypb.DecideAgentAuthorizationRequest{}), "user-1", "recovery-1")
+func TestNonHumanIdentityOAuthHuman_CarriesTheSessionsSignIn(t *testing.T) {
+	req := signedInByRecoveryEmail(connect.NewRequest(&identitypb.DecideNonHumanIdentityAuthorizationRequest{}), "user-1", "recovery-1")
 	req.Header().Set(middleware.AuthenticatedSessionIDHeader, "sid-1")
-	human := agentOAuthHuman(req.Header())
+	human := nonHumanIdentityOAuthHuman(req.Header())
 	assert.Equal(t, "user-1", human.UserID)
 	assert.Equal(t, []string{service.AMRRecoveryEmail}, human.SignIn.AMR)
 	assert.Equal(t, "recovery-1", human.SignIn.RecoveryEmailID)

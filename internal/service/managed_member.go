@@ -74,10 +74,11 @@ func (s *MembershipService) forgetSessions(sids []string) {
 	}
 }
 
-// removeManaged removes a managed account from the tenant that manages it:
-// the account is deactivated, keeping its id and address, and signed out
-// everywhere, and its agents are deactivated (ManagedMemberStore.RemoveManaged).
-// Removing one with no membership is a no-op, as RemoveTenantMember's is.
+// removeManaged removes a managed account from the tenant that manages it: the
+// account is deactivated, keeping its id and address, and signed out
+// everywhere, and its non-human identities are deactivated
+// (ManagedMemberStore.RemoveManaged). Removing one with no membership is a
+// no-op, as RemoveTenantMember's is.
 func (s *MembershipService) removeManaged(ctx context.Context, callerID, projectID, tenantID, targetUserID, ip, userAgent string) error {
 	change, err := s.managed.RemoveManaged(ctx, projectID, tenantID, targetUserID, callerID)
 	if errors.Is(err, ErrNotFound) {
@@ -93,8 +94,9 @@ func (s *MembershipService) removeManaged(ctx context.Context, callerID, project
 }
 
 // suspendManaged suspends a managed account's membership of the tenant that
-// manages it and signs the account and its agents out everywhere, its agents
-// deactivated (ManagedMemberStore.SuspendManaged).
+// manages it and signs the account and its non-human identities out
+// everywhere, its non-human identities deactivated
+// (ManagedMemberStore.SuspendManaged).
 func (s *MembershipService) suspendManaged(ctx context.Context, callerID, projectID, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	change, err := s.managed.SuspendManaged(ctx, projectID, tenantID, targetUserID, callerID)
 	if err != nil {
@@ -113,11 +115,12 @@ func (s *MembershipService) logManagedChange(event, projectID string, change *Ma
 		zap.String("project_id", projectID), zap.String("tenant_id", change.Membership.TenantID),
 		zap.String("user_id", change.Membership.UserID),
 		zap.Int("sessions_ended", len(change.RevokedSessionIDs)),
-		zap.Int("agents_deactivated", len(change.DeactivatedAgentIDs)))
+		zap.Int("non_human_identities_deactivated", len(change.DeactivatedNonHumanIdentityIDs)))
 }
 
-// auditManagedChange records an owner or admin's change to a managed member
-// as auditMemberChange does, with what it ended: the sessions and the agents.
+// auditManagedChange records an owner or admin's change to a managed member as
+// auditMemberChange does, with what it ended: the sessions and the non-human
+// identities.
 func (s *MembershipService) auditManagedChange(ctx context.Context, event audit.EventType, callerID string, change *ManagedMemberChange, ip, userAgent string) {
 	if s.audit == nil {
 		return
@@ -125,7 +128,7 @@ func (s *MembershipService) auditManagedChange(ctx context.Context, event audit.
 	details := memberChangeDetails(change.Membership)
 	details["managed"] = true
 	details["sessions_ended"] = len(change.RevokedSessionIDs)
-	details["agents_deactivated"] = change.DeactivatedAgentIDs
+	details["non_human_identities_deactivated"] = change.DeactivatedNonHumanIdentityIDs
 	s.audit.Log(ctx, event,
 		audit.WithActor(callerID), audit.WithTarget(change.Membership.UserID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent),
@@ -145,7 +148,7 @@ type ManagedAccountReset struct {
 // transaction (ManagedMemberStore.ResetManaged) the account is signed out
 // everywhere, its outstanding links and codes are spent, its password,
 // passkeys, provider links, recovery emails, two-step methods, backup codes
-// and phone are cleared, its agents are deactivated, it becomes
+// and phone are cleared, its non-human identities are deactivated, it becomes
 // StatusInvited with its membership unchanged, and a new set-up link with the
 // member's role is written for deliveryAddress. After the commit the ended
 // sessions are dropped from the session cache, every address the account had
@@ -243,7 +246,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	s.logger.Info("managed_account_reset", append(fields,
 		zap.String("to", redactEmail(delivery)),
 		zap.Int("sessions_ended", len(done.RevokedSessionIDs)),
-		zap.Int("agents_deactivated", len(done.DeactivatedAgentIDs)))...)
+		zap.Int("non_human_identities_deactivated", len(done.DeactivatedNonHumanIdentityIDs)))...)
 	notifyOwners := callerMembership.Role == RoleAdmin && done.Invitation.Role == RoleAdmin
 	if s.audit != nil {
 		s.audit.Log(ctx, audit.EventManagedAccountReset,
@@ -255,7 +258,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 				"role":               done.Invitation.Role,
 				"delivery_email":     redactEmail(delivery),
 				"sessions_ended":     len(done.RevokedSessionIDs),
-				"agents_deactivated": done.DeactivatedAgentIDs,
+				"non_human_identities_deactivated": done.DeactivatedNonHumanIdentityIDs,
 				"review":             managedResetReviewNote,
 				"owners_notice_due":  notifyOwners,
 			}),

@@ -105,7 +105,7 @@ const auditRetentionDay = 24 * time.Hour
 // returned cancel func.
 type sweeper struct {
 	repo                     service.Repository
-	agentOAuthSweep          func(context.Context, int64, int) error
+	nonHumanIdentityOAuthSweep          func(context.Context, int64, int) error
 	nonHumanIdentityKeySweep func(context.Context, int64, int) error
 	purger                   accountPurger
 	logger                   *zap.Logger
@@ -363,8 +363,8 @@ func (s *sweeper) targets() []nodeTypeSweeper {
 		{"user_invitations", s.repo.DeleteExpiredInvitations},
 		{"assurance_challenges", s.repo.DeleteExpiredAssuranceChallenges},
 	}
-	if s.agentOAuthSweep != nil {
-		targets = append(targets, nodeTypeSweeper{"agent_authorizations", s.agentOAuthSweep})
+	if s.nonHumanIdentityOAuthSweep != nil {
+		targets = append(targets, nodeTypeSweeper{"non_human_identity_authorizations", s.nonHumanIdentityOAuthSweep})
 	}
 	if s.nonHumanIdentityKeySweep != nil {
 		targets = append(targets, nodeTypeSweeper{"non_human_identity_keys", s.nonHumanIdentityKeySweep})

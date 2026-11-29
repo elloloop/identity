@@ -176,7 +176,7 @@ func TestProjectDOBPolicy_ImplausibleStoredDateCannotAdmitAdult(t *testing.T) {
 	svc := newTestAuthService(t, repo)
 	enableAgeGate(t, svc, true)
 	for _, dob := range []int64{ageGateNow.AddDate(-200, 0, 0).UnixMilli(), ageGateNow.AddDate(1, 0, 0).UnixMilli()} {
-		user := &User{ID: "invalid-age", Status: StatusActive, Kind: UserKindPerson, DateOfBirthMs: new(dob)}
+		user := &User{ID: "invalid-age", Status: StatusActive, Kind: UserKindHuman, DateOfBirthMs: new(dob)}
 		require.False(t, svc.isKnownAdultPerson(context.Background(), user))
 		access, refresh, err := svc.issueTokens(context.Background(), user, "", "", credentialEnrollment{Trusted: true})
 		require.ErrorIs(t, err, ErrInvalidArgument)

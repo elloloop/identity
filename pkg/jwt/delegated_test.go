@@ -12,7 +12,7 @@ import (
 
 func delegatedClaims() DelegatedAccessClaims {
 	now := time.Now().Unix()
-	return DelegatedAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "human"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: now, ExpiresAt: now + 60, JWTID: "jti"}
+	return DelegatedAccessClaims{Sub: "agent", Kind: "non_human", Actor: DelegatedActor{Sub: "human"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: now, ExpiresAt: now + 60, JWTID: "jti"}
 }
 
 func TestDelegatedTokenProfileAndBindings(t *testing.T) {

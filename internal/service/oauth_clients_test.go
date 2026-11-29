@@ -113,12 +113,12 @@ func TestOAuthClientManagementAuthorizationAndRevision(t *testing.T) {
 		{name: "owner is not project admin", role: "owner", status: "active"},
 		{name: "member", role: "member", status: "active"},
 		{name: "suspended", role: "admin", status: "suspended"},
-		{name: "agent", role: "admin", status: "active", kind: service.UserKindAgent},
+		{name: "agent", role: "admin", status: "active", kind: service.UserKindNonHuman},
 		{name: "anonymous", role: "admin", status: "active", anonymous: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id, err := repo.CreateUser(ctx, &service.User{Email: tc.name + "@example.test", Role: tc.role, Status: tc.status, Kind: tc.kind, IsAnonymous: tc.anonymous, OwnerUserID: func() string {
-				if tc.kind == service.UserKindAgent {
+				if tc.kind == service.UserKindNonHuman {
 					return "owner"
 				}
 				return ""

@@ -44,13 +44,13 @@ func TestHostedOAuth_BeginCompleteRedeem(t *testing.T) {
 
 	cb, err := svc.CompleteHostedOAuth(ctx, "google",
 		fakeOAuthCode("hosted@example.com", "Hosted", "", "google"),
-		stateToken, "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateToken, "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.NoError(t, err)
 	assert.Equal(t, "https://app.test/finish", cb.ReturnTo)
 	require.NotEmpty(t, cb.Code)
 	assert.False(t, PKCEBoundOAuthCode(cb.Code), "a code minted without a challenge must not look bound")
 
-	redeemed, err := svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-agent")
+	redeemed, err := svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-non-human-identity")
 	require.NoError(t, err)
 	require.NotNil(t, redeemed.User)
 	assert.Equal(t, "hosted@example.com", redeemed.User.Email)
@@ -58,7 +58,7 @@ func TestHostedOAuth_BeginCompleteRedeem(t *testing.T) {
 	assert.NotEmpty(t, redeemed.RefreshToken)
 
 	// Single-use: a replay is rejected.
-	_, err = svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-agent")
+	_, err = svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-non-human-identity")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrOAuthCodeInvalid))
 }
@@ -79,7 +79,7 @@ func completeHostedSignIn(t *testing.T, svc *AuthService, appCodeChallenge strin
 	require.NoError(t, err)
 	cb, err := svc.CompleteHostedOAuth(ctx, "google",
 		fakeOAuthCode("bound@example.com", "Bound", "", "google"),
-		stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.NoError(t, err)
 	return cb.Code
 }
@@ -94,16 +94,16 @@ func TestHostedOAuth_CodeBoundToTheAppsChallenge(t *testing.T) {
 	assert.True(t, PKCEBoundOAuthCode(code), "a code minted with a challenge must look bound, got %q", code)
 
 	for _, verifier := range []string{"", strings.Repeat("a", 43)} {
-		_, err := svc.RedeemOAuthCode(ctx, code, verifier, "1.2.3.4", "test-agent")
+		_, err := svc.RedeemOAuthCode(ctx, code, verifier, "1.2.3.4", "test-non-human-identity")
 		assert.True(t, errors.Is(err, ErrOAuthCodeInvalid), "verifier %q: got %v", verifier, err)
 	}
 
-	redeemed, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-agent")
+	redeemed, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, "bound@example.com", redeemed.User.Email)
 	assert.NotEmpty(t, redeemed.AccessToken)
 
-	_, err = svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-agent")
+	_, err = svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-non-human-identity")
 	assert.True(t, errors.Is(err, ErrOAuthCodeInvalid), "a replay with the right verifier: got %v", err)
 }
 
@@ -114,9 +114,9 @@ func TestHostedOAuth_UnboundCodeRefusesAVerifier(t *testing.T) {
 	ctx := withProject("proj-1")
 	code := completeHostedSignIn(t, svc, "")
 
-	_, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-agent")
+	_, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-non-human-identity")
 	assert.True(t, errors.Is(err, ErrOAuthCodeInvalid), "got %v", err)
-	_, err = svc.RedeemOAuthCode(ctx, code, "", "1.2.3.4", "test-agent")
+	_, err = svc.RedeemOAuthCode(ctx, code, "", "1.2.3.4", "test-non-human-identity")
 	require.NoError(t, err)
 }
 
@@ -125,10 +125,10 @@ func TestRedeemOAuthCode_MalformedVerifier(t *testing.T) {
 	ctx := withProject("proj-1")
 	code := completeHostedSignIn(t, svc, testAppCodeChallenge)
 	for _, verifier := range []string{strings.Repeat("a", 42), strings.Repeat("a", 129), testAppCodeVerifier[:42] + "+"} {
-		_, err := svc.RedeemOAuthCode(ctx, code, verifier, "1.2.3.4", "test-agent")
+		_, err := svc.RedeemOAuthCode(ctx, code, verifier, "1.2.3.4", "test-non-human-identity")
 		assert.True(t, errors.Is(err, ErrInvalidArgument), "verifier %q: got %v", verifier, err)
 	}
-	_, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-agent")
+	_, err := svc.RedeemOAuthCode(ctx, code, testAppCodeVerifier, "1.2.3.4", "test-non-human-identity")
 	require.NoError(t, err, "a malformed verifier must not spend the code")
 }
 
@@ -278,7 +278,7 @@ func TestHostedOAuth_WithProjectKeyPrefix(t *testing.T) {
 
 	cb, err := svc.CompleteHostedOAuth(ctx, "google",
 		fakeOAuthCode("hosted@example.com", "Hosted", "", "google"),
-		stateToken, "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateToken, "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.NoError(t, err)
 	require.NotEmpty(t, cb.Code)
 }
@@ -296,7 +296,7 @@ func TestHostedOAuth_Complete_ProjectMismatchRejected(t *testing.T) {
 
 	_, err = svc.CompleteHostedOAuth(withProject("proj-2"), "google",
 		fakeOAuthCode("hosted@example.com", "Hosted", "", "google"),
-		stateToken, "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateToken, "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrUnauthenticated))
 	assert.Contains(t, err.Error(), "project mismatch")
@@ -338,11 +338,11 @@ func TestHostedOAuth_HubSharing_NonDefaultProjectFullFlow(t *testing.T) {
 
 	cb, err := svc.CompleteHostedOAuth(ctx, "google",
 		fakeOAuthCode("hub-user@example.com", "Hub User", "", "google"),
-		stateToken, "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateToken, "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.NoError(t, err, "callback must borrow the hub provider for a zero-config project")
 	require.NotEmpty(t, cb.Code)
 
-	login, err := svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-agent")
+	login, err := svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-non-human-identity")
 	require.NoError(t, err, "redeem must not report OAuth disabled for a hub-shared project")
 	assert.Equal(t, "hub-user@example.com", login.User.Email)
 }
@@ -458,7 +458,7 @@ func TestHostedOAuth_Complete_RefusalCarriesErrorCode(t *testing.T) {
 			require.NoError(t, err)
 
 			_, err = svc.CompleteHostedOAuth(ctx, "google", tc.code,
-				stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+				stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 			var refusal *HostedOAuthRefusalError
 			require.ErrorAs(t, err, &refusal)
 			assert.Equal(t, tc.want, refusal.Code)

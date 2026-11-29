@@ -45,22 +45,22 @@ func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID s
 }
 
 // ListUsers returns a paginated list of users, optionally filtered by
-// status and/or search substring. Agent accounts are left out unless
-// includeAgents is set.
+// status and/or search substring. Non-human identities are left out unless
+// includeNonHumanIdentities is set.
 func (s *AdminService) ListUsers(
-	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, includeNonHumanIdentities bool,
 ) ([]*User, string, int, error) {
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, "", 0, err
 	}
-	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeAgents)
+	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeNonHumanIdentities)
 }
 
 // listAccounts is one page of the request's project's accounts, filtered by
 // status and by a substring of the email, name or username, with the cursor
 // of the next page and the number of accounts that match.
 func (s *AdminService) listAccounts(
-	ctx context.Context, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, statusFilter, search, cursor string, limit int, includeNonHumanIdentities bool,
 ) ([]*User, string, int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -84,7 +84,7 @@ func (s *AdminService) listAccounts(
 	var filtered []*graph.Node
 	for _, n := range nodes {
 		u := userFromNode(n)
-		if u.IsAgent() && !includeAgents {
+		if u.IsNonHumanIdentity() && !includeNonHumanIdentities {
 			continue
 		}
 		if statusFilter != "" && !strings.EqualFold(u.Status, statusFilter) {
@@ -229,15 +229,16 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		return nil, errors.New("user_id is required")
 	}
 
-	// An agent is edited through UpdateAgent, which validates its profile,
-	// audits and announces the change; its role is fixed at member, since
-	// what an agent may do is its owner's application's to decide.
+	// A non-human identity is edited through UpdateNonHumanIdentity, which
+	// validates its profile, audits and announces the change; its role is
+	// fixed at member, since what a non-human identity may do is its owner's
+	// application's to decide.
 	target, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch user: %w", err)
 	}
-	if target != nil && userFromNode(target).IsAgent() {
-		return nil, fmt.Errorf("%w: an agent account is edited with UpdateAgent", ErrInvalidArgument)
+	if target != nil && userFromNode(target).IsNonHumanIdentity() {
+		return nil, fmt.Errorf("%w: a non-human identity is edited with UpdateNonHumanIdentity", ErrInvalidArgument)
 	}
 	if target != nil {
 		if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(target), "admin_update_user"); err != nil {

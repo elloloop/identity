@@ -72,7 +72,7 @@ func TestSetTenantMemberRole_PromotesAndDemotesAndAudits(t *testing.T) {
 	_, err := f.svc.ListTenantMembers(ctx, ssOtherID, SessionSignIn{}, ownTenant)
 	require.ErrorIs(t, err, ErrPermissionDenied, "a member does not govern")
 
-	got, err := f.svc.SetTenantMemberRole(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", " Admin ", "203.0.113.7", "test-agent")
+	got, err := f.svc.SetTenantMemberRole(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", " Admin ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, got.Role)
 	assert.Equal(t, MembershipStatusActive, got.Status)
@@ -83,7 +83,7 @@ func TestSetTenantMemberRole_PromotesAndDemotesAndAudits(t *testing.T) {
 		"project_id": ssProject, "tenant_id": ownTenant,
 		"role": RoleAdmin, "previous_role": RoleMember, "source": MembershipSourceAdded, "status": MembershipStatusActive,
 	}}, f.audit.detailsOf(roleChangedEvent))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(roleChangedEvent))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(roleChangedEvent))
 	requireOneLogLine(t, f.logs, "tenant_member_role_changed", map[string]any{
 		"project_id": ssProject, "tenant_id": ownTenant, "user_id": ssOtherID, "caller_id": ssOwnerID,
 		"from_role": RoleMember, "to_role": RoleAdmin, "status": MembershipStatusActive,
@@ -139,7 +139,7 @@ func TestSetTenantMemberRole_SettingTheRoleHeldChangesNothing(t *testing.T) {
 		"to_role": RoleMember, "status": MembershipStatusActive,
 	})
 
-	f.users.set(ssProject, &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: ssOwnerID, Status: StatusActive})
+	f.users.set(ssProject, &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: ssOwnerID, Status: StatusActive})
 	f.seed("bot", MembershipSourceAdded, RoleAdmin, MembershipStatusActive)
 	got, err = f.setRole(ssOwnerID, "bot", RoleAdmin)
 	require.NoError(t, err)

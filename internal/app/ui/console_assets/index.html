@@ -2277,7 +2277,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       click: () => actOnUsers(project.projectId, method, Object.assign({ userId: user.userId }, message), done),
     }, label);
     const roleNames = USER_ROLES.map((role) => role.value);
-    const rolePicker = can(USER_ACTION.role) && !user.agent && h('select', {
+    const rolePicker = can(USER_ACTION.role) && !user.nonHumanIdentity && h('select', {
       class: 'input', 'aria-label': 'Role of ' + name, disabled: users.busy,
       change: (event) => actOnUsers(project.projectId, 'SetProjectUserRole', { userId: user.userId, role: event.target.value },
         () => name + ' is now ' + event.target.value + '.'),
@@ -2300,7 +2300,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         h('span', { class: 'project-name', text: name }),
         h('span', { class: 'project-id', text: [user.email, user.username].filter((part) => part && part !== name).join(' · ') || user.userId })),
       user.child && h('span', { class: 'pill', text: 'Child account' }),
-      user.agent && h('span', { class: 'pill', text: 'Agent' }),
+      user.nonHumanIdentity && h('span', { class: 'pill', text: 'Agent' }),
       h('span', { class: 'pill', text: USER_STATUS[user.status] || 'Unknown' }),
       !rolePicker && h('span', { class: 'pill', text: user.role || 'member' }),
       h('span', { class: 'actions' },
@@ -2309,7 +2309,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           act('Send invitation again', 'InviteProjectUser', { email: user.email }, () => 'A new invitation was sent to ' + user.email + '.'),
         !deactivated && can(USER_ACTION.deactivate) && act('Deactivate', 'DeactivateProjectUser', {}, () => name + ' was deactivated and signed out.'),
         deactivated && can(USER_ACTION.reactivate) && act('Reactivate', 'ReactivateProjectUser', {}, () => name + ' can sign in again.'),
-        user.email && !user.agent && can(USER_ACTION.reset) &&
+        user.email && !user.nonHumanIdentity && can(USER_ACTION.reset) &&
           act('Send reset link', 'SendProjectUserPasswordReset', {}, () => 'A password reset link is on its way to ' + user.email + '.'),
         remove));
   }

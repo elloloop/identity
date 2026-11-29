@@ -22,10 +22,10 @@ import (
 // mailed to the account's other addresses. While a recovery hold is in
 // force, a session a recovery email opened can do neither.
 
-// recoveryEmailCaller loads the caller for a change to their recovery
-// emails and refuses the accounts that may hold none (anonymous accounts and
-// agents), a session whose sign-in is older than the project's window, and
-// a session a recovery hold binds.
+// recoveryEmailCaller loads the caller for a change to their recovery emails
+// and refuses the accounts that may hold none (anonymous accounts and
+// non-human identities), a session whose sign-in is older than the project's
+// window, and a session a recovery hold binds.
 func (s *AuthService) recoveryEmailCaller(ctx context.Context, userID string, signIn SessionSignIn, cfg ProjectRecoveryEmailsConfig) (*User, error) {
 	if userID == "" {
 		return nil, fmt.Errorf("%w: missing user id", ErrUnauthenticated)
@@ -37,8 +37,8 @@ func (s *AuthService) recoveryEmailCaller(ctx context.Context, userID string, si
 	if user == nil {
 		return nil, fmt.Errorf("%w: user not found", ErrNotFound)
 	}
-	if user.IsAgent() {
-		return nil, ErrAgentCredential
+	if user.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 	if user.IsAnonymous {
 		return nil, fmt.Errorf("%w: an anonymous account keeps no recovery email", ErrAnonymousMustUpgrade)
@@ -332,11 +332,11 @@ func recoveryHoldOn(ctx context.Context, repo Repository, userID string, nowMs i
 // refuseHeldSession refuses an account security change (one that adds or
 // removes a way into the account or a way to recover it, ends its other
 // sessions, or merges or deletes it), or a grant of authority that outlasts
-// the session (a delegation, an agent machine, a non-human identity key's
-// approval, an OAuth client, a guardian's control, an agent's new owner, a
-// tenant's members and roles, a project admin's new account, role or
-// password), asked for by a session which may have been opened by a recovery
-// email (SessionSignIn.mayBeRecoverySession):
+// the session (a delegation, a non-human identity machine, a non-human
+// identity key's approval, an OAuth client, a guardian's control, a non-human
+// identity's new owner, a tenant's members and roles, a project admin's new
+// account, role or password), asked for by a session which may have been
+// opened by a recovery email (SessionSignIn.mayBeRecoverySession):
 //
 //   - with ErrUnauthenticated once the recovery email that opened it is no
 //     longer one of userID's, or once the session store says it has ended;

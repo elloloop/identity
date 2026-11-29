@@ -41,12 +41,12 @@ func (r *Repo) UpdateOAuthClient(_ context.Context, id string, expected int64, r
 	next.Revision++
 	next.UpdatedAt = atMs
 	r.oauthClients[id] = next.Clone()
-	for _, machine := range r.agentMachines {
+	for _, machine := range r.nonHumanIdentityMachines {
 		if machine.ClientID == id {
-			r.revokeAgentMachineLocked(machine, atMs)
+			r.revokeNonHumanIdentityMachineLocked(machine, atMs)
 		}
 	}
-	for _, grant := range r.agentAuthorizations {
+	for _, grant := range r.nonHumanIdentityAuthorizations {
 		if grant.ClientID == id && grant.RevokedAtMs == 0 {
 			grant.RevokedAtMs = atMs
 			grant.Revision++

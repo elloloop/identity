@@ -95,9 +95,10 @@ func TestNonHumanIdentityKeyMigration0055RoundTrip(t *testing.T) {
 	require.ErrorContains(t, err, "teammate_keys_granted")
 }
 
-// Migration 0077 binds each working key to the agent's owner and to the
-// credential that registered it where the data says who they were, revokes
-// the key where it does not, and leaves a key already revoked as it was.
+// Migration 0077 binds each working key to the non-human identity's owner and
+// to the credential that registered it where the data says who they were,
+// revokes the key where it does not, and leaves a key already revoked as it
+// was.
 func TestNonHumanIdentityKeyMigration0077Binds(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -351,14 +352,14 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	defer repo.Close()
 	working, err := repo.GetNonHumanIdentityKey(ctx, "working")
 	require.NoError(t, err)
-	want := &service.NonHumanIdentityKey{ID: "working", ExternalID: "claim-working", AgentUserID: "agent", Labels: map[string]string{"company_id": "co-working", "workstation_id": "w-working"}, PublicKey: []byte{0x30, 0}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-working", ApprovedByUserID: "approver", AgentOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 1000}
+	want := &service.NonHumanIdentityKey{ID: "working", ExternalID: "claim-working", NonHumanIdentityID: "agent", Labels: map[string]string{"company_id": "co-working", "workstation_id": "w-working"}, PublicKey: []byte{0x30, 0}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-working", ApprovedByUserID: "approver", NonHumanIdentityOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 1000}
 	require.Equal(t, want, working, "the store reads a key registered before the rename, its two values as labels")
 	again, err := repo.RegisterNonHumanIdentityKey(ctx, want)
 	require.NoError(t, err)
 	require.Equal(t, want, again, "its external id still has it")
 	require.NoError(t, repo.CreateNonHumanIdentityKeyChallenge(ctx, &service.NonHumanIdentityKeyChallenge{ID: "after", KeyID: "working", Message: "m", CreatedAtMs: 2000, ExpiresAtMs: 62000}), "the renamed credential still stands behind its key")
 
-	late := &service.NonHumanIdentityKey{ID: "late", ExternalID: "claim-late", AgentUserID: "agent", Labels: map[string]string{"company_id": "co-pending", "workstation_id": "w-late"}, PublicKey: []byte{0x30, 30}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-pending", AgentOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 2000}
+	late := &service.NonHumanIdentityKey{ID: "late", ExternalID: "claim-late", NonHumanIdentityID: "agent", Labels: map[string]string{"company_id": "co-pending", "workstation_id": "w-late"}, PublicKey: []byte{0x30, 30}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-pending", NonHumanIdentityOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 2000}
 	_, err = repo.RegisterNonHumanIdentityKey(ctx, late)
 	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "an approval made before the rename still asks for the placement it named")
 	late.Labels["placement_id"] = "pl-pending"

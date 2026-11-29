@@ -315,12 +315,13 @@ func (s *AuthService) enforceProjectAccess(ctx context.Context, email canonicalE
 // its guardian's standing (CreateManagedChildAccount succeeds under
 // invite/closed), and its guardian edge is what identifies it.
 //
-// An agent account has neither an email nor a username: it is admitted
-// exactly as its owner is, because an agent can never do more than its
-// owner. An agent whose owner may not hold a session is refused outright.
+// A non-human identity has neither an email nor a username: it is admitted
+// exactly as its owner is, because a non-human identity can never do more than
+// its owner. A non-human identity whose owner may not hold a session is
+// refused outright.
 func (s *AuthService) enforceAccountAccessLogin(ctx context.Context, user *User) error {
-	if user.IsAgent() {
-		owner, err := s.agentOwner(ctx, user)
+	if user.IsNonHumanIdentity() {
+		owner, err := s.nonHumanIdentityOwner(ctx, user)
 		if err != nil {
 			return err
 		}

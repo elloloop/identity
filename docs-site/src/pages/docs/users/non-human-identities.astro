@@ -1,0 +1,265 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+---
+
+<DocsLayout title="Non-human identities">
+  <h1>Non-human identities</h1>
+  <p>
+    A <strong>non-human identity</strong> is a non-human account that a person
+    owns: an assistant, a bot, or an automation that acts in your applications
+    under its own user id. Applications can show it, mention it and attribute
+    work to it like any other account. Identity records two things about it:
+    that it is a non-human identity, and who owns it. What a non-human identity may do in your
+    applications is decided there, not here.
+  </p>
+
+  <h2>Turning it on</h2>
+  <p>
+    Non-human identities are off until the deployment sets
+    <code>GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true</code>. While off, every RPC on this page
+    answers <code>FAILED_PRECONDITION</code>. The sign-in refusals below hold
+    either way.
+  </p>
+
+  <h2>What a non-human identity is</h2>
+  <ul>
+    <li>
+      A user row with <code>kind</code> set to <code>USER_KIND_NON_HUMAN</code> and
+      <code>owner_user_id</code> naming its owner, an active person in the same
+      project. Every other account reports <code>USER_KIND_HUMAN</code> and no
+      owner.
+    </li>
+    <li>
+      It has a <strong>name</strong> and an optional <strong>avatar URL</strong>
+      (an absolute <code>https</code> URL). It has no email, no
+      username and no account address, and its role is always
+      <code>member</code>.
+    </li>
+    <li>
+      It has <strong>no way to sign in</strong>. Password, email code, magic
+      link, provider sign-in (web, native and hosted), passkey, two-step, QR
+      approval and invitations all refuse a non-human identity with
+      <code>PERMISSION_DENIED</code>, and identity records a
+      <code>non_human_identity_sign_in_refused</code> audit entry. A credential cannot be
+      attached to one either: passkeys, linked providers, phone numbers,
+      two-step, identity verification and an admin password reset answer
+      <code>FAILED_PRECONDITION</code>. How a non-human identity obtains tokens is not part
+      of this release.
+    </li>
+  </ul>
+
+  <h2>Retrying creation safely</h2>
+  <p>
+    Set an opaque <code>client_request_id</code> when a lost response must not
+    create a second subject. Keep the same key and request when retrying.
+    The key is case-sensitive, at most 128 UTF-8 bytes, without control
+    characters, and scoped to the project and authenticated caller. Malformed
+    keys answer <code>INVALID_ARGUMENT</code>.
+    Name and avatar are trimmed and an omitted owner means the caller, so
+    equivalent requests return the same subject's current profile. A changed
+    normalized request answers <code>ALREADY_EXISTS</code>. Omitting the key
+    creates a new subject on each successful call.
+  </p>
+  <p>
+    A retry always checks current caller and owner authority. Changing the
+    actual owner, deactivating or erasing a subject or its owner/caller, merging
+    an account, or removing the caller's admin role permanently invalidates
+    affected receipts. Transferring back or reactivating does not restore them;
+    a pending transfer offer alone does not invalidate a receipt. A refused key
+    never recreates a missing account and answers <code>PERMISSION_DENIED</code>
+    permanently. Review current ownership and account standing; do not replace
+    the key to hide an unknown creation or bypass the refusal. Keyed retries at the owner limit still
+    return the existing subject and emit no duplicate creation event.
+    Receipts retain only opaque identifiers and a request digest until project
+    erasure, including after account erasure, to prevent accidental recreation.
+  </p>
+
+  <h2>Managing non-human identities</h2>
+  <p>
+    The owner manages their non-human identities from their own session. A project
+    <strong>admin</strong> can manage anyone's, with the same RPCs.
+  </p>
+  <ul>
+    <li>
+      <code>CreateNonHumanIdentity</code>: name and avatar. The caller owns the new non-human identity;
+      an admin may set <code>owner_user_id</code> to create one for another
+      person. A person owns at most
+      <code>GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER</code> non-human identities (default 25, at most
+      500); past that
+      the call answers <code>RESOURCE_EXHAUSTED</code>. Creation is
+      rate-limited per IP at the sign-up rate.
+    </li>
+    <li>
+      <code>ListNonHumanIdentities</code>: the caller's non-human identities, or, for an admin, those of
+      the account named in <code>owner_user_id</code>, including one that has
+      been deleted. The list is complete: a merge can leave an owner with more
+      non-human identities than the limit.
+    </li>
+    <li>
+      <code>UpdateNonHumanIdentity</code>: replaces the name and avatar. The admin
+      <code>UpdateUser</code> refuses a non-human identity.
+    </li>
+    <li>
+      <code>TransferNonHumanIdentity</code>: offers the non-human identity to another active person in
+      the project. See <a href="#transfers">Transferring a non-human identity</a>.
+    </li>
+    <li>
+      <code>DeactivateNonHumanIdentity</code> and <code>ReactivateNonHumanIdentity</code>: suspend
+      and restore it. Deactivating ends its sessions. Both are idempotent.
+    </li>
+    <li>
+      <code>DeleteNonHumanIdentity</code>: erases it the way <code>DeleteUser</code>
+      erases an account.
+    </li>
+  </ul>
+  <p>
+    Anyone else gets the same <code>PERMISSION_DENIED</code> whether the id
+    names a non-human identity, a person or nothing, so the RPCs cannot be used to find
+    out which ids are non-human identities. A non-human identity cannot manage non-human identities, and neither can
+    an anonymous account.
+  </p>
+
+  <h2 id="transfers">Transferring a non-human identity</h2>
+  <p>
+    A transfer needs the recipient's consent. <code>TransferNonHumanIdentity</code>
+    records an offer: the non-human identity's <code>pending_owner_user_id</code> names the
+    recipient, and the non-human identity stays with its owner, usable and managed by them
+    as before, until the offer is answered.
+  </p>
+  <ul>
+    <li>
+      <code>ListIncomingNonHumanIdentityTransfers</code>: the non-human identities offered to the
+      caller and not yet answered.
+    </li>
+    <li>
+      <code>AcceptNonHumanIdentityTransfer</code>: the recipient takes ownership. The
+      per-owner limit is checked now, not when the offer was made; past it the
+      call answers <code>RESOURCE_EXHAUSTED</code> and the offer stays open.
+      The non-human identity's sessions end, so nothing the previous owner approved for it
+      carries over, and the previous owner loses it.
+    </li>
+    <li>
+      <code>DeclineNonHumanIdentityTransfer</code>: the recipient refuses; the non-human identity
+      stays with its owner.
+    </li>
+    <li>
+      <code>CancelNonHumanIdentityTransfer</code>: the owner or a project admin withdraws
+      the offer. Cancelling when nothing is pending returns the non-human identity
+      unchanged.
+    </li>
+  </ul>
+  <p>
+    Only the recipient can accept or decline; an admin cannot answer on
+    their behalf. A new offer replaces a pending one, and an answer applies
+    only to the offer it was given for, so accepting an offer that was
+    cancelled or replaced in the meantime is refused. An offer is likewise
+    written only while the non-human identity still has the owner it was authorized
+    against, so an offer made from a stale read, after the non-human identity changed
+    hands, is refused rather than planted on the new owner's non-human identity. A
+    refusal of either kind answers <code>PERMISSION_DENIED</code>: list the
+    non-human identity again and retry. An offer stays open until it is answered,
+    cancelled or replaced, even when the recipient leaves the project; the
+    owner cancels it then. When the recipient's account is merged into
+    another, the offer moves to the survivor, and an offer that would leave
+    a non-human identity offered to its own owner is dropped.
+  </p>
+  <p>
+    <strong>Orphans are the one exception.</strong> A non-human identity whose owner was
+    deleted has nobody left to hand it over, so when a project admin
+    transfers it the transfer takes effect at once, without an acceptance,
+    within the recipient's limit, and its sessions end. A non-human identity whose owner
+    is suspended or scheduled for deletion is not an orphan: its owner can
+    come back, so a transfer of it is an offer like any other.
+  </p>
+
+  <h2>A non-human identity stands with its owner</h2>
+  <p>
+    A non-human identity is usable only while it is active <strong>and</strong> its owner
+    is an active person. This is checked every time a token is issued for the
+    non-human identity, refresh included, so it holds even for an owner who is suspended
+    some other way. When the owner is deactivated, scheduled for deletion,
+    deleted or deprovisioned by SCIM, their non-human identities' sessions are
+    revoked along with their own. Reactivating the owner makes the non-human identities
+    usable again; nothing was written to them.
+  </p>
+  <p>
+    Deleting an owner does <strong>not</strong> delete their non-human identities. They keep
+    naming the deleted owner and stay unusable until an admin transfers
+    (with no acceptance needed, see above) or deletes them; <code>ListNonHumanIdentities</code> with the deleted owner's id finds
+    them. When an owner is merged into another account, their non-human identities move to
+    the survivor. A non-human identity itself is never merged.
+  </p>
+
+  <h2>A non-human identity never does more than its owner</h2>
+  <p>
+    A non-human identity has no email or username for a project's access rules to
+    judge, so it is admitted exactly as its owner is. In a project whose
+    access mode is <code>allowlist</code> or <code>closed</code>, or whose
+    deny layer blocks the owner's address, the non-human identity is refused whenever its
+    owner would be. Where the deployment requires identity verification
+    (<code>GATEWAY_IDV_REQUIRED</code>), the owner's verification is the one
+    that counts: a non-human identity of a verified owner is admitted, and one of an
+    unverified owner is refused with <code>identity verification
+    required</code>. This is checked every time a token is issued for the
+    non-human identity, refresh included, so a change to the owner's access takes effect
+    at the non-human identity's next refresh. With
+    <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>, the owner must also have
+    a proven address. If that check refuses a refresh, its refresh token
+    survives, but its access session ends in session-revocation mode. Once
+    the owner proves the address, rotation creates a fresh session.
+  </p>
+
+  <h2>Tokens</h2>
+  <p>
+    A non-human identity's access token carries <code>"kind": "non_human"</code>. A person's
+    token carries no <code>kind</code> claim, so it is unchanged. An
+    application that must never treat a non-human identity as a person checks this claim,
+    or the <code>kind</code> on the <code>User</code>.
+  </p>
+
+  <h2>Where non-human identities appear</h2>
+  <ul>
+    <li>
+      The admin <code>ListUsers</code> leaves non-human identities out unless
+      <code>include_non_human_identities</code> is set; <code>GetUser</code> returns one by
+      id.
+    </li>
+    <li>
+      The <a href="/identity/docs/users/directory-lookup">directory lookup</a> never returns
+      them: it resolves email addresses, and a non-human identity has none.
+    </li>
+    <li>SCIM does not see them.</li>
+    <li>
+      Webhook payloads for a non-human identity carry <code>kind</code> and
+      <code>owner_user_id</code>, and <code>pending_owner_user_id</code>
+      while a transfer is pending. A person's payload is unchanged.
+      <code>CreateNonHumanIdentity</code> sends <code>user.created</code>; offering,
+      accepting, declining or cancelling a transfer, renaming or reactivating
+      sends <code>user.updated</code>; deactivating
+      sends <code>user.deactivated</code>; deleting sends the same events as
+      deleting any account.
+    </li>
+  </ul>
+
+  <h2>Audit</h2>
+  <p>
+    Every change is recorded: <code>non_human_identity_created</code>,
+    <code>non_human_identity_updated</code>, <code>non_human_identity_transferred</code>,
+    <code>non_human_identity_deactivated</code>, <code>non_human_identity_reactivated</code> and
+    <code>non_human_identity_deleted</code>, with the caller as actor and the non-human identity as
+    target, and refusals as failures. A transfer is recorded in steps:
+    <code>non_human_identity_transfer_requested</code> for the offer,
+    <code>non_human_identity_transferred</code> when it is accepted (or an orphan is
+    reassigned), and <code>non_human_identity_transfer_declined</code> or
+    <code>non_human_identity_transfer_cancelled</code> when it is closed without a change
+    of owner. A <code>TransferNonHumanIdentity</code> refused before an offer is
+    written (an unauthorized caller, an ineligible recipient) and a refused
+    <code>AcceptNonHumanIdentityTransfer</code> are recorded as a failed
+    <code>non_human_identity_transferred</code>; an offer refused because the non-human identity
+    changed hands meanwhile is a failed
+    <code>non_human_identity_transfer_requested</code>. <code>non_human_identities_listed</code> records an
+    admin listing another person's non-human identities (the owner as target) and a
+    refused listing; listing your own is not recorded. A refused sign-in is
+    <code>non_human_identity_sign_in_refused</code>.
+  </p>
+</DocsLayout>

@@ -286,14 +286,14 @@ func TestMatchPathLimitPathBoundaries(t *testing.T) {
 		name, prefix, path string
 		matches            bool
 	}{
-		{"exact endpoint", "/rpc/CreateAgent", "/rpc/CreateAgent", true},
-		{"endpoint descendant", "/rpc/CreateAgent", "/rpc/CreateAgent/child", true},
-		{"different endpoint", "/rpc/CreateAgent", "/rpc/CreateAgentMachineChallenge", false},
-		{"shorter path", "/rpc/CreateAgent", "/rpc/Create", false},
+		{"exact endpoint", "/rpc/CreateNonHumanIdentity", "/rpc/CreateNonHumanIdentity", true},
+		{"endpoint descendant", "/rpc/CreateNonHumanIdentity", "/rpc/CreateNonHumanIdentity/child", true},
+		{"different endpoint", "/rpc/CreateNonHumanIdentity", "/rpc/CreateNonHumanIdentityMachineChallenge", false},
+		{"shorter path", "/rpc/CreateNonHumanIdentity", "/rpc/Create", false},
 		{"directory child", "/scim/v2/", "/scim/v2/Users", true},
 		{"directory root", "/scim/v2/", "/scim/v2/", true},
 		{"different directory", "/scim/v2/", "/scim/v20/Users", false},
-		{"root prefix", "/", "/rpc/CreateAgent", true},
+		{"root prefix", "/", "/rpc/CreateNonHumanIdentity", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, matched := MatchPathLimit([]PathLimit{{PathPrefix: test.prefix, Limiter: limiter}}, test.path)

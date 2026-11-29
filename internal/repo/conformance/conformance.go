@@ -2909,8 +2909,8 @@ func RunConformance(t *testing.T, driver Driver) {
 	runPasswordChangeRequiredConformance(t, driver)
 	runManagedAccountConformance(t, driver)
 	runAccountMergeConformance(t, driver)
-	runAgentAccountsConformance(t, driver)
-	runAgentCreationConformance(t, driver)
+	runNonHumanIdentitiesConformance(t, driver)
+	runNonHumanIdentityCreationConformance(t, driver)
 	runOAuthClientsConformance(t, driver)
 }
 

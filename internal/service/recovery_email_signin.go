@@ -162,14 +162,14 @@ func (s *AuthService) startRecoveryEmailSession(ctx context.Context, user *User,
 		detail: fmt.Sprintf("Someone signed in to your account with the recovery email %s. "+
 			"Until %s that session cannot add or remove an email address, phone number, second factor, passkey or linked provider, "+
 			"change your password or primary email, sign out your other sessions, or merge or delete the account. "+
-			"Nor can it hand out access that would outlast it: connect an agent or an agent machine, approve a non-human identity key for an agent, "+
-			"change an OAuth client, manage a child's account, give an agent to someone else, "+
+			"Nor can it hand out access that would outlast it: connect a non-human identity or a non-human identity machine, approve a non-human identity key for a non-human identity, "+
+			"change an OAuth client, manage a child's account, give a non-human identity to someone else, "+
 			"change who belongs to your tenants or with what role, or, as a project admin, add accounts or set their roles or passwords. "+
 			"It can use the account in every other way, and after that time it can make these changes too. "+
 			"If it was not you, sign in another way (your primary email, your password, a passkey or a linked provider) "+
 			"and remove the address, which ends the session. "+
-			"Then check your account for changes you did not make: your sign-in methods, your connected agents and their delegations, "+
-			"your agent machines and non-human identity keys, and the owners and roles of your tenants.",
+			"Then check your account for changes you did not make: your sign-in methods, your connected non-human identities and their delegations, "+
+			"your non-human identity machines and non-human identity keys, and the owners and roles of your tenants.",
 			addr, time.UnixMilli(until).UTC().Format("2 January 2006 at 15:04 UTC")),
 	})
 	return s.issueSignInTokens(ctx, user, ipAddr, userAgent, now, now, recoveryEmailID, credentialEnrollment{})

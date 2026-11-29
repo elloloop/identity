@@ -20,7 +20,7 @@ const ownTenant = "t-own"
 // that may not own a tenant, and returns their ids.
 func ineligibleOwners(users *fakeUserDirectory, project string) []string {
 	users.set(project, &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	users.set(project, &User{ID: "agent", Kind: UserKindAgent, OwnerUserID: "someone", Status: StatusActive, EmailVerified: true})
+	users.set(project, &User{ID: "agent", Kind: UserKindNonHuman, OwnerUserID: "someone", Status: StatusActive, EmailVerified: true})
 	users.set(project, &User{ID: "merged", Email: "m@example.test", MergedIntoUserID: "someone", Status: StatusActive, EmailVerified: true})
 	users.set(project, &User{ID: "inactive", Email: "i@example.test", Status: StatusDeactivated, EmailVerified: true})
 	users.set(project, &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
@@ -59,7 +59,7 @@ func (f *selfServiceFixture) role(t *testing.T, userID string) string {
 func TestTransferTenantOwnership_HandsTheTenantOnAndAudits(t *testing.T) {
 	f := newOwnershipFixture()
 
-	out, err := f.svc.TransferTenantOwnership(withTenantsProject(false), ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", "203.0.113.7", "test-agent")
+	out, err := f.svc.TransferTenantOwnership(withTenantsProject(false), ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	assert.Equal(t, ssOtherID, out.Owner.UserID)
@@ -329,8 +329,8 @@ func TestAdminRecoverTenantOwnership_WhenNobodyCanGovern(t *testing.T) {
 			f.users.set("proj", &User{ID: "old-admin", Email: "a@example.test", Status: StatusActive, EmailVerified: true})
 			f.seedMembership("old-admin", MembershipSourceInvited, RoleAdmin, MembershipStatusSuspended)
 		},
-		"admin an agent": func(f *adminFixture) {
-			f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "gone", Status: StatusActive})
+		"admin a non-human identity": func(f *adminFixture) {
+			f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "gone", Status: StatusActive})
 			f.seedMembership("bot", MembershipSourceAdded, RoleAdmin, MembershipStatusActive)
 		},
 	} {

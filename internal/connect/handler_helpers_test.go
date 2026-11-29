@@ -30,12 +30,12 @@ func TestClientIP(t *testing.T) {
 }
 
 func TestAuthenticatedUserIDAndUserAgent(t *testing.T) {
-	h := http.Header{"X-Authenticated-User-Id": {"user-1"}, "User-Agent": {"agent/1.0"}}
+	h := http.Header{"X-Authenticated-User-Id": {"user-1"}, "User-Agent": {"non-human-identity/1.0"}}
 	if got := authenticatedUserID(h); got != "user-1" {
 		t.Fatalf("authenticatedUserID() = %q, want %q", got, "user-1")
 	}
-	if got := clientUserAgent(h); got != "agent/1.0" {
-		t.Fatalf("clientUserAgent() = %q, want %q", got, "agent/1.0")
+	if got := clientUserAgent(h); got != "non-human-identity/1.0" {
+		t.Fatalf("clientUserAgent() = %q, want %q", got, "non-human-identity/1.0")
 	}
 	// Absent headers return "".
 	if got := authenticatedUserID(http.Header{}); got != "" {

@@ -129,7 +129,7 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 		Provider:    "github",
 		RedirectURI: "https://app/cb",
 		IPAddr:      "1.2.3.4",
-		UserAgent:   "test-agent",
+		UserAgent:   "test-non-human-identity",
 	})
 	if err != nil {
 		t.Fatalf("OAuthLogin github: %v", err)

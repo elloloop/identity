@@ -14,7 +14,7 @@ import (
 func AssertNonHumanIdentityProfile(t *testing.T, signer jwt.NonHumanIdentitySigner) {
 	t.Helper()
 	now := time.Now().Unix()
-	claims := jwt.NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: jwt.DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "token-id"}
+	claims := jwt.NonHumanIdentityAccessClaims{Sub: "agent", Kind: "non_human", Actor: jwt.DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "token-id"}
 	token, err := signer.SignNonHumanIdentityAccessToken(context.Background(), claims)
 	if err != nil {
 		t.Fatal(err)

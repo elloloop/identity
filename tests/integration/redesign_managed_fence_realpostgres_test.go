@@ -23,7 +23,7 @@ func managedReplica(t *testing.T, h *RedesignHarness) *RedesignHarness {
 	return bootRedesignHarnessOn(t, h.ProjectID, h.TenantID, h.BrandedAuthDomain, func(c *config.Config) {
 		enableManagedAccounts(c)
 		c.SessionCacheTTLSeconds = 60
-		c.AgentsEnabled = true
+		c.NonHumanIdentitiesEnabled = true
 	}, NewRecordingMailer())
 }
 
@@ -33,7 +33,7 @@ func managedReplica(t *testing.T, h *RedesignHarness) *RedesignHarness {
 // first, but attaches no credential and administers nothing there: the fence
 // reads the account and the session from the store.
 func TestRedesign_ManagedFence_AnotherReplicasCacheAttachesNothing(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.AgentsEnabled = true })
+	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
 	m := newManagedMember(t, h, "managed-fence")
 	ctx := context.Background()
 	if _, err := m.owner.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{
@@ -63,15 +63,15 @@ func TestRedesign_ManagedFence_AnotherReplicasCacheAttachesNothing(t *testing.T)
 	requireConnectCode(t, "a reset admin administering", err, connect.CodeFailedPrecondition)
 	_, err = ann.BeginTotpSetup(ctx, connect.NewRequest(&identitypb.BeginTotpSetupRequest{}))
 	requireConnectCode(t, "a reset account enrolling two-step", err, connect.CodeFailedPrecondition)
-	_, err = ann.CreateAgent(ctx, connect.NewRequest(&identitypb.CreateAgentRequest{Name: "Helper"}))
-	requireConnectCode(t, "a reset account creating an agent", err, connect.CodeFailedPrecondition)
+	_, err = ann.CreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityRequest{Name: "Helper"}))
+	requireConnectCode(t, "a reset account creating a non-human identity", err, connect.CodeFailedPrecondition)
 }
 
 // TestRedesign_ManagedFence_EndedSessionAttachesNothing: a member's session
 // a suspension ended attaches nothing through another replica that still
 // caches it.
 func TestRedesign_ManagedFence_EndedSessionAttachesNothing(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.AgentsEnabled = true })
+	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
 	m := newManagedMember(t, h, "managed-fence-ended")
 	ctx := context.Background()
 	b := managedReplica(t, h)
@@ -92,28 +92,29 @@ func TestRedesign_ManagedFence_EndedSessionAttachesNothing(t *testing.T) {
 	requireConnectCode(t, "an ended session enrolling two-step", err, connect.CodeUnauthenticated)
 	_, err = ann.BeginPasskeyRegistration(ctx, connect.NewRequest(&identitypb.BeginPasskeyRegistrationRequest{DeviceName: "laptop"}))
 	requireConnectCode(t, "an ended session adding a passkey", err, connect.CodeUnauthenticated)
-	_, err = ann.CreateAgent(ctx, connect.NewRequest(&identitypb.CreateAgentRequest{Name: "Helper"}))
-	requireConnectCode(t, "an ended session creating an agent", err, connect.CodeUnauthenticated)
+	_, err = ann.CreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityRequest{Name: "Helper"}))
+	requireConnectCode(t, "an ended session creating a non-human identity", err, connect.CodeUnauthenticated)
 }
 
-// TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding: a managed account
-// creates an agent while it stands in its tenant; suspending the account
-// deactivates the agent with it, and a restored account creates a new one.
-func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.AgentsEnabled = true })
-	m := newManagedMember(t, h, "managed-agents")
+// TestRedesign_ManagedNonHumanIdentities_LiveWithTheirOwnersStanding: a
+// managed account creates a non-human identity while it stands in its tenant;
+// suspending the account deactivates the non-human identity with it, and a
+// restored account creates a new one.
+func TestRedesign_ManagedNonHumanIdentities_LiveWithTheirOwnersStanding(t *testing.T) {
+	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
+	m := newManagedMember(t, h, "managed-non-human-identities")
 	ctx := context.Background()
-	createAgent := func(name string) (*identitypb.User, error) {
+	createNonHumanIdentity := func(name string) (*identitypb.User, error) {
 		login := m.mustSignIn(t)
-		resp, err := brandedClient(h, login.GetAccessToken()).CreateAgent(ctx, connect.NewRequest(&identitypb.CreateAgentRequest{Name: name}))
+		resp, err := brandedClient(h, login.GetAccessToken()).CreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityRequest{Name: name}))
 		if err != nil {
 			return nil, err
 		}
-		return resp.Msg.GetAgent(), nil
+		return resp.Msg.GetNonHumanIdentity(), nil
 	}
-	agent, err := createAgent("Helper")
+	nonHumanIdentity, err := createNonHumanIdentity("Helper")
 	if err != nil {
-		t.Fatalf("a managed account creating an agent: %v", err)
+		t.Fatalf("a managed account creating a non-human identity: %v", err)
 	}
 
 	if _, err := m.owner.SuspendTenantMember(ctx, connect.NewRequest(&identitypb.SuspendTenantMemberRequest{
@@ -121,9 +122,9 @@ func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("SuspendTenantMember: %v", err)
 	}
-	stored, err := h.Stores.users.WithProject(h.ProjectID).GetUser(ctx, agent.GetId())
+	stored, err := h.Stores.users.WithProject(h.ProjectID).GetUser(ctx, nonHumanIdentity.GetId())
 	if err != nil || stored == nil || stored.Status != service.StatusDeactivated {
-		t.Fatalf("agent after the owner's suspension = %+v %v, want it deactivated", stored, err)
+		t.Fatalf("non-human identity after the owner's suspension = %+v %v, want it deactivated", stored, err)
 	}
 
 	if _, err := m.owner.RestoreTenantMember(ctx, connect.NewRequest(&identitypb.RestoreTenantMemberRequest{
@@ -131,8 +132,8 @@ func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("RestoreTenantMember: %v", err)
 	}
-	if _, err := createAgent("Second"); err != nil {
-		t.Fatalf("a restored managed account creating an agent: %v", err)
+	if _, err := createNonHumanIdentity("Second"); err != nil {
+		t.Fatalf("a restored managed account creating a non-human identity: %v", err)
 	}
 }
 

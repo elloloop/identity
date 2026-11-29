@@ -741,7 +741,7 @@ type MemRepo struct {
 
 	seq                int64
 	users              map[string]*service.User
-	agentCreations     map[[2]string]service.AgentCreationReceipt
+	nonHumanIdentityCreations     map[[2]string]service.NonHumanIdentityCreationReceipt
 	refreshTokens      map[string]*service.RefreshTokenRecord
 	passkeyCreds       map[string]*service.PasskeyCredRecord
 	passkeyChallenges  map[string]*service.PasskeyChallengeRecord
@@ -779,7 +779,7 @@ func NewMemRepo() *MemRepo {
 	return &MemRepo{
 		oauthClients:       make(map[string]*service.OAuthClient),
 		users:              make(map[string]*service.User),
-		agentCreations:     make(map[[2]string]service.AgentCreationReceipt),
+		nonHumanIdentityCreations:     make(map[[2]string]service.NonHumanIdentityCreationReceipt),
 		refreshTokens:      make(map[string]*service.RefreshTokenRecord),
 		passkeyCreds:       make(map[string]*service.PasskeyCredRecord),
 		passkeyChallenges:  make(map[string]*service.PasskeyChallengeRecord),
@@ -996,7 +996,7 @@ func (r *MemRepo) CreateUser(_ context.Context, u *service.User) (string, error)
 	}
 	u.ID = id
 	if u.Kind == "" {
-		u.Kind = service.UserKindPerson
+		u.Kind = service.UserKindHuman
 	}
 	cp := *u.Clone()
 	r.users[id] = &cp
@@ -1055,8 +1055,8 @@ func (r *MemRepo) UpdateUser(_ context.Context, userID string, fields map[string
 	}
 	before := *u
 	applyUserFields(u, fields)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return nil
 }
@@ -1070,7 +1070,7 @@ func (r *MemRepo) DeleteUser(_ context.Context, userID string) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	r.deleteUserRowsLocked(userID)
 	return nil
 }
@@ -2383,8 +2383,8 @@ func (r *MemRepo) SetDateOfBirthOnce(_ context.Context, userID string, dobMs int
 		u.Status = status
 	}
 	u.UpdatedAt = time.UnixMilli(nowMs)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return true, nil
 }
@@ -3083,42 +3083,42 @@ func (r *MemRepo) AssignAccountAddress(_ context.Context, userID, address string
 	return address, nil
 }
 
-// SettleAgentTransfer settles the transfer under the store's lock, only
-// while it still waits on pendingOwnerID.
-func (r *MemRepo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("SettleAgentTransfer: missing agent or pending owner id")
+// SettleNonHumanIdentityTransfer settles the transfer under the store's lock,
+// only while it still waits on pendingOwnerID.
+func (r *MemRepo) SettleNonHumanIdentityTransfer(_ context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, errors.New("SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SettleNonHumanIdentityTransfer(pendingOwnerID, accept, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
 	return changed, nil
 }
 
-// SetAgentOwnership writes the agent's owners under the store's lock, only
-// while expectedOwnerID still owns it.
-func (r *MemRepo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("SetAgentOwnership: missing agent or owner id")
+// SetNonHumanIdentityOwnership writes the non-human identity's owners under
+// the store's lock, only while expectedOwnerID still owns it.
+func (r *MemRepo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, errors.New("SetNonHumanIdentityOwnership: missing non-human identity or owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
 	return changed, nil
 }
@@ -3133,12 +3133,12 @@ func (r *MemRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) e
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)
-	service.InvalidateAgentCreationReceipts(r.agentCreations, m.OtherID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, m.OtherID)
 	for _, u := range r.users {
 		before := *u
-		m.ApplyToAgent(u)
-		if service.AgentCreationAuthorityLost(&before, u) {
-			service.InvalidateAgentCreationReceipts(r.agentCreations, u.ID)
+		m.ApplyToNonHumanIdentity(u)
+		if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+			service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, u.ID)
 		}
 	}
 	for _, oi := range r.oauthIdentities {

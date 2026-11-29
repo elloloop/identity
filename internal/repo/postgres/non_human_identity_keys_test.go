@@ -45,20 +45,20 @@ func seedNonHumanIdentityKeyProvisioner(ctx context.Context, t *testing.T, repo 
 	require.NoError(t, err)
 }
 
-const agentOwner = "owner-1"
+const nonHumanIdentityOwner = "owner-1"
 
 func nonHumanIdentityKey(repo *pgRepository, externalID string, publicKey byte) *service.NonHumanIdentityKey {
-	return &service.NonHumanIdentityKey{ID: "key-" + externalID, ExternalID: externalID, AgentUserID: "agent-1", Labels: map[string]string{"environment": "staging", "host": "host-1"}, PublicKey: []byte{0x30, publicKey}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "approval-" + externalID, AgentOwnerUserID: agentOwner, ProvisionerCredentialID: nonHumanIdentityKeyProvisioner(repo), CreatedAtMs: 1000}
+	return &service.NonHumanIdentityKey{ID: "key-" + externalID, ExternalID: externalID, NonHumanIdentityID: "non-human-identity-1", Labels: map[string]string{"environment": "staging", "host": "host-1"}, PublicKey: []byte{0x30, publicKey}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "approval-" + externalID, NonHumanIdentityOwnerUserID: nonHumanIdentityOwner, ProvisionerCredentialID: nonHumanIdentityKeyProvisioner(repo), CreatedAtMs: 1000}
 }
 
 func storedNonHumanIdentityKey(repo *pgRepository, externalID string, publicKey byte) *service.NonHumanIdentityKey {
 	key := nonHumanIdentityKey(repo, externalID, publicKey)
-	key.ApprovedByUserID = agentOwner
+	key.ApprovedByUserID = nonHumanIdentityOwner
 	return key
 }
 
 func nonHumanIdentityKeyApproval(id string) *service.NonHumanIdentityKeyApproval {
-	return &service.NonHumanIdentityKeyApproval{ID: id, ApprovedByUserID: agentOwner, AgentOwnerUserID: agentOwner, AgentUserID: "agent-1", Labels: map[string]string{"environment": "staging"}, CreatedAtMs: 500, ExpiresAtMs: 10000}
+	return &service.NonHumanIdentityKeyApproval{ID: id, ApprovedByUserID: nonHumanIdentityOwner, NonHumanIdentityOwnerUserID: nonHumanIdentityOwner, NonHumanIdentityID: "non-human-identity-1", Labels: map[string]string{"environment": "staging"}, CreatedAtMs: 500, ExpiresAtMs: 10000}
 }
 
 func registerApproved(ctx context.Context, t *testing.T, repo *pgRepository, key *service.NonHumanIdentityKey) (*service.NonHumanIdentityKey, error) {
@@ -106,14 +106,14 @@ func TestNonHumanIdentityKeyRegistrationConsumesOnlyAMatchingApproval(t *testing
 	repo, _ := nonHumanIdentityKeyRepo(t)
 	ctx := context.Background()
 	for name, approval := range map[string]*service.NonHumanIdentityKeyApproval{
-		"another agent":             {AgentUserID: "agent-2"},
+		"another non-human identity":             {NonHumanIdentityID: "non-human-identity-2"},
 		"another value for a label": {Labels: map[string]string{"environment": "production"}},
 		"a label the key lacks":     {Labels: map[string]string{"environment": "staging", "team": "blue"}},
 		"expired":                   {ExpiresAtMs: 1000},
 	} {
 		full := nonHumanIdentityKeyApproval("approval-" + strings.ReplaceAll(name, " ", "-"))
-		if approval.AgentUserID != "" {
-			full.AgentUserID = approval.AgentUserID
+		if approval.NonHumanIdentityID != "" {
+			full.NonHumanIdentityID = approval.NonHumanIdentityID
 		}
 		if approval.Labels != nil {
 			full.Labels = approval.Labels

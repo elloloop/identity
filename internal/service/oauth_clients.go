@@ -180,10 +180,10 @@ func (r *OAuthClientRegistration) Validate() error {
 		}
 	}
 	if !boundedOAuthStrings(r.GrantTypes, 3) || !slices.Contains(r.GrantTypes, OAuthGrantAuthorizationCode) {
-		return invalidOAuthClient("authorization_code is required; refresh_token and agent_machine are optional")
+		return invalidOAuthClient("authorization_code is required; refresh_token and non_human_identity_machine are optional")
 	}
 	for _, grant := range r.GrantTypes {
-		if grant != OAuthGrantAuthorizationCode && grant != OAuthGrantRefreshToken && grant != OAuthGrantAgentMachine {
+		if grant != OAuthGrantAuthorizationCode && grant != OAuthGrantRefreshToken && grant != OAuthGrantNonHumanIdentityMachine {
 			return invalidOAuthClient("unsupported grant type")
 		}
 	}
@@ -257,16 +257,16 @@ func (s *AuthService) oauthClientAdmin(ctx context.Context, caller string) error
 	if err != nil {
 		return err
 	}
-	if !isEligibleAgentOwner(u) || u.Role != RoleAdmin {
+	if !isEligibleNonHumanIdentityOwner(u) || u.Role != RoleAdmin {
 		return ErrPermissionDenied
 	}
 	return nil
 }
 
-// oauthClientWriter is oauthClientAdmin for a call that registers or changes
-// a client: the agents, machines and delegations a client admits outlast the
-// session, so one a recovery hold binds, or whose recovery email is gone, is
-// refused (refuseHeldSession).
+// oauthClientWriter is oauthClientAdmin for a call that registers or changes a
+// client: the non-human identities, machines and delegations a client admits
+// outlast the session, so one a recovery hold binds, or whose recovery email
+// is gone, is refused (refuseHeldSession).
 func (s *AuthService) oauthClientWriter(ctx context.Context, caller string, signIn SessionSignIn) error {
 	if err := s.refuseHeldSession(ctx, caller, signIn); err != nil {
 		return err
@@ -371,7 +371,7 @@ func ValidateOAuthClientPage(afterID string, limit int) error {
 // ValidateMachineRequest requires explicit registry opt-in to durable access.
 // There is no redirect or browser authorization code in this grant.
 func (c *OAuthClient) ValidateMachineRequest(resource string, scopes []string) error {
-	if c == nil || c.Kind != OAuthClientNativePublic || c.Revision <= 0 || c.Registration.Disabled || c.Registration.Validate() != nil || !slices.Contains(c.Registration.GrantTypes, OAuthGrantAgentMachine) || !boundedOAuthStrings(scopes, maxOAuthScopes) || slices.Contains(scopes, "openid") {
+	if c == nil || c.Kind != OAuthClientNativePublic || c.Revision <= 0 || c.Registration.Disabled || c.Registration.Validate() != nil || !slices.Contains(c.Registration.GrantTypes, OAuthGrantNonHumanIdentityMachine) || !boundedOAuthStrings(scopes, maxOAuthScopes) || slices.Contains(scopes, "openid") {
 		return ErrPermissionDenied
 	}
 	for _, bound := range c.Registration.Resources {

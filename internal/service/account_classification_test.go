@@ -46,13 +46,13 @@ func TestAccountClassificationLiveStandingOnly(t *testing.T) {
 	child.IsAnonymous = true
 	check(child.ID, AccountClassificationDenied)
 	child.IsAnonymous = false
-	child.Kind = UserKindAgent
+	child.Kind = UserKindNonHuman
 	check(child.ID, AccountClassificationDenied)
 	child.Kind = ""
 	check(child.ID, AccountClassificationDenied)
 	child.Kind = "unknown_kind"
 	check(child.ID, AccountClassificationDenied)
-	child.Kind = UserKindPerson
+	child.Kind = UserKindHuman
 	child.MergedIntoUserID = adult.ID
 	check(child.ID, AccountClassificationDenied)
 	child.MergedIntoUserID = ""

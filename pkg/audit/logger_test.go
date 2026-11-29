@@ -162,7 +162,7 @@ func TestLog_SetsAllFields(t *testing.T) {
 		WithActor("user-10"),
 		WithTarget("user-20"),
 		WithIP("192.168.1.1"),
-		WithUserAgent("TestAgent/1.0"),
+		WithUserAgent("TestNonHumanIdentity/1.0"),
 		WithSuccess(false),
 		WithDetails(map[string]any{"reason": "expired"}),
 	)
@@ -176,7 +176,7 @@ func TestLog_SetsAllFields(t *testing.T) {
 		fieldActorUserID:  "user-10",
 		fieldTargetUserID: "user-20",
 		fieldIPAddress:    "192.168.1.1",
-		fieldUserAgent:    "TestAgent/1.0",
+		fieldUserAgent:    "TestNonHumanIdentity/1.0",
 		fieldSuccess:      false,
 		fieldCreatedAt:    fixedTime.UnixMilli(),
 	}

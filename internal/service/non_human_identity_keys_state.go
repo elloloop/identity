@@ -16,9 +16,9 @@ const (
 	NonHumanIdentityKeyRetired     = "retired"
 	NonHumanIdentityKeyRemoved     = "removed"
 	NonHumanIdentityKeyCompromised = "key_compromised"
-	// NonHumanIdentityKeyStopped is the reason of a key its agent's owner or
-	// a project admin stopped (StopNonHumanIdentityKey); no credential may
-	// give it.
+	// NonHumanIdentityKeyStopped is the reason of a key its non-human
+	// identity's owner or a project admin stopped (StopNonHumanIdentityKey);
+	// no credential may give it.
 	NonHumanIdentityKeyStopped = "stopped"
 
 	MaxNonHumanIdentityKeyChallenges = 16
@@ -42,27 +42,27 @@ const (
 )
 
 // NonHumanIdentityKey is one registered public key. ExternalID is the
-// provisioning service's identifier for the registration, unique in a
-// project, and so is PublicKey: one key per external id, for life. ExternalID
-// and Labels are the provisioning service's own values, stored and repeated
-// in the key's tokens as given. RevokedAtMs is when the key stops working,
-// which a revocation with a deadline sets in the future; zero means never.
+// provisioning service's identifier for the registration, unique in a project,
+// and so is PublicKey: one key per external id, for life. ExternalID and
+// Labels are the provisioning service's own values, stored and repeated in the
+// key's tokens as given. RevokedAtMs is when the key stops working, which a
+// revocation with a deadline sets in the future; zero means never.
 // ApprovedByUserID is the person whose approval (ApprovalID) the key was
-// registered with, the act.sub of its tokens. AgentOwnerUserID is who owned
-// the agent when that approval was given, and ProvisionerCredentialID the
-// non_human_identity_key_provisioner credential that registered the key: the
-// key works only while the agent still has that owner and the credential is
-// not revoked.
+// registered with, the act.sub of its tokens. NonHumanIdentityOwnerUserID is
+// who owned the non-human identity when that approval was given, and
+// ProvisionerCredentialID the non_human_identity_key_provisioner credential
+// that registered the key: the key works only while the non-human identity
+// still has that owner and the credential is not revoked.
 type NonHumanIdentityKey struct {
 	ID                      string
 	ExternalID              string
-	AgentUserID             string
+	NonHumanIdentityID             string
 	Labels                  map[string]string
 	PublicKey               []byte
 	Algorithm               string
 	ApprovalID              string
 	ApprovedByUserID        string
-	AgentOwnerUserID        string
+	NonHumanIdentityOwnerUserID        string
 	ProvisionerCredentialID string
 	CreatedAtMs             int64
 	RevokedAtMs             int64
@@ -84,14 +84,15 @@ type NonHumanIdentityKeyChallenge struct {
 }
 
 // NonHumanIdentityKeyApproval is a person's single-use permission to register
-// a key for one agent. Labels are what they approved it for: the key's labels
-// must include every one of them. ApprovedByUserID is that person and
-// AgentOwnerUserID who owned the agent when they gave it.
+// a key for one non-human identity. Labels are what they approved it for: the
+// key's labels must include every one of them. ApprovedByUserID is that person
+// and NonHumanIdentityOwnerUserID who owned the non-human identity when they
+// gave it.
 type NonHumanIdentityKeyApproval struct {
 	ID               string
 	ApprovedByUserID string
-	AgentOwnerUserID string
-	AgentUserID      string
+	NonHumanIdentityOwnerUserID string
+	NonHumanIdentityID      string
 	Labels           map[string]string
 	CreatedAtMs      int64
 	ExpiresAtMs      int64
@@ -122,16 +123,16 @@ var (
 // RegisterNonHumanIdentityKey returns the key stored under key's external id
 // when there is one, and otherwise inserts key in the same transaction that
 // consumes its ApprovalID: the approval must be unused, unexpired at
-// key.CreatedAtMs and name key's agent and that agent's owner
-// (key.AgentOwnerUserID), and key's labels must include every label of the
-// approval; the stored key's ApprovedByUserID is the approval's. An approval
-// that does not qualify, for an external id with no key, is
-// ErrNonHumanIdentityKeyApprovalRefused; an external id revoked before it had
-// a key is ErrNonHumanIdentityKeyExternalIDRevoked; a public key already
-// stored under another external id is ErrAlreadyExists.
+// key.CreatedAtMs and name key's non-human identity and that non-human
+// identity's owner (key.NonHumanIdentityOwnerUserID), and key's labels must
+// include every label of the approval; the stored key's ApprovedByUserID is
+// the approval's. An approval that does not qualify, for an external id with
+// no key, is ErrNonHumanIdentityKeyApprovalRefused; an external id revoked
+// before it had a key is ErrNonHumanIdentityKeyExternalIDRevoked; a public key
+// already stored under another external id is ErrAlreadyExists.
 //
-// ListNonHumanIdentityKeys returns up to limit of agentUserID's keys, revoked
-// ones included, in id order after the id after.
+// ListNonHumanIdentityKeys returns up to limit of nonHumanIdentityID's keys,
+// revoked ones included, in id order after the id after.
 //
 // RevokeNonHumanIdentityKey makes the key registered under externalID stop
 // working at atMs unless it already stops at or before it, and deletes the
@@ -156,7 +157,7 @@ type NonHumanIdentityKeyRepository interface {
 	CreateNonHumanIdentityKeyApproval(context.Context, *NonHumanIdentityKeyApproval) error
 	RegisterNonHumanIdentityKey(context.Context, *NonHumanIdentityKey) (*NonHumanIdentityKey, error)
 	GetNonHumanIdentityKey(context.Context, string) (*NonHumanIdentityKey, error)
-	ListNonHumanIdentityKeys(ctx context.Context, agentUserID, after string, limit int) ([]*NonHumanIdentityKey, error)
+	ListNonHumanIdentityKeys(ctx context.Context, nonHumanIdentityID, after string, limit int) ([]*NonHumanIdentityKey, error)
 	RevokeNonHumanIdentityKey(ctx context.Context, externalID, reason string, atMs, nowMs int64) (NonHumanIdentityKeyRevocation, error)
 	CreateNonHumanIdentityKeyChallenge(context.Context, *NonHumanIdentityKeyChallenge) error
 	GetNonHumanIdentityKeyChallenge(context.Context, string) (*NonHumanIdentityKeyChallenge, error)

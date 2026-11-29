@@ -23,12 +23,12 @@ func toConnectError(err error) *connect.Error {
 	}
 
 	switch {
-	case errors.Is(err, service.ErrAgentOAuthRevision), errors.Is(err, service.ErrOAuthClientRevision):
+	case errors.Is(err, service.ErrNonHumanIdentityOAuthRevision), errors.Is(err, service.ErrOAuthClientRevision):
 		return connect.NewError(connect.CodeAborted, err)
 
-	case errors.Is(err, service.ErrAgentOAuthReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired):
+	case errors.Is(err, service.ErrNonHumanIdentityOAuthReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, service.ErrAgentOAuthGrant):
+	case errors.Is(err, service.ErrNonHumanIdentityOAuthGrant):
 		return connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, service.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
@@ -40,7 +40,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrProductAgeRestricted),
 		errors.Is(err, service.ErrAssuranceRequired),
 		errors.Is(err, service.ErrAssuranceFailed),
-		errors.Is(err, service.ErrAgentSignIn),
+		errors.Is(err, service.ErrNonHumanIdentitySignIn),
 		errors.Is(err, service.ErrRemovedFromTenant),
 		errors.Is(err, service.ErrMemberSuspended),
 		errors.Is(err, service.ErrManagedAccount),
@@ -97,8 +97,8 @@ func toConnectError(err error) *connect.Error {
 
 	case errors.Is(err, service.ErrAccountLocked),
 		errors.Is(err, service.ErrSignupThrottled),
-		errors.Is(err, service.ErrAgentLimitReached),
-		errors.Is(err, service.ErrAgentMachineChallengeLimit),
+		errors.Is(err, service.ErrNonHumanIdentityLimitReached),
+		errors.Is(err, service.ErrNonHumanIdentityMachineChallengeLimit),
 		errors.Is(err, service.ErrNonHumanIdentityKeyChallengeLimit),
 		errors.Is(err, service.ErrTenantCreationLimited),
 		errors.Is(err, service.ErrProjectCreationLimited),
@@ -141,7 +141,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrSignupDisabled),
 		errors.Is(err, service.ErrMergeRefused),
 		errors.Is(err, service.ErrAccountMergeDisabled),
-		errors.Is(err, service.ErrAgentsDisabled),
+		errors.Is(err, service.ErrNonHumanIdentitiesDisabled),
 		errors.Is(err, service.ErrSelfServiceTenantsDisabled),
 		errors.Is(err, service.ErrSelfServiceProjectsDisabled),
 		errors.Is(err, service.ErrOwnerAdmissionDisabled),
@@ -152,7 +152,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrPasswordResetUnavailable),
 		errors.Is(err, service.ErrProjectConfigAmbiguous),
 		errors.Is(err, service.ErrTenantSelectionDisabled),
-		errors.Is(err, service.ErrAgentOAuthDisabled),
+		errors.Is(err, service.ErrNonHumanIdentityOAuthDisabled),
 		errors.Is(err, service.ErrNonHumanIdentityKeysDisabled),
 		errors.Is(err, service.ErrNonHumanIdentityKeyConflict),
 		errors.Is(err, service.ErrReauthenticationRequired),
@@ -174,7 +174,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrAccountDeletionNotAllowed),
 		errors.Is(err, service.ErrDOBAlreadySet),
 		errors.Is(err, service.ErrMinorDataMinimized),
-		errors.Is(err, service.ErrAgentCredential),
+		errors.Is(err, service.ErrNonHumanIdentityCredential),
 		errors.Is(err, service.ErrManagedSetupNeedsMailer):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 

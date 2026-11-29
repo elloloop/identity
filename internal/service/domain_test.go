@@ -802,7 +802,7 @@ func (f *fakeMembershipStore) MatchTenantMemberPhones(_ context.Context, project
 			continue
 		}
 		u := f.accounts.byID[f.accounts.key(projectID, m.UserID)]
-		if u == nil || u.IsAnonymous || u.IsAgent() || !isActiveStatus(u.Status) || !u.PhoneVerified || u.PhoneNumber == "" {
+		if u == nil || u.IsAnonymous || u.IsNonHumanIdentity() || !isActiveStatus(u.Status) || !u.PhoneVerified || u.PhoneNumber == "" {
 			continue
 		}
 		if f.activeTenant(m, projectID, m.UserID, verifiedEmailDomain(u)) == nil {

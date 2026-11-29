@@ -12,17 +12,17 @@ func (c *Config) ValidateNonHumanIdentityKeys() error {
 	if c.JWTAudience == "" {
 		return errors.New("config: " + EnvNonHumanIdentityKeysEnabled + " needs " + EnvJwtAudience + ", the audience of every non-human identity token")
 	}
-	if err := c.validateAgentTokenIssuance(EnvNonHumanIdentityKeysEnabled); err != nil {
+	if err := c.validateNonHumanIdentityTokenIssuance(EnvNonHumanIdentityKeysEnabled); err != nil {
 		return err
 	}
-	if c.AgentOAuthProtocolPerIP == 0 {
-		c.AgentOAuthProtocolPerIP = DefaultAgentOAuthProtocolPerIP
+	if c.NonHumanIdentityOAuthProtocolPerIP == 0 {
+		c.NonHumanIdentityOAuthProtocolPerIP = DefaultNonHumanIdentityOAuthProtocolPerIP
 	}
-	if c.AgentMachineChallengePerIP == 0 {
-		c.AgentMachineChallengePerIP = DefaultAgentMachineChallengePerIP
+	if c.NonHumanIdentityMachineChallengePerIP == 0 {
+		c.NonHumanIdentityMachineChallengePerIP = DefaultNonHumanIdentityMachineChallengePerIP
 	}
-	if c.AgentOAuthProtocolPerIP < 0 || c.AgentMachineChallengePerIP < 0 {
-		return errors.New("config: " + EnvNonHumanIdentityKeysEnabled + " cannot disable GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP or GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP")
+	if c.NonHumanIdentityOAuthProtocolPerIP < 0 || c.NonHumanIdentityMachineChallengePerIP < 0 {
+		return errors.New("config: " + EnvNonHumanIdentityKeysEnabled + " cannot disable GATEWAY_NON_HUMAN_IDENTITY_OAUTH_PROTOCOL_PER_IP or GATEWAY_NON_HUMAN_IDENTITY_MACHINE_CHALLENGE_PER_IP")
 	}
 	return nil
 }

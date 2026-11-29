@@ -143,9 +143,9 @@ const (
 
 // judgeTenantOwner applies the one rule for who may own a tenant, or be made
 // its admin: an active, permanent person (an anonymous account is swept by
-// retention, an agent cannot hold what it would own, a merged account is
-// gone) whose email is verified, since an owner or admin sends the tenant's
-// invitations.
+// retention, a non-human identity cannot hold what it would own, a merged
+// account is gone) whose email is verified, since an owner or admin sends the
+// tenant's invitations.
 func judgeTenantOwner(u *User) tenantOwnerFitness {
 	switch {
 	case !isActivePerson(u):
@@ -160,9 +160,9 @@ func judgeTenantOwner(u *User) tenantOwnerFitness {
 // requireEligibleTenantMember refuses, with ErrIneligibleTenantMember, an
 // account an operator may not add to a tenant: one that is not an active,
 // permanent person (isActivePerson), since an anonymous account is swept by
-// retention and an agent acts through its owner, or one whose email is
-// unverified, since an operator finds the person by their address and an
-// address nobody has proven could put a stranger in the tenant.
+// retention and a non-human identity acts through its owner, or one whose
+// email is unverified, since an operator finds the person by their address and
+// an address nobody has proven could put a stranger in the tenant.
 func requireEligibleTenantMember(u *User) error {
 	switch {
 	case !isActivePerson(u):

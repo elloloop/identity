@@ -69,24 +69,25 @@ func TestNonHumanIdentityKeyStopsWithItsProvisioner(t *testing.T) {
 	require.NoError(t, repo.CreateNonHumanIdentityKeyChallenge(ctx, challenge("late-b", "key-external-b")))
 }
 
-// An approval registers a key only for the agent's owner it was made under.
+// An approval registers a key only for the non-human identity's owner it was
+// made under.
 func TestNonHumanIdentityKeyApprovalIsForTheOwnerItWasMadeUnder(t *testing.T) {
 	repo, _ := nonHumanIdentityKeyRepo(t)
 	ctx := context.Background()
 	require.NoError(t, repo.CreateNonHumanIdentityKeyApproval(ctx, nonHumanIdentityKeyApproval("approval-external-a")))
 	transferred := nonHumanIdentityKey(repo, "external-a", 1)
-	transferred.AgentOwnerUserID = "owner-2"
+	transferred.NonHumanIdentityOwnerUserID = "owner-2"
 	_, err := repo.RegisterNonHumanIdentityKey(ctx, transferred)
-	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "the agent has another owner now")
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "the non-human identity has another owner now")
 	stored, err := repo.RegisterNonHumanIdentityKey(ctx, nonHumanIdentityKey(repo, "external-a", 1))
 	require.NoError(t, err, "the refusal left the approval unused")
 	require.Equal(t, storedNonHumanIdentityKey(repo, "external-a", 1), stored)
 
 	unrecorded := nonHumanIdentityKeyApproval("approval-external-b")
-	unrecorded.AgentOwnerUserID = ""
+	unrecorded.NonHumanIdentityOwnerUserID = ""
 	require.NoError(t, repo.CreateNonHumanIdentityKeyApproval(ctx, unrecorded))
 	ownerless := nonHumanIdentityKey(repo, "external-b", 2)
-	ownerless.AgentOwnerUserID = ""
+	ownerless.NonHumanIdentityOwnerUserID = ""
 	_, err = repo.RegisterNonHumanIdentityKey(ctx, ownerless)
 	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "an approval that names no owner registers nothing")
 }
@@ -165,7 +166,7 @@ func TestNonHumanIdentityKeyExternalIDRegistrationAndRevocationNeverInterleave(t
 	}
 }
 
-func TestNonHumanIdentityKeysListByAgent(t *testing.T) {
+func TestNonHumanIdentityKeysListByIdentity(t *testing.T) {
 	repo, _ := nonHumanIdentityKeyRepo(t)
 	ctx := context.Background()
 	for i, externalID := range []string{"external-a", "external-b", "external-c"} {
@@ -173,10 +174,10 @@ func TestNonHumanIdentityKeysListByAgent(t *testing.T) {
 		require.NoError(t, err)
 	}
 	elsewhere := nonHumanIdentityKeyApproval("approval-external-d")
-	elsewhere.AgentUserID = "agent-2"
+	elsewhere.NonHumanIdentityID = "non-human-identity-2"
 	require.NoError(t, repo.CreateNonHumanIdentityKeyApproval(ctx, elsewhere))
 	others := nonHumanIdentityKey(repo, "external-d", 9)
-	others.AgentUserID = "agent-2"
+	others.NonHumanIdentityID = "non-human-identity-2"
 	_, err := repo.RegisterNonHumanIdentityKey(ctx, others)
 	require.NoError(t, err)
 	_, err = repo.RevokeNonHumanIdentityKey(ctx, "external-b", service.NonHumanIdentityKeyUnenrolled, 3000, 3000)
@@ -189,29 +190,29 @@ func TestNonHumanIdentityKeysListByAgent(t *testing.T) {
 		}
 		return out
 	}
-	page, err := repo.ListNonHumanIdentityKeys(ctx, "agent-1", "", 2)
+	page, err := repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "", 2)
 	require.NoError(t, err)
 	require.Equal(t, []string{"key-external-a", "key-external-b"}, ids(page))
 	revoked := storedNonHumanIdentityKey(repo, "external-b", 1)
 	revoked.RevokedAtMs, revoked.RevocationReason = 3000, service.NonHumanIdentityKeyUnenrolled
 	require.Equal(t, revoked, page[1], "a revoked key is listed, with when and why")
-	page, err = repo.ListNonHumanIdentityKeys(ctx, "agent-1", "key-external-b", 2)
+	page, err = repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "key-external-b", 2)
 	require.NoError(t, err)
 	require.Equal(t, []string{"key-external-c"}, ids(page))
-	page, err = repo.ListNonHumanIdentityKeys(ctx, "agent-1", "key-external-c", 2)
+	page, err = repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "key-external-c", 2)
 	require.NoError(t, err)
 	require.Empty(t, page)
-	page, err = repo.ListNonHumanIdentityKeys(ctx, "agent-2", "", service.MaxNonHumanIdentityKeyListLimit)
+	page, err = repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-2", "", service.MaxNonHumanIdentityKeyListLimit)
 	require.NoError(t, err)
 	require.Equal(t, []string{"key-external-d"}, ids(page))
 
 	for name, list := range map[string]func() ([]*service.NonHumanIdentityKey, error){
-		"no agent": func() ([]*service.NonHumanIdentityKey, error) { return repo.ListNonHumanIdentityKeys(ctx, "", "", 10) },
+		"no non-human identity": func() ([]*service.NonHumanIdentityKey, error) { return repo.ListNonHumanIdentityKeys(ctx, "", "", 10) },
 		"no limit": func() ([]*service.NonHumanIdentityKey, error) {
-			return repo.ListNonHumanIdentityKeys(ctx, "agent-1", "", 0)
+			return repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "", 0)
 		},
 		"over the cap": func() ([]*service.NonHumanIdentityKey, error) {
-			return repo.ListNonHumanIdentityKeys(ctx, "agent-1", "", service.MaxNonHumanIdentityKeyListLimit+1)
+			return repo.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "", service.MaxNonHumanIdentityKeyListLimit+1)
 		},
 	} {
 		_, err := list()
@@ -219,7 +220,7 @@ func TestNonHumanIdentityKeysListByAgent(t *testing.T) {
 	}
 	other, ok := repo.WithProject("another-project").(*pgRepository)
 	require.True(t, ok)
-	hidden, err := other.ListNonHumanIdentityKeys(ctx, "agent-1", "", 10)
+	hidden, err := other.ListNonHumanIdentityKeys(ctx, "non-human-identity-1", "", 10)
 	require.NoError(t, err)
 	require.Empty(t, hidden)
 }

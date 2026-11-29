@@ -250,7 +250,8 @@ func (s *DirectoryService) directoryUsersInOrder(wanted []directoryAddress, foun
 }
 
 // isActiveDirectoryAccount reports whether u is a live, credentialed person in
-// the project. An agent account is never one: it holds no address to look up.
+// the project. A non-human identity is never one: it holds no address to look
+// up.
 func isActiveDirectoryAccount(u *User) bool {
-	return u != nil && !u.IsAnonymous && !u.IsAgent() && u.Email != "" && isActiveStatus(u.Status)
+	return u != nil && !u.IsAnonymous && !u.IsNonHumanIdentity() && u.Email != "" && isActiveStatus(u.Status)
 }

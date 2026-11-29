@@ -180,7 +180,7 @@ func nextNodeID() string {
 }
 
 type fakeRepo struct {
-	agentCreations map[[2]string]AgentCreationReceipt
+	nonHumanIdentityCreations map[[2]string]NonHumanIdentityCreationReceipt
 	mu             sync.Mutex
 
 	// incrementErrCount, when > 0, causes the next N
@@ -292,7 +292,7 @@ func (r *fakeRepo) WithProject(string) Repository { return r }
 
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
-		agentCreations:     make(map[[2]string]AgentCreationReceipt),
+		nonHumanIdentityCreations:     make(map[[2]string]NonHumanIdentityCreationReceipt),
 		users:              make(map[string]*User),
 		refreshTokens:      make(map[string]*RefreshTokenRecord),
 		passkeyCreds:       make(map[string]*PasskeyCredRecord),
@@ -513,8 +513,8 @@ func (r *fakeRepo) UpdateUser(_ context.Context, userID string, fields map[strin
 	}
 	before := *u
 	applyUserFields(u, fields)
-	if AgentCreationAuthorityLost(&before, u) {
-		InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if NonHumanIdentityCreationAuthorityLost(&before, u) {
+		InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return nil
 }
@@ -1907,8 +1907,8 @@ func (r *fakeRepo) SetDateOfBirthOnce(_ context.Context, userID string, dobMs in
 		u.Status = status
 	}
 	u.UpdatedAt = time.UnixMilli(nowMs)
-	if AgentCreationAuthorityLost(&before, u) {
-		InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if NonHumanIdentityCreationAuthorityLost(&before, u) {
+		InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return true, nil
 }
@@ -2523,42 +2523,42 @@ func (r *fakeRepo) AssignAccountAddress(_ context.Context, userID, address strin
 	return address, nil
 }
 
-// SettleAgentTransfer settles the transfer under the store's lock, only
-// while it still waits on pendingOwnerID.
-func (r *fakeRepo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("SettleAgentTransfer: missing agent or pending owner id")
+// SettleNonHumanIdentityTransfer settles the transfer under the store's lock,
+// only while it still waits on pendingOwnerID.
+func (r *fakeRepo) SettleNonHumanIdentityTransfer(_ context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, errors.New("SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
-	if changed && AgentCreationAuthorityLost(&before, u) {
-		InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SettleNonHumanIdentityTransfer(pendingOwnerID, accept, atMs)
+	if changed && NonHumanIdentityCreationAuthorityLost(&before, u) {
+		InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
 	return changed, nil
 }
 
-// SetAgentOwnership writes the agent's owners under the store's lock, only
-// while expectedOwnerID still owns it.
-func (r *fakeRepo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("SetAgentOwnership: missing agent or owner id")
+// SetNonHumanIdentityOwnership writes the non-human identity's owners under
+// the store's lock, only while expectedOwnerID still owns it.
+func (r *fakeRepo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, errors.New("SetNonHumanIdentityOwnership: missing non-human identity or owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
 		return false, nil
 	}
 	before := *u
-	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if changed && AgentCreationAuthorityLost(&before, u) {
-		InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && NonHumanIdentityCreationAuthorityLost(&before, u) {
+		InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
 	return changed, nil
 }
@@ -2573,12 +2573,12 @@ func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m AccountMerge) error {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)
-	InvalidateAgentCreationReceipts(r.agentCreations, m.OtherID)
+	InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, m.OtherID)
 	for _, u := range r.users {
 		before := *u
-		m.ApplyToAgent(u)
-		if AgentCreationAuthorityLost(&before, u) {
-			InvalidateAgentCreationReceipts(r.agentCreations, u.ID)
+		m.ApplyToNonHumanIdentity(u)
+		if NonHumanIdentityCreationAuthorityLost(&before, u) {
+			InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, u.ID)
 		}
 	}
 	for _, oi := range r.oauthIdentities {
@@ -2625,7 +2625,7 @@ func (r *fakeRepo) ConsumeReauthenticationChallenge(_ context.Context, nodeID, u
 }
 
 func (r *fakeRepo) deleteUserRowsLocked(userID string) {
-	InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	delete(r.recoveryEmailCodes, userID)
 	delete(r.recoveryEmails, userID)
 	r.releasePhoneClaimsLocked(userID)

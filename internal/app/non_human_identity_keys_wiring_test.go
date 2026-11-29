@@ -25,7 +25,7 @@ func TestNonHumanIdentityKeysStayUnbuiltWhileDisabled(t *testing.T) {
 }
 
 func TestNonHumanIdentityKeysRefuseADriverWithoutAControlPlane(t *testing.T) {
-	cfg := &config.Config{NonHumanIdentityKeysEnabled: true, AgentsEnabled: true, RevocationMode: config.RevocationModeSession, JWTIssuer: "https://auth.example.test", JWTAudience: "https://api.example.test", DefaultProjectID: "project"}
+	cfg := &config.Config{NonHumanIdentityKeysEnabled: true, NonHumanIdentitiesEnabled: true, RevocationMode: config.RevocationModeSession, JWTIssuer: "https://auth.example.test", JWTAudience: "https://api.example.test", DefaultProjectID: "project"}
 	repo := memory.New()
 	auth := service.NewAuthService(repo, cfg, jwttest.NewSigner(t, "kid"), nil,
 		audit.NewLogger(nil, "test", zap.NewNop()),
@@ -38,7 +38,8 @@ func TestNonHumanIdentityKeysRefuseADriverWithoutAControlPlane(t *testing.T) {
 }
 
 // A provisioning service's calls carry its credential in place of a token. The
-// calls a person makes about an agent's keys stay behind the token.
+// calls a person makes about a non-human identity's keys stay behind the
+// token.
 func TestNonHumanIdentityKeyCallsAPersonMakesNeedAToken(t *testing.T) {
 	for path, exempt := range map[string]bool{
 		identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure:       true,
@@ -61,7 +62,7 @@ func TestNonHumanIdentityKeySweepNeedsTheirRepository(t *testing.T) {
 }
 
 func TestBuildRateLimits_NonHumanIdentityKeysLimited(t *testing.T) {
-	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitDirectoryPerIP: 2, AgentOAuthProtocolPerIP: 3, AgentMachineChallengePerIP: 4, NonHumanIdentityKeysEnabled: true}
+	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitDirectoryPerIP: 2, NonHumanIdentityOAuthProtocolPerIP: 3, NonHumanIdentityMachineChallengePerIP: 4, NonHumanIdentityKeysEnabled: true}
 	limits := buildRateLimits(cfg)
 	for path, tag := range map[string]string{
 		identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure:       "non_human_identity_key_provisioner",
@@ -69,8 +70,8 @@ func TestBuildRateLimits_NonHumanIdentityKeysLimited(t *testing.T) {
 		identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure:          "non_human_identity_key_owner",
 		identityconnectgen.NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure:           "non_human_identity_key_owner",
 		identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure: "non_human_identity_key_approval",
-		identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure:                  "agent_machine_challenge",
-		identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure:               "agent_oauth_protocol",
+		identityconnectgen.IdentityServiceCreateNonHumanIdentityMachineChallengeProcedure:                  "non_human_identity_machine_challenge",
+		identityconnectgen.IdentityServiceExchangeNonHumanIdentityMachineCredentialProcedure:               "non_human_identity_oauth_protocol",
 	} {
 		limit, ok := middleware.MatchPathLimit(limits, path)
 		require.True(t, ok, path)
@@ -82,8 +83,8 @@ func TestBuildRateLimits_NonHumanIdentityKeysLimited(t *testing.T) {
 	assertQuotaExhausts(t, handler, identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure, "9.9.9.8", 2)
 	assertQuotaExhausts(t, handler, identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure, "9.9.9.8", 2)
 	assertQuotaExhausts(t, handler, identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure, "9.9.9.8", 2)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, "9.9.9.7", 4)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, "9.9.9.7", 3)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateNonHumanIdentityMachineChallengeProcedure, "9.9.9.7", 4)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceExchangeNonHumanIdentityMachineCredentialProcedure, "9.9.9.7", 3)
 
 	cfg.NonHumanIdentityKeysEnabled = false
 	_, ok := middleware.MatchPathLimit(buildRateLimits(cfg), identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure)

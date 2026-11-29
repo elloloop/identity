@@ -385,7 +385,7 @@ func passwordSignIn() SessionSignIn {
 func TestProjectConsole_CreateProject(t *testing.T) {
 	f := newConsoleFixture(t, true)
 
-	project, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "  Acme Storefront  ", "203.0.113.7", "test-agent")
+	project, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "  Acme Storefront  ", "203.0.113.7", "test-non-human-identity")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -409,7 +409,7 @@ func TestProjectConsole_CreateProject(t *testing.T) {
 		t.Errorf("audit = success %v actor %q details %s, want a successful project_created by the caller naming the project",
 			f.audit.successes[0], f.audit.actors[0], f.audit.details[0])
 	}
-	if got := f.audit.clientsOf(string(audit.EventProjectCreated)); !reflect.DeepEqual(got, [][2]string{{"203.0.113.7", "test-agent"}}) {
+	if got := f.audit.clientsOf(string(audit.EventProjectCreated)); !reflect.DeepEqual(got, [][2]string{{"203.0.113.7", "test-non-human-identity"}}) {
 		t.Errorf("audit client = %v, want the caller's address and user agent", got)
 	}
 }
@@ -486,9 +486,9 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 			},
 		},
 		{
-			name: "agent account", ctx: consoleCtx(), caller: "user-agent", want: ErrPermissionDenied,
+			name: "non-human identity", ctx: consoleCtx(), caller: "user-agent", want: ErrPermissionDenied,
 			prepare: func(f *consoleFixture) {
-				f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindAgent, Status: StatusActive, EmailVerified: true})
+				f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindNonHuman, Status: StatusActive, EmailVerified: true})
 			},
 		},
 		{
@@ -718,7 +718,7 @@ func TestProjectConsole_GetAndUpdateSettings(t *testing.T) {
 
 	stored, version, err := f.svc.UpdateProjectSettings(
 		consoleCtx(), testConsoleOwner, passwordSignIn(), projectID,
-		`{"access":{"mode":"open"},"tenants":{"self_service":false}}`, 4, "203.0.113.7", "test-agent",
+		`{"access":{"mode":"open"},"tenants":{"self_service":false}}`, 4, "203.0.113.7", "test-non-human-identity",
 	)
 	if err != nil {
 		t.Fatalf("UpdateProjectSettings: %v", err)

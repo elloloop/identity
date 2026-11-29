@@ -120,9 +120,10 @@ func (s *DomainService) SetDomainJoin(ctx context.Context, callerID string, sign
 // tenant that has verified that domain and lets it join. A project holds a
 // verified domain on one tenant at most, so the list has at most one entry
 // today. An account that could not join (an unverified email, a public
-// provider's domain, an anonymous, agent or inactive account) gets an empty
-// list, as does one already an active member, one removed from the
-// tenant (ErrRemovedFromTenant) and one suspended in it (ErrMemberSuspended).
+// provider's domain, an anonymous, non-human identity or inactive account)
+// gets an empty list, as does one already an active member, one removed from
+// the tenant (ErrRemovedFromTenant) and one suspended in it
+// (ErrMemberSuspended).
 func (s *MembershipService) ListJoinableTenants(ctx context.Context, callerID string) ([]*JoinableTenant, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {

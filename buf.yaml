@@ -36,7 +36,7 @@ breaking:
   #
   # v5.0.0 renames the non-human identity key surface. Two services, eleven
   # messages and one enum leave identity.proto under their old names and
-  # come back under new ones, and the key id field of the two agent-machine
+  # come back under new ones, and the key id field of the two non-human-identity-machine
   # messages that carry one changes name (same number, same type). The old
   # names are not kept as an additive path: the feature is off by default,
   # and serving one surface under two sets of names is the compatibility

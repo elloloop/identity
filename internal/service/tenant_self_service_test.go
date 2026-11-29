@@ -59,7 +59,7 @@ func withTenantsProject(selfService bool) context.Context {
 func TestCreateTenant_CreatesClaimedTenantOwnedByCaller(t *testing.T) {
 	f := newSelfServiceFixture(&config.Config{})
 
-	out, err := f.svc.CreateTenant(withTenantsProject(true), ssOwnerID, "  Acme Robotics  ", "203.0.113.7", "test-agent")
+	out, err := f.svc.CreateTenant(withTenantsProject(true), ssOwnerID, "  Acme Robotics  ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	require.NotNil(t, out.Tenant)

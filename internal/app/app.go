@@ -488,12 +488,13 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
-			// Agent creation is account creation by an authenticated person:
-			// each admitted call inserts a user row. The per-owner cap bounds
-			// how many an owner holds, not how fast rows churn through
-			// create and delete. Its own budget, the size of the signup
-			// budget, for the same reason as the parent-creates-child path.
-			PathPrefix: "/identity.v1.IdentityService/CreateAgent", Tag: "agent_create",
+			// Non-human identity creation is account creation by an
+			// authenticated person: each admitted call inserts a user row. The
+			// per-owner cap bounds how many an owner holds, not how fast rows
+			// churn through create and delete. Its own budget, the size of the
+			// signup budget, for the same reason as the parent-creates-child
+			// path.
+			PathPrefix: "/identity.v1.IdentityService/CreateNonHumanIdentity", Tag: "non_human_identity_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
@@ -501,7 +502,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			// inserts a tenant and a membership row. The per-user limit
 			// bounds what one account makes; this bounds one address making
 			// accounts to get around it. The signup budget, for the same
-			// reason as agent creation.
+			// reason as non-human identity creation.
 			PathPrefix: "/identity.v1.IdentityService/CreateTenant", Tag: "tenant_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
@@ -682,19 +683,19 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		// on top of the tenant's and each source's daily caps.
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
-	if cfg.AgentOAuthEnabled || cfg.NonHumanIdentityKeysEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, Tag: "agent_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentMachineChallengePerIP, 0)})
+	if cfg.NonHumanIdentityOAuthEnabled || cfg.NonHumanIdentityKeysEnabled {
+		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateNonHumanIdentityMachineChallengeProcedure, Tag: "non_human_identity_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityMachineChallengePerIP, 0)})
 	}
-	if cfg.AgentOAuthEnabled {
-		protocol := middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)
-		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineProcedure, identityconnectgen.IdentityServiceListAgentMachinesProcedure, identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure, identityconnectgen.IdentityServiceRevokeAgentMachineProcedure, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "agent_oauth_protocol", Limiter: protocol})
+	if cfg.NonHumanIdentityOAuthEnabled {
+		protocol := middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityOAuthProtocolPerIP, 0)
+		for _, path := range []string{nonHumanIdentityOAuthAuthorizePath, nonHumanIdentityOAuthTokenPath, nonHumanIdentityOAuthRevokePath, identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure, identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure, identityconnectgen.IdentityServiceRegisterNonHumanIdentityMachineIdentityKeyProcedure, identityconnectgen.IdentityServiceRegisterNonHumanIdentityMachineProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityMachinesProcedure, identityconnectgen.IdentityServiceSelectNonHumanIdentityMachineIdentitiesProcedure, identityconnectgen.IdentityServiceRevokeNonHumanIdentityMachineProcedure, identityconnectgen.IdentityServiceExchangeNonHumanIdentityMachineCredentialProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityMachineIdentitiesProcedure} {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_oauth_protocol", Limiter: protocol})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, Tag: "agent_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
-		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
+		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectNonHumanIdentityMachineProcedure, Tag: "non_human_identity_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityOAuthIntrospectionPerIP, 0)})
+		limits = append(limits, middleware.PathLimit{PathPrefix: nonHumanIdentityOAuthIntrospectPath, Tag: "non_human_identity_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityOAuthIntrospectionPerIP, 0)})
 	}
-	if cfg.NonHumanIdentityKeysEnabled && !cfg.AgentOAuthEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, Tag: "agent_oauth_protocol", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)})
+	if cfg.NonHumanIdentityKeysEnabled && !cfg.NonHumanIdentityOAuthEnabled {
+		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceExchangeNonHumanIdentityMachineCredentialProcedure, Tag: "non_human_identity_oauth_protocol", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityOAuthProtocolPerIP, 0)})
 	}
 	if cfg.NonHumanIdentityKeysEnabled {
 		// A person's calls come first, so they are counted apart from the
@@ -975,7 +976,7 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.AnonymousRetentionDays,
 		logger,
 	)
-	configureAgentOAuthSweep(sweep, deps)
+	configureNonHumanIdentityOAuthSweep(sweep, deps)
 	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
 	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
 	// COPPA data-minimization: one minimizer derived from the age gate +
@@ -1023,9 +1024,9 @@ func New(deps Deps) (*Built, error) {
 		}
 	}
 	configureNonHumanIdentityKeySweep(sweep, deps, nonHumanIdentityKeys)
-	exchanges, err := identityconnect.NewAgentExchangeMetrics(deps.MetricsRegistry)
+	exchanges, err := identityconnect.NewNonHumanIdentityExchangeMetrics(deps.MetricsRegistry)
 	if err != nil {
-		return nil, fmt.Errorf("agent exchange metrics: %w", err)
+		return nil, fmt.Errorf("non-human identity exchange metrics: %w", err)
 	}
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
@@ -1042,7 +1043,7 @@ func New(deps Deps) (*Built, error) {
 		}
 	}
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
-	handler.WithNonHumanIdentityKeys(nonHumanIdentityKeys).WithAgentExchangeMetrics(exchanges)
+	handler.WithNonHumanIdentityKeys(nonHumanIdentityKeys).WithNonHumanIdentityExchangeMetrics(exchanges)
 
 	mux := http.NewServeMux()
 	if err := mountIdentityService(mux, deps, authSvc, handler, nonHumanIdentityKeys, returnAllow); err != nil {
@@ -1154,7 +1155,7 @@ func New(deps Deps) (*Built, error) {
 		projectResolver,
 		logger,
 	)(chain)
-	chain = agentOAuthRequestBounds(deps.Config, chain)
+	chain = nonHumanIdentityOAuthRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)

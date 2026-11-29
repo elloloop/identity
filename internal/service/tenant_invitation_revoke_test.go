@@ -66,7 +66,7 @@ func TestRevokeTenantInvitation_OwnerRevokesAndTheTokenStopsRedeeming(t *testing
 	f := newRevokeFixture(t)
 	ctx := withProject(mTestProject)
 
-	got, err := f.svc.RevokeTenantInvitation(ctx, mAdminID, SessionSignIn{}, " "+mTestTenant+" ", " "+f.inv.ID+" ", "203.0.113.7", "test-agent")
+	got, err := f.svc.RevokeTenantInvitation(ctx, mAdminID, SessionSignIn{}, " "+mTestTenant+" ", " "+f.inv.ID+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, f.inv.ID, got.ID)
 	assert.Equal(t, InvitationStatusRevoked, got.Status)
@@ -75,7 +75,7 @@ func TestRevokeTenantInvitation_OwnerRevokesAndTheTokenStopsRedeeming(t *testing
 	assert.Equal(t, []map[string]any{{
 		"project_id": mTestProject, "tenant_id": mTestTenant, "role": RoleAdmin, "invited_by": mAdminID,
 	}}, f.audit.detailsOf(revokedEvent))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(revokedEvent))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(revokedEvent))
 	requireOneLogLine(t, f.logs, "tenant_invitation_revoked", map[string]any{
 		"project_id": mTestProject, "tenant_id": mTestTenant, "invitation_id": f.inv.ID, "user_id": mAdminID,
 	})

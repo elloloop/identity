@@ -13,7 +13,7 @@ import (
 func AssertDelegatedProfile(t *testing.T, signer jwt.DelegatedSigner) {
 	t.Helper()
 	now := time.Now().Unix()
-	claims := jwt.DelegatedAccessClaims{Sub: "agent", Kind: "agent", Actor: jwt.DelegatedActor{Sub: "owner"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "native", Scope: "files:read", GrantID: "grant", SID: "session", IssuedAt: now, ExpiresAt: now + 60, JWTID: "token-id"}
+	claims := jwt.DelegatedAccessClaims{Sub: "agent", Kind: "non_human", Actor: jwt.DelegatedActor{Sub: "owner"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "native", Scope: "files:read", GrantID: "grant", SID: "session", IssuedAt: now, ExpiresAt: now + 60, JWTID: "token-id"}
 	token, err := signer.SignDelegatedAccessToken(context.Background(), claims)
 	if err != nil {
 		t.Fatal(err)

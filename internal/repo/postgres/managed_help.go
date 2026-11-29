@@ -113,7 +113,7 @@ func tenantGovernorAccounts(ctx context.Context, tx pgx.Tx, projectID, tenantID,
 		  AND u.id <> $6 AND u.status = $7 AND u.kind = $8 AND u.email <> ''
 		ORDER BY u.id`,
 		projectID, tenantID, service.MembershipStatusActive, service.RoleOwner, service.RoleAdmin,
-		except, service.StatusActive, service.UserKindPerson)
+		except, service.StatusActive, service.UserKindHuman)
 	if err != nil {
 		return nil, err
 	}

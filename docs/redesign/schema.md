@@ -281,7 +281,7 @@ project; canonical email kept in `email` (H2). Organization linkage dropped.
 | `deactivated_at_ms` | BIGINT | N | Default `0`. |
 | `created_at_ms` | BIGINT | N | |
 | `updated_at_ms` | BIGINT | N | |
-| `email_domain` | TEXT COLLATE "C" | Y | 0046. Stored generated column: the email's lower-cased domain, `substring(lower(email COLLATE "C") FROM '@([^@]*)$')`; `NULL` for an email with no `@`. Read by the agent-governance triggers and by 0047's membership trigger. |
+| `email_domain` | TEXT COLLATE "C" | Y | 0046. Stored generated column: the email's lower-cased domain, `substring(lower(email COLLATE "C") FROM '@([^@]*)$')`; `NULL` for an email with no `@`. Read by the non-human-identity-governance triggers and by 0047's membership trigger. |
 
 - **PK:** `id`. **Unique:** `users_project_email_uidx (project_id, lower(email))`.
 - **Indexes:** `users_project_status_idx (project_id, status)`;
@@ -363,13 +363,13 @@ punycode domain (H3) — enforced in application code on `lower(domain)`.
   `tenant_id` → `tenants(id)` ON DELETE CASCADE.
 - **Triggers (0046):** a row that is, or becomes, verified changing `status`,
   `tenant_id` or `domain`, inserted verified or deleted while verified, revokes
-  the agent grants and machines of the members of the tenants involved and of
+  the non-human identity grants and machines of the members of the tenants involved and of
   the accounts on the domains involved. `tenants` has the same trigger on a
   change of `status` or `primary_domain`. Other writes revoke nothing. Both
-  call `invalidate_agent_oauth_governed`, which collects the governed users
+  call `invalidate_non_human_identity_oauth_governed`, which collects the governed users
   once — the tenants' members, and the accounts on the domains through
-  `agent_oauth_domain_users` and `users_project_email_domain_idx`, read only
-  when a domain is involved — and revokes their agents.
+  `non_human_identity_oauth_domain_users` and `users_project_email_domain_idx`, read only
+  when a domain is involved — and revokes their non-human identities.
 
 #### `domain_attempts` (per-tenant domain-attempt history) — 0046
 

@@ -56,7 +56,7 @@ type IdentityHandler struct {
 	// GATEWAY_CONSOLE_ENABLED is on and the build has a control plane, which
 	// disables them (CodeUnimplemented).
 	console              *service.ProjectConsoleService
-	agentOAuth           *service.AgentOAuthService
+	nonHumanIdentityOAuth           *service.NonHumanIdentityOAuthService
 	nonHumanIdentityKeys *service.NonHumanIdentityKeyService
 	exchanges            *prometheus.CounterVec
 	// directory backs LookupUsers and MatchTenantMemberPhones, authenticated
@@ -208,7 +208,7 @@ func clientUserAgent(headers headerReader) string {
 	return headers.Get("User-Agent")
 }
 
-func (h *IdentityHandler) WithAgentOAuth(oauth *service.AgentOAuthService) *IdentityHandler {
-	h.agentOAuth = oauth
+func (h *IdentityHandler) WithNonHumanIdentityOAuth(oauth *service.NonHumanIdentityOAuthService) *IdentityHandler {
+	h.nonHumanIdentityOAuth = oauth
 	return h
 }
