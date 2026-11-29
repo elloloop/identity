@@ -110,7 +110,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrRecoveryEmailLimit),
 		errors.Is(err, service.ErrPhoneMatchLimited),
 		errors.Is(err, service.ErrManagedAddressCheckLimited),
-		errors.Is(err, service.ErrManagedResetLimited):
+		errors.Is(err, service.ErrManagedSetupLimited):
 		// CodeResourceExhausted: lockout is a per-account quota of failed
 		// attempts. ResourceExhausted matches gRPC's documented semantics
 		// for "the resource is exhausted" / rate-limit-style failures and

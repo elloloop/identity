@@ -237,7 +237,7 @@ func issueSetupLink(ctx context.Context, tx pgx.Tx, op string, link setupLink) (
 			return nil, "", wrapPgErr(op+"(delivery count)", err)
 		}
 		if sent >= link.maxPerDeliveryEmail {
-			return nil, "", service.ErrManagedResetLimited
+			return nil, "", service.ErrManagedSetupLimited
 		}
 	}
 	var previousDelivery string

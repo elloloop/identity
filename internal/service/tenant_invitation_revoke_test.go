@@ -235,3 +235,16 @@ func TestRevokeTenantInvitation_RejectsMissingProjectCallerAndIDs(t *testing.T) 
 	f.requireRevokeRefused(t, mAdminID, mTestTenant, "", "invalid_argument")
 	assert.Equal(t, InvitationStatusPending, f.stored(t, mTestProject, f.inv.ID).Status)
 }
+
+// An admin revoking an owner's set-up link is refused by the store, and the
+// refusal is logged as the rule it is, not as a store failure.
+func TestRevokeTenantInvitation_OwnersSetupLinkRefusalIsNotAStoreError(t *testing.T) {
+	f := newRevokeFixture(t)
+	f.svc.WithManagedSetups(&managedSetupsMock{revoke: func(string, string, string, string) (*ManagedSetupRevoked, error) {
+		return nil, ErrPermissionDenied
+	}})
+
+	_, err := f.svc.RevokeTenantInvitation(withProject(mTestProject), mAdminID, SessionSignIn{}, mTestTenant, f.inv.ID, "", "")
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	f.requireRevokeRefused(t, mAdminID, mTestTenant, f.inv.ID, "not_permitted")
+}

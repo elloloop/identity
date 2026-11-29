@@ -165,7 +165,7 @@ func managedCreateRefusalReason(err error) string {
 		return "domain_unverified"
 	case errors.Is(err, ErrPermissionDenied):
 		return "not_permitted"
-	case isInvitationLimit(err):
+	case isManagedSetupLimit(err):
 		return "limited"
 	default:
 		return "store_error"

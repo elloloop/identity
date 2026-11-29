@@ -510,6 +510,9 @@ func (s *MembershipService) RevokeTenantInvitation(ctx context.Context, callerID
 		return refuse("not_found", err)
 	case errors.Is(err, ErrInvitationUsed):
 		return refuse("accepted", err)
+	case errors.Is(err, ErrPermissionDenied):
+		// Only an owner revokes an owner's set-up link.
+		return refuse("not_permitted", err)
 	case err != nil:
 		return refuse("store_error", err)
 	case !changed:
@@ -913,6 +916,14 @@ func (s *MembershipService) invitationLimits(now time.Time) InvitationLimits {
 func isInvitationLimit(err error) bool {
 	return errors.Is(err, ErrInvitationLimited) || errors.Is(err, ErrInvitationResendTooSoon) ||
 		errors.Is(err, ErrInviterLimited) || errors.Is(err, ErrInvitationRecipientLimited)
+}
+
+// isManagedSetupLimit reports whether err is one of the refusals
+// ManagedSetupStore answers past a limit, when it creates a set-up link or
+// resets an account: an invitation's limits, or its own cap per delivery
+// address.
+func isManagedSetupLimit(err error) bool {
+	return errors.Is(err, ErrManagedSetupLimited) || isInvitationLimit(err)
 }
 
 // requireProject resolves the caller's project, rejecting when none is in the
