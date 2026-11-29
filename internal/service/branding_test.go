@@ -135,9 +135,10 @@ func TestResolveBranding_ProductWithoutBrandingIsProjectBranding(t *testing.T) {
 	}
 }
 
-// TestResolveBranding_LinkBase: the link base resolves like every other
-// field, product over project over GATEWAY_EMAIL_LINK_BASE_URL, and stays
-// empty when none is set so the link keeps the app base.
+// TestResolveBranding_LinkBase: the link base a product or project names
+// resolves like every other field, product over project, and the
+// deployment's GATEWAY_EMAIL_LINK_BASE_URL stays apart, for emailLinkURL to
+// place after the console's pages.
 func TestResolveBranding_LinkBase(t *testing.T) {
 	t.Parallel()
 
@@ -152,15 +153,17 @@ func TestResolveBranding_LinkBase(t *testing.T) {
 		name, global, project, kids, product, want string
 	}{
 		{"none", "", "", "", "kids", ""},
-		{"global", "https://signin.example", "", "", "kids", "https://signin.example"},
-		{"project over global", "https://signin.example", "https://signin.acme.example", "", "kids", "https://signin.acme.example"},
+		{"global alone", "https://signin.example", "", "", "kids", ""},
+		{"project", "https://signin.example", "https://signin.acme.example", "", "kids", "https://signin.acme.example"},
 		{"product over project", "https://signin.example", "https://signin.acme.example", "https://signin.kids.acme.example", "kids", "https://signin.kids.acme.example"},
 		{"unnamed product gets the project's", "https://signin.example", "https://signin.acme.example", "https://signin.kids.acme.example", "", "https://signin.acme.example"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			cfg := &config.Config{EmailLinkBaseURL: tc.global}
-			assert.Equal(t, tc.want, resolveBranding(scope(tc.project, tc.kids), cfg, tc.product).linkBaseURL)
+			brand := resolveBranding(scope(tc.project, tc.kids), cfg, tc.product)
+			assert.Equal(t, tc.want, brand.linkBaseURL)
+			assert.Equal(t, tc.global, brand.deploymentLinkBaseURL)
 		})
 	}
 }

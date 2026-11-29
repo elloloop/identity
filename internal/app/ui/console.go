@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -59,6 +60,49 @@ type ConsoleOptions struct {
 	// change applies immediately. The page tells the person, so that a setting
 	// they just saved and do not yet see enforced is not taken for a failure.
 	SettingsApplyWithinSeconds int `json:"settingsApplyWithinSeconds"`
+	// SignUp is where the page lets a new developer get an account: one of
+	// the ConsoleSignUp values.
+	SignUp string `json:"signUp"`
+	// PasswordReset reports whether the page offers to mail a reset link for
+	// a forgotten password.
+	PasswordReset bool `json:"passwordReset"`
+}
+
+// Where the console lets a new developer get an account. The page itself
+// signs people up, except where the server asks for a check that a person is
+// human at sign-up: the page cannot show one, so it links to the server's own
+// sign-in page, which can. Where the developer project lets nobody sign up,
+// the page offers no way to.
+const (
+	ConsoleSignUpHere   = "console"
+	ConsoleSignUpHosted = "hosted"
+	ConsoleSignUpNone   = ""
+)
+
+// ConsoleSignUp is where the console offers sign-up; open reports whether the
+// developer project lets people create their own email accounts.
+func ConsoleSignUp(cfg *config.Config, open bool) string {
+	switch {
+	case !open:
+		return ConsoleSignUpNone
+	case humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordSignup):
+		return ConsoleSignUpHosted
+	default:
+		return ConsoleSignUpHere
+	}
+}
+
+// ConsolePasswordReset reports whether the console offers a reset link for a
+// forgotten password: the server mails them, and asks first for no check that
+// a person is human, which the page could not show.
+func ConsolePasswordReset(cfg *config.Config) bool {
+	return cfg.PasswordResetEnabled && !humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordReset)
+}
+
+// humanCheckDemanded reports whether the server asks for a check that a
+// person is human on an endpoint whose enforcement flag is enforced.
+func humanCheckDemanded(cfg *config.Config, enforced bool) bool {
+	return cfg.AssuranceEnabled && enforced
 }
 
 // consolePage is what the page template renders.

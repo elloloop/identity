@@ -70,6 +70,7 @@ ul { list-style: none; }
 fieldset { border: 0; min-width: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); text-underline-offset: 2px; }
+.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1 { font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
 h1:focus-visible { outline: none; }
@@ -305,6 +306,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         <input class="input" id="signin-password" name="password" type="password" autocomplete="current-password" required>
       </div>
       <button class="btn btn-primary btn-block" id="signin-submit" type="submit">Sign in</button>
+      <button class="btn btn-quiet btn-block" id="forgot-open" type="button" hidden>Forgot your password?</button>
     </form>
     <form id="code-form" method="post" novalidate hidden>
       <div class="stack">
@@ -327,7 +329,35 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       <button class="btn btn-primary btn-block" id="invite-submit" type="submit">Accept invitation</button>
       <button class="btn btn-quiet btn-block" id="invite-skip" type="button">Sign in instead</button>
     </form>
-    <p class="auth-foot" id="signup-foot">New here? <a href="../auth/" id="signup-link">Create an account</a></p>
+    <form id="signup-form" method="post" novalidate hidden>
+      <div class="stack">
+        <label class="field-label" for="signup-email">Email</label>
+        <input class="input" id="signup-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="stack">
+        <label class="field-label" for="signup-password">Choose a password</label>
+        <input class="input" id="signup-password" name="password" type="password" autocomplete="new-password" required>
+      </div>
+      <button class="btn btn-primary btn-block" id="signup-submit" type="submit">Create account</button>
+      <button class="btn btn-quiet btn-block" id="signup-back" type="button">Sign in instead</button>
+    </form>
+    <form id="forgot-form" method="post" novalidate hidden>
+      <div class="stack">
+        <label class="field-label" for="forgot-email">Email</label>
+        <input class="input" id="forgot-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <button class="btn btn-primary btn-block" id="forgot-submit" type="submit">Send a reset link</button>
+      <button class="btn btn-quiet btn-block" id="forgot-back" type="button">Back to sign in</button>
+    </form>
+    <form id="reset-form" method="post" novalidate hidden>
+      <div class="stack">
+        <label class="field-label" for="reset-password">New password</label>
+        <input class="input" id="reset-password" name="password" type="password" autocomplete="new-password" required>
+      </div>
+      <button class="btn btn-primary btn-block" id="reset-submit" type="submit">Change password</button>
+      <button class="btn btn-quiet btn-block" id="reset-back" type="button">Back to sign in</button>
+    </form>
+    <p class="auth-foot" id="signup-foot" hidden>New here? <button class="link-button" id="signup-open" type="button" hidden>Create an account</button><a href="../auth/" id="signup-link" hidden>Create an account</a></p>
     <noscript><p class="auth-foot">The console needs JavaScript to run.</p></noscript>
   </div>
 </main>
@@ -668,6 +698,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // ── Words for what went wrong ────────────────────────────────────────
 
   const SESSION_OVER = { text: 'Your session has ended. Sign in again to continue.' };
+  const TOO_MANY = { text: 'There were too many attempts. Wait a while, then try again.' };
   const UNREACHABLE = 'The server could not be reached. Check your connection and try again.';
   const CONSOLE_OFF = 'The project console is not turned on for this server.';
   const VERIFY_EMAIL = 'Verify your email address first. Follow the link in the message sent to you, then try again.';
@@ -697,7 +728,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   function signInProblem(err) {
     if (err.code === Code.unauthenticated) return { text: 'That email address and password do not match an account.' };
-    if (err.code === Code.resourceExhausted) return { text: 'There were too many attempts. Wait a while, then try again.' };
+    if (err.code === Code.resourceExhausted) return TOO_MANY;
     if (err.code === Code.unavailable) return { text: 'Signing in with a password is unavailable right now. Try again in a moment.' };
     if (err.code === Code.failedPrecondition && mentions(err, PASSWORD_CHANGE_MARK)) {
       return { text: 'This password was issued by an administrator and has to be replaced before it works here. Sign in to your app to choose a new one, then come back.' };
@@ -741,6 +772,45 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (err.code === Code.unauthenticated || err.code === Code.notFound) return { text: 'This invitation link is not valid. Open the link from the invitation email again.' };
     if (err.code === Code.permissionDenied) return { text: 'This invitation cannot be accepted here.', detail: said(err) };
     return commonProblem(err) || { text: 'The invitation could not be accepted.', detail: said(err) };
+  }
+
+  function signUpProblem(err) {
+    if (err.code === Code.invalidArgument) return { text: 'Check the email address and the password.', detail: said(err) };
+    if (err.code === Code.resourceExhausted) return TOO_MANY;
+    if (err.code === Code.permissionDenied && mentions(err, HUMAN_CHECK_MARK)) {
+      return { text: "This server asks for a check that you are human before a sign-up, and the console has no way to show one. Ask the server's operator how to sign up." };
+    }
+    if (err.code === Code.permissionDenied) return { text: 'This email address cannot be used to sign up here.', detail: said(err) };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'Signing up is not available on this server right now.', detail: said(err) };
+    return { text: 'The account could not be created.', detail: said(err) };
+  }
+
+  function forgotProblem(err) {
+    if (err.code === Code.invalidArgument) return { text: 'Check the email address.', detail: said(err) };
+    if (err.code === Code.resourceExhausted) return TOO_MANY;
+    if (err.code === Code.permissionDenied && mentions(err, HUMAN_CHECK_MARK)) {
+      return { text: "This server asks for a check that you are human before it sends a reset link, and the console has no way to show one. Ask the server's operator how to reset your password." };
+    }
+    return commonProblem(err) || { text: 'The reset link could not be sent.', detail: said(err) };
+  }
+
+  function resetProblem(err) {
+    if (err.code === Code.invalidArgument) return { text: 'That password cannot be used.', detail: said(err) };
+    if (err.code === Code.resourceExhausted) return TOO_MANY;
+    if (err.code === Code.permissionDenied && mentions(err, MANAGED_ACCOUNT_MARK)) {
+      return { text: 'An organization manages this account, so its password cannot be reset here.' };
+    }
+    if (err.code === Code.permissionDenied) return { text: "This account's password cannot be reset here.", detail: said(err) };
+    return commonProblem(err) || { text: 'The password was not changed.', detail: said(err) };
+  }
+
+  function verificationProblem(err) {
+    if (err.code === Code.unauthenticated || err.code === Code.notFound) {
+      return { text: 'This verification link has been used, has expired, or was sent to an address the account no longer has. Sign in, and the console offers to send a new one.' };
+    }
+    return commonProblem(err) || { text: 'Your email address could not be verified.', detail: said(err) };
   }
 
   function usersProblem(err) {
@@ -2392,36 +2462,68 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Signing in and out ───────────────────────────────────────────────
 
-  // An invitation's link names its token in the page's address.
-  const INVITATION_PARAM = 'token';
+  // An emailed link names its token in the page's address and, unless it is
+  // an invitation's, the page the token is for: a password reset's or an
+  // email verification's.
+  const LINK_TOKEN_PARAM = 'token';
+  const LINK_PAGE_PARAM = 'page';
+  const LINK_PAGE = Object.freeze({ resetPassword: 'reset-password', verifyEmail: 'verify-email' });
   const SIGN_IN_TITLE = 'Sign in';
   const SIGN_IN_LEAD = 'Manage your projects, their settings and their users.';
+  const CHECK_EMAIL = 'Check your email';
 
-  function invitationToken() {
-    return new URLSearchParams(location.search).get(INVITATION_PARAM) || '';
+  // Where the server lets a new developer get an account: on this page, or on
+  // the server's own sign-in page, which can show a check that the person is
+  // human where the server asks for one at sign-up. Anything else: nowhere.
+  const SIGN_UP = Object.freeze({ here: 'console', hosted: 'hosted' });
+  const signUpOffered = serverOptions.signUp === SIGN_UP.here || serverOptions.signUp === SIGN_UP.hosted;
+
+  function linkParam(name) {
+    return new URLSearchParams(location.search).get(name) || '';
   }
 
-  // Takes the token out of the address, so a reload, the history or a copied
-  // link does not carry it.
-  function forgetInvitation() {
+  // Takes the link's token out of the address, so a reload, the history or a
+  // copied link does not carry it.
+  function forgetLink() {
     const params = new URLSearchParams(location.search);
-    params.delete(INVITATION_PARAM);
+    params.delete(LINK_TOKEN_PARAM);
+    params.delete(LINK_PAGE_PARAM);
     const query = params.toString();
     history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
   }
 
+  const signin = {
+    root: byId('signin'), title: byId('signin-title'), lead: byId('signin-lead'), message: byId('signin-message'),
+    form: byId('signin-form'), email: byId('signin-email'), password: byId('signin-password'), submit: byId('signin-submit'),
+    forgot: byId('forgot-open'),
+    codeForm: byId('code-form'), code: byId('code-input'), codeSubmit: byId('code-submit'), codeBack: byId('code-back'),
+    challenge: '',
+  };
   const invite = {
     form: byId('invite-form'), name: byId('invite-name'), password: byId('invite-password'),
-    submit: byId('invite-submit'), skip: byId('invite-skip'), foot: byId('signup-foot'),
+    submit: byId('invite-submit'), skip: byId('invite-skip'),
   };
+  const signup = {
+    form: byId('signup-form'), email: byId('signup-email'), password: byId('signup-password'),
+    submit: byId('signup-submit'), back: byId('signup-back'),
+  };
+  const forgot = { form: byId('forgot-form'), email: byId('forgot-email'), submit: byId('forgot-submit'), back: byId('forgot-back') };
+  const reset = { form: byId('reset-form'), password: byId('reset-password'), submit: byId('reset-submit'), back: byId('reset-back') };
+  const foot = { root: byId('signup-foot'), open: byId('signup-open'), link: byId('signup-link') };
+
+  // Shows one of the card's forms under its title and lead, and hides the
+  // others. The way to sign up shows beside the sign-in form alone.
+  function showStep(form, title, lead) {
+    for (const each of [signin.form, signin.codeForm, invite.form, signup.form, forgot.form, reset.form]) {
+      each.hidden = each !== form;
+    }
+    signin.title.textContent = title;
+    signin.lead.textContent = lead;
+    foot.root.hidden = form !== signin.form || !signUpOffered;
+  }
 
   function showInvitationStep(kind, problem) {
-    signin.title.textContent = 'Accept your invitation';
-    signin.lead.textContent = 'Choose a password to set up your account. You become an owner of the project you were invited to.';
-    signin.form.hidden = true;
-    signin.codeForm.hidden = true;
-    invite.form.hidden = false;
-    invite.foot.hidden = true;
+    showStep(invite.form, 'Accept your invitation', 'Choose a password to set up your account. You become an owner of the project you were invited to.');
     showIn(signin.message, kind, problem);
     invite.name.focus();
   }
@@ -2436,9 +2538,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     setBusy(invite.submit, true, 'Accepting…');
     showIn(signin.message, '', null);
     try {
-      const answer = await rpc('AcceptInvitation', { invitationToken: invitationToken(), password, name: invite.name.value.trim() });
+      const answer = await rpc('AcceptInvitation', { invitationToken: linkParam(LINK_TOKEN_PARAM), password, name: invite.name.value.trim() });
       invite.password.value = '';
-      forgetInvitation();
+      forgetLink();
       if (answer.accessToken && answer.refreshToken) {
         startSession(answer, '');
       } else {
@@ -2452,31 +2554,144 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     setBusy(invite.submit, false);
   }
 
-  const signin = {
-    root: byId('signin'), title: byId('signin-title'), lead: byId('signin-lead'), message: byId('signin-message'),
-    form: byId('signin-form'), email: byId('signin-email'), password: byId('signin-password'), submit: byId('signin-submit'),
-    codeForm: byId('code-form'), code: byId('code-input'), codeSubmit: byId('code-submit'), codeBack: byId('code-back'),
-    challenge: '',
-  };
+  function showSignUpStep(kind, problem) {
+    if (!signup.email.value) signup.email.value = signin.email.value.trim();
+    showStep(signup.form, 'Create an account', 'With an account you can create projects and manage them here.');
+    showIn(signin.message, kind, problem);
+    (signup.email.value ? signup.password : signup.email).focus();
+  }
+
+  async function submitSignUp() {
+    const email = signup.email.value.trim();
+    const password = signup.password.value;
+    if (!email || !password) {
+      showIn(signin.message, 'error', { text: 'Enter your email address and choose a password.' });
+      (email ? signup.password : signup.email).focus();
+      return;
+    }
+    setBusy(signup.submit, true, 'Creating…');
+    showIn(signin.message, '', null);
+    try {
+      // The server answers an address that already has an account as it
+      // answers a new one, and mails that address a notice instead, so the
+      // answer is not read: either way the way on is the message. Its tokens
+      // would not open the console before the address is verified anyway.
+      await rpc('PasswordSignup', { email, password });
+      signup.password.value = '';
+      signin.email.value = email;
+      showPasswordStep('ok', { title: CHECK_EMAIL, text: 'A message is on its way to ' + email + '. Follow its link to verify your address, then sign in here.' });
+    } catch (err) {
+      showIn(signin.message, 'error', signUpProblem(err));
+    }
+    setBusy(signup.submit, false);
+  }
+
+  function showForgotStep(kind, problem) {
+    if (!forgot.email.value) forgot.email.value = signin.email.value.trim();
+    showStep(forgot.form, 'Reset your password', 'Enter the email address of your account, and a link to choose a new password is mailed to it.');
+    showIn(signin.message, kind, problem);
+    forgot.email.focus();
+  }
+
+  async function submitForgot() {
+    const email = forgot.email.value.trim();
+    if (!email) {
+      showIn(signin.message, 'error', { text: 'Enter the email address of your account.' });
+      forgot.email.focus();
+      return;
+    }
+    setBusy(forgot.submit, true, 'Sending…');
+    showIn(signin.message, '', null);
+    try {
+      // The server answers the same whether or not the address has an
+      // account, and so does the page.
+      await rpc('RequestPasswordReset', { email });
+      signin.email.value = email;
+      showPasswordStep('ok', { title: CHECK_EMAIL, text: 'If an account uses ' + email + ', a link to choose a new password is on its way to it. The link works once, for a limited time.' });
+    } catch (err) {
+      showIn(signin.message, 'error', forgotProblem(err));
+    }
+    setBusy(forgot.submit, false);
+  }
+
+  function showResetStep(kind, problem) {
+    showStep(reset.form, 'Choose a new password', 'You sign in with this password from now on.');
+    showIn(signin.message, kind, problem);
+    reset.password.focus();
+  }
+
+  // A reset link that no longer works sends its user back for a new one.
+  function resetLinkSpent() {
+    const problem = { text: 'This reset link has been used, has expired or is no longer valid. Ask for a new one.' };
+    if (serverOptions.passwordReset) showForgotStep('error', problem);
+    else showPasswordStep('error', problem);
+  }
+
+  async function submitReset() {
+    const password = reset.password.value;
+    if (!password) {
+      showIn(signin.message, 'error', { text: 'Choose a new password.' });
+      reset.password.focus();
+      return;
+    }
+    setBusy(reset.submit, true, 'Changing…');
+    showIn(signin.message, '', null);
+    try {
+      await rpc('ConfirmPasswordReset', { token: linkParam(LINK_TOKEN_PARAM), newPassword: password });
+      reset.password.value = '';
+      forgetLink();
+      showPasswordStep('ok', { text: 'Your password is changed. Sign in with it.' });
+    } catch (err) {
+      if (err.code === Code.unauthenticated || err.code === Code.notFound) {
+        reset.password.value = '';
+        forgetLink();
+        resetLinkSpent();
+      } else {
+        showIn(signin.message, 'error', resetProblem(err));
+        reset.password.focus();
+      }
+    }
+    setBusy(reset.submit, false);
+  }
+
+  // A verification link is spent the moment it is shown, so it is taken out
+  // of the address before the server is asked.
+  async function redeemVerification() {
+    const linkToken = linkParam(LINK_TOKEN_PARAM);
+    forgetLink();
+    showIn(signin.message, 'info', { text: 'Verifying your email address…' });
+    try {
+      await rpc('VerifyEmail', { token: linkToken });
+      showPasswordStep('ok', { text: 'Your email address is verified. Sign in to continue.' });
+    } catch (err) {
+      showPasswordStep('error', verificationProblem(err));
+    }
+  }
+
+  // Opens what the page's address asks for: an emailed link's page, or the
+  // sign-in form.
+  function openFromAddress() {
+    showSignIn('', null);
+    if (!linkParam(LINK_TOKEN_PARAM)) return;
+    const page = linkParam(LINK_PAGE_PARAM);
+    if (!page) showInvitationStep('', null);
+    else if (page === LINK_PAGE.verifyEmail) redeemVerification();
+    else if (page === LINK_PAGE.resetPassword) showResetStep('', null);
+    else forgetLink();
+  }
 
   function showPasswordStep(kind, problem) {
     signin.challenge = '';
     signin.code.value = '';
     signin.password.value = '';
-    signin.title.textContent = SIGN_IN_TITLE;
-    signin.lead.textContent = SIGN_IN_LEAD;
-    signin.codeForm.hidden = true;
-    invite.form.hidden = true;
-    invite.foot.hidden = false;
-    signin.form.hidden = false;
+    showStep(signin.form, SIGN_IN_TITLE, SIGN_IN_LEAD);
     showIn(signin.message, kind, problem);
     (signin.email.value ? signin.password : signin.email).focus();
   }
 
   function showCodeStep(challenge) {
     signin.challenge = challenge;
-    signin.form.hidden = true;
-    signin.codeForm.hidden = false;
+    showStep(signin.codeForm, SIGN_IN_TITLE, SIGN_IN_LEAD);
     showIn(signin.message, 'info', { text: 'Your password is right. This account also asks for a verification code.' });
     signin.code.focus();
   }
@@ -2587,17 +2802,44 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Wiring ───────────────────────────────────────────────────────────
 
-  // The sign-up page is the server's own, for the same project.
-  if (serverOptions.projectKey) {
-    byId('signup-link').setAttribute('href', '../auth/?project_key=' + encodeURIComponent(serverOptions.projectKey));
+  if (serverOptions.signUp === SIGN_UP.here) {
+    foot.open.hidden = false;
+  } else if (serverOptions.signUp === SIGN_UP.hosted) {
+    // The server's own sign-in page, for the same project.
+    if (serverOptions.projectKey) foot.link.setAttribute('href', '../auth/?project_key=' + encodeURIComponent(serverOptions.projectKey));
+    foot.link.hidden = false;
   }
+  signin.forgot.hidden = !serverOptions.passwordReset;
 
   invite.form.addEventListener('submit', (event) => {
     event.preventDefault();
     submitInvitation();
   });
   invite.skip.addEventListener('click', () => {
-    forgetInvitation();
+    forgetLink();
+    showPasswordStep('', null);
+  });
+
+  foot.open.addEventListener('click', () => showSignUpStep('', null));
+  signup.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitSignUp();
+  });
+  signup.back.addEventListener('click', () => showPasswordStep('', null));
+
+  signin.forgot.addEventListener('click', () => showForgotStep('', null));
+  forgot.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitForgot();
+  });
+  forgot.back.addEventListener('click', () => showPasswordStep('', null));
+
+  reset.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitReset();
+  });
+  reset.back.addEventListener('click', () => {
+    forgetLink();
     showPasswordStep('', null);
   });
 
@@ -2632,8 +2874,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     event.returnValue = '';
   });
 
-  showSignIn('', null);
-  if (invitationToken()) showInvitationStep('', null);
+  openFromAddress();
 })();
 </script>
 </body>

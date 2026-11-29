@@ -370,8 +370,10 @@ type ProjectBrandingConfig struct {
 	// "https://signin.kids.example.com"): the links become
 	// <base>/reset-password?token=… and <base>/verify-email?token=…. Empty
 	// falls back (in a product's block, to the project's base first) to the
-	// global GATEWAY_EMAIL_LINK_BASE_URL, else /auth/… on the project's
-	// primary auth domain. It takes the same values as that variable.
+	// project console for the developer project, which redeems them there
+	// when the console is on; then to the global GATEWAY_EMAIL_LINK_BASE_URL,
+	// else /auth/… on the project's primary auth domain. It takes the same
+	// values as that variable.
 	EmailLinkBaseURL string `json:"email_link_base_url"`
 }
 

@@ -315,3 +315,82 @@ func TestConsole_IsNotServedOffTheDeveloperProject(t *testing.T) {
 	require.NoError(t, chromedp.Run(ctx, chromedp.Evaluate(`!!document.getElementById('signin-form')`, &hasConsole)))
 	require.False(t, hasConsole, "the console page was served for the default project")
 }
+
+// openMailedLink opens, on the server, the console link last mailed to addr,
+// after checking it is the console's link for page.
+func (s *consoleServer) openMailedLink(t *testing.T, addr, page string) string {
+	t.Helper()
+	mailed := s.mail.linkTo(t, addr)
+	require.Equal(t, ui.ConsolePath, mailed.Path, "the link goes to the console")
+	require.Equal(t, page, mailed.Query().Get(service.ConsoleLinkPageParam), "the link names its page")
+	// The mailed link is on the app's address; the page is this server's.
+	opened, err := url.Parse(s.pageURL)
+	require.NoError(t, err)
+	opened.RawQuery = mailed.RawQuery
+	return opened.String()
+}
+
+// TestConsole_DeveloperSignsUpVerifiesAndSignsIn: a new developer signs up on
+// the page, follows the verification link the server mails to it, and signs
+// in to an empty project list.
+func TestConsole_DeveloperSignsUpVerifiesAndSignsIn(t *testing.T) {
+	s := startConsoleServer(t)
+	developer := uniqueEmail("console-signup")
+	ctx := newBrowser(t)
+
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.Navigate(s.pageURL),
+		chromedp.WaitVisible("signin-form", chromedp.ByID),
+		chromedp.Click("signup-open", chromedp.ByID),
+		chromedp.WaitVisible("signup-form", chromedp.ByID),
+		chromedp.SendKeys("signup-email", developer, chromedp.ByID),
+		chromedp.SendKeys("signup-password", consolePassword, chromedp.ByID),
+		chromedp.Click("signup-submit", chromedp.ByID),
+		waitForText("#signin-message", "Check your email"),
+	), "sign up on the page")
+
+	var address string
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.Navigate(s.openMailedLink(t, developer, "verify-email")),
+		waitForText("#signin-message", "Your email address is verified"),
+		chromedp.Location(&address),
+		chromedp.SendKeys("signin-email", developer, chromedp.ByID),
+		chromedp.SendKeys("signin-password", consolePassword, chromedp.ByID),
+		chromedp.Click("signin-submit", chromedp.ByID),
+		waitForText("#main", "No projects yet"),
+	), "verify the address from the mailed link, then sign in")
+	require.NotContains(t, address, "token=", "the page must take the spent token out of its address")
+}
+
+// TestConsole_DeveloperResetsAForgottenPassword: a developer asks the page for
+// a reset link, chooses a new password on the page the link opens, and signs
+// in with it.
+func TestConsole_DeveloperResetsAForgottenPassword(t *testing.T) {
+	s := startConsoleServer(t)
+	developer := uniqueEmail("console-reset")
+	s.account(t, s.developerProject, developer)
+	const newPassword = "N3w!Console#Password"
+	ctx := newBrowser(t)
+
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.Navigate(s.pageURL),
+		chromedp.WaitVisible("signin-form", chromedp.ByID),
+		chromedp.Click("forgot-open", chromedp.ByID),
+		chromedp.WaitVisible("forgot-form", chromedp.ByID),
+		chromedp.SendKeys("forgot-email", developer, chromedp.ByID),
+		chromedp.Click("forgot-submit", chromedp.ByID),
+		waitForText("#signin-message", "Check your email"),
+	), "ask for a reset link")
+
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.Navigate(s.openMailedLink(t, developer, "reset-password")),
+		chromedp.WaitVisible("reset-form", chromedp.ByID),
+		chromedp.SendKeys("reset-password", newPassword, chromedp.ByID),
+		chromedp.Click("reset-submit", chromedp.ByID),
+		waitForText("#signin-message", "Your password is changed"),
+		chromedp.SendKeys("signin-email", developer, chromedp.ByID),
+		chromedp.SendKeys("signin-password", newPassword, chromedp.ByID),
+		chromedp.Click("signin-submit", chromedp.ByID),
+		waitForText("#main", "No projects yet"),
+	), "choose a new password from the mailed link, then sign in with it")
+}

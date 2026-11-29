@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
+
+	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/service"
 )
 
 // consoleCSPNonce captures the nonce the console's policy admits scripts by.
@@ -169,12 +172,15 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 		opts ConsoleOptions
 		want string
 	}{
-		{ConsoleOptions{}, `{"projectKey":"","settingsApplyWithinSeconds":0}`},
-		{ConsoleOptions{ProjectKey: "pk_developers"}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":0}`},
-		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"projectKey":"","settingsApplyWithinSeconds":30}`},
-		{ConsoleOptions{ProjectKey: "pk_developers", SettingsApplyWithinSeconds: 300}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":300}`},
+		{ConsoleOptions{}, `{"projectKey":"","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
+		{ConsoleOptions{ProjectKey: "pk_developers"}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
+		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"projectKey":"","settingsApplyWithinSeconds":30,"signUp":"","passwordReset":false}`},
+		{
+			ConsoleOptions{ProjectKey: "pk_developers", SettingsApplyWithinSeconds: 300, SignUp: ConsoleSignUpHere, PasswordReset: true},
+			`{"projectKey":"pk_developers","settingsApplyWithinSeconds":300,"signUp":"console","passwordReset":true}`,
+		},
 		// A key is data in the page's script whatever it holds.
-		{ConsoleOptions{ProjectKey: `</script><script>alert(1)`}, `{"projectKey":"\u003c/script\u003e\u003cscript\u003ealert(1)","settingsApplyWithinSeconds":0}`},
+		{ConsoleOptions{ProjectKey: `</script><script>alert(1)`}, `{"projectKey":"\u003c/script\u003e\u003cscript\u003ealert(1)","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
 	} {
 		script := parseConsole(t, serveConsole(t, tc.opts, http.MethodGet, ConsolePath).Body.String()).script
 		if got := strings.Count(script, "const serverOptions = "+tc.want+";"); got != 1 {
@@ -187,7 +193,7 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 // script decides what to offer and what to say from each of them.
 func TestConsoleScriptReadsEveryOption(t *testing.T) {
 	script := servedConsole(t).script
-	for _, option := range []string{"projectKey", "settingsApplyWithinSeconds"} {
+	for _, option := range []string{"projectKey", "settingsApplyWithinSeconds", "signUp", "passwordReset"} {
 		if !strings.Contains(script, "serverOptions."+option) {
 			t.Errorf("the script never reads the %s option", option)
 		}
@@ -377,6 +383,68 @@ func TestConsoleScriptKeepsTokensOutOfStorage(t *testing.T) {
 	for _, store := range []string{"localStorage", "sessionStorage", "indexedDB", "document.cookie"} {
 		if strings.Contains(script, store) {
 			t.Errorf("the script uses %s", store)
+		}
+	}
+}
+
+// The page signs people up itself, except where the server asks for a check
+// that a person is human at sign-up, which only the server's own sign-in page
+// can show; where the developer project lets nobody sign up, it offers no way.
+func TestConsoleSignUp(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  config.Config
+		open bool
+		want string
+	}{
+		{"closed", config.Config{}, false, ConsoleSignUpNone},
+		{"open", config.Config{}, true, ConsoleSignUpHere},
+		{"open, a check enforced with assurance off", config.Config{AssuranceEnforcePasswordSignup: true}, true, ConsoleSignUpHere},
+		{"open, a check asked at sign-in only", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordLogin: true}, true, ConsoleSignUpHere},
+		{"open, a check asked at sign-up", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordSignup: true}, true, ConsoleSignUpHosted},
+		{"closed, a check asked at sign-up", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordSignup: true}, false, ConsoleSignUpNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ConsoleSignUp(&tc.cfg, tc.open); got != tc.want {
+				t.Fatalf("ConsoleSignUp = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A reset link is offered where the server mails one without first asking
+// for a check the page cannot show.
+func TestConsolePasswordReset(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  config.Config
+		want bool
+	}{
+		{"resets off", config.Config{}, false},
+		{"resets on", config.Config{PasswordResetEnabled: true}, true},
+		{"resets on, a check enforced with assurance off", config.Config{PasswordResetEnabled: true, AssuranceEnforcePasswordReset: true}, true},
+		{"resets on, a check asked", config.Config{PasswordResetEnabled: true, AssuranceEnabled: true, AssuranceEnforcePasswordReset: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ConsolePasswordReset(&tc.cfg); got != tc.want {
+				t.Fatalf("ConsolePasswordReset = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The page reads the server's words: where sign-up is, and the parameters and
+// pages of the links the developer project's emails carry to it.
+func TestConsoleScriptSpeaksTheServersWords(t *testing.T) {
+	script := servedConsole(t).script
+	for _, want := range []string{
+		"here: '" + ConsoleSignUpHere + "', hosted: '" + ConsoleSignUpHosted + "'",
+		"LINK_PAGE_PARAM = '" + service.ConsoleLinkPageParam + "'",
+		"LINK_TOKEN_PARAM = 'token'",
+		"resetPassword: 'reset-password', verifyEmail: 'verify-email'",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the script does not say %s", want)
 		}
 	}
 }

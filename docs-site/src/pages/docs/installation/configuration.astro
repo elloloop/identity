@@ -474,7 +474,9 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     the link is <code>/auth/reset-password?token=…</code> or
     <code>/auth/verify-email?token=…</code> on the request's project primary
     auth domain, else on <code>GATEWAY_APP_BASE_URL</code>, so your app must
-    serve those paths.
+    serve those paths. The developer project's are the exception: while the
+    project console is on, its links go to the console, which redeems them
+    (see <a href="/identity/docs/operations/project-console#developer-accounts">Project console</a>).
   </p>
   <p>
     A verification link proves only the address it was mailed to. Once the

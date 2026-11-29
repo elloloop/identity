@@ -237,6 +237,13 @@ actor.
   publishable key, and it sends that key in `X-Project-Key` with every call.
   Host staff use their own UI on the operator RPCs (above); a staff view in
   this page is Later.
+- **It is the developer project's app.** It signs developers up, and the
+  developer project's password-reset and email-verification links go to it,
+  as owner invitations do, unless that project names its own
+  `branding.email_link_base_url`. Elsewhere identity serves no such page,
+  and a page the host serves could not name the developer project to redeem
+  the token in, so without this a developer who signed up could never verify
+  their address and so never open the console.
 - **What each sees.** Developers see their own projects, the settings they
   may edit and their projects' users. Platform admins see everything above.
 

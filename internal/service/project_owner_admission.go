@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"go.uber.org/zap"
@@ -243,22 +242,6 @@ func (s *ProjectConsoleService) inviteOwner(devCtx context.Context, project *Adm
 	})
 	s.auditOwnerPending(devCtx, admission)
 	return &OwnerAppointmentResult{Pending: admission, EmailSent: mailErr == nil}, nil
-}
-
-// consoleInvitationLink is the link an owner invitation's email carries: the
-// console page, which redeems rawToken, on the developer project's own
-// address. It names the developer project by its publishable key, so the
-// page is served on a host other projects share too.
-func (s *ProjectConsoleService) consoleInvitationLink(devCtx context.Context, rawToken string) (string, error) {
-	key, err := s.PublishableKey(devCtx)
-	if err != nil {
-		return "", err
-	}
-	link := buildEmailLink(appBaseURL(devCtx, s.accounts.cfg)+ConsolePagePath, rawToken, emailLink{})
-	if key != "" {
-		link += "&" + ProjectKeyParam + "=" + url.QueryEscape(key)
-	}
-	return link, nil
 }
 
 // recordOwnerClaim records that the first developer account to prove the

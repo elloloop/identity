@@ -13,10 +13,8 @@ import (
 // The pages that redeem an emailed token, and the query parameters of the link
 // to them. Together they are the contract with whatever serves those pages: the
 // app at the app base URL (under appAuthPathPrefix); for a password reset or an
-// email verification, the sign-in hub at the email's link base when one is set
-// (resolveBranding: the product's or the project's branding.email_link_base_url,
-// else GATEWAY_EMAIL_LINK_BASE_URL); for a tenant invitation, the page at
-// GATEWAY_TENANT_INVITATION_PAGE_URL when set.
+// email verification, the page emailLinkURL locates; for a tenant invitation,
+// the page at GATEWAY_TENANT_INVITATION_PAGE_URL when set.
 const (
 	emailLinkPageResetPassword = "reset-password"
 	emailLinkPageVerifyEmail   = "verify-email"
@@ -82,19 +80,49 @@ func (s *AuthService) checkEmailLinkParams(p EmailLinkParams) (emailLink, error)
 	return emailLink{product: product, returnTo: returnTo}, nil
 }
 
-// emailLinkURL is the link an email carries to page, on brand's link base or
-// else the request's app base, with token and the checked link parameters.
-func (s *AuthService) emailLinkURL(ctx context.Context, brand resolvedBranding, page, token string, link emailLink) string {
-	return buildEmailLink(s.emailLinkPageURL(ctx, brand, page), token, link)
+// ConsoleEmailLinks locates the console's page for the emailed links of the
+// accounts it serves, the developer project's. The project console implements
+// it; a server without a console has none.
+type ConsoleEmailLinks interface {
+	// ConsoleEmailLink is the link to the console page that redeems rawToken
+	// for page, or ok=false when ctx's project is not the console's or the
+	// console does not redeem page.
+	ConsoleEmailLink(ctx context.Context, page, rawToken string) (link string, ok bool, err error)
 }
 
-// emailLinkPageURL locates page. The email's link base, when one resolved,
-// wins over a project's primary auth domain, because whoever set it serves
-// these pages there; otherwise the page is under /auth/ on the request's app
-// base URL.
+// emailLinkURL is the link a password-reset or email-verification email
+// carries to page, with token and the checked link parameters. It points at
+// the first of:
+//
+//  1. the base the product or the project names
+//     (branding.email_link_base_url), whose owner serves the pages there;
+//  2. the console, for an account of the developer project: the console is
+//     that project's app, and a page elsewhere could not name the project to
+//     redeem the token in;
+//  3. the deployment's base (GATEWAY_EMAIL_LINK_BASE_URL);
+//  4. /auth/ on the request's app base URL.
+func (s *AuthService) emailLinkURL(ctx context.Context, brand resolvedBranding, page, token string, link emailLink) (string, error) {
+	if brand.linkBaseURL == "" && s.consoleLinks != nil {
+		consoleLink, ok, err := s.consoleLinks.ConsoleEmailLink(ctx, page, token)
+		if err != nil {
+			return "", fmt.Errorf("locating the console's %s page: %w", page, err)
+		}
+		if ok {
+			return consoleLink, nil
+		}
+	}
+	return buildEmailLink(s.emailLinkPageURL(ctx, brand, page), token, link), nil
+}
+
+// emailLinkPageURL locates page outside the console. A link base, when one is
+// set, wins over a project's primary auth domain, because whoever set it
+// serves these pages there; otherwise the page is under /auth/ on the
+// request's app base URL.
 func (s *AuthService) emailLinkPageURL(ctx context.Context, brand resolvedBranding, page string) string {
-	if base := strings.TrimRight(brand.linkBaseURL, "/"); base != "" {
-		return base + "/" + page
+	for _, base := range []string{brand.linkBaseURL, brand.deploymentLinkBaseURL} {
+		if base = strings.TrimRight(base, "/"); base != "" {
+			return base + "/" + page
+		}
 	}
 	return appBaseURL(ctx, s.cfg) + appAuthPathPrefix + page
 }

@@ -93,6 +93,46 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
     is not a secret.
   </p>
 
+  <h2 id="developer-accounts">Signing up, verifying and resetting a password</h2>
+  <p>
+    The console is the developer project's app, so it serves that project's
+    account pages itself.
+  </p>
+  <ul>
+    <li>
+      <strong>Sign-up.</strong> Where the developer project lets people create
+      their own email accounts (<code>accounts.email_signup</code> is
+      <code>self</code>, its default, and <code>GATEWAY_PASSWORD_SIGNUP_ENABLED</code>
+      is on), <em>Create an account</em> opens a form on the page. The new
+      account is mailed a verification link and opens the console once its
+      address is verified. Where the server asks for a check that a person is
+      human at sign-up (<code>GATEWAY_ASSURANCE_ENABLED</code> with
+      <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code>), the page cannot
+      show that check and links to the server's sign-in page,
+      <code>/auth/?project_key=…</code>, instead. Otherwise it offers no
+      sign-up.
+    </li>
+    <li>
+      <strong>Forgotten password.</strong> The sign-in form offers a reset link
+      where the server mails them (<code>GATEWAY_PASSWORD_RESET_ENABLED</code>)
+      without first asking for a check that a person is human
+      (<code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET</code> with assurance
+      on). The page says the same thing whether or not the address has an
+      account.
+    </li>
+    <li>
+      <strong>The links.</strong> The developer project's password-reset and
+      email-verification emails link to the page, as owner invitations do:
+      <code>/console/?token=…&amp;page=verify-email</code> or
+      <code>…&amp;page=reset-password</code>, with the project's publishable
+      key, on the project's primary auth domain, else on
+      <code>GATEWAY_APP_BASE_URL</code>. Make sure that address reaches this
+      server. <code>GATEWAY_EMAIL_LINK_BASE_URL</code> does not apply to them;
+      the developer project's own <code>branding.email_link_base_url</code>
+      does, if you would rather serve those pages yourself.
+    </li>
+  </ul>
+
   <h2 id="settings-of-the-console">The console's settings</h2>
   <p>
     The <code>console</code> section of the developer project's
