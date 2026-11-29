@@ -262,6 +262,10 @@ type ControlPlaneAdminService struct {
 	// has no control plane (memory), which leaves platform admins off and
 	// makes CreateFirstPlatformAdmin return ErrUnimplemented.
 	admins PlatformAdminStore
+	// console appoints and removes the console accounts that manage a
+	// project (WithProjectConsole). nil unless the console is served, which
+	// makes the project-member admin RPCs return ErrUnimplemented.
+	console *ProjectConsoleService
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

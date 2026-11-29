@@ -1558,6 +1558,10 @@ type AuthService struct {
 	// with access.admit_tenant_invitations create an account for a proven
 	// address. nil admits no such account.
 	openInvitations OpenInvitationReader
+	// ownerInvitations judges and redeems an invitation an operator sent to
+	// make its invitee a project's owner (WithOwnerInvitations). Without one
+	// no such invitation is accepted.
+	ownerInvitations OwnerInvitationRedeemer
 	// managedSetups and managedTenants set managed accounts up from their
 	// links (WithManagedAccounts). Either nil sets none up.
 	managedSetups  ManagedSetupStore
@@ -1757,6 +1761,13 @@ func (s *AuthService) WithTenantAutoFormer(af TenantAutoFormStore) *AuthService 
 // ErrTenantSelectionDisabled, inside a TenantSelectionRefusedError.
 func (s *AuthService) WithTenantSelection(r UserTenantReader) *AuthService {
 	s.tenantSelection = r
+	return s
+}
+
+// WithOwnerInvitations wires what AcceptInvitation asks about an invitation
+// that appoints a project's owner, and returns the service for chaining.
+func (s *AuthService) WithOwnerInvitations(r OwnerInvitationRedeemer) *AuthService {
+	s.ownerInvitations = r
 	return s
 }
 

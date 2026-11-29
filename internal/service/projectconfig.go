@@ -121,6 +121,12 @@ type ProjectConfig struct {
 	// the delivery channels. Unset is the deployment's behaviour unchanged.
 	// A control-plane project only. See ProjectPhoneConfig.
 	Phone ProjectPhoneConfig `json:"phone"`
+
+	// Console holds what the project console lets project owners do: create
+	// projects, be appointed owner, act on their projects' users, and which
+	// settings they edit. It takes effect only in the developer project's
+	// config (GATEWAY_DEVELOPER_PROJECT_ID). See ProjectConsoleConfig.
+	Console ProjectConsoleConfig `json:"console"`
 }
 
 // ProjectAgeGateConfig may require DOB completion without changing sibling projects.
@@ -428,7 +434,7 @@ func (c ProjectConfig) Validate() error {
 	if err := c.Phone.validate(); err != nil {
 		return err
 	}
-	return nil
+	return c.Console.validate()
 }
 
 // validate rejects a present-but-incomplete provider block. A provider block

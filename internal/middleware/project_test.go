@@ -405,8 +405,43 @@ func TestProjectResolver_AuthUIRoute_UnknownKeyRejected(t *testing.T) {
 	assert.False(t, cap.called)
 }
 
-// Parameter-based keys are scoped to the hosted OAuth routes: a project_key
-// query parameter anywhere else is ignored.
+// The console page is served for the developer project alone, so a browser
+// opens it by that project's key in the query string, where it cannot send
+// the header.
+func TestProjectResolver_ConsoleRoute_ResolvesByQueryParam(t *testing.T) {
+	resolver := &fakeProjectResolver{
+		byKey: map[string]*service.ResolvedProject{"pk_developers": {ID: "developers", StorageScopeID: "developers"}},
+	}
+	rec, cap := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
+		r.Method = http.MethodGet
+		r.URL.Path = ConsolePathPrefix
+		r.URL.RawQuery = "token=invitation-token&project_key=pk_developers"
+	})
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotNil(t, cap.scope)
+	assert.Equal(t, "developers", cap.scope.ProjectID)
+
+	// Without a key the page's address resolves like any other.
+	rec, cap = serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
+		r.Method = http.MethodGet
+		r.URL.Path = ConsolePathPrefix
+	})
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotNil(t, cap.scope)
+	assert.Equal(t, defProjectID, cap.scope.ProjectID)
+
+	// An unknown key is rejected, never downgraded to the default project.
+	rec, cap = serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
+		r.Method = http.MethodGet
+		r.URL.Path = ConsolePathPrefix
+		r.URL.RawQuery = "project_key=pk_typo"
+	})
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.False(t, cap.called)
+}
+
+// Parameter-based keys are scoped to the hosted OAuth routes, the auth UI and
+// the console page: a project_key query parameter anywhere else is ignored.
 func TestProjectResolver_NonOAuthRoute_QueryParamIgnored(t *testing.T) {
 	resolver := &fakeProjectResolver{
 		byKey: map[string]*service.ResolvedProject{"pk_live_q": {ID: "proj-q", StorageScopeID: "scope-q"}},

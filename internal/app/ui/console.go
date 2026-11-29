@@ -9,13 +9,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elloloop/identity/internal/service"
 )
 
 //go:embed console_assets/index.html
 var consoleFS embed.FS
 
 // ConsolePath is where the project console is served.
-const ConsolePath = "/console/"
+const ConsolePath = service.ConsolePagePath
 
 // consolePageFile is the console's one document: markup, style and script.
 const consolePageFile = "console_assets/index.html"
@@ -45,8 +47,12 @@ const (
 
 // ConsoleOptions is what the server tells the page at render time.
 type ConsoleOptions struct {
-	// SelfServiceProjects reports whether a signed-in account may create a project.
-	SelfServiceProjects bool `json:"selfServiceProjects"`
+	// ProjectKey is the developer project's publishable key. The page sends
+	// it in X-Project-Key with every call, sign-in included, so each reaches
+	// the project console accounts belong to whatever address the page was
+	// opened on. It is a public lookup key, not a secret. Empty when the
+	// project has none, in which case the page's calls resolve by its host.
+	ProjectKey string `json:"projectKey"`
 	// SettingsApplyWithinSeconds is how long a saved change can take to govern
 	// sign-ins: the lifetime of the server's project-resolution cache, which
 	// goes on answering from the settings it read until then. 0 means a saved
@@ -64,8 +70,9 @@ type consolePage struct {
 	Options ConsoleOptions
 }
 
-// ConsoleHandler serves the project console page.
-func ConsoleHandler(opts ConsoleOptions) http.Handler {
+// ConsoleHandler serves the project console page with the options it reads
+// for each request.
+func ConsoleHandler(options func(*http.Request) (ConsoleOptions, error)) http.Handler {
 	page := template.Must(template.ParseFS(consoleFS, consolePageFile))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The page builds every address it calls relative to ConsolePath, so
@@ -77,6 +84,11 @@ func ConsoleHandler(opts ConsoleOptions) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", consoleAllowedMethods)
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		opts, err := options(r)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		nonceBytes := make([]byte, consoleNonceBytes)

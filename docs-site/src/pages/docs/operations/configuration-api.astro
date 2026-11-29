@@ -37,12 +37,32 @@ import { Code } from "astro-expressive-code/components";
   </table>
   </div>
   <p>
-    All of them are operator RPCs. They take the admin secret in the
-    <code>X-Admin-Secret</code> header and no access token, answer
-    <code>PERMISSION_DENIED</code> for a wrong or missing secret, and
-    <code>UNIMPLEMENTED</code> when <code>GATEWAY_ADMIN_API_SECRET</code> is
-    unset or the server runs without the postgres driver.
+    All of them are operator RPCs, and take either credential an operator RPC
+    takes:
   </p>
+  <ul>
+    <li>
+      the admin secret in the <code>X-Admin-Secret</code> header, for scripts
+      and deployment tooling;
+    </li>
+    <li>
+      a <a href="/identity/docs/operations/platform-admins">platform admin's</a>
+      access token in <code>Authorization: Bearer</code>, with the staff
+      project's publishable key in <code>X-Project-Key</code>. This is what a
+      host's own admin UI uses: each person signs in to the staff project as
+      themselves, with a second factor, and the admin secret never reaches a
+      browser. A write also needs a recent sign-in.
+    </li>
+  </ul>
+  <p>
+    Anything else is <code>PERMISSION_DENIED</code>. A server that accepts
+    neither credential, or runs without the postgres driver, answers
+    <code>UNIMPLEMENTED</code>.
+  </p>
+  <Code lang="bash" code={`# The same call from a host's admin UI, as a signed-in platform admin.
+curl -s https://auth.example.com/identity.v1.IdentityService/AdminListProjects \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "X-Project-Key: $STAFF_PROJECT_KEY" \\
+  -H 'Content-Type: application/json' -d '{"limit":50}'`} />
 
   <h2 id="projects">Listing projects</h2>
   <p>

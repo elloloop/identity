@@ -1,5 +1,86 @@
 # Upgrade guide
 
+## Next — the console takes developer-project accounts, and its settings are stored (migrations `0075_add_project_owner_admissions`, `0076_exempt_console_from_agent_revocation`, schema 76; SQLite `0037`; `GATEWAY_DEVELOPER_PROJECT_ID` (required by the console); a `console` section in `config_json`; additive RPCs `AdminAppointProjectOwner`, `AdminListProjectMembers`, `AdminRemoveProjectMember`, `ListProjectUsers`, `GetProjectUser`, `InviteProjectUser`, `DeactivateProjectUser`, `ReactivateProjectUser`, `DeleteProjectUser`, `SendProjectUserPasswordReset`, `SetProjectUserRole`; additive fields `GetProjectSettingsResponse.editable_sections`, `ListProjectUsersResponse.allowed_actions`; audit events `project_owner_admission_pending`, `project_owner_appointed`, `project_member_removed`, `user_role_changed`)
+
+For a server that does not set `GATEWAY_CONSOLE_ENABLED`, the migrations
+apply and an admin's `UpdateUser` that changes a role now records
+`user_role_changed`; nothing else changes. The console, added in the entry
+below, has not been in a release before, so this entry and that one together
+describe it as it ships.
+
+- **Console accounts are accounts of a developer project**, kept apart from
+  the default project's.
+  - Set `GATEWAY_DEVELOPER_PROJECT_ID` to the id the project should have,
+    for example `developers`. `GATEWAY_CONSOLE_ENABLED` refuses to boot
+    without it, and the id must differ from `GATEWAY_DEFAULT_PROJECT_ID` and
+    from `GATEWAY_STAFF_PROJECT_ID`.
+  - The server creates the project at boot when no project has that id: its
+    own storage scope, one publishable key, an empty config. A project that
+    already has the id is used as it is. Boot fails when another project
+    already holds a storage scope of that name.
+  - **A new developer project admits nobody.** Nobody signs up or signs in
+    to the console until you give the project an access mode with
+    `UpsertProjectConfig`.
+- **Creating projects** is `console.self_service_projects` and
+  `console.max_projects_per_account` in the developer project's
+  `config_json`, read on every call:
+
+  ```json
+  {"access": {"mode": "invite"}, "console": {"self_service_projects": true, "max_projects_per_account": 10}}
+  ```
+
+  `CreateProject` is off until you store `self_service_projects: true`.
+- **The `console` section** also holds `owner_admission`,
+  `owner_user_actions`, `owner_editable_settings` and
+  `reauthentication_max_age_seconds`. It takes effect only in the developer
+  project's config. See
+  [Project console](../docs-site/src/pages/docs/operations/project-console.astro)
+  for each setting, its default and its range.
+- **Opening the page.** `/console/` now answers only on a request that names
+  the developer project: on one of its auth domains, or as
+  `/console/?project_key=<its publishable key>`. The key is logged at boot
+  (`developer_project_ensured`). On the default project's address the page
+  is 404. The page sends the key in `X-Project-Key` with every call, and a
+  script that calls the console RPCs must do the same.
+- **Appointing owners.**
+  `AdminAppointProjectOwner` makes someone the owner of a project you
+  created: an existing developer account at once, an address by a mailed
+  single-use invitation that sets its account up, or, where you list
+  `verified_email`, the first account to prove an address.
+  `AdminListProjectMembers` shows members and pending appointments, and
+  `AdminRemoveProjectMember` removes either. An invitation's token goes
+  only into its email, so that method needs a mailer that delivers. The
+  three take the admin secret or a platform admin's token, as every operator
+  RPC does. The developer and staff projects have no members.
+- **Owners manage their projects' users** through the eight new console
+  RPCs and the page's Users tab. Each action must be listed in
+  `owner_user_actions` (all but `delete` by default) and needs a sign-in
+  within `reauthentication_max_age_seconds` (900 by default). An owner never
+  sets a password or sees a credential. Each action is recorded in the audit
+  log of the project acted on, with the owner as actor.
+- **What members may edit** is now `owner_editable_settings`, with the list
+  from the entry below as its default. It cannot name `oauth`, `assurance`
+  or `console`, and of `accounts` members still edit only `email_signup` and
+  `username_signup`.
+- **Agent machines.** A change to the `console` section leaves a project's
+  agent machines and agent authorizations standing.
+- **Go API.** `service.NewProjectConsoleService` takes a
+  `ProjectConsoleDeps`; `ProjectMemberStore` gains the appointment methods;
+  `ui.ConsoleHandler` takes a function that returns the page's options;
+  `middleware.ScopeFromResolved` is now `(*service.ResolvedProject).Scope`.
+
+### Migrations
+
+- `0075_add_project_owner_admissions` creates `project_owner_admissions`
+  with foreign keys to `projects` and `users`, taking SHARE ROW EXCLUSIVE on
+  both for the length of the catalog change; `lock_timeout` bounds the wait
+  at 10 seconds. On a timeout it rolls back and leaves version 75 dirty: run
+  `identity migrate force` with the version applied before it, then
+  `identity migrate` again. Rolling back drops the pending appointments and
+  keeps the memberships.
+- `0076_exempt_console_from_agent_revocation` (SQLite `0037`) replaces one
+  function in place and locks no table.
+
 ## Next — configuration reference: every project setting and server setting, described through the API (no migration; additive RPCs `AdminDescribeProjectSettings`, `AdminGetServerSettings`, `AdminListProjects`; additive fields `GetProjectConfigResponse.version`, `UpsertProjectConfigRequest.expected_version`, `UpsertProjectConfigResponse.version`; `ControlPlaneProjectStore.ListProjects`, `ControlPlaneAdminService.WithServerConfig`, `Config.ServerSettings` (Go API))
 
 Nothing changes for an existing caller. See
@@ -94,32 +175,33 @@ See [ADR-0023](./adr/0023-staff-and-developer-projects.md). Nothing changes unti
 
 `0073_add_session_second_factor` adds a boolean with a constant default to `sessions`: a catalog-only change that briefly takes ACCESS EXCLUSIVE on `sessions`. `0074_add_platform_admin_grants` creates `platform_admin_grants` with foreign keys to `projects` and `users` (SHARE ROW EXCLUSIVE on both while the triggers are added) and drops `platform_admins`. Both bound the lock wait with `lock_timeout` 10s; on a timeout, `identity migrate force` the previous version and migrate again. Rolling back restores an empty `platform_admins` and leaves no platform admin.
 
-## Next — project console: a project's own members manage it, signed in with an account (migration `0072_add_project_members`, schema 72; additive RPCs `CreateProject`, `ListMyProjects`, `GetProjectSettings`, `UpdateProjectSettings`; audit events `project_created`, `project_settings_updated`; `GATEWAY_CONSOLE_ENABLED`, `GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED`, `GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT` (all off by default); a page at `/console/`; `ProjectMemberStore`, `ProjectConsoleService` (Go API))
+## Next — project console: a project's own members manage it, signed in with an account (migration `0072_add_project_members`, schema 72; additive RPCs `CreateProject`, `ListMyProjects`, `GetProjectSettings`, `UpdateProjectSettings`; audit events `project_created`, `project_settings_updated`; `GATEWAY_CONSOLE_ENABLED` (off by default); a page at `/console/`; `ProjectMemberStore`, `ProjectConsoleService` (Go API))
 
 Nothing changes until `GATEWAY_CONSOLE_ENABLED` is set. See
-[ADR-0022](./adr/0022-project-console-and-project-members.md).
+[ADR-0022](./adr/0022-project-console-and-project-members.md) and, for the
+developer project, the `console` settings and appointing owners, the entry
+above and [ADR-0023](./adr/0023-staff-and-developer-projects.md).
 
 - **What it is.** With `GATEWAY_CONSOLE_ENABLED=true` (postgres only; any
   other driver refuses to boot) the server serves a page at `/console/`
-  where an account of the **default project** signs in and manages the
-  projects it is a member of. The operator's admin secret is not involved
+  where an account of the **developer project** (`GATEWAY_DEVELOPER_PROJECT_ID`)
+  signs in and manages the projects it is a member of. The operator's admin secret is not involved
   and its RPCs are unchanged.
-- **Creating projects.** `GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED=true`
-  lets a console account create a project it owns (`CreateProject`), up to
-  `GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT` (0 to 100; 0 selects the
-  default, 10), and spends a per-address budget the size of
+- **Creating projects.** `console.self_service_projects: true` in the
+  developer project's config lets a console account create a project it owns
+  (`CreateProject`), up to `console.max_projects_per_account` (1 to 100;
+  unset selects 10), and spends a per-address budget the size of
   `GATEWAY_RATE_LIMIT_SIGNUP_PER_IP` over HTTP. Through an embedder's native
   gRPC server that budget is the host's to enforce, as it is for
   `CreateTenant`. It needs `GATEWAY_CONSOLE_ENABLED`. A project made this way
   has one publishable credential and **no access mode, so nobody can sign up
   or sign in to it until its owner chooses one** in the console.
-- **Who can reach it.** Console accounts are the default project's accounts,
-  so `GATEWAY_DEFAULT_PROJECT_ACCESS_MODE` decides who can have one. With
-  that mode `open` and self-service projects on, anyone can create a
-  project. A caller must be an active person with a verified email; an
+- **Who can reach it.** Console accounts are the developer project's
+  accounts, so its access mode decides who can have one. With that mode
+  `open` and self-service projects on, anyone can create a project. A caller must be an active person with a verified email; an
   agent, an anonymous account and a tenant-managed account are refused.
-- **What a member can change.** Only these sections of a project's
-  `config_json`: `access`, `age_gate`, `anonymous`, `cors`, `guardian`,
+- **What a member can change.** By default (`console.owner_editable_settings`
+  changes it) only these sections of a project's `config_json`: `access`, `age_gate`, `anonymous`, `cors`, `guardian`,
   `jurisdictions`, `login`, `recovery_emails`, `tenants`, and in `accounts`
   the fields `email_signup` and `username_signup`. Everything else (`oauth`,
   `accounts.domain`, `branding`, `email_delivery`, `phone`, `passkey`,
@@ -140,15 +222,9 @@ Nothing changes until `GATEWAY_CONSOLE_ENABLED` is set. See
   `jurisdictions`, which the guardrail is built on. A project with no
   guardrail leaves both to its members, with no floor: review them before
   adding a guardrail.
-- **Existing projects.** A project an operator created has no members, so
-  nobody sees it in the console. There is no RPC yet to add a member to one;
-  until there is, an operator who wants a project in someone's console adds
-  the row (`user_id` is the id of an account of the default project):
-
-  ```sql
-  INSERT INTO project_members (project_id, user_id, role, created_at_ms)
-  VALUES ('<project id>', '<account id>', 'owner', (extract(epoch FROM now()) * 1000)::bigint);
-  ```
+- **Existing projects.** A project an operator created has no members until
+  the operator appoints an owner with `AdminAppointProjectOwner` (the entry
+  above).
 - **Deleting an account** deletes its memberships. A project whose only
   owner is deleted keeps running and is the operator's to manage.
 

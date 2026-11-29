@@ -141,6 +141,9 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient": true,
 	"/identity.v1.IdentityService/AdminSetProjectAssurance":          true,
 	"/identity.v1.IdentityService/AdminGetProjectAssurance":          true,
+	"/identity.v1.IdentityService/AdminAppointProjectOwner":          true,
+	"/identity.v1.IdentityService/AdminListProjectMembers":           true,
+	"/identity.v1.IdentityService/AdminRemoveProjectMember":          true,
 	"/identity.v1.IdentityService/AdminGrantPlatformAdmin":           true,
 	"/identity.v1.IdentityService/AdminRevokePlatformAdmin":          true,
 	"/identity.v1.IdentityService/AdminListPlatformAdmins":           true,
@@ -204,8 +207,8 @@ const authUIPrefix = "/auth/"
 // is a static document a browser loads before anyone has signed in, so it
 // carries no JWT; the RPCs it then calls are authenticated like any other.
 const (
-	consoleMountPath  = "/console"
-	ConsolePathPrefix = consoleMountPath + "/"
+	consoleMountPath  = service.ConsoleMountPath
+	ConsolePathPrefix = service.ConsolePagePath
 )
 
 // isAuthExempt reports whether path bypasses JWT enforcement: either an

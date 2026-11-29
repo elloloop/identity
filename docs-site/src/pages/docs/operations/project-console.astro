@@ -7,16 +7,18 @@ import { Code } from "astro-expressive-code/components";
   <h1>Project console</h1>
   <p>
     The console is a page the server serves at <code>/console/</code> where
-    the people who own a project manage it with their own account. They do
-    not need the operator's admin secret, which reaches every project on the
-    server. A project's settings decide who can sign in to it, so this is
-    where its owner chooses whether it has open sign-up, tenants, individual
-    accounts, child accounts and so on.
+    the people who own a project manage it with their own account: its
+    settings, and its users. They do not need the operator's admin secret,
+    which reaches every project on the server.
   </p>
 
   <h2 id="turning-it-on">Turning it on</h2>
-  <p>The console is off by default and needs the postgres driver.</p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Console settings">
+  <p>
+    The console is off by default and needs the postgres driver. Two
+    environment variables turn it on. Everything else about it is a stored
+    setting, described below.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Console environment variables">
   <table>
     <thead>
       <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
@@ -25,49 +27,160 @@ import { Code } from "astro-expressive-code/components";
       <tr>
         <td><code>GATEWAY_CONSOLE_ENABLED</code></td>
         <td><code>false</code></td>
-        <td>Serves the page and its RPCs.</td>
+        <td>Serves the page and its RPCs. Needs the developer project.</td>
       </tr>
       <tr>
-        <td><code>GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED</code></td>
-        <td><code>false</code></td>
-        <td>Lets a console account create a project it owns. Needs the console.</td>
-      </tr>
-      <tr>
-        <td><code>GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT</code></td>
-        <td><code>10</code></td>
-        <td>How many projects one account may own, up to 100.</td>
+        <td><code>GATEWAY_DEVELOPER_PROJECT_ID</code></td>
+        <td>none</td>
+        <td>
+          The project console accounts belong to. It must differ from
+          <code>GATEWAY_DEFAULT_PROJECT_ID</code> and from
+          <code>GATEWAY_STAFF_PROJECT_ID</code>.
+        </td>
       </tr>
     </tbody>
   </table>
   </div>
+
+  <h2 id="developer-project">The developer project</h2>
+  <p>
+    Console accounts are accounts of one project, the developer project. They
+    are kept apart from the default project, which is often a product's own
+    pool of end users with that pool's sign-up rules.
+  </p>
+  <ul>
+    <li>
+      <strong>The server creates it at boot.</strong> If no project has the
+      id, one is created that is its own storage scope, with one publishable
+      key and an empty config. A project that already has the id is used as
+      it is. Boot fails if another project already holds a storage scope of
+      that name.
+    </li>
+    <li>
+      <strong>It starts closed.</strong> An empty config has no access mode,
+      so nobody signs up or signs in to the console until you choose one.
+    </li>
+    <li>
+      <strong>It is an ordinary project.</strong> Its own settings decide how
+      console accounts sign up and sign in: access mode, sign-in methods,
+      <code>login.require_2fa</code>, recovery emails. Set them with
+      <code>UpsertProjectConfig</code>.
+    </li>
+  </ul>
+  <p>
+    Signing in and creating projects are separate switches. Who may sign in
+    is the developer project's access mode. Whether an account may create a
+    project is <code>console.self_service_projects</code>. With sign-up
+    closed and creation off, the owners of projects you created still sign
+    in.
+  </p>
+  <Code lang="bash" code={`# Let existing accounts sign in, keep sign-up closed, and let owners be invited.
+curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"developers","configJson":"{\\"access\\":{\\"mode\\":\\"invite\\"},\\"console\\":{\\"self_service_projects\\":false}}"}'`} />
+
+  <h2 id="opening">Opening the page</h2>
+  <p>
+    The page answers only on a request that names the developer project: on
+    one of its auth domains, or with its publishable key in the address. The
+    server logs the key at boot as <code>developer_project_ensured</code>.
+  </p>
+  <Code lang="text" code={`https://auth.example.com/console/?project_key=pk_...`} />
+  <p>
+    The page then sends the key in <code>X-Project-Key</code> with every call
+    it makes, sign-in included, so each reaches the developer project
+    whichever address the page was opened on. The key names the project and
+    is not a secret.
+  </p>
+
+  <h2 id="settings-of-the-console">The console's settings</h2>
+  <p>
+    The <code>console</code> section of the developer project's
+    <code>config_json</code> holds what the console lets owners do. It is
+    read on every call, so a change takes effect on the next one. In any
+    other project's config the section is validated and has no effect.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Console settings">
+  <table>
+    <thead>
+      <tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>self_service_projects</code></td>
+        <td><code>false</code></td>
+        <td>A console account may create projects.</td>
+      </tr>
+      <tr>
+        <td><code>max_projects_per_account</code></td>
+        <td><code>10</code></td>
+        <td>How many projects one account may own, 1 to 100.</td>
+      </tr>
+      <tr>
+        <td><code>owner_admission</code></td>
+        <td><code>["invitation", "existing_account"]</code></td>
+        <td>
+          How you may make someone the owner of a project they did not
+          create: any of <code>invitation</code>,
+          <code>verified_email</code>, <code>existing_account</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>owner_user_actions</code></td>
+        <td>all except <code>delete</code></td>
+        <td>
+          What an owner may do to their projects' users: any of
+          <code>invite</code>, <code>deactivate</code>,
+          <code>reactivate</code>, <code>send_password_reset</code>,
+          <code>set_role</code>, <code>delete</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>owner_editable_settings</code></td>
+        <td>the list under <a href="#settings">What a member can change</a></td>
+        <td>
+          Which sections of their projects' config owners may edit. It can
+          never name <code>oauth</code>, <code>assurance</code> or
+          <code>console</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>reauthentication_max_age_seconds</code></td>
+        <td><code>900</code></td>
+        <td>
+          How recent an owner's sign-in must be to act on a project's users,
+          60 to 3600.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p>
+    A list left out takes its default. An empty list allows nothing: with
+    <code>"owner_user_actions": []</code> owners see their users and change
+    none of them.
+  </p>
   <p>
     Creating a project also spends a per-address budget the size of
     <code>GATEWAY_RATE_LIMIT_SIGNUP_PER_IP</code>, so one address cannot make
     accounts to get around the per-account limit.
   </p>
 
-  <h2 id="accounts">Who signs in</h2>
+  <h2 id="accounts">Who the console admits</h2>
   <p>
-    A console account is an ordinary account of the server's own (default)
-    project. It signs in the way any account of that project does, so
-    lockout, two-step verification and session revocation all apply, and
-    <code>GATEWAY_DEFAULT_PROJECT_ACCESS_MODE</code> decides who can have
-    one. With that mode <code>open</code> and self-service projects on,
-    anyone can create a project.
-  </p>
-  <p>
-    The console admits an active person whose email is verified. An agent, an
-    anonymous account and an account a tenant manages are refused, and so is
-    a token of any other project: a customer of a project is not one of its
-    administrators.
+    The console admits an active person of the developer project whose email
+    is verified. An agent, an anonymous account and an account a tenant
+    manages are refused, and so is a token of any other project: a customer
+    of a project is not one of its administrators. Someone who both uses a
+    project and owns it has two accounts, one in each project.
   </p>
 
   <h2 id="projects">Projects and members</h2>
   <p>
     A project has members, each an <code>owner</code> or an <code>admin</code>;
-    both may change its settings. The account that creates a project owns it.
-    A project the caller is not a member of is refused exactly as one that
-    does not exist.
+    both may change its settings and manage its users. The account that
+    creates a project owns it. A project the caller is not a member of is
+    refused exactly as one that does not exist.
   </p>
   <p>
     A new project comes with one publishable key, which an application sends
@@ -75,20 +188,114 @@ import { Code } from "astro-expressive-code/components";
     <strong>no access mode: nobody can sign up or sign in until its owner
     chooses one.</strong>
   </p>
+
+  <h2 id="owners">Appointing an owner</h2>
   <p>
-    A project the operator created with <code>AdminCreateProject</code> has
-    no members and appears in nobody's console. Until there is a call for
-    it, the operator adds the row (<code>user_id</code> is an account of the
-    default project):
+    A project you created with <code>AdminCreateProject</code> has no members
+    and appears in nobody's console until you appoint an owner. Three
+    operator calls manage a project's members. Like every operator call they
+    take the admin secret or a
+    <a href="/identity/docs/operations/platform-admins">platform admin's</a> token.
+    The developer project and the staff project have no members: the host
+    manages both.
   </p>
-  <Code lang="sql" code={`INSERT INTO project_members (project_id, user_id, role, created_at_ms)
-VALUES ('<project id>', '<account id>', 'owner', (extract(epoch FROM now()) * 1000)::bigint);`} />
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Owner admission methods">
+  <table>
+    <thead>
+      <tr><th scope="col">Method</th><th scope="col">What happens</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>existing_account</code></td>
+        <td>
+          A developer account that exists, named by its id or its address,
+          becomes an owner at once. It must be an active person with a
+          verified email.
+        </td>
+      </tr>
+      <tr>
+        <td><code>invitation</code></td>
+        <td>
+          The address is mailed a link to the console, good once and for 7
+          days. Accepting it sets up the person's developer account and
+          makes it an owner. It works while sign-up to the developer project
+          is closed. The link's token is in the email and nowhere else, so
+          the server must be able to send mail. An address whose developer
+          account is already set up is appointed with
+          <code>existing_account</code> instead.
+        </td>
+      </tr>
+      <tr>
+        <td><code>verified_email</code></td>
+        <td>
+          A claim is recorded for the address and no mail is sent. The first
+          developer account whose verified email is that address becomes the
+          owner on its next console call, and the claim is spent. It is not
+          on by default, because it hands the project to whoever first proves
+          the address rather than to someone who accepted.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <Code lang="bash" code={`# Invite an owner, see who manages the project, withdraw a pending invitation.
+curl -s https://auth.example.com/identity.v1.IdentityService/AdminAppointProjectOwner \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>","method":"invitation","email":"owner@example.com"}'
+
+curl -s https://auth.example.com/identity.v1.IdentityService/AdminListProjectMembers \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>"}'
+
+curl -s https://auth.example.com/identity.v1.IdentityService/AdminRemoveProjectMember \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>","admissionId":"<admission id>"}'`} />
+  <p>
+    <code>AdminListProjectMembers</code> returns the members and every
+    appointment still waiting on a person, expired invitations included.
+    <code>AdminRemoveProjectMember</code> removes a member by
+    <code>userId</code> or withdraws a pending appointment by
+    <code>admissionId</code>; a withdrawn invitation's link stops working. A
+    project left with no owner keeps running. A method that
+    <code>owner_admission</code> does not list is refused.
+  </p>
+
+  <h2 id="users">Managing a project's users</h2>
+  <p>
+    A member sees the accounts of their project and, where
+    <code>owner_user_actions</code> allows, acts on them: invite someone,
+    deactivate or reactivate an account, have a password reset link mailed,
+    set a role, delete an account.
+  </p>
+  <ul>
+    <li>
+      <strong>A recent sign-in.</strong> Each action needs a sign-in within
+      <code>reauthentication_max_age_seconds</code>. An older session is told
+      to sign in again.
+    </li>
+    <li>
+      <strong>No credentials.</strong> An owner never sets a password and is
+      never shown a password hash, a second-factor seed, recovery codes,
+      passkey material or a provider's tokens. An invitation and a reset
+      link go to the user's own mailbox.
+    </li>
+    <li>
+      <strong>Child accounts show the minimum.</strong> An account a guardian
+      manages shows its id, username, role and status, and nothing about the
+      child's age or guardian.
+    </li>
+    <li>
+      <strong>Audit.</strong> Every action is recorded in the audit log of
+      the project acted on, with the owner's developer account as actor.
+    </li>
+  </ul>
 
   <h2 id="settings">What a member can change</h2>
   <p>
-    Members read and write an allow-listed part of the project's
-    <code>config_json</code>. Everything else stays the operator's and is
-    neither shown to a member nor writable by one.
+    Members read and write the sections of the project's
+    <code>config_json</code> that <code>owner_editable_settings</code> lists.
+    Everything else stays the operator's and is neither shown to a member nor
+    writable by one. Unless you change the list, it is this:
   </p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Member-editable settings">
   <table>
@@ -109,12 +316,19 @@ VALUES ('<project id>', '<account id>', 'owner', (extract(epoch FROM now()) * 10
           <code>oauth</code>, <code>accounts.domain</code>,
           <code>branding</code>, <code>email_delivery</code>,
           <code>phone</code>, <code>passkey</code>, <code>assurance</code>,
-          <code>products</code>
+          <code>products</code>, <code>console</code>
         </td>
       </tr>
     </tbody>
   </table>
   </div>
+  <p>
+    Two rules hold whatever the list says. In <code>accounts</code>, members
+    edit only <code>email_signup</code> and <code>username_signup</code>.
+    And <code>oauth</code>, <code>assurance</code> and <code>console</code>
+    are never theirs: the first two carry secrets, and the third decides
+    what owners may do.
+  </p>
   <p>
     While any product of the project sets a <code>minimum_age_band</code>,
     <code>age_gate</code> and <code>jurisdictions</code> are the operator's
@@ -133,35 +347,84 @@ VALUES ('<project id>', '<account id>', 'owner', (extract(epoch FROM now()) * 10
 
   <h2 id="api">Calling it from code</h2>
   <p>
-    The page uses four RPCs, and a script can call them the same way with the
-    account's access token. The request must resolve to the default project,
-    so it carries no <code>X-Project-Key</code>.
+    A script can call the console's RPCs the way the page does, with the
+    account's access token. Every request carries the developer project's
+    publishable key in <code>X-Project-Key</code>, sign-in included.
   </p>
-  <Code lang="bash" code={`# Sign in as a console account.
+  <Code lang="bash" code={`KEY=pk_...   # the developer project's publishable key
+
+# Sign in as a console account.
 TOKEN=$(curl -s https://auth.example.com/identity.v1.IdentityService/PasswordLogin \\
-  -H 'Content-Type: application/json' \\
+  -H "X-Project-Key: $KEY" -H 'Content-Type: application/json' \\
   -d '{"email":"owner@example.com","password":"..."}' | jq -r .accessToken)
 
 # Create a project, then open it to sign-up.
 curl -s https://auth.example.com/identity.v1.IdentityService/CreateProject \\
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
+  -H "X-Project-Key: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
   -d '{"name":"Acme Storefront"}'
 
 curl -s https://auth.example.com/identity.v1.IdentityService/UpdateProjectSettings \\
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
-  -d '{"projectId":"<project id>","settingsJson":"{\\"access\\":{\\"mode\\":\\"open\\"}}","expectedVersion":"0"}'`} />
+  -H "X-Project-Key: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>","settingsJson":"{\\"access\\":{\\"mode\\":\\"open\\"}}","expectedVersion":"0"}'
+
+# See the project's users, and invite one.
+curl -s https://auth.example.com/identity.v1.IdentityService/ListProjectUsers \\
+  -H "X-Project-Key: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>","search":"acme"}'
+
+curl -s https://auth.example.com/identity.v1.IdentityService/InviteProjectUser \\
+  -H "X-Project-Key: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"<project id>","email":"new@example.com","role":"member"}'`} />
   <p>
     <code>UpdateProjectSettings</code> replaces each section it names and
     leaves the rest alone. It takes the <code>version</code> the caller last
     read from <code>GetProjectSettings</code> and answers
     <code>ABORTED</code> when the project's config has changed since, so two
     people editing at once cannot overwrite each other.
+    <code>GetProjectSettings</code> also returns
+    <code>editableSections</code>, and <code>ListProjectUsers</code> returns
+    <code>allowedActions</code>, so a client offers only what the server
+    accepts.
   </p>
 
   <h2 id="audit">Audit</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Console audit events">
+  <table>
+    <thead>
+      <tr><th scope="col">Events</th><th scope="col">Recorded in</th><th scope="col">Actor</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>project_created</code>, <code>project_settings_updated</code></td>
+        <td>the developer project</td>
+        <td>the console account</td>
+      </tr>
+      <tr>
+        <td>
+          <code>project_owner_admission_pending</code>,
+          <code>project_owner_appointed</code>,
+          <code>project_member_removed</code>
+        </td>
+        <td>the developer project</td>
+        <td>
+          none for the operator; the account itself when it redeems an
+          invitation or a claim
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <code>user_invited</code>, <code>user_deactivated</code>,
+          <code>user_reactivated</code>, <code>user_deleted</code>,
+          <code>user_role_changed</code>, <code>admin_reset_password</code>
+        </td>
+        <td>the project acted on</td>
+        <td>the owner's developer account</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
   <p>
-    <code>project_created</code> and <code>project_settings_updated</code>
-    record the console account as actor and the project acted on. A settings
-    change lists the sections changed, never their values.
+    A settings change lists the sections changed, never their values, and no
+    event carries an invitation's token.
   </p>
 </DocsLayout>

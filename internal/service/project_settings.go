@@ -11,34 +11,26 @@ import (
 	"strings"
 )
 
-// memberEditableSettings is the part of a project's config_json its own
-// members may read and change through the console (ADR-0022). A section
-// mapped to nil is editable whole; a section mapped to field names is
-// editable in those fields only, and its other fields stay the operator's.
-//
-// Everything absent from this table is the operator's alone. It is an allow
-// list on purpose: a config section added later is closed to members until
-// someone decides it is theirs. What is left out today, and why:
-//
-//   - oauth carries provider secrets and the hub-sharing switch, which lends a
-//     project the deployment's own OAuth clients (ADR-0011).
-//   - accounts.domain makes the server issue, and mail, addresses on a domain
-//     nobody has proven the project controls.
-//   - branding, email_delivery and phone decide what the deployment's mail and
-//     message senders put their name to.
-//   - passkey, assurance and products bind the project to app and relying-party
-//     identities an operator vouches for.
-var memberEditableSettings = map[string][]string{
-	"access":          nil,
-	"accounts":        {"email_signup", "username_signup"},
-	"age_gate":        nil,
-	"anonymous":       nil,
-	"cors":            nil,
-	"guardian":        nil,
-	"jurisdictions":   nil,
-	"login":           nil,
-	"recovery_emails": nil,
-	"tenants":         nil,
+// memberRestrictedFields are the sections a project's members edit in part:
+// the fields named are theirs when the section is one they may edit
+// (ProjectConsoleConfig.OwnerEditableSettings), and the section's other
+// fields stay the operator's whatever that setting reads. accounts.domain
+// makes the server issue, and mail, addresses on a domain nobody has proven
+// the project controls.
+var memberRestrictedFields = map[string][]string{
+	"accounts": {"email_signup", "username_signup"},
+}
+
+// memberEditable reports whether section is one a project's members may edit
+// given editable, the developer project's list, and names the fields they may
+// edit in it: nil for the whole section. A section above the ceiling is never
+// theirs, so a list that names one, which the config's validation refuses,
+// still opens nothing.
+func memberEditable(editable []string, section string) (fields []string, ok bool) {
+	if _, above := ownerSettingsCeiling[section]; above || !slices.Contains(editable, section) {
+		return nil, false
+	}
+	return memberRestrictedFields[section], true
 }
 
 // sectionsUnderProductGuardrails are the member-editable sections a
@@ -68,10 +60,24 @@ var jsonZeroValues = []string{jsonNull, "false", "0", `""`, "[]", emptyJSONObjec
 // rewrites the config with one spelling. Mapped to CodeFailedPrecondition.
 var ErrProjectConfigAmbiguous = errors.New("the project's stored config spells a section more than one way; its operator must correct it")
 
+// editableSections is the sections of editable members may edit, sorted: the
+// list without any section above the ceiling.
+func editableSections(editable []string) []string {
+	sections := make([]string, 0, len(editable))
+	for _, section := range editable {
+		if _, ok := memberEditable(editable, section); ok {
+			sections = append(sections, section)
+		}
+	}
+	sort.Strings(sections)
+	return sections
+}
+
 // MemberSettings returns the member-editable part of a project's config_json
-// as a JSON object, read through the config parser: each editable section,
-// and of a field-restricted section only its editable fields, under the
-// names and with the values ParseProjectConfig gives them. A field at its
+// as a JSON object, read through the config parser: each section of editable
+// members may edit (memberEditable), and of a field-restricted section only
+// its editable fields, under the names and with the values
+// ParseProjectConfig gives them. A field at its
 // default is absent, and so is a section with none set, since to the parser
 // an absent key and a zero value are the same thing.
 //
@@ -81,7 +87,7 @@ var ErrProjectConfigAmbiguous = errors.New("the project's stored config spells a
 // a view cut from the text could show a member one value while the server
 // enforced another. Reading through the parser makes what a member sees
 // exactly what is in force.
-func MemberSettings(configJSON string) (string, error) {
+func MemberSettings(configJSON string, editable []string) (string, error) {
 	parsed, err := parseStoredConfig(configJSON)
 	if err != nil {
 		return "", err
@@ -91,8 +97,12 @@ func MemberSettings(configJSON string) (string, error) {
 		return "", fmt.Errorf("stored project config: %w", err)
 	}
 
-	out := make(map[string]json.RawMessage, len(memberEditableSettings))
-	for section, fields := range memberEditableSettings {
+	out := make(map[string]json.RawMessage, len(editable))
+	for _, section := range editable {
+		fields, ok := memberEditable(editable, section)
+		if !ok {
+			continue
+		}
 		values, err := nonZeroFields(sections[section])
 		if err != nil {
 			return "", fmt.Errorf("stored project config: section %s: %w", section, err)
@@ -124,8 +134,8 @@ func MemberSettings(configJSON string) (string, error) {
 // returns the resulting config with the sorted names of the sections whose
 // stored value changed. A section present replaces that section, or its
 // editable fields where the section is field-restricted; a section set to
-// null is cleared; a section absent is untouched, as is everything that is
-// not member-editable.
+// null is cleared; a section absent is untouched, as is everything members
+// may not edit given editable (memberEditable).
 //
 // Section and restricted-field names are matched exactly, so "OAuth" or
 // "accounts.Domain" is refused, not folded onto a name the config parser
@@ -142,7 +152,7 @@ func MemberSettings(configJSON string) (string, error) {
 // stored config spells more than one way, whose operator fields it could not
 // carry over faithfully. It does not judge the result: the caller validates
 // the returned config as any other config write.
-func ApplyMemberSettings(configJSON, settingsJSON string) (next string, changed []string, err error) {
+func ApplyMemberSettings(configJSON, settingsJSON string, editable []string) (next string, changed []string, err error) {
 	stored, err := parseStoredConfig(configJSON)
 	if err != nil {
 		return "", nil, err
@@ -167,8 +177,8 @@ func ApplyMemberSettings(configJSON, settingsJSON string) (next string, changed 
 
 	guarded := hasProductGuardrails(stored)
 	for _, section := range sections {
-		fields, editable := memberEditableSettings[section]
-		if !editable {
+		fields, ok := memberEditable(editable, section)
+		if !ok {
 			return "", nil, fmt.Errorf("%w: %q is not a setting a project's members can change", ErrInvalidArgument, section)
 		}
 		if guarded && slices.Contains(sectionsUnderProductGuardrails, section) {
@@ -333,6 +343,10 @@ func configSections(cfg ProjectConfig) (map[string]json.RawMessage, error) {
 // zero value of its type. It looks at the section's own fields only: a
 // nested object is kept or dropped whole, never pruned.
 func nonZeroFields(section json.RawMessage) (map[string]json.RawMessage, error) {
+	// A section whose type is a map encodes to null while it holds nothing.
+	if isJSONNull(section) {
+		return map[string]json.RawMessage{}, nil
+	}
 	fields, err := decodeJSONObject(string(section))
 	if err != nil {
 		return nil, err

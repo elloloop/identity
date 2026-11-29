@@ -425,23 +425,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.ConsoleEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "serves the project console at /console/ and its RPCs: an account of the default project signs in and manages the projects it is a member of (ListMyProjects, GetProjectSettings, UpdateProjectSettings), without the admin secret (ADR-0022).",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT",
-		Value:       func(c *Config) any { return c.ConsoleMaxProjectsPerAccount },
-		Type:        SettingTypeInteger,
-		Default:     "10",
-		Description: "caps how many projects one console account may own, from 0 to 100 (0 selects the default, 10); a creation past it is RESOURCE_EXHAUSTED.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED",
-		Value:       func(c *Config) any { return c.ConsoleSelfServiceProjectsEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "lets a console account create a project it owns (CreateProject).",
+		Description: "serves the project console at /console/ and its RPCs: an account of the developer project (DeveloperProjectID) signs in and manages the projects it is a member of, their settings and their users, without the admin secret (ADR-0022, ADR-0023).",
 		Category:    "Other",
 	},
 	{
@@ -594,6 +578,13 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "local",
 		Description: "is the storage-scope (shard) id the default project maps onto — the data-plane tenant zero-config requests are pinned to; distinct from DefaultProjectID.",
 		Category:    "Projects & tenancy",
+	},
+	{
+		Name:        "GATEWAY_DEVELOPER_PROJECT_ID",
+		Value:       func(c *Config) any { return c.DeveloperProjectID },
+		Type:        SettingTypeString,
+		Description: "is the id of the project whose accounts are console accounts: the people who own projects on this server.",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP",
@@ -2198,8 +2189,6 @@ const (
 	EnvAuthRequireVerifiedEmail                      = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
 	EnvConnectPort                                   = "GATEWAY_CONNECT_PORT"
 	EnvConsoleEnabled                                = "GATEWAY_CONSOLE_ENABLED"
-	EnvConsoleMaxProjectsPerAccount                  = "GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT"
-	EnvConsoleSelfServiceProjectsEnabled             = "GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED"
 	EnvCookieDomain                                  = "GATEWAY_COOKIE_DOMAIN"
 	EnvCookieSamesite                                = "GATEWAY_COOKIE_SAMESITE"
 	EnvCookieSecure                                  = "GATEWAY_COOKIE_SECURE"
@@ -2220,6 +2209,7 @@ const (
 	EnvDefaultProjectId                              = "GATEWAY_DEFAULT_PROJECT_ID"
 	EnvDefaultProjectUsernameSignup                  = "GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP"
 	EnvDefaultTenantId                               = "GATEWAY_DEFAULT_TENANT_ID"
+	EnvDeveloperProjectId                            = "GATEWAY_DEVELOPER_PROJECT_ID"
 	EnvDisableFirstAdminBootstrap                    = "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP"
 	EnvEmailBrandFrom                                = "GATEWAY_EMAIL_BRAND_FROM"
 	EnvEmailBrandFromName                            = "GATEWAY_EMAIL_BRAND_FROM_NAME"

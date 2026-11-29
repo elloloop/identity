@@ -39,6 +39,61 @@ type AdminService struct {
 	managedSetups ManagedSetupStore
 }
 
+// accountActor is who an account action is done by. An admin of the project
+// acts as their own account; someone who manages the project from outside it,
+// its owner in the console, has no account there to act as.
+type accountActor struct {
+	// id is the audit actor of the action and what its records name as who
+	// did it.
+	id string
+	// graph is the actor the project's store runs the write as.
+	graph string
+}
+
+// projectAdminActor is an admin of the request's project acting as their own
+// account.
+func projectAdminActor(userID string) accountActor {
+	return accountActor{id: userID, graph: actorStr(userID)}
+}
+
+// projectOwnerActor is a console account acting on a project it is a member
+// of. Its id is recorded, and the write runs as the project's own
+// maintenance actor, since the account is not one of the project's.
+func projectOwnerActor(consoleUserID string) accountActor {
+	return accountActor{id: consoleUserID, graph: tenantAdminActor}
+}
+
+// userInvitationTTL is how long an account invitation's link can be redeemed.
+const userInvitationTTL = 7 * 24 * time.Hour
+
+// accountInvite is an invitation of an address to the request's project.
+type accountInvite struct {
+	Email         string
+	Name          string
+	Role          string
+	RecoveryEmail string
+	QuotaBytes    int64
+	// CreateImmediately creates the account active with a temporary
+	// password instead of waiting for the invitation to be accepted.
+	CreateImmediately bool
+	// Reissue gives an address whose account still waits for its invitation
+	// a new invitation instead of refusing it. Whoever is handed the token
+	// does not need it: they pass the first one on. Whoever is not, because
+	// the token goes only into the email, has no other way to send it again.
+	Reissue bool
+}
+
+// errInviteeHasAccount refuses an invitation of an address an account of the
+// project already holds.
+var errInviteeHasAccount = errors.New("a user with this email already exists")
+
+// issuedInvitation is an invitation as issueInvitation stored it.
+type issuedInvitation struct {
+	ID          string
+	RawToken    string
+	ExpiresAtMs int64
+}
+
 // WithManagedSetups wires the store whose cleanup a managed account's purge
 // runs, and returns the service for chaining.
 func (s *AdminService) WithManagedSetups(store ManagedSetupStore) *AdminService {
@@ -148,18 +203,91 @@ func (s *AdminService) InviteUser(
 	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
 		return nil, err
 	}
+	return s.inviteAccount(ctx, projectAdminActor(actorID), accountInvite{
+		Email: email, Name: name, Role: role, RecoveryEmail: recoveryEmail,
+		QuotaBytes: quotaBytes, CreateImmediately: createImmediately,
+	})
+}
 
-	email = strings.TrimSpace(email)
+// inviteAccount invites req's address to the request's project on behalf of
+// by: it creates the account, issues its invitation, mails the link and
+// audits user_invited. An address an account already holds is refused,
+// unless req asks for a waiting account's invitation to be issued again.
+func (s *AdminService) inviteAccount(ctx context.Context, by accountActor, req accountInvite) (*InviteResult, error) {
+	user, invitation, tempPassword, err := s.prepareInvitation(ctx, by, req)
+	if err != nil {
+		return nil, err
+	}
+
+	setupURL := buildEmailLink(appBaseURL(ctx, s.cfg)+appAuthPathPrefix+emailLinkPageAcceptInvitation, invitation.RawToken, emailLink{})
+
+	// A failed send does not fail the call: an admin still gets the token in
+	// the response and can hand it off out-of-band, and a caller who does not
+	// is told the email was not sent.
+	mailErr := s.sendInvitationEmail(ctx, invitationMail{To: user.Email, Name: user.Name, Role: user.Role, Link: setupURL})
+
+	s.audit.Log(
+		ctx, audit.EventUserInvited,
+		audit.WithActor(by.id), audit.WithTarget(user.ID),
+		audit.WithSuccess(true),
+		audit.WithDetails(map[string]any{"email": user.Email, "role": user.Role}),
+	)
+	return &InviteResult{
+		User: user, InvitationToken: invitation.RawToken,
+		SetupURL: setupURL, TemporaryPassword: tempPassword,
+		EmailSent: mailErr == nil,
+	}, nil
+}
+
+// prepareInvitation finds or creates the account req invites to the request's
+// project and issues its invitation, sending nothing. The account is created
+// when the address has none; one still waiting for an invitation is reused
+// when req.Reissue allows; any other is errInviteeHasAccount.
+func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, req accountInvite) (*User, issuedInvitation, string, error) {
+	req, err := s.admissibleInvite(ctx, req)
+	if err != nil {
+		return nil, issuedInvitation{}, "", err
+	}
+	tempPassword := ""
+	user, found, err := s.accountByEmail(ctx, req.Email)
+	if err != nil {
+		return nil, issuedInvitation{}, "", err
+	}
+	switch {
+	case !found:
+		user, tempPassword, err = s.createInvitedAccount(ctx, by, req)
+	case req.Reissue && user.Status == StatusInvited:
+		// A managed account never set up also waits in this status; its
+		// set-up link is its tenant's to send.
+		err = refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "invitation_reissue")
+	default:
+		err = errInviteeHasAccount
+	}
+	if err != nil {
+		return nil, issuedInvitation{}, "", err
+	}
+	invitation, err := s.issueInvitation(ctx, user, by.id)
+	if err != nil {
+		return nil, issuedInvitation{}, "", err
+	}
+	return user, invitation, tempPassword, nil
+}
+
+// admissibleInvite returns req with its address, role and name in the form
+// they are stored in, or the reason the request's project takes no such
+// invitation.
+func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) (accountInvite, error) {
+	email := strings.TrimSpace(req.Email)
 	if email == "" || !strings.Contains(email, "@") {
-		return nil, errors.New("valid email is required")
+		return accountInvite{}, errors.New("valid email is required")
 	}
 	// Stored in the canonical form sign-in resolves an account by, so the
 	// invitee's sign-in, the directory and SCIM all find this account.
 	cemail, usable := canonicalMailbox(email)
 	if !usable {
-		return nil, errors.New("valid email is required")
+		return accountInvite{}, errors.New("valid email is required")
 	}
-	email = string(cemail)
+	req.Email = string(cemail)
 	// Refuse an invite the invitee could never redeem: under an allowlist/closed
 	// project the access gate denies at AcceptInvitation, so sending one would
 	// dead-end onboarding while the admin thinks it worked. Login-context
@@ -167,63 +295,75 @@ func (s *AdminService) InviteUser(
 	// then applies the project's deny layer — so an invite to a blocked domain
 	// is refused even on an open project.
 	if scope := ProjectScopeFromContext(ctx); scope != nil && !accessPermits(s.cfg, scope.Access, cemail, false) {
-		return nil, ErrAccessNotAllowed
+		return accountInvite{}, ErrAccessNotAllowed
 	}
 	// A project with email accounts off has none for an admin to create
 	// either; "admin" and "self" both let an admin create one.
 	if accountsFor(ProjectScopeFromContext(ctx)).emailSignup() == SignupOff {
-		return nil, ErrAccountKindOff
+		return accountInvite{}, ErrAccountKindOff
 	}
-	role, err := normalizeAssignableRole(role)
+	role, err := normalizeAssignableRole(req.Role)
 	if err != nil {
-		return nil, err
+		return accountInvite{}, err
 	}
-	if name == "" {
-		name = strings.Split(email, "@")[0]
+	req.Role = role
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		req.Name = strings.Split(req.Email, "@")[0]
 	}
+	req.RecoveryEmail = strings.TrimSpace(strings.ToLower(req.RecoveryEmail))
+	return req, nil
+}
 
-	// Check duplicate.
+// accountByEmail returns the account of the request's project stored under
+// email, and whether there is one.
+func (s *AdminService) accountByEmail(ctx context.Context, email string) (account *User, found bool, err error) {
 	existing, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeUser, map[string]any{ufEmail: email})
 	if err != nil {
-		return nil, fmt.Errorf("duplicate check failed: %w", err)
+		return nil, false, fmt.Errorf("duplicate check failed: %w", err)
 	}
-	if len(existing) > 0 {
-		return nil, errors.New("a user with this email already exists")
+	if len(existing) == 0 {
+		return nil, false, nil
 	}
+	return userFromNode(existing[0]), true, nil
+}
 
+// createInvitedAccount creates the account req invites: waiting for its
+// invitation, or active with the temporary password returned when req asks
+// for it at once.
+func (s *AdminService) createInvitedAccount(ctx context.Context, by accountActor, req accountInvite) (*User, string, error) {
 	now := nowMs()
 	userData := map[string]any{
-		ufEmail:         email,
-		ufName:          strings.TrimSpace(name),
+		ufEmail:         req.Email,
+		ufName:          req.Name,
 		ufAvatarURL:     "",
-		ufRole:          role,
-		ufRecoveryEmail: strings.TrimSpace(strings.ToLower(recoveryEmail)),
-		ufQuotaBytes:    quotaBytes,
-		ufInvitedBy:     actorID,
+		ufRole:          req.Role,
+		ufRecoveryEmail: req.RecoveryEmail,
+		ufQuotaBytes:    req.QuotaBytes,
+		ufInvitedBy:     by.id,
 		ufInvitedAt:     now,
 		ufCreatedAt:     now,
 		ufUpdatedAt:     now,
 	}
 
 	tempPassword := ""
-	if createImmediately {
+	status := StatusInvited
+	if req.CreateImmediately {
 		tempPassword = generateTempPassword()
 		hash, err := passwords.Hash(tempPassword)
 		if err != nil {
-			return nil, fmt.Errorf("hash temp password: %w", err)
+			return nil, "", fmt.Errorf("hash temp password: %w", err)
 		}
 		userData[ufPasswordHash] = hash
 		userData[ufPasswordChangeRequired] = true
-		userData[ufStatus] = "active"
-	} else {
-		userData[ufStatus] = "invited"
+		status = StatusActive
 	}
+	userData[ufStatus] = status
 
-	// Create user node.
 	userOp := graph.Operation{Type: graph.OpCreateNode, TypeID: typeUser, Data: userData}
 	result, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), tenantAdminActor, []graph.Operation{userOp})
 	if err != nil {
-		return nil, fmt.Errorf("create user: %w", err)
+		return nil, "", fmt.Errorf("create user: %w", err)
 	}
 	userID := ""
 	if len(result.CreatedNodeIDs) > 0 {
@@ -239,58 +379,44 @@ func (s *AdminService) InviteUser(
 	// row create. No-op on drivers without a separate global registry
 	// (postgres, in-memory fakes).
 	if userID != "" {
-		if err := s.db(ctx).RegisterUserInTenant(ctx, s.projectID(ctx), userID, email, name, role); err != nil {
-			return nil, fmt.Errorf("register invited user: %w", err)
+		if err := s.db(ctx).RegisterUserInTenant(ctx, s.projectID(ctx), userID, req.Email, req.Name, req.Role); err != nil {
+			return nil, "", fmt.Errorf("register invited user: %w", err)
 		}
 	}
 
-	// Create invitation node.
-	rawToken := randomToken(32)
-	tokenHash := sha256Hex(rawToken)
+	nowTime := time.UnixMilli(now)
+	return &User{
+		ID: userID, Email: req.Email, Name: req.Name,
+		Role: req.Role, Status: status,
+		RecoveryEmail: req.RecoveryEmail,
+		QuotaBytes:    req.QuotaBytes, CreatedAt: nowTime, UpdatedAt: nowTime,
+	}, tempPassword, nil
+}
+
+// issueInvitation stores an invitation for user, an account of the request's
+// project, recorded as sent by invitedBy. Its raw token is the returned one
+// and is stored nowhere.
+func (s *AdminService) issueInvitation(ctx context.Context, user *User, invitedBy string) (issuedInvitation, error) {
+	now := nowMs()
+	out := issuedInvitation{RawToken: randomToken(invitationTokenBytes), ExpiresAtMs: now + userInvitationTTL.Milliseconds()}
 	invData := map[string]any{
-		invTokenHash: tokenHash,
-		invEmail:     email,
-		invUserID:    userID,
-		invInvitedBy: actorID,
-		invRole:      role,
-		invExpiresAt: now + 7*24*3600*1000,
+		invTokenHash: sha256Hex(out.RawToken),
+		invEmail:     user.Email,
+		invUserID:    user.ID,
+		invInvitedBy: invitedBy,
+		invRole:      user.Role,
+		invExpiresAt: out.ExpiresAtMs,
 		invCreatedAt: now,
 	}
 	invOp := graph.Operation{Type: graph.OpCreateNode, TypeID: typeUserInvitation, Data: invData}
-	_, err = s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), tenantAdminActor, []graph.Operation{invOp})
+	result, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), tenantAdminActor, []graph.Operation{invOp})
 	if err != nil {
-		return nil, fmt.Errorf("create invitation: %w", err)
+		return issuedInvitation{}, fmt.Errorf("create invitation: %w", err)
 	}
-
-	setupURL := buildEmailLink(appBaseURL(ctx, s.cfg)+appAuthPathPrefix+emailLinkPageAcceptInvitation, rawToken, emailLink{})
-
-	// Best-effort: render and send the invitation email. Failures here
-	// never fail the RPC — the admin still gets the token in the
-	// response and can hand it off out-of-band.
-	s.sendInvitationEmail(ctx, email, name, role, setupURL)
-
-	s.audit.Log(
-		ctx, audit.EventUserInvited,
-		audit.WithActor(actorID), audit.WithTarget(userID),
-		audit.WithSuccess(true),
-		audit.WithDetails(map[string]any{"email": email, "role": role}),
-	)
-
-	status := "invited"
-	if createImmediately {
-		status = "active"
+	if len(result.CreatedNodeIDs) > 0 {
+		out.ID = result.CreatedNodeIDs[0]
 	}
-	nowTime := time.UnixMilli(now)
-	user := &User{
-		ID: userID, Email: email, Name: strings.TrimSpace(name),
-		Role: role, Status: status,
-		RecoveryEmail: strings.TrimSpace(strings.ToLower(recoveryEmail)),
-		QuotaBytes:    quotaBytes, CreatedAt: nowTime, UpdatedAt: nowTime,
-	}
-	return &InviteResult{
-		User: user, InvitationToken: rawToken,
-		SetupURL: setupURL, TemporaryPassword: tempPassword,
-	}, nil
+	return out, nil
 }
 
 // DeactivateUser marks a user as deactivated, then revokes their
@@ -301,11 +427,17 @@ func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return err
 	}
-	if targetUserID == "" {
-		return errors.New("user_id is required")
-	}
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: admins cannot deactivate themselves", ErrAdminOwnAccount)
+	}
+	return s.deactivateAccount(ctx, projectAdminActor(actorID), targetUserID, reason)
+}
+
+// deactivateAccount deactivates targetUserID, an account of the request's
+// project, on behalf of by, ends its sessions and audits user_deactivated.
+func (s *AdminService) deactivateAccount(ctx context.Context, by accountActor, targetUserID, reason string) error {
+	if targetUserID == "" {
+		return errors.New("user_id is required")
 	}
 
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(targetUserID), typeUser, targetUserID)
@@ -324,7 +456,7 @@ func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID
 		Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: targetUserID,
 		Patch: map[string]any{ufStatus: StatusDeactivated, ufDeactivatedAt: now, ufUpdatedAt: now},
 	}
-	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), actorStr(actorID), []graph.Operation{op}); err != nil {
+	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
 		return fmt.Errorf("deactivate user: %w", err)
 	}
 
@@ -334,7 +466,7 @@ func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID
 
 	s.audit.Log(
 		ctx, audit.EventUserDeactivated,
-		audit.WithActor(actorID), audit.WithTarget(targetUserID),
+		audit.WithActor(by.id), audit.WithTarget(targetUserID),
 		audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"reason": reason}),
 	)
@@ -354,6 +486,12 @@ func (s *AdminService) ReactivateUser(ctx context.Context, actorID string, signI
 	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
 		return err
 	}
+	return s.reactivateAccount(ctx, projectAdminActor(actorID), targetUserID)
+}
+
+// reactivateAccount sets targetUserID, a deactivated account of the request's
+// project, back to active on behalf of by, and audits user_reactivated.
+func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, targetUserID string) error {
 	if targetUserID == "" {
 		return errors.New("user_id is required")
 	}
@@ -387,13 +525,13 @@ func (s *AdminService) ReactivateUser(ctx context.Context, actorID string, signI
 		Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: targetUserID,
 		Patch: map[string]any{ufStatus: "active", ufDeactivatedAt: int64(0), ufUpdatedAt: now},
 	}
-	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), actorStr(actorID), []graph.Operation{op}); err != nil {
+	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
 		return fmt.Errorf("reactivate user: %w", err)
 	}
 
 	s.audit.Log(
 		ctx, audit.EventUserReactivated,
-		audit.WithActor(actorID), audit.WithTarget(targetUserID), audit.WithSuccess(true),
+		audit.WithActor(by.id), audit.WithTarget(targetUserID), audit.WithSuccess(true),
 	)
 	return nil
 }
@@ -412,32 +550,9 @@ func (s *AdminService) ResetUserPassword(
 	if targetUserID == actorID {
 		return nil, fmt.Errorf("%w: change your own password with ChangePassword or the reset email", ErrAdminOwnAccount)
 	}
-
-	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(targetUserID), typeUser, targetUserID)
+	target, err := s.passwordResettableAccount(ctx, targetUserID)
 	if err != nil {
-		return nil, fmt.Errorf("fetch user: %w", err)
-	}
-	if node == nil {
-		return nil, errors.New("user not found")
-	}
-	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(node), "admin_reset_user_password"); err != nil {
 		return nil, err
-	}
-	// An agent account has no sign-in method, and a password would be one.
-	if userFromNode(node).IsAgent() {
-		return nil, ErrAgentCredential
-	}
-	// The sixth door onto the same invariant: attaching a password here
-	// would leave is_anonymous set, so the account becomes password-loginable
-	// AND stays matched by the retention sweep, which hard-deletes it with
-	// its sessions. The account is not addressable by an admin anyway — it
-	// has no email and is excluded from the user listing.
-	target := userFromNode(node)
-	if target.IsAnonymous {
-		// Same sentinel as every other door, so one rule maps to one Connect
-		// code rather than this path answering InvalidArgument while its five
-		// siblings answer FailedPrecondition.
-		return nil, fmt.Errorf("%w: attaching one here would leave the account subject to the anonymous retention sweep", ErrAnonymousMustUpgrade)
 	}
 
 	now := nowMs()
@@ -484,31 +599,77 @@ func (s *AdminService) ResetUserPassword(
 	return res, nil
 }
 
-// sendInvitationEmail renders and sends an invitation email. Failures
-// are logged but never propagated — the admin always gets the
-// invitation token back in the RPC response, so an email outage cannot
-// strand a user.
-func (s *AdminService) sendInvitationEmail(ctx context.Context, to, name, role, link string) {
+// passwordResettableAccount returns targetUserID, an account of the request's
+// project, when its password may be reset by someone other than its holder:
+// a personal account of a person with a sign-in of their own.
+func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUserID string) (*User, error) {
+	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(targetUserID), typeUser, targetUserID)
+	if err != nil {
+		return nil, fmt.Errorf("fetch user: %w", err)
+	}
+	if node == nil {
+		return nil, errors.New("user not found")
+	}
+	target := userFromNode(node)
+	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), target, "admin_reset_user_password"); err != nil {
+		return nil, err
+	}
+	// An agent account has no sign-in method, and a password would be one.
+	if target.IsAgent() {
+		return nil, ErrAgentCredential
+	}
+	// The sixth door onto the same invariant: attaching a password here
+	// would leave is_anonymous set, so the account becomes password-loginable
+	// AND stays matched by the retention sweep, which hard-deletes it with
+	// its sessions. The account is not addressable by an admin anyway — it
+	// has no email and is excluded from the user listing.
+	if target.IsAnonymous {
+		// Same sentinel as every other door, so one rule maps to one Connect
+		// code rather than this path answering InvalidArgument while its five
+		// siblings answer FailedPrecondition.
+		return nil, fmt.Errorf("%w: attaching one here would leave the account subject to the anonymous retention sweep", ErrAnonymousMustUpgrade)
+	}
+	return target, nil
+}
+
+// invitationMail is an invitation email: who it goes to and what it says.
+type invitationMail struct {
+	To   string
+	Name string
+	Role string
+	Link string
+	// Org is what the recipient is invited to join. Empty names the
+	// project's product.
+	Org string
+}
+
+// sendInvitationEmail renders and sends an invitation email, and returns why
+// it was not sent. A caller that hands the invitation's token to someone who
+// can pass it on ignores the failure, so an email outage strands nobody.
+func (s *AdminService) sendInvitationEmail(ctx context.Context, mail invitationMail) error {
 	brand := resolveBranding(ctx, s.cfg, "")
 	// The product the user is invited to: the email branding's product name,
 	// else the name authenticator apps show, which always has a value.
-	org := brand.productName
+	org := mail.Org
+	if strings.TrimSpace(org) == "" {
+		org = brand.productName
+	}
 	if strings.TrimSpace(org) == "" {
 		org = s.cfg.TOTPIssuer
 	}
 	html, text, err := email.Render(email.TemplateInvitation, brand.templateData(map[string]any{
-		"UserName":    name,
+		"UserName":    mail.Name,
 		"InviterName": "An administrator",
 		"OrgName":     org,
-		"Role":        role,
-		"Link":        link,
+		"Role":        mail.Role,
+		"Link":        mail.Link,
 	}))
 	if err != nil {
-		s.logger.Warn("invitation_email_render_failed", zap.String("to", redactEmail(to)), zap.Error(err))
-		return
+		s.logger.Warn("invitation_email_render_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
+		return err
 	}
 	msg := email.Message{
-		To:      to,
+		To:      mail.To,
 		From:    s.cfg.SMTPFrom,
 		Subject: "You're invited to " + org,
 		HTML:    html,
@@ -516,6 +677,8 @@ func (s *AdminService) sendInvitationEmail(ctx context.Context, to, name, role, 
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("invitation_email_send_failed", zap.String("to", redactEmail(to)), zap.Error(err))
+		s.logger.Warn("invitation_email_send_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
+		return err
 	}
+	return nil
 }
