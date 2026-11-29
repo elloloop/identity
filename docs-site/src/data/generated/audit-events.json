@@ -81,8 +81,11 @@
   "project_created",
   "project_credential_created",
   "project_credential_revoked",
+  "project_member_removed",
   "project_oauth_provider_removed",
   "project_oauth_provider_set",
+  "project_owner_admission_pending",
+  "project_owner_appointed",
   "project_settings_updated",
   "qr_login_approved",
   "qr_login_rejected",
@@ -118,5 +121,6 @@
   "user_deactivated",
   "user_deleted",
   "user_invited",
-  "user_reactivated"
+  "user_reactivated",
+  "user_role_changed"
 ]
