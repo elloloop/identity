@@ -1124,29 +1124,37 @@ func (AgentMachineOperation) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{17}
 }
 
-// A teammate is an agent account that runs on a workstation for one claim.
-// A person signed in to the project hires it: CreateHireGrant records, under
-// that person's session, a single-use grant for the teammate, the placement it
-// is hired into and the company. A service that manages workstations then
-// registers, with that grant, the public half of a key the workstation made
-// for the claim; the workstation proves possession of it through
-// CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-// (teammate_key_id) and receives a short access token for the teammate whose
-// owner (act.sub) is the person who granted it.
+// A non-human identity is an identity that is not a person; in this service
+// it is an agent account. A non-human identity key is a key one of the
+// agent's devices holds: it lets one agent account run on one device, under
+// one enrollment. A person signed in to the project approves it:
+// CreateNonHumanIdentityKeyApproval records, under that person's session, a
+// single-use approval for the agent and a reference. A registrar, the service
+// that enrolls devices, then registers, with that approval, the public half
+// of a key the device made for the enrollment; the device proves possession
+// of it through CreateAgentMachineChallenge and
+// ExchangeAgentMachineCredential (non_human_identity_key_id) and receives a
+// short access token for the agent whose act.sub is the person who approved
+// it.
 //
-// A key is bound to the teammate's owner when the hire was granted and to the
+// enrollment_id, device_id and reference are the registrar's own values:
+// identity stores them and repeats them in the key's tokens, and cannot
+// verify what any of them stands for.
+//
+// A key is bound to the agent's owner when the approval was given and to the
 // credential that registered it. It is exchanged for a token only while the
-// teammate still has that owner, the owner and the person who granted the
-// hire are admitted to the project as an agent's owner is on every other
-// token an agent gets (active, in standing in a tenant that manages the
-// account, email and identity verified where the deployment requires it, a
-// date of birth where the project does, and let in by the project's access
-// mode and deny list), and the registering credential is not revoked.
+// agent still has that owner, the owner and the person who approved are
+// admitted to the project as an agent's owner is on every other token an
+// agent gets (active, in standing in a tenant that manages the account,
+// email and identity verified where the deployment requires it, a date of
+// birth where the project does, and let in by the project's access mode and
+// deny list), and the registering credential is not revoked.
 type KeyAlgorithm int32
 
 const (
 	KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED KeyAlgorithm = 0
-	// Refused by RegisterTeammateKey: teammate keys are ECDSA P-256.
+	// Refused by RegisterNonHumanIdentityKey: non-human identity keys are ECDSA
+	// P-256.
 	//
 	// Deprecated: Marked as deprecated in identity/v1/identity.proto.
 	KeyAlgorithm_KEY_ALGORITHM_ED25519    KeyAlgorithm = 1
@@ -1194,63 +1202,76 @@ func (KeyAlgorithm) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{18}
 }
 
-type TeammateKeyRevocationReason int32
+// NonHumanIdentityKeyRevocationReason says why a key stopped. A registrar gives
+// one of UNENROLLED, DEVICE_RETIRED, REMOVED and KEY_COMPROMISED to
+// RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
+// key; every reason stops the key in the same way.
+type NonHumanIdentityKeyRevocationReason int32
 
 const (
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED TeammateKeyRevocationReason = 0
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RELEASED    TeammateKeyRevocationReason = 1
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED   TeammateKeyRevocationReason = 2
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_REMOVED     TeammateKeyRevocationReason = 3
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_DRIFTED     TeammateKeyRevocationReason = 4
-	// Set by StopTeammateKey: the teammate's owner or a project admin stopped
-	// the key. RevokeTeammateKey refuses it as a reason.
-	TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_STOPPED TeammateKeyRevocationReason = 5
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED NonHumanIdentityKeyRevocationReason = 0
+	// The enrollment ended in the ordinary way: the agent no longer runs on
+	// the device.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED NonHumanIdentityKeyRevocationReason = 1
+	// The device was taken out of service: wiped, reassigned or returned.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED NonHumanIdentityKeyRevocationReason = 2
+	// The enrollment was removed for a reason the others do not name. Also the
+	// reason of a key a schema migration revoked because it could not say who
+	// approved it, who owned its agent or which credential registered it.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED NonHumanIdentityKeyRevocationReason = 3
+	// The registrar no longer trusts the device to keep the key private: the
+	// private key may have been exposed, or the device no longer passes the
+	// registrar's own checks.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED NonHumanIdentityKeyRevocationReason = 4
+	// Set by StopNonHumanIdentityKey: the agent's owner or a project admin
+	// stopped the key. RevokeNonHumanIdentityKey refuses it as a reason.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED NonHumanIdentityKeyRevocationReason = 5
 )
 
-// Enum value maps for TeammateKeyRevocationReason.
+// Enum value maps for NonHumanIdentityKeyRevocationReason.
 var (
-	TeammateKeyRevocationReason_name = map[int32]string{
-		0: "TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED",
-		1: "TEAMMATE_KEY_REVOCATION_REASON_RELEASED",
-		2: "TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED",
-		3: "TEAMMATE_KEY_REVOCATION_REASON_REMOVED",
-		4: "TEAMMATE_KEY_REVOCATION_REASON_DRIFTED",
-		5: "TEAMMATE_KEY_REVOCATION_REASON_STOPPED",
+	NonHumanIdentityKeyRevocationReason_name = map[int32]string{
+		0: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED",
+		1: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED",
+		2: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED",
+		3: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED",
+		4: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED",
+		5: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED",
 	}
-	TeammateKeyRevocationReason_value = map[string]int32{
-		"TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED": 0,
-		"TEAMMATE_KEY_REVOCATION_REASON_RELEASED":    1,
-		"TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED":   2,
-		"TEAMMATE_KEY_REVOCATION_REASON_REMOVED":     3,
-		"TEAMMATE_KEY_REVOCATION_REASON_DRIFTED":     4,
-		"TEAMMATE_KEY_REVOCATION_REASON_STOPPED":     5,
+	NonHumanIdentityKeyRevocationReason_value = map[string]int32{
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED":     0,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED":      1,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED":  2,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED":         3,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED": 4,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED":         5,
 	}
 )
 
-func (x TeammateKeyRevocationReason) Enum() *TeammateKeyRevocationReason {
-	p := new(TeammateKeyRevocationReason)
+func (x NonHumanIdentityKeyRevocationReason) Enum() *NonHumanIdentityKeyRevocationReason {
+	p := new(NonHumanIdentityKeyRevocationReason)
 	*p = x
 	return p
 }
 
-func (x TeammateKeyRevocationReason) String() string {
+func (x NonHumanIdentityKeyRevocationReason) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (TeammateKeyRevocationReason) Descriptor() protoreflect.EnumDescriptor {
+func (NonHumanIdentityKeyRevocationReason) Descriptor() protoreflect.EnumDescriptor {
 	return file_identity_v1_identity_proto_enumTypes[19].Descriptor()
 }
 
-func (TeammateKeyRevocationReason) Type() protoreflect.EnumType {
+func (NonHumanIdentityKeyRevocationReason) Type() protoreflect.EnumType {
 	return &file_identity_v1_identity_proto_enumTypes[19]
 }
 
-func (x TeammateKeyRevocationReason) Number() protoreflect.EnumNumber {
+func (x NonHumanIdentityKeyRevocationReason) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use TeammateKeyRevocationReason.Descriptor instead.
-func (TeammateKeyRevocationReason) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use NonHumanIdentityKeyRevocationReason.Descriptor instead.
+func (NonHumanIdentityKeyRevocationReason) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{19}
 }
 
@@ -5769,30 +5790,31 @@ func (x *ListRecoveryEmailsResponse) GetHoldUntil() int64 {
 // SignOutEverywhere) or delete the account. Nor does it hand out access that
 // would outlast it, whatever the account's role: it cannot connect an agent
 // or an agent machine (GetAgentAuthorization, DecideAgentAuthorization,
-// RegisterAgentMachine, SelectAgentMachineAgents), hire out a teammate
-// (CreateHireGrant), register or change an OAuth client, take or use a
-// guardian's control over a child (GrantParentalConsent,
-// CreateManagedChildAccount and the ManagedChild calls), give an agent to
-// someone else (TransferAgent), change who belongs to a tenant or with what
-// role (CreateTenantInvitation, RevokeTenantInvitation, RemoveTenantMember,
-// SuspendTenantMember, RestoreTenantMember, TransferTenantOwnership,
-// SetTenantMemberRole, CreateDomain, VerifyDomain, SetDomainJoin), or, as a
-// project admin, add, merge or reactivate an account
-// or set a role or another account's password (InviteUser, CreateUser,
-// UpdateUser, ResetUserPassword, MergeUsers, ReactivateUser). So whoever got into a recovery mailbox cannot take the
+// RegisterAgentMachine, SelectAgentMachineAgents), approve a non-human
+// identity key for an agent (CreateNonHumanIdentityKeyApproval), register or
+// change an OAuth client, take or use a guardian's control over a child
+// (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
+// calls), give an agent to someone else (TransferAgent), change who belongs
+// to a tenant or with what role (CreateTenantInvitation,
+// RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
+// RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,
+// CreateDomain, VerifyDomain, SetDomainJoin), or, as a project admin, add,
+// merge or reactivate an account or set a role or another account's password
+// (InviteUser, CreateUser, UpdateUser, ResetUserPassword, MergeUsers,
+// ReactivateUser). So whoever got into a recovery mailbox cannot take the
 // rest of the account, take it from the owner, or hand out what removing the
 // address would not take back, before the owner has had the notice. It can
 // still sign itself out: Logout, or RevokeSession of its own session where
 // its token carries a `sid`. A session opened any other way is not held, and
 // removing every address whose hold is still in force
 // (RecoveryEmail.hold_started_at) ends the hold. Merging either account is
-// refused, whoever asks.
-// Once its address is removed, such a session makes none of these calls,
-// hold or not, for as long as its access token lasts: they answer
-// UNAUTHENTICATED. Over native gRPC, a session whose `amr` the host does not
-// forward is held too, and in a project whose recovery emails sign in it is
-// refused these calls outright with the stable `recovery_session` token,
-// since it cannot name the address behind it (see the embedding guide).
+// refused, whoever asks. Once its address is removed, such a session makes
+// none of these calls, hold or not, for as long as its access token lasts:
+// they answer UNAUTHENTICATED. Over native gRPC, a session whose `amr` the
+// host does not forward is held too, and in a project whose recovery emails
+// sign in it is refused these calls outright with the stable
+// `recovery_session` token, since it cannot name the address behind it (see
+// the embedding guide).
 type RecoveryHoldDetails struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HoldUntil     int64                  `protobuf:"varint,1,opt,name=hold_until,json=holdUntil,proto3" json:"hold_until,omitempty"` // epoch ms the hold ends
@@ -17434,20 +17456,21 @@ func (x *AdminCreateProjectResponse) GetProjectId() string {
 type AdminCreateProjectCredentialRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	// kind selects the credential type: "publishable" (a public lookup key,
-	// no secret), "secret" (a key whose secret half is shown ONCE),
+	// kind selects the credential type: "publishable" (a public lookup key, no
+	// secret), "secret" (a key whose secret half is shown ONCE),
 	// "account_classifier" (a once-shown secret for ClassifyAccounts in
 	// X-Account-Classifier-Key, no profile/write/guardian rights),
-	// "managed_child_reader" (a once-shown secret for GetManagedChildAuthorization
-	// in X-Managed-Child-Key, no profile/write rights),
-	// "directory_reader" (a machine credential whose secret half is shown ONCE
-	// and which authorizes only reads of this project's directory, LookupUsers
-	// and MatchTenantMemberPhones, presented in the X-Directory-Key header), or
-	// "teammate_key_manager" (a machine credential whose secret half is shown
-	// ONCE and which authorizes only TeammateKeyService in this project,
-	// presented in the X-Teammate-Key-Manager-Key header), or
-	// "tenant_operator" (a machine credential whose secret half is shown ONCE
-	// and which authorizes only AdminGetTenant, AdminListTenants,
+	// "managed_child_reader" (a once-shown secret for
+	// GetManagedChildAuthorization in X-Managed-Child-Key, no profile/write
+	// rights), "directory_reader" (a machine credential whose secret half is
+	// shown ONCE and which authorizes only reads of this project's directory,
+	// LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
+	// header), or "non_human_identity_key_registrar" (a machine credential
+	// whose secret half is shown ONCE and which authorizes only
+	// RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
+	// project, presented in the X-Non-Human-Identity-Key-Registrar-Key header),
+	// or "tenant_operator" (a machine credential whose secret half is shown
+	// ONCE and which authorizes only AdminGetTenant, AdminListTenants,
 	// AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
 	// AdminCreateTenant, AdminAddTenantAdmin, AdminAddTenantMember and
 	// GetLoginPolicy on this project, presented in the X-Tenant-Operator-Key
@@ -17568,13 +17591,14 @@ func (x *AdminCreateProjectCredentialResponse) GetRawKey() string {
 // AdminRevokeProjectCredentialRequest names the credential to revoke by the
 // credential_id AdminCreateProjectCredential returned, together with the
 // project it belongs to. A revoked directory_reader, managed_child_reader,
-// account_classifier, teammate_key_manager or tenant_operator key is refused on its next call; a revoked publishable,
-// secret or mTLS key stops selecting its
-// project within GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on
-// each replica, which caches project resolution. Revoking a
-// teammate_key_manager credential also stops every teammate key it
-// registered, at each key's next challenge or exchange. The row is kept for
-// audit.
+// account_classifier, non_human_identity_key_registrar or tenant_operator key
+// is refused on its next call; a revoked publishable, secret or mTLS key
+// stops selecting its project within
+// GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
+// which caches project resolution. Revoking an
+// non_human_identity_key_registrar credential also stops every non-human
+// identity key it registered, at each key's next challenge or exchange. The
+// row is kept for audit.
 type AdminRevokeProjectCredentialRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
@@ -28101,15 +28125,16 @@ type ExchangeAgentMachineCredentialRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	MachineId string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	// Signed by this agent's registered key, never the engine key. With
-	// teammate_key_id, signed by that teammate key.
+	// non_human_identity_key_id, signed by that non-human identity key.
 	Proof       *AgentMachineProof `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
 	AgentUserId string             `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// A key RegisterTeammateKey returned. Set it alone, without machine_id or
-	// agent_user_id; the token then names the key's teammate, claim, workstation
-	// and company, all read from the key, never from this request.
-	TeammateKeyId string `protobuf:"bytes,4,opt,name=teammate_key_id,json=teammateKeyId,proto3" json:"teammate_key_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// A key RegisterNonHumanIdentityKey returned. Set it alone, without
+	// machine_id or agent_user_id; the token then names the key's agent,
+	// enrollment, device and reference, all read from the key, never from this
+	// request.
+	NonHumanIdentityKeyId string `protobuf:"bytes,4,opt,name=non_human_identity_key_id,json=nonHumanIdentityKeyId,proto3" json:"non_human_identity_key_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ExchangeAgentMachineCredentialRequest) Reset() {
@@ -28163,9 +28188,9 @@ func (x *ExchangeAgentMachineCredentialRequest) GetAgentUserId() string {
 	return ""
 }
 
-func (x *ExchangeAgentMachineCredentialRequest) GetTeammateKeyId() string {
+func (x *ExchangeAgentMachineCredentialRequest) GetNonHumanIdentityKeyId() string {
 	if x != nil {
-		return x.TeammateKeyId
+		return x.NonHumanIdentityKeyId
 	}
 	return ""
 }
@@ -28461,7 +28486,8 @@ type AgentMachineProof struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ChallengeId string                 `protobuf:"bytes,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
 	// Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-	// teammate key an ASN.1 DER ECDSA signature over its SHA-256 digest.
+	// non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
+	// digest.
 	Signature     []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -28519,10 +28545,10 @@ type CreateAgentMachineChallengeRequest struct {
 	AgentPublicKey string                 `protobuf:"bytes,4,opt,name=agent_public_key,json=agentPublicKey,proto3" json:"agent_public_key,omitempty"` // Enrollment only: 64 lowercase hex characters.
 	Offset         int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`                                        // Roster only: binds the proof to this page.
 	// Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-	// challenge is for this teammate key instead of a machine's agent.
-	TeammateKeyId string `protobuf:"bytes,6,opt,name=teammate_key_id,json=teammateKeyId,proto3" json:"teammate_key_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// challenge is for this non-human identity key instead of a machine's agent.
+	NonHumanIdentityKeyId string `protobuf:"bytes,6,opt,name=non_human_identity_key_id,json=nonHumanIdentityKeyId,proto3" json:"non_human_identity_key_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *CreateAgentMachineChallengeRequest) Reset() {
@@ -28590,9 +28616,9 @@ func (x *CreateAgentMachineChallengeRequest) GetOffset() int32 {
 	return 0
 }
 
-func (x *CreateAgentMachineChallengeRequest) GetTeammateKeyId() string {
+func (x *CreateAgentMachineChallengeRequest) GetNonHumanIdentityKeyId() string {
 	if x != nil {
-		return x.TeammateKeyId
+		return x.NonHumanIdentityKeyId
 	}
 	return ""
 }
@@ -29121,42 +29147,33 @@ func (x *VerifyReauthenticationResponse) GetUserId() string {
 	return ""
 }
 
-type RegisterTeammateKeyRequest struct {
+type CreateNonHumanIdentityKeyApprovalRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// claim_id is the idempotency key: one key per claim, for life.
-	ClaimId string `protobuf:"bytes,1,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
-	// teammate_id is an active agent account of the credential's project; it
-	// becomes the token's sub.
-	TeammateId    string `protobuf:"bytes,2,opt,name=teammate_id,json=teammateId,proto3" json:"teammate_id,omitempty"`
-	CompanyId     string `protobuf:"bytes,3,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
-	WorkstationId string `protobuf:"bytes,4,opt,name=workstation_id,json=workstationId,proto3" json:"workstation_id,omitempty"`
-	// public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
-	PublicKey []byte       `protobuf:"bytes,5,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	Algorithm KeyAlgorithm `protobuf:"varint,6,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
-	// grant_id is a hire grant of the credential's project for this teammate,
-	// placement and company, unexpired, not used by another claim, and made
-	// while the teammate had the owner it has now. Its person becomes the
-	// owner (act.sub) of every token the key is exchanged for.
-	GrantId       string `protobuf:"bytes,7,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
-	PlacementId   string `protobuf:"bytes,8,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	// agent_user_id is an active agent account of the caller's project that
+	// the caller owns, or any one when the caller is a project admin.
+	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+	// reference is the registrar's label for what the key is for: 1 to 128
+	// characters of A-Z, a-z, 0-9, "-" and "_". The approval registers a key
+	// only under this reference.
+	Reference     string `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RegisterTeammateKeyRequest) Reset() {
-	*x = RegisterTeammateKeyRequest{}
+func (x *CreateNonHumanIdentityKeyApprovalRequest) Reset() {
+	*x = CreateNonHumanIdentityKeyApprovalRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[472]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RegisterTeammateKeyRequest) String() string {
+func (x *CreateNonHumanIdentityKeyApprovalRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RegisterTeammateKeyRequest) ProtoMessage() {}
+func (*CreateNonHumanIdentityKeyApprovalRequest) ProtoMessage() {}
 
-func (x *RegisterTeammateKeyRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateNonHumanIdentityKeyApprovalRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[472]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -29168,89 +29185,203 @@ func (x *RegisterTeammateKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RegisterTeammateKeyRequest.ProtoReflect.Descriptor instead.
-func (*RegisterTeammateKeyRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateNonHumanIdentityKeyApprovalRequest.ProtoReflect.Descriptor instead.
+func (*CreateNonHumanIdentityKeyApprovalRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{472}
 }
 
-func (x *RegisterTeammateKeyRequest) GetClaimId() string {
+func (x *CreateNonHumanIdentityKeyApprovalRequest) GetAgentUserId() string {
 	if x != nil {
-		return x.ClaimId
+		return x.AgentUserId
 	}
 	return ""
 }
 
-func (x *RegisterTeammateKeyRequest) GetTeammateId() string {
+func (x *CreateNonHumanIdentityKeyApprovalRequest) GetReference() string {
 	if x != nil {
-		return x.TeammateId
+		return x.Reference
 	}
 	return ""
 }
 
-func (x *RegisterTeammateKeyRequest) GetCompanyId() string {
+type CreateNonHumanIdentityKeyApprovalResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateNonHumanIdentityKeyApprovalResponse) Reset() {
+	*x = CreateNonHumanIdentityKeyApprovalResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[473]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateNonHumanIdentityKeyApprovalResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateNonHumanIdentityKeyApprovalResponse) ProtoMessage() {}
+
+func (x *CreateNonHumanIdentityKeyApprovalResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[473]
 	if x != nil {
-		return x.CompanyId
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateNonHumanIdentityKeyApprovalResponse.ProtoReflect.Descriptor instead.
+func (*CreateNonHumanIdentityKeyApprovalResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{473}
+}
+
+func (x *CreateNonHumanIdentityKeyApprovalResponse) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
 	}
 	return ""
 }
 
-func (x *RegisterTeammateKeyRequest) GetWorkstationId() string {
+func (x *CreateNonHumanIdentityKeyApprovalResponse) GetExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.WorkstationId
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type RegisterNonHumanIdentityKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// enrollment_id is the idempotency key: one key per enrollment, for life.
+	EnrollmentId string `protobuf:"bytes,1,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
+	// agent_user_id is an active agent account of the credential's project; it
+	// becomes the token's sub.
+	AgentUserId string `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+	// reference is the approval's reference. It is copied into every token the
+	// key is exchanged for.
+	Reference string `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	// device_id is the registrar's id for the device the key was made on. It
+	// is copied into every token the key is exchanged for.
+	DeviceId string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
+	PublicKey []byte       `protobuf:"bytes,5,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	Algorithm KeyAlgorithm `protobuf:"varint,6,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
+	// approval_id is an approval of the credential's project for this agent
+	// and reference, unexpired, not used by another enrollment, and made while
+	// the agent had the owner it has now. Its person becomes the act.sub of
+	// every token the key is exchanged for.
+	ApprovalId    string `protobuf:"bytes,7,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) Reset() {
+	*x = RegisterNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[474]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *RegisterNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[474]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*RegisterNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{474}
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) GetEnrollmentId() string {
+	if x != nil {
+		return x.EnrollmentId
 	}
 	return ""
 }
 
-func (x *RegisterTeammateKeyRequest) GetPublicKey() []byte {
+func (x *RegisterNonHumanIdentityKeyRequest) GetAgentUserId() string {
+	if x != nil {
+		return x.AgentUserId
+	}
+	return ""
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *RegisterNonHumanIdentityKeyRequest) GetPublicKey() []byte {
 	if x != nil {
 		return x.PublicKey
 	}
 	return nil
 }
 
-func (x *RegisterTeammateKeyRequest) GetAlgorithm() KeyAlgorithm {
+func (x *RegisterNonHumanIdentityKeyRequest) GetAlgorithm() KeyAlgorithm {
 	if x != nil {
 		return x.Algorithm
 	}
 	return KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED
 }
 
-func (x *RegisterTeammateKeyRequest) GetGrantId() string {
+func (x *RegisterNonHumanIdentityKeyRequest) GetApprovalId() string {
 	if x != nil {
-		return x.GrantId
+		return x.ApprovalId
 	}
 	return ""
 }
 
-func (x *RegisterTeammateKeyRequest) GetPlacementId() string {
-	if x != nil {
-		return x.PlacementId
-	}
-	return ""
-}
-
-type RegisterTeammateKeyResponse struct {
+type RegisterNonHumanIdentityKeyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RegisterTeammateKeyResponse) Reset() {
-	*x = RegisterTeammateKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[473]
+func (x *RegisterNonHumanIdentityKeyResponse) Reset() {
+	*x = RegisterNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[475]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RegisterTeammateKeyResponse) String() string {
+func (x *RegisterNonHumanIdentityKeyResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RegisterTeammateKeyResponse) ProtoMessage() {}
+func (*RegisterNonHumanIdentityKeyResponse) ProtoMessage() {}
 
-func (x *RegisterTeammateKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[473]
+func (x *RegisterNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[475]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29261,22 +29392,22 @@ func (x *RegisterTeammateKeyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RegisterTeammateKeyResponse.ProtoReflect.Descriptor instead.
-func (*RegisterTeammateKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{473}
+// Deprecated: Use RegisterNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*RegisterNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{475}
 }
 
-func (x *RegisterTeammateKeyResponse) GetKeyId() string {
+func (x *RegisterNonHumanIdentityKeyResponse) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-type RevokeTeammateKeyRequest struct {
-	state   protoimpl.MessageState      `protogen:"open.v1"`
-	ClaimId string                      `protobuf:"bytes,1,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
-	Reason  TeammateKeyRevocationReason `protobuf:"varint,2,opt,name=reason,proto3,enum=identity.v1.TeammateKeyRevocationReason" json:"reason,omitempty"`
+type RevokeNonHumanIdentityKeyRequest struct {
+	state        protoimpl.MessageState              `protogen:"open.v1"`
+	EnrollmentId string                              `protobuf:"bytes,1,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
+	Reason       NonHumanIdentityKeyRevocationReason `protobuf:"varint,2,opt,name=reason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"reason,omitempty"`
 	// deadline is when the key stops working, at most one hour after the call
 	// by the server's clock; unset or past means now. The server enforces it
 	// with no further call: from the deadline every challenge and exchange is
@@ -29289,21 +29420,21 @@ type RevokeTeammateKeyRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RevokeTeammateKeyRequest) Reset() {
-	*x = RevokeTeammateKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[474]
+func (x *RevokeNonHumanIdentityKeyRequest) Reset() {
+	*x = RevokeNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[476]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RevokeTeammateKeyRequest) String() string {
+func (x *RevokeNonHumanIdentityKeyRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RevokeTeammateKeyRequest) ProtoMessage() {}
+func (*RevokeNonHumanIdentityKeyRequest) ProtoMessage() {}
 
-func (x *RevokeTeammateKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[474]
+func (x *RevokeNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[476]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29314,56 +29445,56 @@ func (x *RevokeTeammateKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeTeammateKeyRequest.ProtoReflect.Descriptor instead.
-func (*RevokeTeammateKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{474}
+// Deprecated: Use RevokeNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{476}
 }
 
-func (x *RevokeTeammateKeyRequest) GetClaimId() string {
+func (x *RevokeNonHumanIdentityKeyRequest) GetEnrollmentId() string {
 	if x != nil {
-		return x.ClaimId
+		return x.EnrollmentId
 	}
 	return ""
 }
 
-func (x *RevokeTeammateKeyRequest) GetReason() TeammateKeyRevocationReason {
+func (x *RevokeNonHumanIdentityKeyRequest) GetReason() NonHumanIdentityKeyRevocationReason {
 	if x != nil {
 		return x.Reason
 	}
-	return TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED
+	return NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
 }
 
-func (x *RevokeTeammateKeyRequest) GetDeadline() *timestamppb.Timestamp {
+func (x *RevokeNonHumanIdentityKeyRequest) GetDeadline() *timestamppb.Timestamp {
 	if x != nil {
 		return x.Deadline
 	}
 	return nil
 }
 
-type RevokeTeammateKeyResponse struct {
+type RevokeNonHumanIdentityKeyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// revoked_at is when the key stops working, after this call; unset when
-	// the claim has no key.
+	// the enrollment has no key.
 	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RevokeTeammateKeyResponse) Reset() {
-	*x = RevokeTeammateKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[475]
+func (x *RevokeNonHumanIdentityKeyResponse) Reset() {
+	*x = RevokeNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[477]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RevokeTeammateKeyResponse) String() string {
+func (x *RevokeNonHumanIdentityKeyResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RevokeTeammateKeyResponse) ProtoMessage() {}
+func (*RevokeNonHumanIdentityKeyResponse) ProtoMessage() {}
 
-func (x *RevokeTeammateKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[475]
+func (x *RevokeNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[477]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29374,58 +29505,58 @@ func (x *RevokeTeammateKeyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeTeammateKeyResponse.ProtoReflect.Descriptor instead.
-func (*RevokeTeammateKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{475}
+// Deprecated: Use RevokeNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{477}
 }
 
-func (x *RevokeTeammateKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
+func (x *RevokeNonHumanIdentityKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.RevokedAt
 	}
 	return nil
 }
 
-// TeammateKey is one claim's key as the teammate's owner or a project admin
-// sees it.
-type TeammateKey struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	ClaimId       string                 `protobuf:"bytes,2,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
-	TeammateId    string                 `protobuf:"bytes,3,opt,name=teammate_id,json=teammateId,proto3" json:"teammate_id,omitempty"`
-	CompanyId     string                 `protobuf:"bytes,4,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
-	WorkstationId string                 `protobuf:"bytes,5,opt,name=workstation_id,json=workstationId,proto3" json:"workstation_id,omitempty"`
-	// granted_by_user_id is the person whose hire grant the key was registered
+// NonHumanIdentityKey is one enrollment's key as the agent's owner or a project
+// admin sees it.
+type NonHumanIdentityKey struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	KeyId        string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	EnrollmentId string                 `protobuf:"bytes,2,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
+	AgentUserId  string                 `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+	Reference    string                 `protobuf:"bytes,4,opt,name=reference,proto3" json:"reference,omitempty"`
+	DeviceId     string                 `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// approved_by_user_id is the person whose approval the key was registered
 	// with: act.sub of every token the key is exchanged for.
-	GrantedByUserId string `protobuf:"bytes,6,opt,name=granted_by_user_id,json=grantedByUserId,proto3" json:"granted_by_user_id,omitempty"`
-	// owner_user_id is the teammate's owner when the hire was granted. The key
-	// is exchanged for a token only while the teammate still has this owner.
+	ApprovedByUserId string `protobuf:"bytes,6,opt,name=approved_by_user_id,json=approvedByUserId,proto3" json:"approved_by_user_id,omitempty"`
+	// owner_user_id is the agent's owner when the approval was given. The key
+	// is exchanged for a token only while the agent still has this owner.
 	OwnerUserId string                 `protobuf:"bytes,7,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// revoked_at is when the key stops working: past for a key that has
 	// stopped, ahead for one that is draining, unset while nothing revoked it.
 	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
 	// revocation_reason is set whenever revoked_at is.
-	RevocationReason TeammateKeyRevocationReason `protobuf:"varint,10,opt,name=revocation_reason,json=revocationReason,proto3,enum=identity.v1.TeammateKeyRevocationReason" json:"revocation_reason,omitempty"`
+	RevocationReason NonHumanIdentityKeyRevocationReason `protobuf:"varint,10,opt,name=revocation_reason,json=revocationReason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"revocation_reason,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
-func (x *TeammateKey) Reset() {
-	*x = TeammateKey{}
-	mi := &file_identity_v1_identity_proto_msgTypes[476]
+func (x *NonHumanIdentityKey) Reset() {
+	*x = NonHumanIdentityKey{}
+	mi := &file_identity_v1_identity_proto_msgTypes[478]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TeammateKey) String() string {
+func (x *NonHumanIdentityKey) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TeammateKey) ProtoMessage() {}
+func (*NonHumanIdentityKey) ProtoMessage() {}
 
-func (x *TeammateKey) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[476]
+func (x *NonHumanIdentityKey) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[478]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29436,86 +29567,86 @@ func (x *TeammateKey) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TeammateKey.ProtoReflect.Descriptor instead.
-func (*TeammateKey) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{476}
+// Deprecated: Use NonHumanIdentityKey.ProtoReflect.Descriptor instead.
+func (*NonHumanIdentityKey) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{478}
 }
 
-func (x *TeammateKey) GetKeyId() string {
+func (x *NonHumanIdentityKey) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetClaimId() string {
+func (x *NonHumanIdentityKey) GetEnrollmentId() string {
 	if x != nil {
-		return x.ClaimId
+		return x.EnrollmentId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetTeammateId() string {
+func (x *NonHumanIdentityKey) GetAgentUserId() string {
 	if x != nil {
-		return x.TeammateId
+		return x.AgentUserId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetCompanyId() string {
+func (x *NonHumanIdentityKey) GetReference() string {
 	if x != nil {
-		return x.CompanyId
+		return x.Reference
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetWorkstationId() string {
+func (x *NonHumanIdentityKey) GetDeviceId() string {
 	if x != nil {
-		return x.WorkstationId
+		return x.DeviceId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetGrantedByUserId() string {
+func (x *NonHumanIdentityKey) GetApprovedByUserId() string {
 	if x != nil {
-		return x.GrantedByUserId
+		return x.ApprovedByUserId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetOwnerUserId() string {
+func (x *NonHumanIdentityKey) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
 	return ""
 }
 
-func (x *TeammateKey) GetCreatedAt() *timestamppb.Timestamp {
+func (x *NonHumanIdentityKey) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
 	}
 	return nil
 }
 
-func (x *TeammateKey) GetRevokedAt() *timestamppb.Timestamp {
+func (x *NonHumanIdentityKey) GetRevokedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.RevokedAt
 	}
 	return nil
 }
 
-func (x *TeammateKey) GetRevocationReason() TeammateKeyRevocationReason {
+func (x *NonHumanIdentityKey) GetRevocationReason() NonHumanIdentityKeyRevocationReason {
 	if x != nil {
 		return x.RevocationReason
 	}
-	return TeammateKeyRevocationReason_TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED
+	return NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
 }
 
-type ListTeammateKeysRequest struct {
+type ListNonHumanIdentityKeysRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// teammate_id is an agent account of the caller's project that the caller
-	// owns, or any one when the caller is a project admin.
-	TeammateId string `protobuf:"bytes,1,opt,name=teammate_id,json=teammateId,proto3" json:"teammate_id,omitempty"`
+	// agent_user_id is an agent account of the caller's project that the
+	// caller owns, or any one when the caller is a project admin.
+	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
 	// after_key_id is the previous page's next_cursor; empty starts the list.
 	AfterKeyId string `protobuf:"bytes,2,opt,name=after_key_id,json=afterKeyId,proto3" json:"after_key_id,omitempty"`
 	// limit is at most 100; zero means 50.
@@ -29524,21 +29655,21 @@ type ListTeammateKeysRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListTeammateKeysRequest) Reset() {
-	*x = ListTeammateKeysRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[477]
+func (x *ListNonHumanIdentityKeysRequest) Reset() {
+	*x = ListNonHumanIdentityKeysRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[479]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListTeammateKeysRequest) String() string {
+func (x *ListNonHumanIdentityKeysRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListTeammateKeysRequest) ProtoMessage() {}
+func (*ListNonHumanIdentityKeysRequest) ProtoMessage() {}
 
-func (x *ListTeammateKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[477]
+func (x *ListNonHumanIdentityKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[479]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29549,58 +29680,58 @@ func (x *ListTeammateKeysRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListTeammateKeysRequest.ProtoReflect.Descriptor instead.
-func (*ListTeammateKeysRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{477}
+// Deprecated: Use ListNonHumanIdentityKeysRequest.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentityKeysRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{479}
 }
 
-func (x *ListTeammateKeysRequest) GetTeammateId() string {
+func (x *ListNonHumanIdentityKeysRequest) GetAgentUserId() string {
 	if x != nil {
-		return x.TeammateId
+		return x.AgentUserId
 	}
 	return ""
 }
 
-func (x *ListTeammateKeysRequest) GetAfterKeyId() string {
+func (x *ListNonHumanIdentityKeysRequest) GetAfterKeyId() string {
 	if x != nil {
 		return x.AfterKeyId
 	}
 	return ""
 }
 
-func (x *ListTeammateKeysRequest) GetLimit() int32 {
+func (x *ListNonHumanIdentityKeysRequest) GetLimit() int32 {
 	if x != nil {
 		return x.Limit
 	}
 	return 0
 }
 
-type ListTeammateKeysResponse struct {
+type ListNonHumanIdentityKeysResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// keys are the teammate's keys in key_id order. A revoked key stays listed
-	// until the sweeper deletes it, a year after it stopped.
-	Keys []*TeammateKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	// keys are the agent's non-human identity keys in key_id order. A revoked
+	// key stays listed until the sweeper deletes it, a year after it stopped.
+	Keys []*NonHumanIdentityKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
 	// next_cursor is the last key_id of this page; empty when the page is.
 	NextCursor    string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListTeammateKeysResponse) Reset() {
-	*x = ListTeammateKeysResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[478]
+func (x *ListNonHumanIdentityKeysResponse) Reset() {
+	*x = ListNonHumanIdentityKeysResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[480]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListTeammateKeysResponse) String() string {
+func (x *ListNonHumanIdentityKeysResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListTeammateKeysResponse) ProtoMessage() {}
+func (*ListNonHumanIdentityKeysResponse) ProtoMessage() {}
 
-func (x *ListTeammateKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[478]
+func (x *ListNonHumanIdentityKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[480]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29611,50 +29742,50 @@ func (x *ListTeammateKeysResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListTeammateKeysResponse.ProtoReflect.Descriptor instead.
-func (*ListTeammateKeysResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{478}
+// Deprecated: Use ListNonHumanIdentityKeysResponse.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentityKeysResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{480}
 }
 
-func (x *ListTeammateKeysResponse) GetKeys() []*TeammateKey {
+func (x *ListNonHumanIdentityKeysResponse) GetKeys() []*NonHumanIdentityKey {
 	if x != nil {
 		return x.Keys
 	}
 	return nil
 }
 
-func (x *ListTeammateKeysResponse) GetNextCursor() string {
+func (x *ListNonHumanIdentityKeysResponse) GetNextCursor() string {
 	if x != nil {
 		return x.NextCursor
 	}
 	return ""
 }
 
-type StopTeammateKeyRequest struct {
+type StopNonHumanIdentityKeyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// teammate_id is the agent account the key belongs to.
-	TeammateId string `protobuf:"bytes,1,opt,name=teammate_id,json=teammateId,proto3" json:"teammate_id,omitempty"`
-	// key_id is a key_id ListTeammateKeys returned for that teammate.
+	// agent_user_id is the agent account the key belongs to.
+	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+	// key_id is a key_id ListNonHumanIdentityKeys returned for that agent.
 	KeyId         string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StopTeammateKeyRequest) Reset() {
-	*x = StopTeammateKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[479]
+func (x *StopNonHumanIdentityKeyRequest) Reset() {
+	*x = StopNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[481]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StopTeammateKeyRequest) String() string {
+func (x *StopNonHumanIdentityKeyRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StopTeammateKeyRequest) ProtoMessage() {}
+func (*StopNonHumanIdentityKeyRequest) ProtoMessage() {}
 
-func (x *StopTeammateKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[479]
+func (x *StopNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[481]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29665,26 +29796,26 @@ func (x *StopTeammateKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StopTeammateKeyRequest.ProtoReflect.Descriptor instead.
-func (*StopTeammateKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{479}
+// Deprecated: Use StopNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*StopNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{481}
 }
 
-func (x *StopTeammateKeyRequest) GetTeammateId() string {
+func (x *StopNonHumanIdentityKeyRequest) GetAgentUserId() string {
 	if x != nil {
-		return x.TeammateId
+		return x.AgentUserId
 	}
 	return ""
 }
 
-func (x *StopTeammateKeyRequest) GetKeyId() string {
+func (x *StopNonHumanIdentityKeyRequest) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-type StopTeammateKeyResponse struct {
+type StopNonHumanIdentityKeyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// revoked_at is when the key stopped working: this call, or the earlier
 	// time something else stopped it.
@@ -29693,127 +29824,20 @@ type StopTeammateKeyResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StopTeammateKeyResponse) Reset() {
-	*x = StopTeammateKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[480]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StopTeammateKeyResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StopTeammateKeyResponse) ProtoMessage() {}
-
-func (x *StopTeammateKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[480]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StopTeammateKeyResponse.ProtoReflect.Descriptor instead.
-func (*StopTeammateKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{480}
-}
-
-func (x *StopTeammateKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.RevokedAt
-	}
-	return nil
-}
-
-type CreateHireGrantRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// teammate_id is an active agent account of the caller's project that the
-	// caller owns, or any one when the caller is a project admin.
-	TeammateId    string `protobuf:"bytes,1,opt,name=teammate_id,json=teammateId,proto3" json:"teammate_id,omitempty"`
-	PlacementId   string `protobuf:"bytes,2,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	CompanyId     string `protobuf:"bytes,3,opt,name=company_id,json=companyId,proto3" json:"company_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateHireGrantRequest) Reset() {
-	*x = CreateHireGrantRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[481]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateHireGrantRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateHireGrantRequest) ProtoMessage() {}
-
-func (x *CreateHireGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[481]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateHireGrantRequest.ProtoReflect.Descriptor instead.
-func (*CreateHireGrantRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{481}
-}
-
-func (x *CreateHireGrantRequest) GetTeammateId() string {
-	if x != nil {
-		return x.TeammateId
-	}
-	return ""
-}
-
-func (x *CreateHireGrantRequest) GetPlacementId() string {
-	if x != nil {
-		return x.PlacementId
-	}
-	return ""
-}
-
-func (x *CreateHireGrantRequest) GetCompanyId() string {
-	if x != nil {
-		return x.CompanyId
-	}
-	return ""
-}
-
-type CreateHireGrantResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GrantId       string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateHireGrantResponse) Reset() {
-	*x = CreateHireGrantResponse{}
+func (x *StopNonHumanIdentityKeyResponse) Reset() {
+	*x = StopNonHumanIdentityKeyResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[482]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CreateHireGrantResponse) String() string {
+func (x *StopNonHumanIdentityKeyResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CreateHireGrantResponse) ProtoMessage() {}
+func (*StopNonHumanIdentityKeyResponse) ProtoMessage() {}
 
-func (x *CreateHireGrantResponse) ProtoReflect() protoreflect.Message {
+func (x *StopNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[482]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -29825,21 +29849,14 @@ func (x *CreateHireGrantResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateHireGrantResponse.ProtoReflect.Descriptor instead.
-func (*CreateHireGrantResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use StopNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*StopNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{482}
 }
 
-func (x *CreateHireGrantResponse) GetGrantId() string {
+func (x *StopNonHumanIdentityKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.GrantId
-	}
-	return ""
-}
-
-func (x *CreateHireGrantResponse) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
+		return x.RevokedAt
 	}
 	return nil
 }
@@ -31691,13 +31708,13 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x19RevokeAgentMachineRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"\x1c\n" +
-	"\x1aRevokeAgentMachineResponse\"\xc8\x01\n" +
+	"\x1aRevokeAgentMachineResponse\"\xda\x01\n" +
 	"%ExchangeAgentMachineCredentialRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x124\n" +
 	"\x05proof\x18\x02 \x01(\v2\x1e.identity.v1.AgentMachineProofR\x05proof\x12\"\n" +
-	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x12&\n" +
-	"\x0fteammate_key_id\x18\x04 \x01(\tR\rteammateKeyId\"\x9f\x01\n" +
+	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x128\n" +
+	"\x19non_human_identity_key_id\x18\x04 \x01(\tR\x15nonHumanIdentityKeyId\"\x9f\x01\n" +
 	"&ExchangeAgentMachineCredentialResponse\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
@@ -31723,15 +31740,15 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\amachine\x18\x02 \x01(\v2\x19.identity.v1.AgentMachineR\amachine\"T\n" +
 	"\x11AgentMachineProof\x12!\n" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature\"\x93\x02\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xa5\x02\n" +
 	"\"CreateAgentMachineChallengeRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\"\n" +
 	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12@\n" +
 	"\toperation\x18\x03 \x01(\x0e2\".identity.v1.AgentMachineOperationR\toperation\x12(\n" +
 	"\x10agent_public_key\x18\x04 \x01(\tR\x0eagentPublicKey\x12\x16\n" +
-	"\x06offset\x18\x05 \x01(\x05R\x06offset\x12&\n" +
-	"\x0fteammate_key_id\x18\x06 \x01(\tR\rteammateKeyId\"\x86\x01\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\x128\n" +
+	"\x19non_human_identity_key_id\x18\x06 \x01(\tR\x15nonHumanIdentityKeyId\"\x86\x01\n" +
 	"#CreateAgentMachineChallengeResponse\x12!\n" +
 	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\fR\amessage\x12\"\n" +
@@ -31764,71 +31781,63 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\vresource_id\x18\x04 \x01(\tR\n" +
 	"resourceId\"9\n" +
 	"\x1eVerifyReauthenticationResponse\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xb4\x02\n" +
-	"\x1aRegisterTeammateKeyRequest\x12\x19\n" +
-	"\bclaim_id\x18\x01 \x01(\tR\aclaimId\x12\x1f\n" +
-	"\vteammate_id\x18\x02 \x01(\tR\n" +
-	"teammateId\x12\x1d\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"l\n" +
+	"(CreateNonHumanIdentityKeyApprovalRequest\x12\"\n" +
+	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x1c\n" +
+	"\treference\x18\x02 \x01(\tR\treference\"\x87\x01\n" +
+	")CreateNonHumanIdentityKeyApprovalResponse\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x129\n" +
 	"\n" +
-	"company_id\x18\x03 \x01(\tR\tcompanyId\x12%\n" +
-	"\x0eworkstation_id\x18\x04 \x01(\tR\rworkstationId\x12\x1d\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa1\x02\n" +
+	"\"RegisterNonHumanIdentityKeyRequest\x12#\n" +
+	"\renrollment_id\x18\x01 \x01(\tR\fenrollmentId\x12\"\n" +
+	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12\x1c\n" +
+	"\treference\x18\x03 \x01(\tR\treference\x12\x1b\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x05 \x01(\fR\tpublicKey\x127\n" +
-	"\talgorithm\x18\x06 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x19\n" +
-	"\bgrant_id\x18\a \x01(\tR\agrantId\x12!\n" +
-	"\fplacement_id\x18\b \x01(\tR\vplacementId\"4\n" +
-	"\x1bRegisterTeammateKeyResponse\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\xaf\x01\n" +
-	"\x18RevokeTeammateKeyRequest\x12\x19\n" +
-	"\bclaim_id\x18\x01 \x01(\tR\aclaimId\x12@\n" +
-	"\x06reason\x18\x02 \x01(\x0e2(.identity.v1.TeammateKeyRevocationReasonR\x06reason\x126\n" +
-	"\bdeadline\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"V\n" +
-	"\x19RevokeTeammateKeyResponse\x129\n" +
+	"\talgorithm\x18\x06 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x1f\n" +
+	"\vapproval_id\x18\a \x01(\tR\n" +
+	"approvalId\"<\n" +
+	"#RegisterNonHumanIdentityKeyResponse\x12\x15\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\xc9\x01\n" +
+	" RevokeNonHumanIdentityKeyRequest\x12#\n" +
+	"\renrollment_id\x18\x01 \x01(\tR\fenrollmentId\x12H\n" +
+	"\x06reason\x18\x02 \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x06reason\x126\n" +
+	"\bdeadline\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"^\n" +
+	"!RevokeNonHumanIdentityKeyResponse\x129\n" +
 	"\n" +
-	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\xc4\x03\n" +
-	"\vTeammateKey\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x19\n" +
-	"\bclaim_id\x18\x02 \x01(\tR\aclaimId\x12\x1f\n" +
-	"\vteammate_id\x18\x03 \x01(\tR\n" +
-	"teammateId\x12\x1d\n" +
-	"\n" +
-	"company_id\x18\x04 \x01(\tR\tcompanyId\x12%\n" +
-	"\x0eworkstation_id\x18\x05 \x01(\tR\rworkstationId\x12+\n" +
-	"\x12granted_by_user_id\x18\x06 \x01(\tR\x0fgrantedByUserId\x12\"\n" +
+	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\xd8\x03\n" +
+	"\x13NonHumanIdentityKey\x12\x15\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12#\n" +
+	"\renrollment_id\x18\x02 \x01(\tR\fenrollmentId\x12\"\n" +
+	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x12\x1c\n" +
+	"\treference\x18\x04 \x01(\tR\treference\x12\x1b\n" +
+	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x12-\n" +
+	"\x13approved_by_user_id\x18\x06 \x01(\tR\x10approvedByUserId\x12\"\n" +
 	"\rowner_user_id\x18\a \x01(\tR\vownerUserId\x129\n" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12U\n" +
+	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12]\n" +
 	"\x11revocation_reason\x18\n" +
-	" \x01(\x0e2(.identity.v1.TeammateKeyRevocationReasonR\x10revocationReason\"r\n" +
-	"\x17ListTeammateKeysRequest\x12\x1f\n" +
-	"\vteammate_id\x18\x01 \x01(\tR\n" +
-	"teammateId\x12 \n" +
+	" \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x10revocationReason\"}\n" +
+	"\x1fListNonHumanIdentityKeysRequest\x12\"\n" +
+	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12 \n" +
 	"\fafter_key_id\x18\x02 \x01(\tR\n" +
 	"afterKeyId\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\x05R\x05limit\"i\n" +
-	"\x18ListTeammateKeysResponse\x12,\n" +
-	"\x04keys\x18\x01 \x03(\v2\x18.identity.v1.TeammateKeyR\x04keys\x12\x1f\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"y\n" +
+	" ListNonHumanIdentityKeysResponse\x124\n" +
+	"\x04keys\x18\x01 \x03(\v2 .identity.v1.NonHumanIdentityKeyR\x04keys\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"P\n" +
-	"\x16StopTeammateKeyRequest\x12\x1f\n" +
-	"\vteammate_id\x18\x01 \x01(\tR\n" +
-	"teammateId\x12\x15\n" +
-	"\x06key_id\x18\x02 \x01(\tR\x05keyId\"T\n" +
-	"\x17StopTeammateKeyResponse\x129\n" +
+	"nextCursor\"[\n" +
+	"\x1eStopNonHumanIdentityKeyRequest\x12\"\n" +
+	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x15\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\"\\\n" +
+	"\x1fStopNonHumanIdentityKeyResponse\x129\n" +
 	"\n" +
-	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"{\n" +
-	"\x16CreateHireGrantRequest\x12\x1f\n" +
-	"\vteammate_id\x18\x01 \x01(\tR\n" +
-	"teammateId\x12!\n" +
-	"\fplacement_id\x18\x02 \x01(\tR\vplacementId\x12\x1d\n" +
-	"\n" +
-	"company_id\x18\x03 \x01(\tR\tcompanyId\"o\n" +
-	"\x17CreateHireGrantResponse\x12\x19\n" +
-	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x129\n" +
-	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt*\xde\x01\n" +
+	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt*\xde\x01\n" +
 	"\n" +
 	"UserStatus\x12\x1b\n" +
 	"\x17USER_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -31938,14 +31947,14 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\fKeyAlgorithm\x12\x1d\n" +
 	"\x19KEY_ALGORITHM_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x15KEY_ALGORITHM_ED25519\x10\x01\x1a\x02\b\x01\x12\x1c\n" +
-	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xac\x02\n" +
-	"\x1bTeammateKeyRevocationReason\x12.\n" +
-	"*TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED\x10\x00\x12+\n" +
-	"'TEAMMATE_KEY_REVOCATION_REASON_RELEASED\x10\x01\x12,\n" +
-	"(TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED\x10\x02\x12*\n" +
-	"&TEAMMATE_KEY_REVOCATION_REASON_REMOVED\x10\x03\x12*\n" +
-	"&TEAMMATE_KEY_REVOCATION_REASON_DRIFTED\x10\x04\x12*\n" +
-	"&TEAMMATE_KEY_REVOCATION_REASON_STOPPED\x10\x052\xef\xac\x01\n" +
+	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xff\x02\n" +
+	"#NonHumanIdentityKeyRevocationReason\x128\n" +
+	"4NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED\x10\x00\x127\n" +
+	"3NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED\x10\x01\x12;\n" +
+	"7NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED\x10\x02\x124\n" +
+	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED\x10\x03\x12<\n" +
+	"8NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED\x10\x04\x124\n" +
+	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED\x10\x052\xef\xac\x01\n" +
 	"\x0fIdentityService\x12\x80\x01\n" +
 	"\x1bCreateAgentMachineChallenge\x12/.identity.v1.CreateAgentMachineChallengeRequest\x1a0.identity.v1.CreateAgentMachineChallengeResponse\x12\x83\x01\n" +
 	"\x1cRegisterAgentMachineAgentKey\x120.identity.v1.RegisterAgentMachineAgentKeyRequest\x1a1.identity.v1.RegisterAgentMachineAgentKeyResponse\x12q\n" +
@@ -32166,14 +32175,13 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x16VerifyReauthentication\x12*.identity.v1.VerifyReauthenticationRequest\x1a+.identity.v1.VerifyReauthenticationResponse\x12\x98\x01\n" +
 	"#BeginPasskeyEligibilityVerification\x127.identity.v1.BeginPasskeyEligibilityVerificationRequest\x1a8.identity.v1.BeginPasskeyEligibilityVerificationResponse\x12\xa1\x01\n" +
 	"&CompletePasskeyEligibilityVerification\x12:.identity.v1.CompletePasskeyEligibilityVerificationRequest\x1a;.identity.v1.CompletePasskeyEligibilityVerificationResponse\x12y\n" +
-	"\x17GetProjectEmailDelivery\x12+.identity.v1.GetProjectEmailDeliveryRequest\x1a,.identity.v1.GetProjectEmailDeliveryResponse\"\x03\x90\x02\x012\xa1\x03\n" +
-	"\x12TeammateKeyService\x12h\n" +
-	"\x13RegisterTeammateKey\x12'.identity.v1.RegisterTeammateKeyRequest\x1a(.identity.v1.RegisterTeammateKeyResponse\x12b\n" +
-	"\x11RevokeTeammateKey\x12%.identity.v1.RevokeTeammateKeyRequest\x1a&.identity.v1.RevokeTeammateKeyResponse\x12_\n" +
-	"\x10ListTeammateKeys\x12$.identity.v1.ListTeammateKeysRequest\x1a%.identity.v1.ListTeammateKeysResponse\x12\\\n" +
-	"\x0fStopTeammateKey\x12#.identity.v1.StopTeammateKeyRequest\x1a$.identity.v1.StopTeammateKeyResponse2p\n" +
-	"\x10HireGrantService\x12\\\n" +
-	"\x0fCreateHireGrant\x12#.identity.v1.CreateHireGrantRequest\x1a$.identity.v1.CreateHireGrantResponseB<Z:github.com/elloloop/identity/gen/go/identity/v1;identityv1b\x06proto3"
+	"\x17GetProjectEmailDelivery\x12+.identity.v1.GetProjectEmailDeliveryRequest\x1a,.identity.v1.GetProjectEmailDeliveryResponse\"\x03\x90\x02\x012\x9f\x05\n" +
+	"\x1aNonHumanIdentityKeyService\x12\x92\x01\n" +
+	"!CreateNonHumanIdentityKeyApproval\x125.identity.v1.CreateNonHumanIdentityKeyApprovalRequest\x1a6.identity.v1.CreateNonHumanIdentityKeyApprovalResponse\x12\x80\x01\n" +
+	"\x1bRegisterNonHumanIdentityKey\x12/.identity.v1.RegisterNonHumanIdentityKeyRequest\x1a0.identity.v1.RegisterNonHumanIdentityKeyResponse\x12z\n" +
+	"\x19RevokeNonHumanIdentityKey\x12-.identity.v1.RevokeNonHumanIdentityKeyRequest\x1a..identity.v1.RevokeNonHumanIdentityKeyResponse\x12w\n" +
+	"\x18ListNonHumanIdentityKeys\x12,.identity.v1.ListNonHumanIdentityKeysRequest\x1a-.identity.v1.ListNonHumanIdentityKeysResponse\x12t\n" +
+	"\x17StopNonHumanIdentityKey\x12+.identity.v1.StopNonHumanIdentityKeyRequest\x1a,.identity.v1.StopNonHumanIdentityKeyResponseB<Z:github.com/elloloop/identity/gen/go/identity/v1;identityv1b\x06proto3"
 
 var (
 	file_identity_v1_identity_proto_rawDescOnce sync.Once
@@ -32209,7 +32217,7 @@ var file_identity_v1_identity_proto_goTypes = []any{
 	(AgentAuthorizationDecision)(0),                        // 16: identity.v1.AgentAuthorizationDecision
 	(AgentMachineOperation)(0),                             // 17: identity.v1.AgentMachineOperation
 	(KeyAlgorithm)(0),                                      // 18: identity.v1.KeyAlgorithm
-	(TeammateKeyRevocationReason)(0),                       // 19: identity.v1.TeammateKeyRevocationReason
+	(NonHumanIdentityKeyRevocationReason)(0),               // 19: identity.v1.NonHumanIdentityKeyRevocationReason
 	(*User)(nil),                                           // 20: identity.v1.User
 	(*MergeUsersRequest)(nil),                              // 21: identity.v1.MergeUsersRequest
 	(*MergeUsersResponse)(nil),                             // 22: identity.v1.MergeUsersResponse
@@ -32682,17 +32690,17 @@ var file_identity_v1_identity_proto_goTypes = []any{
 	(*BeginReauthenticationResponse)(nil),                  // 489: identity.v1.BeginReauthenticationResponse
 	(*VerifyReauthenticationRequest)(nil),                  // 490: identity.v1.VerifyReauthenticationRequest
 	(*VerifyReauthenticationResponse)(nil),                 // 491: identity.v1.VerifyReauthenticationResponse
-	(*RegisterTeammateKeyRequest)(nil),                     // 492: identity.v1.RegisterTeammateKeyRequest
-	(*RegisterTeammateKeyResponse)(nil),                    // 493: identity.v1.RegisterTeammateKeyResponse
-	(*RevokeTeammateKeyRequest)(nil),                       // 494: identity.v1.RevokeTeammateKeyRequest
-	(*RevokeTeammateKeyResponse)(nil),                      // 495: identity.v1.RevokeTeammateKeyResponse
-	(*TeammateKey)(nil),                                    // 496: identity.v1.TeammateKey
-	(*ListTeammateKeysRequest)(nil),                        // 497: identity.v1.ListTeammateKeysRequest
-	(*ListTeammateKeysResponse)(nil),                       // 498: identity.v1.ListTeammateKeysResponse
-	(*StopTeammateKeyRequest)(nil),                         // 499: identity.v1.StopTeammateKeyRequest
-	(*StopTeammateKeyResponse)(nil),                        // 500: identity.v1.StopTeammateKeyResponse
-	(*CreateHireGrantRequest)(nil),                         // 501: identity.v1.CreateHireGrantRequest
-	(*CreateHireGrantResponse)(nil),                        // 502: identity.v1.CreateHireGrantResponse
+	(*CreateNonHumanIdentityKeyApprovalRequest)(nil),       // 492: identity.v1.CreateNonHumanIdentityKeyApprovalRequest
+	(*CreateNonHumanIdentityKeyApprovalResponse)(nil),      // 493: identity.v1.CreateNonHumanIdentityKeyApprovalResponse
+	(*RegisterNonHumanIdentityKeyRequest)(nil),             // 494: identity.v1.RegisterNonHumanIdentityKeyRequest
+	(*RegisterNonHumanIdentityKeyResponse)(nil),            // 495: identity.v1.RegisterNonHumanIdentityKeyResponse
+	(*RevokeNonHumanIdentityKeyRequest)(nil),               // 496: identity.v1.RevokeNonHumanIdentityKeyRequest
+	(*RevokeNonHumanIdentityKeyResponse)(nil),              // 497: identity.v1.RevokeNonHumanIdentityKeyResponse
+	(*NonHumanIdentityKey)(nil),                            // 498: identity.v1.NonHumanIdentityKey
+	(*ListNonHumanIdentityKeysRequest)(nil),                // 499: identity.v1.ListNonHumanIdentityKeysRequest
+	(*ListNonHumanIdentityKeysResponse)(nil),               // 500: identity.v1.ListNonHumanIdentityKeysResponse
+	(*StopNonHumanIdentityKeyRequest)(nil),                 // 501: identity.v1.StopNonHumanIdentityKeyRequest
+	(*StopNonHumanIdentityKeyResponse)(nil),                // 502: identity.v1.StopNonHumanIdentityKeyResponse
 	(*timestamppb.Timestamp)(nil),                          // 503: google.protobuf.Timestamp
 }
 var file_identity_v1_identity_proto_depIdxs = []int32{
@@ -32929,16 +32937,16 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	465, // 230: identity.v1.IntrospectAgentMachineResponse.machine:type_name -> identity.v1.AgentMachine
 	17,  // 231: identity.v1.CreateAgentMachineChallengeRequest.operation:type_name -> identity.v1.AgentMachineOperation
 	480, // 232: identity.v1.RegisterAgentMachineAgentKeyRequest.proof:type_name -> identity.v1.AgentMachineProof
-	18,  // 233: identity.v1.RegisterTeammateKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
-	19,  // 234: identity.v1.RevokeTeammateKeyRequest.reason:type_name -> identity.v1.TeammateKeyRevocationReason
-	503, // 235: identity.v1.RevokeTeammateKeyRequest.deadline:type_name -> google.protobuf.Timestamp
-	503, // 236: identity.v1.RevokeTeammateKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	503, // 237: identity.v1.TeammateKey.created_at:type_name -> google.protobuf.Timestamp
-	503, // 238: identity.v1.TeammateKey.revoked_at:type_name -> google.protobuf.Timestamp
-	19,  // 239: identity.v1.TeammateKey.revocation_reason:type_name -> identity.v1.TeammateKeyRevocationReason
-	496, // 240: identity.v1.ListTeammateKeysResponse.keys:type_name -> identity.v1.TeammateKey
-	503, // 241: identity.v1.StopTeammateKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	503, // 242: identity.v1.CreateHireGrantResponse.expires_at:type_name -> google.protobuf.Timestamp
+	503, // 233: identity.v1.CreateNonHumanIdentityKeyApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	18,  // 234: identity.v1.RegisterNonHumanIdentityKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
+	19,  // 235: identity.v1.RevokeNonHumanIdentityKeyRequest.reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	503, // 236: identity.v1.RevokeNonHumanIdentityKeyRequest.deadline:type_name -> google.protobuf.Timestamp
+	503, // 237: identity.v1.RevokeNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	503, // 238: identity.v1.NonHumanIdentityKey.created_at:type_name -> google.protobuf.Timestamp
+	503, // 239: identity.v1.NonHumanIdentityKey.revoked_at:type_name -> google.protobuf.Timestamp
+	19,  // 240: identity.v1.NonHumanIdentityKey.revocation_reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	498, // 241: identity.v1.ListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
+	503, // 242: identity.v1.StopNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
 	481, // 243: identity.v1.IdentityService.CreateAgentMachineChallenge:input_type -> identity.v1.CreateAgentMachineChallengeRequest
 	483, // 244: identity.v1.IdentityService.RegisterAgentMachineAgentKey:input_type -> identity.v1.RegisterAgentMachineAgentKeyRequest
 	478, // 245: identity.v1.IdentityService.IntrospectAgentMachine:input_type -> identity.v1.IntrospectAgentMachineRequest
@@ -33150,11 +33158,11 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	185, // 451: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:input_type -> identity.v1.BeginPasskeyEligibilityVerificationRequest
 	187, // 452: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:input_type -> identity.v1.CompletePasskeyEligibilityVerificationRequest
 	485, // 453: identity.v1.IdentityService.GetProjectEmailDelivery:input_type -> identity.v1.GetProjectEmailDeliveryRequest
-	492, // 454: identity.v1.TeammateKeyService.RegisterTeammateKey:input_type -> identity.v1.RegisterTeammateKeyRequest
-	494, // 455: identity.v1.TeammateKeyService.RevokeTeammateKey:input_type -> identity.v1.RevokeTeammateKeyRequest
-	497, // 456: identity.v1.TeammateKeyService.ListTeammateKeys:input_type -> identity.v1.ListTeammateKeysRequest
-	499, // 457: identity.v1.TeammateKeyService.StopTeammateKey:input_type -> identity.v1.StopTeammateKeyRequest
-	501, // 458: identity.v1.HireGrantService.CreateHireGrant:input_type -> identity.v1.CreateHireGrantRequest
+	492, // 454: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:input_type -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest
+	494, // 455: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:input_type -> identity.v1.RegisterNonHumanIdentityKeyRequest
+	496, // 456: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:input_type -> identity.v1.RevokeNonHumanIdentityKeyRequest
+	499, // 457: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:input_type -> identity.v1.ListNonHumanIdentityKeysRequest
+	501, // 458: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:input_type -> identity.v1.StopNonHumanIdentityKeyRequest
 	482, // 459: identity.v1.IdentityService.CreateAgentMachineChallenge:output_type -> identity.v1.CreateAgentMachineChallengeResponse
 	484, // 460: identity.v1.IdentityService.RegisterAgentMachineAgentKey:output_type -> identity.v1.RegisterAgentMachineAgentKeyResponse
 	479, // 461: identity.v1.IdentityService.IntrospectAgentMachine:output_type -> identity.v1.IntrospectAgentMachineResponse
@@ -33366,11 +33374,11 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	186, // 667: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:output_type -> identity.v1.BeginPasskeyEligibilityVerificationResponse
 	188, // 668: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:output_type -> identity.v1.CompletePasskeyEligibilityVerificationResponse
 	486, // 669: identity.v1.IdentityService.GetProjectEmailDelivery:output_type -> identity.v1.GetProjectEmailDeliveryResponse
-	493, // 670: identity.v1.TeammateKeyService.RegisterTeammateKey:output_type -> identity.v1.RegisterTeammateKeyResponse
-	495, // 671: identity.v1.TeammateKeyService.RevokeTeammateKey:output_type -> identity.v1.RevokeTeammateKeyResponse
-	498, // 672: identity.v1.TeammateKeyService.ListTeammateKeys:output_type -> identity.v1.ListTeammateKeysResponse
-	500, // 673: identity.v1.TeammateKeyService.StopTeammateKey:output_type -> identity.v1.StopTeammateKeyResponse
-	502, // 674: identity.v1.HireGrantService.CreateHireGrant:output_type -> identity.v1.CreateHireGrantResponse
+	493, // 670: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:output_type -> identity.v1.CreateNonHumanIdentityKeyApprovalResponse
+	495, // 671: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:output_type -> identity.v1.RegisterNonHumanIdentityKeyResponse
+	497, // 672: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:output_type -> identity.v1.RevokeNonHumanIdentityKeyResponse
+	500, // 673: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:output_type -> identity.v1.ListNonHumanIdentityKeysResponse
+	502, // 674: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:output_type -> identity.v1.StopNonHumanIdentityKeyResponse
 	459, // [459:675] is the sub-list for method output_type
 	243, // [243:459] is the sub-list for method input_type
 	243, // [243:243] is the sub-list for extension type_name
@@ -33402,7 +33410,7 @@ func file_identity_v1_identity_proto_init() {
 			NumEnums:      20,
 			NumMessages:   483,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   2,
 		},
 		GoTypes:           file_identity_v1_identity_proto_goTypes,
 		DependencyIndexes: file_identity_v1_identity_proto_depIdxs,

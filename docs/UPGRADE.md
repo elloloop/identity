@@ -1,5 +1,248 @@
 # Upgrade guide
 
+## Next — v5.0.0: teammate keys become non-human identity keys (migration `0078_rename_non_human_identity_keys`, schema 78; **breaking for a deployment that sets `GATEWAY_TEAMMATE_KEYS_ENABLED`: the setting is removed and refuses boot, `TeammateKeyService` and `HireGrantService` are replaced by `NonHumanIdentityKeyService`, and the credential kind, its header, the token's claims, the audit events, the metrics and the Go API are renamed**; no change for a deployment that never set it)
+
+For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration
+applies and nothing else changes.
+
+The feature that lets an agent account run on a device under a registered key
+was built under names that described one way of using it. Nothing it does is
+specific to that use, so v5.0.0 gives it neutral ones (ADR-0024). A
+non-human identity is an identity that is not a person; in this service it is
+an agent account, and a **non-human identity key** is a key one of the
+agent's devices holds. The person who allows a key gives an **approval**. The
+service that enrolls devices and registers their keys is a **registrar**. The
+registrar's own identifiers are an **enrollment**, a **device** and a
+**reference**.
+
+The old names are gone, not deprecated: no RPC, field, setting, credential
+kind or table answers to one. The feature is off by default, and one surface
+served under two sets of names is a compatibility layer this project does not
+keep. This is why the release is a major one.
+
+Apart from the names, three things behave differently; each is described
+below: one `reference` replaces `company_id` and `placement_id`, an approval
+not yet used when the migration runs registers nothing, and the removed
+setting stops the server from starting.
+
+### Before you upgrade
+
+Everything that calls the feature has to move with the server, in one step:
+
+1. **Change the setting.** Replace `GATEWAY_TEAMMATE_KEYS_ENABLED` with
+   `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED`, and remove the old variable
+   from every environment, compose file and chart, whatever its value. A
+   server that still finds it set refuses to start and names it, so an
+   upgrade cannot switch the feature off unnoticed.
+2. **Update the registrar**: the service path and methods, the request
+   fields, the header its credential travels in, and the revocation reasons
+   (tables below). Its credential keeps its public id and its secret; only
+   the kind stored beside it is renamed, by the migration.
+3. **Update the application a person approves in**: `CreateHireGrant` on
+   `HireGrantService` is `CreateNonHumanIdentityKeyApproval` on
+   `NonHumanIdentityKeyService`, with one `reference`.
+4. **Update the devices**: the key id field of
+   `CreateAgentMachineChallenge` and `ExchangeAgentMachineCredential` is
+   `non_human_identity_key_id`.
+5. **Update every resource that verifies the tokens**: three claims are
+   renamed.
+6. Apply the migration and roll out the server.
+
+Between the migration and the last replica of the previous release going
+away, that replica fails every call of the feature (its tables are renamed)
+and its sweeper logs an error each pass; nothing else it serves is affected.
+A token issued before the upgrade keeps the old claim names until it expires,
+at most 300 seconds later.
+
+### What was renamed
+
+**Setting**
+
+| Before | v5.0.0 |
+| --- | --- |
+| `GATEWAY_TEAMMATE_KEYS_ENABLED` | `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` |
+
+**Services and methods** (Connect and HTTP; the path is
+`/identity.v1.NonHumanIdentityKeyService/<method>`)
+
+| Before | v5.0.0 |
+| --- | --- |
+| `TeammateKeyService` | `NonHumanIdentityKeyService` |
+| `HireGrantService` | folded into `NonHumanIdentityKeyService` |
+| `HireGrantService.CreateHireGrant` | `NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval` |
+| `RegisterTeammateKey` | `RegisterNonHumanIdentityKey` |
+| `RevokeTeammateKey` | `RevokeNonHumanIdentityKey` |
+| `ListTeammateKeys` | `ListNonHumanIdentityKeys` |
+| `StopTeammateKey` | `StopNonHumanIdentityKey` |
+
+Who may call each method is unchanged: a registrar's credential for the
+register and revoke calls, a person's access token for the other three.
+`CreateNonHumanIdentityKeyApproval` keeps its own per-address budget.
+
+**Messages and fields.** Every request and response message is renamed with
+its method (`RegisterTeammateKeyRequest` is
+`RegisterNonHumanIdentityKeyRequest`, and so on); the message `TeammateKey`
+is `NonHumanIdentityKey`. Field numbers are kept wherever a field only
+changes name.
+
+| Before | v5.0.0 | Where |
+| --- | --- | --- |
+| `teammate_id` | `agent_user_id` | every request, and the key |
+| `claim_id` | `enrollment_id` | register, revoke, the key |
+| `workstation_id` | `device_id` | register, the key |
+| `company_id` and `placement_id` | `reference` | the approval, register, the key |
+| `grant_id` | `approval_id` | the approval's reply, register |
+| `granted_by_user_id` | `approved_by_user_id` | the key |
+| `teammate_key_id` | `non_human_identity_key_id` | `CreateAgentMachineChallengeRequest` (6), `ExchangeAgentMachineCredentialRequest` (4) |
+
+**Revocation reasons** (`TeammateKeyRevocationReason` is
+`NonHumanIdentityKeyRevocationReason`; every value keeps its number)
+
+| Number | Before | v5.0.0 | Meaning |
+| --- | --- | --- | --- |
+| 1 | `TEAMMATE_KEY_REVOCATION_REASON_RELEASED` | `NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED` | the enrollment ended in the ordinary way |
+| 2 | `..._RECLAIMED` | `..._DEVICE_RETIRED` | the device was taken out of service |
+| 3 | `..._REMOVED` | `..._REMOVED` | removed for a reason the others do not name; also set by a migration |
+| 4 | `..._DRIFTED` | `..._KEY_COMPROMISED` | the registrar no longer trusts the device to keep the key private |
+| 5 | `..._STOPPED` | `..._STOPPED` | the agent's owner or a project admin stopped the key |
+
+**The registrar's credential**
+
+| Before | v5.0.0 |
+| --- | --- |
+| kind `teammate_key_manager` | kind `non_human_identity_key_registrar` |
+| header `X-Teammate-Key-Manager-Key` | header `X-Non-Human-Identity-Key-Registrar-Key` |
+
+An existing credential keeps working with the new header: the migration
+renames its kind and leaves its public id, secret and status alone. A
+credential minted from now on has a public id that starts `rk_`; one minted
+earlier keeps the id it has, which starts `tk_`. Nothing reads the prefix.
+
+**The token.** It is still an `at+jwt` access token with `sub` the agent and
+`act.sub` the person who approved the key.
+
+| Claim before | Claim in v5.0.0 |
+| --- | --- |
+| `claim_id` | `enrollment_id` |
+| `workstation_id` | `device_id` |
+| `company_id` | `reference` |
+
+In Go, `jwt.VerifyTeammateAccessToken` is
+`jwt.VerifyNonHumanIdentityAccessToken`. The challenge a device signs is
+still signed exactly as the server returns it; in its JSON the field
+`teammate_key` is `non_human_identity_key` and the operation
+`exchange_teammate` is `exchange_non_human_identity_key`, which matters only
+to a device that reads the message before signing it.
+
+**Audit events**
+
+| Before | v5.0.0 |
+| --- | --- |
+| `hire_grant_created` | `non_human_identity_key_approval_created` |
+| `hire_grant_refused` | `non_human_identity_key_approval_refused` |
+| `teammate_key_registered` | `non_human_identity_key_registered` |
+| `teammate_key_revoked` | `non_human_identity_key_revoked` |
+| `teammate_keys_listed` | `non_human_identity_keys_listed` |
+| `teammate_key_manager_refused` | `non_human_identity_key_registrar_refused` |
+| `teammate_access_issued` | `non_human_identity_key_token_issued` |
+
+In their details, `claim_id` is `enrollment_id`, `workstation_id` is
+`device_id`, `company_id` is `reference`, `grant_id` is `approval_id`,
+`has_grant_id` is `has_approval_id`, `teammate_owner_id` is
+`agent_owner_user_id`, and `owner_user_id`, which named the person who
+granted, is `approved_by_user_id`. `placement_id` is gone; an approval is
+joined to its key by `approval_id` and `reference`. **Events already
+recorded are not rewritten**: a query that spans the upgrade names both the
+old and the new event types.
+
+**Metrics, rate-limit tags and logs**
+
+| Before | v5.0.0 |
+| --- | --- |
+| `identity_teammate_keys_registered_total` | `identity_non_human_identity_keys_registered_total` |
+| its `result="grant_refused"` | `result="approval_refused"` |
+| `identity_teammate_keys_revoked_total` | `identity_non_human_identity_keys_revoked_total` |
+| `identity_agent_exchanges_total{key_kind="teammate"}` | `key_kind="non_human_identity"` |
+| rate-limit tags `teammate_key_manager`, `teammate_key_owner`, `hire_grant` | `non_human_identity_key_registrar`, `non_human_identity_key_owner`, `non_human_identity_key_approval` |
+| sweep target `teammate_keys`, log `teammate_keys_enabled` | `non_human_identity_keys`, `non_human_identity_keys_enabled` |
+
+Update dashboards and alerts that name the old series.
+
+### What behaves differently
+
+- **One `reference` replaces `company_id` and `placement_id`.** Identity
+  could verify neither value, so it no longer names them: a registrar passes
+  one opaque `reference` of its own choosing, 1 to 128 characters of letters,
+  digits, `-` and `_`, the rule both fields had. An approval is for an agent
+  and a reference, and registers a key only under that reference; the key
+  keeps it and its tokens carry it. A registrar that needs two values puts
+  both into the one string. **The reference of an existing key is its former
+  `company_id`**: send that value when repeating a registration, or the
+  repeat is `FAILED_PRECONDITION` as a different registration.
+- **An approval not yet used when the migration runs registers nothing.** It
+  was made for a placement and a company together, which one reference
+  cannot say, so it is left to expire and a registration that presents it is
+  `PERMISSION_DENIED`. Have the person approve again. An approval a key was
+  registered with is kept as it was.
+- **The removed setting refuses boot.** The server exits with an error that
+  names `GATEWAY_TEAMMATE_KEYS_ENABLED` and its replacement whenever the old
+  variable is present, set to anything.
+- **Stored revocation reasons are renamed with the enum**: a key revoked as
+  released, reclaimed or drifted is listed as `UNENROLLED`, `DEVICE_RETIRED`
+  or `KEY_COMPROMISED`.
+
+### Migration
+
+- **`0078_rename_non_human_identity_keys` renames in place and keeps every
+  row.** Tables: `teammate_keys` is `non_human_identity_keys`,
+  `teammate_key_challenges` is `non_human_identity_key_challenges`,
+  `hire_grants` is `non_human_identity_key_approvals`, and
+  `revoked_teammate_claims` is `non_human_identity_key_revoked_enrollments`.
+  Columns follow the field names above, with `teammate_owner_id` becoming
+  `agent_owner_user_id`, `used_claim_id` becoming `used_enrollment_id`, and
+  `owner_user_id` on a key and on an approval becoming
+  `approved_by_user_id`. Constraints, indexes and row-level security
+  policies take their table's new name; row-level security stays enabled and
+  forced on all four tables.
+- It rewrites three stored values: the credential kind (on revoked
+  credentials too, and in the kind constraint), the three renamed revocation
+  reasons, and the reference of each approval not yet used, which it blanks.
+  It drops `placement_id` from approvals.
+- It takes ACCESS EXCLUSIVE on the four tables and then on
+  `project_credentials`, all small, for its transaction; `lock_timeout`
+  bounds each wait at 10 seconds. On a timeout, or a deadlock with a call
+  still in flight, it rolls back and leaves version 78 dirty: run `identity
+  migrate force 77`, then `identity migrate` again. It writes one project at
+  a time with `app.current_project_id` set, so it lifts no table's row-level
+  security.
+- Rolling it back puts every old name and stored value back and keeps every
+  row. `placement_id` comes back blank, so an approval not yet used registers
+  nothing under the previous release either; a key registered after the up
+  migration keeps its reference as its `company_id` and works there.
+
+### Go API
+
+`service.TeammateKeyService`, `TeammateKeyRepository`, `TeammateKey`,
+`TeammateKeyRegistration`, `TeammateKeyChallenge` and `TeammateKeyRevocation`
+take the prefix `NonHumanIdentityKey` in place of `TeammateKey`;
+`service.HireGrant` is `NonHumanIdentityKeyApproval`; the errors are
+`ErrNonHumanIdentityKeysDisabled`, `ErrNonHumanIdentityKeyConflict`,
+`ErrNonHumanIdentityKeyChallengeLimit`,
+`ErrNonHumanIdentityKeyApprovalRefused` and
+`ErrNonHumanIdentityKeyEnrollmentRevoked`. A key's fields are `EnrollmentID`,
+`AgentUserID`, `Reference`, `DeviceID`, `ApprovalID`, `ApprovedByUserID` (was
+`OwnerUserID`) and `AgentOwnerUserID` (was `TeammateOwnerID`).
+`NonHumanIdentityKeyRepository.RegisterNonHumanIdentityKey` takes the key
+alone, and `NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval`
+takes the agent and one reference. In `pkg/jwt`, `TeammateAccessClaims`,
+`TeammateSigner`, `SignTeammateAccessToken` and `VerifyTeammateAccessToken`
+are `NonHumanIdentityAccessClaims`, `NonHumanIdentitySigner`,
+`SignNonHumanIdentityAccessToken` and `VerifyNonHumanIdentityAccessToken`; a
+custom `jwt.Signer` that issues these tokens implements the renamed method.
+`config.Config.TeammateKeysEnabled` is `NonHumanIdentityKeysEnabled`, and
+`service.CredentialKindTeammateKeyManager` is
+`CredentialKindNonHumanIdentityKeyRegistrar`.
+
 ## Next — a teammate key stops with its teammate's owner and its registering credential, and the owner or a project admin can see and stop it (migration `0077_bind_teammate_keys`, schema 77; **behaviour changes behind `GATEWAY_TEAMMATE_KEYS_ENABLED`, which now needs `GATEWAY_AGENTS_ENABLED`, `GATEWAY_REVOCATION_MODE=session` and an HTTPS `GATEWAY_JWT_ISSUER`**; additive RPCs `TeammateKeyService.ListTeammateKeys` and `StopTeammateKey`; additive enum value `TEAMMATE_KEY_REVOCATION_REASON_STOPPED`; audit event `teammate_keys_listed`, and new details on `hire_grant_created`, `teammate_key_registered` and `teammate_key_revoked`; `NewTeammateKeyService`, `TeammateKeyService.CreateHireGrant` and `TeammateKeyRepository` change shape (Go API))
 
 For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration

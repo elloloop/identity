@@ -1080,6 +1080,15 @@
     "anchor": "oauth"
   },
   {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "serves NonHumanIdentityKeyService and lets CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a non_human_identity_key_id.",
+    "category": "Agent accounts",
+    "anchor": "agent-accounts"
+  },
+  {
     "name": "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
     "type": "string",
     "default": "",
@@ -1660,7 +1669,7 @@
     "type": "integer",
     "default": "120",
     "required": false,
-    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the TeammateKeyService (teammate_key_manager) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and HireGrantService and the TeammateKeyService calls a person makes (ListTeammateKeys, StopTeammateKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a registrar makes (non_human_identity_key_registrar) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -2194,15 +2203,6 @@
     "description": "is the sweep tick interval in seconds; 0 disables sweeping entirely (for tests or deployers who run their own GC).",
     "category": "Sweeper (GC)",
     "anchor": "sweeper-gc"
-  },
-  {
-    "name": "GATEWAY_TEAMMATE_KEYS_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "serves TeammateKeyService and lets CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a teammate_key_id.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
   },
   {
     "name": "GATEWAY_TEMPLATEMSG_PROVIDER",

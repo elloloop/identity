@@ -162,16 +162,18 @@ var AuthExemptPaths = map[string]bool{
 	// MatchTenantMemberPhones is authenticated the same way, by the
 	// directory service, and never by a user's token.
 	"/identity.v1.IdentityService/MatchTenantMemberPhones": true,
-	// These two TeammateKeyService calls are made by a service holding a
-	// teammate_key_manager project credential in X-Teammate-Key-Manager-Key,
-	// which the service verifies and which selects the project. Its other
-	// calls, ListTeammateKeys and StopTeammateKey, are a signed-in person's
-	// and stay behind the JWT.
-	"/identity.v1.TeammateKeyService/RegisterTeammateKey": true,
-	"/identity.v1.TeammateKeyService/RevokeTeammateKey":   true,
-	"/.well-known/jwks.json":                              true,
-	"/health":                                             true,
-	"/healthz":                                            true,
+	// These two NonHumanIdentityKeyService calls are made by a registrar, a
+	// service holding a non_human_identity_key_registrar project credential
+	// in X-Non-Human-Identity-Key-Registrar-Key, which the service verifies
+	// and which selects the project. Its other calls,
+	// CreateNonHumanIdentityKeyApproval, ListNonHumanIdentityKeys and
+	// StopNonHumanIdentityKey, are a signed-in person's and stay behind the
+	// JWT.
+	"/identity.v1.NonHumanIdentityKeyService/RegisterNonHumanIdentityKey": true,
+	"/identity.v1.NonHumanIdentityKeyService/RevokeNonHumanIdentityKey":   true,
+	"/.well-known/jwks.json": true,
+	"/health":                true,
+	"/healthz":               true,
 	// The SAML IdP metadata is a public document an SP fetches to import the
 	// IdP's signing certificate; no caller of it holds a JWT.
 	SAMLMetadataPath: true,

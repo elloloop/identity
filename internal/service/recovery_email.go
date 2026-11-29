@@ -332,11 +332,11 @@ func recoveryHoldOn(ctx context.Context, repo Repository, userID string, nowMs i
 // refuseHeldSession refuses an account security change (one that adds or
 // removes a way into the account or a way to recover it, ends its other
 // sessions, or merges or deletes it), or a grant of authority that outlasts
-// the session (a delegation, an agent machine, a teammate's hire, an OAuth
-// client, a guardian's control, an agent's new owner, a tenant's members and
-// roles, a project admin's new account, role or password), asked for by a
-// session which may have been opened by a recovery email
-// (SessionSignIn.mayBeRecoverySession):
+// the session (a delegation, an agent machine, a non-human identity key's
+// approval, an OAuth client, a guardian's control, an agent's new owner, a
+// tenant's members and roles, a project admin's new account, role or
+// password), asked for by a session which may have been opened by a recovery
+// email (SessionSignIn.mayBeRecoverySession):
 //
 //   - with ErrUnauthenticated once the recovery email that opened it is no
 //     longer one of userID's, or once the session store says it has ended;

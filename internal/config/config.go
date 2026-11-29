@@ -1468,15 +1468,18 @@ type Config struct {
 	// RateLimitDirectoryPerIP is the per-IP cap per window on each surface a
 	// project credential authenticates: LookupUsers and
 	// MatchTenantMemberPhones (directory_reader, a budget each), the
-	// TeammateKeyService (teammate_key_manager) and the tenant operations
-	// called with a tenant_operator credential, across the HTTP and native
-	// gRPC surfaces, and HireGrantService and the TeammateKeyService calls a
-	// person makes (ListTeammateKeys, StopTeammateKey) over HTTP, called with
-	// a person's session; unlike the other per-IP caps it cannot be switched off,
-	// so zero selects the default and a negative value is refused at boot.
-	// Each surface has its own budget per client IP, which covers both
-	// transports; a LookupUsers call resolves up to 100 addresses. Managed-child
-	// authorization uses its independent RateLimitManagedChildAuthPerIP budget.
+	// NonHumanIdentityKeyService calls a registrar makes
+	// (non_human_identity_key_registrar) and the tenant operations called
+	// with a tenant_operator credential, across the HTTP and native gRPC
+	// surfaces, and the NonHumanIdentityKeyService calls a person makes
+	// (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with
+	// StopNonHumanIdentityKey) over HTTP, called with a person's session;
+	// unlike the other per-IP caps it cannot be switched off, so zero selects
+	// the default and a negative value is refused at boot. Each surface has
+	// its own budget per client IP, which covers both transports; a
+	// LookupUsers call resolves up to 100 addresses. Managed-child
+	// authorization uses its independent RateLimitManagedChildAuthPerIP
+	// budget.
 	RateLimitDirectoryPerIP int
 	// RateLimitManagedChildAuthPerIP is the per-IP cap per window for live
 	// guardian-child authorization checks across HTTP and native gRPC.
@@ -1601,14 +1604,15 @@ type Config struct {
 	// AgentMachineEnabled enables durable owner-managed machine public-key authentication.
 	// GATEWAY_AGENT_MACHINE_ENABLED; disabled by default, requires delegated OAuth.
 	AgentMachineEnabled bool
-	// TeammateKeysEnabled serves TeammateKeyService and lets
+	// NonHumanIdentityKeysEnabled serves NonHumanIdentityKeyService and lets
 	// CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a
-	// teammate_key_id. Off, the service is not mounted and a teammate key
-	// exchange is refused. Requires the postgres driver, agents, session
-	// revocation, an HTTPS issuer (as GATEWAY_AGENT_OAUTH_ENABLED does) and
-	// GATEWAY_JWT_AUDIENCE, the audience every teammate token carries.
-	// GATEWAY_TEAMMATE_KEYS_ENABLED defaults to false.
-	TeammateKeysEnabled bool
+	// non_human_identity_key_id. Off, the service is not mounted and a
+	// non-human identity key exchange is refused. Requires the postgres
+	// driver, agents, session revocation, an HTTPS issuer (as
+	// GATEWAY_AGENT_OAUTH_ENABLED does) and GATEWAY_JWT_AUDIENCE, the
+	// audience every non-human identity token carries.
+	// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED defaults to false.
+	NonHumanIdentityKeysEnabled bool
 	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
 	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
 	AgentOAuthAccessSeconds int
@@ -2123,7 +2127,7 @@ func loadFromEnv() *Config {
 		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
 		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
 		AgentMachineEnabled:               envBool("GATEWAY_AGENT_MACHINE_ENABLED", false),
-		TeammateKeysEnabled:               envBool("GATEWAY_TEAMMATE_KEYS_ENABLED", false),
+		NonHumanIdentityKeysEnabled:       envBool("GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED", false),
 		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
 		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
 		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
@@ -2555,26 +2559,41 @@ func revocationModeFromEnv(key string, def RevocationMode) RevocationMode {
 // silent failure mode there would re-introduce the bug this
 // function prevents. Callers that synthesise a Config must invoke
 // Validate before handing it to app.New.
-// removedEnvVars maps an environment variable removed in a breaking
-// release to the replacement an operator must set instead. Load ignores
-// unknown variables by design, so a rename would otherwise take effect
-// SILENTLY — for the v4.0.0 assurance rename that means an operator who
-// pulls the new image keeps their old GATEWAY_CAPTCHA_* values, gets
-// AssuranceEnabled=false, and loses anti-automation on six auth endpoints
-// with no signal at all. Validate fails boot instead.
-var removedEnvVars = map[string]string{
-	"GATEWAY_CAPTCHA_ENABLED":                   "GATEWAY_ASSURANCE_ENABLED",
-	"GATEWAY_CAPTCHA_PROVIDER":                  "GATEWAY_ASSURANCE_WEB_PROVIDER",
-	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":          "GATEWAY_ASSURANCE_TURNSTILE_SECRET",
-	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":        "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY",
-	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":          "GATEWAY_ASSURANCE_RECAPTCHA_SECRET",
-	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD": "GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":   "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":    "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":    "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET",
-	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE",
-	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP",
+// The breaking releases that removed an environment variable.
+const (
+	releaseV4 = "v4.0.0"
+	releaseV5 = "v5.0.0"
+)
+
+// removedEnvVar is an environment variable a breaking release removed: the
+// variable an operator must set instead, and the release that removed it.
+type removedEnvVar struct {
+	replacement string
+	release     string
+}
+
+// removedEnvVars maps an environment variable removed in a breaking release
+// to the replacement an operator must set instead. Load ignores unknown
+// variables by design, so a rename would otherwise take effect SILENTLY — for
+// the v4.0.0 assurance rename that means an operator who pulls the new image
+// keeps their old GATEWAY_CAPTCHA_* values, gets AssuranceEnabled=false, and
+// loses anti-automation on six auth endpoints with no signal at all; for the
+// v5.0.0 non-human identity key rename it means the feature is switched off
+// while its registrars and devices keep calling. Validate fails boot instead.
+var removedEnvVars = map[string]removedEnvVar{
+	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
+	"GATEWAY_CAPTCHA_PROVIDER":                  {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":          {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":        {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":          {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD": {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":   {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
+	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {EnvNonHumanIdentityKeysEnabled, releaseV5},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -2589,12 +2608,13 @@ var removedEnvVars = map[string]string{
 // hermetic).
 
 // detectRemovedEnvVars reports removed variables that are still set,
-// naming its replacement. Sorted so the message is deterministic.
+// naming each one's replacement and the release that removed it. Sorted so
+// the message is deterministic.
 func detectRemovedEnvVars() error {
 	var found []string
-	for old, replacement := range removedEnvVars {
+	for old, removed := range removedEnvVars {
 		if _, ok := os.LookupEnv(old); ok {
-			found = append(found, fmt.Sprintf("%s (use %s)", old, replacement))
+			found = append(found, fmt.Sprintf("%s (removed in %s; use %s)", old, removed.release, removed.replacement))
 		}
 	}
 	if len(found) == 0 {
@@ -2602,7 +2622,7 @@ func detectRemovedEnvVars() error {
 	}
 	sort.Strings(found)
 	return fmt.Errorf(
-		"config: %d environment variable(s) removed in v4.0.0 are still set: %s; see docs/UPGRADE.md",
+		"config: %d removed environment variable(s) are still set: %s; see docs/UPGRADE.md",
 		len(found), strings.Join(found, ", "),
 	)
 }
@@ -2611,7 +2631,7 @@ func (c *Config) Validate() error {
 	if err := c.ValidateAgentOAuth(); err != nil {
 		return err
 	}
-	if err := c.ValidateTeammateKeys(); err != nil {
+	if err := c.ValidateNonHumanIdentityKeys(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {

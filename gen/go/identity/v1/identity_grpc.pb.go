@@ -9847,457 +9847,392 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	TeammateKeyService_RegisterTeammateKey_FullMethodName = "/identity.v1.TeammateKeyService/RegisterTeammateKey"
-	TeammateKeyService_RevokeTeammateKey_FullMethodName   = "/identity.v1.TeammateKeyService/RevokeTeammateKey"
-	TeammateKeyService_ListTeammateKeys_FullMethodName    = "/identity.v1.TeammateKeyService/ListTeammateKeys"
-	TeammateKeyService_StopTeammateKey_FullMethodName     = "/identity.v1.TeammateKeyService/StopTeammateKey"
+	NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName = "/identity.v1.NonHumanIdentityKeyService/CreateNonHumanIdentityKeyApproval"
+	NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName       = "/identity.v1.NonHumanIdentityKeyService/RegisterNonHumanIdentityKey"
+	NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName         = "/identity.v1.NonHumanIdentityKeyService/RevokeNonHumanIdentityKey"
+	NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName          = "/identity.v1.NonHumanIdentityKeyService/ListNonHumanIdentityKeys"
+	NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName           = "/identity.v1.NonHumanIdentityKeyService/StopNonHumanIdentityKey"
 )
 
-// TeammateKeyServiceClient is the client API for TeammateKeyService service.
+// NonHumanIdentityKeyServiceClient is the client API for NonHumanIdentityKeyService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-// on, over Connect and HTTP. It has two callers.
+// NonHumanIdentityKeyService is served only while
+// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
+// has two callers.
 //
-// A service that manages workstations calls RegisterTeammateKey and
-// RevokeTeammateKey with a teammate_key_manager project credential
-// ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
-// credential selects the project. PERMISSION_DENIED: no valid credential of
-// that kind. Revoking the credential (AdminRevokeProjectCredential) stops
-// every key it registered: each is refused at its next challenge or
-// exchange, and is not brought back by another credential.
+// A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
+// with a non_human_identity_key_registrar project credential
+// ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
+// header; the credential selects the project. PERMISSION_DENIED: no valid
+// credential of that kind. Revoking the credential
+// (AdminRevokeProjectCredential) stops every key it registered: each is
+// refused at its next challenge or exchange, and is not brought back by
+// another credential.
 //
-// A person signed in to the project calls ListTeammateKeys and
-// StopTeammateKey, with their access token in the Authorization header.
-type TeammateKeyServiceClient interface {
-	// Registering a claim again with the same teammate, company, workstation,
-	// key, algorithm and grant returns the same key_id, even after the grant
-	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered for another claim.
-	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, names another teammate, placement or company, or was made
-	// before the teammate changed owner; a
-	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
+// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
+// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
+// token in the Authorization header.
+type NonHumanIdentityKeyServiceClient interface {
+	// Records that the signed-in person approves a non-human identity key for
+	// the agent under the reference. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+	// expires after 24 hours unused. It records who owns the agent, and
+	// registers nothing once the agent has another owner. The key it registers
+	// outlasts the session, so the call needs what RegisterAgentMachine needs:
+	// a sign-in within the last five minutes, and a session the server still
+	// holds, read from the store on this call. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: the caller is not an active person, or is neither the
+	// agent's owner nor a project admin, or agent_user_id is not an active
+	// agent account of the project; every such caller gets the same answer.
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
+	// FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
+	// than five minutes or the session has ended; sign in again.
+	// FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
+	// longer admits the caller (an unverified email or identity, a missing date
+	// of birth, the access mode or the deny list). FAILED_PRECONDITION
+	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
+	// UNAUTHENTICATED, too, for a session whose recovery email the account no
+	// longer holds.
+	CreateNonHumanIdentityKeyApproval(ctx context.Context, in *CreateNonHumanIdentityKeyApprovalRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityKeyApprovalResponse, error)
+	// Registering an enrollment again with the same agent, reference, device,
+	// key, algorithm and approval returns the same key_id, even after the
+	// approval expired. FAILED_PRECONDITION: the enrollment already has a
+	// different registration or was revoked, with a key or before it had one,
+	// or the key is registered for another enrollment. PERMISSION_DENIED: the
+	// approval_id is blank, unknown, expired, used by another enrollment,
+	// names another agent or reference, or was made before the agent changed
+	// owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
-	// of the project.
-	RegisterTeammateKey(ctx context.Context, in *RegisterTeammateKeyRequest, opts ...grpc.CallOption) (*RegisterTeammateKeyResponse, error)
-	// Revoking a claim whose key already stops at or before the deadline
-	// succeeds and changes nothing. Revoking a claim that has no key ends the
-	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
-	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
-	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
-	// more than an hour away.
-	RevokeTeammateKey(ctx context.Context, in *RevokeTeammateKeyRequest, opts ...grpc.CallOption) (*RevokeTeammateKeyResponse, error)
-	// Lists a teammate's keys for the person responsible for it. As for every
-	// action on an agent, the caller must be an active person who owns the
-	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// an ECDSA P-256 key, or an agent_user_id that is not an active agent
+	// account of the project.
+	RegisterNonHumanIdentityKey(ctx context.Context, in *RegisterNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RegisterNonHumanIdentityKeyResponse, error)
+	// Revoking an enrollment whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking an enrollment that has no key ends
+	// the enrollment at once, whatever the deadline: a later
+	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
+	// INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
+	// an hour away.
+	RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
+	// Lists an agent's non-human identity keys for the person responsible for
+	// it. As for every action on an agent, the caller must be an active person
+	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
 	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank agent_user_id, a malformed after_key_id or a limit out of range.
 	// FAILED_PRECONDITION: the caller's account is not active.
-	ListTeammateKeys(ctx context.Context, in *ListTeammateKeysRequest, opts ...grpc.CallOption) (*ListTeammateKeysResponse, error)
-	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
-	// serves and with its refusals. Every challenge and exchange is refused
-	// from this call; a token already issued keeps its own expiry, at most 300
-	// seconds later. A key that has already stopped keeps its time, and one
-	// that is draining stops now. NOT_FOUND: the teammate has no such key.
-	// A stopped key is never started again: hire the teammate under a new
-	// claim.
-	StopTeammateKey(ctx context.Context, in *StopTeammateKeyRequest, opts ...grpc.CallOption) (*StopTeammateKeyResponse, error)
+	ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
+	// Stops one of an agent's non-human identity keys at once, for the callers
+	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
+	// exchange is refused from this call; a token already issued keeps its own
+	// expiry, at most 300 seconds later. A key that has already stopped keeps
+	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
+	// such key. A stopped key is never started again: approve and register a
+	// key under a new enrollment.
+	StopNonHumanIdentityKey(ctx context.Context, in *StopNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*StopNonHumanIdentityKeyResponse, error)
 }
 
-type teammateKeyServiceClient struct {
+type nonHumanIdentityKeyServiceClient struct {
 	cc grpc.ClientConnInterface
 }
 
-func NewTeammateKeyServiceClient(cc grpc.ClientConnInterface) TeammateKeyServiceClient {
-	return &teammateKeyServiceClient{cc}
+func NewNonHumanIdentityKeyServiceClient(cc grpc.ClientConnInterface) NonHumanIdentityKeyServiceClient {
+	return &nonHumanIdentityKeyServiceClient{cc}
 }
 
-func (c *teammateKeyServiceClient) RegisterTeammateKey(ctx context.Context, in *RegisterTeammateKeyRequest, opts ...grpc.CallOption) (*RegisterTeammateKeyResponse, error) {
+func (c *nonHumanIdentityKeyServiceClient) CreateNonHumanIdentityKeyApproval(ctx context.Context, in *CreateNonHumanIdentityKeyApprovalRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityKeyApprovalResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RegisterTeammateKeyResponse)
-	err := c.cc.Invoke(ctx, TeammateKeyService_RegisterTeammateKey_FullMethodName, in, out, cOpts...)
+	out := new(CreateNonHumanIdentityKeyApprovalResponse)
+	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *teammateKeyServiceClient) RevokeTeammateKey(ctx context.Context, in *RevokeTeammateKeyRequest, opts ...grpc.CallOption) (*RevokeTeammateKeyResponse, error) {
+func (c *nonHumanIdentityKeyServiceClient) RegisterNonHumanIdentityKey(ctx context.Context, in *RegisterNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RegisterNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeTeammateKeyResponse)
-	err := c.cc.Invoke(ctx, TeammateKeyService_RevokeTeammateKey_FullMethodName, in, out, cOpts...)
+	out := new(RegisterNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *teammateKeyServiceClient) ListTeammateKeys(ctx context.Context, in *ListTeammateKeysRequest, opts ...grpc.CallOption) (*ListTeammateKeysResponse, error) {
+func (c *nonHumanIdentityKeyServiceClient) RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListTeammateKeysResponse)
-	err := c.cc.Invoke(ctx, TeammateKeyService_ListTeammateKeys_FullMethodName, in, out, cOpts...)
+	out := new(RevokeNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *teammateKeyServiceClient) StopTeammateKey(ctx context.Context, in *StopTeammateKeyRequest, opts ...grpc.CallOption) (*StopTeammateKeyResponse, error) {
+func (c *nonHumanIdentityKeyServiceClient) ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(StopTeammateKeyResponse)
-	err := c.cc.Invoke(ctx, TeammateKeyService_StopTeammateKey_FullMethodName, in, out, cOpts...)
+	out := new(ListNonHumanIdentityKeysResponse)
+	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// TeammateKeyServiceServer is the server API for TeammateKeyService service.
-// All implementations must embed UnimplementedTeammateKeyServiceServer
+func (c *nonHumanIdentityKeyServiceClient) StopNonHumanIdentityKey(ctx context.Context, in *StopNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*StopNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StopNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NonHumanIdentityKeyServiceServer is the server API for NonHumanIdentityKeyService service.
+// All implementations must embed UnimplementedNonHumanIdentityKeyServiceServer
 // for forward compatibility.
 //
-// TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-// on, over Connect and HTTP. It has two callers.
+// NonHumanIdentityKeyService is served only while
+// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
+// has two callers.
 //
-// A service that manages workstations calls RegisterTeammateKey and
-// RevokeTeammateKey with a teammate_key_manager project credential
-// ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
-// credential selects the project. PERMISSION_DENIED: no valid credential of
-// that kind. Revoking the credential (AdminRevokeProjectCredential) stops
-// every key it registered: each is refused at its next challenge or
-// exchange, and is not brought back by another credential.
+// A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
+// with a non_human_identity_key_registrar project credential
+// ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
+// header; the credential selects the project. PERMISSION_DENIED: no valid
+// credential of that kind. Revoking the credential
+// (AdminRevokeProjectCredential) stops every key it registered: each is
+// refused at its next challenge or exchange, and is not brought back by
+// another credential.
 //
-// A person signed in to the project calls ListTeammateKeys and
-// StopTeammateKey, with their access token in the Authorization header.
-type TeammateKeyServiceServer interface {
-	// Registering a claim again with the same teammate, company, workstation,
-	// key, algorithm and grant returns the same key_id, even after the grant
-	// expired. FAILED_PRECONDITION: the claim already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered for another claim.
-	// PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-	// another claim, names another teammate, placement or company, or was made
-	// before the teammate changed owner; a
-	// grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
+// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
+// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
+// token in the Authorization header.
+type NonHumanIdentityKeyServiceServer interface {
+	// Records that the signed-in person approves a non-human identity key for
+	// the agent under the reference. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+	// expires after 24 hours unused. It records who owns the agent, and
+	// registers nothing once the agent has another owner. The key it registers
+	// outlasts the session, so the call needs what RegisterAgentMachine needs:
+	// a sign-in within the last five minutes, and a session the server still
+	// holds, read from the store on this call. UNAUTHENTICATED: no session.
+	// PERMISSION_DENIED: the caller is not an active person, or is neither the
+	// agent's owner nor a project admin, or agent_user_id is not an active
+	// agent account of the project; every such caller gets the same answer.
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
+	// FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
+	// than five minutes or the session has ended; sign in again.
+	// FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
+	// longer admits the caller (an unverified email or identity, a missing date
+	// of birth, the access mode or the deny list). FAILED_PRECONDITION
+	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
+	// UNAUTHENTICATED, too, for a session whose recovery email the account no
+	// longer holds.
+	CreateNonHumanIdentityKeyApproval(context.Context, *CreateNonHumanIdentityKeyApprovalRequest) (*CreateNonHumanIdentityKeyApprovalResponse, error)
+	// Registering an enrollment again with the same agent, reference, device,
+	// key, algorithm and approval returns the same key_id, even after the
+	// approval expired. FAILED_PRECONDITION: the enrollment already has a
+	// different registration or was revoked, with a key or before it had one,
+	// or the key is registered for another enrollment. PERMISSION_DENIED: the
+	// approval_id is blank, unknown, expired, used by another enrollment,
+	// names another agent or reference, or was made before the agent changed
+	// owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
 	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-	// an ECDSA P-256 key, or a teammate_id that is not an active agent account
-	// of the project.
-	RegisterTeammateKey(context.Context, *RegisterTeammateKeyRequest) (*RegisterTeammateKeyResponse, error)
-	// Revoking a claim whose key already stops at or before the deadline
-	// succeeds and changes nothing. Revoking a claim that has no key ends the
-	// claim at once, whatever the deadline: a later RegisterTeammateKey for it
-	// is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
-	// is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
-	// more than an hour away.
-	RevokeTeammateKey(context.Context, *RevokeTeammateKeyRequest) (*RevokeTeammateKeyResponse, error)
-	// Lists a teammate's keys for the person responsible for it. As for every
-	// action on an agent, the caller must be an active person who owns the
-	// teammate, or a project admin. UNAUTHENTICATED: no session.
+	// an ECDSA P-256 key, or an agent_user_id that is not an active agent
+	// account of the project.
+	RegisterNonHumanIdentityKey(context.Context, *RegisterNonHumanIdentityKeyRequest) (*RegisterNonHumanIdentityKeyResponse, error)
+	// Revoking an enrollment whose key already stops at or before the deadline
+	// succeeds and changes nothing. Revoking an enrollment that has no key ends
+	// the enrollment at once, whatever the deadline: a later
+	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
+	// INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
+	// an hour away.
+	RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
+	// Lists an agent's non-human identity keys for the person responsible for
+	// it. As for every action on an agent, the caller must be an active person
+	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
 	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank teammate_id, a malformed after_key_id or a limit out of range.
+	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+	// blank agent_user_id, a malformed after_key_id or a limit out of range.
 	// FAILED_PRECONDITION: the caller's account is not active.
-	ListTeammateKeys(context.Context, *ListTeammateKeysRequest) (*ListTeammateKeysResponse, error)
-	// Stops one of a teammate's keys at once, for the callers ListTeammateKeys
-	// serves and with its refusals. Every challenge and exchange is refused
-	// from this call; a token already issued keeps its own expiry, at most 300
-	// seconds later. A key that has already stopped keeps its time, and one
-	// that is draining stops now. NOT_FOUND: the teammate has no such key.
-	// A stopped key is never started again: hire the teammate under a new
-	// claim.
-	StopTeammateKey(context.Context, *StopTeammateKeyRequest) (*StopTeammateKeyResponse, error)
-	mustEmbedUnimplementedTeammateKeyServiceServer()
+	ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
+	// Stops one of an agent's non-human identity keys at once, for the callers
+	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
+	// exchange is refused from this call; a token already issued keeps its own
+	// expiry, at most 300 seconds later. A key that has already stopped keeps
+	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
+	// such key. A stopped key is never started again: approve and register a
+	// key under a new enrollment.
+	StopNonHumanIdentityKey(context.Context, *StopNonHumanIdentityKeyRequest) (*StopNonHumanIdentityKeyResponse, error)
+	mustEmbedUnimplementedNonHumanIdentityKeyServiceServer()
 }
 
-// UnimplementedTeammateKeyServiceServer must be embedded to have
+// UnimplementedNonHumanIdentityKeyServiceServer must be embedded to have
 // forward compatible implementations.
 //
 // NOTE: this should be embedded by value instead of pointer to avoid a nil
 // pointer dereference when methods are called.
-type UnimplementedTeammateKeyServiceServer struct{}
+type UnimplementedNonHumanIdentityKeyServiceServer struct{}
 
-func (UnimplementedTeammateKeyServiceServer) RegisterTeammateKey(context.Context, *RegisterTeammateKeyRequest) (*RegisterTeammateKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterTeammateKey not implemented")
+func (UnimplementedNonHumanIdentityKeyServiceServer) CreateNonHumanIdentityKeyApproval(context.Context, *CreateNonHumanIdentityKeyApprovalRequest) (*CreateNonHumanIdentityKeyApprovalResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateNonHumanIdentityKeyApproval not implemented")
 }
-func (UnimplementedTeammateKeyServiceServer) RevokeTeammateKey(context.Context, *RevokeTeammateKeyRequest) (*RevokeTeammateKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RevokeTeammateKey not implemented")
+func (UnimplementedNonHumanIdentityKeyServiceServer) RegisterNonHumanIdentityKey(context.Context, *RegisterNonHumanIdentityKeyRequest) (*RegisterNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterNonHumanIdentityKey not implemented")
 }
-func (UnimplementedTeammateKeyServiceServer) ListTeammateKeys(context.Context, *ListTeammateKeysRequest) (*ListTeammateKeysResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListTeammateKeys not implemented")
+func (UnimplementedNonHumanIdentityKeyServiceServer) RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentityKey not implemented")
 }
-func (UnimplementedTeammateKeyServiceServer) StopTeammateKey(context.Context, *StopTeammateKeyRequest) (*StopTeammateKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method StopTeammateKey not implemented")
+func (UnimplementedNonHumanIdentityKeyServiceServer) ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentityKeys not implemented")
 }
-func (UnimplementedTeammateKeyServiceServer) mustEmbedUnimplementedTeammateKeyServiceServer() {}
-func (UnimplementedTeammateKeyServiceServer) testEmbeddedByValue()                            {}
+func (UnimplementedNonHumanIdentityKeyServiceServer) StopNonHumanIdentityKey(context.Context, *StopNonHumanIdentityKeyRequest) (*StopNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopNonHumanIdentityKey not implemented")
+}
+func (UnimplementedNonHumanIdentityKeyServiceServer) mustEmbedUnimplementedNonHumanIdentityKeyServiceServer() {
+}
+func (UnimplementedNonHumanIdentityKeyServiceServer) testEmbeddedByValue() {}
 
-// UnsafeTeammateKeyServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to TeammateKeyServiceServer will
+// UnsafeNonHumanIdentityKeyServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to NonHumanIdentityKeyServiceServer will
 // result in compilation errors.
-type UnsafeTeammateKeyServiceServer interface {
-	mustEmbedUnimplementedTeammateKeyServiceServer()
+type UnsafeNonHumanIdentityKeyServiceServer interface {
+	mustEmbedUnimplementedNonHumanIdentityKeyServiceServer()
 }
 
-func RegisterTeammateKeyServiceServer(s grpc.ServiceRegistrar, srv TeammateKeyServiceServer) {
-	// If the following call pancis, it indicates UnimplementedTeammateKeyServiceServer was
+func RegisterNonHumanIdentityKeyServiceServer(s grpc.ServiceRegistrar, srv NonHumanIdentityKeyServiceServer) {
+	// If the following call pancis, it indicates UnimplementedNonHumanIdentityKeyServiceServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
 	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
 		t.testEmbeddedByValue()
 	}
-	s.RegisterService(&TeammateKeyService_ServiceDesc, srv)
+	s.RegisterService(&NonHumanIdentityKeyService_ServiceDesc, srv)
 }
 
-func _TeammateKeyService_RegisterTeammateKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RegisterTeammateKeyRequest)
+func _NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateNonHumanIdentityKeyApprovalRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(TeammateKeyServiceServer).RegisterTeammateKey(ctx, in)
+		return srv.(NonHumanIdentityKeyServiceServer).CreateNonHumanIdentityKeyApproval(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: TeammateKeyService_RegisterTeammateKey_FullMethodName,
+		FullMethod: NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TeammateKeyServiceServer).RegisterTeammateKey(ctx, req.(*RegisterTeammateKeyRequest))
+		return srv.(NonHumanIdentityKeyServiceServer).CreateNonHumanIdentityKeyApproval(ctx, req.(*CreateNonHumanIdentityKeyApprovalRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _TeammateKeyService_RevokeTeammateKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevokeTeammateKeyRequest)
+func _NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterNonHumanIdentityKeyRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(TeammateKeyServiceServer).RevokeTeammateKey(ctx, in)
+		return srv.(NonHumanIdentityKeyServiceServer).RegisterNonHumanIdentityKey(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: TeammateKeyService_RevokeTeammateKey_FullMethodName,
+		FullMethod: NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TeammateKeyServiceServer).RevokeTeammateKey(ctx, req.(*RevokeTeammateKeyRequest))
+		return srv.(NonHumanIdentityKeyServiceServer).RegisterNonHumanIdentityKey(ctx, req.(*RegisterNonHumanIdentityKeyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _TeammateKeyService_ListTeammateKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListTeammateKeysRequest)
+func _NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeNonHumanIdentityKeyRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(TeammateKeyServiceServer).ListTeammateKeys(ctx, in)
+		return srv.(NonHumanIdentityKeyServiceServer).RevokeNonHumanIdentityKey(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: TeammateKeyService_ListTeammateKeys_FullMethodName,
+		FullMethod: NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TeammateKeyServiceServer).ListTeammateKeys(ctx, req.(*ListTeammateKeysRequest))
+		return srv.(NonHumanIdentityKeyServiceServer).RevokeNonHumanIdentityKey(ctx, req.(*RevokeNonHumanIdentityKeyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _TeammateKeyService_StopTeammateKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(StopTeammateKeyRequest)
+func _NonHumanIdentityKeyService_ListNonHumanIdentityKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNonHumanIdentityKeysRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(TeammateKeyServiceServer).StopTeammateKey(ctx, in)
+		return srv.(NonHumanIdentityKeyServiceServer).ListNonHumanIdentityKeys(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: TeammateKeyService_StopTeammateKey_FullMethodName,
+		FullMethod: NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TeammateKeyServiceServer).StopTeammateKey(ctx, req.(*StopTeammateKeyRequest))
+		return srv.(NonHumanIdentityKeyServiceServer).ListNonHumanIdentityKeys(ctx, req.(*ListNonHumanIdentityKeysRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-// TeammateKeyService_ServiceDesc is the grpc.ServiceDesc for TeammateKeyService service.
+func _NonHumanIdentityKeyService_StopNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NonHumanIdentityKeyServiceServer).StopNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NonHumanIdentityKeyServiceServer).StopNonHumanIdentityKey(ctx, req.(*StopNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// NonHumanIdentityKeyService_ServiceDesc is the grpc.ServiceDesc for NonHumanIdentityKeyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
-var TeammateKeyService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "identity.v1.TeammateKeyService",
-	HandlerType: (*TeammateKeyServiceServer)(nil),
+var NonHumanIdentityKeyService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "identity.v1.NonHumanIdentityKeyService",
+	HandlerType: (*NonHumanIdentityKeyServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "RegisterTeammateKey",
-			Handler:    _TeammateKeyService_RegisterTeammateKey_Handler,
+			MethodName: "CreateNonHumanIdentityKeyApproval",
+			Handler:    _NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_Handler,
 		},
 		{
-			MethodName: "RevokeTeammateKey",
-			Handler:    _TeammateKeyService_RevokeTeammateKey_Handler,
+			MethodName: "RegisterNonHumanIdentityKey",
+			Handler:    _NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_Handler,
 		},
 		{
-			MethodName: "ListTeammateKeys",
-			Handler:    _TeammateKeyService_ListTeammateKeys_Handler,
+			MethodName: "RevokeNonHumanIdentityKey",
+			Handler:    _NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_Handler,
 		},
 		{
-			MethodName: "StopTeammateKey",
-			Handler:    _TeammateKeyService_StopTeammateKey_Handler,
+			MethodName: "ListNonHumanIdentityKeys",
+			Handler:    _NonHumanIdentityKeyService_ListNonHumanIdentityKeys_Handler,
 		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "identity/v1/identity.proto",
-}
-
-const (
-	HireGrantService_CreateHireGrant_FullMethodName = "/identity.v1.HireGrantService/CreateHireGrant"
-)
-
-// HireGrantServiceClient is the client API for HireGrantService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// HireGrantService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is on,
-// over Connect and HTTP. Its caller is a person signed in to the project: the
-// Authorization header carries that person's access token.
-type HireGrantServiceClient interface {
-	// Records that the signed-in person hires the teammate into the placement
-	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. It records who owns
-	// the teammate, and registers nothing once the teammate has another owner.
-	// The key it registers outlasts the session, so the call needs what
-	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
-	// session the server still holds, read from the store on this call.
-	// UNAUTHENTICATED: no
-	// session. PERMISSION_DENIED: the caller is not an active person, or is
-	// neither the teammate's owner nor a project admin, or teammate_id is not
-	// an active agent account of the project; every such caller gets the same
-	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
-	// (`reauthentication_required`): the sign-in is older than five minutes or
-	// the session has ended; sign in again. FAILED_PRECONDITION or
-	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
-	// (an unverified email or identity, a missing date of birth, the access
-	// mode or the deny list). FAILED_PRECONDITION
-	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
-	// UNAUTHENTICATED, too, for a session whose recovery email the account no
-	// longer holds.
-	CreateHireGrant(ctx context.Context, in *CreateHireGrantRequest, opts ...grpc.CallOption) (*CreateHireGrantResponse, error)
-}
-
-type hireGrantServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewHireGrantServiceClient(cc grpc.ClientConnInterface) HireGrantServiceClient {
-	return &hireGrantServiceClient{cc}
-}
-
-func (c *hireGrantServiceClient) CreateHireGrant(ctx context.Context, in *CreateHireGrantRequest, opts ...grpc.CallOption) (*CreateHireGrantResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateHireGrantResponse)
-	err := c.cc.Invoke(ctx, HireGrantService_CreateHireGrant_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// HireGrantServiceServer is the server API for HireGrantService service.
-// All implementations must embed UnimplementedHireGrantServiceServer
-// for forward compatibility.
-//
-// HireGrantService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is on,
-// over Connect and HTTP. Its caller is a person signed in to the project: the
-// Authorization header carries that person's access token.
-type HireGrantServiceServer interface {
-	// Records that the signed-in person hires the teammate into the placement
-	// for the company. The grant is single use: RegisterTeammateKey consumes it
-	// for one claim, and it expires after 24 hours unused. It records who owns
-	// the teammate, and registers nothing once the teammate has another owner.
-	// The key it registers outlasts the session, so the call needs what
-	// RegisterAgentMachine needs: a sign-in within the last five minutes, and a
-	// session the server still holds, read from the store on this call.
-	// UNAUTHENTICATED: no
-	// session. PERMISSION_DENIED: the caller is not an active person, or is
-	// neither the teammate's owner nor a project admin, or teammate_id is not
-	// an active agent account of the project; every such caller gets the same
-	// answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
-	// (`reauthentication_required`): the sign-in is older than five minutes or
-	// the session has ended; sign in again. FAILED_PRECONDITION or
-	// PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
-	// (an unverified email or identity, a missing date of birth, the access
-	// mode or the deny list). FAILED_PRECONDITION
-	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
-	// UNAUTHENTICATED, too, for a session whose recovery email the account no
-	// longer holds.
-	CreateHireGrant(context.Context, *CreateHireGrantRequest) (*CreateHireGrantResponse, error)
-	mustEmbedUnimplementedHireGrantServiceServer()
-}
-
-// UnimplementedHireGrantServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedHireGrantServiceServer struct{}
-
-func (UnimplementedHireGrantServiceServer) CreateHireGrant(context.Context, *CreateHireGrantRequest) (*CreateHireGrantResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateHireGrant not implemented")
-}
-func (UnimplementedHireGrantServiceServer) mustEmbedUnimplementedHireGrantServiceServer() {}
-func (UnimplementedHireGrantServiceServer) testEmbeddedByValue()                          {}
-
-// UnsafeHireGrantServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to HireGrantServiceServer will
-// result in compilation errors.
-type UnsafeHireGrantServiceServer interface {
-	mustEmbedUnimplementedHireGrantServiceServer()
-}
-
-func RegisterHireGrantServiceServer(s grpc.ServiceRegistrar, srv HireGrantServiceServer) {
-	// If the following call pancis, it indicates UnimplementedHireGrantServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&HireGrantService_ServiceDesc, srv)
-}
-
-func _HireGrantService_CreateHireGrant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateHireGrantRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(HireGrantServiceServer).CreateHireGrant(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: HireGrantService_CreateHireGrant_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(HireGrantServiceServer).CreateHireGrant(ctx, req.(*CreateHireGrantRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// HireGrantService_ServiceDesc is the grpc.ServiceDesc for HireGrantService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var HireGrantService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "identity.v1.HireGrantService",
-	HandlerType: (*HireGrantServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "CreateHireGrant",
-			Handler:    _HireGrantService_CreateHireGrant_Handler,
+			MethodName: "StopNonHumanIdentityKey",
+			Handler:    _NonHumanIdentityKeyService_StopNonHumanIdentityKey_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

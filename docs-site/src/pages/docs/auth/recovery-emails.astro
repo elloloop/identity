@@ -252,8 +252,8 @@ import { Code } from "astro-expressive-code/components";
         <td><code>GetAgentAuthorization</code>, <code>DecideAgentAuthorization</code> (either decision), <code>RegisterAgentMachine</code>, <code>SelectAgentMachineAgents</code></td>
       </tr>
       <tr>
-        <td>Hires out a teammate</td>
-        <td><code>CreateHireGrant</code></td>
+        <td>Approves a non-human identity key for an agent</td>
+        <td><code>CreateNonHumanIdentityKeyApproval</code></td>
       </tr>
       <tr>
         <td>Registers or changes an OAuth client</td>
@@ -288,9 +288,9 @@ import { Code } from "astro-expressive-code/components";
     <code>UpdateAgent</code>, <code>AcceptAgentTransfer</code> and the like);
     accepting a tenant invitation or creating a tenant of its own; and the
     other project-admin calls, such as listing users, quotas, groups and help
-    requests. <code>RegisterTeammateKey</code> is not a session's call: the
-    key manager makes it with a project credential, and it registers a key
-    only for a hire grant, which <code>CreateHireGrant</code> makes. In a
+    requests. <code>RegisterNonHumanIdentityKey</code> is not a session's call: the
+    registrar makes it with a project credential, and it registers a key
+    only with an approval, which <code>CreateNonHumanIdentityKeyApproval</code> makes. In a
     tenant the session acts only through an explicit membership, as the
     limits below describe.
   </p>
@@ -424,8 +424,8 @@ import { Code } from "astro-expressive-code/components";
       sign-in methods, its connected agents and their delegations
       (<code>ListAgentDelegations</code>, <code>RevokeAgentDelegation</code>),
       its agent machines (<code>ListAgentMachines</code>,
-      <code>RevokeAgentMachine</code>) and teammate keys
-      (<code>ListTeammateKeys</code>, <code>StopTeammateKey</code>), and the
+      <code>RevokeAgentMachine</code>) and non-human identity keys
+      (<code>ListNonHumanIdentityKeys</code>, <code>StopNonHumanIdentityKey</code>), and the
       owners and roles of its tenants (<code>ListTenantMembers</code>).
     </li>
     <li>

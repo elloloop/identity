@@ -363,33 +363,34 @@ const (
 	EventAgentOAuthConsent         EventType = "agent_oauth_consent"
 	EventAgentOAuthIssued          EventType = "agent_oauth_issued"
 	EventAgentOAuthRevoked         EventType = "agent_oauth_revoked"
-	// Teammate keys: a teammate_key_manager credential registers and revokes a
-	// claim's key (actor the credential), a refused credential is recorded
-	// under its project, and every token a key exchanges for is recorded with
-	// the teammate as actor. teammate_key_registered carries the grant_id and
-	// placement_id of the hire it was registered for, which join it to
-	// hire_grant_created. teammate_key_revoked has the key as target and, in
-	// details, claim_id, reason and key_registered, which is false for a
-	// claim revoked before it had a key: that event names no key. Its actor is
-	// the credential, or the person who stopped the key (StopTeammateKey); a
-	// person refused that is recorded as a failure with the teammate as target
-	// and the step.
-	EventTeammateKeyRegistered     EventType = "teammate_key_registered"
-	EventTeammateKeyRevoked        EventType = "teammate_key_revoked"
-	EventTeammateKeyManagerRefused EventType = "teammate_key_manager_refused"
-	EventTeammateAccessIssued      EventType = "teammate_access_issued"
-	// EventTeammateKeysListed records a refused listing of a teammate's keys
-	// and a project admin's listing of someone else's teammate's; an owner
-	// listing their own teammate's keys is not logged.
-	EventTeammateKeysListed EventType = "teammate_keys_listed"
-	// A signed-in person grants a hire, with that person as actor and the
-	// teammate as target; a registration whose grant does not qualify is
-	// refused with the managing credential as actor. hire_grant_created
-	// carries the grant_id.
-	EventHireGrantCreated   EventType = "hire_grant_created"
-	EventHireGrantRefused   EventType = "hire_grant_refused"
-	EventOAuthClientCreated EventType = "oauth_client_created"
-	EventOAuthClientUpdated EventType = "oauth_client_updated"
+	// Non-human identity keys: a non_human_identity_key_registrar credential
+	// registers and revokes an enrollment's key (actor the credential), a
+	// refused credential is recorded under its project, and every token a key
+	// exchanges for is recorded with the agent as actor.
+	// non_human_identity_key_registered carries the approval_id and reference
+	// it was registered with, which join it to
+	// non_human_identity_key_approval_created. non_human_identity_key_revoked
+	// has the key as target and, in details, enrollment_id, reason and
+	// key_registered, which is false for an enrollment revoked before it had
+	// a key: that event names no key. Its actor is the credential, or the
+	// person who stopped the key (StopNonHumanIdentityKey); a person refused
+	// that is recorded as a failure with the agent as target and the step.
+	EventNonHumanIdentityKeyRegistered       EventType = "non_human_identity_key_registered"
+	EventNonHumanIdentityKeyRevoked          EventType = "non_human_identity_key_revoked"
+	EventNonHumanIdentityKeyRegistrarRefused EventType = "non_human_identity_key_registrar_refused"
+	EventNonHumanIdentityKeyTokenIssued      EventType = "non_human_identity_key_token_issued"
+	// EventNonHumanIdentityKeysListed records a refused listing of an agent's
+	// non-human identity keys and a project admin's listing of someone else's
+	// agent's; an owner listing their own agent's keys is not logged.
+	EventNonHumanIdentityKeysListed EventType = "non_human_identity_keys_listed"
+	// A signed-in person approves a non-human identity key for an agent, with
+	// that person as actor and the agent as target; a registration whose
+	// approval does not qualify is refused with the registrar's credential as
+	// actor. non_human_identity_key_approval_created carries the approval_id.
+	EventNonHumanIdentityKeyApprovalCreated EventType = "non_human_identity_key_approval_created"
+	EventNonHumanIdentityKeyApprovalRefused EventType = "non_human_identity_key_approval_refused"
+	EventOAuthClientCreated                 EventType = "oauth_client_created"
+	EventOAuthClientUpdated                 EventType = "oauth_client_updated"
 
 	// Agent accounts (non-human accounts owned by a person): one event type
 	// per management operation, actor the caller (the owner or a project
@@ -623,134 +624,134 @@ const (
 
 // validEventTypes is the canonical set of known event type strings.
 var validEventTypes = map[EventType]struct{}{
-	EventLoginSuccess:                      {},
-	EventLoginFailure:                      {},
-	EventLoginLocked:                       {},
-	EventAccountLocked:                     {},
-	EventLogout:                            {},
-	EventPasswordChanged:                   {},
-	EventPasswordReset:                     {},
-	EventTotpEnabled:                       {},
-	EventTotpDisabled:                      {},
-	EventTotpVerified:                      {},
-	EventPasskeyAdded:                      {},
-	EventPasskeyRemoved:                    {},
-	EventPasskeyUsed:                       {},
-	EventPasskeyEligibilityVerified:        {},
-	EventAssuranceAttested:                 {},
-	EventSessionRevoked:                    {},
-	EventUserInvited:                       {},
-	EventUserDeactivated:                   {},
-	EventUserReactivated:                   {},
-	EventUserDeleted:                       {},
-	EventAccountMerged:                     {},
-	EventEmailCanonicalized:                {},
-	EventEmailUnverified:                   {},
-	EventAnonymousSignIn:                   {},
-	EventAnonymousUpgraded:                 {},
-	EventAccountDeletionRequested:          {},
-	EventAccountDeletionCancelled:          {},
-	EventAdminResetPassword:                {},
-	EventOAuthLogin:                        {},
-	EventQrLoginApproved:                   {},
-	EventQrLoginRejected:                   {},
-	EventAdminHelpRequested:                {},
-	EventAdminHelpResolved:                 {},
-	EventPhoneVerificationRequested:        {},
-	EventPhoneVerified:                     {},
-	EventPhoneRemoved:                      {},
-	EventRecoveryEmailAdded:                {},
-	EventRecoveryEmailRemoved:              {},
-	EventRecoveryEmailSignIn:               {},
-	EventPlatformAdminBootstrapBlocked:     {},
-	EventIdentityLinked:                    {},
-	EventIdentityUnlinked:                  {},
-	EventUnprovenCredentialsVoided:         {},
-	EventLoginPolicyUpserted:               {},
-	EventLoginPolicyDeleted:                {},
-	EventProjectConfigUpdated:              {},
-	EventProjectOAuthProviderSet:           {},
-	EventProjectOAuthProviderRemoved:       {},
-	EventProjectCredentialCreated:          {},
-	EventProjectCredentialRevoked:          {},
-	EventProjectCreated:                    {},
-	EventProjectSettingsUpdated:            {},
-	EventProjectOwnerAdmissionPending:      {},
-	EventProjectOwnerAppointed:             {},
-	EventProjectMemberRemoved:              {},
-	EventUserRoleChanged:                   {},
-	EventPlatformAdminRefused:              {},
-	EventPlatformAdminGranted:              {},
-	EventPlatformAdminRevoked:              {},
-	EventDirectoryLookup:                   {},
-	EventManagedChildAuthorization:         {},
-	EventAccountsClassified:                {},
-	EventDirectoryPhoneMatch:               {},
-	EventSCIMAuthFailed:                    {},
-	EventParentalConsentGranted:            {},
-	EventParentalConsentRevoked:            {},
-	EventGuardianEdgeCreated:               {},
-	EventGuardianEdgeRemoved:               {},
-	EventAccountMarketChanged:              {},
-	EventManagedChildAccountCreated:        {},
-	EventGuardianChildProfileViewed:        {},
-	EventGuardianChildPasswordSet:          {},
-	EventGuardianChildUsernameChanged:      {},
-	EventGuardianChildSessionsRevoked:      {},
-	EventGuardianChildDeactivated:          {},
-	EventGuardianChildReactivated:          {},
-	EventGuardianChildDeleted:              {},
-	EventAgentMachineRegistered:            {},
-	EventAgentMachineAgentEnrolled:         {},
-	EventAgentMachineSelection:             {},
-	EventAgentMachineRevoked:               {},
-	EventAgentOAuthConsent:                 {},
-	EventAgentOAuthIssued:                  {},
-	EventAgentOAuthRevoked:                 {},
-	EventTeammateKeyRegistered:             {},
-	EventTeammateKeyRevoked:                {},
-	EventTeammateKeyManagerRefused:         {},
-	EventTeammateAccessIssued:              {},
-	EventTeammateKeysListed:                {},
-	EventHireGrantCreated:                  {},
-	EventHireGrantRefused:                  {},
-	EventOAuthClientCreated:                {},
-	EventOAuthClientUpdated:                {},
-	EventAgentCreated:                      {},
-	EventAgentUpdated:                      {},
-	EventAgentTransferred:                  {},
-	EventAgentDeactivated:                  {},
-	EventAgentReactivated:                  {},
-	EventAgentDeleted:                      {},
-	EventAgentSignInRefused:                {},
-	EventAgentsListed:                      {},
-	EventAgentTransferRequested:            {},
-	EventAgentTransferDeclined:             {},
-	EventAgentTransferCancelled:            {},
-	EventTenantCreated:                     {},
-	EventTenantAdminAdded:                  {},
-	EventTenantMemberAdded:                 {},
-	EventSignupAdmittedByInvitation:        {},
-	EventSignupAdmittedByDomainJoin:        {},
-	EventTenantSuspended:                   {},
-	EventTenantRestored:                    {},
-	EventTenantOwnershipTransferred:        {},
-	EventTenantOwnershipRecovered:          {},
-	EventDomainJoinSet:                     {},
-	EventTenantJoinedByDomain:              {},
-	EventTenantMemberRemoved:               {},
-	EventTenantMemberSuspended:             {},
-	EventTenantMemberRestored:              {},
-	EventTenantMemberRoleChanged:           {},
-	EventManagedAccountReset:               {},
-	EventManagedAccountHelpRequested:       {},
-	EventManagedAccountResetOwnersNotified: {},
-	EventTenantInvitationRevoked:           {},
-	EventManagedAccountCreated:             {},
-	EventManagedAccountSetupResent:         {},
-	EventManagedAccountSetUp:               {},
-	EventManagedAccountDeleted:             {},
-	EventTenantOperatorRefused:             {},
+	EventLoginSuccess:                        {},
+	EventLoginFailure:                        {},
+	EventLoginLocked:                         {},
+	EventAccountLocked:                       {},
+	EventLogout:                              {},
+	EventPasswordChanged:                     {},
+	EventPasswordReset:                       {},
+	EventTotpEnabled:                         {},
+	EventTotpDisabled:                        {},
+	EventTotpVerified:                        {},
+	EventPasskeyAdded:                        {},
+	EventPasskeyRemoved:                      {},
+	EventPasskeyUsed:                         {},
+	EventPasskeyEligibilityVerified:          {},
+	EventAssuranceAttested:                   {},
+	EventSessionRevoked:                      {},
+	EventUserInvited:                         {},
+	EventUserDeactivated:                     {},
+	EventUserReactivated:                     {},
+	EventUserDeleted:                         {},
+	EventAccountMerged:                       {},
+	EventEmailCanonicalized:                  {},
+	EventEmailUnverified:                     {},
+	EventAnonymousSignIn:                     {},
+	EventAnonymousUpgraded:                   {},
+	EventAccountDeletionRequested:            {},
+	EventAccountDeletionCancelled:            {},
+	EventAdminResetPassword:                  {},
+	EventOAuthLogin:                          {},
+	EventQrLoginApproved:                     {},
+	EventQrLoginRejected:                     {},
+	EventAdminHelpRequested:                  {},
+	EventAdminHelpResolved:                   {},
+	EventPhoneVerificationRequested:          {},
+	EventPhoneVerified:                       {},
+	EventPhoneRemoved:                        {},
+	EventRecoveryEmailAdded:                  {},
+	EventRecoveryEmailRemoved:                {},
+	EventRecoveryEmailSignIn:                 {},
+	EventPlatformAdminBootstrapBlocked:       {},
+	EventIdentityLinked:                      {},
+	EventIdentityUnlinked:                    {},
+	EventUnprovenCredentialsVoided:           {},
+	EventLoginPolicyUpserted:                 {},
+	EventLoginPolicyDeleted:                  {},
+	EventProjectConfigUpdated:                {},
+	EventProjectOAuthProviderSet:             {},
+	EventProjectOAuthProviderRemoved:         {},
+	EventProjectCredentialCreated:            {},
+	EventProjectCredentialRevoked:            {},
+	EventProjectCreated:                      {},
+	EventProjectSettingsUpdated:              {},
+	EventProjectOwnerAdmissionPending:        {},
+	EventProjectOwnerAppointed:               {},
+	EventProjectMemberRemoved:                {},
+	EventUserRoleChanged:                     {},
+	EventPlatformAdminRefused:                {},
+	EventPlatformAdminGranted:                {},
+	EventPlatformAdminRevoked:                {},
+	EventDirectoryLookup:                     {},
+	EventManagedChildAuthorization:           {},
+	EventAccountsClassified:                  {},
+	EventDirectoryPhoneMatch:                 {},
+	EventSCIMAuthFailed:                      {},
+	EventParentalConsentGranted:              {},
+	EventParentalConsentRevoked:              {},
+	EventGuardianEdgeCreated:                 {},
+	EventGuardianEdgeRemoved:                 {},
+	EventAccountMarketChanged:                {},
+	EventManagedChildAccountCreated:          {},
+	EventGuardianChildProfileViewed:          {},
+	EventGuardianChildPasswordSet:            {},
+	EventGuardianChildUsernameChanged:        {},
+	EventGuardianChildSessionsRevoked:        {},
+	EventGuardianChildDeactivated:            {},
+	EventGuardianChildReactivated:            {},
+	EventGuardianChildDeleted:                {},
+	EventAgentMachineRegistered:              {},
+	EventAgentMachineAgentEnrolled:           {},
+	EventAgentMachineSelection:               {},
+	EventAgentMachineRevoked:                 {},
+	EventAgentOAuthConsent:                   {},
+	EventAgentOAuthIssued:                    {},
+	EventAgentOAuthRevoked:                   {},
+	EventNonHumanIdentityKeyRegistered:       {},
+	EventNonHumanIdentityKeyRevoked:          {},
+	EventNonHumanIdentityKeyRegistrarRefused: {},
+	EventNonHumanIdentityKeyTokenIssued:      {},
+	EventNonHumanIdentityKeysListed:          {},
+	EventNonHumanIdentityKeyApprovalCreated:  {},
+	EventNonHumanIdentityKeyApprovalRefused:  {},
+	EventOAuthClientCreated:                  {},
+	EventOAuthClientUpdated:                  {},
+	EventAgentCreated:                        {},
+	EventAgentUpdated:                        {},
+	EventAgentTransferred:                    {},
+	EventAgentDeactivated:                    {},
+	EventAgentReactivated:                    {},
+	EventAgentDeleted:                        {},
+	EventAgentSignInRefused:                  {},
+	EventAgentsListed:                        {},
+	EventAgentTransferRequested:              {},
+	EventAgentTransferDeclined:               {},
+	EventAgentTransferCancelled:              {},
+	EventTenantCreated:                       {},
+	EventTenantAdminAdded:                    {},
+	EventTenantMemberAdded:                   {},
+	EventSignupAdmittedByInvitation:          {},
+	EventSignupAdmittedByDomainJoin:          {},
+	EventTenantSuspended:                     {},
+	EventTenantRestored:                      {},
+	EventTenantOwnershipTransferred:          {},
+	EventTenantOwnershipRecovered:            {},
+	EventDomainJoinSet:                       {},
+	EventTenantJoinedByDomain:                {},
+	EventTenantMemberRemoved:                 {},
+	EventTenantMemberSuspended:               {},
+	EventTenantMemberRestored:                {},
+	EventTenantMemberRoleChanged:             {},
+	EventManagedAccountReset:                 {},
+	EventManagedAccountHelpRequested:         {},
+	EventManagedAccountResetOwnersNotified:   {},
+	EventTenantInvitationRevoked:             {},
+	EventManagedAccountCreated:               {},
+	EventManagedAccountSetupResent:           {},
+	EventManagedAccountSetUp:                 {},
+	EventManagedAccountDeleted:               {},
+	EventTenantOperatorRefused:               {},
 }
 
 // eventConfig holds the optional parameters for a single audit log call.

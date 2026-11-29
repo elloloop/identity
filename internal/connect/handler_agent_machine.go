@@ -90,9 +90,9 @@ func (h *IdentityHandler) RevokeAgentMachine(ctx context.Context, req *connect.R
 }
 
 func (h *IdentityHandler) ExchangeAgentMachineCredential(ctx context.Context, req *connect.Request[identitypb.ExchangeAgentMachineCredentialRequest]) (*connect.Response[identitypb.ExchangeAgentMachineCredentialResponse], error) {
-	if req.Msg.TeammateKeyId != "" {
-		response, err := h.exchangeTeammateKey(ctx, req.Msg)
-		h.countExchange(exchangeKindTeammate, err)
+	if req.Msg.NonHumanIdentityKeyId != "" {
+		response, err := h.exchangeNonHumanIdentityKey(ctx, req.Msg)
+		h.countExchange(exchangeKindNonHumanIdentity, err)
 		return response, err
 	}
 	response, err := h.exchangeAgentMachine(ctx, req.Msg)
@@ -154,8 +154,8 @@ func machineProof(proof *identitypb.AgentMachineProof) service.AgentMachineProof
 }
 
 func (h *IdentityHandler) CreateAgentMachineChallenge(ctx context.Context, req *connect.Request[identitypb.CreateAgentMachineChallengeRequest]) (*connect.Response[identitypb.CreateAgentMachineChallengeResponse], error) {
-	if req.Msg.TeammateKeyId != "" {
-		return h.createTeammateKeyChallenge(ctx, req.Msg)
+	if req.Msg.NonHumanIdentityKeyId != "" {
+		return h.createNonHumanIdentityKeyChallenge(ctx, req.Msg)
 	}
 	if err := h.machineEnabled(); err != nil {
 		return nil, err

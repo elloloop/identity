@@ -187,9 +187,9 @@ func (s *AgentOAuthService) human(ctx context.Context, human AgentOAuthHuman, gr
 // accounts, a store of the request's project that no session cache fronts.
 // grants is whether the call grants, or decides whether to grant, authority
 // that outlasts the session (a delegation, a machine, the agents a machine
-// acts as, a teammate's hire): such a call needs a recent sign-in, and is
-// refused to a session a recovery hold binds or whose recovery email is gone
-// (refuseHeldSession).
+// acts as, a non-human identity key's approval): such a call needs a recent
+// sign-in, and is refused to a session a recovery hold binds or whose
+// recovery email is gone (refuseHeldSession).
 func (s *AuthService) delegatingPerson(ctx context.Context, accounts Repository, human AgentOAuthHuman, grants bool) (*User, error) {
 	if human.UserID == "" || human.SignIn.SessionID == "" {
 		return nil, ErrAgentOAuthReauthenticationRequired
@@ -222,12 +222,12 @@ func (s *AuthService) delegatingPerson(ctx context.Context, accounts Repository,
 
 // admitAgentOwner is the one rule for whether owner may stand behind a token
 // an agent gets outside a session, now: a delegated grant, a machine's
-// exchange, a teammate key's. It is the owner's whole admission to the
-// project, as a sign-in would judge it: standing (delegatedOwnerStanding),
-// a verified email and identity where the deployment requires them, a date
-// of birth where the project does, the project's access mode and deny
-// layer, and product's age gate. Every issue runs it, so a change to any of
-// them ends the tokens at the next one.
+// exchange, a non-human identity key's. It is the owner's whole admission to
+// the project, as a sign-in would judge it: standing
+// (delegatedOwnerStanding), a verified email and identity where the
+// deployment requires them, a date of birth where the project does, the
+// project's access mode and deny layer, and product's age gate. Every issue
+// runs it, so a change to any of them ends the tokens at the next one.
 func (s *AuthService) admitAgentOwner(ctx context.Context, owner *User, product string) error {
 	var err error
 	ctx, err = s.activeProjectPolicyContext(ctx)

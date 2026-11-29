@@ -1277,18 +1277,18 @@ func TestControlPlaneAdmin_StoreErrorsPropagate(t *testing.T) {
 	})
 }
 
-func TestControlPlaneAdmin_CreateTeammateKeyManagerCredential(t *testing.T) {
+func TestControlPlaneAdmin_CreateNonHumanIdentityKeyRegistrarCredential(t *testing.T) {
 	t.Parallel()
 	f := newAdminFixture(testAdminSecret)
-	got, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindTeammateKeyManager)
+	got, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindNonHumanIdentityKeyRegistrar)
 	if err != nil {
 		t.Fatalf("AdminCreateProjectCredential: %v", err)
 	}
-	if !strings.HasPrefix(got.PublicID, teammateKeyManagerPrefix) || !strings.HasPrefix(got.RawKey, got.PublicID+rawKeySeparator) {
-		t.Fatalf("minted = %+v, want a %q key with a secret half", got, teammateKeyManagerPrefix)
+	if !strings.HasPrefix(got.PublicID, nonHumanIdentityKeyRegistrarPrefix) || !strings.HasPrefix(got.RawKey, got.PublicID+rawKeySeparator) {
+		t.Fatalf("minted = %+v, want a %q key with a secret half", got, nonHumanIdentityKeyRegistrarPrefix)
 	}
 	stored := f.projects.credentials[got.ID]
-	if stored == nil || stored.Kind != CredentialKindTeammateKeyManager || stored.ProjectID != "proj-1" || stored.SecretHash == "" {
+	if stored == nil || stored.Kind != CredentialKindNonHumanIdentityKeyRegistrar || stored.ProjectID != "proj-1" || stored.SecretHash == "" {
 		t.Fatalf("stored credential = %+v", stored)
 	}
 }

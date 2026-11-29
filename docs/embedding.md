@@ -275,7 +275,7 @@ itself, from the same per-IP budgets the HTTP surface uses:
   `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` budgets, except
   `CreateAgentMachineChallenge`, which has its own
   `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` budget. With
-  `GATEWAY_TEAMMATE_KEYS_ENABLED` on and agent OAuth off, the bridge
+  `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` on and agent OAuth off, the bridge
   throttles `CreateAgentMachineChallenge` from
   `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` and
   `ExchangeAgentMachineCredential` from the

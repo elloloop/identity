@@ -74,6 +74,11 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_CAPTCHA_ENFORCE_":                  "prefix fragment of the removed v3.x enforce family named in the UPGRADE rename table",
 	"GATEWAY_CAPTCHA_":                          "prefix fragment of the removed v3.x captcha family named in ADR-0012 and the UPGRADE rename table",
 
+	// Removed in v5.0 (non-human identity keys, ADR-0024): the upgrade guide
+	// names the old switch so operators know what to replace, and its earlier
+	// entries are history.
+	"GATEWAY_TEAMMATE_KEYS_ENABLED": "removed in v5.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED (docs/UPGRADE.md)",
+
 	// Never released: ADR-0022 records the console's creation settings as
 	// first decided, before ADR-0023 moved them into the developer project's
 	// config_json (the console section).

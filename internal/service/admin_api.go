@@ -39,9 +39,10 @@ const (
 	// CredentialKindManagedChildReader authorizes only the live guardian-child proof.
 	CredentialKindManagedChildReader = "managed_child_reader"
 	CredentialKindAccountClassifier  = "account_classifier"
-	// CredentialKindTeammateKeyManager authorizes TeammateKeyService in its
-	// project, presented in X-Teammate-Key-Manager-Key.
-	CredentialKindTeammateKeyManager = "teammate_key_manager"
+	// CredentialKindNonHumanIdentityKeyRegistrar authorizes
+	// NonHumanIdentityKeyService in its project, presented in
+	// X-Non-Human-Identity-Key-Registrar-Key.
+	CredentialKindNonHumanIdentityKeyRegistrar = "non_human_identity_key_registrar"
 	// CredentialKindTenantOperator authorizes the tenant operations
 	// OperatorCredentials names on its own project, in place of the admin
 	// secret, presented in X-Tenant-Operator-Key.
@@ -49,17 +50,17 @@ const (
 )
 
 // Credential public-id prefixes, so a key is self-describing at a glance
-// (Stripe-style): pk_ for publishable, sk_ for secret, dk_ for directory,
-// ck_ for managed-child authorization, tk_ for a teammate key manager,
-// ok_ for a tenant operator, ak_ for an account classifier.
+// (Stripe-style): pk_ for publishable, sk_ for secret, dk_ for directory, ck_
+// for managed-child authorization, rk_ for a non-human identity key
+// registrar, ok_ for a tenant operator, ak_ for an account classifier.
 const (
-	publishableKeyPrefix        = "pk_"
-	secretKeyPrefix             = "sk_"
-	directoryReaderKeyPrefix    = "dk_"
-	managedChildReaderKeyPrefix = "ck_"
-	accountClassifierKeyPrefix  = "ak_"
-	teammateKeyManagerPrefix    = "tk_"
-	tenantOperatorKeyPrefix     = "ok_"
+	publishableKeyPrefix               = "pk_"
+	secretKeyPrefix                    = "sk_"
+	directoryReaderKeyPrefix           = "dk_"
+	managedChildReaderKeyPrefix        = "ck_"
+	accountClassifierKeyPrefix         = "ak_"
+	nonHumanIdentityKeyRegistrarPrefix = "rk_"
+	tenantOperatorKeyPrefix            = "ok_"
 )
 
 // rawKeySeparator joins a credential's public id and secret half in the raw
@@ -426,13 +427,13 @@ func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Cont
 }
 
 // AdminRevokeProjectCredential revokes one of a project's credentials, of any
-// kind. A revoked directory_reader, teammate_key_manager or tenant_operator
-// key is refused on its next call, which reads the credential uncached. A
-// revoked publishable, secret or mTLS key
-// stops resolving a project once each replica's project-resolution cache
-// expires it, within GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an
-// already-revoked credential is a no-op; a credential id the project does not
-// own is ErrNotFound, so a typo is not mistaken for a successful revocation.
+// kind. A revoked directory_reader, non_human_identity_key_registrar or
+// tenant_operator key is refused on its next call, which reads the credential
+// uncached. A revoked publishable, secret or mTLS key stops resolving a
+// project once each replica's project-resolution cache expires it, within
+// GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an already-revoked
+// credential is a no-op; a credential id the project does not own is
+// ErrNotFound, so a typo is not mistaken for a successful revocation.
 func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Context, caller OperatorCredentials, projectID, credentialID string) error {
 	op, err := s.authorize(ctx, caller, operatorWrite)
 	if err != nil {
@@ -944,14 +945,14 @@ func normalizeCredentialKind(kind string) (canonical, prefix string, err error) 
 		return CredentialKindManagedChildReader, managedChildReaderKeyPrefix, nil
 	case CredentialKindDirectoryReader:
 		return CredentialKindDirectoryReader, directoryReaderKeyPrefix, nil
-	case CredentialKindTeammateKeyManager:
-		return CredentialKindTeammateKeyManager, teammateKeyManagerPrefix, nil
+	case CredentialKindNonHumanIdentityKeyRegistrar:
+		return CredentialKindNonHumanIdentityKeyRegistrar, nonHumanIdentityKeyRegistrarPrefix, nil
 	case CredentialKindTenantOperator:
 		return CredentialKindTenantOperator, tenantOperatorKeyPrefix, nil
 	default:
 		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q, %q or %q)",
 			ErrInvalidArgument, kind, CredentialKindPublishable, CredentialKindSecret, CredentialKindDirectoryReader,
-			CredentialKindTeammateKeyManager, CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
+			CredentialKindNonHumanIdentityKeyRegistrar, CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
 	}
 }
 

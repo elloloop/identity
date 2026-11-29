@@ -801,30 +801,31 @@ message ListRecoveryEmailsResponse {
 // SignOutEverywhere) or delete the account. Nor does it hand out access that
 // would outlast it, whatever the account's role: it cannot connect an agent
 // or an agent machine (GetAgentAuthorization, DecideAgentAuthorization,
-// RegisterAgentMachine, SelectAgentMachineAgents), hire out a teammate
-// (CreateHireGrant), register or change an OAuth client, take or use a
-// guardian's control over a child (GrantParentalConsent,
-// CreateManagedChildAccount and the ManagedChild calls), give an agent to
-// someone else (TransferAgent), change who belongs to a tenant or with what
-// role (CreateTenantInvitation, RevokeTenantInvitation, RemoveTenantMember,
-// SuspendTenantMember, RestoreTenantMember, TransferTenantOwnership,
-// SetTenantMemberRole, CreateDomain, VerifyDomain, SetDomainJoin), or, as a
-// project admin, add, merge or reactivate an account
-// or set a role or another account's password (InviteUser, CreateUser,
-// UpdateUser, ResetUserPassword, MergeUsers, ReactivateUser). So whoever got into a recovery mailbox cannot take the
+// RegisterAgentMachine, SelectAgentMachineAgents), approve a non-human
+// identity key for an agent (CreateNonHumanIdentityKeyApproval), register or
+// change an OAuth client, take or use a guardian's control over a child
+// (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
+// calls), give an agent to someone else (TransferAgent), change who belongs
+// to a tenant or with what role (CreateTenantInvitation,
+// RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
+// RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,
+// CreateDomain, VerifyDomain, SetDomainJoin), or, as a project admin, add,
+// merge or reactivate an account or set a role or another account's password
+// (InviteUser, CreateUser, UpdateUser, ResetUserPassword, MergeUsers,
+// ReactivateUser). So whoever got into a recovery mailbox cannot take the
 // rest of the account, take it from the owner, or hand out what removing the
 // address would not take back, before the owner has had the notice. It can
 // still sign itself out: Logout, or RevokeSession of its own session where
 // its token carries a `sid`. A session opened any other way is not held, and
 // removing every address whose hold is still in force
 // (RecoveryEmail.hold_started_at) ends the hold. Merging either account is
-// refused, whoever asks.
-// Once its address is removed, such a session makes none of these calls,
-// hold or not, for as long as its access token lasts: they answer
-// UNAUTHENTICATED. Over native gRPC, a session whose `amr` the host does not
-// forward is held too, and in a project whose recovery emails sign in it is
-// refused these calls outright with the stable `recovery_session` token,
-// since it cannot name the address behind it (see the embedding guide).
+// refused, whoever asks. Once its address is removed, such a session makes
+// none of these calls, hold or not, for as long as its access token lasts:
+// they answer UNAUTHENTICATED. Over native gRPC, a session whose `amr` the
+// host does not forward is held too, and in a project whose recovery emails
+// sign in it is refused these calls outright with the stable
+// `recovery_session` token, since it cannot name the address behind it (see
+// the embedding guide).
 message RecoveryHoldDetails {
   int64 hold_until = 1; // epoch ms the hold ends
 }
@@ -2706,20 +2707,21 @@ message AdminCreateProjectResponse {
 
 message AdminCreateProjectCredentialRequest {
   string project_id = 1;
-  // kind selects the credential type: "publishable" (a public lookup key,
-  // no secret), "secret" (a key whose secret half is shown ONCE),
+  // kind selects the credential type: "publishable" (a public lookup key, no
+  // secret), "secret" (a key whose secret half is shown ONCE),
   // "account_classifier" (a once-shown secret for ClassifyAccounts in
   // X-Account-Classifier-Key, no profile/write/guardian rights),
-  // "managed_child_reader" (a once-shown secret for GetManagedChildAuthorization
-  // in X-Managed-Child-Key, no profile/write rights),
-  // "directory_reader" (a machine credential whose secret half is shown ONCE
-  // and which authorizes only reads of this project's directory, LookupUsers
-  // and MatchTenantMemberPhones, presented in the X-Directory-Key header), or
-  // "teammate_key_manager" (a machine credential whose secret half is shown
-  // ONCE and which authorizes only TeammateKeyService in this project,
-  // presented in the X-Teammate-Key-Manager-Key header), or
-  // "tenant_operator" (a machine credential whose secret half is shown ONCE
-  // and which authorizes only AdminGetTenant, AdminListTenants,
+  // "managed_child_reader" (a once-shown secret for
+  // GetManagedChildAuthorization in X-Managed-Child-Key, no profile/write
+  // rights), "directory_reader" (a machine credential whose secret half is
+  // shown ONCE and which authorizes only reads of this project's directory,
+  // LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
+  // header), or "non_human_identity_key_registrar" (a machine credential
+  // whose secret half is shown ONCE and which authorizes only
+  // RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
+  // project, presented in the X-Non-Human-Identity-Key-Registrar-Key header),
+  // or "tenant_operator" (a machine credential whose secret half is shown
+  // ONCE and which authorizes only AdminGetTenant, AdminListTenants,
   // AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
   // AdminCreateTenant, AdminAddTenantAdmin, AdminAddTenantMember and
   // GetLoginPolicy on this project, presented in the X-Tenant-Operator-Key
@@ -2740,13 +2742,14 @@ message AdminCreateProjectCredentialResponse {
 // AdminRevokeProjectCredentialRequest names the credential to revoke by the
 // credential_id AdminCreateProjectCredential returned, together with the
 // project it belongs to. A revoked directory_reader, managed_child_reader,
-// account_classifier, teammate_key_manager or tenant_operator key is refused on its next call; a revoked publishable,
-// secret or mTLS key stops selecting its
-// project within GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on
-// each replica, which caches project resolution. Revoking a
-// teammate_key_manager credential also stops every teammate key it
-// registered, at each key's next challenge or exchange. The row is kept for
-// audit.
+// account_classifier, non_human_identity_key_registrar or tenant_operator key
+// is refused on its next call; a revoked publishable, secret or mTLS key
+// stops selecting its project within
+// GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
+// which caches project resolution. Revoking an
+// non_human_identity_key_registrar credential also stops every non-human
+// identity key it registered, at each key's next challenge or exchange. The
+// row is kept for audit.
 message AdminRevokeProjectCredentialRequest {
   string project_id = 1;
   string credential_id = 2;
@@ -4459,13 +4462,14 @@ message RevokeAgentMachineResponse {}
 message ExchangeAgentMachineCredentialRequest {
   string machine_id = 1;
   // Signed by this agent's registered key, never the engine key. With
-  // teammate_key_id, signed by that teammate key.
+  // non_human_identity_key_id, signed by that non-human identity key.
   AgentMachineProof proof = 2;
   string agent_user_id = 3;
-  // A key RegisterTeammateKey returned. Set it alone, without machine_id or
-  // agent_user_id; the token then names the key's teammate, claim, workstation
-  // and company, all read from the key, never from this request.
-  string teammate_key_id = 4;
+  // A key RegisterNonHumanIdentityKey returned. Set it alone, without
+  // machine_id or agent_user_id; the token then names the key's agent,
+  // enrollment, device and reference, all read from the key, never from this
+  // request.
+  string non_human_identity_key_id = 4;
 }
 message ExchangeAgentMachineCredentialResponse {
   string access_token = 1;
@@ -4505,7 +4509,8 @@ enum AgentMachineOperation {
 message AgentMachineProof {
   string challenge_id = 1;
   // Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-  // teammate key an ASN.1 DER ECDSA signature over its SHA-256 digest.
+  // non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
+  // digest.
   bytes signature = 2;
 }
 message CreateAgentMachineChallengeRequest {
@@ -4515,8 +4520,8 @@ message CreateAgentMachineChallengeRequest {
   string agent_public_key = 4; // Enrollment only: 64 lowercase hex characters.
   int32 offset = 5; // Roster only: binds the proof to this page.
   // Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-  // challenge is for this teammate key instead of a machine's agent.
-  string teammate_key_id = 6;
+  // challenge is for this non-human identity key instead of a machine's agent.
+  string non_human_identity_key_id = 6;
 }
 message CreateAgentMachineChallengeResponse {
   string challenge_id = 1;
@@ -5707,70 +5712,109 @@ service IdentityService {
   }
 }
 
-// ─── Teammate keys (machine credential) ─────────────────────────────
+// ─── Non-human identity keys (machine credential) ───────────────────
 
-// A teammate is an agent account that runs on a workstation for one claim.
-// A person signed in to the project hires it: CreateHireGrant records, under
-// that person's session, a single-use grant for the teammate, the placement it
-// is hired into and the company. A service that manages workstations then
-// registers, with that grant, the public half of a key the workstation made
-// for the claim; the workstation proves possession of it through
-// CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-// (teammate_key_id) and receives a short access token for the teammate whose
-// owner (act.sub) is the person who granted it.
+// A non-human identity is an identity that is not a person; in this service
+// it is an agent account. A non-human identity key is a key one of the
+// agent's devices holds: it lets one agent account run on one device, under
+// one enrollment. A person signed in to the project approves it:
+// CreateNonHumanIdentityKeyApproval records, under that person's session, a
+// single-use approval for the agent and a reference. A registrar, the service
+// that enrolls devices, then registers, with that approval, the public half
+// of a key the device made for the enrollment; the device proves possession
+// of it through CreateAgentMachineChallenge and
+// ExchangeAgentMachineCredential (non_human_identity_key_id) and receives a
+// short access token for the agent whose act.sub is the person who approved
+// it.
 //
-// A key is bound to the teammate's owner when the hire was granted and to the
+// enrollment_id, device_id and reference are the registrar's own values:
+// identity stores them and repeats them in the key's tokens, and cannot
+// verify what any of them stands for.
+//
+// A key is bound to the agent's owner when the approval was given and to the
 // credential that registered it. It is exchanged for a token only while the
-// teammate still has that owner, the owner and the person who granted the
-// hire are admitted to the project as an agent's owner is on every other
-// token an agent gets (active, in standing in a tenant that manages the
-// account, email and identity verified where the deployment requires it, a
-// date of birth where the project does, and let in by the project's access
-// mode and deny list), and the registering credential is not revoked.
+// agent still has that owner, the owner and the person who approved are
+// admitted to the project as an agent's owner is on every other token an
+// agent gets (active, in standing in a tenant that manages the account,
+// email and identity verified where the deployment requires it, a date of
+// birth where the project does, and let in by the project's access mode and
+// deny list), and the registering credential is not revoked.
 enum KeyAlgorithm {
   KEY_ALGORITHM_UNSPECIFIED = 0;
-  // Refused by RegisterTeammateKey: teammate keys are ECDSA P-256.
+  // Refused by RegisterNonHumanIdentityKey: non-human identity keys are ECDSA
+  // P-256.
   KEY_ALGORITHM_ED25519 = 1 [deprecated = true];
   KEY_ALGORITHM_ECDSA_P256 = 2;
 }
 
-enum TeammateKeyRevocationReason {
-  TEAMMATE_KEY_REVOCATION_REASON_UNSPECIFIED = 0;
-  TEAMMATE_KEY_REVOCATION_REASON_RELEASED = 1;
-  TEAMMATE_KEY_REVOCATION_REASON_RECLAIMED = 2;
-  TEAMMATE_KEY_REVOCATION_REASON_REMOVED = 3;
-  TEAMMATE_KEY_REVOCATION_REASON_DRIFTED = 4;
-  // Set by StopTeammateKey: the teammate's owner or a project admin stopped
-  // the key. RevokeTeammateKey refuses it as a reason.
-  TEAMMATE_KEY_REVOCATION_REASON_STOPPED = 5;
+// NonHumanIdentityKeyRevocationReason says why a key stopped. A registrar gives
+// one of UNENROLLED, DEVICE_RETIRED, REMOVED and KEY_COMPROMISED to
+// RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
+// key; every reason stops the key in the same way.
+enum NonHumanIdentityKeyRevocationReason {
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED = 0;
+  // The enrollment ended in the ordinary way: the agent no longer runs on
+  // the device.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED = 1;
+  // The device was taken out of service: wiped, reassigned or returned.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED = 2;
+  // The enrollment was removed for a reason the others do not name. Also the
+  // reason of a key a schema migration revoked because it could not say who
+  // approved it, who owned its agent or which credential registered it.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED = 3;
+  // The registrar no longer trusts the device to keep the key private: the
+  // private key may have been exposed, or the device no longer passes the
+  // registrar's own checks.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED = 4;
+  // Set by StopNonHumanIdentityKey: the agent's owner or a project admin
+  // stopped the key. RevokeNonHumanIdentityKey refuses it as a reason.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED = 5;
 }
 
-message RegisterTeammateKeyRequest {
-  // claim_id is the idempotency key: one key per claim, for life.
-  string claim_id = 1;
-  // teammate_id is an active agent account of the credential's project; it
+message CreateNonHumanIdentityKeyApprovalRequest {
+  // agent_user_id is an active agent account of the caller's project that
+  // the caller owns, or any one when the caller is a project admin.
+  string agent_user_id = 1;
+  // reference is the registrar's label for what the key is for: 1 to 128
+  // characters of A-Z, a-z, 0-9, "-" and "_". The approval registers a key
+  // only under this reference.
+  string reference = 2;
+}
+
+message CreateNonHumanIdentityKeyApprovalResponse {
+  string approval_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message RegisterNonHumanIdentityKeyRequest {
+  // enrollment_id is the idempotency key: one key per enrollment, for life.
+  string enrollment_id = 1;
+  // agent_user_id is an active agent account of the credential's project; it
   // becomes the token's sub.
-  string teammate_id = 2;
-  string company_id = 3;
-  string workstation_id = 4;
+  string agent_user_id = 2;
+  // reference is the approval's reference. It is copied into every token the
+  // key is exchanged for.
+  string reference = 3;
+  // device_id is the registrar's id for the device the key was made on. It
+  // is copied into every token the key is exchanged for.
+  string device_id = 4;
   // public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
   bytes public_key = 5;
   KeyAlgorithm algorithm = 6;
-  // grant_id is a hire grant of the credential's project for this teammate,
-  // placement and company, unexpired, not used by another claim, and made
-  // while the teammate had the owner it has now. Its person becomes the
-  // owner (act.sub) of every token the key is exchanged for.
-  string grant_id = 7;
-  string placement_id = 8;
+  // approval_id is an approval of the credential's project for this agent
+  // and reference, unexpired, not used by another enrollment, and made while
+  // the agent had the owner it has now. Its person becomes the act.sub of
+  // every token the key is exchanged for.
+  string approval_id = 7;
 }
 
-message RegisterTeammateKeyResponse {
+message RegisterNonHumanIdentityKeyResponse {
   string key_id = 1;
 }
 
-message RevokeTeammateKeyRequest {
-  string claim_id = 1;
-  TeammateKeyRevocationReason reason = 2;
+message RevokeNonHumanIdentityKeyRequest {
+  string enrollment_id = 1;
+  NonHumanIdentityKeyRevocationReason reason = 2;
   // deadline is when the key stops working, at most one hour after the call
   // by the server's clock; unset or past means now. The server enforces it
   // with no further call: from the deadline every challenge and exchange is
@@ -5781,153 +5825,137 @@ message RevokeTeammateKeyRequest {
   google.protobuf.Timestamp deadline = 3;
 }
 
-message RevokeTeammateKeyResponse {
+message RevokeNonHumanIdentityKeyResponse {
   // revoked_at is when the key stops working, after this call; unset when
-  // the claim has no key.
+  // the enrollment has no key.
   google.protobuf.Timestamp revoked_at = 1;
 }
 
-// TeammateKey is one claim's key as the teammate's owner or a project admin
-// sees it.
-message TeammateKey {
+// NonHumanIdentityKey is one enrollment's key as the agent's owner or a project
+// admin sees it.
+message NonHumanIdentityKey {
   string key_id = 1;
-  string claim_id = 2;
-  string teammate_id = 3;
-  string company_id = 4;
-  string workstation_id = 5;
-  // granted_by_user_id is the person whose hire grant the key was registered
+  string enrollment_id = 2;
+  string agent_user_id = 3;
+  string reference = 4;
+  string device_id = 5;
+  // approved_by_user_id is the person whose approval the key was registered
   // with: act.sub of every token the key is exchanged for.
-  string granted_by_user_id = 6;
-  // owner_user_id is the teammate's owner when the hire was granted. The key
-  // is exchanged for a token only while the teammate still has this owner.
+  string approved_by_user_id = 6;
+  // owner_user_id is the agent's owner when the approval was given. The key
+  // is exchanged for a token only while the agent still has this owner.
   string owner_user_id = 7;
   google.protobuf.Timestamp created_at = 8;
   // revoked_at is when the key stops working: past for a key that has
   // stopped, ahead for one that is draining, unset while nothing revoked it.
   google.protobuf.Timestamp revoked_at = 9;
   // revocation_reason is set whenever revoked_at is.
-  TeammateKeyRevocationReason revocation_reason = 10;
+  NonHumanIdentityKeyRevocationReason revocation_reason = 10;
 }
 
-message ListTeammateKeysRequest {
-  // teammate_id is an agent account of the caller's project that the caller
-  // owns, or any one when the caller is a project admin.
-  string teammate_id = 1;
+message ListNonHumanIdentityKeysRequest {
+  // agent_user_id is an agent account of the caller's project that the
+  // caller owns, or any one when the caller is a project admin.
+  string agent_user_id = 1;
   // after_key_id is the previous page's next_cursor; empty starts the list.
   string after_key_id = 2;
   // limit is at most 100; zero means 50.
   int32 limit = 3;
 }
 
-message ListTeammateKeysResponse {
-  // keys are the teammate's keys in key_id order. A revoked key stays listed
-  // until the sweeper deletes it, a year after it stopped.
-  repeated TeammateKey keys = 1;
+message ListNonHumanIdentityKeysResponse {
+  // keys are the agent's non-human identity keys in key_id order. A revoked
+  // key stays listed until the sweeper deletes it, a year after it stopped.
+  repeated NonHumanIdentityKey keys = 1;
   // next_cursor is the last key_id of this page; empty when the page is.
   string next_cursor = 2;
 }
 
-message StopTeammateKeyRequest {
-  // teammate_id is the agent account the key belongs to.
-  string teammate_id = 1;
-  // key_id is a key_id ListTeammateKeys returned for that teammate.
+message StopNonHumanIdentityKeyRequest {
+  // agent_user_id is the agent account the key belongs to.
+  string agent_user_id = 1;
+  // key_id is a key_id ListNonHumanIdentityKeys returned for that agent.
   string key_id = 2;
 }
 
-message StopTeammateKeyResponse {
+message StopNonHumanIdentityKeyResponse {
   // revoked_at is when the key stopped working: this call, or the earlier
   // time something else stopped it.
   google.protobuf.Timestamp revoked_at = 1;
 }
 
-// TeammateKeyService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is
-// on, over Connect and HTTP. It has two callers.
+// NonHumanIdentityKeyService is served only while
+// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
+// has two callers.
 //
-// A service that manages workstations calls RegisterTeammateKey and
-// RevokeTeammateKey with a teammate_key_manager project credential
-// ("<public id>.<secret>") in the X-Teammate-Key-Manager-Key header; the
-// credential selects the project. PERMISSION_DENIED: no valid credential of
-// that kind. Revoking the credential (AdminRevokeProjectCredential) stops
-// every key it registered: each is refused at its next challenge or
-// exchange, and is not brought back by another credential.
+// A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
+// with a non_human_identity_key_registrar project credential
+// ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
+// header; the credential selects the project. PERMISSION_DENIED: no valid
+// credential of that kind. Revoking the credential
+// (AdminRevokeProjectCredential) stops every key it registered: each is
+// refused at its next challenge or exchange, and is not brought back by
+// another credential.
 //
-// A person signed in to the project calls ListTeammateKeys and
-// StopTeammateKey, with their access token in the Authorization header.
-service TeammateKeyService {
-  // Registering a claim again with the same teammate, company, workstation,
-  // key, algorithm and grant returns the same key_id, even after the grant
-  // expired. FAILED_PRECONDITION: the claim already has a different
-  // registration or was revoked, with a key or before it had one, or the key
-  // is registered for another claim.
-  // PERMISSION_DENIED: the grant_id is blank, unknown, expired, used by
-  // another claim, names another teammate, placement or company, or was made
-  // before the teammate changed owner; a
-  // grant_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
-  // blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-  // an ECDSA P-256 key, or a teammate_id that is not an active agent account
-  // of the project.
-  rpc RegisterTeammateKey(RegisterTeammateKeyRequest) returns (RegisterTeammateKeyResponse);
-  // Revoking a claim whose key already stops at or before the deadline
-  // succeeds and changes nothing. Revoking a claim that has no key ends the
-  // claim at once, whatever the deadline: a later RegisterTeammateKey for it
-  // is FAILED_PRECONDITION. INVALID_ARGUMENT: a blank claim_id, a reason that
-  // is unspecified or TEAMMATE_KEY_REVOCATION_REASON_STOPPED, or a deadline
-  // more than an hour away.
-  rpc RevokeTeammateKey(RevokeTeammateKeyRequest) returns (RevokeTeammateKeyResponse);
-  // Lists a teammate's keys for the person responsible for it. As for every
-  // action on an agent, the caller must be an active person who owns the
-  // teammate, or a project admin. UNAUTHENTICATED: no session.
-  // PERMISSION_DENIED: any other caller, with the same answer whether
-  // teammate_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-  // blank teammate_id, a malformed after_key_id or a limit out of range.
-  // FAILED_PRECONDITION: the caller's account is not active.
-  rpc ListTeammateKeys(ListTeammateKeysRequest) returns (ListTeammateKeysResponse);
-  // Stops one of a teammate's keys at once, for the callers ListTeammateKeys
-  // serves and with its refusals. Every challenge and exchange is refused
-  // from this call; a token already issued keeps its own expiry, at most 300
-  // seconds later. A key that has already stopped keeps its time, and one
-  // that is draining stops now. NOT_FOUND: the teammate has no such key.
-  // A stopped key is never started again: hire the teammate under a new
-  // claim.
-  rpc StopTeammateKey(StopTeammateKeyRequest) returns (StopTeammateKeyResponse);
-}
-
-message CreateHireGrantRequest {
-  // teammate_id is an active agent account of the caller's project that the
-  // caller owns, or any one when the caller is a project admin.
-  string teammate_id = 1;
-  string placement_id = 2;
-  string company_id = 3;
-}
-
-message CreateHireGrantResponse {
-  string grant_id = 1;
-  google.protobuf.Timestamp expires_at = 2;
-}
-
-// HireGrantService is served only while GATEWAY_TEAMMATE_KEYS_ENABLED is on,
-// over Connect and HTTP. Its caller is a person signed in to the project: the
-// Authorization header carries that person's access token.
-service HireGrantService {
-  // Records that the signed-in person hires the teammate into the placement
-  // for the company. The grant is single use: RegisterTeammateKey consumes it
-  // for one claim, and it expires after 24 hours unused. It records who owns
-  // the teammate, and registers nothing once the teammate has another owner.
-  // The key it registers outlasts the session, so the call needs what
-  // RegisterAgentMachine needs: a sign-in within the last five minutes, and a
-  // session the server still holds, read from the store on this call.
-  // UNAUTHENTICATED: no
-  // session. PERMISSION_DENIED: the caller is not an active person, or is
-  // neither the teammate's owner nor a project admin, or teammate_id is not
-  // an active agent account of the project; every such caller gets the same
-  // answer. INVALID_ARGUMENT: a blank or malformed id. FAILED_PRECONDITION
-  // (`reauthentication_required`): the sign-in is older than five minutes or
-  // the session has ended; sign in again. FAILED_PRECONDITION or
-  // PERMISSION_DENIED, as at sign-in: the project no longer admits the caller
-  // (an unverified email or identity, a missing date of birth, the access
-  // mode or the deny list). FAILED_PRECONDITION
+// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
+// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
+// token in the Authorization header.
+service NonHumanIdentityKeyService {
+  // Records that the signed-in person approves a non-human identity key for
+  // the agent under the reference. The approval is single use:
+  // RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+  // expires after 24 hours unused. It records who owns the agent, and
+  // registers nothing once the agent has another owner. The key it registers
+  // outlasts the session, so the call needs what RegisterAgentMachine needs:
+  // a sign-in within the last five minutes, and a session the server still
+  // holds, read from the store on this call. UNAUTHENTICATED: no session.
+  // PERMISSION_DENIED: the caller is not an active person, or is neither the
+  // agent's owner nor a project admin, or agent_user_id is not an active
+  // agent account of the project; every such caller gets the same answer.
+  // INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
+  // FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
+  // than five minutes or the session has ended; sign in again.
+  // FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
+  // longer admits the caller (an unverified email or identity, a missing date
+  // of birth, the access mode or the deny list). FAILED_PRECONDITION
   // (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
   // UNAUTHENTICATED, too, for a session whose recovery email the account no
   // longer holds.
-  rpc CreateHireGrant(CreateHireGrantRequest) returns (CreateHireGrantResponse);
+  rpc CreateNonHumanIdentityKeyApproval(CreateNonHumanIdentityKeyApprovalRequest) returns (CreateNonHumanIdentityKeyApprovalResponse);
+  // Registering an enrollment again with the same agent, reference, device,
+  // key, algorithm and approval returns the same key_id, even after the
+  // approval expired. FAILED_PRECONDITION: the enrollment already has a
+  // different registration or was revoked, with a key or before it had one,
+  // or the key is registered for another enrollment. PERMISSION_DENIED: the
+  // approval_id is blank, unknown, expired, used by another enrollment,
+  // names another agent or reference, or was made before the agent changed
+  // owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
+  // blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
+  // an ECDSA P-256 key, or an agent_user_id that is not an active agent
+  // account of the project.
+  rpc RegisterNonHumanIdentityKey(RegisterNonHumanIdentityKeyRequest) returns (RegisterNonHumanIdentityKeyResponse);
+  // Revoking an enrollment whose key already stops at or before the deadline
+  // succeeds and changes nothing. Revoking an enrollment that has no key ends
+  // the enrollment at once, whatever the deadline: a later
+  // RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
+  // INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+  // NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
+  // an hour away.
+  rpc RevokeNonHumanIdentityKey(RevokeNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
+  // Lists an agent's non-human identity keys for the person responsible for
+  // it. As for every action on an agent, the caller must be an active person
+  // who owns the agent, or a project admin. UNAUTHENTICATED: no session.
+  // PERMISSION_DENIED: any other caller, with the same answer whether
+  // agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
+  // blank agent_user_id, a malformed after_key_id or a limit out of range.
+  // FAILED_PRECONDITION: the caller's account is not active.
+  rpc ListNonHumanIdentityKeys(ListNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse);
+  // Stops one of an agent's non-human identity keys at once, for the callers
+  // ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
+  // exchange is refused from this call; a token already issued keeps its own
+  // expiry, at most 300 seconds later. A key that has already stopped keeps
+  // its time, and one that is draining stops now. NOT_FOUND: the agent has no
+  // such key. A stopped key is never started again: approve and register a
+  // key under a new enrollment.
+  rpc StopNonHumanIdentityKey(StopNonHumanIdentityKeyRequest) returns (StopNonHumanIdentityKeyResponse);
 }
