@@ -9862,22 +9862,22 @@ const (
 // GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
 // has two callers.
 //
-// A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
-// with a non_human_identity_key_registrar project credential
-// ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
-// header; the credential selects the project. PERMISSION_DENIED: no valid
-// credential of that kind. Revoking the credential
-// (AdminRevokeProjectCredential) stops every key it registered: each is
-// refused at its next challenge or exchange, and is not brought back by
-// another credential.
+// A provisioning service calls RegisterNonHumanIdentityKey and
+// RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
+// credential ("<public id>.<secret>") in the
+// X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
+// project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
+// credential (AdminRevokeProjectCredential) stops every key it registered:
+// each is refused at its next challenge or exchange, and is not brought back
+// by another credential.
 //
 // A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
 // ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
 // token in the Authorization header.
 type NonHumanIdentityKeyServiceClient interface {
 	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the reference. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+	// the agent under the labels. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
 	// expires after 24 hours unused. It records who owns the agent, and
 	// registers nothing once the agent has another owner. The key it registers
 	// outlasts the session, so the call needs what RegisterAgentMachine needs:
@@ -9886,33 +9886,34 @@ type NonHumanIdentityKeyServiceClient interface {
 	// PERMISSION_DENIED: the caller is not an active person, or is neither the
 	// agent's owner nor a project admin, or agent_user_id is not an active
 	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
-	// FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
-	// than five minutes or the session has ended; sign in again.
-	// FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
-	// longer admits the caller (an unverified email or identity, a missing date
-	// of birth, the access mode or the deny list). FAILED_PRECONDITION
-	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
-	// UNAUTHENTICATED, too, for a session whose recovery email the account no
-	// longer holds.
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
+	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+	// sign-in is older than five minutes or the session has ended; sign in
+	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
+	// project no longer admits the caller (an unverified email or identity, a
+	// missing date of birth, the access mode or the deny list).
+	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
+	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
+	// email the account no longer holds.
 	CreateNonHumanIdentityKeyApproval(ctx context.Context, in *CreateNonHumanIdentityKeyApprovalRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityKeyApprovalResponse, error)
-	// Registering an enrollment again with the same agent, reference, device,
-	// key, algorithm and approval returns the same key_id, even after the
-	// approval expired. FAILED_PRECONDITION: the enrollment already has a
-	// different registration or was revoked, with a key or before it had one,
-	// or the key is registered for another enrollment. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another enrollment,
-	// names another agent or reference, or was made before the agent changed
-	// owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
-	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-	// an ECDSA P-256 key, or an agent_user_id that is not an active agent
-	// account of the project.
+	// Registering an external_id again with the same agent, labels, key,
+	// algorithm and approval returns the same key_id, even after the approval
+	// expired. FAILED_PRECONDITION: the external_id already has a different
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered under another external_id. PERMISSION_DENIED: the
+	// approval_id is blank, unknown, expired, used by another external_id,
+	// names another agent or a label the registration does not carry, or was
+	// made before the agent changed owner; an approval_id is never
+	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
+	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
+	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
+	// of the project.
 	RegisterNonHumanIdentityKey(ctx context.Context, in *RegisterNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RegisterNonHumanIdentityKeyResponse, error)
-	// Revoking an enrollment whose key already stops at or before the deadline
-	// succeeds and changes nothing. Revoking an enrollment that has no key ends
-	// the enrollment at once, whatever the deadline: a later
+	// Revoking an external_id whose key already stops at or before the
+	// deadline succeeds and changes nothing. Revoking an external_id that has
+	// no key ends it at once, whatever the deadline: a later
 	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
 	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
 	// an hour away.
 	RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
@@ -9930,7 +9931,7 @@ type NonHumanIdentityKeyServiceClient interface {
 	// expiry, at most 300 seconds later. A key that has already stopped keeps
 	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
 	// such key. A stopped key is never started again: approve and register a
-	// key under a new enrollment.
+	// key under a new external_id.
 	StopNonHumanIdentityKey(ctx context.Context, in *StopNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*StopNonHumanIdentityKeyResponse, error)
 }
 
@@ -10000,22 +10001,22 @@ func (c *nonHumanIdentityKeyServiceClient) StopNonHumanIdentityKey(ctx context.C
 // GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
 // has two callers.
 //
-// A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
-// with a non_human_identity_key_registrar project credential
-// ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
-// header; the credential selects the project. PERMISSION_DENIED: no valid
-// credential of that kind. Revoking the credential
-// (AdminRevokeProjectCredential) stops every key it registered: each is
-// refused at its next challenge or exchange, and is not brought back by
-// another credential.
+// A provisioning service calls RegisterNonHumanIdentityKey and
+// RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
+// credential ("<public id>.<secret>") in the
+// X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
+// project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
+// credential (AdminRevokeProjectCredential) stops every key it registered:
+// each is refused at its next challenge or exchange, and is not brought back
+// by another credential.
 //
 // A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
 // ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
 // token in the Authorization header.
 type NonHumanIdentityKeyServiceServer interface {
 	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the reference. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+	// the agent under the labels. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
 	// expires after 24 hours unused. It records who owns the agent, and
 	// registers nothing once the agent has another owner. The key it registers
 	// outlasts the session, so the call needs what RegisterAgentMachine needs:
@@ -10024,33 +10025,34 @@ type NonHumanIdentityKeyServiceServer interface {
 	// PERMISSION_DENIED: the caller is not an active person, or is neither the
 	// agent's owner nor a project admin, or agent_user_id is not an active
 	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
-	// FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
-	// than five minutes or the session has ended; sign in again.
-	// FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
-	// longer admits the caller (an unverified email or identity, a missing date
-	// of birth, the access mode or the deny list). FAILED_PRECONDITION
-	// (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
-	// UNAUTHENTICATED, too, for a session whose recovery email the account no
-	// longer holds.
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
+	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+	// sign-in is older than five minutes or the session has ended; sign in
+	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
+	// project no longer admits the caller (an unverified email or identity, a
+	// missing date of birth, the access mode or the deny list).
+	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
+	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
+	// email the account no longer holds.
 	CreateNonHumanIdentityKeyApproval(context.Context, *CreateNonHumanIdentityKeyApprovalRequest) (*CreateNonHumanIdentityKeyApprovalResponse, error)
-	// Registering an enrollment again with the same agent, reference, device,
-	// key, algorithm and approval returns the same key_id, even after the
-	// approval expired. FAILED_PRECONDITION: the enrollment already has a
-	// different registration or was revoked, with a key or before it had one,
-	// or the key is registered for another enrollment. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another enrollment,
-	// names another agent or reference, or was made before the agent changed
-	// owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
-	// blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-	// an ECDSA P-256 key, or an agent_user_id that is not an active agent
-	// account of the project.
+	// Registering an external_id again with the same agent, labels, key,
+	// algorithm and approval returns the same key_id, even after the approval
+	// expired. FAILED_PRECONDITION: the external_id already has a different
+	// registration or was revoked, with a key or before it had one, or the key
+	// is registered under another external_id. PERMISSION_DENIED: the
+	// approval_id is blank, unknown, expired, used by another external_id,
+	// names another agent or a label the registration does not carry, or was
+	// made before the agent changed owner; an approval_id is never
+	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
+	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
+	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
+	// of the project.
 	RegisterNonHumanIdentityKey(context.Context, *RegisterNonHumanIdentityKeyRequest) (*RegisterNonHumanIdentityKeyResponse, error)
-	// Revoking an enrollment whose key already stops at or before the deadline
-	// succeeds and changes nothing. Revoking an enrollment that has no key ends
-	// the enrollment at once, whatever the deadline: a later
+	// Revoking an external_id whose key already stops at or before the
+	// deadline succeeds and changes nothing. Revoking an external_id that has
+	// no key ends it at once, whatever the deadline: a later
 	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
 	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
 	// an hour away.
 	RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
@@ -10068,7 +10070,7 @@ type NonHumanIdentityKeyServiceServer interface {
 	// expiry, at most 300 seconds later. A key that has already stopped keeps
 	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
 	// such key. A stopped key is never started again: approve and register a
-	// key under a new enrollment.
+	// key under a new external_id.
 	StopNonHumanIdentityKey(context.Context, *StopNonHumanIdentityKeyRequest) (*StopNonHumanIdentityKeyResponse, error)
 	mustEmbedUnimplementedNonHumanIdentityKeyServiceServer()
 }

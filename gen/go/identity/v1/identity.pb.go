@@ -1125,21 +1125,22 @@ func (AgentMachineOperation) EnumDescriptor() ([]byte, []int) {
 }
 
 // A non-human identity is an identity that is not a person; in this service
-// it is an agent account. A non-human identity key is a key one of the
-// agent's devices holds: it lets one agent account run on one device, under
-// one enrollment. A person signed in to the project approves it:
+// it is an agent account. A non-human identity key is a key registered for
+// one agent, which its holder exchanges for the agent's access tokens. A
+// person signed in to the project approves it:
 // CreateNonHumanIdentityKeyApproval records, under that person's session, a
-// single-use approval for the agent and a reference. A registrar, the service
-// that enrolls devices, then registers, with that approval, the public half
-// of a key the device made for the enrollment; the device proves possession
-// of it through CreateAgentMachineChallenge and
-// ExchangeAgentMachineCredential (non_human_identity_key_id) and receives a
-// short access token for the agent whose act.sub is the person who approved
-// it.
+// single-use approval for the agent and a set of labels. A provisioning
+// service then registers, with that approval, the public half of a key pair;
+// whoever holds the private half proves it through
+// CreateAgentMachineChallenge and ExchangeAgentMachineCredential
+// (non_human_identity_key_id) and receives a short access token for the
+// agent whose act.sub is the person who approved it.
 //
-// enrollment_id, device_id and reference are the registrar's own values:
-// identity stores them and repeats them in the key's tokens, and cannot
-// verify what any of them stands for.
+// external_id and labels are the provisioning service's own values: identity
+// stores them and repeats them in the key's tokens, and cannot verify what
+// any of them stands for. external_id is its identifier for one
+// registration: the idempotency key, and the handle it revokes by. labels
+// say whatever else it has to say about the key.
 //
 // A key is bound to the agent's owner when the approval was given and to the
 // credential that registered it. It is exchanged for a token only while the
@@ -1202,26 +1203,26 @@ func (KeyAlgorithm) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{18}
 }
 
-// NonHumanIdentityKeyRevocationReason says why a key stopped. A registrar gives
-// one of UNENROLLED, DEVICE_RETIRED, REMOVED and KEY_COMPROMISED to
+// NonHumanIdentityKeyRevocationReason says why a key stopped. A provisioning
+// service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
 // RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
 // key; every reason stops the key in the same way.
 type NonHumanIdentityKeyRevocationReason int32
 
 const (
 	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED NonHumanIdentityKeyRevocationReason = 0
-	// The enrollment ended in the ordinary way: the agent no longer runs on
-	// the device.
+	// The registration ended in the ordinary way: the agent no longer needs
+	// the key.
 	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED NonHumanIdentityKeyRevocationReason = 1
-	// The device was taken out of service: wiped, reassigned or returned.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED NonHumanIdentityKeyRevocationReason = 2
-	// The enrollment was removed for a reason the others do not name. Also the
-	// reason of a key a schema migration revoked because it could not say who
-	// approved it, who owned its agent or which credential registered it.
+	// Whatever held the key was taken out of service.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED NonHumanIdentityKeyRevocationReason = 2
+	// The registration was removed for a reason the others do not name. Also
+	// the reason of a key a schema migration revoked because it could not say
+	// who approved it, who owned its agent or which credential registered it.
 	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED NonHumanIdentityKeyRevocationReason = 3
-	// The registrar no longer trusts the device to keep the key private: the
-	// private key may have been exposed, or the device no longer passes the
-	// registrar's own checks.
+	// The provisioning service no longer trusts the key's holder to keep it
+	// private: the private key may have been exposed, or its holder no longer
+	// passes the provisioning service's own checks.
 	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED NonHumanIdentityKeyRevocationReason = 4
 	// Set by StopNonHumanIdentityKey: the agent's owner or a project admin
 	// stopped the key. RevokeNonHumanIdentityKey refuses it as a reason.
@@ -1233,7 +1234,7 @@ var (
 	NonHumanIdentityKeyRevocationReason_name = map[int32]string{
 		0: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED",
 		1: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED",
-		2: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED",
+		2: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED",
 		3: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED",
 		4: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED",
 		5: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED",
@@ -1241,7 +1242,7 @@ var (
 	NonHumanIdentityKeyRevocationReason_value = map[string]int32{
 		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED":     0,
 		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED":      1,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED":  2,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED":         2,
 		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED":         3,
 		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED": 4,
 		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED":         5,
@@ -17465,10 +17466,10 @@ type AdminCreateProjectCredentialRequest struct {
 	// rights), "directory_reader" (a machine credential whose secret half is
 	// shown ONCE and which authorizes only reads of this project's directory,
 	// LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
-	// header), or "non_human_identity_key_registrar" (a machine credential
+	// header), or "non_human_identity_key_provisioner" (a machine credential
 	// whose secret half is shown ONCE and which authorizes only
 	// RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
-	// project, presented in the X-Non-Human-Identity-Key-Registrar-Key header),
+	// project, presented in the X-Non-Human-Identity-Key-Provisioner-Key header),
 	// or "tenant_operator" (a machine credential whose secret half is shown
 	// ONCE and which authorizes only AdminGetTenant, AdminListTenants,
 	// AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
@@ -17591,12 +17592,12 @@ func (x *AdminCreateProjectCredentialResponse) GetRawKey() string {
 // AdminRevokeProjectCredentialRequest names the credential to revoke by the
 // credential_id AdminCreateProjectCredential returned, together with the
 // project it belongs to. A revoked directory_reader, managed_child_reader,
-// account_classifier, non_human_identity_key_registrar or tenant_operator key
+// account_classifier, non_human_identity_key_provisioner or tenant_operator key
 // is refused on its next call; a revoked publishable, secret or mTLS key
 // stops selecting its project within
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
 // which caches project resolution. Revoking an
-// non_human_identity_key_registrar credential also stops every non-human
+// non_human_identity_key_provisioner credential also stops every non-human
 // identity key it registered, at each key's next challenge or exchange. The
 // row is kept for audit.
 type AdminRevokeProjectCredentialRequest struct {
@@ -28130,8 +28131,7 @@ type ExchangeAgentMachineCredentialRequest struct {
 	AgentUserId string             `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
 	// A key RegisterNonHumanIdentityKey returned. Set it alone, without
 	// machine_id or agent_user_id; the token then names the key's agent,
-	// enrollment, device and reference, all read from the key, never from this
-	// request.
+	// external_id and labels, all read from the key, never from this request.
 	NonHumanIdentityKeyId string `protobuf:"bytes,4,opt,name=non_human_identity_key_id,json=nonHumanIdentityKeyId,proto3" json:"non_human_identity_key_id,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
@@ -29152,10 +29152,13 @@ type CreateNonHumanIdentityKeyApprovalRequest struct {
 	// agent_user_id is an active agent account of the caller's project that
 	// the caller owns, or any one when the caller is a project admin.
 	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// reference is the registrar's label for what the key is for: 1 to 128
-	// characters of A-Z, a-z, 0-9, "-" and "_". The approval registers a key
-	// only under this reference.
-	Reference     string `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
+	// labels are what the person approves the key for, in the provisioning
+	// service's own terms. The approval registers a key only when the
+	// registration carries every one of them with the same value. At most 8
+	// labels; a name is 1 to 32 characters of a-z, 0-9 and "_" that start with
+	// a letter, and a value is 1 to 128 characters of A-Z, a-z, 0-9, "-" and
+	// "_".
+	Labels        map[string]string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -29197,11 +29200,11 @@ func (x *CreateNonHumanIdentityKeyApprovalRequest) GetAgentUserId() string {
 	return ""
 }
 
-func (x *CreateNonHumanIdentityKeyApprovalRequest) GetReference() string {
+func (x *CreateNonHumanIdentityKeyApprovalRequest) GetLabels() map[string]string {
 	if x != nil {
-		return x.Reference
+		return x.Labels
 	}
-	return ""
+	return nil
 }
 
 type CreateNonHumanIdentityKeyApprovalResponse struct {
@@ -29258,24 +29261,25 @@ func (x *CreateNonHumanIdentityKeyApprovalResponse) GetExpiresAt() *timestamppb.
 
 type RegisterNonHumanIdentityKeyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// enrollment_id is the idempotency key: one key per enrollment, for life.
-	EnrollmentId string `protobuf:"bytes,1,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
+	// external_id is the provisioning service's identifier for this
+	// registration and its idempotency key: one key per external_id, for life.
+	// RevokeNonHumanIdentityKey names the key by it.
+	ExternalId string `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
 	// agent_user_id is an active agent account of the credential's project; it
 	// becomes the token's sub.
 	AgentUserId string `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// reference is the approval's reference. It is copied into every token the
-	// key is exchanged for.
-	Reference string `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`
-	// device_id is the registrar's id for the device the key was made on. It
-	// is copied into every token the key is exchanged for.
-	DeviceId string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// labels are the provisioning service's values for the key, under the
+	// limits of an approval's labels. They include every label of the
+	// approval, and may add others. They are copied into every token the key
+	// is exchanged for.
+	Labels map[string]string `protobuf:"bytes,3,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
 	PublicKey []byte       `protobuf:"bytes,5,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	Algorithm KeyAlgorithm `protobuf:"varint,6,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
-	// approval_id is an approval of the credential's project for this agent
-	// and reference, unexpired, not used by another enrollment, and made while
-	// the agent had the owner it has now. Its person becomes the act.sub of
-	// every token the key is exchanged for.
+	// approval_id is an approval of the credential's project for this agent,
+	// unexpired, not used by another external_id, and made while the agent had
+	// the owner it has now. Its person becomes the act.sub of every token the
+	// key is exchanged for.
 	ApprovalId    string `protobuf:"bytes,7,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -29311,9 +29315,9 @@ func (*RegisterNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{474}
 }
 
-func (x *RegisterNonHumanIdentityKeyRequest) GetEnrollmentId() string {
+func (x *RegisterNonHumanIdentityKeyRequest) GetExternalId() string {
 	if x != nil {
-		return x.EnrollmentId
+		return x.ExternalId
 	}
 	return ""
 }
@@ -29325,18 +29329,11 @@ func (x *RegisterNonHumanIdentityKeyRequest) GetAgentUserId() string {
 	return ""
 }
 
-func (x *RegisterNonHumanIdentityKeyRequest) GetReference() string {
+func (x *RegisterNonHumanIdentityKeyRequest) GetLabels() map[string]string {
 	if x != nil {
-		return x.Reference
+		return x.Labels
 	}
-	return ""
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
+	return nil
 }
 
 func (x *RegisterNonHumanIdentityKeyRequest) GetPublicKey() []byte {
@@ -29405,9 +29402,9 @@ func (x *RegisterNonHumanIdentityKeyResponse) GetKeyId() string {
 }
 
 type RevokeNonHumanIdentityKeyRequest struct {
-	state        protoimpl.MessageState              `protogen:"open.v1"`
-	EnrollmentId string                              `protobuf:"bytes,1,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
-	Reason       NonHumanIdentityKeyRevocationReason `protobuf:"varint,2,opt,name=reason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"reason,omitempty"`
+	state      protoimpl.MessageState              `protogen:"open.v1"`
+	ExternalId string                              `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	Reason     NonHumanIdentityKeyRevocationReason `protobuf:"varint,2,opt,name=reason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"reason,omitempty"`
 	// deadline is when the key stops working, at most one hour after the call
 	// by the server's clock; unset or past means now. The server enforces it
 	// with no further call: from the deadline every challenge and exchange is
@@ -29450,9 +29447,9 @@ func (*RevokeNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{476}
 }
 
-func (x *RevokeNonHumanIdentityKeyRequest) GetEnrollmentId() string {
+func (x *RevokeNonHumanIdentityKeyRequest) GetExternalId() string {
 	if x != nil {
-		return x.EnrollmentId
+		return x.ExternalId
 	}
 	return ""
 }
@@ -29474,7 +29471,7 @@ func (x *RevokeNonHumanIdentityKeyRequest) GetDeadline() *timestamppb.Timestamp 
 type RevokeNonHumanIdentityKeyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// revoked_at is when the key stops working, after this call; unset when
-	// the enrollment has no key.
+	// the external_id has no key.
 	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -29517,15 +29514,14 @@ func (x *RevokeNonHumanIdentityKeyResponse) GetRevokedAt() *timestamppb.Timestam
 	return nil
 }
 
-// NonHumanIdentityKey is one enrollment's key as the agent's owner or a project
+// NonHumanIdentityKey is one registered key as the agent's owner or a project
 // admin sees it.
 type NonHumanIdentityKey struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	KeyId        string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	EnrollmentId string                 `protobuf:"bytes,2,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
-	AgentUserId  string                 `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	Reference    string                 `protobuf:"bytes,4,opt,name=reference,proto3" json:"reference,omitempty"`
-	DeviceId     string                 `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	KeyId       string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	ExternalId  string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	AgentUserId string                 `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+	Labels      map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// approved_by_user_id is the person whose approval the key was registered
 	// with: act.sub of every token the key is exchanged for.
 	ApprovedByUserId string `protobuf:"bytes,6,opt,name=approved_by_user_id,json=approvedByUserId,proto3" json:"approved_by_user_id,omitempty"`
@@ -29579,9 +29575,9 @@ func (x *NonHumanIdentityKey) GetKeyId() string {
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetEnrollmentId() string {
+func (x *NonHumanIdentityKey) GetExternalId() string {
 	if x != nil {
-		return x.EnrollmentId
+		return x.ExternalId
 	}
 	return ""
 }
@@ -29593,18 +29589,11 @@ func (x *NonHumanIdentityKey) GetAgentUserId() string {
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetReference() string {
+func (x *NonHumanIdentityKey) GetLabels() map[string]string {
 	if x != nil {
-		return x.Reference
+		return x.Labels
 	}
-	return ""
-}
-
-func (x *NonHumanIdentityKey) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
+	return nil
 }
 
 func (x *NonHumanIdentityKey) GetApprovedByUserId() string {
@@ -31781,40 +31770,47 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\vresource_id\x18\x04 \x01(\tR\n" +
 	"resourceId\"9\n" +
 	"\x1eVerifyReauthenticationResponse\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"l\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xe4\x01\n" +
 	"(CreateNonHumanIdentityKeyApprovalRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x1c\n" +
-	"\treference\x18\x02 \x01(\tR\treference\"\x87\x01\n" +
+	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12Y\n" +
+	"\x06labels\x18\x02 \x03(\v2A.identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntryR\x06labels\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x87\x01\n" +
 	")CreateNonHumanIdentityKeyApprovalResponse\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa1\x02\n" +
-	"\"RegisterNonHumanIdentityKeyRequest\x12#\n" +
-	"\renrollment_id\x18\x01 \x01(\tR\fenrollmentId\x12\"\n" +
-	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12\x1c\n" +
-	"\treference\x18\x03 \x01(\tR\treference\x12\x1b\n" +
-	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x1d\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xf2\x02\n" +
+	"\"RegisterNonHumanIdentityKeyRequest\x12\x1f\n" +
+	"\vexternal_id\x18\x01 \x01(\tR\n" +
+	"externalId\x12\"\n" +
+	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12S\n" +
+	"\x06labels\x18\x03 \x03(\v2;.identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntryR\x06labels\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x05 \x01(\fR\tpublicKey\x127\n" +
 	"\talgorithm\x18\x06 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x1f\n" +
 	"\vapproval_id\x18\a \x01(\tR\n" +
-	"approvalId\"<\n" +
+	"approvalId\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
 	"#RegisterNonHumanIdentityKeyResponse\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\xc9\x01\n" +
-	" RevokeNonHumanIdentityKeyRequest\x12#\n" +
-	"\renrollment_id\x18\x01 \x01(\tR\fenrollmentId\x12H\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\xc5\x01\n" +
+	" RevokeNonHumanIdentityKeyRequest\x12\x1f\n" +
+	"\vexternal_id\x18\x01 \x01(\tR\n" +
+	"externalId\x12H\n" +
 	"\x06reason\x18\x02 \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x06reason\x126\n" +
 	"\bdeadline\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"^\n" +
 	"!RevokeNonHumanIdentityKeyResponse\x129\n" +
 	"\n" +
-	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\xd8\x03\n" +
+	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\x9a\x04\n" +
 	"\x13NonHumanIdentityKey\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12#\n" +
-	"\renrollment_id\x18\x02 \x01(\tR\fenrollmentId\x12\"\n" +
-	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x12\x1c\n" +
-	"\treference\x18\x04 \x01(\tR\treference\x12\x1b\n" +
-	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x12-\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x1f\n" +
+	"\vexternal_id\x18\x02 \x01(\tR\n" +
+	"externalId\x12\"\n" +
+	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x12D\n" +
+	"\x06labels\x18\x04 \x03(\v2,.identity.v1.NonHumanIdentityKey.LabelsEntryR\x06labels\x12-\n" +
 	"\x13approved_by_user_id\x18\x06 \x01(\tR\x10approvedByUserId\x12\"\n" +
 	"\rowner_user_id\x18\a \x01(\tR\vownerUserId\x129\n" +
 	"\n" +
@@ -31822,7 +31818,10 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12]\n" +
 	"\x11revocation_reason\x18\n" +
-	" \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x10revocationReason\"}\n" +
+	" \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x10revocationReason\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"}\n" +
 	"\x1fListNonHumanIdentityKeysRequest\x12\"\n" +
 	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12 \n" +
 	"\fafter_key_id\x18\x02 \x01(\tR\n" +
@@ -31947,11 +31946,11 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\fKeyAlgorithm\x12\x1d\n" +
 	"\x19KEY_ALGORITHM_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x15KEY_ALGORITHM_ED25519\x10\x01\x1a\x02\b\x01\x12\x1c\n" +
-	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xff\x02\n" +
+	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xf8\x02\n" +
 	"#NonHumanIdentityKeyRevocationReason\x128\n" +
 	"4NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED\x10\x00\x127\n" +
-	"3NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED\x10\x01\x12;\n" +
-	"7NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED\x10\x02\x124\n" +
+	"3NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED\x10\x01\x124\n" +
+	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED\x10\x02\x124\n" +
 	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED\x10\x03\x12<\n" +
 	"8NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED\x10\x04\x124\n" +
 	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED\x10\x052\xef\xac\x01\n" +
@@ -32196,7 +32195,7 @@ func file_identity_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
-var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 483)
+var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 486)
 var file_identity_v1_identity_proto_goTypes = []any{
 	(UserStatus)(0),                                        // 0: identity.v1.UserStatus
 	(AgeBand)(0),                                           // 1: identity.v1.AgeBand
@@ -32701,11 +32700,14 @@ var file_identity_v1_identity_proto_goTypes = []any{
 	(*ListNonHumanIdentityKeysResponse)(nil),               // 500: identity.v1.ListNonHumanIdentityKeysResponse
 	(*StopNonHumanIdentityKeyRequest)(nil),                 // 501: identity.v1.StopNonHumanIdentityKeyRequest
 	(*StopNonHumanIdentityKeyResponse)(nil),                // 502: identity.v1.StopNonHumanIdentityKeyResponse
-	(*timestamppb.Timestamp)(nil),                          // 503: google.protobuf.Timestamp
+	nil,                                                    // 503: identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry
+	nil,                                                    // 504: identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry
+	nil,                                                    // 505: identity.v1.NonHumanIdentityKey.LabelsEntry
+	(*timestamppb.Timestamp)(nil),                          // 506: google.protobuf.Timestamp
 }
 var file_identity_v1_identity_proto_depIdxs = []int32{
-	503, // 0: identity.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	503, // 1: identity.v1.User.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 0: identity.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	506, // 1: identity.v1.User.updated_at:type_name -> google.protobuf.Timestamp
 	0,   // 2: identity.v1.User.status:type_name -> identity.v1.UserStatus
 	1,   // 3: identity.v1.User.age_band:type_name -> identity.v1.AgeBand
 	2,   // 4: identity.v1.User.kind:type_name -> identity.v1.UserKind
@@ -32715,8 +32717,8 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	20,  // 8: identity.v1.UpdateUserResponse.user:type_name -> identity.v1.User
 	0,   // 9: identity.v1.ListUsersRequest.status_filter:type_name -> identity.v1.UserStatus
 	20,  // 10: identity.v1.ListUsersResponse.users:type_name -> identity.v1.User
-	503, // 11: identity.v1.Group.created_at:type_name -> google.protobuf.Timestamp
-	503, // 12: identity.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 11: identity.v1.Group.created_at:type_name -> google.protobuf.Timestamp
+	506, // 12: identity.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
 	33,  // 13: identity.v1.CreateGroupResponse.group:type_name -> identity.v1.Group
 	33,  // 14: identity.v1.UpdateGroupResponse.group:type_name -> identity.v1.Group
 	33,  // 15: identity.v1.ListGroupsResponse.groups:type_name -> identity.v1.Group
@@ -32750,14 +32752,14 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	20,  // 43: identity.v1.VerifyEmailResponse.user:type_name -> identity.v1.User
 	20,  // 44: identity.v1.ConfirmEmailChangeResponse.user:type_name -> identity.v1.User
 	4,   // 45: identity.v1.IdentityVerification.status:type_name -> identity.v1.IdentityVerificationStatus
-	503, // 46: identity.v1.IdentityVerification.created_at:type_name -> google.protobuf.Timestamp
-	503, // 47: identity.v1.IdentityVerification.updated_at:type_name -> google.protobuf.Timestamp
-	503, // 48: identity.v1.IdentityVerification.completed_at:type_name -> google.protobuf.Timestamp
-	503, // 49: identity.v1.BeginIdentityVerificationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	506, // 46: identity.v1.IdentityVerification.created_at:type_name -> google.protobuf.Timestamp
+	506, // 47: identity.v1.IdentityVerification.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 48: identity.v1.IdentityVerification.completed_at:type_name -> google.protobuf.Timestamp
+	506, // 49: identity.v1.BeginIdentityVerificationResponse.expires_at:type_name -> google.protobuf.Timestamp
 	123, // 50: identity.v1.GetIdentityVerificationStatusResponse.verification:type_name -> identity.v1.IdentityVerification
-	503, // 51: identity.v1.ConsentRecord.granted_at:type_name -> google.protobuf.Timestamp
+	506, // 51: identity.v1.ConsentRecord.granted_at:type_name -> google.protobuf.Timestamp
 	5,   // 52: identity.v1.ConsentRecord.verification_factors:type_name -> identity.v1.ParentalConsentVerificationFactor
-	503, // 53: identity.v1.ConsentRecord.revoked_at:type_name -> google.protobuf.Timestamp
+	506, // 53: identity.v1.ConsentRecord.revoked_at:type_name -> google.protobuf.Timestamp
 	20,  // 54: identity.v1.SetAccountMarketResponse.user:type_name -> identity.v1.User
 	487, // 55: identity.v1.GrantParentalConsentRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
 	128, // 56: identity.v1.GrantParentalConsentResponse.record:type_name -> identity.v1.ConsentRecord
@@ -32787,45 +32789,45 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	487, // 80: identity.v1.ReactivateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
 	487, // 81: identity.v1.DeleteManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
 	6,   // 82: identity.v1.AdminHelpRequest.status:type_name -> identity.v1.HelpRequestStatus
-	503, // 83: identity.v1.AdminHelpRequest.resolved_at:type_name -> google.protobuf.Timestamp
-	503, // 84: identity.v1.AdminHelpRequest.created_at:type_name -> google.protobuf.Timestamp
+	506, // 83: identity.v1.AdminHelpRequest.resolved_at:type_name -> google.protobuf.Timestamp
+	506, // 84: identity.v1.AdminHelpRequest.created_at:type_name -> google.protobuf.Timestamp
 	6,   // 85: identity.v1.ListHelpRequestsRequest.status_filter:type_name -> identity.v1.HelpRequestStatus
 	177, // 86: identity.v1.ListHelpRequestsResponse.requests:type_name -> identity.v1.AdminHelpRequest
 	177, // 87: identity.v1.ResolveHelpRequestResponse.request:type_name -> identity.v1.AdminHelpRequest
-	503, // 88: identity.v1.PasskeyCredentialInfo.created_at:type_name -> google.protobuf.Timestamp
-	503, // 89: identity.v1.PasskeyCredentialInfo.last_used_at:type_name -> google.protobuf.Timestamp
+	506, // 88: identity.v1.PasskeyCredentialInfo.created_at:type_name -> google.protobuf.Timestamp
+	506, // 89: identity.v1.PasskeyCredentialInfo.last_used_at:type_name -> google.protobuf.Timestamp
 	184, // 90: identity.v1.CompletePasskeyEligibilityVerificationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
 	184, // 91: identity.v1.CompletePasskeyRegistrationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
 	20,  // 92: identity.v1.CompletePasskeyLoginResponse.user:type_name -> identity.v1.User
 	20,  // 93: identity.v1.CompletePasskeySignupResponse.user:type_name -> identity.v1.User
 	184, // 94: identity.v1.ListPasskeysResponse.credentials:type_name -> identity.v1.PasskeyCredentialInfo
 	7,   // 95: identity.v1.GetQrLoginSessionResponse.status:type_name -> identity.v1.QrLoginStatus
-	503, // 96: identity.v1.GetQrLoginSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
+	506, // 96: identity.v1.GetQrLoginSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
 	7,   // 97: identity.v1.ApproveQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
 	7,   // 98: identity.v1.PollQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
 	20,  // 99: identity.v1.PollQrLoginResponse.user:type_name -> identity.v1.User
 	20,  // 100: identity.v1.VerifyTotpResponse.user:type_name -> identity.v1.User
-	503, // 101: identity.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	503, // 102: identity.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
-	503, // 103: identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	506, // 101: identity.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	506, // 102: identity.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
+	506, // 103: identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
 	223, // 104: identity.v1.ListMySessionsResponse.sessions:type_name -> identity.v1.Session
-	503, // 105: identity.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	506, // 105: identity.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
 	232, // 106: identity.v1.ListAuditEventsResponse.events:type_name -> identity.v1.AuditEvent
 	20,  // 107: identity.v1.InviteUserResponse.user:type_name -> identity.v1.User
 	20,  // 108: identity.v1.AcceptInvitationResponse.user:type_name -> identity.v1.User
-	503, // 109: identity.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
-	503, // 110: identity.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
-	503, // 111: identity.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 109: identity.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
+	506, // 110: identity.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
+	506, // 111: identity.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
 	247, // 112: identity.v1.CreateDomainResponse.domain:type_name -> identity.v1.Domain
 	247, // 113: identity.v1.VerifyDomainResponse.domain:type_name -> identity.v1.Domain
 	247, // 114: identity.v1.ListTenantDomainsResponse.domains:type_name -> identity.v1.Domain
 	247, // 115: identity.v1.SetDomainJoinResponse.domain:type_name -> identity.v1.Domain
-	503, // 116: identity.v1.TenantMembership.created_at:type_name -> google.protobuf.Timestamp
-	503, // 117: identity.v1.TenantMembership.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 116: identity.v1.TenantMembership.created_at:type_name -> google.protobuf.Timestamp
+	506, // 117: identity.v1.TenantMembership.updated_at:type_name -> google.protobuf.Timestamp
 	8,   // 118: identity.v1.TenantMembership.account_kind:type_name -> identity.v1.AccountKind
-	503, // 119: identity.v1.TenantInvitation.expires_at:type_name -> google.protobuf.Timestamp
-	503, // 120: identity.v1.TenantInvitation.accepted_at:type_name -> google.protobuf.Timestamp
-	503, // 121: identity.v1.TenantInvitation.created_at:type_name -> google.protobuf.Timestamp
+	506, // 119: identity.v1.TenantInvitation.expires_at:type_name -> google.protobuf.Timestamp
+	506, // 120: identity.v1.TenantInvitation.accepted_at:type_name -> google.protobuf.Timestamp
+	506, // 121: identity.v1.TenantInvitation.created_at:type_name -> google.protobuf.Timestamp
 	9,   // 122: identity.v1.ManagedAccountRefusedDetails.reason:type_name -> identity.v1.ManagedAccountRefusal
 	261, // 123: identity.v1.CheckManagedAddressesRequest.addresses:type_name -> identity.v1.ManagedAddress
 	263, // 124: identity.v1.CheckManagedAddressesResponse.results:type_name -> identity.v1.ManagedAddressCheck
@@ -32855,14 +32857,14 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	307, // 148: identity.v1.SetPrimaryAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
 	256, // 149: identity.v1.AdminAddTenantAdminResponse.membership:type_name -> identity.v1.TenantMembership
 	256, // 150: identity.v1.AdminAddTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
-	503, // 151: identity.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	503, // 152: identity.v1.Tenant.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 151: identity.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	506, // 152: identity.v1.Tenant.updated_at:type_name -> google.protobuf.Timestamp
 	322, // 153: identity.v1.AdminGetTenantResponse.tenant:type_name -> identity.v1.Tenant
 	322, // 154: identity.v1.AdminListTenantsResponse.tenants:type_name -> identity.v1.Tenant
 	322, // 155: identity.v1.AdminSuspendTenantResponse.tenant:type_name -> identity.v1.Tenant
 	322, // 156: identity.v1.AdminRestoreTenantResponse.tenant:type_name -> identity.v1.Tenant
 	256, // 157: identity.v1.AdminRecoverTenantOwnershipResponse.membership:type_name -> identity.v1.TenantMembership
-	503, // 158: identity.v1.PlatformAdmin.granted_at:type_name -> google.protobuf.Timestamp
+	506, // 158: identity.v1.PlatformAdmin.granted_at:type_name -> google.protobuf.Timestamp
 	340, // 159: identity.v1.AdminListPlatformAdminsResponse.platform_admins:type_name -> identity.v1.PlatformAdmin
 	342, // 160: identity.v1.UpsertLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
 	342, // 161: identity.v1.GetLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
@@ -32875,21 +32877,21 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	360, // 168: identity.v1.AdminGetServerSettingsResponse.settings:type_name -> identity.v1.ServerSetting
 	12,  // 169: identity.v1.ServerSetting.kind:type_name -> identity.v1.SettingKind
 	363, // 170: identity.v1.AdminListProjectsResponse.projects:type_name -> identity.v1.AdminProjectSummary
-	503, // 171: identity.v1.AdminProjectSummary.created_at:type_name -> google.protobuf.Timestamp
-	503, // 172: identity.v1.AdminProjectSummary.updated_at:type_name -> google.protobuf.Timestamp
-	503, // 173: identity.v1.ConsoleProject.created_at:type_name -> google.protobuf.Timestamp
+	506, // 171: identity.v1.AdminProjectSummary.created_at:type_name -> google.protobuf.Timestamp
+	506, // 172: identity.v1.AdminProjectSummary.updated_at:type_name -> google.protobuf.Timestamp
+	506, // 173: identity.v1.ConsoleProject.created_at:type_name -> google.protobuf.Timestamp
 	364, // 174: identity.v1.CreateProjectResponse.project:type_name -> identity.v1.ConsoleProject
 	364, // 175: identity.v1.ListMyProjectsResponse.projects:type_name -> identity.v1.ConsoleProject
 	0,   // 176: identity.v1.ProjectUser.status:type_name -> identity.v1.UserStatus
-	503, // 177: identity.v1.ProjectUser.created_at:type_name -> google.protobuf.Timestamp
-	503, // 178: identity.v1.ProjectUser.last_login_at:type_name -> google.protobuf.Timestamp
+	506, // 177: identity.v1.ProjectUser.created_at:type_name -> google.protobuf.Timestamp
+	506, // 178: identity.v1.ProjectUser.last_login_at:type_name -> google.protobuf.Timestamp
 	373, // 179: identity.v1.ListProjectUsersResponse.users:type_name -> identity.v1.ProjectUser
 	373, // 180: identity.v1.GetProjectUserResponse.user:type_name -> identity.v1.ProjectUser
 	373, // 181: identity.v1.InviteProjectUserResponse.user:type_name -> identity.v1.ProjectUser
 	373, // 182: identity.v1.SetProjectUserRoleResponse.user:type_name -> identity.v1.ProjectUser
-	503, // 183: identity.v1.ProjectMember.created_at:type_name -> google.protobuf.Timestamp
-	503, // 184: identity.v1.PendingProjectOwner.expires_at:type_name -> google.protobuf.Timestamp
-	503, // 185: identity.v1.PendingProjectOwner.created_at:type_name -> google.protobuf.Timestamp
+	506, // 183: identity.v1.ProjectMember.created_at:type_name -> google.protobuf.Timestamp
+	506, // 184: identity.v1.PendingProjectOwner.expires_at:type_name -> google.protobuf.Timestamp
+	506, // 185: identity.v1.PendingProjectOwner.created_at:type_name -> google.protobuf.Timestamp
 	390, // 186: identity.v1.AdminAppointProjectOwnerResponse.member:type_name -> identity.v1.ProjectMember
 	391, // 187: identity.v1.AdminAppointProjectOwnerResponse.pending:type_name -> identity.v1.PendingProjectOwner
 	390, // 188: identity.v1.AdminListProjectMembersResponse.members:type_name -> identity.v1.ProjectMember
@@ -32937,453 +32939,456 @@ var file_identity_v1_identity_proto_depIdxs = []int32{
 	465, // 230: identity.v1.IntrospectAgentMachineResponse.machine:type_name -> identity.v1.AgentMachine
 	17,  // 231: identity.v1.CreateAgentMachineChallengeRequest.operation:type_name -> identity.v1.AgentMachineOperation
 	480, // 232: identity.v1.RegisterAgentMachineAgentKeyRequest.proof:type_name -> identity.v1.AgentMachineProof
-	503, // 233: identity.v1.CreateNonHumanIdentityKeyApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	18,  // 234: identity.v1.RegisterNonHumanIdentityKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
-	19,  // 235: identity.v1.RevokeNonHumanIdentityKeyRequest.reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
-	503, // 236: identity.v1.RevokeNonHumanIdentityKeyRequest.deadline:type_name -> google.protobuf.Timestamp
-	503, // 237: identity.v1.RevokeNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	503, // 238: identity.v1.NonHumanIdentityKey.created_at:type_name -> google.protobuf.Timestamp
-	503, // 239: identity.v1.NonHumanIdentityKey.revoked_at:type_name -> google.protobuf.Timestamp
-	19,  // 240: identity.v1.NonHumanIdentityKey.revocation_reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
-	498, // 241: identity.v1.ListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
-	503, // 242: identity.v1.StopNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	481, // 243: identity.v1.IdentityService.CreateAgentMachineChallenge:input_type -> identity.v1.CreateAgentMachineChallengeRequest
-	483, // 244: identity.v1.IdentityService.RegisterAgentMachineAgentKey:input_type -> identity.v1.RegisterAgentMachineAgentKeyRequest
-	478, // 245: identity.v1.IdentityService.IntrospectAgentMachine:input_type -> identity.v1.IntrospectAgentMachineRequest
-	466, // 246: identity.v1.IdentityService.RegisterAgentMachine:input_type -> identity.v1.RegisterAgentMachineRequest
-	468, // 247: identity.v1.IdentityService.ListAgentMachines:input_type -> identity.v1.ListAgentMachinesRequest
-	470, // 248: identity.v1.IdentityService.SelectAgentMachineAgents:input_type -> identity.v1.SelectAgentMachineAgentsRequest
-	472, // 249: identity.v1.IdentityService.RevokeAgentMachine:input_type -> identity.v1.RevokeAgentMachineRequest
-	474, // 250: identity.v1.IdentityService.ExchangeAgentMachineCredential:input_type -> identity.v1.ExchangeAgentMachineCredentialRequest
-	476, // 251: identity.v1.IdentityService.ListAgentMachineAgents:input_type -> identity.v1.ListAgentMachineAgentsRequest
-	455, // 252: identity.v1.IdentityService.GetAgentAuthorization:input_type -> identity.v1.GetAgentAuthorizationRequest
-	457, // 253: identity.v1.IdentityService.DecideAgentAuthorization:input_type -> identity.v1.DecideAgentAuthorizationRequest
-	460, // 254: identity.v1.IdentityService.ListAgentDelegations:input_type -> identity.v1.ListAgentDelegationsRequest
-	462, // 255: identity.v1.IdentityService.RevokeAgentDelegation:input_type -> identity.v1.RevokeAgentDelegationRequest
-	447, // 256: identity.v1.IdentityService.CreateOAuthClient:input_type -> identity.v1.CreateOAuthClientRequest
-	449, // 257: identity.v1.IdentityService.GetOAuthClient:input_type -> identity.v1.GetOAuthClientRequest
-	451, // 258: identity.v1.IdentityService.UpdateOAuthClient:input_type -> identity.v1.UpdateOAuthClientRequest
-	453, // 259: identity.v1.IdentityService.ListOAuthClients:input_type -> identity.v1.ListOAuthClientsRequest
-	48,  // 260: identity.v1.IdentityService.BeginOAuthLogin:input_type -> identity.v1.BeginOAuthLoginRequest
-	50,  // 261: identity.v1.IdentityService.OAuthLogin:input_type -> identity.v1.OAuthLoginRequest
-	52,  // 262: identity.v1.IdentityService.NativeOAuthLogin:input_type -> identity.v1.NativeOAuthLoginRequest
-	54,  // 263: identity.v1.IdentityService.RedeemOAuthCode:input_type -> identity.v1.RedeemOAuthCodeRequest
-	56,  // 264: identity.v1.IdentityService.PasswordSignup:input_type -> identity.v1.PasswordSignupRequest
-	58,  // 265: identity.v1.IdentityService.UsernameSignup:input_type -> identity.v1.UsernameSignupRequest
-	60,  // 266: identity.v1.IdentityService.MergeAccounts:input_type -> identity.v1.MergeAccountsRequest
-	62,  // 267: identity.v1.IdentityService.PasswordLogin:input_type -> identity.v1.PasswordLoginRequest
-	65,  // 268: identity.v1.IdentityService.SubmitDateOfBirth:input_type -> identity.v1.SubmitDateOfBirthRequest
-	68,  // 269: identity.v1.IdentityService.CompleteRequiredPasswordChange:input_type -> identity.v1.CompleteRequiredPasswordChangeRequest
-	70,  // 270: identity.v1.IdentityService.RequestEmailLoginCode:input_type -> identity.v1.RequestEmailLoginCodeRequest
-	72,  // 271: identity.v1.IdentityService.VerifyEmailLoginCode:input_type -> identity.v1.VerifyEmailLoginCodeRequest
-	74,  // 272: identity.v1.IdentityService.RequestMagicLink:input_type -> identity.v1.RequestMagicLinkRequest
-	76,  // 273: identity.v1.IdentityService.RedeemMagicLink:input_type -> identity.v1.RedeemMagicLinkRequest
-	425, // 274: identity.v1.IdentityService.CreateAssuranceChallenge:input_type -> identity.v1.CreateAssuranceChallengeRequest
-	427, // 275: identity.v1.IdentityService.IssueAssuranceToken:input_type -> identity.v1.IssueAssuranceTokenRequest
-	429, // 276: identity.v1.IdentityService.RefreshAssuranceToken:input_type -> identity.v1.RefreshAssuranceTokenRequest
-	78,  // 277: identity.v1.IdentityService.RequestPhoneVerification:input_type -> identity.v1.RequestPhoneVerificationRequest
-	80,  // 278: identity.v1.IdentityService.VerifyPhoneCode:input_type -> identity.v1.VerifyPhoneCodeRequest
-	82,  // 279: identity.v1.IdentityService.RemovePhone:input_type -> identity.v1.RemovePhoneRequest
-	85,  // 280: identity.v1.IdentityService.RequestRecoveryEmail:input_type -> identity.v1.RequestRecoveryEmailRequest
-	87,  // 281: identity.v1.IdentityService.VerifyRecoveryEmail:input_type -> identity.v1.VerifyRecoveryEmailRequest
-	89,  // 282: identity.v1.IdentityService.ListRecoveryEmails:input_type -> identity.v1.ListRecoveryEmailsRequest
-	92,  // 283: identity.v1.IdentityService.RemoveRecoveryEmail:input_type -> identity.v1.RemoveRecoveryEmailRequest
-	94,  // 284: identity.v1.IdentityService.GetCurrentUser:input_type -> identity.v1.GetCurrentUserRequest
-	96,  // 285: identity.v1.IdentityService.RefreshToken:input_type -> identity.v1.RefreshTokenRequest
-	99,  // 286: identity.v1.IdentityService.Logout:input_type -> identity.v1.LogoutRequest
-	101, // 287: identity.v1.IdentityService.UpdateProfile:input_type -> identity.v1.UpdateProfileRequest
-	129, // 288: identity.v1.IdentityService.SetAccountMarket:input_type -> identity.v1.SetAccountMarketRequest
-	105, // 289: identity.v1.IdentityService.DeleteMyAccount:input_type -> identity.v1.DeleteMyAccountRequest
-	107, // 290: identity.v1.IdentityService.CancelAccountDeletion:input_type -> identity.v1.CancelAccountDeletionRequest
-	109, // 291: identity.v1.IdentityService.ExportMyData:input_type -> identity.v1.ExportMyDataRequest
-	103, // 292: identity.v1.IdentityService.ChangePassword:input_type -> identity.v1.ChangePasswordRequest
-	111, // 293: identity.v1.IdentityService.RequestPasswordReset:input_type -> identity.v1.RequestPasswordResetRequest
-	113, // 294: identity.v1.IdentityService.ConfirmPasswordReset:input_type -> identity.v1.ConfirmPasswordResetRequest
-	115, // 295: identity.v1.IdentityService.SendEmailVerification:input_type -> identity.v1.SendEmailVerificationRequest
-	117, // 296: identity.v1.IdentityService.VerifyEmail:input_type -> identity.v1.VerifyEmailRequest
-	119, // 297: identity.v1.IdentityService.RequestEmailChange:input_type -> identity.v1.RequestEmailChangeRequest
-	121, // 298: identity.v1.IdentityService.ConfirmEmailChange:input_type -> identity.v1.ConfirmEmailChangeRequest
-	124, // 299: identity.v1.IdentityService.BeginIdentityVerification:input_type -> identity.v1.BeginIdentityVerificationRequest
-	126, // 300: identity.v1.IdentityService.GetIdentityVerificationStatus:input_type -> identity.v1.GetIdentityVerificationStatusRequest
-	131, // 301: identity.v1.IdentityService.GrantParentalConsent:input_type -> identity.v1.GrantParentalConsentRequest
-	133, // 302: identity.v1.IdentityService.RevokeParentalConsent:input_type -> identity.v1.RevokeParentalConsentRequest
-	157, // 303: identity.v1.IdentityService.ListManagedChildren:input_type -> identity.v1.ListManagedChildrenRequest
-	159, // 304: identity.v1.IdentityService.GetGuardians:input_type -> identity.v1.GetGuardiansRequest
-	161, // 305: identity.v1.IdentityService.CreateManagedChildAccount:input_type -> identity.v1.CreateManagedChildAccountRequest
-	163, // 306: identity.v1.IdentityService.GetManagedChildProfile:input_type -> identity.v1.GetManagedChildProfileRequest
-	165, // 307: identity.v1.IdentityService.SetManagedChildPassword:input_type -> identity.v1.SetManagedChildPasswordRequest
-	167, // 308: identity.v1.IdentityService.SetManagedChildUsername:input_type -> identity.v1.SetManagedChildUsernameRequest
-	169, // 309: identity.v1.IdentityService.RevokeManagedChildSessions:input_type -> identity.v1.RevokeManagedChildSessionsRequest
-	171, // 310: identity.v1.IdentityService.DeactivateManagedChildAccount:input_type -> identity.v1.DeactivateManagedChildAccountRequest
-	173, // 311: identity.v1.IdentityService.ReactivateManagedChildAccount:input_type -> identity.v1.ReactivateManagedChildAccountRequest
-	175, // 312: identity.v1.IdentityService.DeleteManagedChildAccount:input_type -> identity.v1.DeleteManagedChildAccountRequest
-	135, // 313: identity.v1.IdentityService.CreateAgent:input_type -> identity.v1.CreateAgentRequest
-	137, // 314: identity.v1.IdentityService.ListAgents:input_type -> identity.v1.ListAgentsRequest
-	139, // 315: identity.v1.IdentityService.UpdateAgent:input_type -> identity.v1.UpdateAgentRequest
-	141, // 316: identity.v1.IdentityService.TransferAgent:input_type -> identity.v1.TransferAgentRequest
-	143, // 317: identity.v1.IdentityService.AcceptAgentTransfer:input_type -> identity.v1.AcceptAgentTransferRequest
-	145, // 318: identity.v1.IdentityService.DeclineAgentTransfer:input_type -> identity.v1.DeclineAgentTransferRequest
-	147, // 319: identity.v1.IdentityService.CancelAgentTransfer:input_type -> identity.v1.CancelAgentTransferRequest
-	149, // 320: identity.v1.IdentityService.ListIncomingAgentTransfers:input_type -> identity.v1.ListIncomingAgentTransfersRequest
-	151, // 321: identity.v1.IdentityService.DeactivateAgent:input_type -> identity.v1.DeactivateAgentRequest
-	153, // 322: identity.v1.IdentityService.ReactivateAgent:input_type -> identity.v1.ReactivateAgentRequest
-	155, // 323: identity.v1.IdentityService.DeleteAgent:input_type -> identity.v1.DeleteAgentRequest
-	178, // 324: identity.v1.IdentityService.RequestAdminHelp:input_type -> identity.v1.RequestAdminHelpRequest
-	180, // 325: identity.v1.IdentityService.ListHelpRequests:input_type -> identity.v1.ListHelpRequestsRequest
-	182, // 326: identity.v1.IdentityService.ResolveHelpRequest:input_type -> identity.v1.ResolveHelpRequestRequest
-	189, // 327: identity.v1.IdentityService.BeginPasskeyRegistration:input_type -> identity.v1.BeginPasskeyRegistrationRequest
-	191, // 328: identity.v1.IdentityService.CompletePasskeyRegistration:input_type -> identity.v1.CompletePasskeyRegistrationRequest
-	197, // 329: identity.v1.IdentityService.BeginPasskeySignup:input_type -> identity.v1.BeginPasskeySignupRequest
-	199, // 330: identity.v1.IdentityService.CompletePasskeySignup:input_type -> identity.v1.CompletePasskeySignupRequest
-	193, // 331: identity.v1.IdentityService.BeginPasskeyLogin:input_type -> identity.v1.BeginPasskeyLoginRequest
-	195, // 332: identity.v1.IdentityService.CompletePasskeyLogin:input_type -> identity.v1.CompletePasskeyLoginRequest
-	201, // 333: identity.v1.IdentityService.ListPasskeys:input_type -> identity.v1.ListPasskeysRequest
-	203, // 334: identity.v1.IdentityService.DeletePasskey:input_type -> identity.v1.DeletePasskeyRequest
-	205, // 335: identity.v1.IdentityService.InitiateQrLogin:input_type -> identity.v1.InitiateQrLoginRequest
-	207, // 336: identity.v1.IdentityService.GetQrLoginSession:input_type -> identity.v1.GetQrLoginSessionRequest
-	209, // 337: identity.v1.IdentityService.ApproveQrLogin:input_type -> identity.v1.ApproveQrLoginRequest
-	211, // 338: identity.v1.IdentityService.PollQrLogin:input_type -> identity.v1.PollQrLoginRequest
-	213, // 339: identity.v1.IdentityService.BeginTotpSetup:input_type -> identity.v1.BeginTotpSetupRequest
-	215, // 340: identity.v1.IdentityService.VerifyTotpSetup:input_type -> identity.v1.VerifyTotpSetupRequest
-	217, // 341: identity.v1.IdentityService.DisableTotp:input_type -> identity.v1.DisableTotpRequest
-	219, // 342: identity.v1.IdentityService.VerifyTotp:input_type -> identity.v1.VerifyTotpRequest
-	221, // 343: identity.v1.IdentityService.RegenerateRecoveryCodes:input_type -> identity.v1.RegenerateRecoveryCodesRequest
-	224, // 344: identity.v1.IdentityService.ListMySessions:input_type -> identity.v1.ListMySessionsRequest
-	226, // 345: identity.v1.IdentityService.RevokeSession:input_type -> identity.v1.RevokeSessionRequest
-	228, // 346: identity.v1.IdentityService.RevokeAllSessions:input_type -> identity.v1.RevokeAllSessionsRequest
-	230, // 347: identity.v1.IdentityService.SignOutEverywhere:input_type -> identity.v1.SignOutEverywhereRequest
-	233, // 348: identity.v1.IdentityService.ListAuditEvents:input_type -> identity.v1.ListAuditEventsRequest
-	23,  // 349: identity.v1.IdentityService.CreateUser:input_type -> identity.v1.CreateUserRequest
-	25,  // 350: identity.v1.IdentityService.GetUser:input_type -> identity.v1.GetUserRequest
-	27,  // 351: identity.v1.IdentityService.UpdateUser:input_type -> identity.v1.UpdateUserRequest
-	29,  // 352: identity.v1.IdentityService.DeleteUser:input_type -> identity.v1.DeleteUserRequest
-	31,  // 353: identity.v1.IdentityService.ListUsers:input_type -> identity.v1.ListUsersRequest
-	34,  // 354: identity.v1.IdentityService.CreateGroup:input_type -> identity.v1.CreateGroupRequest
-	36,  // 355: identity.v1.IdentityService.UpdateGroup:input_type -> identity.v1.UpdateGroupRequest
-	38,  // 356: identity.v1.IdentityService.DeleteGroup:input_type -> identity.v1.DeleteGroupRequest
-	40,  // 357: identity.v1.IdentityService.ListGroups:input_type -> identity.v1.ListGroupsRequest
-	42,  // 358: identity.v1.IdentityService.AddGroupMember:input_type -> identity.v1.AddGroupMemberRequest
-	44,  // 359: identity.v1.IdentityService.RemoveGroupMember:input_type -> identity.v1.RemoveGroupMemberRequest
-	46,  // 360: identity.v1.IdentityService.ListGroupMembers:input_type -> identity.v1.ListGroupMembersRequest
-	248, // 361: identity.v1.IdentityService.CreateDomain:input_type -> identity.v1.CreateDomainRequest
-	250, // 362: identity.v1.IdentityService.VerifyDomain:input_type -> identity.v1.VerifyDomainRequest
-	252, // 363: identity.v1.IdentityService.ListTenantDomains:input_type -> identity.v1.ListTenantDomainsRequest
-	254, // 364: identity.v1.IdentityService.SetDomainJoin:input_type -> identity.v1.SetDomainJoinRequest
-	258, // 365: identity.v1.IdentityService.CreateTenantInvitation:input_type -> identity.v1.CreateTenantInvitationRequest
-	265, // 366: identity.v1.IdentityService.GetTenantInvitation:input_type -> identity.v1.GetTenantInvitationRequest
-	267, // 367: identity.v1.IdentityService.SignUpWithTenantInvitation:input_type -> identity.v1.SignUpWithTenantInvitationRequest
-	269, // 368: identity.v1.IdentityService.AcceptTenantInvitation:input_type -> identity.v1.AcceptTenantInvitationRequest
-	271, // 369: identity.v1.IdentityService.ListTenantInvitations:input_type -> identity.v1.ListTenantInvitationsRequest
-	273, // 370: identity.v1.IdentityService.RevokeTenantInvitation:input_type -> identity.v1.RevokeTenantInvitationRequest
-	275, // 371: identity.v1.IdentityService.ListTenantMembers:input_type -> identity.v1.ListTenantMembersRequest
-	279, // 372: identity.v1.IdentityService.RemoveTenantMember:input_type -> identity.v1.RemoveTenantMemberRequest
-	281, // 373: identity.v1.IdentityService.SuspendTenantMember:input_type -> identity.v1.SuspendTenantMemberRequest
-	283, // 374: identity.v1.IdentityService.RestoreTenantMember:input_type -> identity.v1.RestoreTenantMemberRequest
-	285, // 375: identity.v1.IdentityService.TransferTenantOwnership:input_type -> identity.v1.TransferTenantOwnershipRequest
-	287, // 376: identity.v1.IdentityService.SetTenantMemberRole:input_type -> identity.v1.SetTenantMemberRoleRequest
-	260, // 377: identity.v1.IdentityService.CheckManagedAddresses:input_type -> identity.v1.CheckManagedAddressesRequest
-	276, // 378: identity.v1.IdentityService.ResetManagedAccount:input_type -> identity.v1.ResetManagedAccountRequest
-	294, // 379: identity.v1.IdentityService.CreateTenant:input_type -> identity.v1.CreateTenantRequest
-	297, // 380: identity.v1.IdentityService.ListMyTenants:input_type -> identity.v1.ListMyTenantsRequest
-	289, // 381: identity.v1.IdentityService.ListJoinableTenants:input_type -> identity.v1.ListJoinableTenantsRequest
-	292, // 382: identity.v1.IdentityService.JoinTenantByDomain:input_type -> identity.v1.JoinTenantByDomainRequest
-	235, // 383: identity.v1.IdentityService.InviteUser:input_type -> identity.v1.InviteUserRequest
-	21,  // 384: identity.v1.IdentityService.MergeUsers:input_type -> identity.v1.MergeUsersRequest
-	237, // 385: identity.v1.IdentityService.AcceptInvitation:input_type -> identity.v1.AcceptInvitationRequest
-	239, // 386: identity.v1.IdentityService.DeactivateUser:input_type -> identity.v1.DeactivateUserRequest
-	241, // 387: identity.v1.IdentityService.ReactivateUser:input_type -> identity.v1.ReactivateUserRequest
-	243, // 388: identity.v1.IdentityService.ResetUserPassword:input_type -> identity.v1.ResetUserPasswordRequest
-	245, // 389: identity.v1.IdentityService.SetUserQuota:input_type -> identity.v1.SetUserQuotaRequest
-	299, // 390: identity.v1.IdentityService.AdminCreateProject:input_type -> identity.v1.AdminCreateProjectRequest
-	301, // 391: identity.v1.IdentityService.AdminCreateProjectCredential:input_type -> identity.v1.AdminCreateProjectCredentialRequest
-	303, // 392: identity.v1.IdentityService.AdminRevokeProjectCredential:input_type -> identity.v1.AdminRevokeProjectCredentialRequest
-	305, // 393: identity.v1.IdentityService.AdminAddProjectAuthDomain:input_type -> identity.v1.AdminAddProjectAuthDomainRequest
-	308, // 394: identity.v1.IdentityService.AddProjectAuthDomain:input_type -> identity.v1.AddProjectAuthDomainRequest
-	310, // 395: identity.v1.IdentityService.VerifyProjectAuthDomain:input_type -> identity.v1.VerifyProjectAuthDomainRequest
-	312, // 396: identity.v1.IdentityService.ListProjectAuthDomains:input_type -> identity.v1.ListProjectAuthDomainsRequest
-	314, // 397: identity.v1.IdentityService.SetPrimaryAuthDomain:input_type -> identity.v1.SetPrimaryAuthDomainRequest
-	316, // 398: identity.v1.IdentityService.AdminCreateTenant:input_type -> identity.v1.AdminCreateTenantRequest
-	318, // 399: identity.v1.IdentityService.AdminAddTenantAdmin:input_type -> identity.v1.AdminAddTenantAdminRequest
-	320, // 400: identity.v1.IdentityService.AdminAddTenantMember:input_type -> identity.v1.AdminAddTenantMemberRequest
-	323, // 401: identity.v1.IdentityService.AdminGetTenant:input_type -> identity.v1.AdminGetTenantRequest
-	325, // 402: identity.v1.IdentityService.AdminListTenants:input_type -> identity.v1.AdminListTenantsRequest
-	327, // 403: identity.v1.IdentityService.AdminSuspendTenant:input_type -> identity.v1.AdminSuspendTenantRequest
-	329, // 404: identity.v1.IdentityService.AdminRestoreTenant:input_type -> identity.v1.AdminRestoreTenantRequest
-	331, // 405: identity.v1.IdentityService.AdminRecoverTenantOwnership:input_type -> identity.v1.AdminRecoverTenantOwnershipRequest
-	333, // 406: identity.v1.IdentityService.CreateFirstPlatformAdmin:input_type -> identity.v1.CreateFirstPlatformAdminRequest
-	335, // 407: identity.v1.IdentityService.AdminGrantPlatformAdmin:input_type -> identity.v1.AdminGrantPlatformAdminRequest
-	337, // 408: identity.v1.IdentityService.AdminRevokePlatformAdmin:input_type -> identity.v1.AdminRevokePlatformAdminRequest
-	339, // 409: identity.v1.IdentityService.AdminListPlatformAdmins:input_type -> identity.v1.AdminListPlatformAdminsRequest
-	438, // 410: identity.v1.IdentityService.ListLinkedIdentities:input_type -> identity.v1.ListLinkedIdentitiesRequest
-	440, // 411: identity.v1.IdentityService.LinkIdentity:input_type -> identity.v1.LinkIdentityRequest
-	442, // 412: identity.v1.IdentityService.UnlinkIdentity:input_type -> identity.v1.UnlinkIdentityRequest
-	343, // 413: identity.v1.IdentityService.UpsertLoginPolicy:input_type -> identity.v1.UpsertLoginPolicyRequest
-	345, // 414: identity.v1.IdentityService.GetLoginPolicy:input_type -> identity.v1.GetLoginPolicyRequest
-	347, // 415: identity.v1.IdentityService.DeleteLoginPolicy:input_type -> identity.v1.DeleteLoginPolicyRequest
-	349, // 416: identity.v1.IdentityService.UpsertProjectConfig:input_type -> identity.v1.UpsertProjectConfigRequest
-	351, // 417: identity.v1.IdentityService.GetProjectConfig:input_type -> identity.v1.GetProjectConfigRequest
-	353, // 418: identity.v1.IdentityService.AdminDescribeProjectSettings:input_type -> identity.v1.AdminDescribeProjectSettingsRequest
-	358, // 419: identity.v1.IdentityService.AdminGetServerSettings:input_type -> identity.v1.AdminGetServerSettingsRequest
-	361, // 420: identity.v1.IdentityService.AdminListProjects:input_type -> identity.v1.AdminListProjectsRequest
-	365, // 421: identity.v1.IdentityService.CreateProject:input_type -> identity.v1.CreateProjectRequest
-	367, // 422: identity.v1.IdentityService.ListMyProjects:input_type -> identity.v1.ListMyProjectsRequest
-	369, // 423: identity.v1.IdentityService.GetProjectSettings:input_type -> identity.v1.GetProjectSettingsRequest
-	371, // 424: identity.v1.IdentityService.UpdateProjectSettings:input_type -> identity.v1.UpdateProjectSettingsRequest
-	374, // 425: identity.v1.IdentityService.ListProjectUsers:input_type -> identity.v1.ListProjectUsersRequest
-	376, // 426: identity.v1.IdentityService.GetProjectUser:input_type -> identity.v1.GetProjectUserRequest
-	378, // 427: identity.v1.IdentityService.InviteProjectUser:input_type -> identity.v1.InviteProjectUserRequest
-	380, // 428: identity.v1.IdentityService.DeactivateProjectUser:input_type -> identity.v1.DeactivateProjectUserRequest
-	382, // 429: identity.v1.IdentityService.ReactivateProjectUser:input_type -> identity.v1.ReactivateProjectUserRequest
-	384, // 430: identity.v1.IdentityService.DeleteProjectUser:input_type -> identity.v1.DeleteProjectUserRequest
-	386, // 431: identity.v1.IdentityService.SendProjectUserPasswordReset:input_type -> identity.v1.SendProjectUserPasswordResetRequest
-	388, // 432: identity.v1.IdentityService.SetProjectUserRole:input_type -> identity.v1.SetProjectUserRoleRequest
-	392, // 433: identity.v1.IdentityService.AdminAppointProjectOwner:input_type -> identity.v1.AdminAppointProjectOwnerRequest
-	394, // 434: identity.v1.IdentityService.AdminListProjectMembers:input_type -> identity.v1.AdminListProjectMembersRequest
-	396, // 435: identity.v1.IdentityService.AdminRemoveProjectMember:input_type -> identity.v1.AdminRemoveProjectMemberRequest
-	399, // 436: identity.v1.IdentityService.AdminSetProjectOAuthProvider:input_type -> identity.v1.AdminSetProjectOAuthProviderRequest
-	431, // 437: identity.v1.IdentityService.SignInAnonymously:input_type -> identity.v1.SignInAnonymouslyRequest
-	433, // 438: identity.v1.IdentityService.UpgradeAnonymousAccount:input_type -> identity.v1.UpgradeAnonymousAccountRequest
-	401, // 439: identity.v1.IdentityService.AdminSetProjectAssurance:input_type -> identity.v1.AdminSetProjectAssuranceRequest
-	404, // 440: identity.v1.IdentityService.AdminGetProjectAssurance:input_type -> identity.v1.AdminGetProjectAssuranceRequest
-	406, // 441: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:input_type -> identity.v1.AdminDeleteProjectOAuthProviderRequest
-	413, // 442: identity.v1.IdentityService.AdminListProjectOAuthProviders:input_type -> identity.v1.AdminListProjectOAuthProvidersRequest
-	409, // 443: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:input_type -> identity.v1.AdminSetProjectOAuthHostClientRequest
-	411, // 444: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:input_type -> identity.v1.AdminDeleteProjectOAuthHostClientRequest
-	415, // 445: identity.v1.IdentityService.GetManagedChildAuthorization:input_type -> identity.v1.GetManagedChildAuthorizationRequest
-	417, // 446: identity.v1.IdentityService.ClassifyAccounts:input_type -> identity.v1.ClassifyAccountsRequest
-	420, // 447: identity.v1.IdentityService.LookupUsers:input_type -> identity.v1.LookupUsersRequest
-	423, // 448: identity.v1.IdentityService.MatchTenantMemberPhones:input_type -> identity.v1.MatchTenantMemberPhonesRequest
-	488, // 449: identity.v1.IdentityService.BeginReauthentication:input_type -> identity.v1.BeginReauthenticationRequest
-	490, // 450: identity.v1.IdentityService.VerifyReauthentication:input_type -> identity.v1.VerifyReauthenticationRequest
-	185, // 451: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:input_type -> identity.v1.BeginPasskeyEligibilityVerificationRequest
-	187, // 452: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:input_type -> identity.v1.CompletePasskeyEligibilityVerificationRequest
-	485, // 453: identity.v1.IdentityService.GetProjectEmailDelivery:input_type -> identity.v1.GetProjectEmailDeliveryRequest
-	492, // 454: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:input_type -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest
-	494, // 455: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:input_type -> identity.v1.RegisterNonHumanIdentityKeyRequest
-	496, // 456: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:input_type -> identity.v1.RevokeNonHumanIdentityKeyRequest
-	499, // 457: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:input_type -> identity.v1.ListNonHumanIdentityKeysRequest
-	501, // 458: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:input_type -> identity.v1.StopNonHumanIdentityKeyRequest
-	482, // 459: identity.v1.IdentityService.CreateAgentMachineChallenge:output_type -> identity.v1.CreateAgentMachineChallengeResponse
-	484, // 460: identity.v1.IdentityService.RegisterAgentMachineAgentKey:output_type -> identity.v1.RegisterAgentMachineAgentKeyResponse
-	479, // 461: identity.v1.IdentityService.IntrospectAgentMachine:output_type -> identity.v1.IntrospectAgentMachineResponse
-	467, // 462: identity.v1.IdentityService.RegisterAgentMachine:output_type -> identity.v1.RegisterAgentMachineResponse
-	469, // 463: identity.v1.IdentityService.ListAgentMachines:output_type -> identity.v1.ListAgentMachinesResponse
-	471, // 464: identity.v1.IdentityService.SelectAgentMachineAgents:output_type -> identity.v1.SelectAgentMachineAgentsResponse
-	473, // 465: identity.v1.IdentityService.RevokeAgentMachine:output_type -> identity.v1.RevokeAgentMachineResponse
-	475, // 466: identity.v1.IdentityService.ExchangeAgentMachineCredential:output_type -> identity.v1.ExchangeAgentMachineCredentialResponse
-	477, // 467: identity.v1.IdentityService.ListAgentMachineAgents:output_type -> identity.v1.ListAgentMachineAgentsResponse
-	456, // 468: identity.v1.IdentityService.GetAgentAuthorization:output_type -> identity.v1.GetAgentAuthorizationResponse
-	458, // 469: identity.v1.IdentityService.DecideAgentAuthorization:output_type -> identity.v1.DecideAgentAuthorizationResponse
-	461, // 470: identity.v1.IdentityService.ListAgentDelegations:output_type -> identity.v1.ListAgentDelegationsResponse
-	463, // 471: identity.v1.IdentityService.RevokeAgentDelegation:output_type -> identity.v1.RevokeAgentDelegationResponse
-	448, // 472: identity.v1.IdentityService.CreateOAuthClient:output_type -> identity.v1.CreateOAuthClientResponse
-	450, // 473: identity.v1.IdentityService.GetOAuthClient:output_type -> identity.v1.GetOAuthClientResponse
-	452, // 474: identity.v1.IdentityService.UpdateOAuthClient:output_type -> identity.v1.UpdateOAuthClientResponse
-	454, // 475: identity.v1.IdentityService.ListOAuthClients:output_type -> identity.v1.ListOAuthClientsResponse
-	49,  // 476: identity.v1.IdentityService.BeginOAuthLogin:output_type -> identity.v1.BeginOAuthLoginResponse
-	51,  // 477: identity.v1.IdentityService.OAuthLogin:output_type -> identity.v1.OAuthLoginResponse
-	53,  // 478: identity.v1.IdentityService.NativeOAuthLogin:output_type -> identity.v1.NativeOAuthLoginResponse
-	55,  // 479: identity.v1.IdentityService.RedeemOAuthCode:output_type -> identity.v1.RedeemOAuthCodeResponse
-	57,  // 480: identity.v1.IdentityService.PasswordSignup:output_type -> identity.v1.PasswordSignupResponse
-	59,  // 481: identity.v1.IdentityService.UsernameSignup:output_type -> identity.v1.UsernameSignupResponse
-	61,  // 482: identity.v1.IdentityService.MergeAccounts:output_type -> identity.v1.MergeAccountsResponse
-	63,  // 483: identity.v1.IdentityService.PasswordLogin:output_type -> identity.v1.PasswordLoginResponse
-	66,  // 484: identity.v1.IdentityService.SubmitDateOfBirth:output_type -> identity.v1.SubmitDateOfBirthResponse
-	69,  // 485: identity.v1.IdentityService.CompleteRequiredPasswordChange:output_type -> identity.v1.CompleteRequiredPasswordChangeResponse
-	71,  // 486: identity.v1.IdentityService.RequestEmailLoginCode:output_type -> identity.v1.RequestEmailLoginCodeResponse
-	73,  // 487: identity.v1.IdentityService.VerifyEmailLoginCode:output_type -> identity.v1.VerifyEmailLoginCodeResponse
-	75,  // 488: identity.v1.IdentityService.RequestMagicLink:output_type -> identity.v1.RequestMagicLinkResponse
-	77,  // 489: identity.v1.IdentityService.RedeemMagicLink:output_type -> identity.v1.RedeemMagicLinkResponse
-	426, // 490: identity.v1.IdentityService.CreateAssuranceChallenge:output_type -> identity.v1.CreateAssuranceChallengeResponse
-	428, // 491: identity.v1.IdentityService.IssueAssuranceToken:output_type -> identity.v1.IssueAssuranceTokenResponse
-	430, // 492: identity.v1.IdentityService.RefreshAssuranceToken:output_type -> identity.v1.RefreshAssuranceTokenResponse
-	79,  // 493: identity.v1.IdentityService.RequestPhoneVerification:output_type -> identity.v1.RequestPhoneVerificationResponse
-	81,  // 494: identity.v1.IdentityService.VerifyPhoneCode:output_type -> identity.v1.VerifyPhoneCodeResponse
-	83,  // 495: identity.v1.IdentityService.RemovePhone:output_type -> identity.v1.RemovePhoneResponse
-	86,  // 496: identity.v1.IdentityService.RequestRecoveryEmail:output_type -> identity.v1.RequestRecoveryEmailResponse
-	88,  // 497: identity.v1.IdentityService.VerifyRecoveryEmail:output_type -> identity.v1.VerifyRecoveryEmailResponse
-	90,  // 498: identity.v1.IdentityService.ListRecoveryEmails:output_type -> identity.v1.ListRecoveryEmailsResponse
-	93,  // 499: identity.v1.IdentityService.RemoveRecoveryEmail:output_type -> identity.v1.RemoveRecoveryEmailResponse
-	95,  // 500: identity.v1.IdentityService.GetCurrentUser:output_type -> identity.v1.GetCurrentUserResponse
-	97,  // 501: identity.v1.IdentityService.RefreshToken:output_type -> identity.v1.RefreshTokenResponse
-	100, // 502: identity.v1.IdentityService.Logout:output_type -> identity.v1.LogoutResponse
-	102, // 503: identity.v1.IdentityService.UpdateProfile:output_type -> identity.v1.UpdateProfileResponse
-	130, // 504: identity.v1.IdentityService.SetAccountMarket:output_type -> identity.v1.SetAccountMarketResponse
-	106, // 505: identity.v1.IdentityService.DeleteMyAccount:output_type -> identity.v1.DeleteMyAccountResponse
-	108, // 506: identity.v1.IdentityService.CancelAccountDeletion:output_type -> identity.v1.CancelAccountDeletionResponse
-	110, // 507: identity.v1.IdentityService.ExportMyData:output_type -> identity.v1.ExportMyDataResponse
-	104, // 508: identity.v1.IdentityService.ChangePassword:output_type -> identity.v1.ChangePasswordResponse
-	112, // 509: identity.v1.IdentityService.RequestPasswordReset:output_type -> identity.v1.RequestPasswordResetResponse
-	114, // 510: identity.v1.IdentityService.ConfirmPasswordReset:output_type -> identity.v1.ConfirmPasswordResetResponse
-	116, // 511: identity.v1.IdentityService.SendEmailVerification:output_type -> identity.v1.SendEmailVerificationResponse
-	118, // 512: identity.v1.IdentityService.VerifyEmail:output_type -> identity.v1.VerifyEmailResponse
-	120, // 513: identity.v1.IdentityService.RequestEmailChange:output_type -> identity.v1.RequestEmailChangeResponse
-	122, // 514: identity.v1.IdentityService.ConfirmEmailChange:output_type -> identity.v1.ConfirmEmailChangeResponse
-	125, // 515: identity.v1.IdentityService.BeginIdentityVerification:output_type -> identity.v1.BeginIdentityVerificationResponse
-	127, // 516: identity.v1.IdentityService.GetIdentityVerificationStatus:output_type -> identity.v1.GetIdentityVerificationStatusResponse
-	132, // 517: identity.v1.IdentityService.GrantParentalConsent:output_type -> identity.v1.GrantParentalConsentResponse
-	134, // 518: identity.v1.IdentityService.RevokeParentalConsent:output_type -> identity.v1.RevokeParentalConsentResponse
-	158, // 519: identity.v1.IdentityService.ListManagedChildren:output_type -> identity.v1.ListManagedChildrenResponse
-	160, // 520: identity.v1.IdentityService.GetGuardians:output_type -> identity.v1.GetGuardiansResponse
-	162, // 521: identity.v1.IdentityService.CreateManagedChildAccount:output_type -> identity.v1.CreateManagedChildAccountResponse
-	164, // 522: identity.v1.IdentityService.GetManagedChildProfile:output_type -> identity.v1.GetManagedChildProfileResponse
-	166, // 523: identity.v1.IdentityService.SetManagedChildPassword:output_type -> identity.v1.SetManagedChildPasswordResponse
-	168, // 524: identity.v1.IdentityService.SetManagedChildUsername:output_type -> identity.v1.SetManagedChildUsernameResponse
-	170, // 525: identity.v1.IdentityService.RevokeManagedChildSessions:output_type -> identity.v1.RevokeManagedChildSessionsResponse
-	172, // 526: identity.v1.IdentityService.DeactivateManagedChildAccount:output_type -> identity.v1.DeactivateManagedChildAccountResponse
-	174, // 527: identity.v1.IdentityService.ReactivateManagedChildAccount:output_type -> identity.v1.ReactivateManagedChildAccountResponse
-	176, // 528: identity.v1.IdentityService.DeleteManagedChildAccount:output_type -> identity.v1.DeleteManagedChildAccountResponse
-	136, // 529: identity.v1.IdentityService.CreateAgent:output_type -> identity.v1.CreateAgentResponse
-	138, // 530: identity.v1.IdentityService.ListAgents:output_type -> identity.v1.ListAgentsResponse
-	140, // 531: identity.v1.IdentityService.UpdateAgent:output_type -> identity.v1.UpdateAgentResponse
-	142, // 532: identity.v1.IdentityService.TransferAgent:output_type -> identity.v1.TransferAgentResponse
-	144, // 533: identity.v1.IdentityService.AcceptAgentTransfer:output_type -> identity.v1.AcceptAgentTransferResponse
-	146, // 534: identity.v1.IdentityService.DeclineAgentTransfer:output_type -> identity.v1.DeclineAgentTransferResponse
-	148, // 535: identity.v1.IdentityService.CancelAgentTransfer:output_type -> identity.v1.CancelAgentTransferResponse
-	150, // 536: identity.v1.IdentityService.ListIncomingAgentTransfers:output_type -> identity.v1.ListIncomingAgentTransfersResponse
-	152, // 537: identity.v1.IdentityService.DeactivateAgent:output_type -> identity.v1.DeactivateAgentResponse
-	154, // 538: identity.v1.IdentityService.ReactivateAgent:output_type -> identity.v1.ReactivateAgentResponse
-	156, // 539: identity.v1.IdentityService.DeleteAgent:output_type -> identity.v1.DeleteAgentResponse
-	179, // 540: identity.v1.IdentityService.RequestAdminHelp:output_type -> identity.v1.RequestAdminHelpResponse
-	181, // 541: identity.v1.IdentityService.ListHelpRequests:output_type -> identity.v1.ListHelpRequestsResponse
-	183, // 542: identity.v1.IdentityService.ResolveHelpRequest:output_type -> identity.v1.ResolveHelpRequestResponse
-	190, // 543: identity.v1.IdentityService.BeginPasskeyRegistration:output_type -> identity.v1.BeginPasskeyRegistrationResponse
-	192, // 544: identity.v1.IdentityService.CompletePasskeyRegistration:output_type -> identity.v1.CompletePasskeyRegistrationResponse
-	198, // 545: identity.v1.IdentityService.BeginPasskeySignup:output_type -> identity.v1.BeginPasskeySignupResponse
-	200, // 546: identity.v1.IdentityService.CompletePasskeySignup:output_type -> identity.v1.CompletePasskeySignupResponse
-	194, // 547: identity.v1.IdentityService.BeginPasskeyLogin:output_type -> identity.v1.BeginPasskeyLoginResponse
-	196, // 548: identity.v1.IdentityService.CompletePasskeyLogin:output_type -> identity.v1.CompletePasskeyLoginResponse
-	202, // 549: identity.v1.IdentityService.ListPasskeys:output_type -> identity.v1.ListPasskeysResponse
-	204, // 550: identity.v1.IdentityService.DeletePasskey:output_type -> identity.v1.DeletePasskeyResponse
-	206, // 551: identity.v1.IdentityService.InitiateQrLogin:output_type -> identity.v1.InitiateQrLoginResponse
-	208, // 552: identity.v1.IdentityService.GetQrLoginSession:output_type -> identity.v1.GetQrLoginSessionResponse
-	210, // 553: identity.v1.IdentityService.ApproveQrLogin:output_type -> identity.v1.ApproveQrLoginResponse
-	212, // 554: identity.v1.IdentityService.PollQrLogin:output_type -> identity.v1.PollQrLoginResponse
-	214, // 555: identity.v1.IdentityService.BeginTotpSetup:output_type -> identity.v1.BeginTotpSetupResponse
-	216, // 556: identity.v1.IdentityService.VerifyTotpSetup:output_type -> identity.v1.VerifyTotpSetupResponse
-	218, // 557: identity.v1.IdentityService.DisableTotp:output_type -> identity.v1.DisableTotpResponse
-	220, // 558: identity.v1.IdentityService.VerifyTotp:output_type -> identity.v1.VerifyTotpResponse
-	222, // 559: identity.v1.IdentityService.RegenerateRecoveryCodes:output_type -> identity.v1.RegenerateRecoveryCodesResponse
-	225, // 560: identity.v1.IdentityService.ListMySessions:output_type -> identity.v1.ListMySessionsResponse
-	227, // 561: identity.v1.IdentityService.RevokeSession:output_type -> identity.v1.RevokeSessionResponse
-	229, // 562: identity.v1.IdentityService.RevokeAllSessions:output_type -> identity.v1.RevokeAllSessionsResponse
-	231, // 563: identity.v1.IdentityService.SignOutEverywhere:output_type -> identity.v1.SignOutEverywhereResponse
-	234, // 564: identity.v1.IdentityService.ListAuditEvents:output_type -> identity.v1.ListAuditEventsResponse
-	24,  // 565: identity.v1.IdentityService.CreateUser:output_type -> identity.v1.CreateUserResponse
-	26,  // 566: identity.v1.IdentityService.GetUser:output_type -> identity.v1.GetUserResponse
-	28,  // 567: identity.v1.IdentityService.UpdateUser:output_type -> identity.v1.UpdateUserResponse
-	30,  // 568: identity.v1.IdentityService.DeleteUser:output_type -> identity.v1.DeleteUserResponse
-	32,  // 569: identity.v1.IdentityService.ListUsers:output_type -> identity.v1.ListUsersResponse
-	35,  // 570: identity.v1.IdentityService.CreateGroup:output_type -> identity.v1.CreateGroupResponse
-	37,  // 571: identity.v1.IdentityService.UpdateGroup:output_type -> identity.v1.UpdateGroupResponse
-	39,  // 572: identity.v1.IdentityService.DeleteGroup:output_type -> identity.v1.DeleteGroupResponse
-	41,  // 573: identity.v1.IdentityService.ListGroups:output_type -> identity.v1.ListGroupsResponse
-	43,  // 574: identity.v1.IdentityService.AddGroupMember:output_type -> identity.v1.AddGroupMemberResponse
-	45,  // 575: identity.v1.IdentityService.RemoveGroupMember:output_type -> identity.v1.RemoveGroupMemberResponse
-	47,  // 576: identity.v1.IdentityService.ListGroupMembers:output_type -> identity.v1.ListGroupMembersResponse
-	249, // 577: identity.v1.IdentityService.CreateDomain:output_type -> identity.v1.CreateDomainResponse
-	251, // 578: identity.v1.IdentityService.VerifyDomain:output_type -> identity.v1.VerifyDomainResponse
-	253, // 579: identity.v1.IdentityService.ListTenantDomains:output_type -> identity.v1.ListTenantDomainsResponse
-	255, // 580: identity.v1.IdentityService.SetDomainJoin:output_type -> identity.v1.SetDomainJoinResponse
-	264, // 581: identity.v1.IdentityService.CreateTenantInvitation:output_type -> identity.v1.CreateTenantInvitationResponse
-	266, // 582: identity.v1.IdentityService.GetTenantInvitation:output_type -> identity.v1.GetTenantInvitationResponse
-	268, // 583: identity.v1.IdentityService.SignUpWithTenantInvitation:output_type -> identity.v1.SignUpWithTenantInvitationResponse
-	270, // 584: identity.v1.IdentityService.AcceptTenantInvitation:output_type -> identity.v1.AcceptTenantInvitationResponse
-	272, // 585: identity.v1.IdentityService.ListTenantInvitations:output_type -> identity.v1.ListTenantInvitationsResponse
-	274, // 586: identity.v1.IdentityService.RevokeTenantInvitation:output_type -> identity.v1.RevokeTenantInvitationResponse
-	278, // 587: identity.v1.IdentityService.ListTenantMembers:output_type -> identity.v1.ListTenantMembersResponse
-	280, // 588: identity.v1.IdentityService.RemoveTenantMember:output_type -> identity.v1.RemoveTenantMemberResponse
-	282, // 589: identity.v1.IdentityService.SuspendTenantMember:output_type -> identity.v1.SuspendTenantMemberResponse
-	284, // 590: identity.v1.IdentityService.RestoreTenantMember:output_type -> identity.v1.RestoreTenantMemberResponse
-	286, // 591: identity.v1.IdentityService.TransferTenantOwnership:output_type -> identity.v1.TransferTenantOwnershipResponse
-	288, // 592: identity.v1.IdentityService.SetTenantMemberRole:output_type -> identity.v1.SetTenantMemberRoleResponse
-	262, // 593: identity.v1.IdentityService.CheckManagedAddresses:output_type -> identity.v1.CheckManagedAddressesResponse
-	277, // 594: identity.v1.IdentityService.ResetManagedAccount:output_type -> identity.v1.ResetManagedAccountResponse
-	295, // 595: identity.v1.IdentityService.CreateTenant:output_type -> identity.v1.CreateTenantResponse
-	298, // 596: identity.v1.IdentityService.ListMyTenants:output_type -> identity.v1.ListMyTenantsResponse
-	291, // 597: identity.v1.IdentityService.ListJoinableTenants:output_type -> identity.v1.ListJoinableTenantsResponse
-	293, // 598: identity.v1.IdentityService.JoinTenantByDomain:output_type -> identity.v1.JoinTenantByDomainResponse
-	236, // 599: identity.v1.IdentityService.InviteUser:output_type -> identity.v1.InviteUserResponse
-	22,  // 600: identity.v1.IdentityService.MergeUsers:output_type -> identity.v1.MergeUsersResponse
-	238, // 601: identity.v1.IdentityService.AcceptInvitation:output_type -> identity.v1.AcceptInvitationResponse
-	240, // 602: identity.v1.IdentityService.DeactivateUser:output_type -> identity.v1.DeactivateUserResponse
-	242, // 603: identity.v1.IdentityService.ReactivateUser:output_type -> identity.v1.ReactivateUserResponse
-	244, // 604: identity.v1.IdentityService.ResetUserPassword:output_type -> identity.v1.ResetUserPasswordResponse
-	246, // 605: identity.v1.IdentityService.SetUserQuota:output_type -> identity.v1.SetUserQuotaResponse
-	300, // 606: identity.v1.IdentityService.AdminCreateProject:output_type -> identity.v1.AdminCreateProjectResponse
-	302, // 607: identity.v1.IdentityService.AdminCreateProjectCredential:output_type -> identity.v1.AdminCreateProjectCredentialResponse
-	304, // 608: identity.v1.IdentityService.AdminRevokeProjectCredential:output_type -> identity.v1.AdminRevokeProjectCredentialResponse
-	306, // 609: identity.v1.IdentityService.AdminAddProjectAuthDomain:output_type -> identity.v1.AdminAddProjectAuthDomainResponse
-	309, // 610: identity.v1.IdentityService.AddProjectAuthDomain:output_type -> identity.v1.AddProjectAuthDomainResponse
-	311, // 611: identity.v1.IdentityService.VerifyProjectAuthDomain:output_type -> identity.v1.VerifyProjectAuthDomainResponse
-	313, // 612: identity.v1.IdentityService.ListProjectAuthDomains:output_type -> identity.v1.ListProjectAuthDomainsResponse
-	315, // 613: identity.v1.IdentityService.SetPrimaryAuthDomain:output_type -> identity.v1.SetPrimaryAuthDomainResponse
-	317, // 614: identity.v1.IdentityService.AdminCreateTenant:output_type -> identity.v1.AdminCreateTenantResponse
-	319, // 615: identity.v1.IdentityService.AdminAddTenantAdmin:output_type -> identity.v1.AdminAddTenantAdminResponse
-	321, // 616: identity.v1.IdentityService.AdminAddTenantMember:output_type -> identity.v1.AdminAddTenantMemberResponse
-	324, // 617: identity.v1.IdentityService.AdminGetTenant:output_type -> identity.v1.AdminGetTenantResponse
-	326, // 618: identity.v1.IdentityService.AdminListTenants:output_type -> identity.v1.AdminListTenantsResponse
-	328, // 619: identity.v1.IdentityService.AdminSuspendTenant:output_type -> identity.v1.AdminSuspendTenantResponse
-	330, // 620: identity.v1.IdentityService.AdminRestoreTenant:output_type -> identity.v1.AdminRestoreTenantResponse
-	332, // 621: identity.v1.IdentityService.AdminRecoverTenantOwnership:output_type -> identity.v1.AdminRecoverTenantOwnershipResponse
-	334, // 622: identity.v1.IdentityService.CreateFirstPlatformAdmin:output_type -> identity.v1.CreateFirstPlatformAdminResponse
-	336, // 623: identity.v1.IdentityService.AdminGrantPlatformAdmin:output_type -> identity.v1.AdminGrantPlatformAdminResponse
-	338, // 624: identity.v1.IdentityService.AdminRevokePlatformAdmin:output_type -> identity.v1.AdminRevokePlatformAdminResponse
-	341, // 625: identity.v1.IdentityService.AdminListPlatformAdmins:output_type -> identity.v1.AdminListPlatformAdminsResponse
-	439, // 626: identity.v1.IdentityService.ListLinkedIdentities:output_type -> identity.v1.ListLinkedIdentitiesResponse
-	441, // 627: identity.v1.IdentityService.LinkIdentity:output_type -> identity.v1.LinkIdentityResponse
-	443, // 628: identity.v1.IdentityService.UnlinkIdentity:output_type -> identity.v1.UnlinkIdentityResponse
-	344, // 629: identity.v1.IdentityService.UpsertLoginPolicy:output_type -> identity.v1.UpsertLoginPolicyResponse
-	346, // 630: identity.v1.IdentityService.GetLoginPolicy:output_type -> identity.v1.GetLoginPolicyResponse
-	348, // 631: identity.v1.IdentityService.DeleteLoginPolicy:output_type -> identity.v1.DeleteLoginPolicyResponse
-	350, // 632: identity.v1.IdentityService.UpsertProjectConfig:output_type -> identity.v1.UpsertProjectConfigResponse
-	352, // 633: identity.v1.IdentityService.GetProjectConfig:output_type -> identity.v1.GetProjectConfigResponse
-	354, // 634: identity.v1.IdentityService.AdminDescribeProjectSettings:output_type -> identity.v1.AdminDescribeProjectSettingsResponse
-	359, // 635: identity.v1.IdentityService.AdminGetServerSettings:output_type -> identity.v1.AdminGetServerSettingsResponse
-	362, // 636: identity.v1.IdentityService.AdminListProjects:output_type -> identity.v1.AdminListProjectsResponse
-	366, // 637: identity.v1.IdentityService.CreateProject:output_type -> identity.v1.CreateProjectResponse
-	368, // 638: identity.v1.IdentityService.ListMyProjects:output_type -> identity.v1.ListMyProjectsResponse
-	370, // 639: identity.v1.IdentityService.GetProjectSettings:output_type -> identity.v1.GetProjectSettingsResponse
-	372, // 640: identity.v1.IdentityService.UpdateProjectSettings:output_type -> identity.v1.UpdateProjectSettingsResponse
-	375, // 641: identity.v1.IdentityService.ListProjectUsers:output_type -> identity.v1.ListProjectUsersResponse
-	377, // 642: identity.v1.IdentityService.GetProjectUser:output_type -> identity.v1.GetProjectUserResponse
-	379, // 643: identity.v1.IdentityService.InviteProjectUser:output_type -> identity.v1.InviteProjectUserResponse
-	381, // 644: identity.v1.IdentityService.DeactivateProjectUser:output_type -> identity.v1.DeactivateProjectUserResponse
-	383, // 645: identity.v1.IdentityService.ReactivateProjectUser:output_type -> identity.v1.ReactivateProjectUserResponse
-	385, // 646: identity.v1.IdentityService.DeleteProjectUser:output_type -> identity.v1.DeleteProjectUserResponse
-	387, // 647: identity.v1.IdentityService.SendProjectUserPasswordReset:output_type -> identity.v1.SendProjectUserPasswordResetResponse
-	389, // 648: identity.v1.IdentityService.SetProjectUserRole:output_type -> identity.v1.SetProjectUserRoleResponse
-	393, // 649: identity.v1.IdentityService.AdminAppointProjectOwner:output_type -> identity.v1.AdminAppointProjectOwnerResponse
-	395, // 650: identity.v1.IdentityService.AdminListProjectMembers:output_type -> identity.v1.AdminListProjectMembersResponse
-	397, // 651: identity.v1.IdentityService.AdminRemoveProjectMember:output_type -> identity.v1.AdminRemoveProjectMemberResponse
-	400, // 652: identity.v1.IdentityService.AdminSetProjectOAuthProvider:output_type -> identity.v1.AdminSetProjectOAuthProviderResponse
-	432, // 653: identity.v1.IdentityService.SignInAnonymously:output_type -> identity.v1.SignInAnonymouslyResponse
-	436, // 654: identity.v1.IdentityService.UpgradeAnonymousAccount:output_type -> identity.v1.UpgradeAnonymousAccountResponse
-	402, // 655: identity.v1.IdentityService.AdminSetProjectAssurance:output_type -> identity.v1.AdminSetProjectAssuranceResponse
-	405, // 656: identity.v1.IdentityService.AdminGetProjectAssurance:output_type -> identity.v1.AdminGetProjectAssuranceResponse
-	407, // 657: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:output_type -> identity.v1.AdminDeleteProjectOAuthProviderResponse
-	414, // 658: identity.v1.IdentityService.AdminListProjectOAuthProviders:output_type -> identity.v1.AdminListProjectOAuthProvidersResponse
-	410, // 659: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:output_type -> identity.v1.AdminSetProjectOAuthHostClientResponse
-	412, // 660: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:output_type -> identity.v1.AdminDeleteProjectOAuthHostClientResponse
-	416, // 661: identity.v1.IdentityService.GetManagedChildAuthorization:output_type -> identity.v1.GetManagedChildAuthorizationResponse
-	419, // 662: identity.v1.IdentityService.ClassifyAccounts:output_type -> identity.v1.ClassifyAccountsResponse
-	422, // 663: identity.v1.IdentityService.LookupUsers:output_type -> identity.v1.LookupUsersResponse
-	424, // 664: identity.v1.IdentityService.MatchTenantMemberPhones:output_type -> identity.v1.MatchTenantMemberPhonesResponse
-	489, // 665: identity.v1.IdentityService.BeginReauthentication:output_type -> identity.v1.BeginReauthenticationResponse
-	491, // 666: identity.v1.IdentityService.VerifyReauthentication:output_type -> identity.v1.VerifyReauthenticationResponse
-	186, // 667: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:output_type -> identity.v1.BeginPasskeyEligibilityVerificationResponse
-	188, // 668: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:output_type -> identity.v1.CompletePasskeyEligibilityVerificationResponse
-	486, // 669: identity.v1.IdentityService.GetProjectEmailDelivery:output_type -> identity.v1.GetProjectEmailDeliveryResponse
-	493, // 670: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:output_type -> identity.v1.CreateNonHumanIdentityKeyApprovalResponse
-	495, // 671: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:output_type -> identity.v1.RegisterNonHumanIdentityKeyResponse
-	497, // 672: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:output_type -> identity.v1.RevokeNonHumanIdentityKeyResponse
-	500, // 673: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:output_type -> identity.v1.ListNonHumanIdentityKeysResponse
-	502, // 674: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:output_type -> identity.v1.StopNonHumanIdentityKeyResponse
-	459, // [459:675] is the sub-list for method output_type
-	243, // [243:459] is the sub-list for method input_type
-	243, // [243:243] is the sub-list for extension type_name
-	243, // [243:243] is the sub-list for extension extendee
-	0,   // [0:243] is the sub-list for field type_name
+	503, // 233: identity.v1.CreateNonHumanIdentityKeyApprovalRequest.labels:type_name -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry
+	506, // 234: identity.v1.CreateNonHumanIdentityKeyApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	504, // 235: identity.v1.RegisterNonHumanIdentityKeyRequest.labels:type_name -> identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry
+	18,  // 236: identity.v1.RegisterNonHumanIdentityKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
+	19,  // 237: identity.v1.RevokeNonHumanIdentityKeyRequest.reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	506, // 238: identity.v1.RevokeNonHumanIdentityKeyRequest.deadline:type_name -> google.protobuf.Timestamp
+	506, // 239: identity.v1.RevokeNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	505, // 240: identity.v1.NonHumanIdentityKey.labels:type_name -> identity.v1.NonHumanIdentityKey.LabelsEntry
+	506, // 241: identity.v1.NonHumanIdentityKey.created_at:type_name -> google.protobuf.Timestamp
+	506, // 242: identity.v1.NonHumanIdentityKey.revoked_at:type_name -> google.protobuf.Timestamp
+	19,  // 243: identity.v1.NonHumanIdentityKey.revocation_reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	498, // 244: identity.v1.ListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
+	506, // 245: identity.v1.StopNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	481, // 246: identity.v1.IdentityService.CreateAgentMachineChallenge:input_type -> identity.v1.CreateAgentMachineChallengeRequest
+	483, // 247: identity.v1.IdentityService.RegisterAgentMachineAgentKey:input_type -> identity.v1.RegisterAgentMachineAgentKeyRequest
+	478, // 248: identity.v1.IdentityService.IntrospectAgentMachine:input_type -> identity.v1.IntrospectAgentMachineRequest
+	466, // 249: identity.v1.IdentityService.RegisterAgentMachine:input_type -> identity.v1.RegisterAgentMachineRequest
+	468, // 250: identity.v1.IdentityService.ListAgentMachines:input_type -> identity.v1.ListAgentMachinesRequest
+	470, // 251: identity.v1.IdentityService.SelectAgentMachineAgents:input_type -> identity.v1.SelectAgentMachineAgentsRequest
+	472, // 252: identity.v1.IdentityService.RevokeAgentMachine:input_type -> identity.v1.RevokeAgentMachineRequest
+	474, // 253: identity.v1.IdentityService.ExchangeAgentMachineCredential:input_type -> identity.v1.ExchangeAgentMachineCredentialRequest
+	476, // 254: identity.v1.IdentityService.ListAgentMachineAgents:input_type -> identity.v1.ListAgentMachineAgentsRequest
+	455, // 255: identity.v1.IdentityService.GetAgentAuthorization:input_type -> identity.v1.GetAgentAuthorizationRequest
+	457, // 256: identity.v1.IdentityService.DecideAgentAuthorization:input_type -> identity.v1.DecideAgentAuthorizationRequest
+	460, // 257: identity.v1.IdentityService.ListAgentDelegations:input_type -> identity.v1.ListAgentDelegationsRequest
+	462, // 258: identity.v1.IdentityService.RevokeAgentDelegation:input_type -> identity.v1.RevokeAgentDelegationRequest
+	447, // 259: identity.v1.IdentityService.CreateOAuthClient:input_type -> identity.v1.CreateOAuthClientRequest
+	449, // 260: identity.v1.IdentityService.GetOAuthClient:input_type -> identity.v1.GetOAuthClientRequest
+	451, // 261: identity.v1.IdentityService.UpdateOAuthClient:input_type -> identity.v1.UpdateOAuthClientRequest
+	453, // 262: identity.v1.IdentityService.ListOAuthClients:input_type -> identity.v1.ListOAuthClientsRequest
+	48,  // 263: identity.v1.IdentityService.BeginOAuthLogin:input_type -> identity.v1.BeginOAuthLoginRequest
+	50,  // 264: identity.v1.IdentityService.OAuthLogin:input_type -> identity.v1.OAuthLoginRequest
+	52,  // 265: identity.v1.IdentityService.NativeOAuthLogin:input_type -> identity.v1.NativeOAuthLoginRequest
+	54,  // 266: identity.v1.IdentityService.RedeemOAuthCode:input_type -> identity.v1.RedeemOAuthCodeRequest
+	56,  // 267: identity.v1.IdentityService.PasswordSignup:input_type -> identity.v1.PasswordSignupRequest
+	58,  // 268: identity.v1.IdentityService.UsernameSignup:input_type -> identity.v1.UsernameSignupRequest
+	60,  // 269: identity.v1.IdentityService.MergeAccounts:input_type -> identity.v1.MergeAccountsRequest
+	62,  // 270: identity.v1.IdentityService.PasswordLogin:input_type -> identity.v1.PasswordLoginRequest
+	65,  // 271: identity.v1.IdentityService.SubmitDateOfBirth:input_type -> identity.v1.SubmitDateOfBirthRequest
+	68,  // 272: identity.v1.IdentityService.CompleteRequiredPasswordChange:input_type -> identity.v1.CompleteRequiredPasswordChangeRequest
+	70,  // 273: identity.v1.IdentityService.RequestEmailLoginCode:input_type -> identity.v1.RequestEmailLoginCodeRequest
+	72,  // 274: identity.v1.IdentityService.VerifyEmailLoginCode:input_type -> identity.v1.VerifyEmailLoginCodeRequest
+	74,  // 275: identity.v1.IdentityService.RequestMagicLink:input_type -> identity.v1.RequestMagicLinkRequest
+	76,  // 276: identity.v1.IdentityService.RedeemMagicLink:input_type -> identity.v1.RedeemMagicLinkRequest
+	425, // 277: identity.v1.IdentityService.CreateAssuranceChallenge:input_type -> identity.v1.CreateAssuranceChallengeRequest
+	427, // 278: identity.v1.IdentityService.IssueAssuranceToken:input_type -> identity.v1.IssueAssuranceTokenRequest
+	429, // 279: identity.v1.IdentityService.RefreshAssuranceToken:input_type -> identity.v1.RefreshAssuranceTokenRequest
+	78,  // 280: identity.v1.IdentityService.RequestPhoneVerification:input_type -> identity.v1.RequestPhoneVerificationRequest
+	80,  // 281: identity.v1.IdentityService.VerifyPhoneCode:input_type -> identity.v1.VerifyPhoneCodeRequest
+	82,  // 282: identity.v1.IdentityService.RemovePhone:input_type -> identity.v1.RemovePhoneRequest
+	85,  // 283: identity.v1.IdentityService.RequestRecoveryEmail:input_type -> identity.v1.RequestRecoveryEmailRequest
+	87,  // 284: identity.v1.IdentityService.VerifyRecoveryEmail:input_type -> identity.v1.VerifyRecoveryEmailRequest
+	89,  // 285: identity.v1.IdentityService.ListRecoveryEmails:input_type -> identity.v1.ListRecoveryEmailsRequest
+	92,  // 286: identity.v1.IdentityService.RemoveRecoveryEmail:input_type -> identity.v1.RemoveRecoveryEmailRequest
+	94,  // 287: identity.v1.IdentityService.GetCurrentUser:input_type -> identity.v1.GetCurrentUserRequest
+	96,  // 288: identity.v1.IdentityService.RefreshToken:input_type -> identity.v1.RefreshTokenRequest
+	99,  // 289: identity.v1.IdentityService.Logout:input_type -> identity.v1.LogoutRequest
+	101, // 290: identity.v1.IdentityService.UpdateProfile:input_type -> identity.v1.UpdateProfileRequest
+	129, // 291: identity.v1.IdentityService.SetAccountMarket:input_type -> identity.v1.SetAccountMarketRequest
+	105, // 292: identity.v1.IdentityService.DeleteMyAccount:input_type -> identity.v1.DeleteMyAccountRequest
+	107, // 293: identity.v1.IdentityService.CancelAccountDeletion:input_type -> identity.v1.CancelAccountDeletionRequest
+	109, // 294: identity.v1.IdentityService.ExportMyData:input_type -> identity.v1.ExportMyDataRequest
+	103, // 295: identity.v1.IdentityService.ChangePassword:input_type -> identity.v1.ChangePasswordRequest
+	111, // 296: identity.v1.IdentityService.RequestPasswordReset:input_type -> identity.v1.RequestPasswordResetRequest
+	113, // 297: identity.v1.IdentityService.ConfirmPasswordReset:input_type -> identity.v1.ConfirmPasswordResetRequest
+	115, // 298: identity.v1.IdentityService.SendEmailVerification:input_type -> identity.v1.SendEmailVerificationRequest
+	117, // 299: identity.v1.IdentityService.VerifyEmail:input_type -> identity.v1.VerifyEmailRequest
+	119, // 300: identity.v1.IdentityService.RequestEmailChange:input_type -> identity.v1.RequestEmailChangeRequest
+	121, // 301: identity.v1.IdentityService.ConfirmEmailChange:input_type -> identity.v1.ConfirmEmailChangeRequest
+	124, // 302: identity.v1.IdentityService.BeginIdentityVerification:input_type -> identity.v1.BeginIdentityVerificationRequest
+	126, // 303: identity.v1.IdentityService.GetIdentityVerificationStatus:input_type -> identity.v1.GetIdentityVerificationStatusRequest
+	131, // 304: identity.v1.IdentityService.GrantParentalConsent:input_type -> identity.v1.GrantParentalConsentRequest
+	133, // 305: identity.v1.IdentityService.RevokeParentalConsent:input_type -> identity.v1.RevokeParentalConsentRequest
+	157, // 306: identity.v1.IdentityService.ListManagedChildren:input_type -> identity.v1.ListManagedChildrenRequest
+	159, // 307: identity.v1.IdentityService.GetGuardians:input_type -> identity.v1.GetGuardiansRequest
+	161, // 308: identity.v1.IdentityService.CreateManagedChildAccount:input_type -> identity.v1.CreateManagedChildAccountRequest
+	163, // 309: identity.v1.IdentityService.GetManagedChildProfile:input_type -> identity.v1.GetManagedChildProfileRequest
+	165, // 310: identity.v1.IdentityService.SetManagedChildPassword:input_type -> identity.v1.SetManagedChildPasswordRequest
+	167, // 311: identity.v1.IdentityService.SetManagedChildUsername:input_type -> identity.v1.SetManagedChildUsernameRequest
+	169, // 312: identity.v1.IdentityService.RevokeManagedChildSessions:input_type -> identity.v1.RevokeManagedChildSessionsRequest
+	171, // 313: identity.v1.IdentityService.DeactivateManagedChildAccount:input_type -> identity.v1.DeactivateManagedChildAccountRequest
+	173, // 314: identity.v1.IdentityService.ReactivateManagedChildAccount:input_type -> identity.v1.ReactivateManagedChildAccountRequest
+	175, // 315: identity.v1.IdentityService.DeleteManagedChildAccount:input_type -> identity.v1.DeleteManagedChildAccountRequest
+	135, // 316: identity.v1.IdentityService.CreateAgent:input_type -> identity.v1.CreateAgentRequest
+	137, // 317: identity.v1.IdentityService.ListAgents:input_type -> identity.v1.ListAgentsRequest
+	139, // 318: identity.v1.IdentityService.UpdateAgent:input_type -> identity.v1.UpdateAgentRequest
+	141, // 319: identity.v1.IdentityService.TransferAgent:input_type -> identity.v1.TransferAgentRequest
+	143, // 320: identity.v1.IdentityService.AcceptAgentTransfer:input_type -> identity.v1.AcceptAgentTransferRequest
+	145, // 321: identity.v1.IdentityService.DeclineAgentTransfer:input_type -> identity.v1.DeclineAgentTransferRequest
+	147, // 322: identity.v1.IdentityService.CancelAgentTransfer:input_type -> identity.v1.CancelAgentTransferRequest
+	149, // 323: identity.v1.IdentityService.ListIncomingAgentTransfers:input_type -> identity.v1.ListIncomingAgentTransfersRequest
+	151, // 324: identity.v1.IdentityService.DeactivateAgent:input_type -> identity.v1.DeactivateAgentRequest
+	153, // 325: identity.v1.IdentityService.ReactivateAgent:input_type -> identity.v1.ReactivateAgentRequest
+	155, // 326: identity.v1.IdentityService.DeleteAgent:input_type -> identity.v1.DeleteAgentRequest
+	178, // 327: identity.v1.IdentityService.RequestAdminHelp:input_type -> identity.v1.RequestAdminHelpRequest
+	180, // 328: identity.v1.IdentityService.ListHelpRequests:input_type -> identity.v1.ListHelpRequestsRequest
+	182, // 329: identity.v1.IdentityService.ResolveHelpRequest:input_type -> identity.v1.ResolveHelpRequestRequest
+	189, // 330: identity.v1.IdentityService.BeginPasskeyRegistration:input_type -> identity.v1.BeginPasskeyRegistrationRequest
+	191, // 331: identity.v1.IdentityService.CompletePasskeyRegistration:input_type -> identity.v1.CompletePasskeyRegistrationRequest
+	197, // 332: identity.v1.IdentityService.BeginPasskeySignup:input_type -> identity.v1.BeginPasskeySignupRequest
+	199, // 333: identity.v1.IdentityService.CompletePasskeySignup:input_type -> identity.v1.CompletePasskeySignupRequest
+	193, // 334: identity.v1.IdentityService.BeginPasskeyLogin:input_type -> identity.v1.BeginPasskeyLoginRequest
+	195, // 335: identity.v1.IdentityService.CompletePasskeyLogin:input_type -> identity.v1.CompletePasskeyLoginRequest
+	201, // 336: identity.v1.IdentityService.ListPasskeys:input_type -> identity.v1.ListPasskeysRequest
+	203, // 337: identity.v1.IdentityService.DeletePasskey:input_type -> identity.v1.DeletePasskeyRequest
+	205, // 338: identity.v1.IdentityService.InitiateQrLogin:input_type -> identity.v1.InitiateQrLoginRequest
+	207, // 339: identity.v1.IdentityService.GetQrLoginSession:input_type -> identity.v1.GetQrLoginSessionRequest
+	209, // 340: identity.v1.IdentityService.ApproveQrLogin:input_type -> identity.v1.ApproveQrLoginRequest
+	211, // 341: identity.v1.IdentityService.PollQrLogin:input_type -> identity.v1.PollQrLoginRequest
+	213, // 342: identity.v1.IdentityService.BeginTotpSetup:input_type -> identity.v1.BeginTotpSetupRequest
+	215, // 343: identity.v1.IdentityService.VerifyTotpSetup:input_type -> identity.v1.VerifyTotpSetupRequest
+	217, // 344: identity.v1.IdentityService.DisableTotp:input_type -> identity.v1.DisableTotpRequest
+	219, // 345: identity.v1.IdentityService.VerifyTotp:input_type -> identity.v1.VerifyTotpRequest
+	221, // 346: identity.v1.IdentityService.RegenerateRecoveryCodes:input_type -> identity.v1.RegenerateRecoveryCodesRequest
+	224, // 347: identity.v1.IdentityService.ListMySessions:input_type -> identity.v1.ListMySessionsRequest
+	226, // 348: identity.v1.IdentityService.RevokeSession:input_type -> identity.v1.RevokeSessionRequest
+	228, // 349: identity.v1.IdentityService.RevokeAllSessions:input_type -> identity.v1.RevokeAllSessionsRequest
+	230, // 350: identity.v1.IdentityService.SignOutEverywhere:input_type -> identity.v1.SignOutEverywhereRequest
+	233, // 351: identity.v1.IdentityService.ListAuditEvents:input_type -> identity.v1.ListAuditEventsRequest
+	23,  // 352: identity.v1.IdentityService.CreateUser:input_type -> identity.v1.CreateUserRequest
+	25,  // 353: identity.v1.IdentityService.GetUser:input_type -> identity.v1.GetUserRequest
+	27,  // 354: identity.v1.IdentityService.UpdateUser:input_type -> identity.v1.UpdateUserRequest
+	29,  // 355: identity.v1.IdentityService.DeleteUser:input_type -> identity.v1.DeleteUserRequest
+	31,  // 356: identity.v1.IdentityService.ListUsers:input_type -> identity.v1.ListUsersRequest
+	34,  // 357: identity.v1.IdentityService.CreateGroup:input_type -> identity.v1.CreateGroupRequest
+	36,  // 358: identity.v1.IdentityService.UpdateGroup:input_type -> identity.v1.UpdateGroupRequest
+	38,  // 359: identity.v1.IdentityService.DeleteGroup:input_type -> identity.v1.DeleteGroupRequest
+	40,  // 360: identity.v1.IdentityService.ListGroups:input_type -> identity.v1.ListGroupsRequest
+	42,  // 361: identity.v1.IdentityService.AddGroupMember:input_type -> identity.v1.AddGroupMemberRequest
+	44,  // 362: identity.v1.IdentityService.RemoveGroupMember:input_type -> identity.v1.RemoveGroupMemberRequest
+	46,  // 363: identity.v1.IdentityService.ListGroupMembers:input_type -> identity.v1.ListGroupMembersRequest
+	248, // 364: identity.v1.IdentityService.CreateDomain:input_type -> identity.v1.CreateDomainRequest
+	250, // 365: identity.v1.IdentityService.VerifyDomain:input_type -> identity.v1.VerifyDomainRequest
+	252, // 366: identity.v1.IdentityService.ListTenantDomains:input_type -> identity.v1.ListTenantDomainsRequest
+	254, // 367: identity.v1.IdentityService.SetDomainJoin:input_type -> identity.v1.SetDomainJoinRequest
+	258, // 368: identity.v1.IdentityService.CreateTenantInvitation:input_type -> identity.v1.CreateTenantInvitationRequest
+	265, // 369: identity.v1.IdentityService.GetTenantInvitation:input_type -> identity.v1.GetTenantInvitationRequest
+	267, // 370: identity.v1.IdentityService.SignUpWithTenantInvitation:input_type -> identity.v1.SignUpWithTenantInvitationRequest
+	269, // 371: identity.v1.IdentityService.AcceptTenantInvitation:input_type -> identity.v1.AcceptTenantInvitationRequest
+	271, // 372: identity.v1.IdentityService.ListTenantInvitations:input_type -> identity.v1.ListTenantInvitationsRequest
+	273, // 373: identity.v1.IdentityService.RevokeTenantInvitation:input_type -> identity.v1.RevokeTenantInvitationRequest
+	275, // 374: identity.v1.IdentityService.ListTenantMembers:input_type -> identity.v1.ListTenantMembersRequest
+	279, // 375: identity.v1.IdentityService.RemoveTenantMember:input_type -> identity.v1.RemoveTenantMemberRequest
+	281, // 376: identity.v1.IdentityService.SuspendTenantMember:input_type -> identity.v1.SuspendTenantMemberRequest
+	283, // 377: identity.v1.IdentityService.RestoreTenantMember:input_type -> identity.v1.RestoreTenantMemberRequest
+	285, // 378: identity.v1.IdentityService.TransferTenantOwnership:input_type -> identity.v1.TransferTenantOwnershipRequest
+	287, // 379: identity.v1.IdentityService.SetTenantMemberRole:input_type -> identity.v1.SetTenantMemberRoleRequest
+	260, // 380: identity.v1.IdentityService.CheckManagedAddresses:input_type -> identity.v1.CheckManagedAddressesRequest
+	276, // 381: identity.v1.IdentityService.ResetManagedAccount:input_type -> identity.v1.ResetManagedAccountRequest
+	294, // 382: identity.v1.IdentityService.CreateTenant:input_type -> identity.v1.CreateTenantRequest
+	297, // 383: identity.v1.IdentityService.ListMyTenants:input_type -> identity.v1.ListMyTenantsRequest
+	289, // 384: identity.v1.IdentityService.ListJoinableTenants:input_type -> identity.v1.ListJoinableTenantsRequest
+	292, // 385: identity.v1.IdentityService.JoinTenantByDomain:input_type -> identity.v1.JoinTenantByDomainRequest
+	235, // 386: identity.v1.IdentityService.InviteUser:input_type -> identity.v1.InviteUserRequest
+	21,  // 387: identity.v1.IdentityService.MergeUsers:input_type -> identity.v1.MergeUsersRequest
+	237, // 388: identity.v1.IdentityService.AcceptInvitation:input_type -> identity.v1.AcceptInvitationRequest
+	239, // 389: identity.v1.IdentityService.DeactivateUser:input_type -> identity.v1.DeactivateUserRequest
+	241, // 390: identity.v1.IdentityService.ReactivateUser:input_type -> identity.v1.ReactivateUserRequest
+	243, // 391: identity.v1.IdentityService.ResetUserPassword:input_type -> identity.v1.ResetUserPasswordRequest
+	245, // 392: identity.v1.IdentityService.SetUserQuota:input_type -> identity.v1.SetUserQuotaRequest
+	299, // 393: identity.v1.IdentityService.AdminCreateProject:input_type -> identity.v1.AdminCreateProjectRequest
+	301, // 394: identity.v1.IdentityService.AdminCreateProjectCredential:input_type -> identity.v1.AdminCreateProjectCredentialRequest
+	303, // 395: identity.v1.IdentityService.AdminRevokeProjectCredential:input_type -> identity.v1.AdminRevokeProjectCredentialRequest
+	305, // 396: identity.v1.IdentityService.AdminAddProjectAuthDomain:input_type -> identity.v1.AdminAddProjectAuthDomainRequest
+	308, // 397: identity.v1.IdentityService.AddProjectAuthDomain:input_type -> identity.v1.AddProjectAuthDomainRequest
+	310, // 398: identity.v1.IdentityService.VerifyProjectAuthDomain:input_type -> identity.v1.VerifyProjectAuthDomainRequest
+	312, // 399: identity.v1.IdentityService.ListProjectAuthDomains:input_type -> identity.v1.ListProjectAuthDomainsRequest
+	314, // 400: identity.v1.IdentityService.SetPrimaryAuthDomain:input_type -> identity.v1.SetPrimaryAuthDomainRequest
+	316, // 401: identity.v1.IdentityService.AdminCreateTenant:input_type -> identity.v1.AdminCreateTenantRequest
+	318, // 402: identity.v1.IdentityService.AdminAddTenantAdmin:input_type -> identity.v1.AdminAddTenantAdminRequest
+	320, // 403: identity.v1.IdentityService.AdminAddTenantMember:input_type -> identity.v1.AdminAddTenantMemberRequest
+	323, // 404: identity.v1.IdentityService.AdminGetTenant:input_type -> identity.v1.AdminGetTenantRequest
+	325, // 405: identity.v1.IdentityService.AdminListTenants:input_type -> identity.v1.AdminListTenantsRequest
+	327, // 406: identity.v1.IdentityService.AdminSuspendTenant:input_type -> identity.v1.AdminSuspendTenantRequest
+	329, // 407: identity.v1.IdentityService.AdminRestoreTenant:input_type -> identity.v1.AdminRestoreTenantRequest
+	331, // 408: identity.v1.IdentityService.AdminRecoverTenantOwnership:input_type -> identity.v1.AdminRecoverTenantOwnershipRequest
+	333, // 409: identity.v1.IdentityService.CreateFirstPlatformAdmin:input_type -> identity.v1.CreateFirstPlatformAdminRequest
+	335, // 410: identity.v1.IdentityService.AdminGrantPlatformAdmin:input_type -> identity.v1.AdminGrantPlatformAdminRequest
+	337, // 411: identity.v1.IdentityService.AdminRevokePlatformAdmin:input_type -> identity.v1.AdminRevokePlatformAdminRequest
+	339, // 412: identity.v1.IdentityService.AdminListPlatformAdmins:input_type -> identity.v1.AdminListPlatformAdminsRequest
+	438, // 413: identity.v1.IdentityService.ListLinkedIdentities:input_type -> identity.v1.ListLinkedIdentitiesRequest
+	440, // 414: identity.v1.IdentityService.LinkIdentity:input_type -> identity.v1.LinkIdentityRequest
+	442, // 415: identity.v1.IdentityService.UnlinkIdentity:input_type -> identity.v1.UnlinkIdentityRequest
+	343, // 416: identity.v1.IdentityService.UpsertLoginPolicy:input_type -> identity.v1.UpsertLoginPolicyRequest
+	345, // 417: identity.v1.IdentityService.GetLoginPolicy:input_type -> identity.v1.GetLoginPolicyRequest
+	347, // 418: identity.v1.IdentityService.DeleteLoginPolicy:input_type -> identity.v1.DeleteLoginPolicyRequest
+	349, // 419: identity.v1.IdentityService.UpsertProjectConfig:input_type -> identity.v1.UpsertProjectConfigRequest
+	351, // 420: identity.v1.IdentityService.GetProjectConfig:input_type -> identity.v1.GetProjectConfigRequest
+	353, // 421: identity.v1.IdentityService.AdminDescribeProjectSettings:input_type -> identity.v1.AdminDescribeProjectSettingsRequest
+	358, // 422: identity.v1.IdentityService.AdminGetServerSettings:input_type -> identity.v1.AdminGetServerSettingsRequest
+	361, // 423: identity.v1.IdentityService.AdminListProjects:input_type -> identity.v1.AdminListProjectsRequest
+	365, // 424: identity.v1.IdentityService.CreateProject:input_type -> identity.v1.CreateProjectRequest
+	367, // 425: identity.v1.IdentityService.ListMyProjects:input_type -> identity.v1.ListMyProjectsRequest
+	369, // 426: identity.v1.IdentityService.GetProjectSettings:input_type -> identity.v1.GetProjectSettingsRequest
+	371, // 427: identity.v1.IdentityService.UpdateProjectSettings:input_type -> identity.v1.UpdateProjectSettingsRequest
+	374, // 428: identity.v1.IdentityService.ListProjectUsers:input_type -> identity.v1.ListProjectUsersRequest
+	376, // 429: identity.v1.IdentityService.GetProjectUser:input_type -> identity.v1.GetProjectUserRequest
+	378, // 430: identity.v1.IdentityService.InviteProjectUser:input_type -> identity.v1.InviteProjectUserRequest
+	380, // 431: identity.v1.IdentityService.DeactivateProjectUser:input_type -> identity.v1.DeactivateProjectUserRequest
+	382, // 432: identity.v1.IdentityService.ReactivateProjectUser:input_type -> identity.v1.ReactivateProjectUserRequest
+	384, // 433: identity.v1.IdentityService.DeleteProjectUser:input_type -> identity.v1.DeleteProjectUserRequest
+	386, // 434: identity.v1.IdentityService.SendProjectUserPasswordReset:input_type -> identity.v1.SendProjectUserPasswordResetRequest
+	388, // 435: identity.v1.IdentityService.SetProjectUserRole:input_type -> identity.v1.SetProjectUserRoleRequest
+	392, // 436: identity.v1.IdentityService.AdminAppointProjectOwner:input_type -> identity.v1.AdminAppointProjectOwnerRequest
+	394, // 437: identity.v1.IdentityService.AdminListProjectMembers:input_type -> identity.v1.AdminListProjectMembersRequest
+	396, // 438: identity.v1.IdentityService.AdminRemoveProjectMember:input_type -> identity.v1.AdminRemoveProjectMemberRequest
+	399, // 439: identity.v1.IdentityService.AdminSetProjectOAuthProvider:input_type -> identity.v1.AdminSetProjectOAuthProviderRequest
+	431, // 440: identity.v1.IdentityService.SignInAnonymously:input_type -> identity.v1.SignInAnonymouslyRequest
+	433, // 441: identity.v1.IdentityService.UpgradeAnonymousAccount:input_type -> identity.v1.UpgradeAnonymousAccountRequest
+	401, // 442: identity.v1.IdentityService.AdminSetProjectAssurance:input_type -> identity.v1.AdminSetProjectAssuranceRequest
+	404, // 443: identity.v1.IdentityService.AdminGetProjectAssurance:input_type -> identity.v1.AdminGetProjectAssuranceRequest
+	406, // 444: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:input_type -> identity.v1.AdminDeleteProjectOAuthProviderRequest
+	413, // 445: identity.v1.IdentityService.AdminListProjectOAuthProviders:input_type -> identity.v1.AdminListProjectOAuthProvidersRequest
+	409, // 446: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:input_type -> identity.v1.AdminSetProjectOAuthHostClientRequest
+	411, // 447: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:input_type -> identity.v1.AdminDeleteProjectOAuthHostClientRequest
+	415, // 448: identity.v1.IdentityService.GetManagedChildAuthorization:input_type -> identity.v1.GetManagedChildAuthorizationRequest
+	417, // 449: identity.v1.IdentityService.ClassifyAccounts:input_type -> identity.v1.ClassifyAccountsRequest
+	420, // 450: identity.v1.IdentityService.LookupUsers:input_type -> identity.v1.LookupUsersRequest
+	423, // 451: identity.v1.IdentityService.MatchTenantMemberPhones:input_type -> identity.v1.MatchTenantMemberPhonesRequest
+	488, // 452: identity.v1.IdentityService.BeginReauthentication:input_type -> identity.v1.BeginReauthenticationRequest
+	490, // 453: identity.v1.IdentityService.VerifyReauthentication:input_type -> identity.v1.VerifyReauthenticationRequest
+	185, // 454: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:input_type -> identity.v1.BeginPasskeyEligibilityVerificationRequest
+	187, // 455: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:input_type -> identity.v1.CompletePasskeyEligibilityVerificationRequest
+	485, // 456: identity.v1.IdentityService.GetProjectEmailDelivery:input_type -> identity.v1.GetProjectEmailDeliveryRequest
+	492, // 457: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:input_type -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest
+	494, // 458: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:input_type -> identity.v1.RegisterNonHumanIdentityKeyRequest
+	496, // 459: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:input_type -> identity.v1.RevokeNonHumanIdentityKeyRequest
+	499, // 460: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:input_type -> identity.v1.ListNonHumanIdentityKeysRequest
+	501, // 461: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:input_type -> identity.v1.StopNonHumanIdentityKeyRequest
+	482, // 462: identity.v1.IdentityService.CreateAgentMachineChallenge:output_type -> identity.v1.CreateAgentMachineChallengeResponse
+	484, // 463: identity.v1.IdentityService.RegisterAgentMachineAgentKey:output_type -> identity.v1.RegisterAgentMachineAgentKeyResponse
+	479, // 464: identity.v1.IdentityService.IntrospectAgentMachine:output_type -> identity.v1.IntrospectAgentMachineResponse
+	467, // 465: identity.v1.IdentityService.RegisterAgentMachine:output_type -> identity.v1.RegisterAgentMachineResponse
+	469, // 466: identity.v1.IdentityService.ListAgentMachines:output_type -> identity.v1.ListAgentMachinesResponse
+	471, // 467: identity.v1.IdentityService.SelectAgentMachineAgents:output_type -> identity.v1.SelectAgentMachineAgentsResponse
+	473, // 468: identity.v1.IdentityService.RevokeAgentMachine:output_type -> identity.v1.RevokeAgentMachineResponse
+	475, // 469: identity.v1.IdentityService.ExchangeAgentMachineCredential:output_type -> identity.v1.ExchangeAgentMachineCredentialResponse
+	477, // 470: identity.v1.IdentityService.ListAgentMachineAgents:output_type -> identity.v1.ListAgentMachineAgentsResponse
+	456, // 471: identity.v1.IdentityService.GetAgentAuthorization:output_type -> identity.v1.GetAgentAuthorizationResponse
+	458, // 472: identity.v1.IdentityService.DecideAgentAuthorization:output_type -> identity.v1.DecideAgentAuthorizationResponse
+	461, // 473: identity.v1.IdentityService.ListAgentDelegations:output_type -> identity.v1.ListAgentDelegationsResponse
+	463, // 474: identity.v1.IdentityService.RevokeAgentDelegation:output_type -> identity.v1.RevokeAgentDelegationResponse
+	448, // 475: identity.v1.IdentityService.CreateOAuthClient:output_type -> identity.v1.CreateOAuthClientResponse
+	450, // 476: identity.v1.IdentityService.GetOAuthClient:output_type -> identity.v1.GetOAuthClientResponse
+	452, // 477: identity.v1.IdentityService.UpdateOAuthClient:output_type -> identity.v1.UpdateOAuthClientResponse
+	454, // 478: identity.v1.IdentityService.ListOAuthClients:output_type -> identity.v1.ListOAuthClientsResponse
+	49,  // 479: identity.v1.IdentityService.BeginOAuthLogin:output_type -> identity.v1.BeginOAuthLoginResponse
+	51,  // 480: identity.v1.IdentityService.OAuthLogin:output_type -> identity.v1.OAuthLoginResponse
+	53,  // 481: identity.v1.IdentityService.NativeOAuthLogin:output_type -> identity.v1.NativeOAuthLoginResponse
+	55,  // 482: identity.v1.IdentityService.RedeemOAuthCode:output_type -> identity.v1.RedeemOAuthCodeResponse
+	57,  // 483: identity.v1.IdentityService.PasswordSignup:output_type -> identity.v1.PasswordSignupResponse
+	59,  // 484: identity.v1.IdentityService.UsernameSignup:output_type -> identity.v1.UsernameSignupResponse
+	61,  // 485: identity.v1.IdentityService.MergeAccounts:output_type -> identity.v1.MergeAccountsResponse
+	63,  // 486: identity.v1.IdentityService.PasswordLogin:output_type -> identity.v1.PasswordLoginResponse
+	66,  // 487: identity.v1.IdentityService.SubmitDateOfBirth:output_type -> identity.v1.SubmitDateOfBirthResponse
+	69,  // 488: identity.v1.IdentityService.CompleteRequiredPasswordChange:output_type -> identity.v1.CompleteRequiredPasswordChangeResponse
+	71,  // 489: identity.v1.IdentityService.RequestEmailLoginCode:output_type -> identity.v1.RequestEmailLoginCodeResponse
+	73,  // 490: identity.v1.IdentityService.VerifyEmailLoginCode:output_type -> identity.v1.VerifyEmailLoginCodeResponse
+	75,  // 491: identity.v1.IdentityService.RequestMagicLink:output_type -> identity.v1.RequestMagicLinkResponse
+	77,  // 492: identity.v1.IdentityService.RedeemMagicLink:output_type -> identity.v1.RedeemMagicLinkResponse
+	426, // 493: identity.v1.IdentityService.CreateAssuranceChallenge:output_type -> identity.v1.CreateAssuranceChallengeResponse
+	428, // 494: identity.v1.IdentityService.IssueAssuranceToken:output_type -> identity.v1.IssueAssuranceTokenResponse
+	430, // 495: identity.v1.IdentityService.RefreshAssuranceToken:output_type -> identity.v1.RefreshAssuranceTokenResponse
+	79,  // 496: identity.v1.IdentityService.RequestPhoneVerification:output_type -> identity.v1.RequestPhoneVerificationResponse
+	81,  // 497: identity.v1.IdentityService.VerifyPhoneCode:output_type -> identity.v1.VerifyPhoneCodeResponse
+	83,  // 498: identity.v1.IdentityService.RemovePhone:output_type -> identity.v1.RemovePhoneResponse
+	86,  // 499: identity.v1.IdentityService.RequestRecoveryEmail:output_type -> identity.v1.RequestRecoveryEmailResponse
+	88,  // 500: identity.v1.IdentityService.VerifyRecoveryEmail:output_type -> identity.v1.VerifyRecoveryEmailResponse
+	90,  // 501: identity.v1.IdentityService.ListRecoveryEmails:output_type -> identity.v1.ListRecoveryEmailsResponse
+	93,  // 502: identity.v1.IdentityService.RemoveRecoveryEmail:output_type -> identity.v1.RemoveRecoveryEmailResponse
+	95,  // 503: identity.v1.IdentityService.GetCurrentUser:output_type -> identity.v1.GetCurrentUserResponse
+	97,  // 504: identity.v1.IdentityService.RefreshToken:output_type -> identity.v1.RefreshTokenResponse
+	100, // 505: identity.v1.IdentityService.Logout:output_type -> identity.v1.LogoutResponse
+	102, // 506: identity.v1.IdentityService.UpdateProfile:output_type -> identity.v1.UpdateProfileResponse
+	130, // 507: identity.v1.IdentityService.SetAccountMarket:output_type -> identity.v1.SetAccountMarketResponse
+	106, // 508: identity.v1.IdentityService.DeleteMyAccount:output_type -> identity.v1.DeleteMyAccountResponse
+	108, // 509: identity.v1.IdentityService.CancelAccountDeletion:output_type -> identity.v1.CancelAccountDeletionResponse
+	110, // 510: identity.v1.IdentityService.ExportMyData:output_type -> identity.v1.ExportMyDataResponse
+	104, // 511: identity.v1.IdentityService.ChangePassword:output_type -> identity.v1.ChangePasswordResponse
+	112, // 512: identity.v1.IdentityService.RequestPasswordReset:output_type -> identity.v1.RequestPasswordResetResponse
+	114, // 513: identity.v1.IdentityService.ConfirmPasswordReset:output_type -> identity.v1.ConfirmPasswordResetResponse
+	116, // 514: identity.v1.IdentityService.SendEmailVerification:output_type -> identity.v1.SendEmailVerificationResponse
+	118, // 515: identity.v1.IdentityService.VerifyEmail:output_type -> identity.v1.VerifyEmailResponse
+	120, // 516: identity.v1.IdentityService.RequestEmailChange:output_type -> identity.v1.RequestEmailChangeResponse
+	122, // 517: identity.v1.IdentityService.ConfirmEmailChange:output_type -> identity.v1.ConfirmEmailChangeResponse
+	125, // 518: identity.v1.IdentityService.BeginIdentityVerification:output_type -> identity.v1.BeginIdentityVerificationResponse
+	127, // 519: identity.v1.IdentityService.GetIdentityVerificationStatus:output_type -> identity.v1.GetIdentityVerificationStatusResponse
+	132, // 520: identity.v1.IdentityService.GrantParentalConsent:output_type -> identity.v1.GrantParentalConsentResponse
+	134, // 521: identity.v1.IdentityService.RevokeParentalConsent:output_type -> identity.v1.RevokeParentalConsentResponse
+	158, // 522: identity.v1.IdentityService.ListManagedChildren:output_type -> identity.v1.ListManagedChildrenResponse
+	160, // 523: identity.v1.IdentityService.GetGuardians:output_type -> identity.v1.GetGuardiansResponse
+	162, // 524: identity.v1.IdentityService.CreateManagedChildAccount:output_type -> identity.v1.CreateManagedChildAccountResponse
+	164, // 525: identity.v1.IdentityService.GetManagedChildProfile:output_type -> identity.v1.GetManagedChildProfileResponse
+	166, // 526: identity.v1.IdentityService.SetManagedChildPassword:output_type -> identity.v1.SetManagedChildPasswordResponse
+	168, // 527: identity.v1.IdentityService.SetManagedChildUsername:output_type -> identity.v1.SetManagedChildUsernameResponse
+	170, // 528: identity.v1.IdentityService.RevokeManagedChildSessions:output_type -> identity.v1.RevokeManagedChildSessionsResponse
+	172, // 529: identity.v1.IdentityService.DeactivateManagedChildAccount:output_type -> identity.v1.DeactivateManagedChildAccountResponse
+	174, // 530: identity.v1.IdentityService.ReactivateManagedChildAccount:output_type -> identity.v1.ReactivateManagedChildAccountResponse
+	176, // 531: identity.v1.IdentityService.DeleteManagedChildAccount:output_type -> identity.v1.DeleteManagedChildAccountResponse
+	136, // 532: identity.v1.IdentityService.CreateAgent:output_type -> identity.v1.CreateAgentResponse
+	138, // 533: identity.v1.IdentityService.ListAgents:output_type -> identity.v1.ListAgentsResponse
+	140, // 534: identity.v1.IdentityService.UpdateAgent:output_type -> identity.v1.UpdateAgentResponse
+	142, // 535: identity.v1.IdentityService.TransferAgent:output_type -> identity.v1.TransferAgentResponse
+	144, // 536: identity.v1.IdentityService.AcceptAgentTransfer:output_type -> identity.v1.AcceptAgentTransferResponse
+	146, // 537: identity.v1.IdentityService.DeclineAgentTransfer:output_type -> identity.v1.DeclineAgentTransferResponse
+	148, // 538: identity.v1.IdentityService.CancelAgentTransfer:output_type -> identity.v1.CancelAgentTransferResponse
+	150, // 539: identity.v1.IdentityService.ListIncomingAgentTransfers:output_type -> identity.v1.ListIncomingAgentTransfersResponse
+	152, // 540: identity.v1.IdentityService.DeactivateAgent:output_type -> identity.v1.DeactivateAgentResponse
+	154, // 541: identity.v1.IdentityService.ReactivateAgent:output_type -> identity.v1.ReactivateAgentResponse
+	156, // 542: identity.v1.IdentityService.DeleteAgent:output_type -> identity.v1.DeleteAgentResponse
+	179, // 543: identity.v1.IdentityService.RequestAdminHelp:output_type -> identity.v1.RequestAdminHelpResponse
+	181, // 544: identity.v1.IdentityService.ListHelpRequests:output_type -> identity.v1.ListHelpRequestsResponse
+	183, // 545: identity.v1.IdentityService.ResolveHelpRequest:output_type -> identity.v1.ResolveHelpRequestResponse
+	190, // 546: identity.v1.IdentityService.BeginPasskeyRegistration:output_type -> identity.v1.BeginPasskeyRegistrationResponse
+	192, // 547: identity.v1.IdentityService.CompletePasskeyRegistration:output_type -> identity.v1.CompletePasskeyRegistrationResponse
+	198, // 548: identity.v1.IdentityService.BeginPasskeySignup:output_type -> identity.v1.BeginPasskeySignupResponse
+	200, // 549: identity.v1.IdentityService.CompletePasskeySignup:output_type -> identity.v1.CompletePasskeySignupResponse
+	194, // 550: identity.v1.IdentityService.BeginPasskeyLogin:output_type -> identity.v1.BeginPasskeyLoginResponse
+	196, // 551: identity.v1.IdentityService.CompletePasskeyLogin:output_type -> identity.v1.CompletePasskeyLoginResponse
+	202, // 552: identity.v1.IdentityService.ListPasskeys:output_type -> identity.v1.ListPasskeysResponse
+	204, // 553: identity.v1.IdentityService.DeletePasskey:output_type -> identity.v1.DeletePasskeyResponse
+	206, // 554: identity.v1.IdentityService.InitiateQrLogin:output_type -> identity.v1.InitiateQrLoginResponse
+	208, // 555: identity.v1.IdentityService.GetQrLoginSession:output_type -> identity.v1.GetQrLoginSessionResponse
+	210, // 556: identity.v1.IdentityService.ApproveQrLogin:output_type -> identity.v1.ApproveQrLoginResponse
+	212, // 557: identity.v1.IdentityService.PollQrLogin:output_type -> identity.v1.PollQrLoginResponse
+	214, // 558: identity.v1.IdentityService.BeginTotpSetup:output_type -> identity.v1.BeginTotpSetupResponse
+	216, // 559: identity.v1.IdentityService.VerifyTotpSetup:output_type -> identity.v1.VerifyTotpSetupResponse
+	218, // 560: identity.v1.IdentityService.DisableTotp:output_type -> identity.v1.DisableTotpResponse
+	220, // 561: identity.v1.IdentityService.VerifyTotp:output_type -> identity.v1.VerifyTotpResponse
+	222, // 562: identity.v1.IdentityService.RegenerateRecoveryCodes:output_type -> identity.v1.RegenerateRecoveryCodesResponse
+	225, // 563: identity.v1.IdentityService.ListMySessions:output_type -> identity.v1.ListMySessionsResponse
+	227, // 564: identity.v1.IdentityService.RevokeSession:output_type -> identity.v1.RevokeSessionResponse
+	229, // 565: identity.v1.IdentityService.RevokeAllSessions:output_type -> identity.v1.RevokeAllSessionsResponse
+	231, // 566: identity.v1.IdentityService.SignOutEverywhere:output_type -> identity.v1.SignOutEverywhereResponse
+	234, // 567: identity.v1.IdentityService.ListAuditEvents:output_type -> identity.v1.ListAuditEventsResponse
+	24,  // 568: identity.v1.IdentityService.CreateUser:output_type -> identity.v1.CreateUserResponse
+	26,  // 569: identity.v1.IdentityService.GetUser:output_type -> identity.v1.GetUserResponse
+	28,  // 570: identity.v1.IdentityService.UpdateUser:output_type -> identity.v1.UpdateUserResponse
+	30,  // 571: identity.v1.IdentityService.DeleteUser:output_type -> identity.v1.DeleteUserResponse
+	32,  // 572: identity.v1.IdentityService.ListUsers:output_type -> identity.v1.ListUsersResponse
+	35,  // 573: identity.v1.IdentityService.CreateGroup:output_type -> identity.v1.CreateGroupResponse
+	37,  // 574: identity.v1.IdentityService.UpdateGroup:output_type -> identity.v1.UpdateGroupResponse
+	39,  // 575: identity.v1.IdentityService.DeleteGroup:output_type -> identity.v1.DeleteGroupResponse
+	41,  // 576: identity.v1.IdentityService.ListGroups:output_type -> identity.v1.ListGroupsResponse
+	43,  // 577: identity.v1.IdentityService.AddGroupMember:output_type -> identity.v1.AddGroupMemberResponse
+	45,  // 578: identity.v1.IdentityService.RemoveGroupMember:output_type -> identity.v1.RemoveGroupMemberResponse
+	47,  // 579: identity.v1.IdentityService.ListGroupMembers:output_type -> identity.v1.ListGroupMembersResponse
+	249, // 580: identity.v1.IdentityService.CreateDomain:output_type -> identity.v1.CreateDomainResponse
+	251, // 581: identity.v1.IdentityService.VerifyDomain:output_type -> identity.v1.VerifyDomainResponse
+	253, // 582: identity.v1.IdentityService.ListTenantDomains:output_type -> identity.v1.ListTenantDomainsResponse
+	255, // 583: identity.v1.IdentityService.SetDomainJoin:output_type -> identity.v1.SetDomainJoinResponse
+	264, // 584: identity.v1.IdentityService.CreateTenantInvitation:output_type -> identity.v1.CreateTenantInvitationResponse
+	266, // 585: identity.v1.IdentityService.GetTenantInvitation:output_type -> identity.v1.GetTenantInvitationResponse
+	268, // 586: identity.v1.IdentityService.SignUpWithTenantInvitation:output_type -> identity.v1.SignUpWithTenantInvitationResponse
+	270, // 587: identity.v1.IdentityService.AcceptTenantInvitation:output_type -> identity.v1.AcceptTenantInvitationResponse
+	272, // 588: identity.v1.IdentityService.ListTenantInvitations:output_type -> identity.v1.ListTenantInvitationsResponse
+	274, // 589: identity.v1.IdentityService.RevokeTenantInvitation:output_type -> identity.v1.RevokeTenantInvitationResponse
+	278, // 590: identity.v1.IdentityService.ListTenantMembers:output_type -> identity.v1.ListTenantMembersResponse
+	280, // 591: identity.v1.IdentityService.RemoveTenantMember:output_type -> identity.v1.RemoveTenantMemberResponse
+	282, // 592: identity.v1.IdentityService.SuspendTenantMember:output_type -> identity.v1.SuspendTenantMemberResponse
+	284, // 593: identity.v1.IdentityService.RestoreTenantMember:output_type -> identity.v1.RestoreTenantMemberResponse
+	286, // 594: identity.v1.IdentityService.TransferTenantOwnership:output_type -> identity.v1.TransferTenantOwnershipResponse
+	288, // 595: identity.v1.IdentityService.SetTenantMemberRole:output_type -> identity.v1.SetTenantMemberRoleResponse
+	262, // 596: identity.v1.IdentityService.CheckManagedAddresses:output_type -> identity.v1.CheckManagedAddressesResponse
+	277, // 597: identity.v1.IdentityService.ResetManagedAccount:output_type -> identity.v1.ResetManagedAccountResponse
+	295, // 598: identity.v1.IdentityService.CreateTenant:output_type -> identity.v1.CreateTenantResponse
+	298, // 599: identity.v1.IdentityService.ListMyTenants:output_type -> identity.v1.ListMyTenantsResponse
+	291, // 600: identity.v1.IdentityService.ListJoinableTenants:output_type -> identity.v1.ListJoinableTenantsResponse
+	293, // 601: identity.v1.IdentityService.JoinTenantByDomain:output_type -> identity.v1.JoinTenantByDomainResponse
+	236, // 602: identity.v1.IdentityService.InviteUser:output_type -> identity.v1.InviteUserResponse
+	22,  // 603: identity.v1.IdentityService.MergeUsers:output_type -> identity.v1.MergeUsersResponse
+	238, // 604: identity.v1.IdentityService.AcceptInvitation:output_type -> identity.v1.AcceptInvitationResponse
+	240, // 605: identity.v1.IdentityService.DeactivateUser:output_type -> identity.v1.DeactivateUserResponse
+	242, // 606: identity.v1.IdentityService.ReactivateUser:output_type -> identity.v1.ReactivateUserResponse
+	244, // 607: identity.v1.IdentityService.ResetUserPassword:output_type -> identity.v1.ResetUserPasswordResponse
+	246, // 608: identity.v1.IdentityService.SetUserQuota:output_type -> identity.v1.SetUserQuotaResponse
+	300, // 609: identity.v1.IdentityService.AdminCreateProject:output_type -> identity.v1.AdminCreateProjectResponse
+	302, // 610: identity.v1.IdentityService.AdminCreateProjectCredential:output_type -> identity.v1.AdminCreateProjectCredentialResponse
+	304, // 611: identity.v1.IdentityService.AdminRevokeProjectCredential:output_type -> identity.v1.AdminRevokeProjectCredentialResponse
+	306, // 612: identity.v1.IdentityService.AdminAddProjectAuthDomain:output_type -> identity.v1.AdminAddProjectAuthDomainResponse
+	309, // 613: identity.v1.IdentityService.AddProjectAuthDomain:output_type -> identity.v1.AddProjectAuthDomainResponse
+	311, // 614: identity.v1.IdentityService.VerifyProjectAuthDomain:output_type -> identity.v1.VerifyProjectAuthDomainResponse
+	313, // 615: identity.v1.IdentityService.ListProjectAuthDomains:output_type -> identity.v1.ListProjectAuthDomainsResponse
+	315, // 616: identity.v1.IdentityService.SetPrimaryAuthDomain:output_type -> identity.v1.SetPrimaryAuthDomainResponse
+	317, // 617: identity.v1.IdentityService.AdminCreateTenant:output_type -> identity.v1.AdminCreateTenantResponse
+	319, // 618: identity.v1.IdentityService.AdminAddTenantAdmin:output_type -> identity.v1.AdminAddTenantAdminResponse
+	321, // 619: identity.v1.IdentityService.AdminAddTenantMember:output_type -> identity.v1.AdminAddTenantMemberResponse
+	324, // 620: identity.v1.IdentityService.AdminGetTenant:output_type -> identity.v1.AdminGetTenantResponse
+	326, // 621: identity.v1.IdentityService.AdminListTenants:output_type -> identity.v1.AdminListTenantsResponse
+	328, // 622: identity.v1.IdentityService.AdminSuspendTenant:output_type -> identity.v1.AdminSuspendTenantResponse
+	330, // 623: identity.v1.IdentityService.AdminRestoreTenant:output_type -> identity.v1.AdminRestoreTenantResponse
+	332, // 624: identity.v1.IdentityService.AdminRecoverTenantOwnership:output_type -> identity.v1.AdminRecoverTenantOwnershipResponse
+	334, // 625: identity.v1.IdentityService.CreateFirstPlatformAdmin:output_type -> identity.v1.CreateFirstPlatformAdminResponse
+	336, // 626: identity.v1.IdentityService.AdminGrantPlatformAdmin:output_type -> identity.v1.AdminGrantPlatformAdminResponse
+	338, // 627: identity.v1.IdentityService.AdminRevokePlatformAdmin:output_type -> identity.v1.AdminRevokePlatformAdminResponse
+	341, // 628: identity.v1.IdentityService.AdminListPlatformAdmins:output_type -> identity.v1.AdminListPlatformAdminsResponse
+	439, // 629: identity.v1.IdentityService.ListLinkedIdentities:output_type -> identity.v1.ListLinkedIdentitiesResponse
+	441, // 630: identity.v1.IdentityService.LinkIdentity:output_type -> identity.v1.LinkIdentityResponse
+	443, // 631: identity.v1.IdentityService.UnlinkIdentity:output_type -> identity.v1.UnlinkIdentityResponse
+	344, // 632: identity.v1.IdentityService.UpsertLoginPolicy:output_type -> identity.v1.UpsertLoginPolicyResponse
+	346, // 633: identity.v1.IdentityService.GetLoginPolicy:output_type -> identity.v1.GetLoginPolicyResponse
+	348, // 634: identity.v1.IdentityService.DeleteLoginPolicy:output_type -> identity.v1.DeleteLoginPolicyResponse
+	350, // 635: identity.v1.IdentityService.UpsertProjectConfig:output_type -> identity.v1.UpsertProjectConfigResponse
+	352, // 636: identity.v1.IdentityService.GetProjectConfig:output_type -> identity.v1.GetProjectConfigResponse
+	354, // 637: identity.v1.IdentityService.AdminDescribeProjectSettings:output_type -> identity.v1.AdminDescribeProjectSettingsResponse
+	359, // 638: identity.v1.IdentityService.AdminGetServerSettings:output_type -> identity.v1.AdminGetServerSettingsResponse
+	362, // 639: identity.v1.IdentityService.AdminListProjects:output_type -> identity.v1.AdminListProjectsResponse
+	366, // 640: identity.v1.IdentityService.CreateProject:output_type -> identity.v1.CreateProjectResponse
+	368, // 641: identity.v1.IdentityService.ListMyProjects:output_type -> identity.v1.ListMyProjectsResponse
+	370, // 642: identity.v1.IdentityService.GetProjectSettings:output_type -> identity.v1.GetProjectSettingsResponse
+	372, // 643: identity.v1.IdentityService.UpdateProjectSettings:output_type -> identity.v1.UpdateProjectSettingsResponse
+	375, // 644: identity.v1.IdentityService.ListProjectUsers:output_type -> identity.v1.ListProjectUsersResponse
+	377, // 645: identity.v1.IdentityService.GetProjectUser:output_type -> identity.v1.GetProjectUserResponse
+	379, // 646: identity.v1.IdentityService.InviteProjectUser:output_type -> identity.v1.InviteProjectUserResponse
+	381, // 647: identity.v1.IdentityService.DeactivateProjectUser:output_type -> identity.v1.DeactivateProjectUserResponse
+	383, // 648: identity.v1.IdentityService.ReactivateProjectUser:output_type -> identity.v1.ReactivateProjectUserResponse
+	385, // 649: identity.v1.IdentityService.DeleteProjectUser:output_type -> identity.v1.DeleteProjectUserResponse
+	387, // 650: identity.v1.IdentityService.SendProjectUserPasswordReset:output_type -> identity.v1.SendProjectUserPasswordResetResponse
+	389, // 651: identity.v1.IdentityService.SetProjectUserRole:output_type -> identity.v1.SetProjectUserRoleResponse
+	393, // 652: identity.v1.IdentityService.AdminAppointProjectOwner:output_type -> identity.v1.AdminAppointProjectOwnerResponse
+	395, // 653: identity.v1.IdentityService.AdminListProjectMembers:output_type -> identity.v1.AdminListProjectMembersResponse
+	397, // 654: identity.v1.IdentityService.AdminRemoveProjectMember:output_type -> identity.v1.AdminRemoveProjectMemberResponse
+	400, // 655: identity.v1.IdentityService.AdminSetProjectOAuthProvider:output_type -> identity.v1.AdminSetProjectOAuthProviderResponse
+	432, // 656: identity.v1.IdentityService.SignInAnonymously:output_type -> identity.v1.SignInAnonymouslyResponse
+	436, // 657: identity.v1.IdentityService.UpgradeAnonymousAccount:output_type -> identity.v1.UpgradeAnonymousAccountResponse
+	402, // 658: identity.v1.IdentityService.AdminSetProjectAssurance:output_type -> identity.v1.AdminSetProjectAssuranceResponse
+	405, // 659: identity.v1.IdentityService.AdminGetProjectAssurance:output_type -> identity.v1.AdminGetProjectAssuranceResponse
+	407, // 660: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:output_type -> identity.v1.AdminDeleteProjectOAuthProviderResponse
+	414, // 661: identity.v1.IdentityService.AdminListProjectOAuthProviders:output_type -> identity.v1.AdminListProjectOAuthProvidersResponse
+	410, // 662: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:output_type -> identity.v1.AdminSetProjectOAuthHostClientResponse
+	412, // 663: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:output_type -> identity.v1.AdminDeleteProjectOAuthHostClientResponse
+	416, // 664: identity.v1.IdentityService.GetManagedChildAuthorization:output_type -> identity.v1.GetManagedChildAuthorizationResponse
+	419, // 665: identity.v1.IdentityService.ClassifyAccounts:output_type -> identity.v1.ClassifyAccountsResponse
+	422, // 666: identity.v1.IdentityService.LookupUsers:output_type -> identity.v1.LookupUsersResponse
+	424, // 667: identity.v1.IdentityService.MatchTenantMemberPhones:output_type -> identity.v1.MatchTenantMemberPhonesResponse
+	489, // 668: identity.v1.IdentityService.BeginReauthentication:output_type -> identity.v1.BeginReauthenticationResponse
+	491, // 669: identity.v1.IdentityService.VerifyReauthentication:output_type -> identity.v1.VerifyReauthenticationResponse
+	186, // 670: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:output_type -> identity.v1.BeginPasskeyEligibilityVerificationResponse
+	188, // 671: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:output_type -> identity.v1.CompletePasskeyEligibilityVerificationResponse
+	486, // 672: identity.v1.IdentityService.GetProjectEmailDelivery:output_type -> identity.v1.GetProjectEmailDeliveryResponse
+	493, // 673: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:output_type -> identity.v1.CreateNonHumanIdentityKeyApprovalResponse
+	495, // 674: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:output_type -> identity.v1.RegisterNonHumanIdentityKeyResponse
+	497, // 675: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:output_type -> identity.v1.RevokeNonHumanIdentityKeyResponse
+	500, // 676: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:output_type -> identity.v1.ListNonHumanIdentityKeysResponse
+	502, // 677: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:output_type -> identity.v1.StopNonHumanIdentityKeyResponse
+	462, // [462:678] is the sub-list for method output_type
+	246, // [246:462] is the sub-list for method input_type
+	246, // [246:246] is the sub-list for extension type_name
+	246, // [246:246] is the sub-list for extension extendee
+	0,   // [0:246] is the sub-list for field type_name
 }
 
 func init() { file_identity_v1_identity_proto_init() }
@@ -33408,7 +33413,7 @@ func file_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_identity_v1_identity_proto_rawDesc), len(file_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      20,
-			NumMessages:   483,
+			NumMessages:   486,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

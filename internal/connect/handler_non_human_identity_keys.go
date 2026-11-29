@@ -13,13 +13,13 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-// NonHumanIdentityKeyRegistrarHeader carries a
-// non_human_identity_key_registrar project credential
+// NonHumanIdentityKeyProvisionerHeader carries a
+// non_human_identity_key_provisioner project credential
 // ("<public id>.<secret>") to NonHumanIdentityKeyService's
 // RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey. Like
 // DirectoryKeyHeader it is not the Authorization header, so the JWT layer
 // never sees it.
-const NonHumanIdentityKeyRegistrarHeader = "X-Non-Human-Identity-Key-Registrar-Key"
+const NonHumanIdentityKeyProvisionerHeader = "X-Non-Human-Identity-Key-Provisioner-Key"
 
 const (
 	exchangeKindAgentMachine     = "agent_machine"
@@ -30,7 +30,7 @@ const (
 // with the reason stored on the key.
 var nonHumanIdentityKeyRevocationReasons = map[identitypb.NonHumanIdentityKeyRevocationReason]string{
 	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED:      service.NonHumanIdentityKeyUnenrolled,
-	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED:  service.NonHumanIdentityKeyDeviceRetired,
+	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED:         service.NonHumanIdentityKeyRetired,
 	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED:         service.NonHumanIdentityKeyRemoved,
 	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED: service.NonHumanIdentityKeyCompromised,
 	identitypb.NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED:         service.NonHumanIdentityKeyStopped,
@@ -48,7 +48,7 @@ func nonHumanIdentityKeyRevocationReason(stored string) identitypb.NonHumanIdent
 }
 
 func nonHumanIdentityKeyToProto(key *service.NonHumanIdentityKey) *identitypb.NonHumanIdentityKey {
-	out := &identitypb.NonHumanIdentityKey{KeyId: key.ID, EnrollmentId: key.EnrollmentID, AgentUserId: key.AgentUserID, Reference: key.Reference, DeviceId: key.DeviceID, ApprovedByUserId: key.ApprovedByUserID, OwnerUserId: key.AgentOwnerUserID, CreatedAt: timestamppb.New(time.UnixMilli(key.CreatedAtMs)), RevocationReason: nonHumanIdentityKeyRevocationReason(key.RevocationReason)}
+	out := &identitypb.NonHumanIdentityKey{KeyId: key.ID, ExternalId: key.ExternalID, AgentUserId: key.AgentUserID, Labels: key.Labels, ApprovedByUserId: key.ApprovedByUserID, OwnerUserId: key.AgentOwnerUserID, CreatedAt: timestamppb.New(time.UnixMilli(key.CreatedAtMs)), RevocationReason: nonHumanIdentityKeyRevocationReason(key.RevocationReason)}
 	if key.RevokedAtMs != 0 {
 		out.RevokedAt = timestamppb.New(time.UnixMilli(key.RevokedAtMs))
 	}
@@ -56,9 +56,10 @@ func nonHumanIdentityKeyToProto(key *service.NonHumanIdentityKey) *identitypb.No
 }
 
 // NonHumanIdentityKeyHandler serves NonHumanIdentityKeyService:
-// RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey for a registrar's
-// credential, CreateNonHumanIdentityKeyApproval, ListNonHumanIdentityKeys and
-// StopNonHumanIdentityKey for the signed-in person.
+// RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey for a
+// provisioning service's credential, CreateNonHumanIdentityKeyApproval,
+// ListNonHumanIdentityKeys and StopNonHumanIdentityKey for the signed-in
+// person.
 type NonHumanIdentityKeyHandler struct {
 	keys *service.NonHumanIdentityKeyService
 }
@@ -68,7 +69,7 @@ func NewNonHumanIdentityKeyHandler(keys *service.NonHumanIdentityKeyService) *No
 }
 
 func (h *NonHumanIdentityKeyHandler) CreateNonHumanIdentityKeyApproval(ctx context.Context, req *connect.Request[identitypb.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[identitypb.CreateNonHumanIdentityKeyApprovalResponse], error) {
-	approval, err := h.keys.CreateNonHumanIdentityKeyApproval(ctx, agentOAuthHuman(req.Header()), req.Msg.AgentUserId, req.Msg.Reference)
+	approval, err := h.keys.CreateNonHumanIdentityKeyApproval(ctx, agentOAuthHuman(req.Header()), req.Msg.AgentUserId, req.Msg.Labels)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -109,7 +110,7 @@ func (h *NonHumanIdentityKeyHandler) RegisterNonHumanIdentityKey(ctx context.Con
 	if req.Msg.Algorithm == identitypb.KeyAlgorithm_KEY_ALGORITHM_ECDSA_P256 {
 		algorithm = service.NonHumanIdentityKeyECDSAP256
 	}
-	id, err := h.keys.RegisterNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyRegistrarHeader), service.NonHumanIdentityKeyRegistration{EnrollmentID: req.Msg.EnrollmentId, AgentUserID: req.Msg.AgentUserId, Reference: req.Msg.Reference, DeviceID: req.Msg.DeviceId, PublicKey: req.Msg.PublicKey, Algorithm: algorithm, ApprovalID: req.Msg.ApprovalId})
+	id, err := h.keys.RegisterNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyProvisionerHeader), service.NonHumanIdentityKeyRegistration{ExternalID: req.Msg.ExternalId, AgentUserID: req.Msg.AgentUserId, Labels: req.Msg.Labels, PublicKey: req.Msg.PublicKey, Algorithm: algorithm, ApprovalID: req.Msg.ApprovalId})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -124,7 +125,7 @@ func (h *NonHumanIdentityKeyHandler) RevokeNonHumanIdentityKey(ctx context.Conte
 		}
 		deadline = req.Msg.Deadline.AsTime()
 	}
-	revokedAt, err := h.keys.RevokeNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyRegistrarHeader), req.Msg.EnrollmentId, nonHumanIdentityKeyRevocationReasons[req.Msg.Reason], deadline)
+	revokedAt, err := h.keys.RevokeNonHumanIdentityKey(ctx, req.Header().Get(NonHumanIdentityKeyProvisionerHeader), req.Msg.ExternalId, nonHumanIdentityKeyRevocationReasons[req.Msg.Reason], deadline)
 	if err != nil {
 		return nil, toConnectError(err)
 	}

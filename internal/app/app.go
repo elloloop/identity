@@ -698,14 +698,14 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 	}
 	if cfg.NonHumanIdentityKeysEnabled {
 		// A person's calls come first, so they are counted apart from the
-		// registrar's, which the service-wide prefix below matches: an
+		// provisioner's, which the service-wide prefix below matches: an
 		// approval on one budget, and seeing and stopping keys on another.
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure, Tag: "non_human_identity_key_approval", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
 		owner := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 		for _, path := range []string{identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure, identityconnectgen.NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure} {
 			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_key_owner", Limiter: owner})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.NonHumanIdentityKeyServiceName + "/", Tag: "non_human_identity_key_registrar", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
+		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.NonHumanIdentityKeyServiceName + "/", Tag: "non_human_identity_key_provisioner", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
 	}
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {

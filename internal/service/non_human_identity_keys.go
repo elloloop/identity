@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -32,11 +33,11 @@ const (
 )
 
 var (
-	ErrNonHumanIdentityKeysDisabled = errors.New("non-human identity keys are disabled")
-	ErrNonHumanIdentityKeyConflict  = errors.New("non-human identity key conflicts with an existing registration")
-	errNonHumanIdentityKeyRegistrar = fmt.Errorf("%w: invalid non-human identity key registrar credential", ErrPermissionDenied)
-	errNonHumanIdentityKeyApproval  = fmt.Errorf("%w: the approval is missing, expired, used by another enrollment or for another agent or reference", ErrPermissionDenied)
-	errNonHumanIdentityKeyUnknown   = fmt.Errorf("%w: the agent has no such key", ErrNotFound)
+	ErrNonHumanIdentityKeysDisabled   = errors.New("non-human identity keys are disabled")
+	ErrNonHumanIdentityKeyConflict    = errors.New("non-human identity key conflicts with an existing registration")
+	errNonHumanIdentityKeyProvisioner = fmt.Errorf("%w: invalid non-human identity key provisioner credential", ErrPermissionDenied)
+	errNonHumanIdentityKeyApproval    = fmt.Errorf("%w: the approval is missing, expired, used by another external id, for another agent, or names a label the registration does not carry", ErrPermissionDenied)
+	errNonHumanIdentityKeyUnknown     = fmt.Errorf("%w: the agent has no such key", ErrNotFound)
 )
 
 // The operations a person makes on an agent's keys, authorized and audited
@@ -49,24 +50,23 @@ var (
 // NonHumanIdentityKeyRegistration is one RegisterNonHumanIdentityKey request.
 // Algorithm is NonHumanIdentityKeyECDSAP256 and PublicKey a DER
 // SubjectPublicKeyInfo of a P-256 key; ApprovalID is an approval for
-// AgentUserID and Reference.
+// AgentUserID whose labels are all among Labels.
 type NonHumanIdentityKeyRegistration struct {
-	EnrollmentID string
-	AgentUserID  string
-	Reference    string
-	DeviceID     string
-	PublicKey    []byte
-	Algorithm    string
-	ApprovalID   string
+	ExternalID  string
+	AgentUserID string
+	Labels      map[string]string
+	PublicKey   []byte
+	Algorithm   string
+	ApprovalID  string
 }
 
 // NonHumanIdentityKeyService lets a signed-in person approve a non-human
-// identity key for an agent, a registrar (a service holding a
-// non_human_identity_key_registrar credential) register the key with that
-// approval and revoke it, a device exchange a challenge signed with the key
-// for an access token for the agent, and the agent's owner or a project admin
-// see its keys and stop them. The token's identity fields always come from
-// the stored key, and its act.sub from the approval.
+// identity key for an agent, a provisioning service (a service holding a
+// non_human_identity_key_provisioner credential) register the key with that
+// approval and revoke it, the key's holder exchange a challenge signed with
+// it for an access token for the agent, and the agent's owner or a project
+// admin see its keys and stop them. What the token says of the key always
+// comes from the stored key, and its act.sub from the approval.
 //
 // The rules it shares with every other way an agent gets a token are
 // AuthService's, never its own: who may act on an agent
@@ -119,7 +119,7 @@ func NewNonHumanIdentityKeyService(auth *AuthService, credentials DirectoryCrede
 		return nil, err
 	}
 	if credentials == nil {
-		return nil, errors.New("non-human identity keys require the postgres control plane for non_human_identity_key_registrar credentials")
+		return nil, errors.New("non-human identity keys require the postgres control plane for non_human_identity_key_provisioner credentials")
 	}
 	if _, ok := base.WithProject(auth.cfg.DefaultProjectID).(NonHumanIdentityKeyRepository); !ok {
 		return nil, errors.New("non-human identity keys require the postgres repository")
@@ -144,30 +144,32 @@ func (s *NonHumanIdentityKeyService) repo(ctx context.Context) NonHumanIdentityK
 	return s.accounts(ctx).(NonHumanIdentityKeyRepository)
 }
 
-// registrar authenticates presentedKey as a non_human_identity_key_registrar
-// credential and returns it with ctx scoped to its project.
-func (s *NonHumanIdentityKeyService) registrar(ctx context.Context, presentedKey string) (context.Context, *AdminProjectCredential, error) {
+// provisioner authenticates presentedKey as a
+// non_human_identity_key_provisioner credential and returns it with ctx
+// scoped to its project.
+func (s *NonHumanIdentityKeyService) provisioner(ctx context.Context, presentedKey string) (context.Context, *AdminProjectCredential, error) {
 	publicID, secret, ok := strings.Cut(presentedKey, rawKeySeparator)
 	if !ok || publicID == "" || secret == "" {
-		return ctx, nil, errNonHumanIdentityKeyRegistrar
+		return ctx, nil, errNonHumanIdentityKeyProvisioner
 	}
-	cred, reason, err := checkProjectCredential(ctx, s.credentials, CredentialKindNonHumanIdentityKeyRegistrar, publicID, secret)
+	cred, reason, err := checkProjectCredential(ctx, s.credentials, CredentialKindNonHumanIdentityKeyProvisioner, publicID, secret)
 	if err != nil {
 		return ctx, nil, err
 	}
 	if cred == nil {
-		return ctx, nil, errNonHumanIdentityKeyRegistrar
+		return ctx, nil, errNonHumanIdentityKeyProvisioner
 	}
 	ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID})
 	if reason != "" {
-		s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRegistrarRefused, audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
-		return ctx, nil, errNonHumanIdentityKeyRegistrar
+		s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyProvisionerRefused, audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
+		return ctx, nil, errNonHumanIdentityKeyProvisioner
 	}
 	return ctx, cred, nil
 }
 
-// RegisterNonHumanIdentityKey stores the enrollment's key, or returns the key
-// id the enrollment already has when the registration is the same.
+// RegisterNonHumanIdentityKey stores the key under its external id, or
+// returns the key id that external id already has when the registration is
+// the same.
 func (s *NonHumanIdentityKeyService) RegisterNonHumanIdentityKey(ctx context.Context, presentedKey string, input NonHumanIdentityKeyRegistration) (string, error) {
 	id, result, err := s.register(ctx, presentedKey, input)
 	s.metrics.registered.WithLabelValues(result).Inc()
@@ -175,13 +177,14 @@ func (s *NonHumanIdentityKeyService) RegisterNonHumanIdentityKey(ctx context.Con
 }
 
 func (s *NonHumanIdentityKeyService) register(ctx context.Context, presentedKey string, input NonHumanIdentityKeyRegistration) (string, string, error) {
-	ctx, cred, err := s.registrar(ctx, presentedKey)
+	ctx, cred, err := s.provisioner(ctx, presentedKey)
 	if err != nil {
 		return "", registrationResult(err), err
 	}
-	if !validOAuthClientID(input.EnrollmentID) || !validOAuthClientID(input.AgentUserID) || !validOAuthClientID(input.Reference) || !validOAuthClientID(input.DeviceID) || !validNonHumanIdentityPublicKey(input.Algorithm, input.PublicKey) {
+	if !validOAuthClientID(input.ExternalID) || !validOAuthClientID(input.AgentUserID) || !validNonHumanIdentityKeyLabels(input.Labels) || !validNonHumanIdentityPublicKey(input.Algorithm, input.PublicKey) {
 		return "", "invalid", ErrInvalidArgument
 	}
+	input.Labels = keptLabels(input.Labels)
 	if !validOAuthClientID(input.ApprovalID) {
 		return "", "approval_refused", s.refuseApproval(ctx, cred, input)
 	}
@@ -192,10 +195,10 @@ func (s *NonHumanIdentityKeyService) register(ctx context.Context, presentedKey 
 	if agent == nil {
 		return "", "invalid", ErrInvalidArgument
 	}
-	proposal := &NonHumanIdentityKey{ID: rand.Text(), EnrollmentID: input.EnrollmentID, AgentUserID: input.AgentUserID, Reference: input.Reference, DeviceID: input.DeviceID, PublicKey: input.PublicKey, Algorithm: input.Algorithm, ApprovalID: input.ApprovalID, AgentOwnerUserID: agent.OwnerUserID, RegistrarCredentialID: cred.ID, CreatedAtMs: s.auth.nowMs()}
+	proposal := &NonHumanIdentityKey{ID: rand.Text(), ExternalID: input.ExternalID, AgentUserID: input.AgentUserID, Labels: input.Labels, PublicKey: input.PublicKey, Algorithm: input.Algorithm, ApprovalID: input.ApprovalID, AgentOwnerUserID: agent.OwnerUserID, ProvisionerCredentialID: cred.ID, CreatedAtMs: s.auth.nowMs()}
 	stored, err := s.repo(ctx).RegisterNonHumanIdentityKey(ctx, proposal)
 	switch {
-	case errors.Is(err, ErrAlreadyExists), errors.Is(err, ErrNonHumanIdentityKeyEnrollmentRevoked):
+	case errors.Is(err, ErrAlreadyExists), errors.Is(err, ErrNonHumanIdentityKeyExternalIDRevoked):
 		return "", "conflict", ErrNonHumanIdentityKeyConflict
 	case errors.Is(err, ErrNonHumanIdentityKeyApprovalRefused):
 		return "", "approval_refused", s.refuseApproval(ctx, cred, input)
@@ -203,18 +206,18 @@ func (s *NonHumanIdentityKeyService) register(ctx context.Context, presentedKey 
 		return "", "error", err
 	}
 	if stored.ID != proposal.ID {
-		if stored.RevokedAtMs != 0 || stored.AgentUserID != input.AgentUserID || stored.Reference != input.Reference || stored.DeviceID != input.DeviceID || stored.Algorithm != input.Algorithm || stored.ApprovalID != input.ApprovalID || !bytes.Equal(stored.PublicKey, input.PublicKey) {
+		if stored.RevokedAtMs != 0 || stored.AgentUserID != input.AgentUserID || !maps.Equal(stored.Labels, input.Labels) || stored.Algorithm != input.Algorithm || stored.ApprovalID != input.ApprovalID || !bytes.Equal(stored.PublicKey, input.PublicKey) {
 			return "", "conflict", ErrNonHumanIdentityKeyConflict
 		}
 		return stored.ID, "existing", nil
 	}
 	fingerprint := sha256.Sum256(stored.PublicKey)
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.AgentUserID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "enrollment_id": stored.EnrollmentID, "device_id": stored.DeviceID, "reference": stored.Reference, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "approval_id": stored.ApprovalID, "approved_by_user_id": stored.ApprovedByUserID, "agent_owner_user_id": stored.AgentOwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyRegistered, audit.WithActor(credentialActor(cred)), audit.WithTarget(stored.AgentUserID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"key_id": stored.ID, "external_id": stored.ExternalID, "labels": stored.Labels, "algorithm": stored.Algorithm, "key_fingerprint": hex.EncodeToString(fingerprint[:]), "approval_id": stored.ApprovalID, "approved_by_user_id": stored.ApprovedByUserID, "agent_owner_user_id": stored.AgentOwnerUserID}))
 	return stored.ID, "created", nil
 }
 
 func (s *NonHumanIdentityKeyService) refuseApproval(ctx context.Context, cred *AdminProjectCredential, input NonHumanIdentityKeyRegistration) error {
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.AgentUserID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"enrollment_id": input.EnrollmentID, "reference": input.Reference, "has_approval_id": input.ApprovalID != ""}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(credentialActor(cred)), audit.WithTarget(input.AgentUserID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"external_id": input.ExternalID, "labels": input.Labels, "has_approval_id": input.ApprovalID != ""}))
 	return errNonHumanIdentityKeyApproval
 }
 
@@ -229,29 +232,29 @@ func registrationResult(err error) string {
 	}
 }
 
-// RevokeNonHumanIdentityKey makes the enrollment's key stop working at
-// deadline, or now when deadline is zero or past, and returns when it stops
-// working. A key that already stops sooner keeps its time. An enrollment with
-// no key is ended at once, so that no key can be registered for it
-// afterwards, and the time returned is zero.
-func (s *NonHumanIdentityKeyService) RevokeNonHumanIdentityKey(ctx context.Context, presentedKey, enrollmentID, reason string, deadline time.Time) (time.Time, error) {
-	ctx, cred, err := s.registrar(ctx, presentedKey)
+// RevokeNonHumanIdentityKey makes the key registered under externalID stop
+// working at deadline, or now when deadline is zero or past, and returns when
+// it stops working. A key that already stops sooner keeps its time. An
+// external id with no key is ended at once, so that no key can be registered
+// under it afterwards, and the time returned is zero.
+func (s *NonHumanIdentityKeyService) RevokeNonHumanIdentityKey(ctx context.Context, presentedKey, externalID, reason string, deadline time.Time) (time.Time, error) {
+	ctx, cred, err := s.provisioner(ctx, presentedKey)
 	if err != nil {
 		return time.Time{}, err
 	}
 	now := s.auth.nowFunc()
-	if !validOAuthClientID(enrollmentID) || !validNonHumanIdentityKeyRevocationReason(reason) || deadline.After(now.Add(MaxNonHumanIdentityKeyDrain)) {
+	if !validOAuthClientID(externalID) || !validNonHumanIdentityKeyRevocationReason(reason) || deadline.After(now.Add(MaxNonHumanIdentityKeyDrain)) {
 		return time.Time{}, ErrInvalidArgument
 	}
 	at, schedule := now, nonHumanIdentityKeyRevokedImmediately
 	if deadline.After(now) {
 		at, schedule = deadline, nonHumanIdentityKeyRevokedAtDeadline
 	}
-	revocation, err := s.repo(ctx).RevokeNonHumanIdentityKey(ctx, enrollmentID, reason, at.UnixMilli(), now.UnixMilli())
+	revocation, err := s.repo(ctx).RevokeNonHumanIdentityKey(ctx, externalID, reason, at.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return time.Time{}, err
 	}
-	s.recordRevocation(ctx, revocation, enrollmentID, reason, schedule, audit.WithActor(credentialActor(cred)))
+	s.recordRevocation(ctx, revocation, externalID, reason, schedule, audit.WithActor(credentialActor(cred)))
 	if revocation.KeyID == "" {
 		return time.Time{}, nil
 	}
@@ -259,14 +262,14 @@ func (s *NonHumanIdentityKeyService) RevokeNonHumanIdentityKey(ctx context.Conte
 }
 
 // recordRevocation counts and audits a revocation that recorded something
-// new; by names who made it. The event's target is the key. An enrollment
+// new; by names who made it. The event's target is the key. An external id
 // ended before it had a key names none, says so in key_registered, and is
 // not counted: no key stopped.
-func (s *NonHumanIdentityKeyService) recordRevocation(ctx context.Context, revocation NonHumanIdentityKeyRevocation, enrollmentID, reason, schedule string, by ...audit.Option) {
+func (s *NonHumanIdentityKeyService) recordRevocation(ctx context.Context, revocation NonHumanIdentityKeyRevocation, externalID, reason, schedule string, by ...audit.Option) {
 	if !revocation.Changed {
 		return
 	}
-	details := map[string]any{"enrollment_id": enrollmentID, "reason": reason, "key_registered": revocation.KeyID != ""}
+	details := map[string]any{"external_id": externalID, "reason": reason, "key_registered": revocation.KeyID != ""}
 	options := []audit.Option{audit.WithSuccess(true), audit.WithDetails(details)}
 	if revocation.KeyID != "" {
 		details["revoked_at_ms"] = revocation.StopsAtMs
@@ -321,14 +324,14 @@ func (s *NonHumanIdentityKeyService) StopNonHumanIdentityKey(ctx context.Context
 		return time.Time{}, errNonHumanIdentityKeyUnknown
 	}
 	now := s.auth.nowMs()
-	revocation, err := repo.RevokeNonHumanIdentityKey(ctx, key.EnrollmentID, NonHumanIdentityKeyStopped, now, now)
+	revocation, err := repo.RevokeNonHumanIdentityKey(ctx, key.ExternalID, NonHumanIdentityKeyStopped, now, now)
 	if err != nil {
 		return time.Time{}, err
 	}
 	if revocation.KeyID != key.ID {
 		return time.Time{}, errNonHumanIdentityKeyUnknown
 	}
-	s.recordRevocation(ctx, revocation, key.EnrollmentID, NonHumanIdentityKeyStopped, nonHumanIdentityKeyRevokedImmediately, audit.WithActor(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
+	s.recordRevocation(ctx, revocation, key.ExternalID, NonHumanIdentityKeyStopped, nonHumanIdentityKeyRevokedImmediately, audit.WithActor(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
 	return time.UnixMilli(revocation.StopsAtMs), nil
 }
 
@@ -362,7 +365,7 @@ func (s *NonHumanIdentityKeyService) CreateChallenge(ctx context.Context, keyID 
 }
 
 // Exchange verifies proof against the key's single-use challenge and issues
-// an access token naming the key's agent, enrollment, device and reference.
+// an access token naming the key's agent, external id and labels.
 func (s *NonHumanIdentityKeyService) Exchange(ctx context.Context, keyID string, proof AgentMachineProof) (*AgentOAuthTokens, error) {
 	key, err := s.activeKey(ctx, keyID)
 	if err != nil {
@@ -404,12 +407,12 @@ func (s *NonHumanIdentityKeyService) Exchange(ctx context.Context, keyID string,
 		return nil, ErrUnauthenticated
 	}
 	project := s.auth.projectID(ctx)
-	claims := jwtpkg.NonHumanIdentityAccessClaims{Sub: key.AgentUserID, Kind: UserKindAgent, Actor: jwtpkg.DelegatedActor{Sub: key.ApprovedByUserID}, Issuer: s.auth.cfg.JWTIssuer, Project: project, Audience: []string{s.auth.cfg.JWTAudience}, EnrollmentID: key.EnrollmentID, DeviceID: key.DeviceID, Reference: key.Reference, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
+	claims := jwtpkg.NonHumanIdentityAccessClaims{Sub: key.AgentUserID, Kind: UserKindAgent, Actor: jwtpkg.DelegatedActor{Sub: key.ApprovedByUserID}, Issuer: s.auth.cfg.JWTIssuer, Project: project, Audience: []string{s.auth.cfg.JWTAudience}, ExternalID: key.ExternalID, Labels: key.Labels, IssuedAt: issuedAt, ExpiresAt: expiresAt, JWTID: rand.Text()}
 	token, err := s.signer.SignNonHumanIdentityAccessToken(ctx, claims)
 	if err != nil {
 		return nil, err
 	}
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyTokenIssued, audit.WithActor(key.AgentUserID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"enrollment_id": key.EnrollmentID, "device_id": key.DeviceID, "reference": key.Reference, "approved_by_user_id": key.ApprovedByUserID, "agent_owner_user_id": key.AgentOwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyTokenIssued, audit.WithActor(key.AgentUserID), audit.WithTarget(key.ID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"external_id": key.ExternalID, "labels": key.Labels, "approved_by_user_id": key.ApprovedByUserID, "agent_owner_user_id": key.AgentOwnerUserID}))
 	return &AgentOAuthTokens{AccessToken: token, ExpiresIn: uint64(lifetime)}, nil
 }
 
@@ -503,14 +506,48 @@ func (s *NonHumanIdentityKeyService) activeAgent(ctx context.Context, agentUserI
 	return user, nil
 }
 
-// validNonHumanIdentityKeyRevocationReason reports whether a registrar may give
-// reason; NonHumanIdentityKeyStopped is a person's alone.
+// validNonHumanIdentityKeyRevocationReason reports whether a provisioning
+// service may give reason; NonHumanIdentityKeyStopped is a person's alone.
 func validNonHumanIdentityKeyRevocationReason(reason string) bool {
 	switch reason {
-	case NonHumanIdentityKeyUnenrolled, NonHumanIdentityKeyDeviceRetired, NonHumanIdentityKeyRemoved, NonHumanIdentityKeyCompromised:
+	case NonHumanIdentityKeyUnenrolled, NonHumanIdentityKeyRetired, NonHumanIdentityKeyRemoved, NonHumanIdentityKeyCompromised:
 		return true
 	}
 	return false
+}
+
+// validNonHumanIdentityKeyLabels reports whether labels are within the limits
+// a key's and an approval's labels share. No labels at all are within them.
+func validNonHumanIdentityKeyLabels(labels map[string]string) bool {
+	if len(labels) > MaxNonHumanIdentityKeyLabels {
+		return false
+	}
+	for name, value := range labels {
+		if !validNonHumanIdentityKeyLabelName(name) || len(value) > MaxNonHumanIdentityKeyLabelValueBytes || !validOAuthClientID(value) {
+			return false
+		}
+	}
+	return true
+}
+
+// keptLabels is labels as a key or an approval keeps them: never nil, so
+// that a key with none stores, shows and carries an empty set.
+func keptLabels(labels map[string]string) map[string]string {
+	if labels == nil {
+		return map[string]string{}
+	}
+	return labels
+}
+
+// validNonHumanIdentityKeyLabelName accepts lower-case letters, digits and
+// "_", starting with a letter, up to the limit on a name.
+func validNonHumanIdentityKeyLabelName(name string) bool {
+	if name == "" || len(name) > MaxNonHumanIdentityKeyLabelNameBytes || name[0] < 'a' || name[0] > 'z' {
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_'
+	})
 }
 
 // validNonHumanIdentityPublicKey accepts only the canonical DER

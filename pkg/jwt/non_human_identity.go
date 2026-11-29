@@ -11,24 +11,24 @@ import (
 )
 
 // NonHumanIdentityAccessClaims is the at+jwt access token an agent account
-// receives for one enrollment on one device. Its identity fields come from
-// the registered non-human identity key, so a verifier can trust that identity
-// issued them as it trusts sub; enrollment_id, device_id and reference are
-// what the key's registrar said they were. act.sub is the person whose
-// approval the key was registered with.
+// receives through one registered non-human identity key. Everything in it
+// is read from the key, never from the request that asked for it. sub and
+// act.sub are identity's own: the agent, and the person whose approval the
+// key was registered with. external_id and labels are what the provisioning
+// service said of the key when it registered it; identity repeats them and
+// has verified neither. A key with no labels carries an empty set.
 type NonHumanIdentityAccessClaims struct {
-	Sub          string         `json:"sub"`
-	Kind         string         `json:"kind"`
-	Actor        DelegatedActor `json:"act"`
-	Issuer       string         `json:"iss"`
-	Project      string         `json:"project"`
-	Audience     []string       `json:"aud"`
-	EnrollmentID string         `json:"enrollment_id"`
-	DeviceID     string         `json:"device_id"`
-	Reference    string         `json:"reference"`
-	IssuedAt     int64          `json:"iat"`
-	ExpiresAt    int64          `json:"exp"`
-	JWTID        string         `json:"jti"`
+	Sub        string            `json:"sub"`
+	Kind       string            `json:"kind"`
+	Actor      DelegatedActor    `json:"act"`
+	Issuer     string            `json:"iss"`
+	Project    string            `json:"project"`
+	Audience   []string          `json:"aud"`
+	ExternalID string            `json:"external_id"`
+	Labels     map[string]string `json:"labels"`
+	IssuedAt   int64             `json:"iat"`
+	ExpiresAt  int64             `json:"exp"`
+	JWTID      string            `json:"jti"`
 }
 
 // NonHumanIdentitySigner signs non-human identity tokens under the at+jwt
@@ -39,7 +39,7 @@ type NonHumanIdentitySigner interface {
 }
 
 func (c NonHumanIdentityAccessClaims) Validate() error {
-	if c.Sub == "" || c.Kind != "agent" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.EnrollmentID == "" || c.DeviceID == "" || c.Reference == "" || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
+	if c.Sub == "" || c.Kind != "agent" || c.Actor.Sub == "" || c.Actor.Sub == c.Sub || c.Issuer == "" || c.Project == "" || len(c.Audience) != 1 || c.Audience[0] == "" || c.ExternalID == "" || c.Labels == nil || c.JWTID == "" || c.IssuedAt <= 0 || c.ExpiresAt <= c.IssuedAt {
 		return errors.New("invalid non-human identity token claims")
 	}
 	return nil
@@ -49,7 +49,7 @@ func (c NonHumanIdentityAccessClaims) ClaimsMap() (map[string]any, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	return map[string]any{"sub": c.Sub, "kind": c.Kind, "act": c.Actor, "iss": c.Issuer, "project": c.Project, "aud": c.Audience, "enrollment_id": c.EnrollmentID, "device_id": c.DeviceID, "reference": c.Reference, "iat": c.IssuedAt, "exp": c.ExpiresAt, "jti": c.JWTID}, nil
+	return map[string]any{"sub": c.Sub, "kind": c.Kind, "act": c.Actor, "iss": c.Issuer, "project": c.Project, "aud": c.Audience, "external_id": c.ExternalID, "labels": c.Labels, "iat": c.IssuedAt, "exp": c.ExpiresAt, "jti": c.JWTID}, nil
 }
 
 // VerifyNonHumanIdentityAccessToken verifies a non-human identity token's

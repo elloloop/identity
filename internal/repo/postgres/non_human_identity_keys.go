@@ -2,57 +2,80 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elloloop/identity/internal/service"
 )
 
-const nonHumanIdentityKeyColumns = `id,enrollment_id,agent_user_id,reference,device_id,public_key,algorithm,approval_id,approved_by_user_id,agent_owner_user_id,registrar_credential_id,created_at_ms,revoked_at_ms,revocation_reason`
+const nonHumanIdentityKeyColumns = `id,external_id,agent_user_id,labels,public_key,algorithm,approval_id,approved_by_user_id,agent_owner_user_id,provisioner_credential_id,created_at_ms,revoked_at_ms,revocation_reason`
 
-// nonHumanIdentityKeyRegistrarActive holds for the non_human_identity_keys
+// nonHumanIdentityKeyProvisionerActive holds for the non_human_identity_keys
 // row aliased k while the credential that registered it is active: a key
 // registered by a credential that is revoked, or gone, works for nothing.
-const nonHumanIdentityKeyRegistrarActive = `EXISTS (SELECT 1 FROM project_credentials pc WHERE pc.id=k.registrar_credential_id AND pc.project_id=k.project_id AND pc.status='` + credentialStatusActive + `')`
+const nonHumanIdentityKeyProvisionerActive = `EXISTS (SELECT 1 FROM project_credentials pc WHERE pc.id=k.provisioner_credential_id AND pc.project_id=k.project_id AND pc.status='` + credentialStatusActive + `')`
 
 func scanNonHumanIdentityKey(row pgx.Row) (*service.NonHumanIdentityKey, error) {
 	var key service.NonHumanIdentityKey
-	err := row.Scan(&key.ID, &key.EnrollmentID, &key.AgentUserID, &key.Reference, &key.DeviceID, &key.PublicKey, &key.Algorithm, &key.ApprovalID, &key.ApprovedByUserID, &key.AgentOwnerUserID, &key.RegistrarCredentialID, &key.CreatedAtMs, &key.RevokedAtMs, &key.RevocationReason)
+	var labels []byte
+	err := row.Scan(&key.ID, &key.ExternalID, &key.AgentUserID, &labels, &key.PublicKey, &key.Algorithm, &key.ApprovalID, &key.ApprovedByUserID, &key.AgentOwnerUserID, &key.ProvisionerCredentialID, &key.CreatedAtMs, &key.RevokedAtMs, &key.RevocationReason)
 	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(labels, &key.Labels); err != nil {
 		return nil, err
 	}
 	return &key, nil
 }
 
-// nonHumanIdentityKeyEnrollmentLockKey serialises registering and revoking one
-// enrollment, so an enrollment revoked before it has a key can never gain
-// one.
-func nonHumanIdentityKeyEnrollmentLockKey(projectID, enrollmentID string) string {
-	return advisoryKey("non_human_identity_key_enrollment", projectID, enrollmentID)
+// nonHumanIdentityKeyLabelsJSON is labels as the labels column stores them: a
+// JSON object, empty when there are none.
+func nonHumanIdentityKeyLabelsJSON(labels map[string]string) (string, error) {
+	if labels == nil {
+		return "{}", nil
+	}
+	encoded, err := json.Marshal(labels)
+	return string(encoded), err
+}
+
+// nonHumanIdentityKeyExternalIDLockKey serialises registering and revoking
+// one external id, so an external id revoked before it has a key can never
+// gain one.
+func nonHumanIdentityKeyExternalIDLockKey(projectID, externalID string) string {
+	return advisoryKey("non_human_identity_key_external_id", projectID, externalID)
 }
 
 func (r *pgRepository) CreateNonHumanIdentityKeyApproval(ctx context.Context, approval *service.NonHumanIdentityKeyApproval) error {
-	_, err := r.pool.Exec(ctx, `INSERT INTO non_human_identity_key_approvals(project_id,id,approved_by_user_id,agent_owner_user_id,agent_user_id,reference,created_at_ms,expires_at_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, r.projectID, approval.ID, approval.ApprovedByUserID, approval.AgentOwnerUserID, approval.AgentUserID, approval.Reference, approval.CreatedAtMs, approval.ExpiresAtMs)
+	labels, err := nonHumanIdentityKeyLabelsJSON(approval.Labels)
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.Exec(ctx, `INSERT INTO non_human_identity_key_approvals(project_id,id,approved_by_user_id,agent_owner_user_id,agent_user_id,labels,created_at_ms,expires_at_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)`, r.projectID, approval.ID, approval.ApprovedByUserID, approval.AgentOwnerUserID, approval.AgentUserID, labels, approval.CreatedAtMs, approval.ExpiresAtMs)
 	return wrapPgErr("CreateNonHumanIdentityKeyApproval", err)
 }
 
-// RegisterNonHumanIdentityKey holds the enrollment's lock from its first read
-// to its commit, so a concurrent registration of the same enrollment waits
-// and then finds the key stored, and a concurrent revocation runs wholly
-// before or after it. An enrollment that already has a key leaves the
+// RegisterNonHumanIdentityKey holds the external id's lock from its first
+// read to its commit, so a concurrent registration under the same external id
+// waits and then finds the key stored, and a concurrent revocation runs
+// wholly before or after it. An external id that already has a key leaves the
 // approval unused.
 func (r *pgRepository) RegisterNonHumanIdentityKey(ctx context.Context, key *service.NonHumanIdentityKey) (*service.NonHumanIdentityKey, error) {
 	const op = "RegisterNonHumanIdentityKey"
+	labels, err := nonHumanIdentityKeyLabelsJSON(key.Labels)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err = lockXact(ctx, tx, op, nonHumanIdentityKeyEnrollmentLockKey(r.projectID, key.EnrollmentID)); err != nil {
+	if err = lockXact(ctx, tx, op, nonHumanIdentityKeyExternalIDLockKey(r.projectID, key.ExternalID)); err != nil {
 		return nil, err
 	}
-	stored, err := scanNonHumanIdentityKey(tx.QueryRow(ctx, `SELECT `+nonHumanIdentityKeyColumns+` FROM non_human_identity_keys WHERE project_id=$1 AND enrollment_id=$2`, r.projectID, key.EnrollmentID))
+	stored, err := scanNonHumanIdentityKey(tx.QueryRow(ctx, `SELECT `+nonHumanIdentityKeyColumns+` FROM non_human_identity_keys WHERE project_id=$1 AND external_id=$2`, r.projectID, key.ExternalID))
 	if err == nil {
 		return stored, nil
 	}
@@ -60,28 +83,31 @@ func (r *pgRepository) RegisterNonHumanIdentityKey(ctx context.Context, key *ser
 		return nil, wrapPgErr(op, err)
 	}
 	var revoked bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM non_human_identity_key_revoked_enrollments WHERE project_id=$1 AND enrollment_id=$2)`, r.projectID, key.EnrollmentID).Scan(&revoked); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM non_human_identity_key_revoked_external_ids WHERE project_id=$1 AND external_id=$2)`, r.projectID, key.ExternalID).Scan(&revoked); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
 	if revoked {
-		return nil, service.ErrNonHumanIdentityKeyEnrollmentRevoked
+		return nil, service.ErrNonHumanIdentityKeyExternalIDRevoked
 	}
 
 	registered := *key
 	registered.RevokedAtMs, registered.RevocationReason = 0, ""
+	if registered.Labels == nil {
+		registered.Labels = map[string]string{}
+	}
 	// agent_owner_user_id<>'' keeps an approval made before owners were
-	// recorded from matching an agent that has none, and reference<>'' one
-	// made before an approval named a single reference.
-	err = tx.QueryRow(ctx, `UPDATE non_human_identity_key_approvals SET used_at_ms=$3,used_enrollment_id=$4 WHERE project_id=$1 AND id=$2 AND used_enrollment_id='' AND expires_at_ms>$3 AND agent_user_id=$5 AND agent_owner_user_id=$6 AND agent_owner_user_id<>'' AND reference=$7 AND reference<>'' RETURNING approved_by_user_id`,
-		r.projectID, key.ApprovalID, key.CreatedAtMs, key.EnrollmentID, key.AgentUserID, key.AgentOwnerUserID, key.Reference).Scan(&registered.ApprovedByUserID)
+	// recorded from matching an agent that has none. $7 @> labels holds when
+	// the key carries every label of the approval with the same value.
+	err = tx.QueryRow(ctx, `UPDATE non_human_identity_key_approvals SET used_at_ms=$3,used_external_id=$4 WHERE project_id=$1 AND id=$2 AND used_external_id='' AND expires_at_ms>$3 AND agent_user_id=$5 AND agent_owner_user_id=$6 AND agent_owner_user_id<>'' AND $7::jsonb @> labels RETURNING approved_by_user_id`,
+		r.projectID, key.ApprovalID, key.CreatedAtMs, key.ExternalID, key.AgentUserID, key.AgentOwnerUserID, labels).Scan(&registered.ApprovedByUserID)
 	if noRows(err) {
 		return nil, service.ErrNonHumanIdentityKeyApprovalRefused
 	}
 	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO non_human_identity_keys(project_id,`+nonHumanIdentityKeyColumns+`) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,'')`,
-		r.projectID, registered.ID, registered.EnrollmentID, registered.AgentUserID, registered.Reference, registered.DeviceID, registered.PublicKey, registered.Algorithm, registered.ApprovalID, registered.ApprovedByUserID, registered.AgentOwnerUserID, registered.RegistrarCredentialID, registered.CreatedAtMs); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO non_human_identity_keys(project_id,`+nonHumanIdentityKeyColumns+`) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,0,'')`,
+		r.projectID, registered.ID, registered.ExternalID, registered.AgentUserID, labels, registered.PublicKey, registered.Algorithm, registered.ApprovalID, registered.ApprovedByUserID, registered.AgentOwnerUserID, registered.ProvisionerCredentialID, registered.CreatedAtMs); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -118,7 +144,7 @@ func (r *pgRepository) ListNonHumanIdentityKeys(ctx context.Context, agentUserID
 	return keys, wrapPgErr("ListNonHumanIdentityKeys", rows.Err())
 }
 
-func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, enrollmentID, reason string, atMs, nowMs int64) (service.NonHumanIdentityKeyRevocation, error) {
+func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, externalID, reason string, atMs, nowMs int64) (service.NonHumanIdentityKeyRevocation, error) {
 	const op = "RevokeNonHumanIdentityKey"
 	var out service.NonHumanIdentityKeyRevocation
 	tx, err := r.pool.Begin(ctx)
@@ -127,17 +153,17 @@ func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, enrollment
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err = lockXact(ctx, tx, op, nonHumanIdentityKeyEnrollmentLockKey(r.projectID, enrollmentID)); err != nil {
+	if err = lockXact(ctx, tx, op, nonHumanIdentityKeyExternalIDLockKey(r.projectID, externalID)); err != nil {
 		return out, err
 	}
-	err = tx.QueryRow(ctx, `WITH revoked AS (UPDATE non_human_identity_keys SET revoked_at_ms=$3,revocation_reason=$4 WHERE project_id=$1 AND enrollment_id=$2 AND (revoked_at_ms=0 OR revoked_at_ms>$3) RETURNING id,revoked_at_ms)
+	err = tx.QueryRow(ctx, `WITH revoked AS (UPDATE non_human_identity_keys SET revoked_at_ms=$3,revocation_reason=$4 WHERE project_id=$1 AND external_id=$2 AND (revoked_at_ms=0 OR revoked_at_ms>$3) RETURNING id,revoked_at_ms)
  , cleared AS (DELETE FROM non_human_identity_key_challenges WHERE project_id=$1 AND $3<=$5 AND key_id IN (SELECT id FROM revoked))
- SELECT id,revoked_at_ms FROM revoked`, r.projectID, enrollmentID, atMs, reason, nowMs).Scan(&out.KeyID, &out.StopsAtMs)
+ SELECT id,revoked_at_ms FROM revoked`, r.projectID, externalID, atMs, reason, nowMs).Scan(&out.KeyID, &out.StopsAtMs)
 	switch {
 	case err == nil:
 		out.Changed = true
 	case noRows(err):
-		out, err = r.revocationThatMovedNoKey(ctx, tx, enrollmentID, reason, nowMs)
+		out, err = r.revocationThatMovedNoKey(ctx, tx, externalID, reason, nowMs)
 	}
 	if err != nil {
 		return service.NonHumanIdentityKeyRevocation{}, wrapPgErr(op, err)
@@ -149,15 +175,16 @@ func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, enrollment
 }
 
 // revocationThatMovedNoKey is the outcome of a revocation that changed no
-// key's time: the enrollment's key and the time it already stops at, or, for
-// an enrollment with no key, the enrollment recorded as revoked at nowMs.
-func (r *pgRepository) revocationThatMovedNoKey(ctx context.Context, tx pgx.Tx, enrollmentID, reason string, nowMs int64) (service.NonHumanIdentityKeyRevocation, error) {
+// key's time: the key under the external id and the time it already stops
+// at, or, for an external id with no key, the external id recorded as revoked
+// at nowMs.
+func (r *pgRepository) revocationThatMovedNoKey(ctx context.Context, tx pgx.Tx, externalID, reason string, nowMs int64) (service.NonHumanIdentityKeyRevocation, error) {
 	var out service.NonHumanIdentityKeyRevocation
-	err := tx.QueryRow(ctx, `SELECT id,revoked_at_ms FROM non_human_identity_keys WHERE project_id=$1 AND enrollment_id=$2`, r.projectID, enrollmentID).Scan(&out.KeyID, &out.StopsAtMs)
+	err := tx.QueryRow(ctx, `SELECT id,revoked_at_ms FROM non_human_identity_keys WHERE project_id=$1 AND external_id=$2`, r.projectID, externalID).Scan(&out.KeyID, &out.StopsAtMs)
 	if !noRows(err) {
 		return out, err
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO non_human_identity_key_revoked_enrollments(project_id,enrollment_id,revoked_at_ms,revocation_reason) VALUES($1,$2,$3,$4) ON CONFLICT (project_id,enrollment_id) DO NOTHING`, r.projectID, enrollmentID, nowMs, reason)
+	tag, err := tx.Exec(ctx, `INSERT INTO non_human_identity_key_revoked_external_ids(project_id,external_id,revoked_at_ms,revocation_reason) VALUES($1,$2,$3,$4) ON CONFLICT (project_id,external_id) DO NOTHING`, r.projectID, externalID, nowMs, reason)
 	if err != nil {
 		return out, err
 	}
@@ -173,9 +200,9 @@ func (r *pgRepository) CreateNonHumanIdentityKeyChallenge(ctx context.Context, c
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var revoked int64
-	var registrarActive bool
-	err = tx.QueryRow(ctx, `SELECT k.revoked_at_ms,`+nonHumanIdentityKeyRegistrarActive+` FROM non_human_identity_keys k WHERE k.project_id=$1 AND k.id=$2 FOR UPDATE OF k`, r.projectID, challenge.KeyID).Scan(&revoked, &registrarActive)
-	if noRows(err) || err == nil && (!registrarActive || revoked != 0 && revoked <= challenge.CreatedAtMs) {
+	var provisionerActive bool
+	err = tx.QueryRow(ctx, `SELECT k.revoked_at_ms,`+nonHumanIdentityKeyProvisionerActive+` FROM non_human_identity_keys k WHERE k.project_id=$1 AND k.id=$2 FOR UPDATE OF k`, r.projectID, challenge.KeyID).Scan(&revoked, &provisionerActive)
+	if noRows(err) || err == nil && (!provisionerActive || revoked != 0 && revoked <= challenge.CreatedAtMs) {
 		return service.ErrUnauthenticated
 	}
 	if err != nil {
@@ -211,7 +238,7 @@ func (r *pgRepository) GetNonHumanIdentityKeyChallenge(ctx context.Context, id s
 
 func (r *pgRepository) ConsumeNonHumanIdentityKeyChallenge(ctx context.Context, id, keyID string, now int64) (bool, int64, error) {
 	var stopsAt int64
-	err := r.pool.QueryRow(ctx, `DELETE FROM non_human_identity_key_challenges c USING non_human_identity_keys k WHERE c.project_id=$1 AND c.id=$2 AND c.key_id=$3 AND c.created_at_ms<=$4 AND c.expires_at_ms>$4 AND k.project_id=c.project_id AND k.id=c.key_id AND (k.revoked_at_ms=0 OR k.revoked_at_ms>$4) AND `+nonHumanIdentityKeyRegistrarActive+` RETURNING k.revoked_at_ms`, r.projectID, id, keyID, now).Scan(&stopsAt)
+	err := r.pool.QueryRow(ctx, `DELETE FROM non_human_identity_key_challenges c USING non_human_identity_keys k WHERE c.project_id=$1 AND c.id=$2 AND c.key_id=$3 AND c.created_at_ms<=$4 AND c.expires_at_ms>$4 AND k.project_id=c.project_id AND k.id=c.key_id AND (k.revoked_at_ms=0 OR k.revoked_at_ms>$4) AND `+nonHumanIdentityKeyProvisionerActive+` RETURNING k.revoked_at_ms`, r.projectID, id, keyID, now).Scan(&stopsAt)
 	if noRows(err) {
 		return false, 0, nil
 	}
@@ -244,6 +271,6 @@ func (r *pgRepository) DeleteNonHumanIdentityKeysRevokedBefore(ctx context.Conte
 	if _, err := r.pool.Exec(ctx, `DELETE FROM non_human_identity_keys WHERE project_id=$1 AND id IN (SELECT id FROM non_human_identity_keys WHERE project_id=$1 AND revoked_at_ms<>0 AND revoked_at_ms<$2 ORDER BY revoked_at_ms,id LIMIT $3)`, r.projectID, before, limit); err != nil {
 		return err
 	}
-	_, err := r.pool.Exec(ctx, `DELETE FROM non_human_identity_key_revoked_enrollments WHERE project_id=$1 AND enrollment_id IN (SELECT enrollment_id FROM non_human_identity_key_revoked_enrollments WHERE project_id=$1 AND revoked_at_ms<$2 ORDER BY revoked_at_ms,enrollment_id LIMIT $3)`, r.projectID, before, limit)
+	_, err := r.pool.Exec(ctx, `DELETE FROM non_human_identity_key_revoked_external_ids WHERE project_id=$1 AND external_id IN (SELECT external_id FROM non_human_identity_key_revoked_external_ids WHERE project_id=$1 AND revoked_at_ms<$2 ORDER BY revoked_at_ms,external_id LIMIT $3)`, r.projectID, before, limit)
 	return err
 }

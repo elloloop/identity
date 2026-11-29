@@ -174,7 +174,7 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 			return err
 		},
 		"CreateNonHumanIdentityKeyApproval": func() error {
-			_, err := keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, "agent-1", "reference-1")
+			_, err := keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, "agent-1", nil)
 			return err
 		},
 		"CreateOAuthClient": func() error {

@@ -35,12 +35,11 @@ func TestNonHumanIdentityKeyCallsAPersonMakesNeedACaller(t *testing.T) {
 }
 
 func TestNonHumanIdentityKeyIsShownWithWhoApprovedItAndWhenItStops(t *testing.T) {
-	working := nonHumanIdentityKeyToProto(&service.NonHumanIdentityKey{ID: "key", EnrollmentID: "enrollment", AgentUserID: "agent", Reference: "reference", DeviceID: "device", ApprovedByUserID: "admin", AgentOwnerUserID: "owner", RegistrarCredentialID: "credential", PublicKey: []byte{1}, CreatedAtMs: 1000})
+	working := nonHumanIdentityKeyToProto(&service.NonHumanIdentityKey{ID: "key", ExternalID: "external", AgentUserID: "agent", Labels: map[string]string{"region": "eu-1"}, ApprovedByUserID: "admin", AgentOwnerUserID: "owner", ProvisionerCredentialID: "credential", PublicKey: []byte{1}, CreatedAtMs: 1000})
 	require.Equal(t, "key", working.KeyId)
-	require.Equal(t, "enrollment", working.EnrollmentId)
+	require.Equal(t, "external", working.ExternalId)
 	require.Equal(t, "agent", working.AgentUserId)
-	require.Equal(t, "reference", working.Reference)
-	require.Equal(t, "device", working.DeviceId)
+	require.Equal(t, map[string]string{"region": "eu-1"}, working.Labels)
 	require.Equal(t, "admin", working.ApprovedByUserId)
 	require.Equal(t, "owner", working.OwnerUserId)
 	require.Equal(t, int64(1000), working.CreatedAt.AsTime().UnixMilli())

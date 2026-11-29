@@ -37,7 +37,7 @@ func TestNonHumanIdentityKeysRefuseADriverWithoutAControlPlane(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeysDisabled, "no auth service to take the owner rules from")
 }
 
-// A registrar's calls carry its credential in place of a token. The
+// A provisioning service's calls carry its credential in place of a token. The
 // calls a person makes about an agent's keys stay behind the token.
 func TestNonHumanIdentityKeyCallsAPersonMakesNeedAToken(t *testing.T) {
 	for path, exempt := range map[string]bool{
@@ -64,8 +64,8 @@ func TestBuildRateLimits_NonHumanIdentityKeysLimited(t *testing.T) {
 	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitDirectoryPerIP: 2, AgentOAuthProtocolPerIP: 3, AgentMachineChallengePerIP: 4, NonHumanIdentityKeysEnabled: true}
 	limits := buildRateLimits(cfg)
 	for path, tag := range map[string]string{
-		identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure:       "non_human_identity_key_registrar",
-		identityconnectgen.NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure:         "non_human_identity_key_registrar",
+		identityconnectgen.NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure:       "non_human_identity_key_provisioner",
+		identityconnectgen.NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure:         "non_human_identity_key_provisioner",
 		identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure:          "non_human_identity_key_owner",
 		identityconnectgen.NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure:           "non_human_identity_key_owner",
 		identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure: "non_human_identity_key_approval",

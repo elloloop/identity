@@ -160,14 +160,13 @@ a public client ID or human bearer cannot substitute for verification.
 No application machine policy or existing expiring approval is silently extended.</p>
 <h2>Non-human identity keys</h2>
 <p>A non-human identity is an identity that is not a person. In this service
-it is an agent account, and a non-human identity key is a key one of the
-agent's devices holds: made on the device, where the private half cannot
-leave it, and bound to one enrollment of the agent on that device. Three
-parties take part. A person approves the key. A <em>registrar</em>, a service
-that enrolls devices and holds a project credential for it, registers the
-key's public half and later revokes it. The device exchanges a signature made
-with the key for a short access token for the agent. Non-human identity keys
-are ECDSA P-256, the key a TPM makes; Ed25519 is refused.</p>
+it is an agent account, and a non-human identity key is a key registered for
+one agent, which its holder exchanges for the agent's access tokens. Three
+parties take part. A person approves the key. A <em>provisioning service</em>,
+which holds a project credential for it, registers the public half of a key
+pair and later revokes it. Whoever holds the private half exchanges a
+signature made with it for a short access token for the agent. Non-human
+identity keys are ECDSA P-256, the key a TPM makes; Ed25519 is refused.</p>
 <p>Enable <code>GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED</code> (off by
 default). It needs the postgres driver and <code>GATEWAY_JWT_AUDIENCE</code>,
 and what <code>GATEWAY_AGENT_OAUTH_ENABLED</code> needs:
@@ -178,26 +177,35 @@ approved from a session the server can end; and a
 the server refuses to start. Off, <code>NonHumanIdentityKeyService</code> is
 not served and a challenge or exchange naming a non-human identity key answers
 <code>FAILED_PRECONDITION</code>.</p>
-<p>The registrar names each key with three values of its own:
-<code>enrollment_id</code>, one enrollment of an agent on a device;
-<code>device_id</code>, the device; and <code>reference</code>, whatever the
-enrollment is for. Each is 1 to 128 characters of letters, digits,
-<code>-</code> and <code>_</code>. Identity stores them and repeats them in the
-key's tokens. It cannot verify what any of them stands for, so a resource
-that reads them from a token is trusting the registrar.</p>
+<p>The provisioning service says two things of each key, in its own terms:</p>
+<ul>
+<li><code>external_id</code> is its identifier for one registration: the
+idempotency key, and the handle it revokes by. It is 1 to 128 characters of
+letters, digits, <code>-</code> and <code>_</code>.</li>
+<li><code>labels</code> are whatever else it has to say about the key: where
+the key lives, what it is for. A key carries at most 8 labels. A name is 1 to
+32 characters of lower-case letters, digits and <code>_</code>, starting with
+a letter; a value is 1 to 128 characters of letters, digits, <code>-</code>
+and <code>_</code>.</li>
+</ul>
+<p>Identity stores both and repeats them in the key's tokens. It cannot verify
+what any of them stands for, so a resource that reads them from a token is
+trusting the provisioning service.</p>
 <h3>The approval</h3>
 <p>A person approves a key for an agent. The application they are signed in
 to calls
-<code>NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval(agent_user_id, reference)</code>
-with that person's access token, before the registrar enrolls a device. As
-for every action on an agent, the caller must be an active person who owns
-the agent, or a project admin; anyone else, and an <code>agent_user_id</code>
-that is not an active agent account, gets the same
-<code>PERMISSION_DENIED</code>. The reply's <code>approval_id</code> is single
-use and expires after 24 hours unused. The approval is what lets a key be
-registered for the agent, so the registrar's credential alone cannot mint
-tokens for anyone, and its person becomes the <code>act.sub</code> of every
-token the key is exchanged for.</p>
+<code>NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval(agent_user_id, labels)</code>
+with that person's access token, before the provisioning service registers
+the key. As for every action on an agent, the caller must be an active person
+who owns the agent, or a project admin; anyone else, and an
+<code>agent_user_id</code> that is not an active agent account, gets the same
+<code>PERMISSION_DENIED</code>. The <code>labels</code> are what the person
+approves the key for: the approval registers a key only when the
+registration carries every one of them with the same value. The reply's
+<code>approval_id</code> is single use and expires after 24 hours unused. The
+approval is what lets a key be registered for the agent, so the provisioning
+service's credential alone cannot mint tokens for anyone, and its person
+becomes the <code>act.sub</code> of every token the key is exchanged for.</p>
 <p>The key outlasts the session that approved it, so the call needs what
 <code>RegisterAgentMachine</code> needs. The person must have signed in within
 the last five minutes, and their session must be one the server still holds,
@@ -209,86 +217,90 @@ applies on every token (below); a caller it no longer admits gets the answer a
 sign-in would give them. The approval records who owns the agent, and
 registers nothing once the agent has another owner. It is audited as
 <code>non_human_identity_key_approval_created</code> with its
-<code>approval_id</code> and <code>reference</code>.</p>
+<code>approval_id</code> and <code>labels</code>.</p>
 <h3>Registering and revoking a key</h3>
-<p>An operator mints a <code>non_human_identity_key_registrar</code> project
-credential with <code>AdminCreateProjectCredential</code>. The registrar
-presents it in the <code>X-Non-Human-Identity-Key-Registrar-Key</code> header;
-it authorizes <code>RegisterNonHumanIdentityKey</code> and
+<p>An operator mints a <code>non_human_identity_key_provisioner</code> project
+credential with <code>AdminCreateProjectCredential</code>. The provisioning
+service presents it in the
+<code>X-Non-Human-Identity-Key-Provisioner-Key</code> header; it authorizes
+<code>RegisterNonHumanIdentityKey</code> and
 <code>RevokeNonHumanIdentityKey</code> in that project and nothing else.
-<code>RegisterNonHumanIdentityKey(enrollment_id, agent_user_id, reference,
-device_id, public_key, algorithm, approval_id)</code> takes a DER
-SubjectPublicKeyInfo of a P-256 key and an active agent account of the
-project, and consumes the approval: it must name this agent and reference, be
-unexpired, be unused or used by this enrollment, and have been made while the
-agent had the owner it has now. Otherwise it is
+<code>RegisterNonHumanIdentityKey(external_id, agent_user_id, labels,
+public_key, algorithm, approval_id)</code> takes a DER SubjectPublicKeyInfo of
+a P-256 key and an active agent account of the project, and consumes the
+approval: it must name this agent, be unexpired, be unused or used by this
+<code>external_id</code>, have been made while the agent had the owner it has
+now, and name no label the registration does not carry with the same value.
+The registration may add labels of its own. Otherwise it is
 <code>PERMISSION_DENIED</code>, counted as
 <code>identity_non_human_identity_keys_registered_total{`{result="approval_refused"}`}</code>
 and audited as <code>non_human_identity_key_approval_refused</code>. The
-enrollment is the idempotency key: the same registration returns the same
-<code>key_id</code>, even after the approval expired; one enrollment has one
-key, so a different key or approval for it, a revoked enrollment or a key
-already registered for another enrollment, revoked or not, is
-<code>FAILED_PRECONDITION</code>: a new enrollment needs a new key pair. A
-blank or malformed <code>reference</code> or other field is
+<code>external_id</code> is the idempotency key: the same registration returns
+the same <code>key_id</code>, even after the approval expired; one
+<code>external_id</code> has one key, so a different key, approval or set of
+labels for it, a revoked <code>external_id</code> or a key already registered
+under another one, revoked or not, is <code>FAILED_PRECONDITION</code>: a new
+registration needs a new <code>external_id</code> and a new key pair. A blank
+or malformed field, or labels outside their limits, are
 <code>INVALID_ARGUMENT</code>; an <code>approval_id</code> never is. A
 registration is audited as <code>non_human_identity_key_registered</code> with
-the <code>approval_id</code> and <code>reference</code> it was made for, which
-join it to the approval's
+its <code>labels</code> and the <code>approval_id</code> it was made with,
+which joins it to the approval's
 <code>non_human_identity_key_approval_created</code> after the approval's row
 is gone.</p>
 <p>A key records the credential that registered it and works only while that
 credential is active. Revoking the credential with
 <code>AdminRevokeProjectCredential</code> therefore stops every key it
-registered, each at its next challenge or exchange, with no call per
-enrollment: that is how to shut off a credential that leaked. Repeating a
-registration under another credential returns the same <code>key_id</code> and
-does not bring the key back. To replace a credential without stopping work,
-register new enrollments with the new one before revoking the old.</p>
-<p><code>RevokeNonHumanIdentityKey(enrollment_id, reason, deadline)</code> sets
+registered, each at its next challenge or exchange, with no call per key:
+that is how to shut off a credential that leaked. Repeating a registration
+under another credential returns the same <code>key_id</code> and does not
+bring the key back. To replace a credential without stopping work, register
+new keys with the new one before revoking the old.</p>
+<p><code>RevokeNonHumanIdentityKey(external_id, reason, deadline)</code> sets
 when the key stops working: at <code>deadline</code>, at most an hour away, or
 at once when it is unset or past. Identity enforces the deadline itself, with
-no further call: a device that is finishing its work keeps exchanging until it,
+no further call: a holder that is finishing its work keeps exchanging until it,
 a token issued after the call expires at the deadline at the latest, and from
 it every challenge and exchange is refused. A token issued before the call
 keeps its own expiry, at most 300 seconds later. A later call can bring the
 time forward, never move it back. The reply's <code>revoked_at</code> is when
 the key stops working, so a caller that retries until it gets one knows
-Identity has recorded it. An enrollment that has no key succeeds with no
-<code>revoked_at</code> and is ended by the call, at once whatever the
+Identity has recorded it. An <code>external_id</code> that has no key succeeds
+with no <code>revoked_at</code> and is ended by the call, at once whatever the
 deadline: a registration that arrives for it afterwards is
-<code>FAILED_PRECONDITION</code>. Revoked keys, and the record of an enrollment
-revoked before it had one, are kept for a year, then the sweeper deletes them;
-it deletes expired approvals too. A revocation is audited as
-<code>non_human_identity_key_revoked</code> with the key as its target.</p>
-<p>The registrar says why it revokes. Identity stores the reason and shows it
-with the key; every reason stops the key in the same way.</p>
+<code>FAILED_PRECONDITION</code>. Revoked keys, and the record of an
+<code>external_id</code> revoked before it had one, are kept for a year, then
+the sweeper deletes them; it deletes expired approvals too. A revocation is
+audited as <code>non_human_identity_key_revoked</code> with the key as its
+target.</p>
+<p>The provisioning service says why it revokes. Identity stores the reason and
+shows it with the key; every reason stops the key in the same way.</p>
 <table>
   <thead>
     <tr><th>Reason</th><th>Meaning</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>UNENROLLED</code></td><td>The enrollment ended in the ordinary way: the agent no longer runs on the device.</td></tr>
-    <tr><td><code>DEVICE_RETIRED</code></td><td>The device was taken out of service: wiped, reassigned or returned.</td></tr>
-    <tr><td><code>KEY_COMPROMISED</code></td><td>The registrar no longer trusts the device to keep the key private: the private key may have been exposed, or the device no longer passes the registrar's own checks.</td></tr>
-    <tr><td><code>REMOVED</code></td><td>The enrollment was removed for a reason the others do not name. Also the reason of a key a schema migration revoked.</td></tr>
-    <tr><td><code>STOPPED</code></td><td>The agent's owner or a project admin stopped the key (below). A registrar cannot give it.</td></tr>
+    <tr><td><code>UNENROLLED</code></td><td>The registration ended in the ordinary way: the agent no longer needs the key.</td></tr>
+    <tr><td><code>RETIRED</code></td><td>Whatever held the key was taken out of service.</td></tr>
+    <tr><td><code>KEY_COMPROMISED</code></td><td>The provisioning service no longer trusts the key's holder to keep it private: the private key may have been exposed, or its holder no longer passes the provisioning service's own checks.</td></tr>
+    <tr><td><code>REMOVED</code></td><td>The registration was removed for a reason the others do not name. Also the reason of a key a schema migration revoked.</td></tr>
+    <tr><td><code>STOPPED</code></td><td>The agent's owner or a project admin stopped the key (below). A provisioning service cannot give it.</td></tr>
   </tbody>
 </table>
 <h3>Seeing and stopping an agent's keys</h3>
 <p>The person who answers for an agent can see what holds a key for it and
-shut one off without the registrar. Both calls are on
+shut one off without the provisioning service. Both calls are on
 <code>NonHumanIdentityKeyService</code> and take that person's access token,
-not the registrar's credential. As for every action on an agent, the caller
-must be an active person who owns the agent, or a project admin; anyone else
-gets the same <code>PERMISSION_DENIED</code> whether
+not the provisioning service's credential. As for every action on an agent,
+the caller must be an active person who owns the agent, or a project admin;
+anyone else gets the same <code>PERMISSION_DENIED</code> whether
 <code>agent_user_id</code> names an agent, a person or nothing.</p>
 <ul>
 <li><code>ListNonHumanIdentityKeys(agent_user_id, after_key_id, limit)</code>
 returns the agent's keys in <code>key_id</code> order, 50 to a page unless
 <code>limit</code> (at most 100) says otherwise; pass a page's
 <code>next_cursor</code> as <code>after_key_id</code> for the next. Each key
-shows its enrollment, reference and device, who approved it
+shows its <code>external_id</code> and labels, who approved it
 (<code>approved_by_user_id</code>), whose agent it was then
 (<code>owner_user_id</code>), and when and why it stops, if anything revoked
 it. Revoked keys stay listed until the sweeper deletes them.</li>
@@ -296,9 +308,10 @@ it. Revoked keys stay listed until the sweeper deletes them.</li>
 once: every challenge and exchange is refused from the call, and a token
 already issued keeps its own expiry, at most 300 seconds later. The key's
 reason becomes <code>NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED</code>,
-which a registrar cannot give. A key that has already stopped keeps its time;
-a key the agent does not have is <code>NOT_FOUND</code>. A stopped key is
-never started again: approve and register a key under a new enrollment.</li>
+which a provisioning service cannot give. A key that has already stopped keeps
+its time; a key the agent does not have is <code>NOT_FOUND</code>. A stopped
+key is never started again: approve and register a key under a new
+<code>external_id</code>.</li>
 </ul>
 <p>After a transfer the new owner sees the keys approved before it, which no
 longer work (below), and can stop them; the previous owner is refused. A
@@ -307,9 +320,9 @@ someone who may not act on the agent, and every stop are audited
 (<code>non_human_identity_keys_listed</code>,
 <code>non_human_identity_key_revoked</code>). The two calls share one
 per-address budget of <code>GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP</code>, counted
-apart from the registrar's and from the approval call's.</p>
+apart from the provisioning service's and from the approval call's.</p>
 <h3>Exchanging the key</h3>
-<p>The device calls <code>CreateAgentMachineChallenge</code> with
+<p>The key's holder calls <code>CreateAgentMachineChallenge</code> with
 <code>non_human_identity_key_id</code> and
 <code>AGENT_MACHINE_OPERATION_EXCHANGE_AGENT</code>, signs the exact message
 (ASN.1 DER ECDSA over its SHA-256 digest; a raw r and s signature is refused),
@@ -322,10 +335,10 @@ on their own. The result is an <code>at+jwt</code> access token for 300
 seconds, or until the revocation deadline when that is sooner, with
 <code>sub</code> the agent, <code>act.sub</code> the person who approved the
 key, <code>kind</code> <code>agent</code>, <code>aud</code> the
-<code>GATEWAY_JWT_AUDIENCE</code> value, and <code>enrollment_id</code>,
-<code>device_id</code> and <code>reference</code> read from the key, never from
-the request. The token has no client, scope or grant id, so a delegated-access
-verifier refuses it; verify it with
+<code>GATEWAY_JWT_AUDIENCE</code> value, and <code>external_id</code> and
+<code>labels</code> (an object, empty for a key with none) read from the key,
+never from the request. The token has no client, scope or grant id, so a
+delegated-access verifier refuses it; verify it with
 <code>VerifyNonHumanIdentityAccessToken</code> or an equivalent check of
 <code>typ</code>, issuer, project and audience.</p>
 <p>Every exchange checks again who stands behind the token, and a key mints

@@ -11,7 +11,7 @@ import (
 
 func nonHumanIdentityClaims() NonHumanIdentityAccessClaims {
 	now := time.Now().Unix()
-	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, EnrollmentID: "enrollment", DeviceID: "device", Reference: "reference", IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
+	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
 }
 
 func TestNonHumanIdentityTokenProfileAndBindings(t *testing.T) {
@@ -53,7 +53,7 @@ func TestNonHumanIdentityAccessClaimsRejectIncompletePrincipals(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, DelegatedActor{Sub: "approver"}, m["act"])
 	require.NotContains(t, m, "scope")
-	for _, mutate := range []func(*NonHumanIdentityAccessClaims){func(c *NonHumanIdentityAccessClaims) { c.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = c.Sub }, func(c *NonHumanIdentityAccessClaims) { c.Kind = "person" }, func(c *NonHumanIdentityAccessClaims) { c.Issuer = "" }, func(c *NonHumanIdentityAccessClaims) { c.Project = "" }, func(c *NonHumanIdentityAccessClaims) { c.Audience = nil }, func(c *NonHumanIdentityAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *NonHumanIdentityAccessClaims) { c.Audience = []string{""} }, func(c *NonHumanIdentityAccessClaims) { c.EnrollmentID = "" }, func(c *NonHumanIdentityAccessClaims) { c.DeviceID = "" }, func(c *NonHumanIdentityAccessClaims) { c.Reference = "" }, func(c *NonHumanIdentityAccessClaims) { c.JWTID = "" }, func(c *NonHumanIdentityAccessClaims) { c.IssuedAt = 0 }, func(c *NonHumanIdentityAccessClaims) { c.ExpiresAt = c.IssuedAt }} {
+	for _, mutate := range []func(*NonHumanIdentityAccessClaims){func(c *NonHumanIdentityAccessClaims) { c.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = c.Sub }, func(c *NonHumanIdentityAccessClaims) { c.Kind = "person" }, func(c *NonHumanIdentityAccessClaims) { c.Issuer = "" }, func(c *NonHumanIdentityAccessClaims) { c.Project = "" }, func(c *NonHumanIdentityAccessClaims) { c.Audience = nil }, func(c *NonHumanIdentityAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *NonHumanIdentityAccessClaims) { c.Audience = []string{""} }, func(c *NonHumanIdentityAccessClaims) { c.ExternalID = "" }, func(c *NonHumanIdentityAccessClaims) { c.Labels = nil }, func(c *NonHumanIdentityAccessClaims) { c.JWTID = "" }, func(c *NonHumanIdentityAccessClaims) { c.IssuedAt = 0 }, func(c *NonHumanIdentityAccessClaims) { c.ExpiresAt = c.IssuedAt }} {
 		next := c
 		mutate(&next)
 		_, err := next.ClaimsMap()

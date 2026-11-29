@@ -82,7 +82,7 @@ func TestAccountClassificationCredentialsIsolationAndOutages(t *testing.T) {
 	key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
 	adult := seedPerson(repo, "adult@example.test")
 	adult.DateOfBirthMs = new(dobAgeMs(35))
-	for _, kind := range []string{CredentialKindDirectoryReader, CredentialKindManagedChildReader, CredentialKindSecret, CredentialKindPublishable, CredentialKindTenantOperator, CredentialKindNonHumanIdentityKeyRegistrar} {
+	for _, kind := range []string{CredentialKindDirectoryReader, CredentialKindManagedChildReader, CredentialKindSecret, CredentialKindPublishable, CredentialKindTenantOperator, CredentialKindNonHumanIdentityKeyProvisioner} {
 		other := f.mint(t, dirTestProjectA, kind)
 		out, err := svc.ClassifyAccounts(ctx, other.RawKey, []string{adult.ID})
 		require.ErrorIs(t, err, ErrUnauthenticated)

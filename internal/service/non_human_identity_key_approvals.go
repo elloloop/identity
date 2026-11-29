@@ -13,7 +13,8 @@ var errNonHumanIdentityKeyApprovalCaller = fmt.Errorf("%w: only the agent's owne
 
 // CreateNonHumanIdentityKeyApproval records that human, the person signed in
 // to the request's project, approves a non-human identity key for agentUserID
-// under reference. As for every action on an agent, only its owner or a
+// under labels: a registration consumes the approval only when it carries
+// every one of them. As for every action on an agent, only its owner or a
 // project admin may, and every other caller is refused alike whether the id
 // names an agent, a person or nothing. The exchange applies the same rule
 // again on every token. The approval is single use, expires after
@@ -25,15 +26,16 @@ var errNonHumanIdentityKeyApprovalCaller = fmt.Errorf("%w: only the agent's owne
 // (delegatingPerson): a recent sign-in, a session the store still holds, and
 // no recovery hold. The caller must also be admitted as the exchange will
 // require of them on every token (admitAgentOwner).
-func (s *NonHumanIdentityKeyService) CreateNonHumanIdentityKeyApproval(ctx context.Context, human AgentOAuthHuman, agentUserID, reference string) (*NonHumanIdentityKeyApproval, error) {
+func (s *NonHumanIdentityKeyService) CreateNonHumanIdentityKeyApproval(ctx context.Context, human AgentOAuthHuman, agentUserID string, labels map[string]string) (*NonHumanIdentityKeyApproval, error) {
 	if human.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
-	if !validOAuthClientID(agentUserID) || !validOAuthClientID(reference) {
+	if !validOAuthClientID(agentUserID) || !validNonHumanIdentityKeyLabels(labels) {
 		return nil, ErrInvalidArgument
 	}
+	labels = keptLabels(labels)
 	refuse := func(step string, refusal error) error {
-		s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(human.UserID), audit.WithTarget(agentUserID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"step": step, "reference": reference}))
+		s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalRefused, audit.WithActor(human.UserID), audit.WithTarget(agentUserID), audit.WithSuccess(false), audit.WithDetails(map[string]any{"step": step, "labels": labels}))
 		return refusal
 	}
 	caller, err := s.auth.delegatingPerson(ctx, s.accounts(ctx), human, true)
@@ -61,10 +63,10 @@ func (s *NonHumanIdentityKeyService) CreateNonHumanIdentityKeyApproval(ctx conte
 		return nil, refuse("not_permitted", errNonHumanIdentityKeyApprovalCaller)
 	}
 	now := s.auth.nowFunc()
-	approval := &NonHumanIdentityKeyApproval{ID: rand.Text(), ApprovedByUserID: caller.ID, AgentOwnerUserID: agent.OwnerUserID, AgentUserID: agentUserID, Reference: reference, CreatedAtMs: now.UnixMilli(), ExpiresAtMs: now.Add(NonHumanIdentityKeyApprovalLifetime).UnixMilli()}
+	approval := &NonHumanIdentityKeyApproval{ID: rand.Text(), ApprovedByUserID: caller.ID, AgentOwnerUserID: agent.OwnerUserID, AgentUserID: agentUserID, Labels: labels, CreatedAtMs: now.UnixMilli(), ExpiresAtMs: now.Add(NonHumanIdentityKeyApprovalLifetime).UnixMilli()}
 	if err = s.repo(ctx).CreateNonHumanIdentityKeyApproval(ctx, approval); err != nil {
 		return nil, err
 	}
-	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalCreated, audit.WithActor(caller.ID), audit.WithTarget(agentUserID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"approval_id": approval.ID, "reference": reference, "agent_owner_user_id": approval.AgentOwnerUserID}))
+	s.auth.audit.Log(ctx, audit.EventNonHumanIdentityKeyApprovalCreated, audit.WithActor(caller.ID), audit.WithTarget(agentUserID), audit.WithSuccess(true), audit.WithDetails(map[string]any{"approval_id": approval.ID, "labels": labels, "agent_owner_user_id": approval.AgentOwnerUserID}))
 	return approval, nil
 }

@@ -310,9 +310,9 @@ curl -sS -X POST https://auth.example.com/identity.v1.IdentityService/MatchTenan
   </p>
   <p>
     <code>AdminRevokeProjectCredential</code> revokes project credentials of
-    every kind, not only directory keys. Non-human identity key registrar and tenant
+    every kind, not only directory keys. Non-human identity key provisioner and tenant
     operator credentials are read afresh too, so they are refused on their
-    next call, and revoking a non-human identity key registrar credential also stops
+    next call, and revoking a non-human identity key provisioner credential also stops
     every non-human identity key it registered, at each key's next challenge or
     exchange. Publishable, secret and mTLS keys are not refused as
     promptly. A publishable, secret or mTLS key presented as

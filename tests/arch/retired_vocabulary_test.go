@@ -2,8 +2,8 @@
 //
 // Non-human identity keys (ADR-0024) were first built under names that
 // described one way of using them: staffing words for the agent, for the
-// approval, for the registrar's credential and for the registrar's own
-// identifiers. v5.0.0 replaced every one of them, in the API, the schema, the
+// approval, for the provisioning service's credential and for the values it
+// passes in. v5.0.0 replaced every one of them, in the API, the schema, the
 // configuration, the audit log and the docs. A name that survives in one
 // corner teaches the next reader the old model, so the replacement is
 // enforced here and not left to review.
@@ -76,7 +76,7 @@ func TestRetiredVocabularyStaysRetired(t *testing.T) {
 	if len(violations) > 0 {
 		sort.Strings(violations)
 		t.Errorf("%d use(s) of a name v5.0.0 retired. Use the names in docs/adr/0024-non-human-identity-keys.md "+
-			"(an agent, an approval, a registrar, device_id, enrollment_id, reference):\n  - %s",
+			"(an agent, an approval, a provisioning service, external_id, labels):\n  - %s",
 			len(violations), strings.Join(violations, "\n  - "))
 	}
 }

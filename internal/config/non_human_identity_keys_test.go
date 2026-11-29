@@ -51,8 +51,8 @@ func TestNonHumanIdentityKeysNeedWhatAgentOAuthNeeds(t *testing.T) {
 
 // The v5.0.0 rename of the setting must not take effect silently: a
 // deployment that still sets the old variable would otherwise start with
-// non-human identity keys off while its registrars and devices keep calling.
-// Presence is what fails, whatever the value.
+// non-human identity keys off while its provisioning services and key holders
+// keep calling. Presence is what fails, whatever the value.
 func TestRemovedNonHumanIdentityKeysSettingFailsBoot(t *testing.T) {
 	const removed = "GATEWAY_TEAMMATE_KEYS_ENABLED"
 	for _, value := range []string{"true", "false"} {

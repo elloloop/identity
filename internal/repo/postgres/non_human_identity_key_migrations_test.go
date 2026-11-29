@@ -15,17 +15,17 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-// The tests in this file run the migrations that built the non-human identity
-// key tables. Migrations 0050, 0055 and 0077 created them under the names
-// 0078 replaces, so their tests, and the rows the test of 0078 starts from,
-// are written in the SQL of those schema versions.
+// The tests in this file run the migrations that built the non-human
+// identity key tables. Migrations 0050, 0055 and 0077 created them under the
+// names 0078 replaces, so their tests, and the rows the test of 0078 starts
+// from, are written in the SQL of those schema versions.
 
 // storedReasonRemoved is the revocation reason 0055 and 0077 give the keys
 // they revoke, as those migrations write it.
 const storedReasonRemoved = "removed"
 
-// Migration 0050 adds the two key tables and the registrar credential kind
-// under the names they had until 0078.
+// Migration 0050 adds the two key tables and the provisioning credential's
+// kind, under the names they had until 0078.
 func TestNonHumanIdentityKeyMigration0050RoundTrip(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -157,31 +157,31 @@ func TestNonHumanIdentityKeyMigration0077Binds(t *testing.T) {
 	}
 
 	type binding struct {
-		owner, registrar, reason string
-		working                  bool
+		owner, credential, reason string
+		working                   bool
 	}
 	read := func(project, id string) (binding, int64) {
 		t.Helper()
 		inProject(project)
 		var b binding
 		var revokedAt int64
-		require.NoError(t, raw.QueryRow(ctx, `SELECT teammate_owner_id,registrar_credential_id,revocation_reason,revoked_at_ms FROM teammate_keys WHERE id=$1`, id).Scan(&b.owner, &b.registrar, &b.reason, &revokedAt))
+		require.NoError(t, raw.QueryRow(ctx, `SELECT teammate_owner_id,registrar_credential_id,revocation_reason,revoked_at_ms FROM teammate_keys WHERE id=$1`, id).Scan(&b.owner, &b.credential, &b.reason, &revokedAt))
 		b.working = revokedAt == 0
 		return b, revokedAt
 	}
 	for id, want := range map[string]binding{
-		"k-owner":     {owner: "lead", registrar: "cred-one", working: true},
-		"k-admin":     {registrar: "cred-one", reason: storedReasonRemoved},
-		"k-gone":      {registrar: "cred-one", reason: storedReasonRemoved},
-		"k-old":       {owner: "lead", registrar: "cred-one", reason: "released"},
-		"k-drain":     {registrar: "cred-one", reason: storedReasonRemoved},
-		"k-ungranted": {owner: "", registrar: "", reason: storedReasonRemoved},
+		"k-owner":     {owner: "lead", credential: "cred-one", working: true},
+		"k-admin":     {credential: "cred-one", reason: storedReasonRemoved},
+		"k-gone":      {credential: "cred-one", reason: storedReasonRemoved},
+		"k-old":       {owner: "lead", credential: "cred-one", reason: "released"},
+		"k-drain":     {credential: "cred-one", reason: storedReasonRemoved},
+		"k-ungranted": {owner: "", credential: "", reason: storedReasonRemoved},
 	} {
 		got, _ := read("one", id)
 		require.Equal(t, want, got, id)
 	}
 	two, _ := read("two", "k-two")
-	require.Equal(t, binding{owner: "boss", reason: storedReasonRemoved}, two, "a project with two registrar credentials cannot say which registered the key")
+	require.Equal(t, binding{owner: "boss", reason: storedReasonRemoved}, two, "a project with two credentials of the kind cannot say which registered the key")
 	_, oldAt := read("one", "k-old")
 	require.Equal(t, int64(5), oldAt, "a key already revoked keeps its time")
 	_, drainAt := read("one", "k-drain")
@@ -191,12 +191,12 @@ func TestNonHumanIdentityKeyMigration0077Binds(t *testing.T) {
 	require.Empty(t, grantOwner, "a grant made before owners were recorded names none")
 
 	_, err = raw.Exec(ctx, insertKey, "one", "k-unbound", "mine", []byte{0x30, 9}, "g-unbound", "lead", 0, "")
-	require.ErrorContains(t, err, "teammate_keys_bound", "no working key without its owner and registrar")
+	require.ErrorContains(t, err, "teammate_keys_bound", "no working key without its owner and its registering credential")
 }
 
 // namesBefore0078 matches the names migration 0078 replaces, as a table,
 // column, constraint, index or policy carries them.
-var namesBefore0078 = regexp.MustCompile(`teammate|hire_grant|workstation|placement|company|(^|[.])(used_)?claim_id$`)
+var namesBefore0078 = regexp.MustCompile(`teammate|hire_grant|workstation|placement|company|registrar|(^|[.])(used_)?claim_id$`)
 
 // schemaNames lists every table, index, column, constraint and policy of the
 // public schema, each as "kind:name" (a column as "column:table.name").
@@ -214,11 +214,12 @@ func schemaNames(ctx context.Context, t *testing.T, conn *pgx.Conn) []string {
 }
 
 // Migration 0078 renames the non-human identity key tables, their columns,
-// constraints, indexes and policies, the registrar credential kind and three
-// revocation reasons, in place: every row is kept under its new names, row
-// security stays on, and the store reads what it finds. An approval not yet
-// used registers nothing afterwards. The down migration puts the old names
-// back.
+// constraints, indexes and policies, the provisioning credential's kind and
+// three revocation reasons, in place: every row is kept under its new names,
+// row security stays on, and the store reads what it finds. The values the
+// old columns named become labels under those names, so an approval made
+// before the migration still registers a key that carries them. The down
+// migration puts the old names and columns back.
 func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -271,14 +272,14 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	}
 	exec(`INSERT INTO teammate_key_challenges(project_id,id,key_id,message,created_at_ms,expires_at_ms) VALUES('one','challenge','working','m',1000,61000)`)
 	exec(`INSERT INTO hire_grants(project_id,id,owner_user_id,teammate_owner_id,teammate_id,placement_id,company_id,created_at_ms,expires_at_ms,used_at_ms,used_claim_id) VALUES
-		('one','grant-working','approver','owner','agent','pl','co-working',900,$1,1000,'claim-working'),
-		('one','grant-pending','approver','owner','agent','pl','co-pending',900,$1,0,'')`, farAhead)
+		('one','grant-working','approver','owner','agent','pl-working','co-working',900,$1,1000,'claim-working'),
+		('one','grant-pending','approver','owner','agent','pl-pending','co-pending',900,$1,0,'')`, farAhead)
 	exec(`INSERT INTO revoked_teammate_claims(project_id,claim_id,revoked_at_ms,revocation_reason) VALUES('one','claim-early',3000,'reclaimed')`)
 	inProject("two")
 	exec(insertKey, "two", "elsewhere", []byte{0x30, 1}, "cred-two", int64(4), "drifted")
 	exec(`INSERT INTO revoked_teammate_claims(project_id,claim_id,revoked_at_ms,revocation_reason) VALUES('two','claim-early',3000,'released')`)
 
-	keysOfOne := [][2]string{{"was-drifted", "key_compromised"}, {"was-reclaimed", "device_retired"}, {"was-released", "unenrolled"}, {"was-removed", "removed"}, {"was-stopped", "stopped"}, {"working", ""}}
+	keysOfOne := [][2]string{{"was-drifted", "key_compromised"}, {"was-reclaimed", "retired"}, {"was-released", "unenrolled"}, {"was-removed", "removed"}, {"was-stopped", "stopped"}, {"working", ""}}
 	keysOfOneBefore := [][2]string{{"was-drifted", "drifted"}, {"was-reclaimed", "reclaimed"}, {"was-released", "released"}, {"was-removed", "removed"}, {"was-stopped", "stopped"}, {"working", ""}}
 	for _, version := range []uint{78, 77, 78} {
 		migrateToVersion(t, scratch, version)
@@ -295,21 +296,21 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 			require.NotEmpty(t, old, "the down migration puts the old names back")
 			require.Equal(t, [][2]string{{"cred-one", "teammate_key_manager"}, {"cred-one-directory", "directory_reader"}, {"cred-two", "teammate_key_manager"}}, kinds)
 			require.Contains(t, kindCheck, "teammate_key_manager")
-			require.NotContains(t, kindCheck, service.CredentialKindNonHumanIdentityKeyRegistrar)
+			require.NotContains(t, kindCheck, service.CredentialKindNonHumanIdentityKeyProvisioner)
 			inProject("one")
 			require.Equal(t, keysOfOneBefore, pairs(`SELECT id, revocation_reason FROM teammate_keys WHERE project_id='one' ORDER BY id`))
-			require.Equal(t, [][2]string{{"working", "co-working"}}, pairs(`SELECT id, company_id FROM teammate_keys WHERE project_id='one' AND id='working'`), "a key keeps its reference as its company")
-			require.Equal(t, [][2]string{{"grant-pending", ""}, {"grant-working", ""}}, pairs(`SELECT id, placement_id FROM hire_grants WHERE project_id='one' ORDER BY id`), "a placement that was dropped comes back blank")
+			require.Equal(t, [][2]string{{"co-working", "w-working"}}, pairs(`SELECT company_id, workstation_id FROM teammate_keys WHERE project_id='one' AND id='working'`), "a key gets its two columns back from its labels")
+			require.Equal(t, [][2]string{{"pl-pending", "co-pending"}, {"pl-working", "co-working"}}, pairs(`SELECT placement_id, company_id FROM hire_grants WHERE project_id='one' ORDER BY id`), "and an approval its two")
 			require.Equal(t, [][2]string{{"claim-early", "reclaimed"}}, pairs(`SELECT claim_id, revocation_reason FROM revoked_teammate_claims WHERE project_id='one'`))
 			continue
 		}
 		require.Empty(t, old, "no table, column, constraint, index or policy keeps a name 0078 replaces")
-		require.Equal(t, [][2]string{{"cred-one", service.CredentialKindNonHumanIdentityKeyRegistrar}, {"cred-one-directory", service.CredentialKindDirectoryReader}, {"cred-two", service.CredentialKindNonHumanIdentityKeyRegistrar}}, kinds, "a revoked credential's kind is renamed too")
-		require.Contains(t, kindCheck, service.CredentialKindNonHumanIdentityKeyRegistrar)
+		require.Equal(t, [][2]string{{"cred-one", service.CredentialKindNonHumanIdentityKeyProvisioner}, {"cred-one-directory", service.CredentialKindDirectoryReader}, {"cred-two", service.CredentialKindNonHumanIdentityKeyProvisioner}}, kinds, "a revoked credential's kind is renamed too")
+		require.Contains(t, kindCheck, service.CredentialKindNonHumanIdentityKeyProvisioner)
 		require.NotContains(t, kindCheck, "teammate_key_manager")
 	}
 
-	tables := []string{"non_human_identity_keys", "non_human_identity_key_challenges", "non_human_identity_key_approvals", "non_human_identity_key_revoked_enrollments"}
+	tables := []string{"non_human_identity_keys", "non_human_identity_key_challenges", "non_human_identity_key_approvals", "non_human_identity_key_revoked_external_ids"}
 	var secured int
 	require.NoError(t, raw.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname = ANY($1) AND relrowsecurity AND relforcerowsecurity`, tables).Scan(&secured))
 	require.Equal(t, len(tables), secured, "row security stays enabled and forced on every table")
@@ -317,26 +318,31 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	require.Equal(t, [][2]string{
 		{"non_human_identity_key_approvals", "non_human_identity_key_approvals_project_isolation"},
 		{"non_human_identity_key_challenges", "non_human_identity_key_challenges_project_isolation"},
-		{"non_human_identity_key_revoked_enrollments", "non_human_identity_key_revoked_enrollments_project_isolation"},
+		{"non_human_identity_key_revoked_external_ids", "non_human_identity_key_revoked_external_ids_project_isolation"},
 		{"non_human_identity_keys", "non_human_identity_keys_project_isolation"},
 	}, policies, "each table keeps its project isolation policy, under its new name")
 
 	inProject("one")
 	require.Equal(t, keysOfOne, pairs(`SELECT id, revocation_reason FROM non_human_identity_keys WHERE project_id='one' ORDER BY id`))
 	require.Equal(t, [][2]string{{"challenge", "working"}}, pairs(`SELECT id, key_id FROM non_human_identity_key_challenges WHERE project_id='one'`), "a pending challenge stays with its key")
-	require.Equal(t, [][2]string{{"grant-pending", ""}, {"grant-working", "co-working"}}, pairs(`SELECT id, reference FROM non_human_identity_key_approvals WHERE project_id='one' ORDER BY id`), "a used approval keeps its company as its reference; one not yet used names none")
-	require.Equal(t, [][2]string{{"grant-pending", ""}, {"grant-working", "claim-working"}}, pairs(`SELECT id, used_enrollment_id FROM non_human_identity_key_approvals WHERE project_id='one' ORDER BY id`))
-	require.Equal(t, [][2]string{{"claim-early", "device_retired"}}, pairs(`SELECT enrollment_id, revocation_reason FROM non_human_identity_key_revoked_enrollments WHERE project_id='one'`))
+	require.Equal(t, [][2]string{
+		{"grant-pending", `{"company_id": "co-pending", "placement_id": "pl-pending"}`},
+		{"grant-working", `{"company_id": "co-working", "placement_id": "pl-working"}`},
+	}, pairs(`SELECT id, labels::text FROM non_human_identity_key_approvals WHERE project_id='one' ORDER BY id`), "an approval's two values become its labels")
+	require.Equal(t, [][2]string{{"grant-pending", ""}, {"grant-working", "claim-working"}}, pairs(`SELECT id, used_external_id FROM non_human_identity_key_approvals WHERE project_id='one' ORDER BY id`))
+	require.Equal(t, [][2]string{{"claim-early", "retired"}}, pairs(`SELECT external_id, revocation_reason FROM non_human_identity_key_revoked_external_ids WHERE project_id='one'`))
 	inProject("two")
 	require.Equal(t, [][2]string{{"elsewhere", "key_compromised"}}, pairs(`SELECT id, revocation_reason FROM non_human_identity_keys WHERE project_id='two'`))
-	require.Equal(t, [][2]string{{"claim-early", "unenrolled"}}, pairs(`SELECT enrollment_id, revocation_reason FROM non_human_identity_key_revoked_enrollments WHERE project_id='two'`))
+	require.Equal(t, [][2]string{{"claim-early", "unenrolled"}}, pairs(`SELECT external_id, revocation_reason FROM non_human_identity_key_revoked_external_ids WHERE project_id='two'`))
 
 	inProject("one")
-	const insertRenamed = `INSERT INTO non_human_identity_keys(project_id,id,enrollment_id,agent_user_id,reference,device_id,public_key,algorithm,approval_id,approved_by_user_id,agent_owner_user_id,registrar_credential_id,created_at_ms) VALUES('one',$1,$1,'agent','ref','device',$2,'ecdsa_p256',$3,$4,$5,$6,1000)`
-	_, err = raw.Exec(ctx, insertRenamed, "unbound", []byte{0x30, 20}, "approval", "approver", "", "")
-	require.ErrorContains(t, err, "non_human_identity_keys_bound", "no working key without its agent's owner and registrar")
-	_, err = raw.Exec(ctx, insertRenamed, "unapproved", []byte{0x30, 21}, "", "", "owner", "cred-one")
+	const insertRenamed = `INSERT INTO non_human_identity_keys(project_id,id,external_id,agent_user_id,labels,public_key,algorithm,approval_id,approved_by_user_id,agent_owner_user_id,provisioner_credential_id,created_at_ms) VALUES('one',$1,$1,'agent',$2::jsonb,$3,'ecdsa_p256',$4,$5,$6,$7,1000)`
+	_, err = raw.Exec(ctx, insertRenamed, "unbound", "{}", []byte{0x30, 20}, "approval", "approver", "", "")
+	require.ErrorContains(t, err, "non_human_identity_keys_bound", "no working key without its agent's owner and registering credential")
+	_, err = raw.Exec(ctx, insertRenamed, "unapproved", "{}", []byte{0x30, 21}, "", "", "owner", "cred-one")
 	require.ErrorContains(t, err, "non_human_identity_keys_approved", "no working key without its approval")
+	_, err = raw.Exec(ctx, insertRenamed, "mislabelled", `["not", "an", "object"]`, []byte{0x30, 22}, "approval", "approver", "owner", "cred-one")
+	require.ErrorContains(t, err, "non_human_identity_keys_labels_check", "labels are an object")
 	_, err = raw.Exec(ctx, `INSERT INTO project_credentials (id, project_id, kind, public_id, created_at_ms) VALUES ('cred-old','one','teammate_key_manager','tk_old',0)`)
 	require.ErrorContains(t, err, "project_credentials_kind_check", "the old kind is no longer a kind")
 
@@ -345,13 +351,18 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	defer repo.Close()
 	working, err := repo.GetNonHumanIdentityKey(ctx, "working")
 	require.NoError(t, err)
-	want := &service.NonHumanIdentityKey{ID: "working", EnrollmentID: "claim-working", AgentUserID: "agent", Reference: "co-working", DeviceID: "w-working", PublicKey: []byte{0x30, 0}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-working", ApprovedByUserID: "approver", AgentOwnerUserID: "owner", RegistrarCredentialID: "cred-one", CreatedAtMs: 1000}
-	require.Equal(t, want, working, "the store reads a key registered before the rename")
+	want := &service.NonHumanIdentityKey{ID: "working", ExternalID: "claim-working", AgentUserID: "agent", Labels: map[string]string{"company_id": "co-working", "workstation_id": "w-working"}, PublicKey: []byte{0x30, 0}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-working", ApprovedByUserID: "approver", AgentOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 1000}
+	require.Equal(t, want, working, "the store reads a key registered before the rename, its two values as labels")
 	again, err := repo.RegisterNonHumanIdentityKey(ctx, want)
 	require.NoError(t, err)
-	require.Equal(t, want, again, "its enrollment still has it")
-	late := &service.NonHumanIdentityKey{ID: "late", EnrollmentID: "claim-late", AgentUserID: "agent", Reference: "co-pending", DeviceID: "device", PublicKey: []byte{0x30, 30}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-pending", AgentOwnerUserID: "owner", RegistrarCredentialID: "cred-one", CreatedAtMs: 2000}
+	require.Equal(t, want, again, "its external id still has it")
+	require.NoError(t, repo.CreateNonHumanIdentityKeyChallenge(ctx, &service.NonHumanIdentityKeyChallenge{ID: "after", KeyID: "working", Message: "m", CreatedAtMs: 2000, ExpiresAtMs: 62000}), "the renamed credential still stands behind its key")
+
+	late := &service.NonHumanIdentityKey{ID: "late", ExternalID: "claim-late", AgentUserID: "agent", Labels: map[string]string{"company_id": "co-pending", "workstation_id": "w-late"}, PublicKey: []byte{0x30, 30}, Algorithm: service.NonHumanIdentityKeyECDSAP256, ApprovalID: "grant-pending", AgentOwnerUserID: "owner", ProvisionerCredentialID: "cred-one", CreatedAtMs: 2000}
 	_, err = repo.RegisterNonHumanIdentityKey(ctx, late)
-	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "an approval made for a placement and a company registers nothing")
-	require.NoError(t, repo.CreateNonHumanIdentityKeyChallenge(ctx, &service.NonHumanIdentityKeyChallenge{ID: "after", KeyID: "working", Message: "m", CreatedAtMs: 2000, ExpiresAtMs: 62000}), "the renamed registrar credential still stands behind its key")
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityKeyApprovalRefused, "an approval made before the rename still asks for the placement it named")
+	late.Labels["placement_id"] = "pl-pending"
+	registered, err := repo.RegisterNonHumanIdentityKey(ctx, late)
+	require.NoError(t, err, "and registers the key that carries what it was made for")
+	require.Equal(t, "approver", registered.ApprovedByUserID)
 }

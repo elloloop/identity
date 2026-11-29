@@ -289,7 +289,7 @@ import { Code } from "astro-expressive-code/components";
     accepting a tenant invitation or creating a tenant of its own; and the
     other project-admin calls, such as listing users, quotas, groups and help
     requests. <code>RegisterNonHumanIdentityKey</code> is not a session's call: the
-    registrar makes it with a project credential, and it registers a key
+    provisioning service makes it with a project credential, and it registers a key
     only with an approval, which <code>CreateNonHumanIdentityKeyApproval</code> makes. In a
     tenant the session acts only through an explicit membership, as the
     limits below describe.

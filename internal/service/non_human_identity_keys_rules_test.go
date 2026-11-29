@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
@@ -17,23 +18,28 @@ import (
 )
 
 const (
-	nonHumanIdentityKeyTestReference = "reference-1"
-	nonHumanIdentityKeyTestDevice    = "device-1"
 	nonHumanIdentityKeyTestIP        = "203.0.113.7"
 	nonHumanIdentityKeyTestUserAgent = "console/1"
 )
 
+// The fixture's labels: what the person approves, and what the provisioning
+// service registers, which adds one of its own.
+var (
+	nonHumanIdentityKeyTestApprovedLabels = map[string]string{"environment": "staging"}
+	nonHumanIdentityKeyTestLabels         = map[string]string{"environment": "staging", "host": "host-1"}
+)
+
 // nonHumanIdentityKeyFixture is an agent fixture with non-human identity keys
-// on: an agent its owner owns, a registrar's credential, and the service
-// under test over an in-memory key store.
+// on: an agent its owner owns, a provisioning service's credential, and the
+// service under test over an in-memory key store.
 type nonHumanIdentityKeyFixture struct {
 	*agentFixture
-	t         *testing.T
-	ctx       context.Context
-	store     *nonHumanIdentityKeyStore
-	keys      *NonHumanIdentityKeyService
-	registrar string
-	agent     *User
+	t           *testing.T
+	ctx         context.Context
+	store       *nonHumanIdentityKeyStore
+	keys        *NonHumanIdentityKeyService
+	provisioner string
+	agent       *User
 }
 
 func newNonHumanIdentityKeyFixture(t *testing.T) *nonHumanIdentityKeyFixture {
@@ -43,12 +49,12 @@ func newNonHumanIdentityKeyFixture(t *testing.T) *nonHumanIdentityKeyFixture {
 	cfg.NonHumanIdentityKeysEnabled, cfg.RevocationMode = true, config.RevocationModeSession
 	cfg.JWTIssuer, cfg.JWTAudience = "https://auth.example.test", "https://api.example.test"
 	control := newFakeControlPlaneStore()
-	_, err := control.CreateProjectCredential(context.Background(), &AdminProjectCredential{ProjectID: mTestProject, Kind: CredentialKindNonHumanIdentityKeyRegistrar, PublicID: "rk_test", SecretHash: sha256Hex("registrar-secret")})
+	_, err := control.CreateProjectCredential(context.Background(), &AdminProjectCredential{ProjectID: mTestProject, Kind: CredentialKindNonHumanIdentityKeyProvisioner, PublicID: "nk_test", SecretHash: sha256Hex("provisioner-secret")})
 	require.NoError(t, err)
 	store := newNonHumanIdentityKeyStore(agents.repo)
 	keys, err := NewNonHumanIdentityKeyService(agents.svc, control, store, nil)
 	require.NoError(t, err)
-	return &nonHumanIdentityKeyFixture{agentFixture: agents, t: t, ctx: managedScope(ProjectAccessConfig{}), store: store, keys: keys, registrar: "rk_test.registrar-secret", agent: seedAgent(agents.repo, agents.owner.ID)}
+	return &nonHumanIdentityKeyFixture{agentFixture: agents, t: t, ctx: managedScope(ProjectAccessConfig{}), store: store, keys: keys, provisioner: "nk_test.provisioner-secret", agent: seedAgent(agents.repo, agents.owner.ID)}
 }
 
 // signedIn is user as the person behind a call: signed in just now, from a
@@ -67,21 +73,21 @@ func (f *nonHumanIdentityKeyFixture) signedIn(user *User) AgentOAuthHuman {
 
 func (f *nonHumanIdentityKeyFixture) approve(by *User) *NonHumanIdentityKeyApproval {
 	f.t.Helper()
-	approval, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(by), f.agent.ID, nonHumanIdentityKeyTestReference)
+	approval, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(by), f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 	require.NoError(f.t, err)
 	return approval
 }
 
-func (f *nonHumanIdentityKeyFixture) registration(enrollment, approvalID string, public []byte) NonHumanIdentityKeyRegistration {
-	return NonHumanIdentityKeyRegistration{EnrollmentID: enrollment, AgentUserID: f.agent.ID, Reference: nonHumanIdentityKeyTestReference, DeviceID: nonHumanIdentityKeyTestDevice, PublicKey: public, Algorithm: NonHumanIdentityKeyECDSAP256, ApprovalID: approvalID}
+func (f *nonHumanIdentityKeyFixture) registration(externalID, approvalID string, public []byte) NonHumanIdentityKeyRegistration {
+	return NonHumanIdentityKeyRegistration{ExternalID: externalID, AgentUserID: f.agent.ID, Labels: maps.Clone(nonHumanIdentityKeyTestLabels), PublicKey: public, Algorithm: NonHumanIdentityKeyECDSAP256, ApprovalID: approvalID}
 }
 
-// enroll approves a non-human identity key for the agent as by and registers
-// a new key for enrollment with that approval.
-func (f *nonHumanIdentityKeyFixture) enroll(by *User, enrollment string) (string, *ecdsa.PrivateKey) {
+// provision approves a non-human identity key for the agent as by and registers
+// a new key under externalID with that approval.
+func (f *nonHumanIdentityKeyFixture) provision(by *User, externalID string) (string, *ecdsa.PrivateKey) {
 	f.t.Helper()
 	private, public := p256PublicKey(f.t, elliptic.P256())
-	keyID, err := f.keys.RegisterNonHumanIdentityKey(f.ctx, f.registrar, f.registration(enrollment, f.approve(by).ID, public))
+	keyID, err := f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration(externalID, f.approve(by).ID, public))
 	require.NoError(f.t, err)
 	return keyID, private
 }
@@ -147,7 +153,7 @@ func TestNonHumanIdentityKeyExchange_RefusesAnOwnerTheProjectNoLongerAdmits(t *t
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newNonHumanIdentityKeyFixture(t)
-			keyID, private := f.enroll(f.owner, "enrollment-1")
+			keyID, private := f.provision(f.owner, "external-1")
 			_, err := f.exchange(keyID, private)
 			require.NoError(t, err, "while the owner is admitted")
 
@@ -167,7 +173,7 @@ func TestNonHumanIdentityKeyExchange_RefusesAnOwnerTheProjectNoLongerAdmits(t *t
 // the agent's owner.
 func TestNonHumanIdentityKeyExchange_AnAdminsApprovalNeedsBothPeopleAdmitted(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, private := f.enroll(f.admin, "enrollment-admin")
+	keyID, private := f.provision(f.admin, "external-admin")
 	_, err := f.exchange(keyID, private)
 	require.NoError(t, err)
 
@@ -192,7 +198,7 @@ func TestNonHumanIdentityKeyExchange_AnAdminsApprovalNeedsBothPeopleAdmitted(t *
 // and stays retryable.
 func TestNonHumanIdentityKeyExchange_AnUnreadStandingIsRetryable(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, private := f.enroll(f.owner, "enrollment-1")
+	keyID, private := f.provision(f.owner, "external-1")
 	f.setUser(f.owner, func(u *User) { u.ManagedByTenantID, u.SetUpAtMs = mTestTenant, 1 })
 	f.ctx = managedScope(admitted())
 
@@ -211,7 +217,7 @@ func TestNonHumanIdentityKeyExchange_AnUnreadStandingIsRetryable(t *testing.T) {
 // admin who is still an admin does not keep it alive.
 func TestNonHumanIdentityKeyExchange_EndsWhenTheAgentChangesOwner(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, private := f.enroll(f.admin, "enrollment-before")
+	keyID, private := f.provision(f.admin, "external-before")
 	_, err := f.exchange(keyID, private)
 	require.NoError(t, err)
 	unused := f.approve(f.admin)
@@ -221,11 +227,11 @@ func TestNonHumanIdentityKeyExchange_EndsWhenTheAgentChangesOwner(t *testing.T) 
 	require.ErrorIs(t, err, ErrUnauthenticated, "the admin's approval does not outlive the transfer")
 
 	_, public := p256PublicKey(t, elliptic.P256())
-	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.registrar, f.registration("enrollment-late", unused.ID, public))
+	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration("external-late", unused.ID, public))
 	require.ErrorIs(t, err, ErrPermissionDenied, "an approval made under the previous owner registers nothing")
 	require.ErrorIs(t, err, errNonHumanIdentityKeyApproval)
 
-	underNewOwner, newPrivate := f.enroll(f.admin, "enrollment-after")
+	underNewOwner, newPrivate := f.provision(f.admin, "external-after")
 	_, err = f.exchange(underNewOwner, newPrivate)
 	require.NoError(t, err, "a key approved under the new owner works")
 	stored, err := f.store.GetNonHumanIdentityKey(f.ctx, underNewOwner)
@@ -259,11 +265,11 @@ func TestCreateNonHumanIdentityKeyApproval_NeedsARecentSignInFromALiveSession(t 
 		t.Run(name, func(t *testing.T) {
 			f := newNonHumanIdentityKeyFixture(t)
 			human := f.signedIn(f.owner)
-			_, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, f.agent.ID, nonHumanIdentityKeyTestReference)
+			_, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 			require.NoError(t, err, "a fresh sign-in from a live session")
 
 			c.weaken(f, &human)
-			_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, f.agent.ID, nonHumanIdentityKeyTestReference)
+			_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 			require.ErrorIs(t, err, c.want)
 			require.Len(t, f.store.approvals, 1, "nothing was approved")
 		})
@@ -275,7 +281,7 @@ func TestCreateNonHumanIdentityKeyApproval_NeedsARecentSignInFromALiveSession(t 
 func TestCreateNonHumanIdentityKeyApproval_RefusesACallerTheProjectDoesNotAdmit(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
 	f.svc.cfg.IDVRequired = true
-	_, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.agent.ID, nonHumanIdentityKeyTestReference)
+	_, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 	require.ErrorIs(t, err, ErrIDVRequired)
 	refusals := auditRows(f.writer, audit.EventNonHumanIdentityKeyApprovalRefused)
 	require.Len(t, refusals, 1)
@@ -283,22 +289,79 @@ func TestCreateNonHumanIdentityKeyApproval_RefusesACallerTheProjectDoesNotAdmit(
 	require.False(t, refusals[0].success)
 
 	f.svc.cfg.IDVRequired = false
-	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.stranger), f.agent.ID, nonHumanIdentityKeyTestReference)
+	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.stranger), f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 	require.ErrorIs(t, err, errNonHumanIdentityKeyApprovalCaller, "neither the owner nor an admin")
-	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.owner.ID, nonHumanIdentityKeyTestReference)
+	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.owner.ID, nonHumanIdentityKeyTestApprovedLabels)
 	require.ErrorIs(t, err, errNonHumanIdentityKeyApprovalCaller, "a person is not an agent")
 	f.setUser(f.stranger, func(u *User) { u.Status = StatusDeactivated })
-	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.stranger), f.agent.ID, nonHumanIdentityKeyTestReference)
+	_, err = f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.stranger), f.agent.ID, nonHumanIdentityKeyTestApprovedLabels)
 	require.ErrorIs(t, err, errNonHumanIdentityKeyApprovalCaller, "a caller who is not an active person")
 	require.Empty(t, f.store.approvals)
 }
 
+// An approval is for its labels: a registration consumes it only when it
+// carries every one of them with the same value. The provisioning service
+// may add labels of its own, and an approval with none asks for none. What
+// the key was registered with is what its tokens carry.
+func TestNonHumanIdentityKeyRegistration_CarriesEveryApprovedLabel(t *testing.T) {
+	f := newNonHumanIdentityKeyFixture(t)
+	_, public := p256PublicKey(t, elliptic.P256())
+	approval := f.approve(f.owner)
+	for name, labels := range map[string]map[string]string{
+		"no labels":                  nil,
+		"an approved label left out": {"host": "host-1"},
+		"another value":              {"environment": "production", "host": "host-1"},
+	} {
+		registration := f.registration("external-refused", approval.ID, public)
+		registration.Labels = labels
+		_, err := f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, registration)
+		require.ErrorIs(t, err, errNonHumanIdentityKeyApproval, name)
+	}
+	keyID, err := f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration("external-1", approval.ID, public))
+	require.NoError(t, err, "the refusals left the approval unused")
+	stored, err := f.store.GetNonHumanIdentityKey(f.ctx, keyID)
+	require.NoError(t, err)
+	require.Equal(t, nonHumanIdentityKeyTestLabels, stored.Labels, "the key keeps the approved label and the one added")
+
+	again, err := f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration("external-1", approval.ID, public))
+	require.NoError(t, err)
+	require.Equal(t, keyID, again, "the same registration again")
+	changed := f.registration("external-1", approval.ID, public)
+	changed.Labels = map[string]string{"environment": "staging"}
+	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, changed)
+	require.ErrorIs(t, err, ErrNonHumanIdentityKeyConflict, "the same external id with other labels is another registration")
+
+	unlabelled, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.agent.ID, nil)
+	require.NoError(t, err)
+	require.Empty(t, unlabelled.Labels)
+	require.NotNil(t, unlabelled.Labels, "no labels are kept as an empty set")
+	_, other := p256PublicKey(t, elliptic.P256())
+	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration("external-2", unlabelled.ID, other))
+	require.NoError(t, err, "an approval with no labels asks for none")
+}
+
+// Labels outside their limits are refused before anything is read or
+// written, on an approval and on a registration alike.
+func TestNonHumanIdentityKeyLabels_OutsideTheirLimitsAreInvalid(t *testing.T) {
+	f := newNonHumanIdentityKeyFixture(t)
+	_, public := p256PublicKey(t, elliptic.P256())
+	tooLong := map[string]string{"environment": string(make([]byte, MaxNonHumanIdentityKeyLabelValueBytes+1))}
+	_, err := f.keys.CreateNonHumanIdentityKeyApproval(f.ctx, f.signedIn(f.owner), f.agent.ID, tooLong)
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	require.Empty(t, f.store.approvals)
+	registration := f.registration("external-1", "approval", public)
+	registration.Labels = map[string]string{"Environment": "staging"}
+	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, registration)
+	require.ErrorIs(t, err, ErrInvalidArgument, "a name that is not a lower-case identifier")
+}
+
 // The approval and the key it registers can be joined afterwards, whatever
 // became of the approval's row: non_human_identity_key_approval_created and
-// non_human_identity_key_registered both name the approval and its reference.
+// non_human_identity_key_registered both name the approval, and each says
+// the labels it had.
 func TestNonHumanIdentityKeyAudit_JoinsAnApprovalToItsKey(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, _ := f.enroll(f.owner, "enrollment-1")
+	keyID, _ := f.provision(f.owner, "external-1")
 
 	approved := auditRows(f.writer, audit.EventNonHumanIdentityKeyApprovalCreated)
 	registered := auditRows(f.writer, audit.EventNonHumanIdentityKeyRegistered)
@@ -306,21 +369,21 @@ func TestNonHumanIdentityKeyAudit_JoinsAnApprovalToItsKey(t *testing.T) {
 	require.Len(t, registered, 1)
 	require.NotEmpty(t, approved[0].details["approval_id"])
 	require.Equal(t, approved[0].details["approval_id"], registered[0].details["approval_id"])
-	require.Equal(t, nonHumanIdentityKeyTestReference, approved[0].details["reference"])
-	require.Equal(t, approved[0].details["reference"], registered[0].details["reference"])
+	require.Equal(t, map[string]any{"environment": "staging"}, approved[0].details["labels"])
+	require.Equal(t, map[string]any{"environment": "staging", "host": "host-1"}, registered[0].details["labels"])
 	require.Equal(t, keyID, registered[0].details["key_id"])
 	require.Equal(t, f.owner.ID, approved[0].actor)
 	require.Equal(t, f.agent.ID, registered[0].target)
 	require.Equal(t, f.owner.ID, registered[0].details["agent_owner_user_id"])
 }
 
-// A registrar's revocation names the key it stopped. Revoking an enrollment
-// that has no key ends the enrollment, so a registration that arrives
+// A provisioning service's revocation names the key it stopped. Revoking an
+// external id that has no key ends it, so a registration that arrives
 // afterwards is refused.
-func TestRevokeNonHumanIdentityKey_NamesTheKeyAndEndsAnEnrollmentThatHasNone(t *testing.T) {
+func TestRevokeNonHumanIdentityKey_NamesTheKeyAndEndsAnExternalIDThatHasNone(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, private := f.enroll(f.owner, "enrollment-1")
-	stopsAt, err := f.keys.RevokeNonHumanIdentityKey(f.ctx, f.registrar, "enrollment-1", NonHumanIdentityKeyUnenrolled, time.Time{})
+	keyID, private := f.provision(f.owner, "external-1")
+	stopsAt, err := f.keys.RevokeNonHumanIdentityKey(f.ctx, f.provisioner, "external-1", NonHumanIdentityKeyUnenrolled, time.Time{})
 	require.NoError(t, err)
 	require.False(t, stopsAt.IsZero())
 	_, err = f.exchange(keyID, private)
@@ -328,26 +391,26 @@ func TestRevokeNonHumanIdentityKey_NamesTheKeyAndEndsAnEnrollmentThatHasNone(t *
 	revoked := auditRows(f.writer, audit.EventNonHumanIdentityKeyRevoked)
 	require.Len(t, revoked, 1)
 	require.Equal(t, keyID, revoked[0].target)
-	require.Equal(t, "enrollment-1", revoked[0].details["enrollment_id"])
+	require.Equal(t, "external-1", revoked[0].details["external_id"])
 	require.Equal(t, NonHumanIdentityKeyUnenrolled, revoked[0].details["reason"])
 	require.Equal(t, true, revoked[0].details["key_registered"])
 
 	late := f.approve(f.owner)
-	stopsAt, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.registrar, "enrollment-late", NonHumanIdentityKeyDeviceRetired, time.Now().Add(time.Minute))
+	stopsAt, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.provisioner, "external-late", NonHumanIdentityKeyRetired, time.Now().Add(time.Minute))
 	require.NoError(t, err)
 	require.True(t, stopsAt.IsZero(), "no key stops")
 	_, public := p256PublicKey(t, elliptic.P256())
-	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.registrar, f.registration("enrollment-late", late.ID, public))
-	require.ErrorIs(t, err, ErrNonHumanIdentityKeyConflict, "the enrollment was revoked before its key arrived")
+	_, err = f.keys.RegisterNonHumanIdentityKey(f.ctx, f.provisioner, f.registration("external-late", late.ID, public))
+	require.ErrorIs(t, err, ErrNonHumanIdentityKeyConflict, "the external id was revoked before its key arrived")
 	revoked = auditRows(f.writer, audit.EventNonHumanIdentityKeyRevoked)
 	require.Len(t, revoked, 2)
 	require.Equal(t, revoked[1].actor, revoked[1].target, "it names no key")
 	require.Equal(t, false, revoked[1].details["key_registered"])
 
-	_, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.registrar, "enrollment-late", NonHumanIdentityKeyDeviceRetired, time.Time{})
+	_, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.provisioner, "external-late", NonHumanIdentityKeyRetired, time.Time{})
 	require.NoError(t, err)
 	require.Len(t, auditRows(f.writer, audit.EventNonHumanIdentityKeyRevoked), 2, "a repeat records nothing")
-	_, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.registrar, "enrollment-1", NonHumanIdentityKeyStopped, time.Time{})
+	_, err = f.keys.RevokeNonHumanIdentityKey(f.ctx, f.provisioner, "external-1", NonHumanIdentityKeyStopped, time.Time{})
 	require.ErrorIs(t, err, ErrInvalidArgument, "stopped is a person's reason")
 }
 
@@ -355,8 +418,8 @@ func TestRevokeNonHumanIdentityKey_NamesTheKeyAndEndsAnEnrollmentThatHasNone(t *
 // its keys and stops them. Nobody else learns whether it has any.
 func TestNonHumanIdentityKeys_TheOwnerAndAnAdminSeeAndStopThem(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	ownerKey, ownerPrivate := f.enroll(f.owner, "enrollment-owner")
-	adminKey, adminPrivate := f.enroll(f.admin, "enrollment-admin")
+	ownerKey, ownerPrivate := f.provision(f.owner, "external-owner")
+	adminKey, adminPrivate := f.provision(f.admin, "external-admin")
 	list := func(caller *User, agentUserID, after string, limit int) ([]*NonHumanIdentityKey, error) {
 		return f.keys.ListNonHumanIdentityKeys(f.ctx, caller.ID, agentUserID, after, limit, nonHumanIdentityKeyTestIP, nonHumanIdentityKeyTestUserAgent)
 	}
@@ -369,8 +432,8 @@ func TestNonHumanIdentityKeys_TheOwnerAndAnAdminSeeAndStopThem(t *testing.T) {
 	require.Equal(t, f.owner.ID, byID[ownerKey].ApprovedByUserID)
 	require.Equal(t, f.admin.ID, byID[adminKey].ApprovedByUserID, "who approved the key")
 	require.Equal(t, f.owner.ID, byID[adminKey].AgentOwnerUserID, "whose agent it was")
-	require.Equal(t, "enrollment-admin", byID[adminKey].EnrollmentID)
-	require.NotEmpty(t, byID[adminKey].RegistrarCredentialID)
+	require.Equal(t, "external-admin", byID[adminKey].ExternalID)
+	require.NotEmpty(t, byID[adminKey].ProvisionerCredentialID)
 	require.Empty(t, auditRows(f.writer, audit.EventNonHumanIdentityKeysListed), "an owner's look at their own agent is not logged")
 
 	page, err := list(f.owner, f.agent.ID, "", 1)
@@ -414,7 +477,7 @@ func TestNonHumanIdentityKeys_TheOwnerAndAnAdminSeeAndStopThem(t *testing.T) {
 	_, err = f.exchange(ownerKey, ownerPrivate)
 	require.ErrorIs(t, err, ErrUnauthenticated, "a stopped key mints nothing")
 	stops := auditRows(f.writer, audit.EventNonHumanIdentityKeyRevoked)
-	require.Equal(t, auditRow{actor: f.owner.ID, target: ownerKey, success: true, details: map[string]any{"enrollment_id": "enrollment-owner", "reason": NonHumanIdentityKeyStopped, "key_registered": true, "revoked_at_ms": float64(stoppedAt.UnixMilli())}}, stops[len(stops)-1])
+	require.Equal(t, auditRow{actor: f.owner.ID, target: ownerKey, success: true, details: map[string]any{"external_id": "external-owner", "reason": NonHumanIdentityKeyStopped, "key_registered": true, "revoked_at_ms": float64(stoppedAt.UnixMilli())}}, stops[len(stops)-1])
 	require.Equal(t, [2]string{nonHumanIdentityKeyTestIP, nonHumanIdentityKeyTestUserAgent}, f.writer.clientsOf(string(audit.EventNonHumanIdentityKeyRevoked))[len(stops)-1])
 	again, err := f.keys.StopNonHumanIdentityKey(f.ctx, f.owner.ID, f.agent.ID, ownerKey, nonHumanIdentityKeyTestIP, nonHumanIdentityKeyTestUserAgent)
 	require.NoError(t, err)
@@ -447,7 +510,7 @@ func TestNonHumanIdentityKeys_TheOwnerAndAnAdminSeeAndStopThem(t *testing.T) {
 // keys approved before it and can stop them; the previous owner cannot.
 func TestNonHumanIdentityKeys_FollowTheAgentToItsNewOwner(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, _ := f.enroll(f.owner, "enrollment-1")
+	keyID, _ := f.provision(f.owner, "external-1")
 	f.setUser(f.agent, func(u *User) { u.OwnerUserID = f.stranger.ID })
 
 	keys, err := f.keys.ListNonHumanIdentityKeys(f.ctx, f.stranger.ID, f.agent.ID, "", 0, nonHumanIdentityKeyTestIP, nonHumanIdentityKeyTestUserAgent)
@@ -464,7 +527,7 @@ func TestNonHumanIdentityKeys_FollowTheAgentToItsNewOwner(t *testing.T) {
 // agent's keys, as it stops every other agent operation.
 func TestNonHumanIdentityKeys_AreOffWithAgents(t *testing.T) {
 	f := newNonHumanIdentityKeyFixture(t)
-	keyID, _ := f.enroll(f.owner, "enrollment-1")
+	keyID, _ := f.provision(f.owner, "external-1")
 	f.svc.cfg.AgentsEnabled = false
 	_, err := f.keys.ListNonHumanIdentityKeys(f.ctx, f.owner.ID, f.agent.ID, "", 0, nonHumanIdentityKeyTestIP, nonHumanIdentityKeyTestUserAgent)
 	require.ErrorIs(t, err, ErrAgentsDisabled)

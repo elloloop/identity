@@ -1468,8 +1468,8 @@ type Config struct {
 	// RateLimitDirectoryPerIP is the per-IP cap per window on each surface a
 	// project credential authenticates: LookupUsers and
 	// MatchTenantMemberPhones (directory_reader, a budget each), the
-	// NonHumanIdentityKeyService calls a registrar makes
-	// (non_human_identity_key_registrar) and the tenant operations called
+	// NonHumanIdentityKeyService calls a provisioning service makes
+	// (non_human_identity_key_provisioner) and the tenant operations called
 	// with a tenant_operator credential, across the HTTP and native gRPC
 	// surfaces, and the NonHumanIdentityKeyService calls a person makes
 	// (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with
@@ -2579,7 +2579,8 @@ type removedEnvVar struct {
 // keeps their old GATEWAY_CAPTCHA_* values, gets AssuranceEnabled=false, and
 // loses anti-automation on six auth endpoints with no signal at all; for the
 // v5.0.0 non-human identity key rename it means the feature is switched off
-// while its registrars and devices keep calling. Validate fails boot instead.
+// while its provisioning services and key holders keep calling. Validate
+// fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
 	"GATEWAY_CAPTCHA_PROVIDER":                  {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},

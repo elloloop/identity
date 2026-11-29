@@ -9,7 +9,11 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -25,6 +29,61 @@ func p256PublicKey(t *testing.T, curve elliptic.Curve) (*ecdsa.PrivateKey, []byt
 	der, err := x509.MarshalPKIXPublicKey(&private.PublicKey)
 	require.NoError(t, err)
 	return private, der
+}
+
+// A key carries few labels, each a short identifier with a short value: they
+// travel in every token.
+func TestValidNonHumanIdentityKeyLabelsKeepsThemFewAndShort(t *testing.T) {
+	many := func(n int) map[string]string {
+		labels := map[string]string{}
+		for i := range n {
+			labels[fmt.Sprintf("label_%d", i)] = "value"
+		}
+		return labels
+	}
+	for name, labels := range map[string]map[string]string{
+		"none":                               nil,
+		"an empty set":                       {},
+		"one":                                {"environment": "staging"},
+		"as many as allowed":                 many(MaxNonHumanIdentityKeyLabels),
+		"the longest name":                   {strings.Repeat("n", MaxNonHumanIdentityKeyLabelNameBytes): "v"},
+		"the longest value":                  {"n": strings.Repeat("v", MaxNonHumanIdentityKeyLabelValueBytes)},
+		"digits and an underscore in a name": {"pool_2": "Blue-2_a"},
+	} {
+		require.True(t, validNonHumanIdentityKeyLabels(labels), name)
+	}
+	for name, labels := range map[string]map[string]string{
+		"one too many":                       many(MaxNonHumanIdentityKeyLabels + 1),
+		"a blank name":                       {"": "v"},
+		"a name too long":                    {strings.Repeat("n", MaxNonHumanIdentityKeyLabelNameBytes+1): "v"},
+		"an upper-case name":                 {"Environment": "v"},
+		"a name starting with a digit":       {"1st": "v"},
+		"a name starting with an underscore": {"_private": "v"},
+		"a name with a hyphen":               {"pool-2": "v"},
+		"a name with a dot":                  {"example.com": "v"},
+		"a blank value":                      {"n": ""},
+		"a value too long":                   {"n": strings.Repeat("v", MaxNonHumanIdentityKeyLabelValueBytes+1)},
+		"a value with a space":               {"n": "two words"},
+		"a value with a slash":               {"n": "a/b"},
+		"a value that is not ASCII":          {"n": "caf\u00e9"},
+	} {
+		require.False(t, validNonHumanIdentityKeyLabels(labels), name)
+	}
+}
+
+// Labels travel in every token, and their limits are set so that at their
+// largest they add less than 2 kB to one.
+func TestNonHumanIdentityKeyLabelsAtTheirLargestAddUnderTwoKilobytesToAToken(t *testing.T) {
+	labels := map[string]string{}
+	for i := range MaxNonHumanIdentityKeyLabels {
+		name := fmt.Sprintf("l%d", i)
+		name += strings.Repeat("n", MaxNonHumanIdentityKeyLabelNameBytes-len(name))
+		labels[name] = strings.Repeat("v", MaxNonHumanIdentityKeyLabelValueBytes)
+	}
+	require.True(t, validNonHumanIdentityKeyLabels(labels))
+	encoded, err := json.Marshal(labels)
+	require.NoError(t, err)
+	require.Less(t, base64.RawURLEncoding.EncodedLen(len(encoded)), 2048)
 }
 
 func TestValidNonHumanIdentityPublicKeyAcceptsOnlyCanonicalP256Keys(t *testing.T) {
@@ -103,13 +162,13 @@ func TestNonHumanIdentityKeyStopsWorkingAtItsRevocationTime(t *testing.T) {
 }
 
 func TestNonHumanIdentityKeyRevocationReasonsAndResults(t *testing.T) {
-	for _, reason := range []string{NonHumanIdentityKeyUnenrolled, NonHumanIdentityKeyDeviceRetired, NonHumanIdentityKeyRemoved, NonHumanIdentityKeyCompromised} {
+	for _, reason := range []string{NonHumanIdentityKeyUnenrolled, NonHumanIdentityKeyRetired, NonHumanIdentityKeyRemoved, NonHumanIdentityKeyCompromised} {
 		require.True(t, validNonHumanIdentityKeyRevocationReason(reason))
 	}
 	require.False(t, validNonHumanIdentityKeyRevocationReason(""))
 	require.False(t, validNonHumanIdentityKeyRevocationReason("RELEASED"))
-	require.False(t, validNonHumanIdentityKeyRevocationReason(NonHumanIdentityKeyStopped), "a registrar cannot say a person stopped the key")
-	require.Equal(t, "denied", registrationResult(errNonHumanIdentityKeyRegistrar))
+	require.False(t, validNonHumanIdentityKeyRevocationReason(NonHumanIdentityKeyStopped), "a provisioning service cannot say a person stopped the key")
+	require.Equal(t, "denied", registrationResult(errNonHumanIdentityKeyProvisioner))
 	require.Equal(t, "invalid", registrationResult(ErrInvalidArgument))
 	require.Equal(t, "error", registrationResult(ErrUnavailable))
 }

@@ -8335,8 +8335,8 @@ paths:
       summary: CreateNonHumanIdentityKeyApproval
       description: |-
         Records that the signed-in person approves a non-human identity key for
-         the agent under the reference. The approval is single use:
-         RegisterNonHumanIdentityKey consumes it for one enrollment, and it
+         the agent under the labels. The approval is single use:
+         RegisterNonHumanIdentityKey consumes it for one external_id, and it
          expires after 24 hours unused. It records who owns the agent, and
          registers nothing once the agent has another owner. The key it registers
          outlasts the session, so the call needs what RegisterAgentMachine needs:
@@ -8345,15 +8345,15 @@ paths:
          PERMISSION_DENIED: the caller is not an active person, or is neither the
          agent's owner nor a project admin, or agent_user_id is not an active
          agent account of the project; every such caller gets the same answer.
-         INVALID_ARGUMENT: a blank or malformed agent_user_id or reference.
-         FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
-         than five minutes or the session has ended; sign in again.
-         FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
-         longer admits the caller (an unverified email or identity, a missing date
-         of birth, the access mode or the deny list). FAILED_PRECONDITION
-         (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
-         UNAUTHENTICATED, too, for a session whose recovery email the account no
-         longer holds.
+         INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
+         their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+         sign-in is older than five minutes or the session has ended; sign in
+         again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
+         project no longer admits the caller (an unverified email or identity, a
+         missing date of birth, the access mode or the deny list).
+         FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
+         recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
+         email the account no longer holds.
       operationId: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval
       parameters:
         - name: Connect-Protocol-Version
@@ -8433,17 +8433,18 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: RegisterNonHumanIdentityKey
       description: |-
-        Registering an enrollment again with the same agent, reference, device,
-         key, algorithm and approval returns the same key_id, even after the
-         approval expired. FAILED_PRECONDITION: the enrollment already has a
-         different registration or was revoked, with a key or before it had one,
-         or the key is registered for another enrollment. PERMISSION_DENIED: the
-         approval_id is blank, unknown, expired, used by another enrollment,
-         names another agent or reference, or was made before the agent changed
-         owner; an approval_id is never INVALID_ARGUMENT. INVALID_ARGUMENT: a
-         blank or malformed field, a key that is not a DER SubjectPublicKeyInfo of
-         an ECDSA P-256 key, or an agent_user_id that is not an active agent
-         account of the project.
+        Registering an external_id again with the same agent, labels, key,
+         algorithm and approval returns the same key_id, even after the approval
+         expired. FAILED_PRECONDITION: the external_id already has a different
+         registration or was revoked, with a key or before it had one, or the key
+         is registered under another external_id. PERMISSION_DENIED: the
+         approval_id is blank, unknown, expired, used by another external_id,
+         names another agent or a label the registration does not carry, or was
+         made before the agent changed owner; an approval_id is never
+         INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
+         outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
+         ECDSA P-256 key, or an agent_user_id that is not an active agent account
+         of the project.
       operationId: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -8480,11 +8481,11 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: RevokeNonHumanIdentityKey
       description: |-
-        Revoking an enrollment whose key already stops at or before the deadline
-         succeeds and changes nothing. Revoking an enrollment that has no key ends
-         the enrollment at once, whatever the deadline: a later
+        Revoking an external_id whose key already stops at or before the
+         deadline succeeds and changes nothing. Revoking an external_id that has
+         no key ends it at once, whatever the deadline: a later
          RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-         INVALID_ARGUMENT: a blank enrollment_id, a reason that is unspecified or
+         INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
          NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
          an hour away.
       operationId: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey
@@ -8529,7 +8530,7 @@ paths:
          expiry, at most 300 seconds later. A key that has already stopped keeps
          its time, and one that is draining stops now. NOT_FOUND: the agent has no
          such key. A stopped key is never started again: approve and register a
-         key under a new enrollment.
+         key under a new external_id.
       operationId: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -9012,10 +9013,10 @@ components:
              rights), "directory_reader" (a machine credential whose secret half is
              shown ONCE and which authorizes only reads of this project's directory,
              LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
-             header), or "non_human_identity_key_registrar" (a machine credential
+             header), or "non_human_identity_key_provisioner" (a machine credential
              whose secret half is shown ONCE and which authorizes only
              RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
-             project, presented in the X-Non-Human-Identity-Key-Registrar-Key header),
+             project, presented in the X-Non-Human-Identity-Key-Provisioner-Key header),
              or "tenant_operator" (a machine credential whose secret half is shown
              ONCE and which authorizes only AdminGetTenant, AdminListTenants,
              AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
@@ -9568,12 +9569,12 @@ components:
         AdminRevokeProjectCredentialRequest names the credential to revoke by the
          credential_id AdminCreateProjectCredential returned, together with the
          project it belongs to. A revoked directory_reader, managed_child_reader,
-         account_classifier, non_human_identity_key_registrar or tenant_operator key
+         account_classifier, non_human_identity_key_provisioner or tenant_operator key
          is refused on its next call; a revoked publishable, secret or mTLS key
          stops selecting its project within
          GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
          which caches project resolution. Revoking an
-         non_human_identity_key_registrar credential also stops every non-human
+         non_human_identity_key_provisioner credential also stops every non-human
          identity key it registered, at each key's next challenge or exchange. The
          row is kept for audit.
     identity.v1.AdminRevokeProjectCredentialResponse:
@@ -10919,14 +10920,31 @@ components:
           description: |-
             agent_user_id is an active agent account of the caller's project that
              the caller owns, or any one when the caller is a project admin.
-        reference:
-          type: string
-          title: reference
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: string
+            title: value
           description: |-
-            reference is the registrar's label for what the key is for: 1 to 128
-             characters of A-Z, a-z, 0-9, "-" and "_". The approval registers a key
-             only under this reference.
+            labels are what the person approves the key for, in the provisioning
+             service's own terms. The approval registers a key only when the
+             registration carries every one of them with the same value. At most 8
+             labels; a name is 1 to 32 characters of a-z, 0-9 and "_" that start with
+             a letter, and a value is 1 to 128 characters of A-Z, a-z, 0-9, "-" and
+             "_".
       title: CreateNonHumanIdentityKeyApprovalRequest
+      additionalProperties: false
+    identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        value:
+          type: string
+          title: value
+      title: LabelsEntry
       additionalProperties: false
     identity.v1.CreateNonHumanIdentityKeyApprovalResponse:
       type: object
@@ -11529,8 +11547,7 @@ components:
           description: |-
             A key RegisterNonHumanIdentityKey returned. Set it alone, without
              machine_id or agent_user_id; the token then names the key's agent,
-             enrollment, device and reference, all read from the key, never from this
-             request.
+             external_id and labels, all read from the key, never from this request.
       title: ExchangeAgentMachineCredentialRequest
       additionalProperties: false
     identity.v1.ExchangeAgentMachineCredentialResponse:
@@ -12465,21 +12482,22 @@ components:
         - KEY_ALGORITHM_ECDSA_P256
       description: |-
         A non-human identity is an identity that is not a person; in this service
-         it is an agent account. A non-human identity key is a key one of the
-         agent's devices holds: it lets one agent account run on one device, under
-         one enrollment. A person signed in to the project approves it:
+         it is an agent account. A non-human identity key is a key registered for
+         one agent, which its holder exchanges for the agent's access tokens. A
+         person signed in to the project approves it:
          CreateNonHumanIdentityKeyApproval records, under that person's session, a
-         single-use approval for the agent and a reference. A registrar, the service
-         that enrolls devices, then registers, with that approval, the public half
-         of a key the device made for the enrollment; the device proves possession
-         of it through CreateAgentMachineChallenge and
-         ExchangeAgentMachineCredential (non_human_identity_key_id) and receives a
-         short access token for the agent whose act.sub is the person who approved
-         it.
+         single-use approval for the agent and a set of labels. A provisioning
+         service then registers, with that approval, the public half of a key pair;
+         whoever holds the private half proves it through
+         CreateAgentMachineChallenge and ExchangeAgentMachineCredential
+         (non_human_identity_key_id) and receives a short access token for the
+         agent whose act.sub is the person who approved it.
 
-         enrollment_id, device_id and reference are the registrar's own values:
-         identity stores them and repeats them in the key's tokens, and cannot
-         verify what any of them stands for.
+         external_id and labels are the provisioning service's own values: identity
+         stores them and repeats them in the key's tokens, and cannot verify what
+         any of them stands for. external_id is its identifier for one
+         registration: the idempotency key, and the handle it revokes by. labels
+         say whatever else it has to say about the key.
 
          A key is bound to the agent's owner when the approval was given and to the
          credential that registered it. It is exchanged for a token only while the
@@ -13635,18 +13653,18 @@ components:
         keyId:
           type: string
           title: key_id
-        enrollmentId:
+        externalId:
           type: string
-          title: enrollment_id
+          title: external_id
         agentUserId:
           type: string
           title: agent_user_id
-        reference:
-          type: string
-          title: reference
-        deviceId:
-          type: string
-          title: device_id
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: string
+            title: value
         approvedByUserId:
           type: string
           title: approved_by_user_id
@@ -13675,21 +13693,32 @@ components:
       title: NonHumanIdentityKey
       additionalProperties: false
       description: |-
-        NonHumanIdentityKey is one enrollment's key as the agent's owner or a project
+        NonHumanIdentityKey is one registered key as the agent's owner or a project
          admin sees it.
+    identity.v1.NonHumanIdentityKey.LabelsEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        value:
+          type: string
+          title: value
+      title: LabelsEntry
+      additionalProperties: false
     identity.v1.NonHumanIdentityKeyRevocationReason:
       type: string
       title: NonHumanIdentityKeyRevocationReason
       enum:
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED
-        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEVICE_RETIRED
+        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED
       description: |-
-        NonHumanIdentityKeyRevocationReason says why a key stopped. A registrar gives
-         one of UNENROLLED, DEVICE_RETIRED, REMOVED and KEY_COMPROMISED to
+        NonHumanIdentityKeyRevocationReason says why a key stopped. A provisioning
+         service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
          RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
          key; every reason stops the key in the same way.
     identity.v1.OAuthClient:
@@ -15119,28 +15148,30 @@ components:
     identity.v1.RegisterNonHumanIdentityKeyRequest:
       type: object
       properties:
-        enrollmentId:
+        externalId:
           type: string
-          title: enrollment_id
-          description: 'enrollment_id is the idempotency key: one key per enrollment, for life.'
+          title: external_id
+          description: |-
+            external_id is the provisioning service's identifier for this
+             registration and its idempotency key: one key per external_id, for life.
+             RevokeNonHumanIdentityKey names the key by it.
         agentUserId:
           type: string
           title: agent_user_id
           description: |-
             agent_user_id is an active agent account of the credential's project; it
              becomes the token's sub.
-        reference:
-          type: string
-          title: reference
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: string
+            title: value
           description: |-
-            reference is the approval's reference. It is copied into every token the
-             key is exchanged for.
-        deviceId:
-          type: string
-          title: device_id
-          description: |-
-            device_id is the registrar's id for the device the key was made on. It
-             is copied into every token the key is exchanged for.
+            labels are the provisioning service's values for the key, under the
+             limits of an approval's labels. They include every label of the
+             approval, and may add others. They are copied into every token the key
+             is exchanged for.
         publicKey:
           type: string
           title: public_key
@@ -15153,11 +15184,22 @@ components:
           type: string
           title: approval_id
           description: |-
-            approval_id is an approval of the credential's project for this agent
-             and reference, unexpired, not used by another enrollment, and made while
-             the agent had the owner it has now. Its person becomes the act.sub of
-             every token the key is exchanged for.
+            approval_id is an approval of the credential's project for this agent,
+             unexpired, not used by another external_id, and made while the agent had
+             the owner it has now. Its person becomes the act.sub of every token the
+             key is exchanged for.
       title: RegisterNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        value:
+          type: string
+          title: value
+      title: LabelsEntry
       additionalProperties: false
     identity.v1.RegisterNonHumanIdentityKeyResponse:
       type: object
@@ -15571,9 +15613,9 @@ components:
     identity.v1.RevokeNonHumanIdentityKeyRequest:
       type: object
       properties:
-        enrollmentId:
+        externalId:
           type: string
-          title: enrollment_id
+          title: external_id
         reason:
           title: reason
           $ref: '#/components/schemas/identity.v1.NonHumanIdentityKeyRevocationReason'
@@ -15597,7 +15639,7 @@ components:
           title: revoked_at
           description: |-
             revoked_at is when the key stops working, after this call; unset when
-             the enrollment has no key.
+             the external_id has no key.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: RevokeNonHumanIdentityKeyResponse
       additionalProperties: false
@@ -17416,14 +17458,14 @@ tags:
        GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
        has two callers.
 
-       A registrar calls RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey
-       with a non_human_identity_key_registrar project credential
-       ("<public id>.<secret>") in the X-Non-Human-Identity-Key-Registrar-Key
-       header; the credential selects the project. PERMISSION_DENIED: no valid
-       credential of that kind. Revoking the credential
-       (AdminRevokeProjectCredential) stops every key it registered: each is
-       refused at its next challenge or exchange, and is not brought back by
-       another credential.
+       A provisioning service calls RegisterNonHumanIdentityKey and
+       RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
+       credential ("<public id>.<secret>") in the
+       X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
+       project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
+       credential (AdminRevokeProjectCredential) stops every key it registered:
+       each is refused at its next challenge or exchange, and is not brought back
+       by another credential.
 
        A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
        ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access

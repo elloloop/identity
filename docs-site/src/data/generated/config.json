@@ -1669,7 +1669,7 @@
     "type": "integer",
     "default": "120",
     "required": false,
-    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a registrar makes (non_human_identity_key_registrar) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a provisioning service makes (non_human_identity_key_provisioner) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },

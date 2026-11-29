@@ -11,7 +11,7 @@ import (
 // NonHumanIdentityKeyRepository kept in memory beside them, so the service's
 // rules can be driven without a database. It keeps the repository's contract
 // for a single caller; the postgres driver, the only real one, is tested
-// against a database, registrar credentials included.
+// against a database, provisioner credentials included.
 type nonHumanIdentityKeyStore struct {
 	*fakeRepo
 	keyMu         sync.Mutex
@@ -36,9 +36,9 @@ func (s *nonHumanIdentityKeyStore) CreateNonHumanIdentityKeyApproval(_ context.C
 	return nil
 }
 
-func (s *nonHumanIdentityKeyStore) keyOfEnrollment(enrollmentID string) *NonHumanIdentityKey {
+func (s *nonHumanIdentityKeyStore) keyOfExternalID(externalID string) *NonHumanIdentityKey {
 	for _, key := range s.keys {
-		if key.EnrollmentID == enrollmentID {
+		if key.ExternalID == externalID {
 			return key
 		}
 	}
@@ -48,15 +48,15 @@ func (s *nonHumanIdentityKeyStore) keyOfEnrollment(enrollmentID string) *NonHuma
 func (s *nonHumanIdentityKeyStore) RegisterNonHumanIdentityKey(_ context.Context, key *NonHumanIdentityKey) (*NonHumanIdentityKey, error) {
 	s.keyMu.Lock()
 	defer s.keyMu.Unlock()
-	if stored := s.keyOfEnrollment(key.EnrollmentID); stored != nil {
+	if stored := s.keyOfExternalID(key.ExternalID); stored != nil {
 		found := *stored
 		return &found, nil
 	}
-	if s.revoked[key.EnrollmentID] {
-		return nil, ErrNonHumanIdentityKeyEnrollmentRevoked
+	if s.revoked[key.ExternalID] {
+		return nil, ErrNonHumanIdentityKeyExternalIDRevoked
 	}
 	approval := s.approvals[key.ApprovalID]
-	if approval == nil || s.approvalUsers[approval.ID] != "" || approval.ExpiresAtMs <= key.CreatedAtMs || approval.AgentUserID != key.AgentUserID || approval.AgentOwnerUserID == "" || approval.AgentOwnerUserID != key.AgentOwnerUserID || approval.Reference == "" || approval.Reference != key.Reference {
+	if approval == nil || s.approvalUsers[approval.ID] != "" || approval.ExpiresAtMs <= key.CreatedAtMs || approval.AgentUserID != key.AgentUserID || approval.AgentOwnerUserID == "" || approval.AgentOwnerUserID != key.AgentOwnerUserID || !hasEveryLabel(key.Labels, approval.Labels) {
 		return nil, ErrNonHumanIdentityKeyApprovalRefused
 	}
 	for _, other := range s.keys {
@@ -64,12 +64,23 @@ func (s *nonHumanIdentityKeyStore) RegisterNonHumanIdentityKey(_ context.Context
 			return nil, ErrAlreadyExists
 		}
 	}
-	s.approvalUsers[approval.ID] = key.EnrollmentID
+	s.approvalUsers[approval.ID] = key.ExternalID
 	stored := *key
 	stored.ApprovedByUserID = approval.ApprovedByUserID
 	s.keys[stored.ID] = &stored
 	registered := stored
 	return &registered, nil
+}
+
+// hasEveryLabel reports whether labels carries every one of wanted with the
+// same value.
+func hasEveryLabel(labels, wanted map[string]string) bool {
+	for name, value := range wanted {
+		if got, ok := labels[name]; !ok || got != value {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *nonHumanIdentityKeyStore) GetNonHumanIdentityKey(_ context.Context, id string) (*NonHumanIdentityKey, error) {
@@ -101,13 +112,13 @@ func (s *nonHumanIdentityKeyStore) ListNonHumanIdentityKeys(_ context.Context, a
 	return keys, nil
 }
 
-func (s *nonHumanIdentityKeyStore) RevokeNonHumanIdentityKey(_ context.Context, enrollmentID, reason string, atMs, nowMs int64) (NonHumanIdentityKeyRevocation, error) {
+func (s *nonHumanIdentityKeyStore) RevokeNonHumanIdentityKey(_ context.Context, externalID, reason string, atMs, nowMs int64) (NonHumanIdentityKeyRevocation, error) {
 	s.keyMu.Lock()
 	defer s.keyMu.Unlock()
-	key := s.keyOfEnrollment(enrollmentID)
+	key := s.keyOfExternalID(externalID)
 	if key == nil {
-		changed := !s.revoked[enrollmentID]
-		s.revoked[enrollmentID] = true
+		changed := !s.revoked[externalID]
+		s.revoked[externalID] = true
 		return NonHumanIdentityKeyRevocation{Changed: changed}, nil
 	}
 	if key.RevokedAtMs != 0 && key.RevokedAtMs <= atMs {
