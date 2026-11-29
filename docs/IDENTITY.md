@@ -295,6 +295,35 @@ refusals as `tenant_operator_refused` under its project. The calls that
 present it share one per-IP budget (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`)
 on both transports.
 
+#### Reading all configuration through the API
+
+A host that builds its own admin screens does not have to know the config
+by heart. Three read-only operator RPCs, taking the admin secret or a platform
+admin's token like every operator RPC, describe it:
+
+- `AdminDescribeProjectSettings` returns a catalog of every key a project's
+  `config_json` can hold: its path (`access.mode`,
+  `products.*.minimum_age_band`), type, allowed values, bounds, default,
+  format, whether it is a write-only secret and which RPC sets it, and
+  whether the project's own members may change it. Its paths and types are
+  read from the types the server decodes `config_json` into, and its allowed
+  values are the lists the validators check, so it describes exactly the
+  config this server accepts.
+- `AdminGetServerSettings` returns every `GATEWAY_*` setting with its
+  default and the value in use, read from the configuration the server
+  loaded, not its environment, so it is right for an embedded server too.
+  Redaction is default-deny: a boolean or integer is shown, and a string
+  only when it is on a reviewed list of settings that hold nothing secret
+  (`publicServerSettings`). Every other one reports only whether it is set.
+- `AdminListProjects` pages through the projects in id order, 50 by default
+  and at most 200, each with its status, storage scope, config version and
+  primary auth domain.
+
+`GetProjectConfig` returns the config's version, and `UpsertProjectConfig`
+given it back as `expected_version` writes only if no other write has landed
+since (`ABORTED` otherwise). Without it a write replaces whatever is stored,
+as before.
+
 #### The first platform admin
 
 Platform admins are accounts of the staff project (`GATEWAY_STAFF_PROJECT_ID`)

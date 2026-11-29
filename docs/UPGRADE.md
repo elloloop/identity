@@ -1,5 +1,48 @@
 # Upgrade guide
 
+## Next — configuration reference: every project setting and server setting, described through the API (no migration; additive RPCs `AdminDescribeProjectSettings`, `AdminGetServerSettings`, `AdminListProjects`; additive fields `GetProjectConfigResponse.version`, `UpsertProjectConfigRequest.expected_version`, `UpsertProjectConfigResponse.version`; `ControlPlaneProjectStore.ListProjects`, `ControlPlaneAdminService.WithServerConfig`, `Config.ServerSettings` (Go API))
+
+Nothing changes for an existing caller. See
+[Reading all configuration through the API](./IDENTITY.md#reading-all-configuration-through-the-api).
+
+- **What it is.** Three read-only operator RPCs, authorized by the admin
+  secret like the other `Admin*` RPCs, so that a host can build its own admin
+  screens from the API alone. `AdminDescribeProjectSettings` is a catalog of
+  every key a project's `config_json` can hold: path, type, allowed values,
+  bounds, default, format, whether it is a write-only secret and which RPC
+  sets it, and whether the project's members may change it.
+  `AdminGetServerSettings` lists every `GATEWAY_*` setting with its default
+  and the value in use. `AdminListProjects` pages through the projects.
+- **Secrets stay out.** `AdminGetServerSettings` shows a boolean or an
+  integer, and a string only when it is on a reviewed list of settings that
+  hold nothing secret. Every other setting, and any value with credentials
+  inside a URL, reports only whether it is set and whether it differs from
+  its default. In the catalog a secret project setting is marked
+  `secret`: set it with the RPC `set_by_rpc` names, never by typing a value
+  into `config_json`.
+- **Guarded config writes.** `GetProjectConfig` now returns the config's
+  `version`. Send it back as `UpsertProjectConfigRequest.expected_version`
+  and the write lands only if no other write has landed since; otherwise it
+  is `ABORTED` and nothing is written, so two operators editing one project
+  cannot silently overwrite each other. Left unset, a write replaces whatever
+  is stored, exactly as before. `0` is a real version (a config never
+  written), so the field is `optional`: unset and `0` differ.
+- **An older server** does not know the new RPCs: over HTTP it answers
+  `UNAUTHENTICATED`, and through an embedder's native gRPC server
+  `UNIMPLEMENTED`. It ignores `expected_version`, so a guarded write to it is
+  an unguarded one: check for `version` in a `GetProjectConfig` response
+  before relying on the guard during a rollout.
+- **Embedders.** `AdminGetServerSettings` reads the `Config` the server was
+  built with, not the environment, so it describes an embedded server
+  correctly. A type that implements `service.ControlPlaneProjectStore` must
+  add `ListProjects`. `ControlPlaneAdminService.GetProjectConfig` and
+  `UpsertProjectConfig` now also return the version, and `UpsertProjectConfig`
+  takes the expected version (`nil` for none).
+- **Reference docs.** Six agent settings whose defaults the configuration
+  reference showed as empty now show them
+  (`GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` and the
+  `GATEWAY_AGENT_OAUTH_*` limits). Their values did not change.
+
 ## Next — platform admins: the staff project's accounts can act as the operator, with their own sign-in (migrations `0073_add_session_second_factor` and `0074_add_platform_admin_grants`, schema 74; SQLite `0036`; additive RPCs `AdminGrantPlatformAdmin`, `AdminRevokePlatformAdmin`, `AdminListPlatformAdmins`; audit events `platform_admin_refused`, `platform_admin_granted`, `platform_admin_revoked`; `GATEWAY_STAFF_PROJECT_ID`, `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS`; **`CreateFirstPlatformAdmin` now always requires the admin secret**; `OperatorCredentials`, `PlatformAdminStore`, `ControlPlaneAdminService.WithStaff` (Go API))
 
 See [ADR-0023](./adr/0023-staff-and-developer-projects.md). Nothing changes until `GATEWAY_STAFF_PROJECT_ID` is set, except the bootstrap (below).

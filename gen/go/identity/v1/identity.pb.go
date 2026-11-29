@@ -20209,7 +20209,7 @@ type UpsertProjectConfigRequest struct {
 	// overwritten unseen; on ABORTED read the config again and reapply the
 	// edit. 0 is a real version (a project whose config was never written), so
 	// an unset field and 0 differ. Unset, the write replaces whatever is
-	// stored, as it did before this field existed.
+	// stored.
 	ExpectedVersion *int64 `protobuf:"varint,3,opt,name=expected_version,json=expectedVersion,proto3,oneof" json:"expected_version,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache

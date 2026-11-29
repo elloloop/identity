@@ -584,7 +584,10 @@ paths:
          The catalog is the same for every project and changes only with the
          server's version, so a client may fetch it once per server version. It is
          built from the types the server decodes config_json into, so it lists
-         every key this server reads and no other.
+         every key this server reads and no other. It describes each value on its
+         own: a rule that ties two values together (one that is only valid beside
+         another) is in their descriptions at most, and a write that breaks one
+         is INVALID_ARGUMENT with a message that names the setting.
       operationId: identity.v1.IdentityService.AdminDescribeProjectSettings
       parameters:
         - name: Connect-Protocol-Version
@@ -15721,7 +15724,7 @@ components:
              overwritten unseen; on ABORTED read the config again and reapply the
              edit. 0 is a real version (a project whose config was never written), so
              an unset field and 0 differ. Unset, the write replaces whatever is
-             stored, as it did before this field existed.
+             stored.
       title: UpsertProjectConfigRequest
       additionalProperties: false
     identity.v1.UpsertProjectConfigResponse:

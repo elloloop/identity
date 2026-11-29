@@ -87,18 +87,19 @@ func main() {
 		len(configVars), len(events), outDir, serverSettingsPath)
 }
 
-// configDir is the package whose source declares the GATEWAY_* variables, and
-// configFile the file in it whose Config literal reads them.
-var (
-	configDir  = filepath.Join("internal", "config")
-	configFile = "config.go"
+// configFile is the file of the config package whose Config literal reads the
+// GATEWAY_* variables, and serverSettingsFile the Go file generated beside it.
+const (
+	configFile         = "config.go"
+	serverSettingsFile = "server_settings_gen.go"
 )
 
-// serverSettingsFile is the Go file generated into configDir, and
-// serverSettingsPath its place under the module root.
-const serverSettingsFile = "server_settings_gen.go"
-
-var serverSettingsPath = filepath.Join(configDir, serverSettingsFile)
+// configDir is the config package's place under the module root, and
+// serverSettingsPath the generated file's.
+var (
+	configDir          = filepath.Join("internal", "config")
+	serverSettingsPath = filepath.Join(configDir, serverSettingsFile)
+)
 
 // loadConfigVars reads every GATEWAY_* variable from the module at root, with
 // its required flag.

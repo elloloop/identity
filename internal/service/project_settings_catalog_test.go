@@ -596,7 +596,6 @@ func configUnderKey(t *testing.T, keyPath, key string) string {
 func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 	t.Parallel()
 	seconds := func(d time.Duration) string { return strconv.FormatInt(int64(d/time.Second), 10) }
-	quoted := func(v string) string { return strconv.Quote(v) }
 	list := func(values []string) string {
 		encoded, err := json.Marshal(values)
 		if err != nil {
@@ -605,14 +604,14 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		return string(encoded)
 	}
 	inForce := map[string]string{
-		"accounts.email_signup":                  quoted(ProjectAccountsConfig{}.emailSignup()),
-		"accounts.username_signup":               quoted(ProjectAccountsConfig{}.usernameSignup()),
+		"accounts.email_signup":                  strconv.Quote(ProjectAccountsConfig{}.emailSignup()),
+		"accounts.username_signup":               strconv.Quote(ProjectAccountsConfig{}.usernameSignup()),
 		"recovery_emails.max":                    strconv.Itoa(ProjectRecoveryEmailsConfig{}.max()),
 		"recovery_emails.reauth_max_age_seconds": seconds(ProjectRecoveryEmailsConfig{}.reauthMaxAge()),
 		"recovery_emails.hold_seconds":           seconds(ProjectRecoveryEmailsConfig{}.hold()),
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
-		"assurance.ios.env":                      quoted(assuranceIOSEnvs[0]),
+		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]
@@ -906,8 +905,9 @@ func TestAdminDescribeProjectSettings_Authorization(t *testing.T) {
 
 // ── The validators the catalog shares its value lists with ───────────────
 
-// The lists the validators now read are the values they took before, in the
-// order their errors name them.
+// The value lists hold exactly these values, in the order the validators'
+// errors name them. Each is read by a validator and handed out by the
+// catalog, so a change here changes what a stored config must hold.
 func TestSettingValueLists(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ got, want []string }{
@@ -928,8 +928,7 @@ func TestSettingValueLists(t *testing.T) {
 	}
 }
 
-// The refusals read as they did when the values were spelled out in each
-// validator.
+// A refusal names the values the setting takes.
 func TestSettingValueLists_RefusalsNameTheValues(t *testing.T) {
 	t.Parallel()
 	for config, want := range map[string]string{

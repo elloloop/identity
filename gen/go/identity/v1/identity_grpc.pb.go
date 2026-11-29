@@ -1058,7 +1058,10 @@ type IdentityServiceClient interface {
 	// The catalog is the same for every project and changes only with the
 	// server's version, so a client may fetch it once per server version. It is
 	// built from the types the server decodes config_json into, so it lists
-	// every key this server reads and no other.
+	// every key this server reads and no other. It describes each value on its
+	// own: a rule that ties two values together (one that is only valid beside
+	// another) is in their descriptions at most, and a write that breaks one
+	// is INVALID_ARGUMENT with a message that names the setting.
 	AdminDescribeProjectSettings(ctx context.Context, in *AdminDescribeProjectSettingsRequest, opts ...grpc.CallOption) (*AdminDescribeProjectSettingsResponse, error)
 	// AdminGetServerSettings returns every GATEWAY_* setting of the running
 	// server: what it is, its default, and the value in use, read from the
@@ -4058,7 +4061,10 @@ type IdentityServiceServer interface {
 	// The catalog is the same for every project and changes only with the
 	// server's version, so a client may fetch it once per server version. It is
 	// built from the types the server decodes config_json into, so it lists
-	// every key this server reads and no other.
+	// every key this server reads and no other. It describes each value on its
+	// own: a rule that ties two values together (one that is only valid beside
+	// another) is in their descriptions at most, and a write that breaks one
+	// is INVALID_ARGUMENT with a message that names the setting.
 	AdminDescribeProjectSettings(context.Context, *AdminDescribeProjectSettingsRequest) (*AdminDescribeProjectSettingsResponse, error)
 	// AdminGetServerSettings returns every GATEWAY_* setting of the running
 	// server: what it is, its default, and the value in use, read from the

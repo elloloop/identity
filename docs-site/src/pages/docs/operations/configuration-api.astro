@@ -1,0 +1,232 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Configuration API">
+  <h1>Configuration API</h1>
+  <p>
+    Everything the server can be configured with is described by the API
+    itself, so a host can build its own admin screens without copying a list
+    of settings out of the documentation. Three read-only RPCs describe the
+    configuration, and two more read and write a project's.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Configuration RPCs">
+  <table>
+    <thead>
+      <tr><th scope="col">RPC</th><th scope="col">What it returns</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>AdminListProjects</code></td>
+        <td>The server's projects, a page at a time.</td>
+      </tr>
+      <tr>
+        <td><code>AdminDescribeProjectSettings</code></td>
+        <td>Every setting a project's config can hold, and what each value must look like.</td>
+      </tr>
+      <tr>
+        <td><code>GetProjectConfig</code> and <code>UpsertProjectConfig</code></td>
+        <td>One project's config, with the version that guards a write.</td>
+      </tr>
+      <tr>
+        <td><code>AdminGetServerSettings</code></td>
+        <td>Every <code>GATEWAY_*</code> setting of the running server, with secrets withheld.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p>
+    All of them are operator RPCs. They take the admin secret in the
+    <code>X-Admin-Secret</code> header and no access token, answer
+    <code>PERMISSION_DENIED</code> for a wrong or missing secret, and
+    <code>UNIMPLEMENTED</code> when <code>GATEWAY_ADMIN_API_SECRET</code> is
+    unset or the server runs without the postgres driver.
+  </p>
+
+  <h2 id="projects">Listing projects</h2>
+  <p>
+    <code>AdminListProjects</code> returns projects of every status in
+    <code>project_id</code> order: each one's name, status, storage scope,
+    creation and update times, config version and primary auth domain. It
+    never returns a project's config, credentials or people. A page holds 50
+    projects unless <code>limit</code> asks for another size, up to 200. Pass
+    <code>next_cursor</code> back as <code>cursor</code> until it comes back
+    empty.
+  </p>
+  <Code lang="bash" code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminListProjects \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"limit":50}'`} />
+
+  <h2 id="project-settings">Describing project settings</h2>
+  <p>
+    <code>AdminDescribeProjectSettings</code> returns a catalog: the sections
+    of a project's <code>config_json</code> and one descriptor for each value
+    it can hold. The catalog is the same for every project and changes only
+    with the server's version, so fetch it once per version.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Setting descriptor fields">
+  <table>
+    <thead>
+      <tr><th scope="col">Field</th><th scope="col">Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>path</code></td>
+        <td>
+          Where the value sits: its keys joined by a dot, with
+          <code>*</code> for a key the project chooses.
+          <code>access.mode</code> is the <code>mode</code> key of the
+          <code>access</code> object, and
+          <code>products.*.minimum_age_band</code> is set once per product
+          slug. <code>keys</code> describes each <code>*</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>kind</code></td>
+        <td>A boolean, an integer, a string or a list of strings.</td>
+      </tr>
+      <tr>
+        <td><code>allowed_values</code></td>
+        <td>The closed set the value, or each element of a list, must come from.</td>
+      </tr>
+      <tr>
+        <td><code>minimum</code>, <code>maximum</code>, <code>max_length</code></td>
+        <td>The bounds of an integer, and the most bytes a string may hold.</td>
+      </tr>
+      <tr>
+        <td><code>format</code></td>
+        <td>The shape a string must have: an email address, a domain, a host name, an origin, a URL, a calling code or a UUID.</td>
+      </tr>
+      <tr>
+        <td><code>default_json</code></td>
+        <td>The value in force when the key is absent, as JSON.</td>
+      </tr>
+      <tr>
+        <td><code>secret</code>, <code>set_by_rpc</code></td>
+        <td>
+          A write-only value the server stores encrypted, and the RPC that
+          takes its plaintext. Do not offer a field for it.
+        </td>
+      </tr>
+      <tr>
+        <td><code>member_editable</code></td>
+        <td>Whether the project's own members may change it in the <a href="/identity/docs/operations/project-console">project console</a>.</td>
+      </tr>
+      <tr>
+        <td><code>description</code></td>
+        <td>What the setting does.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p>
+    The catalog is built from the same types and the same lists of values
+    that the server validates a config against, so a value it allows is one
+    the server accepts, and a key it does not list is one the server does not
+    read. One descriptor looks like this:
+  </p>
+  <Code lang="json" code={`{
+  "path": "access.mode",
+  "section": "access",
+  "kind": "SETTING_KIND_STRING",
+  "description": "Who may sign up and sign in: ...",
+  "allowedValues": ["open", "allowlist", "invite", "closed"],
+  "defaultJson": "\\"\\"",
+  "memberEditable": true
+}`} />
+  <p>
+    The catalog describes each value on its own. A rule that ties two
+    settings together is not in the fields: <code>access.allowed_emails</code>
+    is only valid in mode <code>allowlist</code>, for example, and an OAuth
+    provider needs its client id and secret together. The descriptions
+    mention the common ones. A write that breaks any of them is refused with
+    <code>INVALID_ARGUMENT</code> and a message that names the setting.
+  </p>
+
+  <h2 id="project-config">Reading and writing a project's config</h2>
+  <p>
+    <code>GetProjectConfig</code> returns the project's
+    <code>config_json</code> and its <code>version</code>, which goes up by
+    one on every write of the config. Send that version back as
+    <code>expected_version</code> and <code>UpsertProjectConfig</code> writes
+    only if nothing else has written since. Otherwise it answers
+    <code>ABORTED</code> and writes nothing: read the config again and
+    reapply the change. This is how two people editing one project avoid
+    overwriting each other.
+  </p>
+  <Code lang="bash" code={`# Read the config and its version.
+curl -s https://auth.example.com/identity.v1.IdentityService/GetProjectConfig \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"acme"}'
+# {"configJson":"{\\"access\\":{\\"mode\\":\\"invite\\"}}","version":"4"}
+
+# Write it back, changed, only if it is still at version 4.
+curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"acme","configJson":"{\\"access\\":{\\"mode\\":\\"open\\"}}","expectedVersion":"4"}'`} />
+  <p>
+    Without <code>expected_version</code> a write replaces whatever is
+    stored. A config never written is at version 0, which is a version like
+    any other: send <code>"expectedVersion":"0"</code> to guard a first write.
+  </p>
+  <p>
+    <code>UpsertProjectConfig</code> replaces the whole config, so write back
+    what <code>GetProjectConfig</code> returned with only the intended
+    change. That includes the encrypted secrets it returned, which must not
+    be shown to anyone. To set or rotate a secret, call the RPC its
+    descriptor names, such as <code>AdminSetProjectOAuthProvider</code>.
+  </p>
+
+  <h2 id="server-settings">Reading the server's settings</h2>
+  <p>
+    <code>AdminGetServerSettings</code> returns every <code>GATEWAY_*</code>
+    setting: its type, default, description and category, as in the
+    <a href="/identity/docs/installation/configuration">configuration reference</a>, and
+    the value the running server is using. The values come from the
+    configuration the server loaded, not from its environment, so they are
+    right for a server embedded in another program too. Server settings are
+    fixed when the server starts; there is no RPC to change one.
+  </p>
+  <p>
+    A value that could be a secret is never returned. Every boolean and
+    integer is shown. A string or a fractional number is shown only when it
+    is on a reviewed list of settings that hold nothing secret, such as a
+    provider name, a public URL or the default project's access mode. Every
+    other setting is marked <code>redacted</code>, and so is any value with
+    credentials inside a URL. A redacted setting still says whether it
+    <code>is_set</code> and whether it <code>differs_from_default</code>.
+  </p>
+  <Code lang="json" code={`{
+  "settings": [
+    {
+      "name": "GATEWAY_JWT_EXPIRY_SECONDS",
+      "kind": "SETTING_KIND_INTEGER",
+      "defaultValue": "900",
+      "category": "JWT & tokens",
+      "value": "600",
+      "isSet": true,
+      "differsFromDefault": true
+    },
+    {
+      "name": "GATEWAY_POSTGRES_DSN",
+      "kind": "SETTING_KIND_STRING",
+      "required": true,
+      "category": "Datastore",
+      "redacted": true,
+      "isSet": true,
+      "differsFromDefault": true
+    }
+  ]
+}`} />
+
+  <h2 id="older-servers">Older servers</h2>
+  <p>
+    A server that predates these RPCs answers <code>UNAUTHENTICATED</code>
+    over HTTP and <code>UNIMPLEMENTED</code> through an embedder's gRPC
+    server. It also ignores <code>expected_version</code>, so a write meant
+    to be guarded is not: during a rollout, check that
+    <code>GetProjectConfig</code> returns a <code>version</code> before
+    relying on the guard.
+  </p>
+</DocsLayout>

@@ -373,6 +373,9 @@ type projectSettingKeyMeta struct {
 
 // projectSectionDescriptions says what each top-level key of config_json
 // governs.
+//
+// #nosec G101 -- config section names ("passkey" among them) and prose about
+// them, not credentials.
 var projectSectionDescriptions = map[string]string{
 	"guardian":        "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
 	"age_gate":        "Whether accounts must give a date of birth.",
