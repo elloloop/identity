@@ -93,6 +93,16 @@ func TestPrimaryAuthDomainPolicy_Container(t *testing.T) {
 	runPrimaryAuthDomainPolicySmoke(t, dsn)
 }
 
+// TestProjectStore_ListProjects_Container runs the project listing body
+// against a throwaway Postgres container.
+func TestProjectStore_ListProjects_Container(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	dsn := startPostgresContainer(ctx, t)
+	runListProjectsSmoke(t, dsn)
+}
+
 // TestTenantDomainStore_Container runs the tenant + domain store body
 // against a throwaway Postgres container.
 func TestTenantDomainStore_Container(t *testing.T) {
