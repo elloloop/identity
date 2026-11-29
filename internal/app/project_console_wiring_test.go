@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/elloloop/identity/internal/app/ui"
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
+	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -119,5 +121,49 @@ func TestMountProjectConsole(t *testing.T) {
 	// none is the default project's by definition.
 	if got := status(on, consoleRequest("")); got != http.StatusOK {
 		t.Errorf("no project scope: status = %d, want 200", got)
+	}
+}
+
+// stubPlatformAdminStore satisfies service.PlatformAdminStore with no grants.
+type stubPlatformAdminStore struct {
+	service.PlatformAdminStore
+}
+
+func (stubPlatformAdminStore) ListPlatformAdmins(context.Context, string) ([]*service.PlatformAdminGrant, error) {
+	return nil, nil
+}
+
+// Platform admins are admitted only once configureStaff has given the admin
+// service the staff project and the repository its accounts live in.
+func TestConfigureStaff(t *testing.T) {
+	logger := zap.NewNop()
+	secret := service.OperatorCredentials{AdminSecret: "operator-secret"}
+	deps := Deps{
+		Config:             &config.Config{AdminAPISecret: "operator-secret", StaffProjectID: "staff"},
+		ControlPlaneStore:  &stubControlPlaneStore{},
+		TenantStore:        &stubTenantStore{},
+		MembershipStore:    &stubMembershipStore{},
+		PlatformAdminStore: stubPlatformAdminStore{},
+	}
+	svc := buildControlPlaneAdminService(deps, &stubUserDirectory{}, nil, logger)
+	if svc == nil {
+		t.Fatal("want an admin service")
+	}
+	if _, err := svc.AdminListPlatformAdmins(context.Background(), secret); !errors.Is(err, service.ErrStaffProjectNotConfigured) {
+		t.Fatalf("before configureStaff: err = %v, want ErrStaffProjectNotConfigured", err)
+	}
+	configureStaff(svc, deps, memory.New(), logger)
+	if _, err := svc.AdminListPlatformAdmins(context.Background(), secret); err != nil {
+		t.Fatalf("after configureStaff: %v", err)
+	}
+
+	// Without a staff project, or without a service, it does nothing.
+	unset := deps
+	unset.Config = &config.Config{AdminAPISecret: "operator-secret"}
+	plain := buildControlPlaneAdminService(unset, &stubUserDirectory{}, nil, logger)
+	configureStaff(plain, unset, memory.New(), logger)
+	configureStaff(nil, deps, memory.New(), logger)
+	if _, err := plain.AdminListPlatformAdmins(context.Background(), secret); !errors.Is(err, service.ErrStaffProjectNotConfigured) {
+		t.Fatalf("no staff project: err = %v, want ErrStaffProjectNotConfigured", err)
 	}
 }

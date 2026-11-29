@@ -81,6 +81,9 @@ func TestAuthMiddleware_OperatorRPCs_Exempt(t *testing.T) {
 		"AdminSetProjectAssurance",
 		"AdminGetProjectAssurance",
 		"CreateFirstPlatformAdmin",
+		"AdminGrantPlatformAdmin",
+		"AdminRevokePlatformAdmin",
+		"AdminListPlatformAdmins",
 	}
 	for _, rpc := range operatorRPCs {
 		t.Run(rpc, func(t *testing.T) {

@@ -27,7 +27,7 @@ import (
 // ip and ua, and the role and status of the ended membership it renews, if
 // any.
 func (s *ControlPlaneAdminService) AdminAddTenantMember(ctx context.Context, caller OperatorCredentials, projectID, tenantID, userID, ip, ua string) (*TenantMembership, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID)
+	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
 	if err != nil {
 		return nil, err
 	}

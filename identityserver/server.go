@@ -195,6 +195,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 			s.cleanupOnError(ctx)
 			return nil, err
 		}
+		if err := ensureStaffProject(ctx, built, &cfg, logger); err != nil {
+			s.cleanupOnError(ctx)
+			return nil, err
+		}
 
 		// Seed the default project's branded serving hostnames from config
 		// (GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS) so the Host→project resolver
@@ -289,6 +293,29 @@ func ensureDefaultProject(ctx context.Context, built *repo.Built, cfg *Config, l
 	logger.Info("default_project_ensured",
 		zap.String("project_id", proj.ID),
 		zap.String("storage_scope_id", proj.StorageScopeID))
+	return nil
+}
+
+// staffProjectName is the name stamped on a staff project the server
+// creates.
+const staffProjectName = "Staff"
+
+// ensureStaffProject creates the staff project (GATEWAY_STAFF_PROJECT_ID,
+// ADR-0023) at boot when no project has that id, signing up by invitation
+// only. A project that already has the id is left exactly as it is, so a host
+// may point the setting at a project of its own. A no-op without a control
+// plane or with the setting unset; any error fails boot.
+func ensureStaffProject(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
+	if built.ProjectStore == nil || cfg.StaffProjectID == "" {
+		return nil
+	}
+	proj, created, err := built.ProjectStore.EnsureStaffProject(ctx, cfg.StaffProjectID, staffProjectName)
+	if err != nil {
+		return fmt.Errorf("staff project bootstrap: %w", err)
+	}
+	logger.Info("staff_project_ensured",
+		zap.String("project_id", proj.ID),
+		zap.Bool("created", created))
 	return nil
 }
 

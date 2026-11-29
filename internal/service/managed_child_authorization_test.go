@@ -126,7 +126,7 @@ func TestManagedChildAuthorization_CredentialFailures(t *testing.T) {
 			t.Fatalf("key accepted: %v %v", allowed, err)
 		}
 	}
-	if err := f.admin.AdminRevokeProjectCredential(ctx, dirTestSecret, dirTestProjectA, valid.ID); err != nil {
+	if err := f.admin.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, valid.ID); err != nil {
 		t.Fatal(err)
 	}
 	if allowed, err := svc.GetManagedChildAuthorization(ctx, valid.RawKey, "child", "guardian"); allowed || !errors.Is(err, ErrUnauthenticated) {
@@ -183,7 +183,7 @@ func TestManagedChildAuthorization_AuditScopeAndDecision(t *testing.T) {
 			case credentialRefusedSecretMismatch:
 				key = minted.PublicID + ".wrong"
 			case credentialRefusedRevoked:
-				if err := f.admin.AdminRevokeProjectCredential(ctx, dirTestSecret, dirTestProjectA, minted.ID); err != nil {
+				if err := f.admin.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, minted.ID); err != nil {
 					t.Fatal(err)
 				}
 			case credentialRefusedOtherProject:

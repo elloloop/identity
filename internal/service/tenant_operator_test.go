@@ -40,7 +40,7 @@ func newTenantOperatorFixture(t *testing.T, adminSecret string) *tenantOperatorF
 	f.tenants.put(&Tenant{ID: "t-1", ProjectID: "proj", Name: "Acme", Status: TenantStatusClaimed, CreatedBy: "gone", UpdatedAtMs: 7})
 	f.tenants.put(&Tenant{ID: "t-2", ProjectID: "proj", Name: "Acme West", Status: TenantStatusClaimed})
 	f.users.set("proj", &User{ID: "aide", Email: "a@example.test", Status: StatusActive, EmailVerified: true})
-	key, err := f.svc.AdminCreateProjectCredential(context.Background(), testAdminSecret, "proj", CredentialKindTenantOperator)
+	key, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj", CredentialKindTenantOperator)
 	require.NoError(t, err)
 	auditLog, records := newProjectScopedAuditLog()
 	f.svc = NewControlPlaneAdminService(adminSecret, false, testAdminSecretsKey(), f.projects, f.tenants, f.members, f.users,
@@ -216,7 +216,7 @@ func TestTenantOperator_RefusesABadKey(t *testing.T) {
 	}{
 		"wrong secret": {key: func(f *tenantOperatorFixture) string { return f.key.PublicID + ".wrong" }, reason: credentialRefusedSecretMismatch},
 		"revoked": {key: func(f *tenantOperatorFixture) string {
-			require.NoError(t, f.svc.AdminRevokeProjectCredential(ctx, testAdminSecret, "proj", f.key.ID))
+			require.NoError(t, f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj", f.key.ID))
 			return f.key.RawKey
 		}, reason: credentialRefusedRevoked},
 		"no secret half":    {key: func(f *tenantOperatorFixture) string { return f.key.PublicID }},
@@ -224,7 +224,7 @@ func TestTenantOperator_RefusesABadKey(t *testing.T) {
 		"empty public id":   {key: func(*tenantOperatorFixture) string { return ".secret" }},
 		"unknown public id": {key: func(*tenantOperatorFixture) string { return tenantOperatorKeyPrefix + "unknown.secret" }},
 		"another kind's credential": {key: func(f *tenantOperatorFixture) string {
-			reader, err := f.svc.AdminCreateProjectCredential(ctx, testAdminSecret, "proj", CredentialKindDirectoryReader)
+			reader, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj", CredentialKindDirectoryReader)
 			require.NoError(t, err)
 			return reader.RawKey
 		}},
@@ -262,7 +262,7 @@ func TestTenantOperator_RevocationHoldsFromTheNextCall(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.AdminCreateTenant(ctx, asTenantOperator(f.key.RawKey), "proj", "Before", "before.example", "", "")
 	require.NoError(t, err)
-	require.NoError(t, f.svc.AdminRevokeProjectCredential(ctx, testAdminSecret, "proj", f.key.ID))
+	require.NoError(t, f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj", f.key.ID))
 	_, err = f.svc.AdminGetTenant(ctx, asTenantOperator(f.key.RawKey), "proj", "t-1")
 	require.ErrorIs(t, err, errTenantOperatorRefused)
 	_, err = f.svc.AdminCreateTenant(ctx, asTenantOperator(f.key.RawKey), "proj", "After", "after.example", "", "")
@@ -448,7 +448,7 @@ func TestTenantOperator_WorksWithoutAnAdminSecret(t *testing.T) {
 		_, err := f.svc.AdminGetTenant(ctx, caller, "proj", "t-1")
 		require.ErrorIs(t, err, ErrUnimplemented, "%+v", caller)
 	}
-	_, err := f.svc.AdminCreateProjectCredential(ctx, f.key.RawKey, "proj", CredentialKindTenantOperator)
+	_, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: f.key.RawKey}, "proj", CredentialKindTenantOperator)
 	require.ErrorIs(t, err, ErrUnimplemented, "a key is not the admin secret of any other operator call")
 }
 

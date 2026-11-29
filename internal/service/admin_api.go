@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -251,10 +252,13 @@ type ControlPlaneAdminService struct {
 	// this build has no governance plane (memory), which makes the
 	// LoginPolicy admin RPCs return ErrUnimplemented.
 	policies LoginPolicyStore
-	// admins backs the trust-on-first-use first-admin bootstrap. nil when this
-	// build has no control plane (memory), which makes CreateFirstPlatformAdmin
-	// return ErrUnimplemented.
+	// admins holds the platform-admin grants (ADR-0023). nil when this build
+	// has no control plane (memory), which leaves platform admins off and
+	// makes CreateFirstPlatformAdmin return ErrUnimplemented.
 	admins PlatformAdminStore
+	// staff is what admits a platform admin's token (WithStaff); zero leaves
+	// the operator RPCs to the admin secret and tenant_operator credentials.
+	staff StaffAccess
 	// resolver is the DNS TXT-lookup boundary VerifyProjectAuthDomain uses to
 	// confirm a custom domain's ownership challenge. Injected so tests drive
 	// the present/absent paths without real DNS.
@@ -330,30 +334,15 @@ func (s *ControlPlaneAdminService) Enabled() bool {
 	return s.secret != ""
 }
 
-// authorize gates every admin RPC by the secret (the tenant operations call
-// it through authorizeTenantOperator, unless a tenant_operator credential is
-// presented without a secret). When no secret is configured it returns
-// ErrUnimplemented. Otherwise the presented secret must match the configured
-// one in constant time; a blank or mismatched secret is ErrPermissionDenied.
-// The constant-time compare ensures a near-miss secret is indistinguishable,
-// by timing, from a wildly wrong one.
-func (s *ControlPlaneAdminService) authorize(presented string) error {
-	if s.secret == "" {
-		return ErrUnimplemented
-	}
-	if subtle.ConstantTimeCompare([]byte(presented), []byte(s.secret)) != 1 {
-		return ErrPermissionDenied
-	}
-	return nil
-}
-
 // AdminCreateProject provisions a new control-plane project mapped onto the
 // given physical storage scope, and returns its id. storage_scope_id is
 // required and globally unique (a duplicate surfaces ErrAlreadyExists).
-func (s *ControlPlaneAdminService) AdminCreateProject(ctx context.Context, secret, name, storageScopeID string) (string, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminCreateProject(ctx context.Context, caller OperatorCredentials, name, storageScopeID string) (string, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return "", err
 	}
+	ctx = op.bind(ctx)
 	storageScopeID = strings.TrimSpace(storageScopeID)
 	if storageScopeID == "" {
 		return "", fmt.Errorf("%w: missing storage_scope_id", ErrInvalidArgument)
@@ -379,10 +368,12 @@ type MintedCredential struct {
 // secret's hash is stored, and the full "publicID.secret" raw key is returned
 // ONCE — the only time it is ever shown, exactly like an API key. The public
 // id is always the lookup key the project resolver matches on.
-func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Context, secret, projectID, kind string) (*MintedCredential, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Context, caller OperatorCredentials, projectID, kind string) (*MintedCredential, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -428,10 +419,12 @@ func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Cont
 // expires it, within GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an
 // already-revoked credential is a no-op; a credential id the project does not
 // own is ErrNotFound, so a typo is not mistaken for a successful revocation.
-func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Context, secret, projectID, credentialID string) error {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Context, caller OperatorCredentials, projectID, credentialID string) error {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	credentialID = strings.TrimSpace(credentialID)
 	if projectID == "" || credentialID == "" {
@@ -452,10 +445,12 @@ func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Cont
 // operator add branded/serving hostnames at runtime, complementing the
 // GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS config-seed. A hostname already bound
 // to a DIFFERENT project surfaces the store's conflict error.
-func (s *ControlPlaneAdminService) AdminAddProjectAuthDomain(ctx context.Context, secret, projectID, hostname string, isPrimary bool) error {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminAddProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string, isPrimary bool) error {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -490,10 +485,12 @@ type RegisteredAuthDomain struct {
 // alone drive branded links. To make a custom domain primary, add it
 // non-primary, verify it, then call SetPrimaryAuthDomain — which promotes only
 // a verified domain and atomically demotes the current primary.
-func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, secret, projectID, hostname string, isPrimary bool) (*RegisteredAuthDomain, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string, isPrimary bool) (*RegisteredAuthDomain, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	if isPrimary {
 		return nil, fmt.Errorf("%w: a custom auth-domain is added non-primary; verify it, then call SetPrimaryAuthDomain to promote it", ErrInvalidArgument)
 	}
@@ -501,7 +498,7 @@ func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, sec
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	hostname, err := normalizeAuthHostname(hostname)
+	hostname, err = normalizeAuthHostname(hostname)
 	if err != nil {
 		return nil, err
 	}
@@ -534,15 +531,17 @@ func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, sec
 // caller can retry); a hostname the project does not own is ErrNotFound. An
 // already-verified domain is idempotent — re-verifying re-checks DNS and
 // returns the current record.
-func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, secret, projectID, hostname string) (*AdminProjectAuthDomain, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string) (*AdminProjectAuthDomain, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	hostname, err := normalizeAuthHostname(hostname)
+	hostname, err = normalizeAuthHostname(hostname)
 	if err != nil {
 		return nil, err
 	}
@@ -584,15 +583,17 @@ func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, 
 // the project does not own is ErrNotFound. The returned record reflects the
 // newly-promoted (now primary) host, which the resolver's primaryAuthHostname /
 // PrimaryAuthDomain then surfaces.
-func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, secret, projectID, hostname string) (*AdminProjectAuthDomain, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string) (*AdminProjectAuthDomain, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	hostname, err := normalizeAuthHostname(hostname)
+	hostname, err = normalizeAuthHostname(hostname)
 	if err != nil {
 		return nil, err
 	}
@@ -601,10 +602,12 @@ func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, sec
 
 // ListProjectAuthDomains returns every auth-domain of a project, primary-first
 // (the store's ordering), so a caller sees both verified and pending domains.
-func (s *ControlPlaneAdminService) ListProjectAuthDomains(ctx context.Context, secret, projectID string) ([]*AdminProjectAuthDomain, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) ListProjectAuthDomains(ctx context.Context, caller OperatorCredentials, projectID string) ([]*AdminProjectAuthDomain, error) {
+	op, err := s.authorize(ctx, caller, operatorRead)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -651,7 +654,7 @@ func normalizeAuthHostname(hostname string) (string, error) {
 // credential of the project. The creation is audited as EventTenantCreated
 // with the operator's actor, ip and ua, and the primary domain, if any.
 func (s *ControlPlaneAdminService) AdminCreateTenant(ctx context.Context, caller OperatorCredentials, projectID, name, primaryDomain, ip, ua string) (string, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID)
+	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
 	if err != nil {
 		return "", err
 	}
@@ -700,7 +703,7 @@ func (s *ControlPlaneAdminService) AdminCreateTenant(ctx context.Context, caller
 // operator's actor, ip and ua, and the role and status the membership had
 // before, if any.
 func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, caller OperatorCredentials, projectID, tenantID, userID, role, ip, ua string) (*TenantMembership, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID)
+	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -770,58 +773,52 @@ func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, call
 }
 
 // BootstrappedAdmin is the result of CreateFirstPlatformAdmin: the created
-// admin's id and canonical email, plus GeneratedPassword — a server-minted
-// password shown EXACTLY once, and only when the caller supplied no password.
-// When the caller supplied their own password, GeneratedPassword is empty.
+// account's id and canonical email, plus GeneratedPassword, a server-minted
+// password shown EXACTLY once and only when the caller supplied no password.
 type BootstrappedAdmin struct {
 	ID                string
 	Email             string
 	GeneratedPassword string
 }
 
-// CreateFirstPlatformAdmin is the trust-on-first-use (TOFU) bootstrap that
-// establishes the FIRST platform admin on a fresh deployment. It is self-
-// securing — it succeeds ONLY while the platform_admins table is empty and
-// PERMANENTLY closes (ErrPlatformAdminExists → FailedPrecondition) once any
-// admin exists, so it can never be replayed to escalate privilege on a
-// provisioned deployment.
+// CreateFirstPlatformAdmin makes the staff project's first platform admin
+// (ADR-0023): an account of the staff project, active, with its email taken
+// as verified on the operator's word and the in-project admin role so it can
+// invite the rest of the staff, granted platform admin.
 //
-// Two operator-controlled hardenings narrow the fresh-deploy race window in
-// which an anonymous caller could win the first-admin bootstrap:
+// It is the admin secret's alone and always requires it: an account it makes
+// can act as the operator, so no zero-config, first-come path may make one.
+// With no admin secret configured it is ErrUnimplemented;
+// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP closes it entirely
+// (ErrFirstAdminBootstrapDisabled); and it makes only the first: once the
+// staff project has any grant it is ErrPlatformAdminExists, decided under the
+// store's lock so concurrent bootstraps make one admin. Later platform admins
+// are granted with AdminGrantPlatformAdmin.
 //
-//   - When GATEWAY_ADMIN_API_SECRET is configured, this RPC is gated on it too
-//     — the presented secret must match in constant time (else
-//     ErrPermissionDenied), exactly like every other admin RPC. TOFU stays
-//     zero-config ONLY when no secret is set, so anyone already running with an
-//     admin secret gets the hardening opt-in-by-default.
-//   - When GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP is true the RPC is closed
-//     entirely (ErrFirstAdminBootstrapDisabled → FailedPrecondition) regardless
-//     of admin existence, for operators who bootstrap out-of-band.
-//
-// The emptiness check and the insert are one atomic, serialized store
-// operation (admins.CreateFirstPlatformAdmin), so two concurrent bootstraps
-// create exactly one admin and the loser is rejected — there is no
-// check-then-write window.
+// The address must not already have an account in the staff project: the
+// bootstrap never takes over an account by setting its password. To make an
+// existing staff account a platform admin, grant it.
 //
 // When password is blank the server generates a strong one and returns it
-// once in GeneratedPassword; when supplied it must satisfy the password
-// strength policy (else ErrWeakPassword → InvalidArgument). Only the bcrypt
-// hash is ever stored. When no control plane is wired (the memory driver has
-// no platform_admins table) it returns ErrUnimplemented.
+// once; a supplied one must satisfy the password strength policy. Only its
+// bcrypt hash is stored. The new account signs in like any other, and must
+// enroll a second factor and sign in with it before its token is admitted as
+// the operator.
 func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context, secret, email, password string) (*BootstrappedAdmin, error) {
-	if s.admins == nil {
+	if s.admins == nil || s.secret == "" {
 		return nil, ErrUnimplemented
 	}
+	attempted := emailaddr.Canonicalize(email)
 	if s.disableFirstAdminBootstrap {
-		s.recordBootstrapBlocked(ctx, emailaddr.Canonicalize(email), bootstrapBlockedDisabled)
+		s.recordBootstrapBlocked(ctx, attempted, bootstrapBlockedDisabled)
 		return nil, ErrFirstAdminBootstrapDisabled
 	}
-	// When an admin secret is configured the bootstrap is gated on it too, so a
-	// fresh internet-exposed deployment cannot have an anonymous caller win the
-	// first-admin race. TOFU stays zero-config ONLY when no secret is set.
-	if s.secret != "" && subtle.ConstantTimeCompare([]byte(secret), []byte(s.secret)) != 1 {
-		s.recordBootstrapBlocked(ctx, emailaddr.Canonicalize(email), bootstrapBlockedSecretDenied)
+	if subtle.ConstantTimeCompare([]byte(secret), []byte(s.secret)) != 1 {
+		s.recordBootstrapBlocked(ctx, attempted, bootstrapBlockedSecretDenied)
 		return nil, ErrPermissionDenied
+	}
+	if !s.staffEnabled() {
+		return nil, ErrStaffProjectNotConfigured
 	}
 	email = strings.TrimSpace(email)
 	if err := validateEmailFormat(email); err != nil {
@@ -831,22 +828,23 @@ func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context,
 	if !usable {
 		return nil, errNoUsableMailbox
 	}
+	staffCtx := WithProjectScope(ctx, &ProjectScope{ProjectID: s.staff.ProjectID})
 
-	// Unlocked fast-path: on a provisioned deployment the bootstrap is
-	// permanently closed, and that closed state is the overwhelmingly common
-	// case (every probe after the first real bootstrap). An unlocked
-	// CountPlatformAdmins lets that path skip the advisory-lock transaction —
-	// and the bcrypt hash below — entirely. It is a pure OPTIMISATION, never
-	// the correctness gate: the authoritative emptiness check is the atomic,
-	// serialized CreateFirstPlatformAdmin recount below, so a concurrent first
-	// bootstrap that slips past this read is still rejected race-safely.
-	if n, err := s.admins.CountPlatformAdmins(ctx); err == nil && n > 0 {
-		s.recordBootstrapBlocked(ctx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
+	// Unlocked fast path: once provisioned, every later call is refused
+	// before the bcrypt hash below. The authoritative check is the grant's,
+	// made under the store's lock.
+	if existing, err := s.admins.ListPlatformAdmins(ctx, s.staff.ProjectID); err == nil && len(existing) > 0 {
+		s.recordBootstrapBlocked(staffCtx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
 		return nil, ErrPlatformAdminExists
 	}
 
-	// A blank password means "generate one"; a supplied one must be strong.
-	// The generated password is returned to the caller exactly once.
+	accounts := s.staff.Accounts.WithProject(s.staff.ProjectID)
+	if taken, err := accounts.FindUserByEmail(staffCtx, canonicalEmail); err != nil {
+		return nil, fmt.Errorf("reading the staff project's accounts: %w", err)
+	} else if taken != nil {
+		return nil, fmt.Errorf("%w: the staff project already has an account for this address; grant it with AdminGrantPlatformAdmin", ErrAlreadyExists)
+	}
+
 	generated := ""
 	if strings.TrimSpace(password) == "" {
 		password = generateTempPassword()
@@ -854,66 +852,62 @@ func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context,
 	} else if err := validatePasswordStrength(password); err != nil {
 		return nil, err
 	}
-
 	hash, err := passwords.Hash(password)
 	if err != nil {
-		return nil, fmt.Errorf("hashing bootstrap admin password: %w", err)
+		return nil, fmt.Errorf("hashing the bootstrap admin's password: %w", err)
 	}
 
-	admin := &PlatformAdmin{
-		Email:        canonicalEmail,
-		PasswordHash: hash,
-		Status:       PlatformAdminStatusActive,
-		CreatedAtMs:  s.nowFunc(),
+	now := time.UnixMilli(s.nowFunc())
+	user := &User{
+		Email:         canonicalEmail,
+		Name:          canonicalEmail,
+		PasswordHash:  hash,
+		Role:          RoleAdmin,
+		Status:        StatusActive,
+		Kind:          UserKindPerson,
+		EmailVerified: true,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
-	created, err := s.admins.CreateFirstPlatformAdmin(ctx, admin)
+	userID, err := accounts.CreateUser(staffCtx, user)
 	if err != nil {
+		return nil, fmt.Errorf("creating the bootstrap admin's account: %w", err)
+	}
+	if _, err := s.admins.GrantPlatformAdmin(ctx, PlatformAdminGrant{
+		ProjectID:   s.staff.ProjectID,
+		UserID:      userID,
+		CreatedAtMs: now.UnixMilli(),
+	}, true); err != nil {
+		if errors.Is(err, ErrPlatformAdminExists) {
+			// Another bootstrap won the lock between the fast path and here.
+			// The account made above stays an ordinary staff account.
+			s.recordBootstrapBlocked(staffCtx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
+		}
 		return nil, err
 	}
-	if !created {
-		// The table was not empty: an admin already exists, so the bootstrap
-		// is permanently closed. This is the privilege-escalation guard — and
-		// the authoritative one (the locked recount races safe, unlike the
-		// unlocked pre-check above). Record it too: a request that lost the
-		// pre-check race but is still a closed-bootstrap probe must be visible.
-		s.recordBootstrapBlocked(ctx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
-		return nil, ErrPlatformAdminExists
-	}
 
-	s.logger.Info("platform_admin_bootstrapped", zap.String("admin_id", admin.ID), zap.String("email", canonicalEmail))
+	s.audit.Log(staffCtx, audit.EventPlatformAdminGranted,
+		audit.WithTarget(userID), audit.WithSuccess(true),
+		audit.WithDetails(map[string]any{"bootstrap": true}))
+	s.logger.Info("platform_admin_bootstrapped", zap.String("user_id", userID), zap.String("staff_project_id", s.staff.ProjectID))
 	return &BootstrappedAdmin{
-		ID:                admin.ID,
+		ID:                userID,
 		Email:             canonicalEmail,
 		GeneratedPassword: generated,
 	}, nil
 }
 
-// Reasons stamped on a blocked first-admin bootstrap audit event, so the audit
-// trail distinguishes WHY a probe was denied: a call against an already-
-// provisioned platform, one rejected by the admin-secret gate, or one against a
-// deployment that closed the bootstrap entirely. On exactly the hardened,
-// internet-exposed deployments this feature protects, the secret-denied and
-// disabled reasons are the signal that someone is probing the first-admin path.
+// Reasons stamped on a blocked first-admin bootstrap's audit event, so the
+// trail tells a call against an already-provisioned staff project from one
+// the admin secret refused or one against a closed bootstrap.
 const (
 	bootstrapBlockedAlreadyProvisioned = "already_provisioned"
 	bootstrapBlockedSecretDenied       = "secret_denied"
 	bootstrapBlockedDisabled           = "bootstrap_disabled"
 )
 
-// recordBootstrapBlocked emits a best-effort audit event for a first-admin
-// bootstrap attempt that was denied — because the platform is already
-// provisioned (an admin exists), because the presented admin secret did not
-// match, or because the bootstrap is disabled. The bootstrap RPC carries no
-// user JWT, so a probe against a denied endpoint has no actor identity — the
-// event records the attempted email plus the reason and lands under the
-// control-plane default project (the audit Logger's boot-default binding),
-// making hostile first-admin probing visible in the audit trail.
-//
-// TODO(login): once a platform-admin LOGIN path consumes platform_admins,
-// enforce PlatformAdmin.TOTPRequired there — an admin flagged TOTPRequired
-// must complete a second factor before a session is minted. There is no login
-// path yet, so this hardening pass deliberately does not build one; the flag
-// is persisted by the store and waits for that slice.
+// recordBootstrapBlocked records a refused first-admin bootstrap with the
+// attempted address and the reason.
 func (s *ControlPlaneAdminService) recordBootstrapBlocked(ctx context.Context, attemptedEmail, reason string) {
 	s.audit.Log(
 		ctx, audit.EventPlatformAdminBootstrapBlocked,

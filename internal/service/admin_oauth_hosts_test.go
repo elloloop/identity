@@ -39,14 +39,14 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `{"custom":{"keep":1},"oauth":{"future":{"keep":2}}}`)
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, ClientID: "base-google", ClientSecret: "base-secret",
 	}); err != nil {
 		t.Fatalf("set base google: %v", err)
 	}
 
 	const hostSecret = "host-b-google-secret"
-	view, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	view, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: " Auth.B.Example. ", ClientID: hostBGoogle, ClientSecret: hostSecret,
 	})
 	if err != nil {
@@ -56,12 +56,12 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 	if !reflect.DeepEqual(*view, want) {
 		t.Fatalf("view = %+v, want %+v", *view, want)
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderApple, CallbackHost: hostB, ClientID: hostBAppleID,
 	}); err != nil {
 		t.Fatalf("set host apple: %v", err)
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderMicrosoft, CallbackHost: hostA, ClientID: "host-a-microsoft", ClientSecret: "host-a-secret",
 	}); err != nil {
 		t.Fatalf("set host microsoft: %v", err)
@@ -85,7 +85,7 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 		t.Fatalf("set events naming %s = %d, want 2", hostB, n)
 	}
 
-	providers, hostClients, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	providers, hostClients, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil || len(providers) != 1 || providers[0].Provider != oauthProviderGoogle || providers[0].ClientID != "base-google" {
 		t.Fatalf("providers = %+v, err = %v", providers, err)
 	}
@@ -101,7 +101,7 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 	}
 
 	// An empty secret keeps the stored one.
-	if v, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if v, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: "host-b-google-2",
 	}); err != nil || !v.HasClientSecret || v.ClientID != "host-b-google-2" {
 		t.Fatalf("empty-secret keep: v = %+v, err = %v", v, err)
@@ -111,7 +111,7 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 	}
 
 	// Deleting the base provider leaves its host clients.
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderGoogle); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle); err != nil {
 		t.Fatalf("delete base google: %v", err)
 	}
 	if _, cfg = storedOAuth(t, f, projectID); cfg.Google != nil || len(cfg.Hosts[hostB]) != 2 {
@@ -122,7 +122,7 @@ func TestAdminHostClient_SetListDelete(t *testing.T) {
 	for _, d := range []struct{ provider, host string }{
 		{oauthProviderGoogle, hostB}, {oauthProviderGoogle, hostB}, {oauthProviderApple, "AUTH.B.EXAMPLE"}, {oauthProviderMicrosoft, hostA},
 	} {
-		if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, d.provider, d.host); err != nil {
+		if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, d.provider, d.host); err != nil {
 			t.Fatalf("delete %s on %s: %v", d.provider, d.host, err)
 		}
 	}
@@ -172,14 +172,14 @@ func TestAdminHostClient_SetRejects(t *testing.T) {
 		"no client id":           {Provider: oauthProviderGitHub, CallbackHost: hostB, ClientSecret: "s"},
 		"unknown provider":       {Provider: "facebook", CallbackHost: hostB, ClientID: "f", ClientSecret: "s"},
 	} {
-		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &in); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &in); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("%s: err = %v, want ErrInvalidArgument", name, err)
 		}
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, nil); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("no client: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, " ", &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, " ", &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: "g", ClientSecret: "s",
 	}); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("no project: err = %v, want ErrInvalidArgument", err)
@@ -196,16 +196,16 @@ func TestAdminHostClient_SetRejects(t *testing.T) {
 		"unknown provider": {projectID, "facebook", hostB},
 		"no project":       {"", oauthProviderGoogle, hostB},
 	} {
-		if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, oauthAdminSecret, d.project, d.provider, d.host); !errors.Is(err, ErrInvalidArgument) {
+		if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, d.project, d.provider, d.host); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("delete with %s: err = %v, want ErrInvalidArgument", name, err)
 		}
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, "wrong", projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: "wrong"}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: "g", ClientSecret: "s",
 	}); !errors.Is(err, ErrPermissionDenied) {
 		t.Errorf("wrong secret: err = %v, want ErrPermissionDenied", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, "wrong", projectID, oauthProviderGoogle, hostB); !errors.Is(err, ErrPermissionDenied) {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: "wrong"}, projectID, oauthProviderGoogle, hostB); !errors.Is(err, ErrPermissionDenied) {
 		t.Errorf("delete with the wrong secret: err = %v, want ErrPermissionDenied", err)
 	}
 }
@@ -263,14 +263,14 @@ func TestAdminHostClient_SetAcceptsLDHHosts(t *testing.T) {
 
 	hosts := []string{"123.example", "auth-2.b.example", "xn--bcher-kva.example"}
 	for _, host := range hosts {
-		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 			Provider: oauthProviderGitHub, CallbackHost: host, ClientID: "gh-" + host, ClientSecret: "s",
 		}); err != nil {
 			t.Fatalf("set on %s: %v", host, err)
 		}
 	}
 	_, cfg := storedOAuth(t, f, projectID)
-	_, listed, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	_, listed, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil || len(listed) != len(hosts) {
 		t.Fatalf("host clients = %+v, err = %v", listed, err)
 	}
@@ -306,28 +306,28 @@ func TestUpsertProjectConfig_HostKeys(t *testing.T) {
 	}
 
 	for _, host := range []string{"auth_b.example", "auth.b?example", "auth..b.example", "-auth.b.example", "auth.b\n.example"} {
-		if _, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, withHosts(host)); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(host)); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("a new key %q: err = %v, want ErrInvalidArgument", host, err)
 		}
 	}
 	// Data after the config is refused by the parse, so a check that reads the
 	// whole text cannot be skipped by it.
-	if _, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, withHosts("auth_b.example")+" {}"); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth_b.example")+" {}"); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("a new key before trailing data: err = %v, want ErrInvalidArgument", err)
 	}
 	if stored, _ := storedOAuth(t, f, projectID); strings.Contains(stored, "hosts") {
 		t.Fatalf("a refused write stored something: %s", stored)
 	}
 
-	if _, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, withHosts("auth-2.b.example")); err != nil {
+	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth-2.b.example")); err != nil {
 		t.Fatalf("a new LDH key: %v", err)
 	}
 	const wider = "auth_b.example"
 	seedProjectConfig(t, f, projectID, withHosts(wider))
-	if _, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, withHosts(wider, "xn--bcher-kva.example")); err != nil {
+	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "xn--bcher-kva.example")); err != nil {
 		t.Fatalf("a stored non-LDH key written back beside a new LDH one: %v", err)
 	}
-	if _, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, withHosts(wider, "auth.c?example")); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "auth.c?example")); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a new non-LDH key beside a stored one: err = %v, want ErrInvalidArgument", err)
 	}
 	if _, cfg := storedOAuth(t, f, projectID); len(cfg.Hosts) != 2 {
@@ -355,7 +355,7 @@ func TestUpsertProjectConfig_HostKeysUnderEverySpelling(t *testing.T) {
 		if _, err := ParseProjectConfig(cfg); err != nil {
 			t.Fatalf("%s: the config must parse for the key check to be what refuses it: %v", name, err)
 		}
-		if _, err := f.svc.UpsertProjectConfig(context.Background(), oauthAdminSecret, projectID, cfg); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("%s: err = %v, want ErrInvalidArgument", name, err)
 		}
 	}
@@ -369,7 +369,7 @@ func TestUpsertProjectConfig_HostKeysUnderEverySpelling(t *testing.T) {
 		f := newAdminFixture(oauthAdminSecret)
 		projectID := seedOAuthProject(t, f)
 		seedProjectConfig(t, f, projectID, cfg)
-		if _, err := f.svc.UpsertProjectConfig(context.Background(), oauthAdminSecret, projectID, cfg); err != nil {
+		if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg); err != nil {
 			t.Errorf("writing back %s: %v", cfg, err)
 		}
 	}
@@ -416,7 +416,7 @@ func TestUpsertProjectConfig_ReplacesAConfigThatDoesNotParse(t *testing.T) {
 		if _, err := ParseProjectConfig(tc.stored); err == nil {
 			t.Fatalf("%s: the stored config must not parse", tc.name)
 		}
-		_, err := f.svc.UpsertProjectConfig(ctx, oauthAdminSecret, projectID, tc.write)
+		_, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, tc.write)
 		if !tc.ok {
 			if !errors.Is(err, ErrInvalidArgument) {
 				t.Errorf("%s: err = %v, want ErrInvalidArgument", tc.name, err)
@@ -444,7 +444,7 @@ func TestAdminHostClient_StoredNulls(t *testing.T) {
 		projectID := seedOAuthProject(t, f)
 		seedProjectConfig(t, f, projectID, seed)
 
-		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+		if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 			Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: hostBGoogle, ClientSecret: "s",
 		}); err != nil {
 			t.Fatalf("%s: set host client: %v", seed, err)
@@ -457,7 +457,7 @@ func TestAdminHostClient_StoredNulls(t *testing.T) {
 		f := newAdminFixture(oauthAdminSecret)
 		projectID := seedOAuthProject(t, f)
 		seedProjectConfig(t, f, projectID, seed)
-		if _, err := f.svc.AdminSetProjectOAuthProvider(context.Background(), oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+		if _, err := f.svc.AdminSetProjectOAuthProvider(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 			Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "s",
 		}); err != nil {
 			t.Fatalf("set base over %s: %v", seed, err)
@@ -480,7 +480,7 @@ func TestAdminHostClient_KeepsWhatItDoesNotRead(t *testing.T) {
 		t.Fatalf("a stored non-LDH host key must load: %+v", cfg.Hosts)
 	}
 
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: hostBGoogle, ClientSecret: "s",
 	}); err != nil {
 		t.Fatalf("set host google: %v", err)
@@ -488,23 +488,23 @@ func TestAdminHostClient_KeepsWhatItDoesNotRead(t *testing.T) {
 	if stored, _ := storedOAuth(t, f, projectID); !strings.Contains(stored, `"okta":["x"]`) {
 		t.Fatalf("the unknown entry under the host was not kept: %s", stored)
 	}
-	if _, hostClients, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); err != nil || len(hostClients) != 2 {
+	if _, hostClients, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); err != nil || len(hostClients) != 2 {
 		t.Fatalf("list: %d host clients, err %v; want the two built-in ones", len(hostClients), err)
 	}
 
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, oauthProviderGoogle, hostB); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle, hostB); err != nil {
 		t.Fatalf("delete host google: %v", err)
 	}
 	if stored, _ := storedOAuth(t, f, projectID); !strings.Contains(stored, `"auth.b.example":{"okta":["x"]}`) {
 		t.Fatalf("the host must stay while an unknown entry remains: %s", stored)
 	}
 
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: wider, ClientID: "w", ClientSecret: "s",
 	}); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("set on a non-LDH host: err = %v, want ErrInvalidArgument", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, oauthProviderGoogle, wider); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle, wider); err != nil {
 		t.Fatalf("delete on a stored non-LDH host: %v", err)
 	}
 	if stored, _ := storedOAuth(t, f, projectID); strings.Contains(stored, wider) {
@@ -518,7 +518,7 @@ func TestAdminHostClient_DeleteAbsentIsANoop(t *testing.T) {
 	f := newAdminFixture(oauthAdminSecret)
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `{"custom":{"keep":1}}`)
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(context.Background(), oauthAdminSecret, projectID, oauthProviderGoogle, hostB); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle, hostB); err != nil {
 		t.Fatalf("delete absent: %v", err)
 	}
 	if stored, _ := storedOAuth(t, f, projectID); stored != `{"custom":{"keep":1}}` {
@@ -535,15 +535,15 @@ func TestAdminHostClient_MalformedStoredHosts(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `{"oauth":{"hosts":["not","an","object"]}}`)
 
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, &ProjectOAuthHostClientInput{
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthHostClientInput{
 		Provider: oauthProviderGoogle, CallbackHost: hostB, ClientID: "g", ClientSecret: "s",
 	}); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("set over malformed hosts: err = %v, want ErrInvalidArgument", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, oauthAdminSecret, projectID, oauthProviderGoogle, hostB); !errors.Is(err, ErrInvalidArgument) {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle, hostB); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("delete over malformed hosts: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("list over malformed hosts: err = %v, want ErrInvalidArgument", err)
 	}
 }

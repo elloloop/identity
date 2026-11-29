@@ -679,7 +679,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "closes the CreateFirstPlatformAdmin RPC — the trust-on-first-use bootstrap of the first platform admin — entirely.",
+    "description": "closes the CreateFirstPlatformAdmin RPC, the admin secret's bootstrap of the staff project's first platform admin (ADR-0023), entirely: it is refused with FAILED_PRECONDITION whether or not any platform admin exists, for operators who make the first one another way (AdminGrantPlatformAdmin on an existing staff account, with the admin secret).",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
   },
@@ -2158,6 +2158,24 @@
     "description": "is the SQLite database file path, or \":memory:\" for an ephemeral in-process database; required when RepoDriver is \"sqlite\".",
     "category": "Datastore",
     "anchor": "datastore"
+  },
+  {
+    "name": "GATEWAY_STAFF_PROJECT_ID",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "names the staff project (ADR-0023): the project whose accounts may be granted platform admin, after which every operator RPC accepts their access token as it accepts AdminAPISecret.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS",
+    "type": "integer",
+    "default": "900",
+    "required": false,
+    "description": "bounds how old a platform admin's sign-in may be for a change: 0 selects the default, 900; otherwise 60 to 3600.",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_SWEEPER_BATCH_SIZE",

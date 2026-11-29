@@ -126,10 +126,12 @@ type ProjectOAuthProviderView struct {
 // into the project's config_json without disturbing any other config key, and
 // returns the stored provider config with secrets REDACTED. project_id and a
 // known provider key are required. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Context, secret, projectID string, in *ProjectOAuthProviderInput) (*ProjectOAuthProviderView, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectOAuthProviderInput) (*ProjectOAuthProviderView, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -189,15 +191,17 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 // stored and apply to whichever base the precedence then selects
 // (ADR-0010/0011); with none they are inert, since an override never enables
 // a provider. AdminDeleteProjectOAuthHostClient removes them.
-func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.Context, secret, projectID, provider string) error {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.Context, caller OperatorCredentials, projectID, provider string) error {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	provider, err := normalizeOAuthProvider(provider)
+	provider, err = normalizeOAuthProvider(provider)
 	if err != nil {
 		return err
 	}
@@ -246,10 +250,12 @@ type ProjectOAuthHostClientView struct {
 // disturbing the base provider or any other config key, and returns it with
 // the secret REDACTED. project_id, a known provider key and a callback host
 // are required. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Context, secret, projectID string, in *ProjectOAuthHostClientInput) (*ProjectOAuthHostClientView, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectOAuthHostClientInput) (*ProjectOAuthHostClientView, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -317,15 +323,17 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Co
 // providers uses on one callback host, leaving the base provider, every other
 // host client and every other config key intact. It is idempotent — removing
 // an absent host client is a no-op. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthHostClient(ctx context.Context, secret, projectID, provider, callbackHost string) error {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthHostClient(ctx context.Context, caller OperatorCredentials, projectID, provider, callbackHost string) error {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	provider, err := normalizeOAuthProvider(provider)
+	provider, err = normalizeOAuthProvider(provider)
 	if err != nil {
 		return err
 	}
@@ -519,10 +527,12 @@ func hostClientView(host, provider string, client ProjectOAuthHostClient) *Proje
 // surfaced; an unknown key stored under "oauth" is preserved on write but not
 // listed (its shape is unknown to this binary). An unknown project surfaces
 // ErrNotFound.
-func (s *ControlPlaneAdminService) AdminListProjectOAuthProviders(ctx context.Context, secret, projectID string) (providers []*ProjectOAuthProviderView, hostClients []*ProjectOAuthHostClientView, err error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminListProjectOAuthProviders(ctx context.Context, caller OperatorCredentials, projectID string) (providers []*ProjectOAuthProviderView, hostClients []*ProjectOAuthHostClientView, err error) {
+	op, err := s.authorize(ctx, caller, operatorRead)
+	if err != nil {
 		return nil, nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)

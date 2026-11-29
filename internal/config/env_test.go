@@ -715,6 +715,54 @@ func TestConsoleSettings(t *testing.T) {
 	}
 }
 
+// Platform admins read a session on every call and live in a project of
+// their own, so the staff project needs session revocation, the postgres
+// driver, and an id other than the default project's.
+func TestStaffSettings(t *testing.T) {
+	t.Setenv("GATEWAY_STAFF_PROJECT_ID", "")
+	t.Setenv("GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS", "")
+	c := Load()
+	if c.StaffProjectID != "" {
+		t.Fatal("platform admins must default off")
+	}
+	if got := c.StaffReauthMaxAge(); got != DefaultStaffReauthMaxAgeSeconds*time.Second {
+		t.Fatalf("unset reauth window: got %v, want the default", got)
+	}
+
+	valid := func() *Config {
+		c := Load()
+		c.RepoDriver = "postgres"
+		c.RevocationMode = RevocationModeSession
+		c.StaffProjectID = "staff"
+		return c
+	}
+	if err := valid().validateStaff(); err != nil {
+		t.Fatalf("a valid staff project: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		mutate func(*Config)
+		want   string
+	}{
+		"ttl revocation":   {func(c *Config) { c.RevocationMode = RevocationModeTTL }, "GATEWAY_REVOCATION_MODE=session"},
+		"memory driver":    {func(c *Config) { c.RepoDriver = "memory" }, "GATEWAY_REPO_DRIVER=postgres"},
+		"default project":  {func(c *Config) { c.StaffProjectID = c.DefaultProjectID }, "must not be the default project"},
+		"padded id":        {func(c *Config) { c.StaffProjectID = " staff" }, "surrounding spaces"},
+		"window too short": {func(c *Config) { c.StaffReauthMaxAgeSeconds = MinStaffReauthMaxAgeSeconds - 1 }, "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"},
+		"window too long":  {func(c *Config) { c.StaffReauthMaxAgeSeconds = MaxStaffReauthMaxAgeSeconds + 1 }, "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"},
+	} {
+		c := valid()
+		tc.mutate(c)
+		if err := c.validateStaff(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
+		}
+	}
+	c = valid()
+	c.StaffReauthMaxAgeSeconds = MaxStaffReauthMaxAgeSeconds
+	if err := c.validateStaff(); err != nil || c.StaffReauthMaxAge() != MaxStaffReauthMaxAgeSeconds*time.Second {
+		t.Fatalf("the longest window: err=%v window=%v", err, c.StaffReauthMaxAge())
+	}
+}
+
 // Selection falls back to the default tenant, so it is refused without one.
 func TestTenantSelectionNeedsADefaultTenant(t *testing.T) {
 	c := Load()

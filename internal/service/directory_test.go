@@ -139,7 +139,7 @@ func newDirectoryFixtureWith(t *testing.T, requireVerifiedEmail bool) *directory
 
 func (f *directoryFixture) mint(t *testing.T, projectID, kind string) *MintedCredential {
 	t.Helper()
-	minted, err := f.admin.AdminCreateProjectCredential(context.Background(), dirTestSecret, projectID, kind)
+	minted, err := f.admin.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: dirTestSecret}, projectID, kind)
 	if err != nil {
 		t.Fatalf("mint %s credential: %v", kind, err)
 	}
@@ -258,7 +258,7 @@ func TestDirectoryLookup_RefusesEveryOtherPresentation(t *testing.T) {
 	secretKind := f.mint(t, dirTestProjectA, CredentialKindSecret)
 	publishable := f.mint(t, dirTestProjectA, CredentialKindPublishable)
 	revoked := f.mint(t, dirTestProjectA, CredentialKindDirectoryReader)
-	if err := f.admin.AdminRevokeProjectCredential(context.Background(), dirTestSecret, dirTestProjectA, revoked.ID); err != nil {
+	if err := f.admin.AdminRevokeProjectCredential(context.Background(), OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, revoked.ID); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	suspended := f.mint(t, "proj-suspended", CredentialKindDirectoryReader)
@@ -510,11 +510,11 @@ func TestDirectoryCredentialAdminAudit_LoggedInTheCredentialsProject(t *testing.
 	f := newDirectoryFixture(t)
 	hostCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectB})
 
-	minted, err := f.admin.AdminCreateProjectCredential(hostCtx, dirTestSecret, dirTestProjectA, CredentialKindDirectoryReader)
+	minted, err := f.admin.AdminCreateProjectCredential(hostCtx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, CredentialKindDirectoryReader)
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}
-	if err := f.admin.AdminRevokeProjectCredential(hostCtx, dirTestSecret, dirTestProjectA, minted.ID); err != nil {
+	if err := f.admin.AdminRevokeProjectCredential(hostCtx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, minted.ID); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	for _, event := range []audit.EventType{audit.EventProjectCredentialCreated, audit.EventProjectCredentialRevoked} {

@@ -195,7 +195,7 @@ func TestMatchTenantMemberPhones_RefusesEveryOtherPresentation(t *testing.T) {
 	f := newPhoneMatchFixture(t, 10)
 	publicID, _, _ := strings.Cut(f.key, rawKeySeparator)
 	revoked := f.mint(t, dirTestProjectA, CredentialKindDirectoryReader)
-	require.NoError(t, f.admin.AdminRevokeProjectCredential(context.Background(), dirTestSecret, dirTestProjectA, revoked.ID))
+	require.NoError(t, f.admin.AdminRevokeProjectCredential(context.Background(), OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, revoked.ID))
 	cases := []struct {
 		name   string
 		key    string

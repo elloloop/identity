@@ -50,7 +50,7 @@ func TestAdminSetProjectOAuthProvider_EncryptsAndResolves(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	const plaintext = "google-top-secret"
-	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:               oauthProviderGoogle,
 		ClientID:               "goog-client",
 		ClientSecret:           plaintext,
@@ -110,7 +110,7 @@ func TestAdminSetProjectOAuthProvider_GitHub_RoundTrip(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	const plaintext = "github-top-secret"
-	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:               oauthProviderGitHub,
 		ClientID:               "gh-client",
 		ClientSecret:           plaintext,
@@ -158,24 +158,24 @@ func TestAdminSetProjectOAuthProvider_GitHub_RoundTrip(t *testing.T) {
 	}
 
 	// List surfaces github (redacted) with the endpoint overrides intact.
-	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil || len(list) != 1 || list[0].Provider != oauthProviderGitHub || list[0].GitHubUserURL == "" {
 		t.Fatalf("list = %+v, err = %v", list, err)
 	}
 
 	// An empty-secret re-set keeps the stored secret, fully replacing the rest of
 	// the block (so the previously-set overrides are cleared).
-	if v, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if v, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGitHub, ClientID: "gh-client-2",
 	}); err != nil || !v.HasClientSecret || v.ClientID != "gh-client-2" || v.GitHubUserURL != "" {
 		t.Fatalf("empty-secret keep: v=%+v err=%v", v, err)
 	}
 
 	// Delete removes only it.
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderGitHub); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGitHub); err != nil {
 		t.Fatalf("delete github: %v", err)
 	}
-	if list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); err != nil || len(list) != 0 {
+	if list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); err != nil || len(list) != 0 {
 		t.Fatalf("after delete list = %+v, err = %v; want empty", list, err)
 	}
 }
@@ -188,18 +188,19 @@ func TestAdminSetProjectOAuthProvider_GitHubRejectsNativeAudiences(t *testing.T)
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:        oauthProviderGitHub,
 		ClientID:        "gh",
 		ClientSecret:    "gh-secret",
 		NativeAudiences: []string{"native.aud"},
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("github with native_audiences: err = %v, want ErrInvalidArgument", err)
 	}
 
 	// The same write without native_audiences succeeds.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGitHub, ClientID: "gh", ClientSecret: "gh-secret",
 	}); err != nil {
 		t.Fatalf("github without native_audiences: %v", err)
@@ -214,10 +215,11 @@ func TestAdminSetProjectOAuthProvider_GitHubRejectsIncomplete(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGitHub,
 		ClientID: "gh",
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("incomplete github: err = %v, want ErrInvalidArgument", err)
 	}
@@ -233,7 +235,7 @@ func TestAdminSetProjectOAuthProvider_PreservesOtherConfigKeys(t *testing.T) {
 	const seed = `{"branding":{"product_name":"Kids"},"cors":{"allowed_origins":["https://pro.example.com"]}}`
 	seedProjectConfig(t, f, projectID, seed)
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:     oauthProviderOIDC,
 		ClientID:     "oidc-client",
 		ClientSecret: "oidc-secret",
@@ -268,7 +270,7 @@ func TestAdminSetProjectOAuthProvider_EmptySecretKeepsExisting(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:     oauthProviderGoogle,
 		ClientID:     "goog-client",
 		ClientSecret: "first-secret",
@@ -278,7 +280,7 @@ func TestAdminSetProjectOAuthProvider_EmptySecretKeepsExisting(t *testing.T) {
 
 	// Re-set with an empty secret but a new client id + native audiences: the
 	// stored secret is preserved, the other fields are replaced.
-	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:        oauthProviderGoogle,
 		ClientID:        "goog-client-2",
 		NativeAudiences: []string{"ios.aud", "android.aud"},
@@ -308,7 +310,7 @@ func TestAdminSetProjectOAuthProvider_RotatesSecret(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	set := func(secret string) {
-		if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+		if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 			Provider: oauthProviderApple, ClientID: "svc.id", AppleTeamID: "TEAM", AppleKeyID: "KEY", ApplePrivateKey: secret,
 		}); err != nil {
 			t.Fatalf("set apple: %v", err)
@@ -332,18 +334,18 @@ func TestAdminDeleteProjectOAuthProvider_RemovesOnlyThatProvider(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	mustSet := func(in *ProjectOAuthProviderInput) {
-		if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, in); err != nil {
+		if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, in); err != nil {
 			t.Fatalf("set %s: %v", in.Provider, err)
 		}
 	}
 	mustSet(&ProjectOAuthProviderInput{Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "gs"})
 	mustSet(&ProjectOAuthProviderInput{Provider: oauthProviderOIDC, ClientID: "o", ClientSecret: "os", OIDCIssuer: "https://idp.example.com"})
 
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderGoogle); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle); err != nil {
 		t.Fatalf("delete google: %v", err)
 	}
 
-	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -361,13 +363,13 @@ func TestAdminListProjectOAuthProviders_RedactsSecrets(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderApple, ClientID: "svc.id", AppleTeamID: "TEAM", AppleKeyID: "KEY", ApplePrivateKey: "the-key",
 	}); err != nil {
 		t.Fatalf("set apple: %v", err)
 	}
 
-	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -389,19 +391,20 @@ func TestAdminSetProjectOAuthProvider_RejectsBadIssuerFormat(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	for _, bad := range []string{"https://login.test/v2.0", "https://login.test/%s/%s/v2.0", "https://login.test/%d/v2.0"} {
-		_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+		_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 			Provider:              oauthProviderMicrosoft,
 			ClientID:              "ms",
 			ClientSecret:          "ms-secret",
 			MicrosoftIssuerFormat: bad,
 		})
+
 		if !errors.Is(err, ErrInvalidArgument) {
 			t.Fatalf("issuer_format %q: err = %v, want ErrInvalidArgument", bad, err)
 		}
 	}
 
 	// A well-formed single-%s format is accepted.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:              oauthProviderMicrosoft,
 		ClientID:              "ms",
 		ClientSecret:          "ms-secret",
@@ -421,11 +424,11 @@ func TestAdminSetProjectOAuthProvider_MicrosoftAllowedTenants_RoundTrip(t *testi
 	projectID := seedOAuthProject(t, f)
 
 	tenants := []string{"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"}
-	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:                oauthProviderMicrosoft,
 		ClientID:                "ms",
 		ClientSecret:            "ms-secret",
-		MicrosoftAllowedTenants: append([]string{"  "}, tenants...), // a blank entry is dropped
+		MicrosoftAllowedTenants: append([]string{"  "}, tenants...),
 	})
 	if err != nil {
 		t.Fatalf("AdminSetProjectOAuthProvider: %v", err)
@@ -449,7 +452,7 @@ func TestAdminSetProjectOAuthProvider_MicrosoftAllowedTenants_RoundTrip(t *testi
 
 	// A malformed entry (here a verified-domain form, which can never match a
 	// token's GUID `tid`) is rejected at author time.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:                oauthProviderMicrosoft,
 		ClientID:                "ms",
 		ClientSecret:            "ms-secret",
@@ -467,18 +470,20 @@ func TestAdminSetProjectOAuthProvider_RejectsMissingRequiredFields(t *testing.T)
 
 	// Google with a client_id but no secret and no native audiences is an
 	// incomplete hosted block.
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle,
 		ClientID: "goog-client",
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("incomplete google: err = %v, want ErrInvalidArgument", err)
 	}
 
 	// OIDC without issuer or discovery_url is incomplete.
-	_, err = f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err = f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderOIDC, ClientID: "o", ClientSecret: "os",
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("incomplete oidc: err = %v, want ErrInvalidArgument", err)
 	}
@@ -493,19 +498,20 @@ func TestAdminSetProjectOAuthProvider_OIDCRejectsNativeAudiences(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:        oauthProviderOIDC,
 		ClientID:        "oidc-client",
 		ClientSecret:    "oidc-secret",
 		OIDCIssuer:      "https://idp.example.com",
 		NativeAudiences: []string{"native.aud"},
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("oidc with native_audiences: err = %v, want ErrInvalidArgument", err)
 	}
 
 	// The same write without native_audiences succeeds.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:     oauthProviderOIDC,
 		ClientID:     "oidc-client",
 		ClientSecret: "oidc-secret",
@@ -521,12 +527,13 @@ func TestAdminSetProjectOAuthProvider_RejectsBadURL(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:               oauthProviderGoogle,
 		ClientID:               "g",
 		ClientSecret:           "gs",
-		GoogleAuthorizationURL: "http://insecure.example/authorize", // must be https
+		GoogleAuthorizationURL: "http://insecure.example/authorize",
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("bad url: err = %v, want ErrInvalidArgument", err)
 	}
@@ -538,9 +545,10 @@ func TestAdminSetProjectOAuthProvider_SecretWithoutKey(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "gs",
 	})
+
 	if !errors.Is(err, ErrProjectSecretsKeyMissing) {
 		t.Fatalf("err = %v, want ErrProjectSecretsKeyMissing", err)
 	}
@@ -552,9 +560,10 @@ func TestAdminSetProjectOAuthProvider_UnknownProvider(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: "facebook", ClientID: "x", ClientSecret: "y",
 	})
+
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("err = %v, want ErrInvalidArgument", err)
 	}
@@ -563,9 +572,10 @@ func TestAdminSetProjectOAuthProvider_UnknownProvider(t *testing.T) {
 func TestAdminSetProjectOAuthProvider_UnknownProject(t *testing.T) {
 	t.Parallel()
 	f := newAdminFixture(oauthAdminSecret)
-	_, err := f.svc.AdminSetProjectOAuthProvider(context.Background(), oauthAdminSecret, "no-such-project", &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, "no-such-project", &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "gs",
 	})
+
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -576,13 +586,13 @@ func TestAdminOAuthRPCs_BadSecretDenied(t *testing.T) {
 	f := newAdminFixture(oauthAdminSecret)
 	ctx := context.Background()
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, "wrong", "p", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrPermissionDenied) {
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("set: err = %v, want ErrPermissionDenied", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, "wrong", "p", oauthProviderGoogle); !errors.Is(err, ErrPermissionDenied) {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p", oauthProviderGoogle); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("delete: err = %v, want ErrPermissionDenied", err)
 	}
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, "wrong", "p"); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("list: err = %v, want ErrPermissionDenied", err)
 	}
 }
@@ -592,19 +602,19 @@ func TestAdminOAuthRPCs_DisabledWhenSecretEmpty(t *testing.T) {
 	f := newAdminFixture("")
 	ctx := context.Background()
 
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, "anything", "p", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrUnimplemented) {
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: "anything"}, "p", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("set: err = %v, want ErrUnimplemented", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, "anything", "p", oauthProviderGoogle); !errors.Is(err, ErrUnimplemented) {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: "anything"}, "p", oauthProviderGoogle); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("delete: err = %v, want ErrUnimplemented", err)
 	}
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, "anything", "p"); !errors.Is(err, ErrUnimplemented) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: "anything"}, "p"); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("list: err = %v, want ErrUnimplemented", err)
 	}
-	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, "anything", "p", &ProjectOAuthHostClientInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrUnimplemented) {
+	if _, err := f.svc.AdminSetProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: "anything"}, "p", &ProjectOAuthHostClientInput{Provider: oauthProviderGoogle}); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("set host client: err = %v, want ErrUnimplemented", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, "anything", "p", oauthProviderGoogle, "auth.b.example"); !errors.Is(err, ErrUnimplemented) {
+	if err := f.svc.AdminDeleteProjectOAuthHostClient(ctx, OperatorCredentials{AdminSecret: "anything"}, "p", oauthProviderGoogle, "auth.b.example"); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("delete host client: err = %v, want ErrUnimplemented", err)
 	}
 }
@@ -648,12 +658,12 @@ func TestAdminOAuthProvider_PreservesUnknownOAuthKeys(t *testing.T) {
 	seedProjectConfig(t, f, projectID, seed)
 
 	// Set a DIFFERENT provider and Delete ANOTHER one.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderMicrosoft, ClientID: "m", ClientSecret: "ms-secret",
 	}); err != nil {
 		t.Fatalf("set microsoft: %v", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderApple); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderApple); err != nil {
 		t.Fatalf("delete apple: %v", err)
 	}
 
@@ -695,7 +705,7 @@ func TestAdminDeleteProjectOAuthProvider_IgnoresInvalidNeighbor(t *testing.T) {
 		`"microsoft":{"client_id":"m","client_secret_enc":"ENC","issuer_format":"https://login.test/no-verb"}}}`
 	seedProjectConfig(t, f, projectID, seed)
 
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderGoogle); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle); err != nil {
 		t.Fatalf("delete google must succeed despite invalid neighbor: %v", err)
 	}
 	sub := oauthSubtreeOf(t, f, projectID)
@@ -714,10 +724,10 @@ func TestAdminDeleteProjectOAuthProvider_MissingIsNoop(t *testing.T) {
 	projectID := seedOAuthProject(t, f)
 
 	// Delete a provider that was never configured — no error, no oauth block.
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, projectID, oauthProviderGoogle); err != nil {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, oauthProviderGoogle); err != nil {
 		t.Fatalf("delete missing: %v", err)
 	}
-	if list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); err != nil || len(list) != 0 {
+	if list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); err != nil || len(list) != 0 {
 		t.Fatalf("list = %+v, err = %v; want empty", list, err)
 	}
 }
@@ -726,7 +736,7 @@ func TestAdminListProjectOAuthProviders_EmptyProject(t *testing.T) {
 	t.Parallel()
 	f := newAdminFixture(oauthAdminSecret)
 	projectID := seedOAuthProject(t, f)
-	list, _, err := f.svc.AdminListProjectOAuthProviders(context.Background(), oauthAdminSecret, projectID)
+	list, _, err := f.svc.AdminListProjectOAuthProviders(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil || len(list) != 0 {
 		t.Fatalf("list = %+v, err = %v; want empty", list, err)
 	}
@@ -740,7 +750,7 @@ func TestAdminSetProjectOAuthProvider_AllProviderFields(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 
-	ms, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	ms, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:              oauthProviderMicrosoft,
 		ClientID:              "ms-client",
 		ClientSecret:          "ms-secret",
@@ -756,7 +766,7 @@ func TestAdminSetProjectOAuthProvider_AllProviderFields(t *testing.T) {
 		t.Fatalf("microsoft view = %+v", ms)
 	}
 
-	oidc, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	oidc, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:         oauthProviderOIDC,
 		ClientID:         "oidc-client",
 		ClientSecret:     "oidc-secret",
@@ -773,7 +783,7 @@ func TestAdminSetProjectOAuthProvider_AllProviderFields(t *testing.T) {
 	}
 
 	// A native-only Apple block: no hosted credentials, so no private key stored.
-	apple, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	apple, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider:        oauthProviderApple,
 		NativeAudiences: []string{"com.example.app"},
 	})
@@ -786,7 +796,7 @@ func TestAdminSetProjectOAuthProvider_AllProviderFields(t *testing.T) {
 
 	// List returns all three, ordered by provider key (apple, microsoft, oidc),
 	// with secrets redacted.
-	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID)
+	list, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -810,7 +820,7 @@ func TestAdminOAuthProvider_MalformedStoredSubtree(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `{"oauth":["not","an","object"]}`)
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("list malformed oauth: err = %v, want ErrInvalidArgument", err)
 	}
 }
@@ -822,23 +832,23 @@ func TestAdminOAuthRPCs_ArgumentValidation(t *testing.T) {
 	ctx := context.Background()
 
 	// Missing project_id on each RPC.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, "  ", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "s"}); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, "  ", &ProjectOAuthProviderInput{Provider: oauthProviderGoogle, ClientID: "g", ClientSecret: "s"}); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("set missing project_id: %v", err)
 	}
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, "", oauthProviderGoogle); !errors.Is(err, ErrInvalidArgument) {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, "", oauthProviderGoogle); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("delete missing project_id: %v", err)
 	}
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, ""); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, ""); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("list missing project_id: %v", err)
 	}
 
 	// Nil config on Set.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, "p", nil); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, "p", nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("set nil config: %v", err)
 	}
 
 	// Unknown provider on Delete (normalize rejects it before touching config).
-	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, oauthAdminSecret, "p", "facebook"); !errors.Is(err, ErrInvalidArgument) {
+	if err := f.svc.AdminDeleteProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, "p", "facebook"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("delete unknown provider: %v", err)
 	}
 }
@@ -850,7 +860,7 @@ func TestAdminOAuthProvider_MalformedStoredTopLevel(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `[1,2,3]`)
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("list malformed top-level: err = %v, want ErrInvalidArgument", err)
 	}
 }
@@ -863,7 +873,7 @@ func TestAdminListProjectOAuthProviders_MalformedProviderValue(t *testing.T) {
 	ctx := context.Background()
 	projectID := seedOAuthProject(t, f)
 	seedProjectConfig(t, f, projectID, `{"oauth":{"google":"not-an-object"}}`)
-	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("list malformed provider: err = %v, want ErrInvalidArgument", err)
 	}
 }
@@ -877,26 +887,27 @@ func TestAdminSetProjectOAuthProvider_EmptySecretKeepsAllProviders(t *testing.T)
 	projectID := seedOAuthProject(t, f)
 
 	// Microsoft: set with a secret, then re-set with empty secret + a new field.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderMicrosoft, ClientID: "m", ClientSecret: "ms-1",
 	}); err != nil {
 		t.Fatalf("ms set: %v", err)
 	}
-	if v, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if v, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderMicrosoft, ClientID: "m2", MicrosoftTenantID: "22222222-2222-2222-2222-222222222222",
 	}); err != nil || !v.HasClientSecret || v.ClientID != "m2" {
 		t.Fatalf("ms re-set keep: v=%+v err=%v", v, err)
 	}
 
 	// OIDC: same pattern.
-	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	if _, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderOIDC, ClientID: "o", ClientSecret: "o-1", OIDCIssuer: "https://idp.example.com",
 	}); err != nil {
 		t.Fatalf("oidc set: %v", err)
 	}
-	v, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	v, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderOIDC, ClientID: "o2", OIDCIssuer: "https://idp.example.com", OIDCScopes: "openid",
 	})
+
 	if err != nil || !v.HasClientSecret || v.ClientID != "o2" {
 		t.Fatalf("oidc re-set keep: v=%+v err=%v", v, err)
 	}
@@ -924,7 +935,7 @@ func TestAdminListProjectOAuthProviders_MalformedPerProvider(t *testing.T) {
 			ctx := context.Background()
 			projectID := seedOAuthProject(t, f)
 			seedProjectConfig(t, f, projectID, `{"oauth":{"`+key+`":42}}`)
-			if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, oauthAdminSecret, projectID); !errors.Is(err, ErrInvalidArgument) {
+			if _, _, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID); !errors.Is(err, ErrInvalidArgument) {
 				t.Fatalf("list malformed %s: err = %v, want ErrInvalidArgument", key, err)
 			}
 		})
@@ -952,14 +963,14 @@ func TestAdminSetProjectOAuthProvider_ConcurrentDifferentProviders_NoLostUpdate(
 	go func() {
 		defer wg.Done()
 		<-start
-		_, errs[0] = f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+		_, errs[0] = f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 			Provider: oauthProviderGoogle, ClientID: "goog", ClientSecret: "goog-secret",
 		})
 	}()
 	go func() {
 		defer wg.Done()
 		<-start
-		_, errs[1] = f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+		_, errs[1] = f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 			Provider: oauthProviderMicrosoft, ClientID: "ms", ClientSecret: "ms-secret",
 		})
 	}()
@@ -1033,9 +1044,10 @@ func TestAdminSetProjectOAuthProvider_RetryExhaustion_Conflict(t *testing.T) {
 
 	// Every UpdateProjectConfig loses its CAS, so the bounded retry loop exhausts.
 	f.projects.forceConflict = true
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, ClientID: "goog", ClientSecret: "goog-secret",
 	})
+
 	if !errors.Is(err, ErrProjectConfigConflict) {
 		t.Fatalf("retry exhaustion: err = %v, want ErrProjectConfigConflict", err)
 	}
@@ -1056,9 +1068,10 @@ func TestAdminSetProjectOAuthProvider_StoreErrorNotRetried(t *testing.T) {
 
 	sentinel := errors.New("boom: transient store failure")
 	f.projects.updateErr = sentinel
-	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, oauthAdminSecret, projectID, &ProjectOAuthProviderInput{
+	_, err := f.svc.AdminSetProjectOAuthProvider(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, ClientID: "goog", ClientSecret: "goog-secret",
 	})
+
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("store error: err = %v, want %v", err, sentinel)
 	}

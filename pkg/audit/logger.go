@@ -234,6 +234,18 @@ const (
 	EventProjectCreated         EventType = "project_created"
 	EventProjectSettingsUpdated EventType = "project_settings_updated"
 
+	// EventPlatformAdminRefused records an account of the staff project whose
+	// access token an operator RPC refused (ADR-0023), with the reason in
+	// the details: the session was opened by a recovery email or without a
+	// second factor, it has ended, the account is not eligible or holds no
+	// grant, or a change came with too old a sign-in.
+	// EventPlatformAdminGranted / EventPlatformAdminRevoked record a grant
+	// made or removed, with the account as target and the grantor as actor
+	// (none for the admin secret).
+	EventPlatformAdminRefused EventType = "platform_admin_refused"
+	EventPlatformAdminGranted EventType = "platform_admin_granted"
+	EventPlatformAdminRevoked EventType = "platform_admin_revoked"
+
 	// EventDirectoryLookup records a service resolving email addresses through
 	// LookupUsers with a directory_reader credential. The actor is
 	// "credential:<id>"; the details carry the number of addresses asked for
@@ -633,6 +645,9 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectCredentialRevoked:          {},
 	EventProjectCreated:                    {},
 	EventProjectSettingsUpdated:            {},
+	EventPlatformAdminRefused:              {},
+	EventPlatformAdminGranted:              {},
+	EventPlatformAdminRevoked:              {},
 	EventDirectoryLookup:                   {},
 	EventManagedChildAuthorization:         {},
 	EventAccountsClassified:                {},
@@ -719,6 +734,18 @@ type Option func(*eventConfig)
 // WithActor sets the actor (initiating user) for the audit event.
 func WithActor(userID string) Option {
 	return func(c *eventConfig) { c.actorUserID = userID }
+}
+
+type actorCtxKey struct{}
+
+// ContextWithActor returns ctx carrying actor as the actor of every event
+// logged under it that names none of its own with WithActor. It lets a call
+// authorized once, such as an operator RPC a platform admin made, attribute
+// every record it writes without threading the actor through each one. It
+// sets the actor only: an event's target still defaults to the actor it was
+// given explicitly, never to this one.
+func ContextWithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorCtxKey{}, actor)
 }
 
 // WithTarget sets the target user for the audit event. When omitted,
@@ -881,6 +908,13 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 	targetUserID := cfg.targetUserID
 	if targetUserID == "" {
 		targetUserID = cfg.actorUserID
+	}
+	// The context's actor fills only an actor the event left unset, after
+	// the target default, so it never becomes the event's target.
+	if cfg.actorUserID == "" {
+		if actor, ok := ctx.Value(actorCtxKey{}).(string); ok {
+			cfg.actorUserID = actor
+		}
 	}
 
 	// Encode details as sorted JSON string, matching Python's sort_keys=True.

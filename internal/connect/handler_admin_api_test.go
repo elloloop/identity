@@ -4,8 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"go.uber.org/zap"
@@ -233,25 +236,61 @@ func startAdminServer(t *testing.T, svc *service.ControlPlaneAdminService) ident
 }
 
 // connectPlatformAdminStore is a minimal in-memory service.PlatformAdminStore
-// for the admin handler tests. It inserts the first admin and reports
-// created=false thereafter, mirroring the store's one-time contract.
+// for the admin handler tests. repo, when set, says which accounts exist.
 type connectPlatformAdminStore struct {
-	count int
+	mu     sync.Mutex
+	repo   *fakeRepo
+	grants map[string]bool // user id → granted
 }
 
-func (s *connectPlatformAdminStore) CreateFirstPlatformAdmin(_ context.Context, a *service.PlatformAdmin) (bool, error) {
-	if s.count > 0 {
+func (s *connectPlatformAdminStore) GrantPlatformAdmin(ctx context.Context, g service.PlatformAdminGrant, firstOnly bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.grants == nil {
+		s.grants = map[string]bool{}
+	}
+	if firstOnly && len(s.grants) > 0 {
+		return false, service.ErrPlatformAdminExists
+	}
+	if s.repo != nil {
+		if u, _ := s.repo.GetUser(ctx, g.UserID); u == nil {
+			return false, service.ErrNotFound
+		}
+	}
+	if s.grants[g.UserID] {
 		return false, nil
 	}
-	s.count++
-	if a.ID == "" {
-		a.ID = "admin-1"
-	}
+	s.grants[g.UserID] = true
 	return true, nil
 }
 
-func (s *connectPlatformAdminStore) CountPlatformAdmins(_ context.Context) (int, error) {
-	return s.count, nil
+func (s *connectPlatformAdminStore) RevokePlatformAdmin(_ context.Context, _, userID string, allowLast bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.grants[userID] {
+		return false, nil
+	}
+	if len(s.grants) == 1 && !allowLast {
+		return false, service.ErrLastPlatformAdmin
+	}
+	delete(s.grants, userID)
+	return true, nil
+}
+
+func (s *connectPlatformAdminStore) IsPlatformAdmin(_ context.Context, _, userID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.grants[userID], nil
+}
+
+func (s *connectPlatformAdminStore) ListPlatformAdmins(_ context.Context, projectID string) ([]*service.PlatformAdminGrant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*service.PlatformAdminGrant
+	for id := range s.grants {
+		out = append(out, &service.PlatformAdminGrant{ProjectID: projectID, UserID: id})
+	}
+	return out, nil
 }
 
 var _ service.PlatformAdminStore = (*connectPlatformAdminStore)(nil)
@@ -531,12 +570,18 @@ func TestAdminRPCs_HappyPath_Handler(t *testing.T) {
 
 // startBootstrapServer mounts a handler whose control-admin service is built
 // with an EMPTY secret (the fresh-deployer shape) but a real platform-admin
-// store, proving the bootstrap RPC works WITHOUT a configured admin secret.
-func startBootstrapServer(t *testing.T) (identityconnectgen.IdentityServiceClient, *connectPlatformAdminStore) {
+// handlerStaffProject is the staff project the bootstrap handler tests use.
+const handlerStaffProject = "staff-project"
+
+// startBootstrapServer mounts an admin handler with the given admin secret
+// and bootstrap switch, with platform admins on for handlerStaffProject.
+func startBootstrapServer(t *testing.T, secret string, disableBootstrap bool) (identityconnectgen.IdentityServiceClient, *connectPlatformAdminStore, *fakeRepo) {
 	t.Helper()
-	admins := &connectPlatformAdminStore{}
-	svc := service.NewControlPlaneAdminService("", false, handlerSecretsKey(), &adminControlStore{}, &connectTenantStore{}, &connectMembershipStore{}, nil, &adminLoginPolicyStore{}, admins, &adminDNSResolver{txt: map[string][]string{}}, nil, zap.NewNop())
-	return startAdminServer(t, svc), admins
+	repo := newFakeRepo()
+	admins := &connectPlatformAdminStore{repo: repo}
+	svc := service.NewControlPlaneAdminService(secret, disableBootstrap, handlerSecretsKey(), &adminControlStore{}, &connectTenantStore{}, &connectMembershipStore{}, nil, &adminLoginPolicyStore{}, admins, &adminDNSResolver{txt: map[string][]string{}}, nil, zap.NewNop())
+	svc.WithStaff(service.StaffAccess{ProjectID: handlerStaffProject, ReauthMaxAge: time.Hour, Accounts: repo, Config: testConfig()})
+	return startAdminServer(t, svc), admins, repo
 }
 
 func TestCreateFirstPlatformAdmin_NilService_Unimplemented(t *testing.T) {
@@ -547,91 +592,107 @@ func TestCreateFirstPlatformAdmin_NilService_Unimplemented(t *testing.T) {
 	requireCode(t, err, connect.CodeUnimplemented)
 }
 
-func TestCreateFirstPlatformAdmin_NoSecretRequired_HappyPath(t *testing.T) {
+// The bootstrap makes an account able to act as the operator, so it always
+// needs the admin secret: there is no zero-config path.
+func TestCreateFirstPlatformAdmin_NeedsTheAdminSecret(t *testing.T) {
 	t.Parallel()
-	client, admins := startBootstrapServer(t)
 	ctx := context.Background()
 
-	// No admin-secret header at all — the bootstrap is intentionally ungated.
-	resp, err := client.CreateFirstPlatformAdmin(ctx,
-		connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}))
+	unset, _, _ := startBootstrapServer(t, "", false)
+	_, err := unset.CreateFirstPlatformAdmin(ctx, connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}))
+	requireCode(t, err, connect.CodeUnimplemented)
+
+	client, admins, _ := startBootstrapServer(t, handlerAdminSecret, false)
+	for _, presented := range []string{"", "wrong-secret"} {
+		_, err := client.CreateFirstPlatformAdmin(ctx, withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}, presented))
+		requireCode(t, err, connect.CodePermissionDenied)
+	}
+	if len(admins.grants) != 0 {
+		t.Fatal("a refused bootstrap granted platform admin")
+	}
+
+	resp, err := client.CreateFirstPlatformAdmin(ctx, withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}, handlerAdminSecret))
 	if err != nil {
 		t.Fatalf("CreateFirstPlatformAdmin: %v", err)
 	}
-	if resp.Msg.GetAdminId() == "" || resp.Msg.GetEmail() != "ops@acme.com" {
+	if resp.Msg.GetAdminId() == "" || resp.Msg.GetEmail() != "ops@acme.com" || resp.Msg.GetGeneratedPassword() == "" {
 		t.Fatalf("response = %+v", resp.Msg)
 	}
-	if resp.Msg.GetGeneratedPassword() == "" {
-		t.Fatal("blank password should yield a generated one in the response")
+	if !admins.grants[resp.Msg.GetAdminId()] {
+		t.Fatal("the bootstrapped account holds no grant")
 	}
-	if admins.count != 1 {
-		t.Fatalf("admin count = %d, want 1", admins.count)
-	}
-}
 
-func TestCreateFirstPlatformAdmin_SecondCall_FailedPrecondition(t *testing.T) {
-	t.Parallel()
-	client, _ := startBootstrapServer(t)
-	ctx := context.Background()
-
-	if _, err := client.CreateFirstPlatformAdmin(ctx,
-		connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: "first@acme.com"})); err != nil {
-		t.Fatalf("first bootstrap: %v", err)
-	}
-	_, err := client.CreateFirstPlatformAdmin(ctx,
-		connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: "second@acme.com"}))
+	_, err = client.CreateFirstPlatformAdmin(ctx, withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "second@acme.com"}, handlerAdminSecret))
 	requireCode(t, err, connect.CodeFailedPrecondition)
-}
-
-// startBootstrapServerWithSecret mounts a bootstrap-capable admin handler with
-// the given admin secret and disable flag, so the hardening paths can be driven
-// end-to-end through the handler.
-func startBootstrapServerWithSecret(t *testing.T, secret string, disableBootstrap bool) (identityconnectgen.IdentityServiceClient, *connectPlatformAdminStore) {
-	t.Helper()
-	admins := &connectPlatformAdminStore{}
-	svc := service.NewControlPlaneAdminService(secret, disableBootstrap, handlerSecretsKey(), &adminControlStore{}, &connectTenantStore{}, &connectMembershipStore{}, nil, &adminLoginPolicyStore{}, admins, &adminDNSResolver{txt: map[string][]string{}}, nil, zap.NewNop())
-	return startAdminServer(t, svc), admins
-}
-
-func TestCreateFirstPlatformAdmin_SecretConfigured_RequiresSecret(t *testing.T) {
-	t.Parallel()
-	client, admins := startBootstrapServerWithSecret(t, handlerAdminSecret, false)
-	ctx := context.Background()
-
-	// No X-Admin-Secret header → PermissionDenied, exactly like the other admin
-	// RPCs, and nothing is written.
-	_, err := client.CreateFirstPlatformAdmin(ctx,
-		connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}))
-	requireCode(t, err, connect.CodePermissionDenied)
-	if admins.count != 0 {
-		t.Fatalf("admin count = %d, want 0 after a denied bootstrap", admins.count)
-	}
-
-	// Correct secret in the header → bootstrap succeeds.
-	resp, err := client.CreateFirstPlatformAdmin(ctx,
-		withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}, handlerAdminSecret))
-	if err != nil {
-		t.Fatalf("CreateFirstPlatformAdmin with correct secret: %v", err)
-	}
-	if resp.Msg.GetAdminId() == "" || admins.count != 1 {
-		t.Fatalf("resp = %+v, admin count = %d", resp.Msg, admins.count)
-	}
 }
 
 func TestCreateFirstPlatformAdmin_Disabled_FailedPrecondition(t *testing.T) {
 	t.Parallel()
-	// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP closes the surface: rejected with
-	// FAILED_PRECONDITION even when a correct admin secret is presented.
-	client, admins := startBootstrapServerWithSecret(t, handlerAdminSecret, true)
-	_, err := client.CreateFirstPlatformAdmin(context.Background(),
-		withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}, handlerAdminSecret))
+	client, _, _ := startBootstrapServer(t, handlerAdminSecret, true)
+	_, err := client.CreateFirstPlatformAdmin(context.Background(), withAdminSecret(&identitypb.CreateFirstPlatformAdminRequest{Email: "ops@acme.com"}, handlerAdminSecret))
 	requireCode(t, err, connect.CodeFailedPrecondition)
-	if admins.count != 0 {
-		t.Fatalf("admin count = %d, want 0 (a disabled bootstrap must not write)", admins.count)
-	}
 }
 
-// ── LoginPolicy + ProjectConfig admin RPCs through the handler ───────────
+// The handler hands the service the identity the auth middleware verified,
+// read from its headers, so a platform admin's token reaches the check; and
+// the platform-admin RPCs answer with their codes.
+func TestPlatformAdminRPCs_Handler(t *testing.T) {
+	t.Parallel()
+	ctx := service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: handlerStaffProject})
+	repo := newFakeRepo()
+	admins := &connectPlatformAdminStore{repo: repo}
+	svc := service.NewControlPlaneAdminService(handlerAdminSecret, false, handlerSecretsKey(), &adminControlStore{}, &connectTenantStore{}, &connectMembershipStore{}, nil, &adminLoginPolicyStore{}, admins, &adminDNSResolver{txt: map[string][]string{}}, nil, zap.NewNop())
+	svc.WithStaff(service.StaffAccess{ProjectID: handlerStaffProject, ReauthMaxAge: time.Hour, Accounts: repo, Config: testConfig()})
+	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, svc, nil, testConfig())
+
+	ops, err := repo.CreateUser(ctx, &service.User{Email: "ops@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindPerson})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateSession(ctx, &service.SessionRecord{SID: "sid-1", UserID: ops, SecondFactor: true}); err != nil {
+		t.Fatal(err)
+	}
+	colleague, err := repo.CreateUser(ctx, &service.User{Email: "colleague@acme.com", Status: service.StatusActive, EmailVerified: true, Kind: service.UserKindPerson})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admins.grants = map[string]bool{ops: true}
+
+	asStaff := func(req interface{ Header() http.Header }) {
+		req.Header().Set(authUserHeader, ops)
+		req.Header().Set(middleware.AuthenticatedSessionIDHeader, "sid-1")
+		req.Header().Set(middleware.AuthenticatedAuthTimeHeader, strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10))
+	}
+
+	grantReq := connect.NewRequest(&identitypb.AdminGrantPlatformAdminRequest{UserId: colleague})
+	asStaff(grantReq)
+	granted, err := h.AdminGrantPlatformAdmin(ctx, grantReq)
+	if err != nil || !granted.Msg.GetGranted() {
+		t.Fatalf("grant by a platform admin: %v %+v", err, granted)
+	}
+
+	listReq := connect.NewRequest(&identitypb.AdminListPlatformAdminsRequest{})
+	asStaff(listReq)
+	listed, err := h.AdminListPlatformAdmins(ctx, listReq)
+	if err != nil || len(listed.Msg.GetPlatformAdmins()) != 2 {
+		t.Fatalf("list: %v %+v", err, listed)
+	}
+
+	// Without the token's identity, the same call is refused.
+	_, err = h.AdminGrantPlatformAdmin(ctx, connect.NewRequest(&identitypb.AdminGrantPlatformAdminRequest{UserId: colleague}))
+	requireCode(t, err, connect.CodePermissionDenied)
+
+	// Revoking the colleague works; revoking the last grant by token does not.
+	revokeReq := connect.NewRequest(&identitypb.AdminRevokePlatformAdminRequest{UserId: colleague})
+	asStaff(revokeReq)
+	if revoked, err := h.AdminRevokePlatformAdmin(ctx, revokeReq); err != nil || !revoked.Msg.GetRevoked() {
+		t.Fatalf("revoke: %v %+v", err, revoked)
+	}
+	lastReq := connect.NewRequest(&identitypb.AdminRevokePlatformAdminRequest{UserId: ops})
+	asStaff(lastReq)
+	_, err = h.AdminRevokePlatformAdmin(ctx, lastReq)
+	requireCode(t, err, connect.CodeFailedPrecondition)
+}
 
 func TestAdminRPCs_LoginPolicy_Handler(t *testing.T) {
 	t.Parallel()
