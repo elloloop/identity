@@ -682,6 +682,9 @@ const (
 	// NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure is the fully-qualified name of the
 	// NonHumanIdentityKeyService's StopNonHumanIdentityKey RPC.
 	NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure = "/identity.v1.NonHumanIdentityKeyService/StopNonHumanIdentityKey"
+	// NonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyProcedure is the fully-qualified name of the
+	// NonHumanIdentityKeyService's ExchangeNonHumanIdentityKey RPC.
+	NonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyProcedure = "/identity.v1.NonHumanIdentityKeyService/ExchangeNonHumanIdentityKey"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -7969,19 +7972,22 @@ func (UnimplementedIdentityServiceHandler) GetProjectEmailDelivery(context.Conte
 // NonHumanIdentityKeyServiceClient is a client for the identity.v1.NonHumanIdentityKeyService
 // service.
 type NonHumanIdentityKeyServiceClient interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
+	// Records that the signed-in person approves one registration: this agent,
+	// external_id, labels and public key. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for exactly that registration,
+	// and it expires after 24 hours unused. It records who owns the agent, and
+	// registers nothing once the agent has another owner, or once anything
+	// that would end the key has happened. The key it registers
 	// outlasts the session, so the call needs what RegisterAgentMachine needs:
 	// a sign-in within the last five minutes, and a session the server still
 	// holds, read from the store on this call. UNAUTHENTICATED: no session.
 	// PERMISSION_DENIED: the caller is not an active person, or is neither the
 	// agent's owner nor a project admin, or agent_user_id is not an active
 	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id or external_id,
+	// labels outside their limits, a public_key_sha256 that is not 32 bytes,
+	// or a lifetime_seconds under 3600 or over the project's maximum.
+	// FAILED_PRECONDITION (`reauthentication_required`): the
 	// sign-in is older than five minutes or the session has ended; sign in
 	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
 	// project no longer admits the caller (an unverified email or identity, a
@@ -7991,17 +7997,20 @@ type NonHumanIdentityKeyServiceClient interface {
 	// email the account no longer holds.
 	CreateNonHumanIdentityKeyApproval(context.Context, *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error)
 	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
+	// algorithm and approval returns the same key_id and expires_at, even
+	// after the approval expired. FAILED_PRECONDITION: the external_id already
+	// has a different registration or a key that has stopped, was revoked
+	// before it had one, or the key is registered under another external_id.
+	// PERMISSION_DENIED: the approval_id is blank, unknown, expired or used;
+	// it approves another agent, external_id, set of labels or public key; it
+	// was made before the agent changed owner; or the person who gave it, or
+	// the agent's owner, is no longer admitted to the project or may no longer
+	// approve a key for the agent. An approval_id is never INVALID_ARGUMENT.
+	// INVALID_ARGUMENT: a blank or malformed field, labels outside their
+	// limits, a key that is not a DER SubjectPublicKeyInfo of an ECDSA P-256
+	// key, or an agent_user_id that is not an active agent account of the
+	// project. Every refusal after the credential is accepted is recorded
+	// (non_human_identity_key_registration_refused).
 	RegisterNonHumanIdentityKey(context.Context, *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error)
 	// Revoking an external_id whose key already stops at or before the
 	// deadline succeeds and changes nothing. Revoking an external_id that has
@@ -8020,13 +8029,37 @@ type NonHumanIdentityKeyServiceClient interface {
 	// FAILED_PRECONDITION: the caller's account is not active.
 	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
 	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
+	// ListNonHumanIdentityKeys serves and with its refusals. Every exchange is
+	// refused from this call; a token already issued keeps its own expiry, at
+	// most 300 seconds later. A key that has already stopped keeps its time,
+	// and one that is draining stops now. NOT_FOUND: the agent has no such
+	// key. A stopped key is never started again: approve and register a key
+	// under a new external_id.
 	StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error)
+	// Exchanges an assertion signed with a registered key for an access token
+	// for the key's agent. The caller presents nothing else: no session, no
+	// credential, and no challenge from the server, so nobody who knows a
+	// key_id can use up anything the key's holder needs. The project is
+	// resolved as for a sign-in, and must be the assertion's.
+	//
+	// The token is issued only while the key works (unrevoked, unexpired, its
+	// registering credential active) and the people behind it still stand:
+	// the agent is active and has the owner the key was approved under, and
+	// that owner and the person who approved are admitted to the project and
+	// may still approve a key for the agent. The database's clock judges the
+	// key and the assertion: the assertion is accepted from 10 seconds before
+	// its iat (or nbf) until its exp, and each jti once.
+	//
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another issuer or project, outside its time window, longer than 60
+	// seconds or already used; a key that is unknown or has stopped; and
+	// people who no longer stand behind it. A holder refused with a key it
+	// believes good should check its clock first. UNAVAILABLE: the project's
+	// policy or a managed account's standing could not be read; sign a new
+	// assertion and retry. Sign a new assertion, with a new jti, for every
+	// call, a retry included.
+	ExchangeNonHumanIdentityKey(context.Context, *connect.Request[v1.ExchangeNonHumanIdentityKeyRequest]) (*connect.Response[v1.ExchangeNonHumanIdentityKeyResponse], error)
 }
 
 // NewNonHumanIdentityKeyServiceClient constructs a client for the
@@ -8070,6 +8103,12 @@ func NewNonHumanIdentityKeyServiceClient(httpClient connect.HTTPClient, baseURL 
 			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("StopNonHumanIdentityKey")),
 			connect.WithClientOptions(opts...),
 		),
+		exchangeNonHumanIdentityKey: connect.NewClient[v1.ExchangeNonHumanIdentityKeyRequest, v1.ExchangeNonHumanIdentityKeyResponse](
+			httpClient,
+			baseURL+NonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyProcedure,
+			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("ExchangeNonHumanIdentityKey")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -8080,6 +8119,7 @@ type nonHumanIdentityKeyServiceClient struct {
 	revokeNonHumanIdentityKey         *connect.Client[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
 	listNonHumanIdentityKeys          *connect.Client[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
 	stopNonHumanIdentityKey           *connect.Client[v1.StopNonHumanIdentityKeyRequest, v1.StopNonHumanIdentityKeyResponse]
+	exchangeNonHumanIdentityKey       *connect.Client[v1.ExchangeNonHumanIdentityKeyRequest, v1.ExchangeNonHumanIdentityKeyResponse]
 }
 
 // CreateNonHumanIdentityKeyApproval calls
@@ -8109,22 +8149,31 @@ func (c *nonHumanIdentityKeyServiceClient) StopNonHumanIdentityKey(ctx context.C
 	return c.stopNonHumanIdentityKey.CallUnary(ctx, req)
 }
 
+// ExchangeNonHumanIdentityKey calls
+// identity.v1.NonHumanIdentityKeyService.ExchangeNonHumanIdentityKey.
+func (c *nonHumanIdentityKeyServiceClient) ExchangeNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.ExchangeNonHumanIdentityKeyRequest]) (*connect.Response[v1.ExchangeNonHumanIdentityKeyResponse], error) {
+	return c.exchangeNonHumanIdentityKey.CallUnary(ctx, req)
+}
+
 // NonHumanIdentityKeyServiceHandler is an implementation of the
 // identity.v1.NonHumanIdentityKeyService service.
 type NonHumanIdentityKeyServiceHandler interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
+	// Records that the signed-in person approves one registration: this agent,
+	// external_id, labels and public key. The approval is single use:
+	// RegisterNonHumanIdentityKey consumes it for exactly that registration,
+	// and it expires after 24 hours unused. It records who owns the agent, and
+	// registers nothing once the agent has another owner, or once anything
+	// that would end the key has happened. The key it registers
 	// outlasts the session, so the call needs what RegisterAgentMachine needs:
 	// a sign-in within the last five minutes, and a session the server still
 	// holds, read from the store on this call. UNAUTHENTICATED: no session.
 	// PERMISSION_DENIED: the caller is not an active person, or is neither the
 	// agent's owner nor a project admin, or agent_user_id is not an active
 	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+	// INVALID_ARGUMENT: a blank or malformed agent_user_id or external_id,
+	// labels outside their limits, a public_key_sha256 that is not 32 bytes,
+	// or a lifetime_seconds under 3600 or over the project's maximum.
+	// FAILED_PRECONDITION (`reauthentication_required`): the
 	// sign-in is older than five minutes or the session has ended; sign in
 	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
 	// project no longer admits the caller (an unverified email or identity, a
@@ -8134,17 +8183,20 @@ type NonHumanIdentityKeyServiceHandler interface {
 	// email the account no longer holds.
 	CreateNonHumanIdentityKeyApproval(context.Context, *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error)
 	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
+	// algorithm and approval returns the same key_id and expires_at, even
+	// after the approval expired. FAILED_PRECONDITION: the external_id already
+	// has a different registration or a key that has stopped, was revoked
+	// before it had one, or the key is registered under another external_id.
+	// PERMISSION_DENIED: the approval_id is blank, unknown, expired or used;
+	// it approves another agent, external_id, set of labels or public key; it
+	// was made before the agent changed owner; or the person who gave it, or
+	// the agent's owner, is no longer admitted to the project or may no longer
+	// approve a key for the agent. An approval_id is never INVALID_ARGUMENT.
+	// INVALID_ARGUMENT: a blank or malformed field, labels outside their
+	// limits, a key that is not a DER SubjectPublicKeyInfo of an ECDSA P-256
+	// key, or an agent_user_id that is not an active agent account of the
+	// project. Every refusal after the credential is accepted is recorded
+	// (non_human_identity_key_registration_refused).
 	RegisterNonHumanIdentityKey(context.Context, *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error)
 	// Revoking an external_id whose key already stops at or before the
 	// deadline succeeds and changes nothing. Revoking an external_id that has
@@ -8163,13 +8215,37 @@ type NonHumanIdentityKeyServiceHandler interface {
 	// FAILED_PRECONDITION: the caller's account is not active.
 	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
 	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
+	// ListNonHumanIdentityKeys serves and with its refusals. Every exchange is
+	// refused from this call; a token already issued keeps its own expiry, at
+	// most 300 seconds later. A key that has already stopped keeps its time,
+	// and one that is draining stops now. NOT_FOUND: the agent has no such
+	// key. A stopped key is never started again: approve and register a key
+	// under a new external_id.
 	StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error)
+	// Exchanges an assertion signed with a registered key for an access token
+	// for the key's agent. The caller presents nothing else: no session, no
+	// credential, and no challenge from the server, so nobody who knows a
+	// key_id can use up anything the key's holder needs. The project is
+	// resolved as for a sign-in, and must be the assertion's.
+	//
+	// The token is issued only while the key works (unrevoked, unexpired, its
+	// registering credential active) and the people behind it still stand:
+	// the agent is active and has the owner the key was approved under, and
+	// that owner and the person who approved are admitted to the project and
+	// may still approve a key for the agent. The database's clock judges the
+	// key and the assertion: the assertion is accepted from 10 seconds before
+	// its iat (or nbf) until its exp, and each jti once.
+	//
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another issuer or project, outside its time window, longer than 60
+	// seconds or already used; a key that is unknown or has stopped; and
+	// people who no longer stand behind it. A holder refused with a key it
+	// believes good should check its clock first. UNAVAILABLE: the project's
+	// policy or a managed account's standing could not be read; sign a new
+	// assertion and retry. Sign a new assertion, with a new jti, for every
+	// call, a retry included.
+	ExchangeNonHumanIdentityKey(context.Context, *connect.Request[v1.ExchangeNonHumanIdentityKeyRequest]) (*connect.Response[v1.ExchangeNonHumanIdentityKeyResponse], error)
 }
 
 // NewNonHumanIdentityKeyServiceHandler builds an HTTP handler from the service implementation. It
@@ -8209,6 +8285,12 @@ func NewNonHumanIdentityKeyServiceHandler(svc NonHumanIdentityKeyServiceHandler,
 		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("StopNonHumanIdentityKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	nonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
+		NonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyProcedure,
+		svc.ExchangeNonHumanIdentityKey,
+		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("ExchangeNonHumanIdentityKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.NonHumanIdentityKeyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure:
@@ -8221,6 +8303,8 @@ func NewNonHumanIdentityKeyServiceHandler(svc NonHumanIdentityKeyServiceHandler,
 			nonHumanIdentityKeyServiceListNonHumanIdentityKeysHandler.ServeHTTP(w, r)
 		case NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure:
 			nonHumanIdentityKeyServiceStopNonHumanIdentityKeyHandler.ServeHTTP(w, r)
+		case NonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyProcedure:
+			nonHumanIdentityKeyServiceExchangeNonHumanIdentityKeyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -8248,4 +8332,8 @@ func (UnimplementedNonHumanIdentityKeyServiceHandler) ListNonHumanIdentityKeys(c
 
 func (UnimplementedNonHumanIdentityKeyServiceHandler) StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey is not implemented"))
+}
+
+func (UnimplementedNonHumanIdentityKeyServiceHandler) ExchangeNonHumanIdentityKey(context.Context, *connect.Request[v1.ExchangeNonHumanIdentityKeyRequest]) (*connect.Response[v1.ExchangeNonHumanIdentityKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.ExchangeNonHumanIdentityKey is not implemented"))
 }

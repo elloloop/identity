@@ -124,6 +124,11 @@ type ProjectScope struct {
 	// config_json. Zero for a project that configures none and for the env
 	// default project: the deployment's behaviour, unchanged.
 	Phone ProjectPhoneConfig
+
+	// NonHumanIdentityKeys is the project's policy for non-human identity
+	// keys, parsed from config_json. Zero, which selects the defaults, for a
+	// project that configures none and for the env default project.
+	NonHumanIdentityKeys ProjectNonHumanIdentityKeysConfig
 }
 
 type projectScopeCtxKey struct{}
@@ -187,6 +192,8 @@ type ResolvedProject struct {
 	Tenants            ProjectTenantsConfig
 	RecoveryEmails     ProjectRecoveryEmailsConfig
 	Phone              ProjectPhoneConfig
+
+	NonHumanIdentityKeys ProjectNonHumanIdentityKeysConfig
 }
 
 // Scope is the per-request binding of rp: the same resolved policy whichever
@@ -213,6 +220,8 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		EmailDelivery:      rp.EmailDelivery,
 		RecoveryEmails:     rp.RecoveryEmails,
 		Phone:              rp.Phone,
+
+		NonHumanIdentityKeys: rp.NonHumanIdentityKeys,
 	}
 }
 

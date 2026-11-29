@@ -127,6 +127,11 @@ type ProjectConfig struct {
 	// settings they edit. It takes effect only in the developer project's
 	// config (GATEWAY_DEVELOPER_PROJECT_ID). See ProjectConsoleConfig.
 	Console ProjectConsoleConfig `json:"console"`
+
+	// NonHumanIdentityKeys holds the project's policy for the non-human
+	// identity keys registered for its agents: how long one may live. See
+	// ProjectNonHumanIdentityKeysConfig.
+	NonHumanIdentityKeys ProjectNonHumanIdentityKeysConfig `json:"non_human_identity_keys"`
 }
 
 // ProjectAgeGateConfig may require DOB completion without changing sibling projects.
@@ -434,6 +439,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.Phone.validate(); err != nil {
+		return err
+	}
+	if err := c.NonHumanIdentityKeys.validate(); err != nil {
 		return err
 	}
 	return c.Console.validate()

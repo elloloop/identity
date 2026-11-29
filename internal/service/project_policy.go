@@ -40,6 +40,7 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 	scope.AgeGate = project.AgeGate
 	scope.EmailDelivery = project.EmailDelivery
 	scope.Jurisdictions = project.Jurisdictions
+	scope.NonHumanIdentityKeys = project.NonHumanIdentityKeys
 	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
 }
 

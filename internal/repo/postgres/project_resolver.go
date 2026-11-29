@@ -93,6 +93,8 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Tenants:            cfg.Tenants,
 		RecoveryEmails:     cfg.RecoveryEmails,
 		Phone:              cfg.Phone,
+
+		NonHumanIdentityKeys: cfg.NonHumanIdentityKeys,
 	}, nil
 }
 

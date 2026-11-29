@@ -120,6 +120,11 @@ type AdminProject struct {
 	// verification email a native sign-in sends comes from the project's
 	// sender and links to its link base, as on the middleware-resolved paths.
 	Branding ProjectBrandingConfig
+	// NonHumanIdentityKeys is the project's parsed config_json policy for
+	// non-human identity keys, read when one is approved or registered: a
+	// provisioning service's call carries a credential, and no resolved
+	// project scope.
+	NonHumanIdentityKeys ProjectNonHumanIdentityKeysConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the

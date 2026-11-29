@@ -11,7 +11,7 @@ import (
 
 func nonHumanIdentityClaims() NonHumanIdentityAccessClaims {
 	now := time.Now().Unix()
-	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, ExternalID: "external", Labels: map[string]string{"region": "eu-1"}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
+	return NonHumanIdentityAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "approver"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://api.example.test"}, Key: NonHumanIdentityKeyClaim{ExternalID: "external", Labels: map[string]string{"region": "eu-1"}}, IssuedAt: now, ExpiresAt: now + 300, JWTID: "jti"}
 }
 
 func TestNonHumanIdentityTokenProfileAndBindings(t *testing.T) {
@@ -21,7 +21,8 @@ func TestNonHumanIdentityTokenProfileAndBindings(t *testing.T) {
 	require.NoError(t, err)
 	typ, err := tokenType([]byte(raw))
 	require.NoError(t, err)
-	require.Equal(t, DelegatedAccessTokenType, typ)
+	require.Equal(t, NonHumanIdentityAccessTokenType, typ)
+	require.NotEqual(t, DelegatedAccessTokenType, typ)
 	actual, err := VerifyNonHumanIdentityAccessToken(raw, signer, c.Issuer, c.Project, c.Audience[0])
 	require.NoError(t, err)
 	require.Equal(t, c, *actual)
@@ -53,7 +54,7 @@ func TestNonHumanIdentityAccessClaimsRejectIncompletePrincipals(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, DelegatedActor{Sub: "approver"}, m["act"])
 	require.NotContains(t, m, "scope")
-	for _, mutate := range []func(*NonHumanIdentityAccessClaims){func(c *NonHumanIdentityAccessClaims) { c.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = c.Sub }, func(c *NonHumanIdentityAccessClaims) { c.Kind = "person" }, func(c *NonHumanIdentityAccessClaims) { c.Issuer = "" }, func(c *NonHumanIdentityAccessClaims) { c.Project = "" }, func(c *NonHumanIdentityAccessClaims) { c.Audience = nil }, func(c *NonHumanIdentityAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *NonHumanIdentityAccessClaims) { c.Audience = []string{""} }, func(c *NonHumanIdentityAccessClaims) { c.ExternalID = "" }, func(c *NonHumanIdentityAccessClaims) { c.Labels = nil }, func(c *NonHumanIdentityAccessClaims) { c.JWTID = "" }, func(c *NonHumanIdentityAccessClaims) { c.IssuedAt = 0 }, func(c *NonHumanIdentityAccessClaims) { c.ExpiresAt = c.IssuedAt }} {
+	for _, mutate := range []func(*NonHumanIdentityAccessClaims){func(c *NonHumanIdentityAccessClaims) { c.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = "" }, func(c *NonHumanIdentityAccessClaims) { c.Actor.Sub = c.Sub }, func(c *NonHumanIdentityAccessClaims) { c.Kind = "person" }, func(c *NonHumanIdentityAccessClaims) { c.Issuer = "" }, func(c *NonHumanIdentityAccessClaims) { c.Project = "" }, func(c *NonHumanIdentityAccessClaims) { c.Audience = nil }, func(c *NonHumanIdentityAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *NonHumanIdentityAccessClaims) { c.Audience = []string{""} }, func(c *NonHumanIdentityAccessClaims) { c.Key.ExternalID = "" }, func(c *NonHumanIdentityAccessClaims) { c.Key.Labels = nil }, func(c *NonHumanIdentityAccessClaims) { c.JWTID = "" }, func(c *NonHumanIdentityAccessClaims) { c.IssuedAt = 0 }, func(c *NonHumanIdentityAccessClaims) { c.ExpiresAt = c.IssuedAt }} {
 		next := c
 		mutate(&next)
 		_, err := next.ClaimsMap()
@@ -67,7 +68,7 @@ func TestNonHumanIdentityTokenRefusesPurposeExpiryAndMalformedInput(t *testing.T
 	values, err := c.ClaimsMap()
 	require.NoError(t, err)
 	values["purpose"] = "dob_completion"
-	raw, err := signer.signClaims(context.Background(), values, DelegatedAccessTokenType)
+	raw, err := signer.signClaims(context.Background(), values, NonHumanIdentityAccessTokenType)
 	require.NoError(t, err)
 	_, err = VerifyNonHumanIdentityAccessToken(raw, signer, c.Issuer, c.Project, c.Audience[0])
 	require.Error(t, err)
@@ -89,4 +90,42 @@ func TestNonHumanIdentityTokenRefusesPurposeExpiryAndMalformedInput(t *testing.T
 	}
 	_, err = signer.SignNonHumanIdentityAccessToken(context.Background(), NonHumanIdentityAccessClaims{})
 	require.Error(t, err)
+}
+
+// The token is told from every other by its typ alone: its own claims under
+// another profile's typ, and another profile's claims under its typ, are both
+// refused, whichever verifier reads them.
+func TestNonHumanIdentityTokenIsToldByItsTypeNotItsClaims(t *testing.T) {
+	signer := newMemSigner(t, "non-human-identity-type-key")
+	c := nonHumanIdentityClaims()
+	values, err := c.ClaimsMap()
+	require.NoError(t, err)
+	for _, typ := range []string{DelegatedAccessTokenType, "JWT"} {
+		raw, err := signer.signClaims(context.Background(), values, typ)
+		require.NoError(t, err)
+		_, err = VerifyNonHumanIdentityAccessToken(raw, signer, c.Issuer, c.Project, c.Audience[0])
+		require.Error(t, err, typ)
+	}
+	delegated, err := DelegatedAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "human"}, Issuer: c.Issuer, Project: c.Project, Audience: c.Audience, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: c.IssuedAt, ExpiresAt: c.ExpiresAt, JWTID: "jti"}.ClaimsMap()
+	require.NoError(t, err)
+	delegated["non_human_identity_key"] = c.Key
+	raw, err := signer.signClaims(context.Background(), delegated, NonHumanIdentityAccessTokenType)
+	require.NoError(t, err)
+	_, err = VerifyDelegatedAccessToken(raw, signer, c.Issuer, c.Project, c.Audience[0])
+	require.Error(t, err)
+	_, err = VerifyAccessToken(raw, signer, "", "", false)
+	require.Error(t, err)
+	actual, err := VerifyNonHumanIdentityAccessToken(raw, signer, c.Issuer, c.Project, c.Audience[0])
+	require.NoError(t, err)
+	require.Equal(t, c.Key, actual.Key)
+}
+
+// The provisioning service's values sit under the one claim named for the
+// feature, never beside identity's own.
+func TestNonHumanIdentityTokenKeepsTheProvisionersValuesUnderOneClaim(t *testing.T) {
+	values, err := nonHumanIdentityClaims().ClaimsMap()
+	require.NoError(t, err)
+	require.NotContains(t, values, "external_id")
+	require.NotContains(t, values, "labels")
+	require.Equal(t, NonHumanIdentityKeyClaim{ExternalID: "external", Labels: map[string]string{"region": "eu-1"}}, values["non_human_identity_key"])
 }

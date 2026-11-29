@@ -277,7 +277,7 @@ func (s *Signer) SignNonHumanIdentityAccessToken(ctx context.Context, claims jwt
 	if err != nil {
 		return "", err
 	}
-	return s.signClaims(ctx, m, jwt.DelegatedAccessTokenType)
+	return s.signClaims(ctx, m, jwt.NonHumanIdentityAccessTokenType)
 }
 
 func (s *Signer) SignDelegatedAccessToken(ctx context.Context, claims jwt.DelegatedAccessClaims) (string, error) {

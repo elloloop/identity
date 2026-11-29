@@ -123,7 +123,7 @@ func (m *memSigner) SignNonHumanIdentityAccessToken(ctx context.Context, claims 
 	if err != nil {
 		return "", err
 	}
-	return m.signClaims(ctx, claimMap, DelegatedAccessTokenType)
+	return m.signClaims(ctx, claimMap, NonHumanIdentityAccessTokenType)
 }
 
 func (m *memSigner) SignDelegatedAccessToken(ctx context.Context, claims DelegatedAccessClaims) (string, error) {

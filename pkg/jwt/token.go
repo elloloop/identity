@@ -490,7 +490,9 @@ func verificationKey(tokenBytes []byte, kp KeyProvider, profile string) (jwk.Key
 	if err != nil {
 		return nil, fmt.Errorf("parsing token headers: %w", err)
 	}
-	if (profile == DelegatedAccessTokenType && typ != DelegatedAccessTokenType) || (profile == "JWT" && typ != "" && typ != "JWT") {
+	// A plain JWT may leave typ out; every other profile is told from the
+	// rest by its typ alone, so it must name it.
+	if (profile == "JWT" && typ != "" && typ != "JWT") || (profile != "JWT" && typ != profile) {
 		return nil, errors.New("token profile mismatch")
 	}
 

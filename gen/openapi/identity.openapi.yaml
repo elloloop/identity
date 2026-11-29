@@ -8334,19 +8334,22 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: CreateNonHumanIdentityKeyApproval
       description: |-
-        Records that the signed-in person approves a non-human identity key for
-         the agent under the labels. The approval is single use:
-         RegisterNonHumanIdentityKey consumes it for one external_id, and it
-         expires after 24 hours unused. It records who owns the agent, and
-         registers nothing once the agent has another owner. The key it registers
+        Records that the signed-in person approves one registration: this agent,
+         external_id, labels and public key. The approval is single use:
+         RegisterNonHumanIdentityKey consumes it for exactly that registration,
+         and it expires after 24 hours unused. It records who owns the agent, and
+         registers nothing once the agent has another owner, or once anything
+         that would end the key has happened. The key it registers
          outlasts the session, so the call needs what RegisterAgentMachine needs:
          a sign-in within the last five minutes, and a session the server still
          holds, read from the store on this call. UNAUTHENTICATED: no session.
          PERMISSION_DENIED: the caller is not an active person, or is neither the
          agent's owner nor a project admin, or agent_user_id is not an active
          agent account of the project; every such caller gets the same answer.
-         INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-         their limits. FAILED_PRECONDITION (`reauthentication_required`): the
+         INVALID_ARGUMENT: a blank or malformed agent_user_id or external_id,
+         labels outside their limits, a public_key_sha256 that is not 32 bytes,
+         or a lifetime_seconds under 3600 or over the project's maximum.
+         FAILED_PRECONDITION (`reauthentication_required`): the
          sign-in is older than five minutes or the session has ended; sign in
          again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
          project no longer admits the caller (an unverified email or identity, a
@@ -8384,6 +8387,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityKeyApprovalResponse'
+  /identity.v1.NonHumanIdentityKeyService/ExchangeNonHumanIdentityKey:
+    post:
+      tags:
+        - identity.v1.NonHumanIdentityKeyService
+      summary: |-
+        Exchanges an assertion signed with a registered key for an access token
+         for the key's agent. The caller presents nothing else: no session, no
+         credential, and no challenge from the server, so nobody who knows a
+         key_id can use up anything the key's holder needs. The project is
+         resolved as for a sign-in, and must be the assertion's.
+      description: |-
+        The token is issued only while the key works (unrevoked, unexpired, its
+         registering credential active) and the people behind it still stand:
+         the agent is active and has the owner the key was approved under, and
+         that owner and the person who approved are admitted to the project and
+         may still approve a key for the agent. The database's clock judges the
+         key and the assertion: the assertion is accepted from 10 seconds before
+         its iat (or nbf) until its exp, and each jti once.
+
+         UNAUTHENTICATED, with one message for every cause: an assertion that is
+         malformed, of another type or algorithm, signed by another key, for
+         another issuer or project, outside its time window, longer than 60
+         seconds or already used; a key that is unknown or has stopped; and
+         people who no longer stand behind it. A holder refused with a key it
+         believes good should check its clock first. UNAVAILABLE: the project's
+         policy or a managed account's standing could not be read; sign a new
+         assertion and retry. Sign a new assertion, with a new jti, for every
+         call, a retry included.
+      operationId: identity.v1.NonHumanIdentityKeyService.ExchangeNonHumanIdentityKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ExchangeNonHumanIdentityKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ExchangeNonHumanIdentityKeyResponse'
   /identity.v1.NonHumanIdentityKeyService/ListNonHumanIdentityKeys:
     post:
       tags:
@@ -8434,17 +8495,20 @@ paths:
       summary: RegisterNonHumanIdentityKey
       description: |-
         Registering an external_id again with the same agent, labels, key,
-         algorithm and approval returns the same key_id, even after the approval
-         expired. FAILED_PRECONDITION: the external_id already has a different
-         registration or was revoked, with a key or before it had one, or the key
-         is registered under another external_id. PERMISSION_DENIED: the
-         approval_id is blank, unknown, expired, used by another external_id,
-         names another agent or a label the registration does not carry, or was
-         made before the agent changed owner; an approval_id is never
-         INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-         outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-         ECDSA P-256 key, or an agent_user_id that is not an active agent account
-         of the project.
+         algorithm and approval returns the same key_id and expires_at, even
+         after the approval expired. FAILED_PRECONDITION: the external_id already
+         has a different registration or a key that has stopped, was revoked
+         before it had one, or the key is registered under another external_id.
+         PERMISSION_DENIED: the approval_id is blank, unknown, expired or used;
+         it approves another agent, external_id, set of labels or public key; it
+         was made before the agent changed owner; or the person who gave it, or
+         the agent's owner, is no longer admitted to the project or may no longer
+         approve a key for the agent. An approval_id is never INVALID_ARGUMENT.
+         INVALID_ARGUMENT: a blank or malformed field, labels outside their
+         limits, a key that is not a DER SubjectPublicKeyInfo of an ECDSA P-256
+         key, or an agent_user_id that is not an active agent account of the
+         project. Every refusal after the credential is accepted is recorded
+         (non_human_identity_key_registration_refused).
       operationId: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -8525,12 +8589,12 @@ paths:
       summary: StopNonHumanIdentityKey
       description: |-
         Stops one of an agent's non-human identity keys at once, for the callers
-         ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-         exchange is refused from this call; a token already issued keeps its own
-         expiry, at most 300 seconds later. A key that has already stopped keeps
-         its time, and one that is draining stops now. NOT_FOUND: the agent has no
-         such key. A stopped key is never started again: approve and register a
-         key under a new external_id.
+         ListNonHumanIdentityKeys serves and with its refusals. Every exchange is
+         refused from this call; a token already issued keeps its own expiry, at
+         most 300 seconds later. A key that has already stopped keeps its time,
+         and one that is draining stops now. NOT_FOUND: the agent has no such
+         key. A stopped key is never started again: approve and register a key
+         under a new external_id.
       operationId: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -9835,10 +9899,7 @@ components:
           type: string
           title: signature
           format: byte
-          description: |-
-            Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-             non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
-             digest.
+          description: Ed25519 signature over the exact challenge message.
       title: AgentMachineProof
       additionalProperties: false
     identity.v1.AgentMachineSelection:
@@ -10593,12 +10654,6 @@ components:
           title: offset
           format: int32
           description: 'Roster only: binds the proof to this page.'
-        nonHumanIdentityKeyId:
-          type: string
-          title: non_human_identity_key_id
-          description: |-
-            Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-             challenge is for this non-human identity key instead of a machine's agent.
       title: CreateAgentMachineChallengeRequest
       additionalProperties: false
     identity.v1.CreateAgentMachineChallengeResponse:
@@ -10927,12 +10982,33 @@ components:
             type: string
             title: value
           description: |-
-            labels are what the person approves the key for, in the provisioning
-             service's own terms. The approval registers a key only when the
-             registration carries every one of them with the same value. At most 8
-             labels; a name is 1 to 32 characters of a-z, 0-9 and "_" that start with
-             a letter, and a value is 1 to 128 characters of A-Z, a-z, 0-9, "-" and
-             "_".
+            labels are the labels the key will carry, in the provisioning service's
+             own terms: the approval registers a key only with exactly these, no
+             more and no fewer. At most 8 labels; a name is 1 to 32 characters of
+             a-z, 0-9 and "_" that start with a letter, and a value is 1 to 128
+             characters of A-Z, a-z, 0-9, "-" and "_".
+        externalId:
+          type: string
+          title: external_id
+          description: external_id is the external_id the key will be registered under.
+        publicKeySha256:
+          type: string
+          title: public_key_sha256
+          format: byte
+          description: |-
+            public_key_sha256 is the SHA-256 of the DER SubjectPublicKeyInfo the
+             key will be registered with: 32 bytes. The person approves this key and
+             no other, so a service that sees the approval cannot register a key of
+             its own with it.
+        lifetimeSeconds:
+          type: integer
+          title: lifetime_seconds
+          description: |-
+            lifetime_seconds is how long the key may live once registered. Zero
+             asks for the project's maximum
+             (non_human_identity_keys.max_lifetime_seconds, 90 days unless the
+             project says otherwise). Otherwise it is at least 3600 and at most that
+             maximum; a maximum lowered before registration shortens it.
       title: CreateNonHumanIdentityKeyApprovalRequest
       additionalProperties: false
     identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry:
@@ -11534,20 +11610,11 @@ components:
           title: machine_id
         proof:
           title: proof
-          description: |-
-            Signed by this agent's registered key, never the engine key. With
-             non_human_identity_key_id, signed by that non-human identity key.
+          description: Signed by this agent's registered key, never the engine key.
           $ref: '#/components/schemas/identity.v1.AgentMachineProof'
         agentUserId:
           type: string
           title: agent_user_id
-        nonHumanIdentityKeyId:
-          type: string
-          title: non_human_identity_key_id
-          description: |-
-            A key RegisterNonHumanIdentityKey returned. Set it alone, without
-             machine_id or agent_user_id; the token then names the key's agent,
-             external_id and labels, all read from the key, never from this request.
       title: ExchangeAgentMachineCredentialRequest
       additionalProperties: false
     identity.v1.ExchangeAgentMachineCredentialResponse:
@@ -11569,6 +11636,55 @@ components:
           type: string
           title: token_type
       title: ExchangeAgentMachineCredentialResponse
+      additionalProperties: false
+    identity.v1.ExchangeNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        assertion:
+          type: string
+          title: assertion
+          description: |-
+            assertion is a JWT in compact form that the key's holder signs with the
+             key's private half, in the manner of RFC 7523. Its header is
+             {"alg":"ES256","typ":"non-human-identity-key-assertion+jwt"}; the
+             signature is the JWS ES256 form, R and S as 32 bytes each. Its claims:
+
+               iss, sub  the key_id RegisterNonHumanIdentityKey returned, in both
+               aud       the issuer of identity's tokens: one value, a string or an
+                         array of one
+               project   the project the key is registered in
+               iat, exp  whole seconds; exp at most 60 seconds after iat
+               jti       an id never used with this key before: 1 to 128 characters
+                         of A-Z, a-z, 0-9, "-" and "_"
+
+             aud and project together are who the assertion is for, so it is good
+             at one issuer, for one project. An nbf, when present, is honoured.
+      title: ExchangeNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.ExchangeNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          title: access_token
+          description: |-
+            access_token is a JWT of type non-human-identity-at+jwt for the key's
+             agent. Its non_human_identity_key claim holds the key's external_id and
+             labels, read from the key, never from the request.
+        expiresIn:
+          type:
+            - integer
+            - string
+          title: expires_in
+          format: int64
+          description: |-
+            expires_in is the token's lifetime in seconds: 300 at most, and less
+             when the key stops sooner.
+        tokenType:
+          type: string
+          title: token_type
+          description: token_type is "Bearer".
+      title: ExchangeNonHumanIdentityKeyResponse
       additionalProperties: false
     identity.v1.ExportMyDataRequest:
       type: object
@@ -12486,12 +12602,11 @@ components:
          one agent, which its holder exchanges for the agent's access tokens. A
          person signed in to the project approves it:
          CreateNonHumanIdentityKeyApproval records, under that person's session, a
-         single-use approval for the agent and a set of labels. A provisioning
-         service then registers, with that approval, the public half of a key pair;
-         whoever holds the private half proves it through
-         CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-         (non_human_identity_key_id) and receives a short access token for the
-         agent whose act.sub is the person who approved it.
+         single-use approval of one registration: the agent, the external_id, the
+         labels and the public key, all of them. A provisioning service then
+         registers exactly that; whoever holds the private half signs an assertion
+         with it (ExchangeNonHumanIdentityKey) and receives a short access token
+         for the agent whose act.sub is the person who approved it.
 
          external_id and labels are the provisioning service's own values: identity
          stores them and repeats them in the key's tokens, and cannot verify what
@@ -12507,6 +12622,12 @@ components:
          email and identity verified where the deployment requires it, a date of
          birth where the project does, and let in by the project's access mode and
          deny list), and the registering credential is not revoked.
+
+         Every key expires, and a key is ended, for good, by whatever ends an agent
+         machine: the agent changing owner, being deactivated or deleted, a change
+         to the account of the owner or of the person who approved, and a change
+         to the project's or a tenant's rules for who may sign in. The database's
+         clock decides when a key has stopped, so every replica agrees.
     identity.v1.LinkIdentityRequest:
       type: object
       properties:
@@ -13003,7 +13124,8 @@ components:
           title: keys
           description: |-
             keys are the agent's non-human identity keys in key_id order. A revoked
-             key stays listed until the sweeper deletes it, a year after it stopped.
+             or expired key stays listed until the sweeper deletes it, a year after
+             it stopped.
         nextCursor:
           type: string
           title: next_cursor
@@ -13684,12 +13806,17 @@ components:
           title: revoked_at
           description: |-
             revoked_at is when the key stops working: past for a key that has
-             stopped, ahead for one that is draining, unset while nothing revoked it.
+             stopped, ahead for one that is draining, unset while nothing revoked it
+             and it has not expired. For a key that expired it is expires_at.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
         revocationReason:
           title: revocation_reason
           description: revocation_reason is set whenever revoked_at is.
           $ref: '#/components/schemas/identity.v1.NonHumanIdentityKeyRevocationReason'
+        expiresAt:
+          title: expires_at
+          description: expires_at is when the key stops working if nothing ends it sooner.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: NonHumanIdentityKey
       additionalProperties: false
       description: |-
@@ -13711,16 +13838,20 @@ components:
       title: NonHumanIdentityKeyRevocationReason
       enum:
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
-        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED
+        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_DEPROVISIONED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED
         - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED
+        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED
+        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED
+        - NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_AUTHORITY_CHANGED
       description: |-
         NonHumanIdentityKeyRevocationReason says why a key stopped. A provisioning
-         service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
-         RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
-         key; every reason stops the key in the same way.
+         service gives one of DEPROVISIONED, RETIRED, REMOVED and KEY_COMPROMISED to
+         RevokeNonHumanIdentityKey; a person's stop is STOPPED; identity itself sets
+         OWNER_CHANGED, AUTHORITY_CHANGED and EXPIRED. Identity stores the reason
+         and shows it with the key; every reason stops the key in the same way.
     identity.v1.OAuthClient:
       type: object
       properties:
@@ -15169,9 +15300,8 @@ components:
             title: value
           description: |-
             labels are the provisioning service's values for the key, under the
-             limits of an approval's labels. They include every label of the
-             approval, and may add others. They are copied into every token the key
-             is exchanged for.
+             limits of an approval's labels, and exactly the approval's. They are
+             copied into every token the key is exchanged for.
         publicKey:
           type: string
           title: public_key
@@ -15184,10 +15314,10 @@ components:
           type: string
           title: approval_id
           description: |-
-            approval_id is an approval of the credential's project for this agent,
-             unexpired, not used by another external_id, and made while the agent had
-             the owner it has now. Its person becomes the act.sub of every token the
-             key is exchanged for.
+            approval_id is an approval of the credential's project for exactly this
+             registration (this agent, external_id, labels and public_key), unexpired,
+             unused, and made while the agent had the owner it has now. Its person
+             becomes the act.sub of every token the key is exchanged for.
       title: RegisterNonHumanIdentityKeyRequest
       additionalProperties: false
     identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry:
@@ -15207,6 +15337,12 @@ components:
         keyId:
           type: string
           title: key_id
+        expiresAt:
+          title: expires_at
+          description: |-
+            expires_at is when the key stops working unless something ends it
+             sooner. It is set once, at registration, by the database's clock.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: RegisterNonHumanIdentityKeyResponse
       additionalProperties: false
     identity.v1.RemoveGroupMemberRequest:
@@ -15623,12 +15759,11 @@ components:
           title: deadline
           description: |-
             deadline is when the key stops working, at most one hour after the call
-             by the server's clock; unset or past means now. The server enforces it
-             with no further call: from the deadline every challenge and exchange is
-             refused, and a token issued after this call expires at the deadline at
-             the latest. A token issued before this call keeps its own expiry, at most
-             300 seconds later. A later call can bring the deadline forward, never
-             move it back.
+             by the database's clock; unset or past means now. The server enforces it
+             with no further call: from the deadline every exchange is refused, and a
+             token issued after this call expires at the deadline at the latest. A
+             token issued before this call keeps its own expiry, at most 300 seconds
+             later. A later call can bring the deadline forward, never move it back.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: RevokeNonHumanIdentityKeyRequest
       additionalProperties: false
@@ -17456,7 +17591,7 @@ tags:
     description: |-
       NonHumanIdentityKeyService is served only while
        GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
-       has two callers.
+       has three callers.
 
        A provisioning service calls RegisterNonHumanIdentityKey and
        RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
@@ -17464,9 +17599,12 @@ tags:
        X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
        project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
        credential (AdminRevokeProjectCredential) stops every key it registered:
-       each is refused at its next challenge or exchange, and is not brought back
-       by another credential.
+       each is refused at its next exchange, and is not brought back by another
+       credential.
 
        A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
        ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
        token in the Authorization header.
+
+       A key's holder calls ExchangeNonHumanIdentityKey with nothing but an
+       assertion it signed with the key.

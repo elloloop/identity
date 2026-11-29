@@ -375,7 +375,10 @@ const (
 	// id revoked before it had a key: that event names no key. Its actor is
 	// the credential, or the person who stopped the key
 	// (StopNonHumanIdentityKey); a person refused that is recorded as a
-	// failure with the agent as target and the step.
+	// failure with the agent as target and the step. A key the store ended
+	// itself, with whatever ended an agent machine, has the actor
+	// system:agent_authority, the reason owner_changed or authority_changed,
+	// and the cause.
 	EventNonHumanIdentityKeyRegistered         EventType = "non_human_identity_key_registered"
 	EventNonHumanIdentityKeyRevoked            EventType = "non_human_identity_key_revoked"
 	EventNonHumanIdentityKeyProvisionerRefused EventType = "non_human_identity_key_provisioner_refused"
@@ -385,12 +388,19 @@ const (
 	// agent's; an owner listing their own agent's keys is not logged.
 	EventNonHumanIdentityKeysListed EventType = "non_human_identity_keys_listed"
 	// A signed-in person approves a non-human identity key for an agent, with
-	// that person as actor and the agent as target; a registration whose
-	// approval does not qualify is refused with the provisioning service's
-	// credential as actor. non_human_identity_key_approval_created carries
-	// the approval_id.
+	// that person as actor and the agent as target; a person refused that is
+	// non_human_identity_key_approval_refused, with the step.
+	// non_human_identity_key_approval_created carries the approval_id.
 	EventNonHumanIdentityKeyApprovalCreated EventType = "non_human_identity_key_approval_created"
 	EventNonHumanIdentityKeyApprovalRefused EventType = "non_human_identity_key_approval_refused"
+	// EventNonHumanIdentityKeyRegistrationRefused records every registration
+	// an accepted credential was refused, with the credential as actor and
+	// the agent as target when the request named a well-formed one. reason
+	// is invalid_request (with the field), agent_not_active, approval_refused
+	// (with the step: what about the approval did not qualify) or conflict
+	// (with the conflict: external_id_revoked, public_key_registered or
+	// registration_differs).
+	EventNonHumanIdentityKeyRegistrationRefused EventType = "non_human_identity_key_registration_refused"
 	EventOAuthClientCreated                 EventType = "oauth_client_created"
 	EventOAuthClientUpdated                 EventType = "oauth_client_updated"
 
@@ -717,6 +727,8 @@ var validEventTypes = map[EventType]struct{}{
 	EventNonHumanIdentityKeysListed:            {},
 	EventNonHumanIdentityKeyApprovalCreated:    {},
 	EventNonHumanIdentityKeyApprovalRefused:    {},
+
+	EventNonHumanIdentityKeyRegistrationRefused: {},
 	EventOAuthClientCreated:                    {},
 	EventOAuthClientUpdated:                    {},
 	EventAgentCreated:                          {},

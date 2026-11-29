@@ -399,6 +399,8 @@ var projectSectionDescriptions = map[string]string{
 	"recovery_emails": "The extra email addresses an account may keep for recovery.",
 	"phone":           "How the project verifies phone numbers.",
 	"console":         "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
+
+	"non_human_identity_keys": "How long the non-human identity keys registered for the project's agents may live. It has effect only where the server serves such keys.",
 }
 
 // projectSettingKeyMetadata describes each object whose keys a project
@@ -694,6 +696,13 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			minimum:     bound(0),
 			maximum:     bound(maxRecoveryHoldSeconds),
 			defaultJSON: strconv.Itoa(defaultRecoveryHoldSeconds),
+		},
+
+		"non_human_identity_keys.max_lifetime_seconds": {
+			description: "The longest, in seconds, a non-human identity key may live from its registration; an approval may ask for less. 0 selects the default; any other value is at least " + strconv.Itoa(minNonHumanIdentityKeyLifetimeSeconds) + ". A key keeps the expiry it was registered with, so a change governs the keys registered after it.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityKeyMaxLifetimeSeconds),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityKeyMaxLifetimeSeconds),
 		},
 
 		"phone.enabled": {
