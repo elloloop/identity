@@ -2,9 +2,12 @@
 
 ## Status
 
-Proposed (2026-11-29).
+Accepted (2026-11-29). The staff side (platform admins) ships first; the
+developer side (the developer project, the console section, owner admission
+and owners managing their users) follows. Where building it refined a
+decision, the text below says what was built.
 
-When accepted it supersedes these parts of
+It supersedes these parts of
 [ADR-0022](./0022-project-console-and-project-members.md):
 
 - the decision "Console accounts are accounts of the default project";
@@ -62,12 +65,13 @@ stored setting:
 
 The server creates two projects at boot, as it creates the default project.
 It does not create one when the configured id names a project that already
-exists, so a host can point either at a project it already has.
+exists, so a host can point either at a project it already has. Neither
+setting has a default: setting the id is what turns that side on, so a
+deployment that sets neither behaves as before.
 
 | | Staff project | Developer project |
 |---|---|---|
 | Setting | `GATEWAY_STAFF_PROJECT_ID` | `GATEWAY_DEVELOPER_PROJECT_ID` |
-| Created with id | `staff` | `developers` |
 | Created with access mode | `invite`: existing accounts sign in, nobody signs up on their own | none: nobody signs up or signs in until the host chooses a mode |
 | Its accounts | The host's people | Project owners |
 
@@ -160,27 +164,40 @@ actor.
 
 ### The admin RPCs accept a platform admin as well as the admin secret
 
-- **Either credential.** Every `Admin*` RPC, `UpsertProjectConfig` and
-  `GetProjectConfig` accept the admin secret or a platform admin's access
-  token.
+- **Either credential.** Every operator RPC (every `Admin*` RPC, the
+  project-config, auth-domain and login-policy RPCs, and the tenant
+  operations) accepts the admin secret or a platform admin's access token.
+  When the secret is presented it alone decides.
 - **What the token must be.** An access token of the staff project, on a
-  request that resolves to it, from an active person with a verified email
-  who holds a grant.
-- **Read live.** The grant and the session are read from the store on every
-  call, so a revocation takes effect on the next one. Minting a credential,
-  setting an OAuth secret and granting platform admin need a recent sign-in.
+  request that resolves to it, from an active person with a verified email,
+  not managed by a tenant, who holds a grant.
+- **A second factor, proved by the session.** Access tokens do not say how
+  a session was opened, so the session records it: a TOTP or recovery code
+  after the primary method, or a passkey with user verification, sets
+  `sessions.second_factor` when the session is created (migration 0073), and
+  a refresh keeps the session. A platform admin's session must have it, and
+  must not be one a recovery email opened. Platform admins therefore need
+  `GATEWAY_REVOCATION_MODE=session`.
+- **Read live.** The account, the session and the grant are read from the
+  store on every call, so a revocation, a sign-out or a deactivation takes
+  effect on the next one.
+- **Recent sign-in for every change.** Any write needs a sign-in no older
+  than `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS` (default 900); reads do not.
+- **One refusal.** Every failed check is the same `PERMISSION_DENIED`,
+  audited in the staff project as `platform_admin_refused` with the reason.
 - **The admin secret is for machines.** Bootstrap, automation and
   break-glass. It is never put in a page.
 
 ### Bootstrap
 
 - **The first platform admin.** `CreateFirstPlatformAdmin` creates the first
-  account in the staff project and grants it platform admin. It is still
-  trust-on-first-use, still gated by the admin secret when one is set, and
-  still closed for good once any platform admin exists.
-- **`platform_admins` is dropped.** The migration carries each row into a
-  staff-project account with the same email and password hash (both bcrypt)
-  and a grant.
+  account in the staff project (active, email taken as verified, the
+  in-project admin role so it can invite the rest) and grants it platform
+  admin. An account it makes can act as the operator, so it **always
+  requires the admin secret**: the zero-config, first-come path is gone. It
+  makes only the first, and never takes over an existing account.
+- **`platform_admins` is dropped** (migration 0074). Nothing ever signed in
+  its rows, so they conferred nothing and are not carried over.
 
 ### The staff project cannot lock its own staff out
 
