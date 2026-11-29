@@ -30,6 +30,7 @@ type adminControlStore struct {
 	domains        map[string]*service.AdminProjectAuthDomain // hostname → row
 	configs        map[string]string                          // projectID → config_json
 	configVersions map[string]int64                           // projectID → CAS token
+	listed         []*service.ProjectSummary                  // what ListProjects pages through, in id order
 	lastDomain     struct {
 		projectID string
 		hostname  string

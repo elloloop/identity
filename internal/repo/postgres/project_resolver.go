@@ -113,20 +113,27 @@ func (s *ProjectStore) projectCORSOrigins(projectID string, cfg service.ProjectC
 	return a
 }
 
-// primaryAuthHostname returns the project's primary serving hostname, or ""
-// when it has none. When requireVerifiedAuthDomain is set (the safe default),
-// an unverified is_primary host is ignored so only a DNS-verified hostname can
-// drive branded link URLs — matching the verified-only Host→project resolver
-// (GetProjectByAuthHostname) and the proto contract on is_primary. When unset,
-// a deployer has opted into letting an unverified is_primary host drive
-// branded links.
+// primaryAuthDomainFilter is the SQL condition, over a project_auth_domains
+// row, that picks a project's primary serving hostname: at most one row of a
+// project satisfies it. When requireVerifiedAuthDomain is set (the safe
+// default), an unverified is_primary host is ignored so only a DNS-verified
+// hostname can drive branded link URLs — matching the verified-only
+// Host→project resolver (GetProjectByAuthHostname) and the proto contract on
+// is_primary. When unset, a deployer has opted into letting an unverified
+// is_primary host drive branded links. Every read of a project's primary host
+// uses it, so they cannot disagree on which host that is.
+func (s *ProjectStore) primaryAuthDomainFilter() string {
+	if s.requireVerifiedAuthDomain {
+		return `is_primary AND verified_at_ms > 0`
+	}
+	return `is_primary`
+}
+
+// primaryAuthHostname returns the project's primary serving hostname
+// (primaryAuthDomainFilter), or "" when it has none.
 func (s *ProjectStore) primaryAuthHostname(ctx context.Context, projectID string) (string, error) {
 	q := `SELECT hostname FROM project_auth_domains
-		WHERE project_id = $1 AND is_primary`
-	if s.requireVerifiedAuthDomain {
-		q += ` AND verified_at_ms > 0`
-	}
-	q += ` LIMIT 1`
+		WHERE project_id = $1 AND ` + s.primaryAuthDomainFilter() + ` LIMIT 1`
 	var hostname string
 	err := s.pool.QueryRow(ctx, q, projectID).Scan(&hostname)
 	if noRows(err) {

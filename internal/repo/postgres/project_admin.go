@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -200,6 +202,42 @@ func (s *ProjectStore) UpdateProjectConfig(ctx context.Context, projectID string
 // its current config_version. An unknown project surfaces service.ErrNotFound.
 func (s *ProjectStore) GetProjectConfig(ctx context.Context, projectID string) (string, int64, error) {
 	return s.getProjectConfig(ctx, projectID)
+}
+
+// ListProjects returns up to limit projects of every status in id order,
+// starting strictly after afterID ("" starts at the first), each with its
+// config version and primary serving hostname. The order is the primary
+// key's, so a page reads its own rows from projects_pkey and no sort runs,
+// and a project keeps its place however many are created while a caller
+// pages.
+func (s *ProjectStore) ListProjects(ctx context.Context, afterID string, limit int) ([]*service.ProjectSummary, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("%w: limit must be positive", service.ErrInvalidArgument)
+	}
+	q := `SELECT p.id, p.name, p.status, p.storage_scope_id,
+			p.created_at_ms, p.updated_at_ms, p.config_version,
+			COALESCE((
+				SELECT hostname FROM project_auth_domains
+				WHERE project_id = p.id AND ` + s.primaryAuthDomainFilter() + ` LIMIT 1
+			), '')
+		FROM projects p
+		WHERE p.id > $1
+		ORDER BY p.id
+		LIMIT $2`
+	rows, err := s.pool.Query(ctx, q, afterID, limit)
+	if err != nil {
+		return nil, wrapPgErr("ListProjects", err)
+	}
+	projects, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*service.ProjectSummary, error) {
+		var p service.ProjectSummary
+		err := row.Scan(&p.ID, &p.Name, &p.Status, &p.StorageScopeID,
+			&p.CreatedAtMs, &p.UpdatedAtMs, &p.ConfigVersion, &p.PrimaryAuthDomain)
+		return &p, err
+	})
+	if err != nil {
+		return nil, wrapPgErr("ListProjects", err)
+	}
+	return projects, nil
 }
 
 // authDomainToService maps the store row to the driver-agnostic admin value.

@@ -11,6 +11,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/emailaddr"
 	"github.com/elloloop/identity/pkg/passwords"
@@ -196,6 +197,11 @@ type ControlPlaneProjectStore interface {
 	// surfaces ErrNotFound.
 	GetProjectConfig(ctx context.Context, projectID string) (configJSON string, version int64, err error)
 
+	// ListProjects returns up to limit projects of every status in id order,
+	// starting strictly after afterID ("" starts at the first). limit must be
+	// positive.
+	ListProjects(ctx context.Context, afterID string, limit int) ([]*ProjectSummary, error)
+
 	// DirectoryCredentialStore reads a credential by its public id, uncached,
 	// which is how a tenant_operator credential is checked on every call.
 	DirectoryCredentialStore
@@ -270,9 +276,13 @@ type ControlPlaneAdminService struct {
 	// probing is visible in the audit trail. nil is tolerated (best-effort):
 	// NewControlPlaneAdminService installs a no-op logger so call sites never
 	// nil-check.
-	audit   *audit.Logger
-	logger  *zap.Logger
-	nowFunc func() int64
+	audit *audit.Logger
+	// serverConfig is the configuration the server runs with, which
+	// AdminGetServerSettings describes. nil until WithServerConfig sets it,
+	// which makes that RPC return ErrUnimplemented.
+	serverConfig *config.Config
+	logger       *zap.Logger
+	nowFunc      func() int64
 }
 
 // NewControlPlaneAdminService wires the admin service. An empty secret leaves

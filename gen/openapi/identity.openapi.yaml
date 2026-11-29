@@ -561,6 +561,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminDeleteProjectOAuthProviderResponse'
+  /identity.v1.IdentityService/AdminDescribeProjectSettings:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: |-
+        Configuration reference. With these three RPCs and the two above, a host
+         can build its own admin screens from the API alone: list the projects,
+         learn what a project's config can hold, read and write it, and see the
+         server's own settings. All three are read-only and operator-only, like
+         the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+         secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+         build has no control plane. A server that predates them refuses them and
+         changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+         know them as admin-secret calls, and through an embedder's native gRPC
+         server UNIMPLEMENTED.
+      description: |-
+        AdminDescribeProjectSettings returns the catalog of everything a
+         project's config_json can hold: its sections, and for each value its
+         path, type, allowed values, bounds, default, format, whether it is a
+         write-only secret and whether the project's own members may change it.
+         The catalog is the same for every project and changes only with the
+         server's version, so a client may fetch it once per server version. It is
+         built from the types the server decodes config_json into, so it lists
+         every key this server reads and no other.
+      operationId: identity.v1.IdentityService.AdminDescribeProjectSettings
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminDescribeProjectSettingsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminDescribeProjectSettingsResponse'
   /identity.v1.IdentityService/AdminGetProjectAssurance:
     post:
       tags:
@@ -596,6 +650,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminGetProjectAssuranceResponse'
+  /identity.v1.IdentityService/AdminGetServerSettings:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminGetServerSettings
+      description: |-
+        AdminGetServerSettings returns every GATEWAY_* setting of the running
+         server: what it is, its default, and the value in use, read from the
+         configuration the server loaded rather than from its environment. A value
+         that could be a secret is never returned; see ServerSetting.redacted.
+         Server settings are fixed when the server starts, so there is no RPC to
+         change one.
+      operationId: identity.v1.IdentityService.AdminGetServerSettings
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminGetServerSettingsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminGetServerSettingsResponse'
   /identity.v1.IdentityService/AdminGetTenant:
     post:
       tags:
@@ -799,6 +895,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListProjectOAuthProvidersResponse'
+  /identity.v1.IdentityService/AdminListProjects:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListProjects
+      description: |-
+        AdminListProjects returns one page of the server's projects, of every
+         status, in project_id order: their own records only, never their config,
+         credentials or people. Pass next_cursor back as cursor for the next page.
+         Paging never repeats or skips a project that existed when it began; one
+         created meanwhile appears if its id sorts after the cursor.
+         INVALID_ARGUMENT for a cursor that does not decode.
+      operationId: identity.v1.IdentityService.AdminListProjects
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListProjectsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListProjectsResponse'
   /identity.v1.IdentityService/AdminListTenants:
     post:
       tags:
@@ -7363,12 +7501,15 @@ paths:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: UpsertProjectConfig
-      description: |-
+      summary: |-
         Per-project config authoring. UpsertProjectConfig replaces a project's
          config_json blob (the typed knobs an operator sets — e.g. CORS allowed
          origins); GetProjectConfig reads it back. Operator-only, like the other
          Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+      description: |-
+        Both carry the project's config version. GetProjectConfig returns it, and
+         UpsertProjectConfig, given it back as expected_version, writes only if no
+         other write has landed since: ABORTED otherwise, with nothing written.
       operationId: identity.v1.IdentityService.UpsertProjectConfig
       parameters:
         - name: Connect-Protocol-Version
@@ -8361,6 +8502,32 @@ components:
       type: object
       title: AdminDeleteProjectOAuthProviderResponse
       additionalProperties: false
+    identity.v1.AdminDescribeProjectSettingsRequest:
+      type: object
+      title: AdminDescribeProjectSettingsRequest
+      additionalProperties: false
+    identity.v1.AdminDescribeProjectSettingsResponse:
+      type: object
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectSettingsSection'
+          title: sections
+          description: |-
+            sections are the top-level keys of a project's config_json, in a stable
+             order.
+        settings:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectSettingDescriptor'
+          title: settings
+          description: |-
+            settings are the values a config_json can hold, one per leaf, grouped by
+             section in the order of sections. A key that is not listed here is one
+             this server does not read.
+      title: AdminDescribeProjectSettingsResponse
+      additionalProperties: false
     identity.v1.AdminGetProjectAssuranceRequest:
       type: object
       properties:
@@ -8380,6 +8547,21 @@ components:
           title: config
           $ref: '#/components/schemas/identity.v1.ProjectAssuranceConfig'
       title: AdminGetProjectAssuranceResponse
+      additionalProperties: false
+    identity.v1.AdminGetServerSettingsRequest:
+      type: object
+      title: AdminGetServerSettingsRequest
+      additionalProperties: false
+    identity.v1.AdminGetServerSettingsResponse:
+      type: object
+      properties:
+        settings:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ServerSetting'
+          title: settings
+          description: settings are the server's GATEWAY_* settings, ordered by name.
+      title: AdminGetServerSettingsResponse
       additionalProperties: false
     identity.v1.AdminGetTenantRequest:
       type: object
@@ -8494,6 +8676,37 @@ components:
              ordered by callback_host and then provider key.
       title: AdminListProjectOAuthProvidersResponse
       additionalProperties: false
+    identity.v1.AdminListProjectsRequest:
+      type: object
+      properties:
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: limit caps the page. Default 50, maximum 200.
+        cursor:
+          type: string
+          title: cursor
+          description: |-
+            cursor is the opaque next_cursor of a previous page. A cursor that does
+             not decode is INVALID_ARGUMENT.
+      title: AdminListProjectsRequest
+      additionalProperties: false
+    identity.v1.AdminListProjectsResponse:
+      type: object
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.AdminProjectSummary'
+          title: projects
+          description: projects are the server's projects of every status, in project_id order.
+        nextCursor:
+          type: string
+          title: next_cursor
+          description: next_cursor is empty on the last page.
+      title: AdminListProjectsResponse
+      additionalProperties: false
     identity.v1.AdminListTenantsRequest:
       type: object
       properties:
@@ -8530,6 +8743,60 @@ components:
           description: next_cursor is empty on the last page.
       title: AdminListTenantsResponse
       additionalProperties: false
+    identity.v1.AdminProjectSummary:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        name:
+          type: string
+          title: name
+          description: |-
+            name is the display name given when the project was created. It may be
+             empty and is not unique.
+        status:
+          type: string
+          title: status
+          description: |-
+            status is "active" or "suspended". A suspended project serves no
+             requests.
+        storageScopeId:
+          type: string
+          title: storage_scope_id
+          description: storage_scope_id names the storage scope that holds the project's data.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updatedAt:
+          title: updated_at
+          description: |-
+            updated_at is when the project's record last changed, a write of its
+             config included.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        configVersion:
+          type:
+            - integer
+            - string
+          title: config_version
+          format: int64
+          description: |-
+            config_version is the project's config version, as GetProjectConfig
+             returns it: it tells a listing that is kept open which projects' configs
+             have changed.
+        primaryAuthDomain:
+          type: string
+          title: primary_auth_domain
+          description: |-
+            primary_auth_domain is the host name the project's branded links are
+             built on: its primary auth domain, and with
+             GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN on (the default) only once that
+             domain is verified. Empty when the project has none.
+      title: AdminProjectSummary
+      additionalProperties: false
+      description: |-
+        AdminProjectSummary is a project as the operator's listing shows it: its
+         own record, without its config, credentials or people.
     identity.v1.AdminRecoverTenantOwnershipRequest:
       type: object
       properties:
@@ -10890,6 +11157,18 @@ components:
           type: string
           title: config_json
           description: config_json is the project's stored config blob ("{}" when unset).
+        version:
+          type:
+            - integer
+            - string
+          title: version
+          format: int64
+          description: |-
+            version is the project's config version: 0 for a project whose config was
+             never written, and one higher after every write of the config, whichever
+             RPC made it (UpsertProjectConfig, AdminSetProjectOAuthProvider and the
+             other Admin* config writes, a member's UpdateProjectSettings). It is the
+             value UpsertProjectConfigRequest.expected_version compares.
       title: GetProjectConfigResponse
       additionalProperties: false
     identity.v1.GetProjectEmailDeliveryRequest:
@@ -13176,6 +13455,178 @@ components:
         ProjectOAuthProviderConfig is one provider block of a project's hosted/native
          OAuth configuration. Secret fields (client_secret, apple_private_key) are
          WRITE-ONLY: they are accepted on a write and never returned on a read.
+    identity.v1.ProjectSettingDescriptor:
+      type: object
+      properties:
+        path:
+          type: string
+          title: path
+          description: |-
+            path is where the value sits in config_json: the object keys from the
+             top, joined by ".", with "*" standing for a key the project chooses.
+             "access.mode" is {"access":{"mode":…}}, and
+             "products.*.minimum_age_band" is
+             {"products":{"<product slug>":{"minimum_age_band":…}}}. keys describes
+             each "*".
+        section:
+          type: string
+          title: section
+          description: section is the path's first key, a ProjectSettingsSection.name.
+        kind:
+          title: kind
+          description: |-
+            kind is the JSON type of the value: BOOLEAN, INTEGER, STRING or
+             STRING_LIST.
+          $ref: '#/components/schemas/identity.v1.SettingKind'
+        description:
+          type: string
+          title: description
+          description: description says what the setting does, in a sentence or two.
+        allowedValues:
+          type: array
+          items:
+            type: string
+          title: allowed_values
+          description: |-
+            allowed_values is the closed set the value must come from, when there is
+             one; on a STRING_LIST, the set each element must come from. A value
+             outside it is INVALID_ARGUMENT on a write. Empty means the value is not
+             limited to a set.
+        minimum:
+          type:
+            - integer
+            - string
+            - "null"
+          title: minimum
+          format: int64
+          description: |-
+            minimum and maximum bound an INTEGER, inclusively; each is unset when
+             that side has no fixed bound. A value outside them is INVALID_ARGUMENT
+             on a write.
+        maximum:
+          type:
+            - integer
+            - string
+            - "null"
+          title: maximum
+          format: int64
+        maxLength:
+          type: integer
+          title: max_length
+          format: int32
+          description: |-
+            max_length is the most bytes a STRING may hold; 0 when no limit is
+             fixed.
+        defaultJson:
+          type: string
+          title: default_json
+          description: |-
+            default_json is the value in force when the key is absent, as JSON:
+             false, 5, "self", ["sms"]. Where the description names a server setting
+             or another key the value falls back to, this is the empty value and the
+             fallback applies. null means an absent key is a third state the
+             description explains.
+        format:
+          title: format
+          description: |-
+            format is the shape a STRING, or each element of a STRING_LIST, must
+             have.
+          $ref: '#/components/schemas/identity.v1.SettingFormat'
+        secret:
+          type: boolean
+          title: secret
+          description: |-
+            secret is true for a value that holds a secret encrypted by the server:
+             a client secret, a private key, a service-account key. It is write-only.
+             Nobody types it into config_json: set_by_rpc names the RPC that takes
+             the plaintext and encrypts it, and the reads meant for display
+             (AdminListProjectOAuthProviders, AdminGetProjectAssurance) say only
+             whether one is stored. GetProjectConfig returns the stored ciphertext so
+             that a config read and written back keeps it; show it to no one.
+        setByRpc:
+          type: string
+          title: set_by_rpc
+          description: |-
+            set_by_rpc is the IdentityService RPC that sets a secret value, such as
+             "AdminSetProjectOAuthProvider". Empty when secret is false.
+        memberEditable:
+          type: boolean
+          title: member_editable
+          description: |-
+            member_editable is true when the project's own members may change the
+             value through UpdateProjectSettings, subject to the section's
+             operator_only_with_product_guardrails.
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectSettingKey'
+          title: keys
+          description: |-
+            keys describes each "*" in path, in the order they appear. Empty when
+             path has none.
+      title: ProjectSettingDescriptor
+      additionalProperties: false
+      description: ProjectSettingDescriptor describes one value of a project's config_json.
+    identity.v1.ProjectSettingKey:
+      type: object
+      properties:
+        path:
+          type: string
+          title: path
+          description: |-
+            path is the setting's path up to and including the "*" this entry
+             describes, such as "products.*".
+        description:
+          type: string
+          title: description
+          description: description says what a key names.
+        format:
+          title: format
+          description: format is the shape a key must have, when the server checks one.
+          $ref: '#/components/schemas/identity.v1.SettingFormat'
+        allowedValues:
+          type: array
+          items:
+            type: string
+          title: allowed_values
+          description: |-
+            allowed_values is the closed set of keys, when there is one. A key
+             outside it is not read.
+      title: ProjectSettingKey
+      additionalProperties: false
+      description: |-
+        ProjectSettingKey describes the key that stands at one "*" of a setting's
+         path: an object whose keys the project chooses.
+    identity.v1.ProjectSettingsSection:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: name is the key, such as "access".
+        description:
+          type: string
+          title: description
+          description: description says what the section governs.
+        memberEditable:
+          type: boolean
+          title: member_editable
+          description: |-
+            member_editable is true when the project's own members may change at
+             least one setting of the section through UpdateProjectSettings. Each
+             setting's member_editable says which. False means the whole section is
+             the operator's.
+        operatorOnlyWithProductGuardrails:
+          type: boolean
+          title: operator_only_with_product_guardrails
+          description: |-
+            operator_only_with_product_guardrails is true for a member-editable
+             section that goes back to the operator alone while any product of the
+             project sets minimum_age_band: a member's write to it is then
+             INVALID_ARGUMENT.
+      title: ProjectSettingsSection
+      additionalProperties: false
+      description: ProjectSettingsSection is one top-level key of a project's config_json.
     identity.v1.QrLoginStatus:
       type: string
       title: QrLoginStatus
@@ -14178,6 +14629,81 @@ components:
       type: object
       title: SendEmailVerificationResponse
       additionalProperties: false
+    identity.v1.ServerSetting:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: name is the environment variable, such as "GATEWAY_JWT_EXPIRY_SECONDS".
+        kind:
+          title: kind
+          description: 'kind is the type of the value: BOOLEAN, INTEGER, NUMBER or STRING.'
+          $ref: '#/components/schemas/identity.v1.SettingKind'
+        defaultValue:
+          type: string
+          title: default_value
+          description: |-
+            default_value is what the setting holds when it is not configured, as
+             text. Empty when the default is the empty string, and when
+             default_computed is true.
+        defaultComputed:
+          type: boolean
+          title: default_computed
+          description: |-
+            default_computed is true when the default is not a fixed value but
+             follows from other settings, as the description says.
+        required:
+          type: boolean
+          title: required
+          description: |-
+            required is true when some configuration refuses to start without the
+             setting: one a feature needs once that feature is switched on. It does
+             not mean the setting is required in every deployment.
+        description:
+          type: string
+          title: description
+          description: description says what the setting does.
+        category:
+          type: string
+          title: category
+          description: category groups related settings, such as "JWT & tokens".
+        value:
+          type: string
+          title: value
+          description: |-
+            value is what the running server is using, as text: "true", "900",
+             "0.1", or the string itself. It is what the server loaded and then
+             adjusted at start-up, not the environment, so it is right for an
+             embedded server too. Empty when redacted is true.
+        redacted:
+          type: boolean
+          title: redacted
+          description: |-
+            redacted is true when value is withheld. Every BOOLEAN and INTEGER is
+             shown. A STRING or NUMBER is shown only when it is on the server's
+             reviewed list of settings that hold nothing secret (selectors, public
+             identifiers and addresses, policy); every other one, and any value that
+             could carry credentials inside a URL, is withheld, and is_set and
+             differs_from_default are all that is said of it.
+        isSet:
+          type: boolean
+          title: is_set
+          description: |-
+            is_set is true when the value in use is not empty: a non-empty string, a
+             number other than 0, or true. It is reported for a redacted value too.
+        differsFromDefault:
+          type: boolean
+          title: differs_from_default
+          description: |-
+            differs_from_default is true when the value in use is not
+             default_value. Always false when default_computed is true. It is
+             reported for a redacted value too.
+      title: ServerSetting
+      additionalProperties: false
+      description: |-
+        ServerSetting is one of the server's own settings: a GATEWAY_* environment
+         variable, or the same value set in code by a host that embeds the server.
     identity.v1.Session:
       type: object
       properties:
@@ -14379,6 +14905,35 @@ components:
       type: object
       title: SetUserQuotaResponse
       additionalProperties: false
+    identity.v1.SettingFormat:
+      type: string
+      title: SettingFormat
+      enum:
+        - SETTING_FORMAT_UNSPECIFIED
+        - SETTING_FORMAT_EMAIL
+        - SETTING_FORMAT_DOMAIN
+        - SETTING_FORMAT_HOSTNAME
+        - SETTING_FORMAT_ORIGIN
+        - SETTING_FORMAT_URL
+        - SETTING_FORMAT_HTTPS_URL
+        - SETTING_FORMAT_CALLING_CODE
+        - SETTING_FORMAT_UUID
+      description: |-
+        SettingFormat is the shape a string must have, where the server checks one
+         when the config is written. On a STRING_LIST it is the shape of each
+         element. UNSPECIFIED means the server checks no shape beyond what the
+         setting's description says.
+    identity.v1.SettingKind:
+      type: string
+      title: SettingKind
+      enum:
+        - SETTING_KIND_UNSPECIFIED
+        - SETTING_KIND_BOOLEAN
+        - SETTING_KIND_INTEGER
+        - SETTING_KIND_NUMBER
+        - SETTING_KIND_STRING
+        - SETTING_KIND_STRING_LIST
+      description: SettingKind is the type of a setting's value.
     identity.v1.SignInAnonymouslyRequest:
       type: object
       title: SignInAnonymouslyRequest
@@ -15150,6 +15705,23 @@ components:
              an oauth.hosts key (under any letter case of oauth and hosts) other than
              one ProjectOAuthHostClient.callback_host would store: a lower-case LDH
              hostname. A key already stored is written back as it is.
+        expectedVersion:
+          type:
+            - integer
+            - string
+            - "null"
+          title: expected_version
+          format: int64
+          description: |-
+            expected_version, when set, makes the write one compare-and-swap: the
+             config is replaced only while the project's config version still equals
+             this value, and the call is ABORTED, with nothing written, once any other
+             write has moved it. Send the version GetProjectConfig returned with the
+             config being edited, so a change made since that read is never
+             overwritten unseen; on ABORTED read the config again and reapply the
+             edit. 0 is a real version (a project whose config was never written), so
+             an unset field and 0 differ. Unset, the write replaces whatever is
+             stored, as it did before this field existed.
       title: UpsertProjectConfigRequest
       additionalProperties: false
     identity.v1.UpsertProjectConfigResponse:
@@ -15158,6 +15730,15 @@ components:
         configJson:
           type: string
           title: config_json
+        version:
+          type:
+            - integer
+            - string
+          title: version
+          format: int64
+          description: |-
+            version is the project's config version after this write: the value to
+             send as expected_version on the next one.
       title: UpsertProjectConfigResponse
       additionalProperties: false
     identity.v1.User:

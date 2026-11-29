@@ -3115,10 +3115,23 @@ message UpsertProjectConfigRequest {
   // one ProjectOAuthHostClient.callback_host would store: a lower-case LDH
   // hostname. A key already stored is written back as it is.
   string config_json = 2;
+  // expected_version, when set, makes the write one compare-and-swap: the
+  // config is replaced only while the project's config version still equals
+  // this value, and the call is ABORTED, with nothing written, once any other
+  // write has moved it. Send the version GetProjectConfig returned with the
+  // config being edited, so a change made since that read is never
+  // overwritten unseen; on ABORTED read the config again and reapply the
+  // edit. 0 is a real version (a project whose config was never written), so
+  // an unset field and 0 differ. Unset, the write replaces whatever is
+  // stored, as it did before this field existed.
+  optional int64 expected_version = 3;
 }
 
 message UpsertProjectConfigResponse {
   string config_json = 1;
+  // version is the project's config version after this write: the value to
+  // send as expected_version on the next one.
+  int64 version = 2;
 }
 
 message GetProjectConfigRequest {
@@ -3128,6 +3141,262 @@ message GetProjectConfigRequest {
 message GetProjectConfigResponse {
   // config_json is the project's stored config blob ("{}" when unset).
   string config_json = 1;
+  // version is the project's config version: 0 for a project whose config was
+  // never written, and one higher after every write of the config, whichever
+  // RPC made it (UpsertProjectConfig, AdminSetProjectOAuthProvider and the
+  // other Admin* config writes, a member's UpdateProjectSettings). It is the
+  // value UpsertProjectConfigRequest.expected_version compares.
+  int64 version = 2;
+}
+
+// ─── Configuration reference (operator) ───────────────────────────────
+//
+// These messages let a host build its own admin screens from the API alone:
+// AdminListProjects finds the projects, AdminDescribeProjectSettings says
+// what a project's config_json can hold and what each value must look like,
+// GetProjectConfig and UpsertProjectConfig read and write it, and
+// AdminGetServerSettings shows the server's own GATEWAY_* settings.
+
+// SettingKind is the type of a setting's value.
+enum SettingKind {
+  SETTING_KIND_UNSPECIFIED = 0;
+  // true or false.
+  SETTING_KIND_BOOLEAN = 1;
+  // A whole number.
+  SETTING_KIND_INTEGER = 2;
+  // A number that may have a fraction. Only server settings use it.
+  SETTING_KIND_NUMBER = 3;
+  // Text.
+  SETTING_KIND_STRING = 4;
+  // A JSON array of strings. Only project settings use it; a server setting
+  // that holds several values is a STRING its description says how to
+  // separate.
+  SETTING_KIND_STRING_LIST = 5;
+}
+
+// SettingFormat is the shape a string must have, where the server checks one
+// when the config is written. On a STRING_LIST it is the shape of each
+// element. UNSPECIFIED means the server checks no shape beyond what the
+// setting's description says.
+enum SettingFormat {
+  SETTING_FORMAT_UNSPECIFIED = 0;
+  // An email address, such as "support@example.com".
+  SETTING_FORMAT_EMAIL = 1;
+  // A domain name with no scheme, port, path or wildcard, such as
+  // "example.com".
+  SETTING_FORMAT_DOMAIN = 2;
+  // A lower-case host name with no scheme, port or path, such as
+  // "signin.example.com".
+  SETTING_FORMAT_HOSTNAME = 3;
+  // A browser origin: scheme and host, with a port when it is not the
+  // scheme's default, and no path, such as "https://app.example.com". The
+  // setting's description says which other spellings it takes.
+  SETTING_FORMAT_ORIGIN = 4;
+  // An absolute http:// or https:// URL.
+  SETTING_FORMAT_URL = 5;
+  // An absolute https:// URL. Where the setting's description says so,
+  // http:// is also taken for a loopback host.
+  SETTING_FORMAT_HTTPS_URL = 6;
+  // A country calling code: 1 to 3 digits, not starting with 0 and with no
+  // "+", such as "44".
+  SETTING_FORMAT_CALLING_CODE = 7;
+  // A UUID in its 8-4-4-4-12 hexadecimal spelling.
+  SETTING_FORMAT_UUID = 8;
+}
+
+message AdminDescribeProjectSettingsRequest {}
+
+message AdminDescribeProjectSettingsResponse {
+  // sections are the top-level keys of a project's config_json, in a stable
+  // order.
+  repeated ProjectSettingsSection sections = 1;
+  // settings are the values a config_json can hold, one per leaf, grouped by
+  // section in the order of sections. A key that is not listed here is one
+  // this server does not read.
+  repeated ProjectSettingDescriptor settings = 2;
+}
+
+// ProjectSettingsSection is one top-level key of a project's config_json.
+message ProjectSettingsSection {
+  // name is the key, such as "access".
+  string name = 1;
+  // description says what the section governs.
+  string description = 2;
+  // member_editable is true when the project's own members may change at
+  // least one setting of the section through UpdateProjectSettings. Each
+  // setting's member_editable says which. False means the whole section is
+  // the operator's.
+  bool member_editable = 3;
+  // operator_only_with_product_guardrails is true for a member-editable
+  // section that goes back to the operator alone while any product of the
+  // project sets minimum_age_band: a member's write to it is then
+  // INVALID_ARGUMENT.
+  bool operator_only_with_product_guardrails = 4;
+}
+
+// ProjectSettingKey describes the key that stands at one "*" of a setting's
+// path: an object whose keys the project chooses.
+message ProjectSettingKey {
+  // path is the setting's path up to and including the "*" this entry
+  // describes, such as "products.*".
+  string path = 1;
+  // description says what a key names.
+  string description = 2;
+  // format is the shape a key must have, when the server checks one.
+  SettingFormat format = 3;
+  // allowed_values is the closed set of keys, when there is one. A key
+  // outside it is not read.
+  repeated string allowed_values = 4;
+}
+
+// ProjectSettingDescriptor describes one value of a project's config_json.
+message ProjectSettingDescriptor {
+  // path is where the value sits in config_json: the object keys from the
+  // top, joined by ".", with "*" standing for a key the project chooses.
+  // "access.mode" is {"access":{"mode":…}}, and
+  // "products.*.minimum_age_band" is
+  // {"products":{"<product slug>":{"minimum_age_band":…}}}. keys describes
+  // each "*".
+  string path = 1;
+  // section is the path's first key, a ProjectSettingsSection.name.
+  string section = 2;
+  // kind is the JSON type of the value: BOOLEAN, INTEGER, STRING or
+  // STRING_LIST.
+  SettingKind kind = 3;
+  // description says what the setting does, in a sentence or two.
+  string description = 4;
+  // allowed_values is the closed set the value must come from, when there is
+  // one; on a STRING_LIST, the set each element must come from. A value
+  // outside it is INVALID_ARGUMENT on a write. Empty means the value is not
+  // limited to a set.
+  repeated string allowed_values = 5;
+  // minimum and maximum bound an INTEGER, inclusively; each is unset when
+  // that side has no fixed bound. A value outside them is INVALID_ARGUMENT
+  // on a write.
+  optional int64 minimum = 6;
+  optional int64 maximum = 7;
+  // max_length is the most bytes a STRING may hold; 0 when no limit is
+  // fixed.
+  int32 max_length = 8;
+  // default_json is the value in force when the key is absent, as JSON:
+  // false, 5, "self", ["sms"]. Where the description names a server setting
+  // or another key the value falls back to, this is the empty value and the
+  // fallback applies. null means an absent key is a third state the
+  // description explains.
+  string default_json = 9;
+  // format is the shape a STRING, or each element of a STRING_LIST, must
+  // have.
+  SettingFormat format = 10;
+  // secret is true for a value that holds a secret encrypted by the server:
+  // a client secret, a private key, a service-account key. It is write-only.
+  // Nobody types it into config_json: set_by_rpc names the RPC that takes
+  // the plaintext and encrypts it, and the reads meant for display
+  // (AdminListProjectOAuthProviders, AdminGetProjectAssurance) say only
+  // whether one is stored. GetProjectConfig returns the stored ciphertext so
+  // that a config read and written back keeps it; show it to no one.
+  bool secret = 11;
+  // set_by_rpc is the IdentityService RPC that sets a secret value, such as
+  // "AdminSetProjectOAuthProvider". Empty when secret is false.
+  string set_by_rpc = 12;
+  // member_editable is true when the project's own members may change the
+  // value through UpdateProjectSettings, subject to the section's
+  // operator_only_with_product_guardrails.
+  bool member_editable = 13;
+  // keys describes each "*" in path, in the order they appear. Empty when
+  // path has none.
+  repeated ProjectSettingKey keys = 14;
+}
+
+message AdminGetServerSettingsRequest {}
+
+message AdminGetServerSettingsResponse {
+  // settings are the server's GATEWAY_* settings, ordered by name.
+  repeated ServerSetting settings = 1;
+}
+
+// ServerSetting is one of the server's own settings: a GATEWAY_* environment
+// variable, or the same value set in code by a host that embeds the server.
+message ServerSetting {
+  // name is the environment variable, such as "GATEWAY_JWT_EXPIRY_SECONDS".
+  string name = 1;
+  // kind is the type of the value: BOOLEAN, INTEGER, NUMBER or STRING.
+  SettingKind kind = 2;
+  // default_value is what the setting holds when it is not configured, as
+  // text. Empty when the default is the empty string, and when
+  // default_computed is true.
+  string default_value = 3;
+  // default_computed is true when the default is not a fixed value but
+  // follows from other settings, as the description says.
+  bool default_computed = 4;
+  // required is true when some configuration refuses to start without the
+  // setting: one a feature needs once that feature is switched on. It does
+  // not mean the setting is required in every deployment.
+  bool required = 5;
+  // description says what the setting does.
+  string description = 6;
+  // category groups related settings, such as "JWT & tokens".
+  string category = 7;
+  // value is what the running server is using, as text: "true", "900",
+  // "0.1", or the string itself. It is what the server loaded and then
+  // adjusted at start-up, not the environment, so it is right for an
+  // embedded server too. Empty when redacted is true.
+  string value = 8;
+  // redacted is true when value is withheld. Every BOOLEAN and INTEGER is
+  // shown. A STRING or NUMBER is shown only when it is on the server's
+  // reviewed list of settings that hold nothing secret (selectors, public
+  // identifiers and addresses, policy); every other one, and any value that
+  // could carry credentials inside a URL, is withheld, and is_set and
+  // differs_from_default are all that is said of it.
+  bool redacted = 9;
+  // is_set is true when the value in use is not empty: a non-empty string, a
+  // number other than 0, or true. It is reported for a redacted value too.
+  bool is_set = 10;
+  // differs_from_default is true when the value in use is not
+  // default_value. Always false when default_computed is true. It is
+  // reported for a redacted value too.
+  bool differs_from_default = 11;
+}
+
+message AdminListProjectsRequest {
+  // limit caps the page. Default 50, maximum 200.
+  int32 limit = 1;
+  // cursor is the opaque next_cursor of a previous page. A cursor that does
+  // not decode is INVALID_ARGUMENT.
+  string cursor = 2;
+}
+
+message AdminListProjectsResponse {
+  // projects are the server's projects of every status, in project_id order.
+  repeated AdminProjectSummary projects = 1;
+  // next_cursor is empty on the last page.
+  string next_cursor = 2;
+}
+
+// AdminProjectSummary is a project as the operator's listing shows it: its
+// own record, without its config, credentials or people.
+message AdminProjectSummary {
+  string project_id = 1;
+  // name is the display name given when the project was created. It may be
+  // empty and is not unique.
+  string name = 2;
+  // status is "active" or "suspended". A suspended project serves no
+  // requests.
+  string status = 3;
+  // storage_scope_id names the storage scope that holds the project's data.
+  string storage_scope_id = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // updated_at is when the project's record last changed, a write of its
+  // config included.
+  google.protobuf.Timestamp updated_at = 6;
+  // config_version is the project's config version, as GetProjectConfig
+  // returns it: it tells a listing that is kept open which projects' configs
+  // have changed.
+  int64 config_version = 7;
+  // primary_auth_domain is the host name the project's branded links are
+  // built on: its primary auth domain, and with
+  // GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN on (the default) only once that
+  // domain is verified. Empty when the project has none.
+  string primary_auth_domain = 8;
 }
 
 // ─── Project console (a project's own members) ────────────────────────
@@ -4929,8 +5198,47 @@ service IdentityService {
   // config_json blob (the typed knobs an operator sets — e.g. CORS allowed
   // origins); GetProjectConfig reads it back. Operator-only, like the other
   // Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+  //
+  // Both carry the project's config version. GetProjectConfig returns it, and
+  // UpsertProjectConfig, given it back as expected_version, writes only if no
+  // other write has landed since: ABORTED otherwise, with nothing written.
   rpc UpsertProjectConfig(UpsertProjectConfigRequest) returns (UpsertProjectConfigResponse);
   rpc GetProjectConfig(GetProjectConfigRequest) returns (GetProjectConfigResponse);
+
+  // Configuration reference. With these three RPCs and the two above, a host
+  // can build its own admin screens from the API alone: list the projects,
+  // learn what a project's config can hold, read and write it, and see the
+  // server's own settings. All three are read-only and operator-only, like
+  // the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+  // secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+  // build has no control plane. A server that predates them refuses them and
+  // changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+  // know them as admin-secret calls, and through an embedder's native gRPC
+  // server UNIMPLEMENTED.
+  //
+  // AdminDescribeProjectSettings returns the catalog of everything a
+  // project's config_json can hold: its sections, and for each value its
+  // path, type, allowed values, bounds, default, format, whether it is a
+  // write-only secret and whether the project's own members may change it.
+  // The catalog is the same for every project and changes only with the
+  // server's version, so a client may fetch it once per server version. It is
+  // built from the types the server decodes config_json into, so it lists
+  // every key this server reads and no other.
+  rpc AdminDescribeProjectSettings(AdminDescribeProjectSettingsRequest) returns (AdminDescribeProjectSettingsResponse);
+  // AdminGetServerSettings returns every GATEWAY_* setting of the running
+  // server: what it is, its default, and the value in use, read from the
+  // configuration the server loaded rather than from its environment. A value
+  // that could be a secret is never returned; see ServerSetting.redacted.
+  // Server settings are fixed when the server starts, so there is no RPC to
+  // change one.
+  rpc AdminGetServerSettings(AdminGetServerSettingsRequest) returns (AdminGetServerSettingsResponse);
+  // AdminListProjects returns one page of the server's projects, of every
+  // status, in project_id order: their own records only, never their config,
+  // credentials or people. Pass next_cursor back as cursor for the next page.
+  // Paging never repeats or skips a project that existed when it began; one
+  // created meanwhile appears if its id sorts after the cursor.
+  // INVALID_ARGUMENT for a cursor that does not decode.
+  rpc AdminListProjects(AdminListProjectsRequest) returns (AdminListProjectsResponse);
 
   // Project console (ADR-0022). The people who own a project manage it with
   // these four RPCs. The caller is an account of the deployment's own

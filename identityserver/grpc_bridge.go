@@ -875,6 +875,18 @@ func (b *grpcBridge) AdminDeleteProjectOAuthHostClient(ctx context.Context, in *
 	return invoke(ctx, b, in, b.h.AdminDeleteProjectOAuthHostClient)
 }
 
+func (b *grpcBridge) AdminDescribeProjectSettings(ctx context.Context, in *identitypb.AdminDescribeProjectSettingsRequest) (*identitypb.AdminDescribeProjectSettingsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminDescribeProjectSettings)
+}
+
+func (b *grpcBridge) AdminGetServerSettings(ctx context.Context, in *identitypb.AdminGetServerSettingsRequest) (*identitypb.AdminGetServerSettingsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminGetServerSettings)
+}
+
+func (b *grpcBridge) AdminListProjects(ctx context.Context, in *identitypb.AdminListProjectsRequest) (*identitypb.AdminListProjectsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminListProjects)
+}
+
 func (b *grpcBridge) AdminGetProjectAssurance(ctx context.Context, in *identitypb.AdminGetProjectAssuranceRequest) (*identitypb.AdminGetProjectAssuranceResponse, error) {
 	return invoke(ctx, b, in, b.h.AdminGetProjectAssurance)
 }

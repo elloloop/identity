@@ -5,6 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
+
+	"github.com/elloloop/identity/pkg/assurance/appattest"
 )
 
 // ProjectAssuranceConfig is a project's client-attestation identity: the
@@ -42,6 +45,10 @@ type ProjectAssuranceAndroid struct {
 	ServiceAccountKeyEnc string `json:"service_account_key_enc"`
 }
 
+// assuranceIOSEnvs are the App Attest environments assurance.ios.env takes.
+// An empty env selects the first.
+var assuranceIOSEnvs = []string{appattest.EnvProduction, appattest.EnvDevelopment}
+
 // validate rejects present-but-incomplete platform blocks: a half-filled
 // block would produce a platform that can never verify an attestation,
 // so it fails the config write instead (mirroring the OAuth-block rule).
@@ -50,9 +57,7 @@ func (a ProjectAssuranceConfig) validate() error {
 		if ios.TeamID == "" || ios.BundleID == "" {
 			return fmt.Errorf("%w: assurance.ios requires team_id and bundle_id", ErrInvalidArgument)
 		}
-		switch ios.Env {
-		case "", "production", "development":
-		default:
+		if ios.Env != "" && !slices.Contains(assuranceIOSEnvs, ios.Env) {
 			return fmt.Errorf("%w: assurance.ios.env must be production or development, got %q", ErrInvalidArgument, ios.Env)
 		}
 	}

@@ -30,6 +30,9 @@ type fakeControlPlaneStore struct {
 	// clean under -race.
 	configVersions map[string]int64
 	configMu       sync.Mutex
+	// listed is what ListProjects pages through, and listErr fails it.
+	listed  []*ProjectSummary
+	listErr error
 	// forceConflict makes every UpdateProjectConfig lose its CAS, so a test can
 	// drive the retry loop to exhaustion (ErrProjectConfigConflict → Aborted).
 	forceConflict bool

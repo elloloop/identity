@@ -69,7 +69,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context,
 	}
 
 	var view *ProjectAssuranceView
-	if _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
+	if _, _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
 		top, existing, err := decodeAssuranceSubtree(current)
 		if err != nil {
 			return "", err

@@ -194,6 +194,9 @@ const (
 	IdentityService_DeleteLoginPolicy_FullMethodName                      = "/identity.v1.IdentityService/DeleteLoginPolicy"
 	IdentityService_UpsertProjectConfig_FullMethodName                    = "/identity.v1.IdentityService/UpsertProjectConfig"
 	IdentityService_GetProjectConfig_FullMethodName                       = "/identity.v1.IdentityService/GetProjectConfig"
+	IdentityService_AdminDescribeProjectSettings_FullMethodName           = "/identity.v1.IdentityService/AdminDescribeProjectSettings"
+	IdentityService_AdminGetServerSettings_FullMethodName                 = "/identity.v1.IdentityService/AdminGetServerSettings"
+	IdentityService_AdminListProjects_FullMethodName                      = "/identity.v1.IdentityService/AdminListProjects"
 	IdentityService_CreateProject_FullMethodName                          = "/identity.v1.IdentityService/CreateProject"
 	IdentityService_ListMyProjects_FullMethodName                         = "/identity.v1.IdentityService/ListMyProjects"
 	IdentityService_GetProjectSettings_FullMethodName                     = "/identity.v1.IdentityService/GetProjectSettings"
@@ -1031,8 +1034,46 @@ type IdentityServiceClient interface {
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
 	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+	//
+	// Both carry the project's config version. GetProjectConfig returns it, and
+	// UpsertProjectConfig, given it back as expected_version, writes only if no
+	// other write has landed since: ABORTED otherwise, with nothing written.
 	UpsertProjectConfig(ctx context.Context, in *UpsertProjectConfigRequest, opts ...grpc.CallOption) (*UpsertProjectConfigResponse, error)
 	GetProjectConfig(ctx context.Context, in *GetProjectConfigRequest, opts ...grpc.CallOption) (*GetProjectConfigResponse, error)
+	// Configuration reference. With these three RPCs and the two above, a host
+	// can build its own admin screens from the API alone: list the projects,
+	// learn what a project's config can hold, read and write it, and see the
+	// server's own settings. All three are read-only and operator-only, like
+	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// build has no control plane. A server that predates them refuses them and
+	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+	// know them as admin-secret calls, and through an embedder's native gRPC
+	// server UNIMPLEMENTED.
+	//
+	// AdminDescribeProjectSettings returns the catalog of everything a
+	// project's config_json can hold: its sections, and for each value its
+	// path, type, allowed values, bounds, default, format, whether it is a
+	// write-only secret and whether the project's own members may change it.
+	// The catalog is the same for every project and changes only with the
+	// server's version, so a client may fetch it once per server version. It is
+	// built from the types the server decodes config_json into, so it lists
+	// every key this server reads and no other.
+	AdminDescribeProjectSettings(ctx context.Context, in *AdminDescribeProjectSettingsRequest, opts ...grpc.CallOption) (*AdminDescribeProjectSettingsResponse, error)
+	// AdminGetServerSettings returns every GATEWAY_* setting of the running
+	// server: what it is, its default, and the value in use, read from the
+	// configuration the server loaded rather than from its environment. A value
+	// that could be a secret is never returned; see ServerSetting.redacted.
+	// Server settings are fixed when the server starts, so there is no RPC to
+	// change one.
+	AdminGetServerSettings(ctx context.Context, in *AdminGetServerSettingsRequest, opts ...grpc.CallOption) (*AdminGetServerSettingsResponse, error)
+	// AdminListProjects returns one page of the server's projects, of every
+	// status, in project_id order: their own records only, never their config,
+	// credentials or people. Pass next_cursor back as cursor for the next page.
+	// Paging never repeats or skips a project that existed when it began; one
+	// created meanwhile appears if its id sorts after the cursor.
+	// INVALID_ARGUMENT for a cursor that does not decode.
+	AdminListProjects(ctx context.Context, in *AdminListProjectsRequest, opts ...grpc.CallOption) (*AdminListProjectsResponse, error)
 	// Project console (ADR-0022). The people who own a project manage it with
 	// these four RPCs. The caller is an account of the deployment's own
 	// (default) project: the Authorization header carries its access token, the
@@ -2930,6 +2971,36 @@ func (c *identityServiceClient) GetProjectConfig(ctx context.Context, in *GetPro
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminDescribeProjectSettings(ctx context.Context, in *AdminDescribeProjectSettingsRequest, opts ...grpc.CallOption) (*AdminDescribeProjectSettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminDescribeProjectSettingsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminDescribeProjectSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminGetServerSettings(ctx context.Context, in *AdminGetServerSettingsRequest, opts ...grpc.CallOption) (*AdminGetServerSettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminGetServerSettingsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminGetServerSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListProjects(ctx context.Context, in *AdminListProjectsRequest, opts ...grpc.CallOption) (*AdminListProjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListProjectsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListProjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) CreateProject(ctx context.Context, in *CreateProjectRequest, opts ...grpc.CallOption) (*CreateProjectResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateProjectResponse)
@@ -3963,8 +4034,46 @@ type IdentityServiceServer interface {
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
 	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+	//
+	// Both carry the project's config version. GetProjectConfig returns it, and
+	// UpsertProjectConfig, given it back as expected_version, writes only if no
+	// other write has landed since: ABORTED otherwise, with nothing written.
 	UpsertProjectConfig(context.Context, *UpsertProjectConfigRequest) (*UpsertProjectConfigResponse, error)
 	GetProjectConfig(context.Context, *GetProjectConfigRequest) (*GetProjectConfigResponse, error)
+	// Configuration reference. With these three RPCs and the two above, a host
+	// can build its own admin screens from the API alone: list the projects,
+	// learn what a project's config can hold, read and write it, and see the
+	// server's own settings. All three are read-only and operator-only, like
+	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// build has no control plane. A server that predates them refuses them and
+	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+	// know them as admin-secret calls, and through an embedder's native gRPC
+	// server UNIMPLEMENTED.
+	//
+	// AdminDescribeProjectSettings returns the catalog of everything a
+	// project's config_json can hold: its sections, and for each value its
+	// path, type, allowed values, bounds, default, format, whether it is a
+	// write-only secret and whether the project's own members may change it.
+	// The catalog is the same for every project and changes only with the
+	// server's version, so a client may fetch it once per server version. It is
+	// built from the types the server decodes config_json into, so it lists
+	// every key this server reads and no other.
+	AdminDescribeProjectSettings(context.Context, *AdminDescribeProjectSettingsRequest) (*AdminDescribeProjectSettingsResponse, error)
+	// AdminGetServerSettings returns every GATEWAY_* setting of the running
+	// server: what it is, its default, and the value in use, read from the
+	// configuration the server loaded rather than from its environment. A value
+	// that could be a secret is never returned; see ServerSetting.redacted.
+	// Server settings are fixed when the server starts, so there is no RPC to
+	// change one.
+	AdminGetServerSettings(context.Context, *AdminGetServerSettingsRequest) (*AdminGetServerSettingsResponse, error)
+	// AdminListProjects returns one page of the server's projects, of every
+	// status, in project_id order: their own records only, never their config,
+	// credentials or people. Pass next_cursor back as cursor for the next page.
+	// Paging never repeats or skips a project that existed when it began; one
+	// created meanwhile appears if its id sorts after the cursor.
+	// INVALID_ARGUMENT for a cursor that does not decode.
+	AdminListProjects(context.Context, *AdminListProjectsRequest) (*AdminListProjectsResponse, error)
 	// Project console (ADR-0022). The people who own a project manage it with
 	// these four RPCs. The caller is an account of the deployment's own
 	// (default) project: the Authorization header carries its access token, the
@@ -4636,6 +4745,15 @@ func (UnimplementedIdentityServiceServer) UpsertProjectConfig(context.Context, *
 }
 func (UnimplementedIdentityServiceServer) GetProjectConfig(context.Context, *GetProjectConfigRequest) (*GetProjectConfigResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProjectConfig not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminDescribeProjectSettings(context.Context, *AdminDescribeProjectSettingsRequest) (*AdminDescribeProjectSettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDescribeProjectSettings not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminGetServerSettings(context.Context, *AdminGetServerSettingsRequest) (*AdminGetServerSettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminGetServerSettings not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListProjects(context.Context, *AdminListProjectsRequest) (*AdminListProjectsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListProjects not implemented")
 }
 func (UnimplementedIdentityServiceServer) CreateProject(context.Context, *CreateProjectRequest) (*CreateProjectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateProject not implemented")
@@ -7874,6 +7992,60 @@ func _IdentityService_GetProjectConfig_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminDescribeProjectSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminDescribeProjectSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminDescribeProjectSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminDescribeProjectSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminDescribeProjectSettings(ctx, req.(*AdminDescribeProjectSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminGetServerSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetServerSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminGetServerSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminGetServerSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminGetServerSettings(ctx, req.(*AdminGetServerSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListProjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListProjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListProjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListProjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListProjects(ctx, req.(*AdminListProjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_CreateProject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateProjectRequest)
 	if err := dec(in); err != nil {
@@ -8976,6 +9148,18 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetProjectConfig",
 			Handler:    _IdentityService_GetProjectConfig_Handler,
+		},
+		{
+			MethodName: "AdminDescribeProjectSettings",
+			Handler:    _IdentityService_AdminDescribeProjectSettings_Handler,
+		},
+		{
+			MethodName: "AdminGetServerSettings",
+			Handler:    _IdentityService_AdminGetServerSettings_Handler,
+		},
+		{
+			MethodName: "AdminListProjects",
+			Handler:    _IdentityService_AdminListProjects_Handler,
 		},
 		{
 			MethodName: "CreateProject",

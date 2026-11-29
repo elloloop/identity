@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +16,9 @@ const (
 	// message through the template sender the embedder wired.
 	PhoneChannelMessage = "message"
 )
+
+// phoneChannels are the delivery channels phone.channels takes.
+var phoneChannels = []string{PhoneChannelSMS, PhoneChannelMessage}
 
 // maxPhoneMessageTemplateLen bounds a template's name and language code.
 const maxPhoneMessageTemplateLen = 128
@@ -76,7 +80,7 @@ func (c ProjectPhoneConfig) validate() error {
 	}
 	seen := map[string]struct{}{}
 	for _, ch := range c.Channels {
-		if ch != PhoneChannelSMS && ch != PhoneChannelMessage {
+		if !slices.Contains(phoneChannels, ch) {
 			return fmt.Errorf("%w: phone.channels: unknown channel %q (want %q or %q)",
 				ErrInvalidArgument, ch, PhoneChannelSMS, PhoneChannelMessage)
 		}

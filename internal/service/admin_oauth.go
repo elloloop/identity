@@ -148,7 +148,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 	// concurrent write to a SIBLING provider can no longer clobber this one: on a
 	// version conflict the helper re-reads fresh state and replays the merge.
 	var view *ProjectOAuthProviderView
-	if _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
+	if _, _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
 		top, oauthSub, err := decodeOAuthSubtree(current)
 		if err != nil {
 			return "", err
@@ -206,7 +206,7 @@ func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.C
 		return err
 	}
 
-	if _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
+	if _, _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
 		top, oauthSub, err := decodeOAuthSubtree(current)
 		if err != nil {
 			return "", err
@@ -276,7 +276,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Co
 	}
 
 	var view *ProjectOAuthHostClientView
-	if _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
+	if _, _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
 		top, oauthSub, err := decodeOAuthSubtree(current)
 		if err != nil {
 			return "", err
@@ -347,7 +347,7 @@ func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthHostClient(ctx context
 		return fmt.Errorf("%w: invalid callback_host %q", ErrInvalidArgument, callbackHost)
 	}
 
-	if _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
+	if _, _, err := s.mutateProjectConfig(ctx, projectID, func(current string) (string, error) {
 		top, oauthSub, err := decodeOAuthSubtree(current)
 		if err != nil {
 			return "", err

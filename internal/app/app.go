@@ -1600,7 +1600,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	)
+	).WithServerConfig(deps.Config)
 }
 
 // buildProjectConsole builds the project console service (ADR-0022), or

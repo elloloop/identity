@@ -92,7 +92,7 @@
   {
     "name": "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
     "type": "integer",
-    "default": "",
+    "default": "60",
     "required": false,
     "description": "sets the CreateAgentMachineChallenge budget per client address per rate-limit window, on its own and not out of the protocol budget: the call takes no credential, so the address is what it can be held to.",
     "category": "Agent accounts",
@@ -110,7 +110,7 @@
   {
     "name": "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS",
     "type": "integer",
-    "default": "",
+    "default": "300",
     "required": false,
     "description": "bounds delegated access JWTs to 1–900 seconds.",
     "category": "Other",
@@ -119,7 +119,7 @@
   {
     "name": "GATEWAY_AGENT_OAUTH_CONSENT_SECONDS",
     "type": "integer",
-    "default": "",
+    "default": "86400",
     "required": false,
     "description": "bounds an explicit grant's lifetime, also capped by its original human session.",
     "category": "Other",
@@ -137,7 +137,7 @@
   {
     "name": "GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP",
     "type": "integer",
-    "default": "",
+    "default": "1200",
     "required": false,
     "description": "sets the authenticated resource budget.",
     "category": "Other",
@@ -146,7 +146,7 @@
   {
     "name": "GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP",
     "type": "integer",
-    "default": "",
+    "default": "30",
     "required": false,
     "description": "sets the protocol budget per configured rate-limit window.",
     "category": "Other",
@@ -155,7 +155,7 @@
   {
     "name": "GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS",
     "type": "integer",
-    "default": "",
+    "default": "3600",
     "required": false,
     "description": "bounds a refresh credential's idle lifetime.",
     "category": "Other",

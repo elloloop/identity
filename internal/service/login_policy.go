@@ -22,6 +22,9 @@ const (
 	LoginMethodSSO      = "sso"
 )
 
+// loginMethods are the login method tokens an allowed-methods list may name.
+var loginMethods = []string{LoginMethodEmailOTP, LoginMethodPassword, LoginMethodOAuth, LoginMethodPasskey, LoginMethodSSO}
+
 // LoginPolicy is a tenant's authentication policy.
 type LoginPolicy struct {
 	ID        string

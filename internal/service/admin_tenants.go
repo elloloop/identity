@@ -252,14 +252,7 @@ func requireTenantRef(projectID, tenantID string) (string, string, error) {
 // tenantPageSize is the page AdminListTenants serves for a requested limit:
 // the default for zero or less, the maximum past it.
 func tenantPageSize(limit int32) int {
-	switch {
-	case limit <= 0:
-		return defaultTenantPageSize
-	case limit > maxTenantPageSize:
-		return maxTenantPageSize
-	default:
-		return int(limit)
-	}
+	return clampPageSize(limit, defaultTenantPageSize, maxTenantPageSize)
 }
 
 // encodeTenantCursor makes the opaque cursor that resumes a listing after p.
