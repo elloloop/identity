@@ -114,10 +114,10 @@ func TestPlatformAdmin_ActsAsTheOperator(t *testing.T) {
 	ctx := staffCtx()
 	caller := asStaff(f.adminID, testStaffSession)
 
-	if _, err := f.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); err != nil {
+	if _, _, err := f.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); err != nil {
 		t.Fatalf("a platform admin's read: %v", err)
 	}
-	if _, err := f.svc.UpsertProjectConfig(ctx, caller, testStaffOtherProject, `{"access":{"mode":"open"}}`); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, caller, testStaffOtherProject, `{"access":{"mode":"open"}}`, nil); err != nil {
 		t.Fatalf("a platform admin's change: %v", err)
 	}
 	if got := f.projects.configs[testStaffOtherProject]; got != `{"access":{"mode":"open"}}` {
@@ -267,7 +267,7 @@ func TestPlatformAdmin_Refusals(t *testing.T) {
 			t.Parallel()
 			f := newStaffFixture(t, testAdminSecret)
 			ctx, caller := tc.prepare(t, f)
-			_, err := f.svc.GetProjectConfig(ctx, caller, testStaffOtherProject)
+			_, _, err := f.svc.GetProjectConfig(ctx, caller, testStaffOtherProject)
 			if !errors.Is(err, ErrPermissionDenied) || !strings.Contains(err.Error(), errPlatformAdminRefused.Error()) && tc.reason != "" {
 				t.Fatalf("err = %v, want the platform-admin refusal", err)
 			}
@@ -290,10 +290,10 @@ func TestPlatformAdmin_ChangesNeedARecentSignIn(t *testing.T) {
 	stale := asStaff(f.adminID, testStaffSession)
 	stale.Staff.SignIn.AuthTimeSec = testStaffNow.Add(-testReauthMaxAge - time.Second).Unix()
 
-	if _, err := f.svc.GetProjectConfig(ctx, stale, testStaffOtherProject); err != nil {
+	if _, _, err := f.svc.GetProjectConfig(ctx, stale, testStaffOtherProject); err != nil {
 		t.Fatalf("a read with an older sign-in: %v", err)
 	}
-	if _, err := f.svc.UpsertProjectConfig(ctx, stale, testStaffOtherProject, `{}`); !errors.Is(err, ErrOperatorSignInTooOld) {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, stale, testStaffOtherProject, `{}`, nil); !errors.Is(err, ErrOperatorSignInTooOld) {
 		t.Fatalf("a change with a stale sign-in: err = %v, want ErrOperatorSignInTooOld", err)
 	}
 	if got := f.refusalReasons(t); len(got) != 1 || got[0] != staffRefusedStaleSignIn {
@@ -301,7 +301,7 @@ func TestPlatformAdmin_ChangesNeedARecentSignIn(t *testing.T) {
 	}
 	fresh := asStaff(f.adminID, testStaffSession)
 	fresh.Staff.SignIn.AuthTimeSec = testStaffNow.Add(-testReauthMaxAge).Unix()
-	if _, err := f.svc.UpsertProjectConfig(ctx, fresh, testStaffOtherProject, `{}`); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, fresh, testStaffOtherProject, `{}`, nil); err != nil {
 		t.Fatalf("a change at the edge of the window: %v", err)
 	}
 }
@@ -315,13 +315,13 @@ func TestPlatformAdmin_TheAdminSecretDecidesWhenPresented(t *testing.T) {
 
 	both := asStaff(f.adminID, testStaffSession)
 	both.AdminSecret = "wrong-secret"
-	if _, err := f.svc.GetProjectConfig(ctx, both, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.GetProjectConfig(ctx, both, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("a wrong secret beside a valid token: err = %v, want PERMISSION_DENIED", err)
 	}
-	if _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, testStaffOtherProject); err != nil {
+	if _, _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, testStaffOtherProject); err != nil {
 		t.Fatalf("the admin secret: %v", err)
 	}
-	if _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{}, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{}, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("no credential: err = %v, want PERMISSION_DENIED", err)
 	}
 }
@@ -333,21 +333,21 @@ func TestPlatformAdmin_SurfaceWithoutStaffOrSecret(t *testing.T) {
 
 	// Neither configured: the operator surface is off.
 	off := newAdminFixture("")
-	if _, err := off.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); !errors.Is(err, ErrUnimplemented) {
+	if _, _, err := off.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); !errors.Is(err, ErrUnimplemented) {
 		t.Fatalf("no secret, no staff: err = %v, want ErrUnimplemented", err)
 	}
 	// A secret but no staff project: a token is refused.
 	secretOnly := newAdminFixture(testAdminSecret)
-	if _, err := secretOnly.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := secretOnly.svc.GetProjectConfig(ctx, caller, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("secret only, a token: err = %v, want PERMISSION_DENIED", err)
 	}
 	// Staff but no secret: platform admins work, and a presented secret is
 	// refused, since there is none to match.
 	f := newStaffFixture(t, "")
-	if _, err := f.svc.GetProjectConfig(ctx, asStaff(f.adminID, testStaffSession), testStaffOtherProject); err != nil {
+	if _, _, err := f.svc.GetProjectConfig(ctx, asStaff(f.adminID, testStaffSession), testStaffOtherProject); err != nil {
 		t.Fatalf("staff only, a platform admin: %v", err)
 	}
-	if _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: "anything"}, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: "anything"}, testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("staff only, a secret: err = %v, want PERMISSION_DENIED", err)
 	}
 }
@@ -391,7 +391,7 @@ func TestPlatformAdmin_GrantRevokeList(t *testing.T) {
 	if revoked, err := f.svc.AdminRevokePlatformAdmin(ctx, caller, colleague); err != nil || !revoked {
 		t.Fatalf("revoke: revoked=%v err=%v", revoked, err)
 	}
-	if _, err := f.svc.GetProjectConfig(ctx, asStaff(colleague, "colleague-session"), testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.GetProjectConfig(ctx, asStaff(colleague, "colleague-session"), testStaffOtherProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("a revoked platform admin's call: err = %v, want PERMISSION_DENIED", err)
 	}
 
@@ -442,18 +442,18 @@ func TestPlatformAdmin_StaffLockoutGuard(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newStaffFixture(t, testAdminSecret)
-			_, err := f.svc.UpsertProjectConfig(staffCtx(), asStaff(f.adminID, testStaffSession), testStaffProject, tc.config)
+			_, _, err := f.svc.UpsertProjectConfig(staffCtx(), asStaff(f.adminID, testStaffSession), testStaffProject, tc.config, nil)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("platform admin: err = %v, want %v", err, tc.want)
 			}
-			if _, err := f.svc.UpsertProjectConfig(staffCtx(), OperatorCredentials{AdminSecret: testAdminSecret}, testStaffProject, tc.config); err != nil {
+			if _, _, err := f.svc.UpsertProjectConfig(staffCtx(), OperatorCredentials{AdminSecret: testAdminSecret}, testStaffProject, tc.config, nil); err != nil {
 				t.Fatalf("the admin secret: %v", err)
 			}
 		})
 	}
 	// Another project is never guarded.
 	f := newStaffFixture(t, testAdminSecret)
-	if _, err := f.svc.UpsertProjectConfig(staffCtx(), asStaff(f.adminID, testStaffSession), testStaffOtherProject, `{"access":{"mode":"closed"}}`); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(staffCtx(), asStaff(f.adminID, testStaffSession), testStaffOtherProject, `{"access":{"mode":"closed"}}`, nil); err != nil {
 		t.Fatalf("another project: %v", err)
 	}
 }

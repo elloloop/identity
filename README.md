@@ -53,6 +53,7 @@ The proto schema is also published to the [Buf Schema Registry](https://buf.buil
 - **User and Group CRUD**, group membership data
 - **Audit log** of auth events
 - **Project console** (off by default): a project's owners sign in at `/console/` and configure it, without the operator's admin secret
+- **Configuration API**: operator RPCs that list the projects and describe every project setting and server setting, so a host can build its own admin screens
 - **Email and phone verification** flows
 
 Identity authenticates users, issues JWTs, and assigns coarse roles

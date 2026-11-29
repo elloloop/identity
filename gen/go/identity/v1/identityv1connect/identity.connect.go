@@ -560,6 +560,15 @@ const (
 	// IdentityServiceGetProjectConfigProcedure is the fully-qualified name of the IdentityService's
 	// GetProjectConfig RPC.
 	IdentityServiceGetProjectConfigProcedure = "/identity.v1.IdentityService/GetProjectConfig"
+	// IdentityServiceAdminDescribeProjectSettingsProcedure is the fully-qualified name of the
+	// IdentityService's AdminDescribeProjectSettings RPC.
+	IdentityServiceAdminDescribeProjectSettingsProcedure = "/identity.v1.IdentityService/AdminDescribeProjectSettings"
+	// IdentityServiceAdminGetServerSettingsProcedure is the fully-qualified name of the
+	// IdentityService's AdminGetServerSettings RPC.
+	IdentityServiceAdminGetServerSettingsProcedure = "/identity.v1.IdentityService/AdminGetServerSettings"
+	// IdentityServiceAdminListProjectsProcedure is the fully-qualified name of the IdentityService's
+	// AdminListProjects RPC.
+	IdentityServiceAdminListProjectsProcedure = "/identity.v1.IdentityService/AdminListProjects"
 	// IdentityServiceCreateProjectProcedure is the fully-qualified name of the IdentityService's
 	// CreateProject RPC.
 	IdentityServiceCreateProjectProcedure = "/identity.v1.IdentityService/CreateProject"
@@ -1448,8 +1457,49 @@ type IdentityServiceClient interface {
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
 	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+	//
+	// Both carry the project's config version. GetProjectConfig returns it, and
+	// UpsertProjectConfig, given it back as expected_version, writes only if no
+	// other write has landed since: ABORTED otherwise, with nothing written.
 	UpsertProjectConfig(context.Context, *connect.Request[v1.UpsertProjectConfigRequest]) (*connect.Response[v1.UpsertProjectConfigResponse], error)
 	GetProjectConfig(context.Context, *connect.Request[v1.GetProjectConfigRequest]) (*connect.Response[v1.GetProjectConfigResponse], error)
+	// Configuration reference. With these three RPCs and the two above, a host
+	// can build its own admin screens from the API alone: list the projects,
+	// learn what a project's config can hold, read and write it, and see the
+	// server's own settings. All three are read-only and operator-only, like
+	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// build has no control plane. A server that predates them refuses them and
+	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+	// know them as admin-secret calls, and through an embedder's native gRPC
+	// server UNIMPLEMENTED.
+	//
+	// AdminDescribeProjectSettings returns the catalog of everything a
+	// project's config_json can hold: its sections, and for each value its
+	// path, type, allowed values, bounds, default, format, whether it is a
+	// write-only secret and whether the project's own members may change it.
+	// The catalog is the same for every project and changes only with the
+	// server's version, so a client may fetch it once per server version. It is
+	// built from the types the server decodes config_json into, so it lists
+	// every key this server reads and no other. It describes each value on its
+	// own: a rule that ties two values together (one that is only valid beside
+	// another) is in their descriptions at most, and a write that breaks one
+	// is INVALID_ARGUMENT with a message that names the setting.
+	AdminDescribeProjectSettings(context.Context, *connect.Request[v1.AdminDescribeProjectSettingsRequest]) (*connect.Response[v1.AdminDescribeProjectSettingsResponse], error)
+	// AdminGetServerSettings returns every GATEWAY_* setting of the running
+	// server: what it is, its default, and the value in use, read from the
+	// configuration the server loaded rather than from its environment. A value
+	// that could be a secret is never returned; see ServerSetting.redacted.
+	// Server settings are fixed when the server starts, so there is no RPC to
+	// change one.
+	AdminGetServerSettings(context.Context, *connect.Request[v1.AdminGetServerSettingsRequest]) (*connect.Response[v1.AdminGetServerSettingsResponse], error)
+	// AdminListProjects returns one page of the server's projects, of every
+	// status, in project_id order: their own records only, never their config,
+	// credentials or people. Pass next_cursor back as cursor for the next page.
+	// Paging never repeats or skips a project that existed when it began; one
+	// created meanwhile appears if its id sorts after the cursor.
+	// INVALID_ARGUMENT for a cursor that does not decode.
+	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
 	// Project console (ADR-0022). The people who own a project manage it with
 	// these four RPCs. The caller is an account of the deployment's own
 	// (default) project: the Authorization header carries its access token, the
@@ -2650,6 +2700,24 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("GetProjectConfig")),
 			connect.WithClientOptions(opts...),
 		),
+		adminDescribeProjectSettings: connect.NewClient[v1.AdminDescribeProjectSettingsRequest, v1.AdminDescribeProjectSettingsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminDescribeProjectSettingsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminDescribeProjectSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		adminGetServerSettings: connect.NewClient[v1.AdminGetServerSettingsRequest, v1.AdminGetServerSettingsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminGetServerSettingsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminGetServerSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListProjects: connect.NewClient[v1.AdminListProjectsRequest, v1.AdminListProjectsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListProjectsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListProjects")),
+			connect.WithClientOptions(opts...),
+		),
 		createProject: connect.NewClient[v1.CreateProjectRequest, v1.CreateProjectResponse](
 			httpClient,
 			baseURL+IdentityServiceCreateProjectProcedure,
@@ -2963,6 +3031,9 @@ type identityServiceClient struct {
 	deleteLoginPolicy                      *connect.Client[v1.DeleteLoginPolicyRequest, v1.DeleteLoginPolicyResponse]
 	upsertProjectConfig                    *connect.Client[v1.UpsertProjectConfigRequest, v1.UpsertProjectConfigResponse]
 	getProjectConfig                       *connect.Client[v1.GetProjectConfigRequest, v1.GetProjectConfigResponse]
+	adminDescribeProjectSettings           *connect.Client[v1.AdminDescribeProjectSettingsRequest, v1.AdminDescribeProjectSettingsResponse]
+	adminGetServerSettings                 *connect.Client[v1.AdminGetServerSettingsRequest, v1.AdminGetServerSettingsResponse]
+	adminListProjects                      *connect.Client[v1.AdminListProjectsRequest, v1.AdminListProjectsResponse]
 	createProject                          *connect.Client[v1.CreateProjectRequest, v1.CreateProjectResponse]
 	listMyProjects                         *connect.Client[v1.ListMyProjectsRequest, v1.ListMyProjectsResponse]
 	getProjectSettings                     *connect.Client[v1.GetProjectSettingsRequest, v1.GetProjectSettingsResponse]
@@ -3860,6 +3931,21 @@ func (c *identityServiceClient) UpsertProjectConfig(ctx context.Context, req *co
 // GetProjectConfig calls identity.v1.IdentityService.GetProjectConfig.
 func (c *identityServiceClient) GetProjectConfig(ctx context.Context, req *connect.Request[v1.GetProjectConfigRequest]) (*connect.Response[v1.GetProjectConfigResponse], error) {
 	return c.getProjectConfig.CallUnary(ctx, req)
+}
+
+// AdminDescribeProjectSettings calls identity.v1.IdentityService.AdminDescribeProjectSettings.
+func (c *identityServiceClient) AdminDescribeProjectSettings(ctx context.Context, req *connect.Request[v1.AdminDescribeProjectSettingsRequest]) (*connect.Response[v1.AdminDescribeProjectSettingsResponse], error) {
+	return c.adminDescribeProjectSettings.CallUnary(ctx, req)
+}
+
+// AdminGetServerSettings calls identity.v1.IdentityService.AdminGetServerSettings.
+func (c *identityServiceClient) AdminGetServerSettings(ctx context.Context, req *connect.Request[v1.AdminGetServerSettingsRequest]) (*connect.Response[v1.AdminGetServerSettingsResponse], error) {
+	return c.adminGetServerSettings.CallUnary(ctx, req)
+}
+
+// AdminListProjects calls identity.v1.IdentityService.AdminListProjects.
+func (c *identityServiceClient) AdminListProjects(ctx context.Context, req *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error) {
+	return c.adminListProjects.CallUnary(ctx, req)
 }
 
 // CreateProject calls identity.v1.IdentityService.CreateProject.
@@ -4787,8 +4873,49 @@ type IdentityServiceHandler interface {
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
 	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
+	//
+	// Both carry the project's config version. GetProjectConfig returns it, and
+	// UpsertProjectConfig, given it back as expected_version, writes only if no
+	// other write has landed since: ABORTED otherwise, with nothing written.
 	UpsertProjectConfig(context.Context, *connect.Request[v1.UpsertProjectConfigRequest]) (*connect.Response[v1.UpsertProjectConfigResponse], error)
 	GetProjectConfig(context.Context, *connect.Request[v1.GetProjectConfigRequest]) (*connect.Response[v1.GetProjectConfigResponse], error)
+	// Configuration reference. With these three RPCs and the two above, a host
+	// can build its own admin screens from the API alone: list the projects,
+	// learn what a project's config can hold, read and write it, and see the
+	// server's own settings. All three are read-only and operator-only, like
+	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
+	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// build has no control plane. A server that predates them refuses them and
+	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
+	// know them as admin-secret calls, and through an embedder's native gRPC
+	// server UNIMPLEMENTED.
+	//
+	// AdminDescribeProjectSettings returns the catalog of everything a
+	// project's config_json can hold: its sections, and for each value its
+	// path, type, allowed values, bounds, default, format, whether it is a
+	// write-only secret and whether the project's own members may change it.
+	// The catalog is the same for every project and changes only with the
+	// server's version, so a client may fetch it once per server version. It is
+	// built from the types the server decodes config_json into, so it lists
+	// every key this server reads and no other. It describes each value on its
+	// own: a rule that ties two values together (one that is only valid beside
+	// another) is in their descriptions at most, and a write that breaks one
+	// is INVALID_ARGUMENT with a message that names the setting.
+	AdminDescribeProjectSettings(context.Context, *connect.Request[v1.AdminDescribeProjectSettingsRequest]) (*connect.Response[v1.AdminDescribeProjectSettingsResponse], error)
+	// AdminGetServerSettings returns every GATEWAY_* setting of the running
+	// server: what it is, its default, and the value in use, read from the
+	// configuration the server loaded rather than from its environment. A value
+	// that could be a secret is never returned; see ServerSetting.redacted.
+	// Server settings are fixed when the server starts, so there is no RPC to
+	// change one.
+	AdminGetServerSettings(context.Context, *connect.Request[v1.AdminGetServerSettingsRequest]) (*connect.Response[v1.AdminGetServerSettingsResponse], error)
+	// AdminListProjects returns one page of the server's projects, of every
+	// status, in project_id order: their own records only, never their config,
+	// credentials or people. Pass next_cursor back as cursor for the next page.
+	// Paging never repeats or skips a project that existed when it began; one
+	// created meanwhile appears if its id sorts after the cursor.
+	// INVALID_ARGUMENT for a cursor that does not decode.
+	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
 	// Project console (ADR-0022). The people who own a project manage it with
 	// these four RPCs. The caller is an account of the deployment's own
 	// (default) project: the Authorization header carries its access token, the
@@ -5985,6 +6112,24 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("GetProjectConfig")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminDescribeProjectSettingsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminDescribeProjectSettingsProcedure,
+		svc.AdminDescribeProjectSettings,
+		connect.WithSchema(identityServiceMethods.ByName("AdminDescribeProjectSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminGetServerSettingsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminGetServerSettingsProcedure,
+		svc.AdminGetServerSettings,
+		connect.WithSchema(identityServiceMethods.ByName("AdminGetServerSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListProjectsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListProjectsProcedure,
+		svc.AdminListProjects,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListProjects")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceCreateProjectHandler := connect.NewUnaryHandler(
 		IdentityServiceCreateProjectProcedure,
 		svc.CreateProject,
@@ -6470,6 +6615,12 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceUpsertProjectConfigHandler.ServeHTTP(w, r)
 		case IdentityServiceGetProjectConfigProcedure:
 			identityServiceGetProjectConfigHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminDescribeProjectSettingsProcedure:
+			identityServiceAdminDescribeProjectSettingsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminGetServerSettingsProcedure:
+			identityServiceAdminGetServerSettingsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListProjectsProcedure:
+			identityServiceAdminListProjectsHandler.ServeHTTP(w, r)
 		case IdentityServiceCreateProjectProcedure:
 			identityServiceCreateProjectHandler.ServeHTTP(w, r)
 		case IdentityServiceListMyProjectsProcedure:
@@ -7221,6 +7372,18 @@ func (UnimplementedIdentityServiceHandler) UpsertProjectConfig(context.Context, 
 
 func (UnimplementedIdentityServiceHandler) GetProjectConfig(context.Context, *connect.Request[v1.GetProjectConfigRequest]) (*connect.Response[v1.GetProjectConfigResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectConfig is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminDescribeProjectSettings(context.Context, *connect.Request[v1.AdminDescribeProjectSettingsRequest]) (*connect.Response[v1.AdminDescribeProjectSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDescribeProjectSettings is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminGetServerSettings(context.Context, *connect.Request[v1.AdminGetServerSettingsRequest]) (*connect.Response[v1.AdminGetServerSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminGetServerSettings is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListProjects is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) CreateProject(context.Context, *connect.Request[v1.CreateProjectRequest]) (*connect.Response[v1.CreateProjectResponse], error) {

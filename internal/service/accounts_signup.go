@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -23,13 +24,16 @@ const (
 	SignupOff = "off"
 )
 
+// signupModes are the values accounts.email_signup and
+// accounts.username_signup take.
+var signupModes = []string{SignupSelf, SignupAdmin, SignupOff}
+
 func canonicalSignupMode(mode string) string {
 	return strings.ToLower(strings.TrimSpace(mode))
 }
 
 func validateSignupMode(field, mode string) error {
-	switch canonicalSignupMode(mode) {
-	case "", SignupSelf, SignupAdmin, SignupOff:
+	if m := canonicalSignupMode(mode); m == "" || slices.Contains(signupModes, m) {
 		return nil
 	}
 	return fmt.Errorf("%s: %q is not one of %q, %q or %q", field, mode, SignupSelf, SignupAdmin, SignupOff)

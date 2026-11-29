@@ -250,7 +250,7 @@ func TestUpsertProjectConfig_RoundTripsAndAudits(t *testing.T) {
 	}
 
 	const cfg = `{"cors":{"allowed_origins":["https://kids.example.com"]}}`
-	stored, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, cfg)
+	stored, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, cfg, nil)
 	if err != nil {
 		t.Fatalf("UpsertProjectConfig: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestUpsertProjectConfig_RoundTripsAndAudits(t *testing.T) {
 		t.Fatalf("stored = %q, want %q", stored, cfg)
 	}
 
-	read, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID)
+	read, _, err := f.svc.GetProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID)
 	if err != nil {
 		t.Fatalf("GetProjectConfig: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestUpsertProjectConfig_RejectsMalformed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AdminCreateProject: %v", err)
 	}
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, "{not json"); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, "{not json", nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("err = %v, want ErrInvalidArgument", err)
 	}
 }
@@ -305,12 +305,12 @@ func TestUpsertProjectConfig_RejectsInvalidCORSOrigin(t *testing.T) {
 	}
 	for _, entry := range []string{"*", "https://*.app", "https://*.pages.dev", "https://pr-*.example.app", "https://app.example.app/x", "file://", "app://example-desktop/", "app://*.example-desktop"} {
 		cfg := `{"cors":{"allowed_origins":["https://app.example.app","` + entry + `"]}}`
-		if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, cfg); !errors.Is(err, ErrInvalidArgument) {
+		if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, cfg, nil); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("entry %q: err = %v, want ErrInvalidArgument", entry, err)
 		}
 	}
 	valid := `{"cors":{"allowed_origins":["https://app.example.app","https://*.previews.example.app","app://example-desktop"]}}`
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, valid); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID, valid, nil); err != nil {
 		t.Fatalf("valid pattern and app-scheme origin rejected: %v", err)
 	}
 }
@@ -318,7 +318,7 @@ func TestUpsertProjectConfig_RejectsInvalidCORSOrigin(t *testing.T) {
 func TestUpsertProjectConfig_UnknownProject(t *testing.T) {
 	t.Parallel()
 	f := newAdminFixture(policyAdminSecret)
-	if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: policyAdminSecret}, "no-such-project", "{}"); !errors.Is(err, ErrNotFound) {
+	if _, _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: policyAdminSecret}, "no-such-project", "{}", nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -326,10 +326,10 @@ func TestUpsertProjectConfig_UnknownProject(t *testing.T) {
 func TestProjectConfig_BadSecretDenied(t *testing.T) {
 	t.Parallel()
 	f := newAdminFixture(policyAdminSecret)
-	if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: "wrong"}, "p", "{}"); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: "wrong"}, "p", "{}", nil); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("upsert err = %v", err)
 	}
-	if _, err := f.svc.GetProjectConfig(context.Background(), OperatorCredentials{AdminSecret: "wrong"}, "p"); !errors.Is(err, ErrPermissionDenied) {
+	if _, _, err := f.svc.GetProjectConfig(context.Background(), OperatorCredentials{AdminSecret: "wrong"}, "p"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("get err = %v", err)
 	}
 }

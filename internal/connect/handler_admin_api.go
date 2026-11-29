@@ -323,11 +323,11 @@ func (h *IdentityHandler) UpsertProjectConfig(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	stored, err := h.controlAdmin.UpsertProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.ConfigJson)
+	stored, version, err := h.controlAdmin.UpsertProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.ConfigJson, req.Msg.ExpectedVersion)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.UpsertProjectConfigResponse{ConfigJson: stored}), nil
+	return connect.NewResponse(&identitypb.UpsertProjectConfigResponse{ConfigJson: stored, Version: version}), nil
 }
 
 // GetProjectConfig reads a project's config_json blob. Operator-only.
@@ -338,11 +338,11 @@ func (h *IdentityHandler) GetProjectConfig(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	stored, err := h.controlAdmin.GetProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
+	stored, version, err := h.controlAdmin.GetProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.GetProjectConfigResponse{ConfigJson: stored}), nil
+	return connect.NewResponse(&identitypb.GetProjectConfigResponse{ConfigJson: stored, Version: version}), nil
 }
 
 // AdminSetProjectOAuthProvider sets/rotates one of a project's OAuth providers,

@@ -1,11 +1,14 @@
-// Command docsgen generates the reference-data JSON that the docs site
-// renders, so those tables can never drift from the implementation.
+// Command docsgen generates the reference data about the server's settings
+// and audit events, so that neither the docs site nor the server's own
+// description of its settings can drift from the implementation.
 //
 // It derives, straight from the Go source of truth:
 //
 //   - docs-site/src/data/generated/config.json — every GATEWAY_* environment
 //     variable, extracted from internal/config/config.go (name, inferred
 //     type, default value, required flag, description, grouping category).
+//   - internal/config/server_settings_gen.go — the same variables as Go, each
+//     with the Config field it sets, which AdminGetServerSettings serves.
 //   - docs-site/src/data/generated/audit-events.json — every audit event-type
 //     string, extracted from the EventType constants in pkg/audit/logger.go.
 //
@@ -16,10 +19,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"os"
@@ -35,19 +40,9 @@ func main() {
 		fail(err)
 	}
 
-	configVars, err := parseConfig(filepath.Join(root, "internal", "config", "config.go"))
+	configVars, err := loadConfigVars(root)
 	if err != nil {
-		fail(fmt.Errorf("parse config: %w", err))
-	}
-
-	required, err := scanRequired(root)
-	if err != nil {
-		fail(fmt.Errorf("scan required: %w", err))
-	}
-	for i := range configVars {
-		if required[configVars[i].Name] {
-			configVars[i].Required = true
-		}
+		fail(err)
 	}
 
 	// Guard: every env var must carry a description. An empty one means the
@@ -59,6 +54,14 @@ func main() {
 			"%d env var(s) have an empty description; add a one-line Go doc comment to the "+
 				"matching Config field in internal/config/config.go:\n  - %s",
 			len(missing), strings.Join(missing, "\n  - ")))
+	}
+
+	serverSettings, err := renderServerSettings(configVars)
+	if err != nil {
+		fail(fmt.Errorf("render server settings: %w", err))
+	}
+	if err := os.WriteFile(filepath.Join(root, serverSettingsPath), serverSettings, 0o644); err != nil {
+		fail(err)
 	}
 
 	events, err := parseAuditEvents(filepath.Join(root, "pkg", "audit", "logger.go"))
@@ -80,8 +83,41 @@ func main() {
 		fail(err)
 	}
 
-	fmt.Printf("docsgen: wrote %d config vars and %d audit events to %s\n",
-		len(configVars), len(events), outDir)
+	fmt.Printf("docsgen: wrote %d config vars and %d audit events to %s, and the config vars to %s\n",
+		len(configVars), len(events), outDir, serverSettingsPath)
+}
+
+// configFile is the file of the config package whose Config literal reads the
+// GATEWAY_* variables, and serverSettingsFile the Go file generated beside it.
+const (
+	configFile         = "config.go"
+	serverSettingsFile = "server_settings_gen.go"
+)
+
+// configDir is the config package's place under the module root, and
+// serverSettingsPath the generated file's.
+var (
+	configDir          = filepath.Join("internal", "config")
+	serverSettingsPath = filepath.Join(configDir, serverSettingsFile)
+)
+
+// loadConfigVars reads every GATEWAY_* variable from the module at root, with
+// its required flag.
+func loadConfigVars(root string) ([]ConfigVar, error) {
+	configVars, err := parseConfig(filepath.Join(root, configDir))
+	if err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	required, err := scanRequired(root)
+	if err != nil {
+		return nil, fmt.Errorf("scan required: %w", err)
+	}
+	for i := range configVars {
+		if required[configVars[i].Name] {
+			configVars[i].Required = true
+		}
+	}
+	return configVars, nil
 }
 
 // ConfigVar is one GATEWAY_* environment variable as rendered by the docs.
@@ -97,6 +133,13 @@ type ConfigVar struct {
 	// deep-link anti-drift test consume one authoritative slug instead of each
 	// re-deriving it.
 	Anchor string `json:"anchor"`
+	// Field is the Config field the variable sets. The generated Go reads the
+	// effective value from it; the docs have no use for it.
+	Field string `json:"-"`
+	// DefaultComputed marks a default that is not a constant expression, so
+	// Default is empty for want of a value rather than because the default is
+	// the empty string.
+	DefaultComputed bool `json:"-"`
 }
 
 // missingDescriptions returns the names of env vars whose description is empty
@@ -122,17 +165,23 @@ var envHelperType = map[string]string{
 	"revocationModeFromEnv": "string",
 }
 
-// parseConfig walks config.go, finds every call to an env-reading helper,
-// and records the literal GATEWAY_* name, default, inferred type, and the
-// description taken from the surrounding struct field's doc comment.
-func parseConfig(path string) ([]ConfigVar, error) {
+// parseConfig walks the config package in dir, finds every call to an
+// env-reading helper in its Config literal, and records the literal GATEWAY_*
+// name, default, inferred type, the Config field it sets, and the description
+// taken from that field's doc comment. A default may name a constant declared
+// in any file of the package.
+func parseConfig(dir string) ([]ConfigVar, error) {
+	path := filepath.Join(dir, configFile)
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
 
-	consts := collectConsts(file)
+	consts, err := collectPackageConsts(dir)
+	if err != nil {
+		return nil, err
+	}
 	descByField := collectFieldDocs(file)
 
 	var out []ConfigVar
@@ -160,15 +209,17 @@ func parseConfig(path string) ([]ConfigVar, error) {
 		}
 		seen[name] = true
 
-		def := renderDefault(call.Args[1], typ, consts)
+		def, isConst := renderDefault(call.Args[1], typ, consts)
 		category := categoryFor(name)
 		out = append(out, ConfigVar{
-			Name:        name,
-			Type:        typ,
-			Default:     def,
-			Description: descByField[fieldName.Name],
-			Category:    category,
-			Anchor:      slugify(category),
+			Name:            name,
+			Type:            typ,
+			Default:         def,
+			Description:     descByField[fieldName.Name],
+			Category:        category,
+			Anchor:          slugify(category),
+			Field:           fieldName.Name,
+			DefaultComputed: !isConst,
 		})
 		return true
 	})
@@ -206,11 +257,33 @@ func findEnvCall(expr ast.Expr) (*ast.CallExpr, string) {
 	return found, typ
 }
 
-// collectConsts records every top-level constant's value expression so a
-// default that references a named constant (e.g. DefaultAgeGateChildMaxAge)
-// can be resolved to its literal value.
-func collectConsts(file *ast.File) map[string]ast.Expr {
+// collectPackageConsts records the value expression of every top-level
+// constant in the package in dir, so a default that references a named
+// constant (e.g. DefaultAgeGateChildMaxAge) can be resolved to its literal
+// value whichever file declares it.
+func collectPackageConsts(dir string) (map[string]ast.Expr, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
 	consts := map[string]ast.Expr{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		collectConsts(file, consts)
+	}
+	return consts, nil
+}
+
+// collectConsts adds every top-level constant's value expression in file to
+// consts.
+func collectConsts(file *ast.File, consts map[string]ast.Expr) {
 	for _, decl := range file.Decls {
 		gd, ok := decl.(*ast.GenDecl)
 		if !ok || gd.Tok != token.CONST {
@@ -228,7 +301,6 @@ func collectConsts(file *ast.File) map[string]ast.Expr {
 			}
 		}
 	}
-	return consts
 }
 
 // collectFieldDocs maps each Config struct field name to a short description
@@ -378,29 +450,110 @@ func isAbbreviationDot(s string, i int) bool {
 // renderDefault evaluates the default-value expression (a constant or a
 // constant expression such as 1<<20, possibly referencing a named const)
 // and renders it as the string the docs should show. An empty string
-// default renders as "" (the page shows it as "(empty)").
-func renderDefault(expr ast.Expr, typ string, consts map[string]ast.Expr) string {
+// default renders as "" (the page shows it as "(empty)"). ok is false when
+// the expression is not a constant of the helper's type, such as a default
+// computed from other settings; the rendering is then "" too.
+func renderDefault(expr ast.Expr, typ string, consts map[string]ast.Expr) (rendered string, ok bool) {
 	v := evalConst(expr, consts, map[string]bool{})
 	if v == nil || v.Kind() == constant.Unknown {
-		return ""
+		return "", false
 	}
 	switch typ {
 	case "boolean":
-		return fmt.Sprintf("%v", constant.BoolVal(v))
+		if v.Kind() == constant.Bool {
+			return fmt.Sprintf("%v", constant.BoolVal(v)), true
+		}
 	case "integer":
 		if i, ok := constant.Int64Val(constant.ToInt(v)); ok {
-			return fmt.Sprintf("%d", i)
+			return fmt.Sprintf("%d", i), true
 		}
 	case "number":
 		// Float64Val reports ok=false for values not exactly representable as
 		// float64 (e.g. 0.1); the returned nearest value is still correct for
 		// display, so render it regardless of exactness.
-		f, _ := constant.Float64Val(constant.ToFloat(v))
-		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%f", f), "0"), ".")
+		if f := constant.ToFloat(v); f.Kind() == constant.Float {
+			f64, _ := constant.Float64Val(f)
+			return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%f", f64), "0"), "."), true
+		}
 	case "string":
-		return constant.StringVal(v)
+		if v.Kind() == constant.String {
+			return constant.StringVal(v), true
+		}
 	}
-	return ""
+	return "", false
+}
+
+// settingTypeConst maps a variable's inferred type to the name of the
+// config.SettingType constant the generated Go gives it.
+var settingTypeConst = map[string]string{
+	"string":  "SettingTypeString",
+	"integer": "SettingTypeInteger",
+	"number":  "SettingTypeNumber",
+	"boolean": "SettingTypeBoolean",
+}
+
+// renderServerSettings renders vars as the Go source of the config package's
+// serverSettingSpecs: for each variable, the reference data the docs show and
+// a read of the Config field it sets. The read is an expression on the field
+// itself, so a field renamed without regenerating fails the build instead of
+// leaving a setting that reads nothing.
+func renderServerSettings(vars []ConfigVar) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString("// Code generated by cmd/docsgen from the config package's source. DO NOT EDIT.\n\n")
+	b.WriteString("package config\n\n")
+	b.WriteString("// serverSettingSpecs describes every GATEWAY_* variable Load reads, ordered\n")
+	b.WriteString("// by name.\n")
+	b.WriteString("var serverSettingSpecs = []serverSettingSpec{\n")
+	for _, v := range vars {
+		typeConst, ok := settingTypeConst[v.Type]
+		if !ok {
+			return nil, fmt.Errorf("%s: no config.SettingType for type %q", v.Name, v.Type)
+		}
+		if !token.IsIdentifier(v.Field) {
+			return nil, fmt.Errorf("%s: %q is not a Config field name", v.Name, v.Field)
+		}
+		fmt.Fprintf(&b, "\t{\n\t\tName: %q,\n", v.Name)
+		fmt.Fprintf(&b, "\t\tValue: func(c *Config) any { return c.%s },\n", v.Field)
+		fmt.Fprintf(&b, "\t\tType: %s,\n", typeConst)
+		if v.Default != "" {
+			fmt.Fprintf(&b, "\t\tDefault: %q,\n", v.Default)
+		}
+		if v.DefaultComputed {
+			b.WriteString("\t\tDefaultComputed: true,\n")
+		}
+		if v.Required {
+			b.WriteString("\t\tRequired: true,\n")
+		}
+		fmt.Fprintf(&b, "\t\tDescription: %q,\n", v.Description)
+		fmt.Fprintf(&b, "\t\tCategory: %q,\n\t},\n", v.Category)
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("// The name of every GATEWAY_* variable, for text elsewhere that refers to\n")
+	b.WriteString("// one, such as a settings description. Only Load reads the environment.\n")
+	b.WriteString("const (\n")
+	for _, v := range vars {
+		fmt.Fprintf(&b, "\t%s = %q\n", envNameConst(v.Name), v.Name)
+	}
+	b.WriteString(")\n")
+	return format.Source(b.Bytes())
+}
+
+// envNamePrefix is the prefix every server setting's name carries.
+const envNamePrefix = "GATEWAY_"
+
+// envNameConst is the Go constant naming the variable name, such as
+// EnvEmailBrandFrom for GATEWAY_EMAIL_BRAND_FROM.
+func envNameConst(name string) string {
+	var b strings.Builder
+	b.WriteString("Env")
+	for _, word := range strings.Split(strings.TrimPrefix(name, envNamePrefix), "_") {
+		if word == "" {
+			continue
+		}
+		b.WriteString(word[:1])
+		b.WriteString(strings.ToLower(word[1:]))
+	}
+	return b.String()
 }
 
 // evalConst resolves a constant expression to a go/constant Value, following
@@ -670,6 +823,11 @@ func scanRequired(root string) (map[string]bool, error) {
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		// The generated settings quote the variables' descriptions, which
+		// are this scan's own output, not a boot-time message.
+		if info.Name() == serverSettingsFile {
 			return nil
 		}
 		fset := token.NewFileSet()

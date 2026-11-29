@@ -95,14 +95,18 @@ vuln: ## govulncheck against the configured CVE database
 generate: ## Regenerate Go code + OpenAPI spec from proto (buf.gen.yaml)
 	buf generate
 
+# What cmd/docsgen writes: the docs site's reference data, and the same
+# settings as Go for the server to describe itself with.
+DOCS_GEN_OUTPUTS := docs-site/src/data/generated internal/config/server_settings_gen.go
+
 .PHONY: docs-gen
-docs-gen: ## Regenerate docs reference data (config + audit events) from Go source
+docs-gen: ## Regenerate the reference data (config + audit events) from Go source
 	$(GO) run ./cmd/docsgen
 
 .PHONY: docs-gen-check
-docs-gen-check: docs-gen ## Verify generated docs reference data is up to date
-	@if ! git diff --exit-code -- docs-site/src/data/generated; then \
-		echo "generated docs reference data is stale — run 'make docs-gen' and commit the result." >&2; \
+docs-gen-check: docs-gen ## Verify the generated reference data is up to date
+	@if ! git diff --exit-code -- $(DOCS_GEN_OUTPUTS); then \
+		echo "generated reference data is stale — run 'make docs-gen' and commit the result." >&2; \
 		exit 1; \
 	fi
 

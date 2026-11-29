@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/mail"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/config"
@@ -726,6 +728,10 @@ const (
 	AccessModeClosed = "closed"
 )
 
+// accessModes are the modes access.mode takes, in the order they are
+// documented.
+var accessModes = []string{AccessModeOpen, AccessModeAllowlist, AccessModeInvite, AccessModeClosed}
+
 // ProjectAccessConfig is the per-project authentication access policy, parsed
 // from config_json `access` (or, for the default project, assembled from env).
 // Its Mode selects one of the four behaviors above; AllowedEmails/AllowedDomains
@@ -941,21 +947,18 @@ func (a ProjectAccessConfig) mode() string {
 // default-DENY posture for a project with no access block).
 func (a ProjectAccessConfig) validate() error {
 	hasEntries := len(a.AllowedEmails) > 0 || len(a.AllowedDomains) > 0
-	switch a.mode() {
-	case "", AccessModeOpen, AccessModeClosed, AccessModeInvite:
-		if hasEntries {
-			return fmt.Errorf("access: allowed_emails/allowed_domains are only valid with mode %q (mode is %q)", AccessModeAllowlist, a.Mode)
-		}
-	case AccessModeAllowlist:
+	switch mode := a.mode(); {
+	case mode != "" && !slices.Contains(accessModes, mode):
+		return fmt.Errorf("access.mode %q must be one of %s", a.Mode, quotedList(accessModes))
+	case mode == AccessModeAllowlist:
 		if !hasEntries {
 			return fmt.Errorf("access: mode %q requires at least one allowed_emails or allowed_domains entry (use mode %q to deny all)", AccessModeAllowlist, AccessModeClosed)
 		}
 		if err := a.validateEntries(); err != nil {
 			return err
 		}
-	default:
-		return fmt.Errorf("access.mode %q must be one of %q, %q, %q, %q", a.Mode,
-			AccessModeOpen, AccessModeAllowlist, AccessModeInvite, AccessModeClosed)
+	case hasEntries:
+		return fmt.Errorf("access: allowed_emails/allowed_domains are only valid with mode %q (mode is %q)", AccessModeAllowlist, a.Mode)
 	}
 	if a.AdmitTenantInvitations && a.mode() != AccessModeInvite {
 		return fmt.Errorf("access: admit_tenant_invitations is only valid with mode %q (mode is %q)", AccessModeInvite, a.Mode)
@@ -1211,10 +1214,30 @@ type ProjectProductsConfig map[string]ProjectProductConfig
 // comparison. Rank 0 is "no constraint / unknown" and always passes, which is
 // what makes both an unconfigured product and an account with no derived band
 // (agegate.BandUnknown) fall through the gate.
-var minimumAgeBandRank = map[string]int{
-	MinimumAgeBandChild: 1,
-	MinimumAgeBandTeen:  2,
-	MinimumAgeBandAdult: 3,
+var minimumAgeBandRank = rankInOrder(minimumAgeBands)
+
+// minimumAgeBands are the bands products.<slug>.minimum_age_band takes,
+// youngest first: the order minimumAgeBandRank ranks them in.
+var minimumAgeBands = []string{MinimumAgeBandChild, MinimumAgeBandTeen, MinimumAgeBandAdult}
+
+// rankInOrder ranks values by their place in the list, from 1, so that 0
+// stays the rank of a value that is not in it.
+func rankInOrder(values []string) map[string]int {
+	rank := make(map[string]int, len(values))
+	for i, v := range values {
+		rank[v] = i + 1
+	}
+	return rank
+}
+
+// quotedList renders values as a comma-separated list of quoted strings, for
+// an error that names the values a setting takes.
+func quotedList(values []string) string {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = strconv.Quote(v)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // validate rejects a malformed products block so the whole config parse fails
@@ -1237,8 +1260,8 @@ func (p ProjectProductsConfig) validate() error {
 			continue
 		}
 		if _, ok := minimumAgeBandRank[band]; !ok {
-			return fmt.Errorf("products.%s.minimum_age_band %q must be one of %q, %q, %q",
-				slug, product.MinimumAgeBand, MinimumAgeBandChild, MinimumAgeBandTeen, MinimumAgeBandAdult)
+			return fmt.Errorf("products.%s.minimum_age_band %q must be one of %s",
+				slug, product.MinimumAgeBand, quotedList(minimumAgeBands))
 		}
 	}
 	return nil
@@ -1285,6 +1308,10 @@ type JurisdictionThresholds struct {
 	ChildMaxAge int `json:"child_max_age"`
 	AdultAge    int `json:"adult_age"`
 }
+
+// minChildMaxAge is the lowest child_max_age a jurisdiction may set. An
+// adult_age must be above its child_max_age, so its own floor is one higher.
+const minChildMaxAge = 0
 
 // ProjectJurisdictionsConfig maps a jurisdiction/market code (e.g. "IN",
 // "US") to the age thresholds that jurisdiction's law implies. It exists
@@ -1382,8 +1409,8 @@ func (j ProjectJurisdictionsConfig) validate() error {
 			return fmt.Errorf("jurisdictions.thresholds: %q duplicates another entry after normalization", code)
 		}
 		seen[norm] = struct{}{}
-		if t.ChildMaxAge < 0 {
-			return fmt.Errorf("jurisdictions.thresholds.%s.child_max_age=%d must be >= 0", code, t.ChildMaxAge)
+		if t.ChildMaxAge < minChildMaxAge {
+			return fmt.Errorf("jurisdictions.thresholds.%s.child_max_age=%d must be >= %d", code, t.ChildMaxAge, minChildMaxAge)
 		}
 		if t.AdultAge <= t.ChildMaxAge {
 			return fmt.Errorf("jurisdictions.thresholds.%s.adult_age=%d must be greater than child_max_age=%d",

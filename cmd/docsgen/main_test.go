@@ -2,7 +2,11 @@ package main
 
 import (
 	"go/ast"
+	"go/format"
 	"go/parser"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -288,29 +292,221 @@ func TestRenderDefault(t *testing.T) {
 		"DefaultScore":       mustParseExpr(t, "0.5"),
 	}
 	tests := []struct {
-		name string
-		src  string
-		typ  string
-		want string
+		name   string
+		src    string
+		typ    string
+		want   string
+		wantOK bool
 	}{
-		{"integer", "900", "integer", "900"},
-		{"integer shift", "1 << 20", "integer", "1048576"},
-		{"boolean true", "true", "boolean", "true"},
-		{"boolean false", "false", "boolean", "false"},
-		{"string", `"hello"`, "string", "hello"},
-		{"empty string", `""`, "string", ""},
+		{"integer", "900", "integer", "900", true},
+		{"integer shift", "1 << 20", "integer", "1048576", true},
+		{"boolean true", "true", "boolean", "true", true},
+		{"boolean false", "false", "boolean", "false", true},
+		{"string", `"hello"`, "string", "hello", true},
+		// An empty string is a default like any other, not a missing one.
+		{"empty string", `""`, "string", "", true},
 		// 0.1 is not exactly representable as float64; it must still render.
-		{"number inexact", "0.1", "number", "0.1"},
-		{"number exact", "0.5", "number", "0.5"},
-		{"number from const", "DefaultScore", "number", "0.5"},
-		{"integer from const", "DefaultChildMaxAge", "integer", "12"},
+		{"number inexact", "0.1", "number", "0.1", true},
+		{"number exact", "0.5", "number", "0.5", true},
+		{"number from const", "DefaultScore", "number", "0.5", true},
+		{"integer from const", "DefaultChildMaxAge", "integer", "12", true},
+		// A default computed at run time has no constant value to show.
+		{"computed", "defaultFrom(a, b)", "boolean", "", false},
+		{"unknown const", "DeclaredElsewhere", "integer", "", false},
+		{"wrong type", `"hello"`, "boolean", "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := renderDefault(mustParseExpr(t, tc.src), tc.typ, consts)
-			if got != tc.want {
-				t.Errorf("renderDefault(%q, %q) = %q, want %q", tc.src, tc.typ, got, tc.want)
+			got, ok := renderDefault(mustParseExpr(t, tc.src), tc.typ, consts)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("renderDefault(%q, %q) = %q, %v, want %q, %v", tc.src, tc.typ, got, ok, tc.want, tc.wantOK)
 			}
 		})
+	}
+}
+
+// writeConfigPackage writes a config package to a temp dir: config.go with
+// the given source, and any other files by name.
+func writeConfigPackage(t *testing.T, configSrc string, others map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{configFile: configSrc}
+	for name, src := range others {
+		files[name] = src
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+const testConfigSrc = `package config
+
+type Config struct {
+	// Port is the port the server listens on.
+	Port int
+	// Mode selects how the server runs.
+	Mode string
+	// Limit bounds the work one caller may ask for.
+	Limit int
+	// Enabled turns the feature on.
+	Enabled bool
+}
+
+func load() *Config {
+	return &Config{
+		Port:    envInt("GATEWAY_PORT", 8080),
+		Mode:    strings.ToLower(envStr("GATEWAY_MODE", "")),
+		Limit:   envInt("GATEWAY_LIMIT", DefaultLimit),
+		Enabled: envBool("GATEWAY_ENABLED", enabledByDefault(envStr("GATEWAY_MODE", ""))),
+	}
+}
+`
+
+// parseConfig names the Config field each variable sets, resolves a default
+// declared in another file of the package, and marks a default it cannot
+// evaluate as computed rather than as the empty value.
+func TestParseConfig_FieldsAndDefaults(t *testing.T) {
+	dir := writeConfigPackage(t, testConfigSrc, map[string]string{
+		"limits.go":      "package config\n\nconst DefaultLimit = 25\n",
+		"limits_test.go": "package config\n\nconst DefaultLimit = 99\n",
+	})
+	vars, err := parseConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]ConfigVar{}
+	for _, v := range vars {
+		got[v.Name] = v
+	}
+	want := map[string]ConfigVar{
+		"GATEWAY_PORT":    {Field: "Port", Type: "integer", Default: "8080"},
+		"GATEWAY_MODE":    {Field: "Mode", Type: "string", Default: ""},
+		"GATEWAY_LIMIT":   {Field: "Limit", Type: "integer", Default: "25"},
+		"GATEWAY_ENABLED": {Field: "Enabled", Type: "boolean", Default: "", DefaultComputed: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("parsed %d variables, want %d: %+v", len(got), len(want), vars)
+	}
+	for name, w := range want {
+		g := got[name]
+		if g.Field != w.Field || g.Type != w.Type || g.Default != w.Default || g.DefaultComputed != w.DefaultComputed {
+			t.Errorf("%s = field %q type %q default %q computed %v, want field %q type %q default %q computed %v",
+				name, g.Field, g.Type, g.Default, g.DefaultComputed, w.Field, w.Type, w.Default, w.DefaultComputed)
+		}
+	}
+}
+
+// The generated Go carries the DO-NOT-EDIT header tools recognise, is
+// gofmt-clean, reads each variable from its own Config field, and leaves out
+// the fields at their zero value.
+func TestRenderServerSettings(t *testing.T) {
+	src, err := renderServerSettings([]ConfigVar{
+		{Name: "GATEWAY_ENABLED", Field: "Enabled", Type: "boolean", DefaultComputed: true, Description: "turns it on.", Category: "Other"},
+		{Name: "GATEWAY_PORT", Field: "Port", Type: "integer", Default: "8080", Required: true, Description: `is the "port".`, Category: "Server & ports"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(src)
+	if !regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.$`).MatchString(got) {
+		t.Errorf("no generated-code header in:\n%s", got)
+	}
+	formatted, err := format.Source(src)
+	if err != nil || string(formatted) != got {
+		t.Errorf("output is not gofmt-clean (err %v):\n%s", err, got)
+	}
+	for _, want := range []string{
+		"package config",
+		"var serverSettingSpecs = []serverSettingSpec{",
+		`Name:            "GATEWAY_ENABLED",`,
+		"Value:           func(c *Config) any { return c.Enabled },",
+		"Type:            SettingTypeBoolean,",
+		"DefaultComputed: true,",
+		"Value:       func(c *Config) any { return c.Port },",
+		`Default:     "8080",`,
+		"Required:    true,",
+		`Description: "is the \"port\".",`,
+		`Category:    "Server & ports",`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "Default:") != 1 || strings.Count(got, "Required:") != 1 {
+		t.Errorf("a zero Default or Required was written out:\n%s", got)
+	}
+}
+
+func TestRenderServerSettings_RefusesWhatItCannotRender(t *testing.T) {
+	for name, v := range map[string]ConfigVar{
+		"unknown type":  {Name: "GATEWAY_X", Field: "X", Type: "duration"},
+		"no field":      {Name: "GATEWAY_X", Field: "", Type: "string"},
+		"not a field":   {Name: "GATEWAY_X", Field: "X }; panic(1); func() {", Type: "string"},
+		"dotted access": {Name: "GATEWAY_X", Field: "Nested.X", Type: "string"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := renderServerSettings([]ConfigVar{v}); err == nil {
+				t.Fatal("rendered without error")
+			}
+		})
+	}
+}
+
+// The committed server_settings_gen.go is what this generator makes of the
+// committed source, so a variable added or documented without regenerating
+// fails here as well as in make docs-gen-check.
+func TestGeneratedServerSettingsAreCurrent(t *testing.T) {
+	root, err := repoRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := loadConfigVars(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := renderServerSettings(vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, serverSettingsPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("%s is stale: run 'make docs-gen' and commit the result", serverSettingsPath)
+	}
+	for _, v := range vars {
+		if v.DefaultComputed && v.Default != "" {
+			t.Errorf("%s: a computed default was rendered as %q", v.Name, v.Default)
+		}
+	}
+}
+
+// A description quoted in the generated file is the scan's own output. Read
+// back as a boot-time message, it would mark as required every variable a
+// description happens to mention beside the word.
+func TestScanRequired_SkipsGeneratedServerSettings(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, configDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const body = "package config\n\nvar _ = \"GATEWAY_FROM_GENERATED is required\"\n"
+	if err := os.WriteFile(filepath.Join(dir, serverSettingsFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const handWritten = "package config\n\nvar _ = \"GATEWAY_FROM_SOURCE is required\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "validate.go"), []byte(handWritten), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	required, err := scanRequired(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if required["GATEWAY_FROM_GENERATED"] || !required["GATEWAY_FROM_SOURCE"] {
+		t.Fatalf("required = %v, want only GATEWAY_FROM_SOURCE", required)
 	}
 }

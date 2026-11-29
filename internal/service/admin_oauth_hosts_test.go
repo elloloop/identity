@@ -306,28 +306,28 @@ func TestUpsertProjectConfig_HostKeys(t *testing.T) {
 	}
 
 	for _, host := range []string{"auth_b.example", "auth.b?example", "auth..b.example", "-auth.b.example", "auth.b\n.example"} {
-		if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(host)); !errors.Is(err, ErrInvalidArgument) {
+		if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(host), nil); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("a new key %q: err = %v, want ErrInvalidArgument", host, err)
 		}
 	}
 	// Data after the config is refused by the parse, so a check that reads the
 	// whole text cannot be skipped by it.
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth_b.example")+" {}"); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth_b.example")+" {}", nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("a new key before trailing data: err = %v, want ErrInvalidArgument", err)
 	}
 	if stored, _ := storedOAuth(t, f, projectID); strings.Contains(stored, "hosts") {
 		t.Fatalf("a refused write stored something: %s", stored)
 	}
 
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth-2.b.example")); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts("auth-2.b.example"), nil); err != nil {
 		t.Fatalf("a new LDH key: %v", err)
 	}
 	const wider = "auth_b.example"
 	seedProjectConfig(t, f, projectID, withHosts(wider))
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "xn--bcher-kva.example")); err != nil {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "xn--bcher-kva.example"), nil); err != nil {
 		t.Fatalf("a stored non-LDH key written back beside a new LDH one: %v", err)
 	}
-	if _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "auth.c?example")); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, withHosts(wider, "auth.c?example"), nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a new non-LDH key beside a stored one: err = %v, want ErrInvalidArgument", err)
 	}
 	if _, cfg := storedOAuth(t, f, projectID); len(cfg.Hosts) != 2 {
@@ -355,7 +355,7 @@ func TestUpsertProjectConfig_HostKeysUnderEverySpelling(t *testing.T) {
 		if _, err := ParseProjectConfig(cfg); err != nil {
 			t.Fatalf("%s: the config must parse for the key check to be what refuses it: %v", name, err)
 		}
-		if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg); !errors.Is(err, ErrInvalidArgument) {
+		if _, _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg, nil); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("%s: err = %v, want ErrInvalidArgument", name, err)
 		}
 	}
@@ -369,7 +369,7 @@ func TestUpsertProjectConfig_HostKeysUnderEverySpelling(t *testing.T) {
 		f := newAdminFixture(oauthAdminSecret)
 		projectID := seedOAuthProject(t, f)
 		seedProjectConfig(t, f, projectID, cfg)
-		if _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg); err != nil {
+		if _, _, err := f.svc.UpsertProjectConfig(context.Background(), OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, cfg, nil); err != nil {
 			t.Errorf("writing back %s: %v", cfg, err)
 		}
 	}
@@ -416,7 +416,7 @@ func TestUpsertProjectConfig_ReplacesAConfigThatDoesNotParse(t *testing.T) {
 		if _, err := ParseProjectConfig(tc.stored); err == nil {
 			t.Fatalf("%s: the stored config must not parse", tc.name)
 		}
-		_, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, tc.write)
+		_, _, err := f.svc.UpsertProjectConfig(ctx, OperatorCredentials{AdminSecret: oauthAdminSecret}, projectID, tc.write, nil)
 		if !tc.ok {
 			if !errors.Is(err, ErrInvalidArgument) {
 				t.Errorf("%s: err = %v, want ErrInvalidArgument", tc.name, err)

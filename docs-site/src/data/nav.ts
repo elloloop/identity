@@ -87,6 +87,7 @@ export const sidebarSections: NavSection[] = [
     items: [
       { label: "Platform Admins", href: `${BASE}/docs/operations/platform-admins` },
       { label: "Project Console", href: `${BASE}/docs/operations/project-console` },
+      { label: "Configuration API", href: `${BASE}/docs/operations/configuration-api` },
       { label: "Audit Logging", href: `${BASE}/docs/operations/audit-logging` },
       { label: "SCIM Provisioning", href: `${BASE}/docs/operations/scim` },
       { label: "Observability", href: `${BASE}/docs/operations/observability` },

@@ -1,0 +1,772 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/elloloop/identity/internal/config"
+)
+
+// SettingKind is the JSON type of a project setting's value.
+type SettingKind int
+
+// The kinds a ProjectConfig leaf can have.
+const (
+	SettingKindBoolean SettingKind = iota + 1
+	SettingKindInteger
+	SettingKindString
+	SettingKindStringList
+)
+
+// SettingFormat is the shape a string setting must have, where the config
+// validators check one. On a string list it is the shape of each element.
+type SettingFormat int
+
+// The formats the config validators enforce. SettingFormatNone is a string
+// held to no shape beyond what its description says.
+const (
+	SettingFormatNone SettingFormat = iota
+	SettingFormatEmail
+	SettingFormatDomain
+	SettingFormatHostname
+	SettingFormatOrigin
+	SettingFormatURL
+	SettingFormatHTTPSURL
+	SettingFormatCallingCode
+	SettingFormatUUID
+)
+
+// settingPathSeparator joins the keys of a setting's path, and
+// settingPathAnyKey stands in it for a key the project chooses.
+const (
+	settingPathSeparator = "."
+	settingPathAnyKey    = "*"
+)
+
+// The RPCs that take a secret in plaintext and store it encrypted. A secret
+// setting names the one that sets it.
+const (
+	rpcSetProjectOAuthProvider   = "AdminSetProjectOAuthProvider"
+	rpcSetProjectOAuthHostClient = "AdminSetProjectOAuthHostClient"
+	rpcSetProjectAssurance       = "AdminSetProjectAssurance"
+)
+
+// ProjectSettingsCatalog describes everything a project's config_json can
+// hold: its sections and, for each leaf value, what it is and what it must
+// look like.
+type ProjectSettingsCatalog struct {
+	Sections []ProjectSettingsSection
+	Settings []ProjectSetting
+}
+
+// ProjectSettingsSection is one top-level key of config_json.
+type ProjectSettingsSection struct {
+	Name        string
+	Description string
+	// MemberEditable reports whether the project's members may change at
+	// least one setting of the section.
+	MemberEditable bool
+	// OperatorOnlyWithProductGuardrails reports whether the section goes back
+	// to the operator alone while the project has a product age guardrail.
+	OperatorOnlyWithProductGuardrails bool
+}
+
+// ProjectSettingKey describes the key standing at one "*" of a setting's
+// path.
+type ProjectSettingKey struct {
+	// Path is the setting's path up to and including the "*".
+	Path          string
+	Description   string
+	Format        SettingFormat
+	AllowedValues []string
+}
+
+// ProjectSetting describes one leaf value of config_json.
+type ProjectSetting struct {
+	// Path is the value's place in config_json: its keys joined by ".", with
+	// "*" for a key the project chooses.
+	Path          string
+	Section       string
+	Kind          SettingKind
+	Description   string
+	AllowedValues []string
+	Minimum       *int64
+	Maximum       *int64
+	MaxLength     int32
+	// DefaultJSON is the value in force when the key is absent, as JSON.
+	DefaultJSON string
+	Format      SettingFormat
+	// Secret marks a write-only value the server stores encrypted; SetByRPC
+	// names the RPC that takes its plaintext.
+	Secret         bool
+	SetByRPC       string
+	MemberEditable bool
+	// Keys describes each "*" of Path, in order.
+	Keys []ProjectSettingKey
+}
+
+// AdminDescribeProjectSettings returns the catalog of a project's settings.
+// It is the same for every project.
+func (s *ControlPlaneAdminService) AdminDescribeProjectSettings(ctx context.Context, caller OperatorCredentials) (*ProjectSettingsCatalog, error) {
+	if _, err := s.authorize(ctx, caller, operatorRead); err != nil {
+		return nil, err
+	}
+	return projectSettingsCatalog()
+}
+
+// projectSettingsCatalog builds the catalog once. Its structure (which paths
+// exist, and their kinds) is read from ProjectConfig's own types, so a field
+// added to the config appears here without anyone listing it; what each path
+// means comes from projectSettingMetadata. The two must cover the same paths:
+// a config field nobody described, or a description of a field that is gone,
+// is an error rather than a catalog with a hole in it.
+var projectSettingsCatalog = sync.OnceValues(func() (*ProjectSettingsCatalog, error) {
+	return buildProjectSettingsCatalog(reflect.TypeFor[ProjectConfig](), projectSectionDescriptions, projectSettingMetadata(), projectSettingKeyMetadata)
+})
+
+func buildProjectSettingsCatalog(
+	config reflect.Type,
+	sections map[string]string,
+	settings map[string]projectSettingMeta,
+	keys map[string]projectSettingKeyMeta,
+) (*ProjectSettingsCatalog, error) {
+	shape, err := reflectSettings(config)
+	if err != nil {
+		return nil, err
+	}
+
+	catalog := &ProjectSettingsCatalog{}
+	for _, name := range shape.sections {
+		description, ok := sections[name]
+		if !ok {
+			return nil, fmt.Errorf("project settings catalog: section %q has no description", name)
+		}
+		_, editable := memberEditableSettings[name]
+		catalog.Sections = append(catalog.Sections, ProjectSettingsSection{
+			Name:                              name,
+			Description:                       description,
+			MemberEditable:                    editable,
+			OperatorOnlyWithProductGuardrails: slices.Contains(sectionsUnderProductGuardrails, name),
+		})
+	}
+	if len(sections) != len(shape.sections) {
+		return nil, fmt.Errorf("project settings catalog: %d sections are described but the config has %d", len(sections), len(shape.sections))
+	}
+
+	for _, key := range shape.keys {
+		if _, ok := keys[key]; !ok {
+			return nil, fmt.Errorf("project settings catalog: the keys of %q have no description", key)
+		}
+	}
+	if len(keys) != len(shape.keys) {
+		return nil, fmt.Errorf("project settings catalog: %d key sets are described but the config has %d", len(keys), len(shape.keys))
+	}
+
+	for _, leaf := range shape.leaves {
+		meta, ok := settings[leaf.path]
+		if !ok {
+			return nil, fmt.Errorf("project settings catalog: setting %q has no description", leaf.path)
+		}
+		catalog.Settings = append(catalog.Settings, describeSetting(leaf, meta, keys))
+	}
+	if len(settings) != len(shape.leaves) {
+		return nil, fmt.Errorf("project settings catalog: %d settings are described but the config has %d", len(settings), len(shape.leaves))
+	}
+	return catalog, nil
+}
+
+func describeSetting(leaf reflectedSetting, meta projectSettingMeta, keys map[string]projectSettingKeyMeta) ProjectSetting {
+	segments := strings.Split(leaf.path, settingPathSeparator)
+	setting := ProjectSetting{
+		Path:           leaf.path,
+		Section:        segments[0],
+		Kind:           leaf.kind,
+		Description:    meta.description,
+		AllowedValues:  slices.Clone(meta.allowedValues),
+		Minimum:        meta.minimum,
+		Maximum:        meta.maximum,
+		MaxLength:      meta.maxLength,
+		DefaultJSON:    meta.defaultJSON,
+		Format:         meta.format,
+		Secret:         meta.setByRPC != "",
+		SetByRPC:       meta.setByRPC,
+		MemberEditable: memberMayEdit(segments),
+	}
+	if setting.DefaultJSON == "" {
+		setting.DefaultJSON = zeroJSON[leaf.kind]
+	}
+	for i, segment := range segments {
+		if segment != settingPathAnyKey {
+			continue
+		}
+		path := strings.Join(segments[:i+1], settingPathSeparator)
+		key := keys[path]
+		setting.Keys = append(setting.Keys, ProjectSettingKey{
+			Path:          path,
+			Description:   key.description,
+			Format:        key.format,
+			AllowedValues: slices.Clone(key.allowedValues),
+		})
+	}
+	return setting
+}
+
+// memberMayEdit reports whether memberEditableSettings opens the setting at
+// path to a project's members: its section whole, or the section's field the
+// path goes through.
+func memberMayEdit(path []string) bool {
+	fields, editable := memberEditableSettings[path[0]]
+	if !editable {
+		return false
+	}
+	return fields == nil || (len(path) > 1 && slices.Contains(fields, path[1]))
+}
+
+// zeroJSON is the JSON of each kind's empty value: the default of a setting
+// whose metadata names no other.
+var zeroJSON = map[SettingKind]string{
+	SettingKindBoolean:    "false",
+	SettingKindInteger:    "0",
+	SettingKindString:     `""`,
+	SettingKindStringList: "[]",
+}
+
+// settingsShape is what a config type's own structure says: its top-level
+// keys, its leaf values and the objects whose keys a project chooses, each in
+// declaration order.
+type settingsShape struct {
+	sections []string
+	leaves   []reflectedSetting
+	// keys holds the path of each object with free keys, ending in "*".
+	keys []string
+}
+
+type reflectedSetting struct {
+	path string
+	kind SettingKind
+}
+
+// reflectSettings reads the shape of a config struct from its json tags.
+func reflectSettings(config reflect.Type) (settingsShape, error) {
+	var shape settingsShape
+	if config.Kind() != reflect.Struct {
+		return shape, fmt.Errorf("project settings catalog: %s is not a struct", config)
+	}
+	for i := range config.NumField() {
+		field := config.Field(i)
+		name, err := jsonKey(field)
+		if err != nil {
+			return shape, err
+		}
+		shape.sections = append(shape.sections, name)
+		if err := shape.walk(field.Type, name); err != nil {
+			return shape, err
+		}
+	}
+	return shape, nil
+}
+
+var jsonUnmarshaler = reflect.TypeFor[json.Unmarshaler]()
+
+// decodesAsDeclared lists the types that decode themselves (UnmarshalJSON)
+// into exactly the JSON shape their Go type declares, so reading their type
+// describes their JSON. A type with its own decoder can accept any shape at
+// all, so one that is not listed here stops the catalog being built until
+// someone has read its decoder and either listed it or taught the walk its
+// shape.
+var decodesAsDeclared = []reflect.Type{
+	// A map of callback host to a map of provider key to client, as
+	// declared. Its decoder differs from the default only in skipping a
+	// provider key it does not know, which projectSettingKeyMetadata says
+	// by listing the provider keys as that key's allowed values.
+	reflect.TypeFor[ProjectOAuthHosts](),
+}
+
+func (s *settingsShape) walk(t reflect.Type, path string) error {
+	if reflect.PointerTo(t).Implements(jsonUnmarshaler) && !slices.Contains(decodesAsDeclared, t) {
+		return fmt.Errorf("project settings catalog: %s (at %q) decodes itself, so its type does not say what JSON it holds", t, path)
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
+		return s.walk(t.Elem(), path)
+	case reflect.Struct:
+		for i := range t.NumField() {
+			field := t.Field(i)
+			name, err := jsonKey(field)
+			if err != nil {
+				return err
+			}
+			if err := s.walk(field.Type, path+settingPathSeparator+name); err != nil {
+				return err
+			}
+		}
+		return nil
+	case reflect.Map:
+		if t.Key().Kind() != reflect.String {
+			return fmt.Errorf("project settings catalog: %s (at %q) is keyed by %s, not a string", t, path, t.Key())
+		}
+		anyKey := path + settingPathSeparator + settingPathAnyKey
+		s.keys = append(s.keys, anyKey)
+		return s.walk(t.Elem(), anyKey)
+	case reflect.Slice:
+		if t.Elem().Kind() != reflect.String {
+			return fmt.Errorf("project settings catalog: %s (at %q) is a list of %s, and only lists of strings have a kind", t, path, t.Elem())
+		}
+		s.leaves = append(s.leaves, reflectedSetting{path: path, kind: SettingKindStringList})
+		return nil
+	case reflect.Bool:
+		s.leaves = append(s.leaves, reflectedSetting{path: path, kind: SettingKindBoolean})
+		return nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		s.leaves = append(s.leaves, reflectedSetting{path: path, kind: SettingKindInteger})
+		return nil
+	case reflect.String:
+		s.leaves = append(s.leaves, reflectedSetting{path: path, kind: SettingKindString})
+		return nil
+	default:
+		return fmt.Errorf("project settings catalog: %s (at %q) has no setting kind", t, path)
+	}
+}
+
+// jsonKey returns the key encoding/json reads the field from. A config field
+// must name one: an untagged or skipped field would be a setting under a key
+// nobody chose, or one that cannot be set at all.
+func jsonKey(field reflect.StructField) (string, error) {
+	name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+	if name == "" || name == "-" || !field.IsExported() || field.Anonymous {
+		return "", fmt.Errorf("project settings catalog: field %s has no json key of its own", field.Name)
+	}
+	return name, nil
+}
+
+// projectSettingMeta is what the structure of the config cannot say about a
+// setting.
+type projectSettingMeta struct {
+	description string
+	// allowedValues is the closed set the validators hold the value (or, for
+	// a list, each element) to: always the slice the validator itself reads.
+	allowedValues []string
+	// minimum and maximum bound an integer, inclusively; nil where the
+	// validators set no fixed bound.
+	minimum, maximum *int64
+	// maxLength bounds a string's bytes; 0 for no fixed bound.
+	maxLength int32
+	// defaultJSON is the value in force when the key is absent; "" for the
+	// kind's empty value.
+	defaultJSON string
+	format      SettingFormat
+	// setByRPC names the RPC that sets a secret, and marks the setting one.
+	setByRPC string
+}
+
+// projectSettingKeyMeta describes the keys of an object whose keys a project
+// chooses.
+type projectSettingKeyMeta struct {
+	description   string
+	format        SettingFormat
+	allowedValues []string
+}
+
+// projectSectionDescriptions says what each top-level key of config_json
+// governs.
+//
+// #nosec G101 -- config section names ("passkey" among them) and prose about
+// them, not credentials.
+var projectSectionDescriptions = map[string]string{
+	"guardian":        "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
+	"age_gate":        "Whether accounts must give a date of birth.",
+	"email_delivery":  "Whether the project sends email at all.",
+	"cors":            "The browser origins that may call the project's API.",
+	"branding":        "How the project's emails are branded and where their links lead.",
+	"passkey":         "The WebAuthn relying party the project's passkeys are registered under.",
+	"login":           "The sign-in methods open to users no tenant's login policy governs.",
+	"oauth":           "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
+	"access":          "Who may sign up and sign in. A project with no access mode admits no one.",
+	"products":        "Per-product age limits and email branding, for the products that share the project's accounts.",
+	"assurance":       "The mobile apps whose hardware attestations the project accepts.",
+	"anonymous":       "Whether the project gives out anonymous sessions.",
+	"jurisdictions":   "The ages at which an account counts as a child, a teen or an adult, per market.",
+	"accounts":        "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
+	"tenants":         "Whether users may create tenants of their own.",
+	"recovery_emails": "The extra email addresses an account may keep for recovery.",
+	"phone":           "How the project verifies phone numbers.",
+}
+
+// projectSettingKeyMetadata describes each object whose keys a project
+// chooses, by its path.
+var projectSettingKeyMetadata = map[string]projectSettingKeyMeta{
+	"oauth.hosts.*": {
+		description: "The host a sign-in's callback URL is on.",
+		format:      SettingFormatHostname,
+	},
+	"oauth.hosts.*.*": {
+		description:   "The provider the client is for.",
+		allowedValues: oauthProviderKeys,
+	},
+	"products.*": {
+		description: "The product's slug, as a client sends it in the X-Product header. Letter case and surrounding space are ignored.",
+	},
+	"jurisdictions.thresholds.*": {
+		description: "A market code, such as IN or US. Letter case and surrounding space are ignored.",
+	},
+}
+
+// projectSettingMetadata describes every leaf of ProjectConfig, by its path.
+func projectSettingMetadata() map[string]projectSettingMeta {
+	meta := map[string]projectSettingMeta{
+		"guardian.require_step_up": {
+			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the server lets such guardians through (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).",
+		},
+		"guardian.require_adult_profile": {
+			description: "Lets only an active person whose date of birth shows an adult act as a guardian.",
+		},
+		"age_gate.require_dob": {
+			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
+		},
+		"email_delivery.disabled": {
+			description: "Stops the project sending any email. Every flow that would send one is refused.",
+		},
+		"cors.allowed_origins": {
+			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
+			format:      SettingFormatOrigin,
+		},
+
+		"passkey.rp_id": {
+			description: "The WebAuthn relying-party id passkeys are registered under: a domain with no scheme, port or path, such as example.com. Empty falls back to GATEWAY_PASSKEY_RP_ID, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+		},
+		"passkey.rp_name": {
+			description: "The relying-party name a browser shows when a passkey is made. Empty falls back to GATEWAY_PASSKEY_RP_NAME.",
+		},
+		"passkey.origin": {
+			description: "The origin passkey ceremonies must come from, such as https://app.example.com. Empty falls back to GATEWAY_PASSKEY_ORIGIN, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+			format:      SettingFormatURL,
+		},
+
+		"login.allowed_methods": {
+			description: "A comma-separated list of the sign-in methods open to users no tenant's login policy governs, from " + strings.Join(loginMethods, ", ") + ". Empty allows every method; a name outside that list matches none.",
+		},
+		"login.require_2fa": {
+			description: "Makes those users pass a second factor after a password, an emailed code or an OAuth sign-in.",
+		},
+
+		"oauth.google.client_id": {
+			description: "The Google OAuth client id of the hosted sign-in flow.",
+		},
+		"oauth.google.client_secret_enc": {
+			description: "The Google client secret, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.google.authorization_url": {
+			description: "Overrides Google's authorization endpoint. Empty uses Google's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.google.token_url": {
+			description: "Overrides Google's token endpoint. Empty uses Google's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.google.jwks_url": {
+			description: "Overrides the endpoint Google's signing keys are read from. Empty uses Google's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.google.issuer": {
+			description: "Overrides the issuer expected in Google ID tokens. Empty uses Google's own.",
+		},
+		"oauth.google.native_audiences": {
+			description: "The client ids accepted as the audience of a Google ID token from a native app: the web client id and each iOS or Android one. Empty turns native Google sign-in off for the project.",
+		},
+
+		"oauth.microsoft.client_id": {
+			description: "The Microsoft (Entra ID) OAuth client id of the hosted sign-in flow.",
+		},
+		"oauth.microsoft.client_secret_enc": {
+			description: "The Microsoft client secret, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.microsoft.tenant_id": {
+			description: "Pins sign-in to one Microsoft directory: its tenant GUID, or one of common, organizations and consumers. Empty accepts any directory.",
+		},
+		"oauth.microsoft.issuer_format": {
+			description: "The issuer expected in Microsoft tokens, as a pattern with exactly one %s where the token's tenant id goes. Empty uses Microsoft's own.",
+		},
+		"oauth.microsoft.allowed_tenants": {
+			description: "The Microsoft directories, by tenant GUID, whose users may sign in. Empty imposes no list.",
+			format:      SettingFormatUUID,
+		},
+		"oauth.microsoft.native_audiences": {
+			description: "The client ids accepted as the audience of a Microsoft ID token from a native app. Empty turns native Microsoft sign-in off for the project.",
+		},
+
+		"oauth.apple.client_id": {
+			description: "The Apple Services ID of the hosted sign-in flow.",
+		},
+		"oauth.apple.team_id": {
+			description: "The Apple Developer team id.",
+		},
+		"oauth.apple.key_id": {
+			description: "The id of the Sign in with Apple private key.",
+		},
+		"oauth.apple.private_key_enc": {
+			description: "The Sign in with Apple private key, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.apple.native_audiences": {
+			description: "The Services ID and each app bundle id accepted as the audience of an Apple ID token from a native app. Empty turns native Apple sign-in off for the project.",
+		},
+
+		"oauth.github.client_id": {
+			description: "The GitHub OAuth client id.",
+		},
+		"oauth.github.client_secret_enc": {
+			description: "The GitHub client secret, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.github.authorization_url": {
+			description: "Overrides GitHub's authorization endpoint, for a GitHub Enterprise server. Empty uses GitHub's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.github.token_url": {
+			description: "Overrides GitHub's token endpoint, for a GitHub Enterprise server. Empty uses GitHub's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.github.user_url": {
+			description: "Overrides the endpoint a GitHub user's profile is read from. Empty uses GitHub's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.github.user_mail_url": {
+			description: "Overrides the endpoint a GitHub user's email addresses are read from. Empty uses GitHub's own.",
+			format:      SettingFormatHTTPSURL,
+		},
+
+		"oauth.oidc.client_id": {
+			description: "The client id at the project's generic OpenID Connect provider.",
+		},
+		"oauth.oidc.client_secret_enc": {
+			description: "The client secret at that provider, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.oidc.issuer": {
+			description: "The provider's issuer URL. Its endpoints are read from the discovery document under it.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.oidc.discovery_url": {
+			description: "The provider's discovery document, when it is not at the issuer's well-known path.",
+			format:      SettingFormatHTTPSURL,
+		},
+		"oauth.oidc.scopes": {
+			description: "The scopes asked for, separated by spaces. Empty asks for openid email profile, and openid is always included.",
+		},
+
+		"oauth.hosts.*.*.client_id": {
+			description: "The provider's client id for sign-ins whose callback is on this host, used in place of the provider's own.",
+		},
+		"oauth.hosts.*.*.client_secret_enc": {
+			description: "The client secret that goes with it, encrypted by the server. Apple takes none: its key signs for every client of its team.",
+			setByRPC:    rpcSetProjectOAuthHostClient,
+		},
+
+		"access.mode": {
+			description:   "Who may sign up and sign in: open admits everyone, allowlist only the listed emails and domains, invite only people who already have an account or an invitation, closed no one. Unset admits no one. Letter case and surrounding space are ignored.",
+			allowedValues: accessModes,
+		},
+		"access.allowed_emails": {
+			description: "The addresses admitted in mode allowlist. Only valid in that mode.",
+			format:      SettingFormatEmail,
+		},
+		"access.allowed_domains": {
+			description: "The email domains admitted in mode allowlist. Only valid in that mode.",
+			format:      SettingFormatDomain,
+		},
+		"access.block_public_email_domains": {
+			description: "Refuses addresses at consumer mailbox providers such as gmail.com, in any mode that admits someone.",
+		},
+		"access.blocked_domains": {
+			description: "The email domains refused whatever the mode admits.",
+			format:      SettingFormatDomain,
+		},
+		"access.exempt_emails": {
+			description: "The addresses let through block_public_email_domains and blocked_domains. They admit no one the mode refuses.",
+			format:      SettingFormatEmail,
+		},
+		"access.admit_tenant_invitations": {
+			description: "In mode invite, lets a person with a pending tenant invitation create their account once they prove the invited address.",
+		},
+		"access.admit_domain_join": {
+			description: "In mode invite, lets a person create an account when their email domain lets its people join a tenant, once they prove the address.",
+		},
+		"access.admit_managed_accounts": {
+			description: "Lets tenant owners and admins create accounts their tenant manages, on a domain verified for the tenant, where the server has managed accounts on (GATEWAY_MANAGED_ACCOUNTS_ENABLED).",
+		},
+		"access.admit_managed_accounts_self_service": {
+			description: "Extends admit_managed_accounts to tenants their users created themselves. Only valid with admit_managed_accounts.",
+		},
+
+		"products.*.minimum_age_band": {
+			description:   "The youngest age band the product gives a session to. Empty sets no age limit. Letter case and surrounding space are ignored.",
+			allowedValues: minimumAgeBands,
+		},
+
+		"assurance.ios.team_id": {
+			description: "The Apple Developer team id of the iOS app whose attestations the project accepts.",
+		},
+		"assurance.ios.bundle_id": {
+			description: "The bundle id of that app.",
+		},
+		"assurance.ios.env": {
+			description:   "The App Attest environment the app's keys are generated in. Use development for an app run from Xcode.",
+			allowedValues: assuranceIOSEnvs,
+			defaultJSON:   strconv.Quote(assuranceIOSEnvs[0]),
+		},
+		"assurance.android.package_name": {
+			description: "The package name of the Android app whose Play Integrity verdicts the project accepts.",
+		},
+		"assurance.android.cert_sha256_digests": {
+			description: "The SHA-256 digests of the app's signing certificates, in unpadded base64url as Play reports them.",
+		},
+		"assurance.android.service_account_key_enc": {
+			description: "The Google service-account key that decodes Play Integrity verdicts, encrypted by the server.",
+			setByRPC:    rpcSetProjectAssurance,
+		},
+
+		"anonymous.enabled": {
+			description: "Lets clients sign in anonymously, with an account that has no credential.",
+		},
+
+		"jurisdictions.default": {
+			description: "The market whose thresholds apply to an account with no market of its own. It names a key of jurisdictions.thresholds.",
+		},
+		"jurisdictions.thresholds.*.child_max_age": {
+			description: "The oldest age, in years, that counts as a child in this market.",
+			minimum:     bound(minChildMaxAge),
+		},
+		"jurisdictions.thresholds.*.adult_age": {
+			description: "The age, in years, from which an account is an adult in this market. It is above child_max_age, and the ages between the two are teens.",
+			minimum:     bound(minChildMaxAge + 1),
+		},
+
+		"accounts.domain": {
+			description: "The domain on which the project gives every permanent account an address of its own. Empty gives none.",
+			format:      SettingFormatDomain,
+		},
+		"accounts.email_signup": {
+			description:   "Who creates accounts identified by an email address: self (the person signs up), admin (only an admin creates them) or off (nobody does). Letter case and surrounding space are ignored.",
+			allowedValues: signupModes,
+			defaultJSON:   strconv.Quote(SignupSelf),
+		},
+		"accounts.username_signup": {
+			description:   "Who creates accounts identified by a username: self, admin or off, as for email_signup.",
+			allowedValues: signupModes,
+			defaultJSON:   strconv.Quote(SignupOff),
+		},
+
+		"tenants.self_service": {
+			description: "Lets a signed-in user create a tenant they own.",
+		},
+
+		"recovery_emails.enabled": {
+			description: "Lets a signed-in user add recovery email addresses to their account.",
+		},
+		"recovery_emails.max": {
+			description: "How many recovery emails one account may hold. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxRecoveryEmailsMax),
+			defaultJSON: strconv.Itoa(defaultRecoveryEmailsMax),
+		},
+		"recovery_emails.reauth_max_age_seconds": {
+			description: "How recently, in seconds, a user must have signed in to add or remove a recovery email. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxRecoveryEmailsReauthMaxAgeSeconds),
+			defaultJSON: strconv.Itoa(defaultRecoveryEmailsReauthMaxAgeSeconds),
+		},
+		"recovery_emails.sign_in": {
+			description: "Lets a code or link emailed to a recovery email sign in to the account that holds it.",
+		},
+		"recovery_emails.hold_seconds": {
+			description: "How long, in seconds, the recovery hold that such a sign-in starts lasts. Until it ends, that session changes nothing about the account's security. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxRecoveryHoldSeconds),
+			defaultJSON: strconv.Itoa(defaultRecoveryHoldSeconds),
+		},
+
+		"phone.enabled": {
+			description: "false turns phone verification off for the project where the server has it on. Absent follows the server. true changes nothing: a project cannot verify phones the server has no sender for.",
+			defaultJSON: jsonNull,
+		},
+		"phone.unique": {
+			description: "Keeps a verified number on one account of the project at a time.",
+		},
+		"phone.reassign_after_seconds": {
+			description: "How long, in seconds, after its holder verified a number another account that proves it may take it. 0 never moves a number its holder has not released. Only valid with unique.",
+			minimum:     bound(0),
+			maximum:     bound(maxPhoneReassignAfterSeconds),
+		},
+		"phone.allowed_calling_codes": {
+			description: "The country calling codes a number may have. Empty accepts every code.",
+			format:      SettingFormatCallingCode,
+		},
+		"phone.channels": {
+			description:   "The delivery channels, in the order they are tried: sms, and message for a messaging-app template. A channel left out is never used.",
+			allowedValues: phoneChannels,
+			defaultJSON:   `["` + PhoneChannelSMS + `"]`,
+		},
+		"phone.message_template": {
+			description: "The name of the messaging-app template the message channel sends, as registered with the provider. Needed once channels lists message.",
+			maxLength:   maxPhoneMessageTemplateLen,
+		},
+		"phone.message_language": {
+			description: "The language code of that template, such as en_US.",
+			maxLength:   maxPhoneMessageTemplateLen,
+		},
+	}
+
+	addBrandingSettings(meta, "branding", "the server's")
+	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")
+	return meta
+}
+
+// addBrandingSettings describes a branding block's fields under prefix. The
+// project's block and each product's hold the same fields under the same
+// rules (ProjectBrandingConfig.validate) and differ only in what an empty
+// field falls back to, which fallback names.
+func addBrandingSettings(meta map[string]projectSettingMeta, prefix, fallback string) {
+	fallsBack := func(serverSetting string) string {
+		return " Empty falls back to " + fallback + " " + serverSetting + "."
+	}
+	fields := map[string]projectSettingMeta{
+		"product_name": {
+			description: "The product name shown in the bodies of the emails sent." + fallsBack(config.EnvEmailBrandProductName),
+		},
+		"email_from": {
+			description: "The From address of the emails sent." + fallsBack(config.EnvEmailBrandFrom+", then "+config.EnvSmtpFrom),
+			format:      SettingFormatEmail,
+		},
+		"email_from_name": {
+			description: "The display name shown beside the From address." + fallsBack(config.EnvEmailBrandFromName),
+		},
+		"logo_url": {
+			description: "The logo shown in HTML email." + fallsBack(config.EnvEmailBrandLogoUrl),
+			format:      SettingFormatHTTPSURL,
+		},
+		"primary_color": {
+			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack(config.EnvEmailBrandPrimaryColor),
+		},
+		"support_email": {
+			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack(config.EnvEmailBrandSupportEmail),
+			format:      SettingFormatEmail,
+		},
+		"email_link_base_url": {
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." + fallsBack(config.EnvEmailLinkBaseUrl),
+			format:      SettingFormatHTTPSURL,
+		},
+	}
+	for field, m := range fields {
+		meta[prefix+settingPathSeparator+field] = m
+	}
+}
+
+func bound(v int64) *int64 { return &v }
