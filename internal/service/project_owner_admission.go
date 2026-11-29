@@ -98,15 +98,14 @@ func (s *ProjectConsoleService) projectContext(ctx context.Context, projectID st
 }
 
 // appointableProject returns the project an operator names, by its trimmed
-// id. The developer project is refused: its members would manage the
-// console's own accounts and who may sign in to it, which is the host's.
+// id. The developer and staff projects are refused (hostProject).
 func (s *ProjectConsoleService) appointableProject(ctx context.Context, projectID string) (*AdminProject, error) {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	if projectID == s.developerProjectID {
-		return nil, fmt.Errorf("%w: the developer project has no members; its accounts are the console's own", ErrInvalidArgument)
+	if s.hostProject(projectID) {
+		return nil, fmt.Errorf("%w: the developer and staff projects have no members; the host manages them", ErrInvalidArgument)
 	}
 	project, err := s.projects.ActiveProjectByID(ctx, projectID)
 	if err != nil {

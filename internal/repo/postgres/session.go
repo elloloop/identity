@@ -10,12 +10,12 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-const sessionColumns = `id, sid, user_id, created_at_ms, revoked_at_ms`
+const sessionColumns = `id, sid, user_id, created_at_ms, revoked_at_ms, second_factor`
 
 func scanSession(row pgx.Row) (*service.SessionRecord, error) {
 	var s service.SessionRecord
 	if err := row.Scan(
-		&s.NodeID, &s.SID, &s.UserID, &s.CreatedAtMs, &s.RevokedAtMs,
+		&s.NodeID, &s.SID, &s.UserID, &s.CreatedAtMs, &s.RevokedAtMs, &s.SecondFactor,
 	); err != nil {
 		return nil, err
 	}
@@ -41,13 +41,13 @@ func (r *pgRepository) CreateSession(ctx context.Context, s *service.SessionReco
 	}
 	const q = `
 		INSERT INTO sessions (
-			id, project_id, sid, user_id, created_at_ms, revoked_at_ms
+			id, project_id, sid, user_id, created_at_ms, revoked_at_ms, second_factor
 		) VALUES (
-			$1, $2, $3, $4, $5, $6
+			$1, $2, $3, $4, $5, $6, $7
 		)`
 	if _, err := r.pool.Exec(
 		ctx, q,
-		id, r.projectID, s.SID, s.UserID, s.CreatedAtMs, s.RevokedAtMs,
+		id, r.projectID, s.SID, s.UserID, s.CreatedAtMs, s.RevokedAtMs, s.SecondFactor,
 	); err != nil {
 		// Surface a sid-collision as ErrAlreadyExists so the service
 		// layer can convert to the right gRPC code; the canonical

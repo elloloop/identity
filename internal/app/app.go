@@ -135,13 +135,9 @@ type Deps struct {
 	// deployment has.
 	Projects service.ProjectLister
 
-	// PlatformAdminStore backs the trust-on-first-use first-admin bootstrap
-	// (CreateFirstPlatformAdmin). Non-nil ONLY for the postgres driver; when
-	// nil the bootstrap RPC returns Unimplemented. The bootstrap stays
-	// zero-config only when no admin secret is set: when Config.AdminAPISecret
-	// is configured it is secret-gated like the other admin RPCs, and
-	// Config.DisableFirstAdminBootstrap closes it entirely. It self-secures by
-	// closing once any admin exists.
+	// PlatformAdminStore holds the platform-admin grants (ADR-0023). Non-nil
+	// ONLY for the postgres driver; when nil platform admins are off and
+	// CreateFirstPlatformAdmin returns Unimplemented.
 	PlatformAdminStore service.PlatformAdminStore
 	// ProjectMemberStore records which console accounts manage which project
 	// (ADR-0022). Non-nil ONLY for the postgres driver; with it nil the
@@ -1010,6 +1006,7 @@ func New(deps Deps) (*Built, error) {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc)
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger)
+	configureStaff(controlAdminSvc, deps, repo, logger)
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	var teammateKeys *service.TeammateKeyService
@@ -1586,6 +1583,25 @@ func sessionInvalidator(cache *middleware.SessionCache) service.SessionInvalidat
 // than splitting it across the wiring. users resolves an account in a named
 // project, as for buildMembershipService; the service requires it, so without
 // one there is no service.
+// configureStaff lets the operator RPCs admit platform admins of the staff
+// project (ADR-0023) when GATEWAY_STAFF_PROJECT_ID is set and the build has a
+// control plane. Without one the setting is refused at boot by
+// Config.Validate, so reaching here without a service means memory.
+func configureStaff(svc *service.ControlPlaneAdminService, deps Deps, repo service.Repository, logger *zap.Logger) {
+	if svc == nil || deps.Config == nil || deps.Config.StaffProjectID == "" {
+		return
+	}
+	svc.WithStaff(service.StaffAccess{
+		ProjectID:    deps.Config.StaffProjectID,
+		ReauthMaxAge: deps.Config.StaffReauthMaxAge(),
+		Accounts:     repo,
+		Config:       deps.Config,
+	})
+	logger.Info("platform_admins_enabled",
+		zap.String("staff_project_id", deps.Config.StaffProjectID),
+		zap.Duration("reauth_max_age", deps.Config.StaffReauthMaxAge()))
+}
+
 func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger) *service.ControlPlaneAdminService {
 	if deps.ControlPlaneStore == nil || deps.TenantStore == nil || deps.MembershipStore == nil || users == nil {
 		return nil
@@ -1638,6 +1654,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 	logger.Info("project_console_enabled", zap.String("developer_project_id", deps.Config.DeveloperProjectID))
 	return service.NewProjectConsoleService(service.ProjectConsoleDeps{
 		DeveloperProjectID: deps.Config.DeveloperProjectID,
+		StaffProjectID:     deps.Config.StaffProjectID,
 		Members:            deps.ProjectMemberStore,
 		Settings:           deps.ControlPlaneStore,
 		Projects:           deps.ActiveProjects,

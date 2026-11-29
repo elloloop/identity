@@ -85,6 +85,47 @@ data migration.
   keeps the memberships.
 - `0076_exempt_console_from_agent_revocation` (SQLite `0037`) replaces one
   function in place and locks no table.
+## Next — platform admins: the staff project's accounts can act as the operator, with their own sign-in (migrations `0073_add_session_second_factor` and `0074_add_platform_admin_grants`, schema 74; SQLite `0036`; additive RPCs `AdminGrantPlatformAdmin`, `AdminRevokePlatformAdmin`, `AdminListPlatformAdmins`; audit events `platform_admin_refused`, `platform_admin_granted`, `platform_admin_revoked`; `GATEWAY_STAFF_PROJECT_ID`, `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS`; **`CreateFirstPlatformAdmin` now always requires the admin secret**; `OperatorCredentials`, `PlatformAdminStore`, `ControlPlaneAdminService.WithStaff` (Go API))
+
+See [ADR-0023](./adr/0023-staff-and-developer-projects.md). Nothing changes until `GATEWAY_STAFF_PROJECT_ID` is set, except the bootstrap (below).
+
+- **What it is.** Set `GATEWAY_STAFF_PROJECT_ID` to name a staff project. The server creates it at boot if no project has that id, with sign-up by invitation only; point it at an existing project to use that one. Accounts of the staff project can then be granted **platform admin**, and every operator RPC (every `Admin*` RPC, the project-config, auth-domain and login-policy RPCs, and the tenant operations) accepts a platform admin's access token in `Authorization` as it accepts the admin secret. A host can build its own admin UI on the operator RPCs without putting the admin secret in a browser.
+- **Requirements.** `GATEWAY_STAFF_PROJECT_ID` needs the postgres driver and `GATEWAY_REVOCATION_MODE=session`, and must differ from the default project; boot refuses otherwise.
+- **When a token is admitted.** On every call, read from the store:
+  - the request resolves to the staff project (send its publishable key in `X-Project-Key`, minted with `AdminCreateProjectCredential`, or use its auth domain);
+  - the account is an active person with a verified email, not managed by a tenant, and holds a grant;
+  - the token's session exists, is not revoked, and was opened by a sign-in that proved a second factor: a TOTP or recovery code, or a passkey with user verification. A recovery-email session never qualifies;
+  - a change needs a sign-in no older than `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS` (60 to 3600, default 900); otherwise `FAILED_PRECONDITION` `reauthentication_required`.
+
+  Every other refusal is `PERMISSION_DENIED`, the same for every check, and is audited in the staff project as `platform_admin_refused` with the reason.
+- **Second factor on sessions.** Each session now records whether its sign-in proved a second factor. Sessions that existed before the upgrade read as not, so a platform admin signs in again after upgrading.
+- **What only the admin secret may do.** `CreateFirstPlatformAdmin`; revoking the last platform admin; and a change to the staff project that would end the caller's own sign-in to it (an access policy that no longer admits them, or `login.allowed_methods` that exclude every method their account has), which a platform admin gets as `FAILED_PRECONDITION`.
+- **Getting started.**
+  1. Set `GATEWAY_STAFF_PROJECT_ID`, `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_ADMIN_API_SECRET`.
+  2. Mint the staff project a publishable key: `AdminCreateProjectCredential{project_id: <staff>, kind: "publishable"}`.
+  3. `CreateFirstPlatformAdmin{email}` with the admin secret. It makes an active, verified account of the staff project with the in-project admin role, and grants it.
+  4. Sign in as that account (with the staff project's key), enroll TOTP (`BeginTotpSetup`, `VerifyTotpSetup`) or a passkey, and sign in again with it. That session's token now acts as the operator.
+  5. Invite more staff into the staff project (`InviteUser`, as its in-project admin) and grant them with `AdminGrantPlatformAdmin`.
+- **Browsers.** A host UI on another origin calls the operator RPCs cross-origin. The preflight carries no project key, so it resolves by `Host`: add the UI's origin to `GATEWAY_ALLOWED_ORIGINS`.
+
+### Breaking: the first-admin bootstrap
+
+`CreateFirstPlatformAdmin` used to be trust-on-first-use, open without a credential when no admin secret was set, and wrote a row to `platform_admins` that nothing ever signed in. An account it makes can now act as the operator, so:
+
+- it always requires `GATEWAY_ADMIN_API_SECRET` (`UNIMPLEMENTED` without one, `PERMISSION_DENIED` for a wrong one) and `GATEWAY_STAFF_PROJECT_ID` (`FAILED_PRECONDITION` without one);
+- it refuses an address the staff project already has an account for (`ALREADY_EXISTS`): grant that account instead;
+- `platform_admins` is dropped by migration 0074. Its rows conferred nothing and are not carried over; make the first platform admin again.
+
+### Go API
+
+- Every operator method on `ControlPlaneAdminService` takes `caller service.OperatorCredentials` in place of `secret string`. `OperatorCredentials` gains `Staff StaffCaller`, the verified token identity; the Connect handler fills it from the identity headers the auth middleware sets.
+- `PlatformAdminStore` is now the grant store (`GrantPlatformAdmin`, `RevokePlatformAdmin`, `IsPlatformAdmin`, `ListPlatformAdmins`); `PlatformAdmin` and its statuses are gone.
+- `ControlPlaneAdminService.WithStaff(StaffAccess{...})` turns platform admins on; `identityserver` does it from `GATEWAY_STAFF_PROJECT_ID`.
+- `audit.ContextWithActor` names the actor of every event logged under a context that names none.
+
+### Migration
+
+`0073_add_session_second_factor` adds a boolean with a constant default to `sessions`: a catalog-only change that briefly takes ACCESS EXCLUSIVE on `sessions`. `0074_add_platform_admin_grants` creates `platform_admin_grants` with foreign keys to `projects` and `users` (SHARE ROW EXCLUSIVE on both while the triggers are added) and drops `platform_admins`. Both bound the lock wait with `lock_timeout` 10s; on a timeout, `identity migrate force` the previous version and migrate again. Rolling back restores an empty `platform_admins` and leaves no platform admin.
 
 ## Next — project console: a project's own members manage it, signed in with an account (migration `0072_add_project_members`, schema 72; additive RPCs `CreateProject`, `ListMyProjects`, `GetProjectSettings`, `UpdateProjectSettings`; audit events `project_created`, `project_settings_updated`; `GATEWAY_CONSOLE_ENABLED`, `GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED`, `GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT` (all off by default); a page at `/console/`; `ProjectMemberStore`, `ProjectConsoleService` (Go API))
 

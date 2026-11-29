@@ -596,33 +596,39 @@ func TestListAndRemoveMembers(t *testing.T) {
 	}
 }
 
-// The operator's RPCs take the admin secret, and need the console.
-func TestAdminProjectMembers_Authorization(t *testing.T) {
-	f := newOwnersFixture(t)
-	admin := NewControlPlaneAdminService("operator-secret", false, nil, nil, nil, nil, f.users, nil, nil, nil, nil, nil)
+// projectMemberCalls are the three operator RPCs on a project's console
+// members, each as a call made with the given credentials.
+func projectMemberCalls(admin *ControlPlaneAdminService) map[string]func(context.Context, OperatorCredentials) error {
 	req := OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionExistingAccount, UserID: testConsoleOwner}
-	calls := map[string]func(OperatorCredentials) error{
-		"AdminAppointProjectOwner": func(c OperatorCredentials) error {
-			_, err := admin.AdminAppointProjectOwner(context.Background(), c, req)
+	return map[string]func(context.Context, OperatorCredentials) error{
+		"AdminAppointProjectOwner": func(ctx context.Context, c OperatorCredentials) error {
+			_, err := admin.AdminAppointProjectOwner(ctx, c, req)
 			return err
 		},
-		"AdminListProjectMembers": func(c OperatorCredentials) error {
-			_, _, err := admin.AdminListProjectMembers(context.Background(), c, testAppointedProject)
+		"AdminListProjectMembers": func(ctx context.Context, c OperatorCredentials) error {
+			_, _, err := admin.AdminListProjectMembers(ctx, c, testAppointedProject)
 			return err
 		},
-		"AdminRemoveProjectMember": func(c OperatorCredentials) error {
-			return admin.AdminRemoveProjectMember(context.Background(), c, testAppointedProject, testConsoleOwner, "")
+		"AdminRemoveProjectMember": func(ctx context.Context, c OperatorCredentials) error {
+			return admin.AdminRemoveProjectMember(ctx, c, testAppointedProject, testConsoleOwner, "")
 		},
 	}
-	for name, call := range calls {
-		if err := call(OperatorCredentials{AdminSecret: "operator-secret"}); !errors.Is(err, ErrUnimplemented) {
+}
+
+// The operator's RPCs take the admin secret, and need the console.
+func TestAdminProjectMembers_AdminSecret(t *testing.T) {
+	f := newOwnersFixture(t)
+	admin := newAdminFixture("operator-secret").svc
+	ctx := context.Background()
+	for name, call := range projectMemberCalls(admin) {
+		if err := call(ctx, OperatorCredentials{AdminSecret: "operator-secret"}); !errors.Is(err, ErrUnimplemented) {
 			t.Errorf("%s without the console: err = %v, want ErrUnimplemented", name, err)
 		}
 	}
 	admin.WithProjectConsole(f.svc)
-	for name, call := range calls {
+	for name, call := range projectMemberCalls(admin) {
 		for _, wrong := range []OperatorCredentials{{}, {AdminSecret: "guess"}, {TenantOperatorKey: "ok_public.secret"}} {
-			if err := call(wrong); !errors.Is(err, ErrPermissionDenied) {
+			if err := call(ctx, wrong); !errors.Is(err, ErrPermissionDenied) {
 				t.Errorf("%s with %+v: err = %v, want ErrPermissionDenied", name, wrong, err)
 			}
 		}
@@ -630,13 +636,113 @@ func TestAdminProjectMembers_Authorization(t *testing.T) {
 	if len(f.members.byProject[testAppointedProject]) != 0 {
 		t.Fatal("an unauthorized call appointed an owner")
 	}
+	calls := projectMemberCalls(admin)
 	for _, name := range []string{"AdminAppointProjectOwner", "AdminListProjectMembers", "AdminRemoveProjectMember"} {
-		if err := calls[name](OperatorCredentials{AdminSecret: "operator-secret"}); err != nil {
+		if err := calls[name](ctx, OperatorCredentials{AdminSecret: "operator-secret"}); err != nil {
 			t.Errorf("%s with the secret: %v", name, err)
 		}
 	}
-	unset := NewControlPlaneAdminService("", false, nil, nil, nil, nil, f.users, nil, nil, nil, nil, nil).WithProjectConsole(f.svc)
-	if _, err := unset.AdminAppointProjectOwner(context.Background(), OperatorCredentials{}, req); !errors.Is(err, ErrUnimplemented) {
-		t.Errorf("with no admin secret configured: err = %v, want ErrUnimplemented", err)
+	// An appointment the admin secret makes names nobody as its actor.
+	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
+	if len(appointed) != 1 || f.audit.actors[appointed[0]] != "" {
+		t.Errorf("project_owner_appointed actors = %v, want none for the admin secret", f.audit.actors)
+	}
+
+	unset := newAdminFixture("").svc.WithProjectConsole(f.svc)
+	for name, call := range projectMemberCalls(unset) {
+		if err := call(ctx, OperatorCredentials{}); !errors.Is(err, ErrUnimplemented) {
+			t.Errorf("%s with no admin secret configured: err = %v, want ErrUnimplemented", name, err)
+		}
+	}
+}
+
+// A platform admin acts as the operator on a project's members, under the
+// checks every operator call of theirs passes: a grant read on each call, the
+// staff project's own token, and a recent sign-in for a change.
+func TestAdminProjectMembers_PlatformAdmin(t *testing.T) {
+	f := newOwnersFixture(t)
+	staff := newStaffFixture(t, "")
+	staff.svc.WithProjectConsole(f.svc)
+	calls := projectMemberCalls(staff.svc)
+	admin := asStaff(staff.adminID, testStaffSession)
+
+	for _, name := range []string{"AdminAppointProjectOwner", "AdminListProjectMembers"} {
+		if err := calls[name](staffCtx(), admin); err != nil {
+			t.Fatalf("%s by a platform admin: %v", name, err)
+		}
+	}
+	if got := f.members.role(testAppointedProject, testConsoleOwner); got != ProjectRoleOwner {
+		t.Fatalf("role = %q, want owner", got)
+	}
+	// The appointment is recorded with the platform admin as its actor.
+	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
+	if len(appointed) != 1 || f.audit.actors[appointed[0]] != staff.adminID || f.audit.targets[appointed[0]] != testConsoleOwner {
+		t.Errorf("project_owner_appointed = actors %v targets %v, want the platform admin appointing the account", f.audit.actors, f.audit.targets)
+	}
+
+	// A change needs a recent sign-in; a read does not.
+	stale := admin
+	stale.Staff.SignIn.AuthTimeSec = testStaffNow.Add(-testReauthMaxAge - time.Minute).Unix()
+	if err := calls["AdminRemoveProjectMember"](staffCtx(), stale); !errors.Is(err, ErrOperatorSignInTooOld) {
+		t.Errorf("a removal with a stale sign-in: err = %v, want ErrOperatorSignInTooOld", err)
+	}
+	if err := calls["AdminAppointProjectOwner"](staffCtx(), stale); !errors.Is(err, ErrOperatorSignInTooOld) {
+		t.Errorf("an appointment with a stale sign-in: err = %v, want ErrOperatorSignInTooOld", err)
+	}
+	if err := calls["AdminListProjectMembers"](staffCtx(), stale); err != nil {
+		t.Errorf("a listing with a stale sign-in: %v", err)
+	}
+
+	// A token of another project, an account with no grant and no credential
+	// at all are refused, and change nothing.
+	other := staff.addStaffAccount(t, "colleague@example.com", "session-colleague", true)
+	for name, call := range calls {
+		for label, attempt := range map[string]struct {
+			ctx    context.Context
+			caller OperatorCredentials
+		}{
+			"a token of another project":  {consoleCtx(), admin},
+			"an account with no grant":    {staffCtx(), asStaff(other, "session-colleague")},
+			"an account that is not here": {staffCtx(), asStaff("user-nobody", testStaffSession)},
+			"no credential":               {staffCtx(), OperatorCredentials{}},
+		} {
+			if err := call(attempt.ctx, attempt.caller); !errors.Is(err, ErrPermissionDenied) {
+				t.Errorf("%s by %s: err = %v, want ErrPermissionDenied", name, label, err)
+			}
+		}
+	}
+	if got := f.members.role(testAppointedProject, testConsoleOwner); got != ProjectRoleOwner {
+		t.Fatalf("a refused removal took the membership: role = %q", got)
+	}
+
+	// A revoked grant refuses the very next call.
+	if _, err := staff.admins.RevokePlatformAdmin(t.Context(), testStaffProject, staff.adminID, true); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	for name, call := range calls {
+		if err := call(staffCtx(), admin); !errors.Is(err, ErrPermissionDenied) {
+			t.Errorf("%s after the grant was revoked: err = %v, want ErrPermissionDenied", name, err)
+		}
+	}
+}
+
+// The host's own projects have no console members, by appointment or by a row
+// someone put in the store.
+func TestHostProjectsHaveNoMembers(t *testing.T) {
+	f := newOwnersFixture(t)
+	f.svc.staffProjectID = testStaffProject
+	f.addProject(testStaffProject, ProjectAccessConfig{Mode: AccessModeInvite})
+	for _, projectID := range []string{testConsoleProject, testStaffProject} {
+		_, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: projectID, Method: OwnerAdmissionExistingAccount, UserID: testConsoleOwner})
+		if !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("appointing an owner of %s: err = %v, want ErrInvalidArgument", projectID, err)
+		}
+		f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
+		if _, _, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID); !errors.Is(err, ErrPermissionDenied) {
+			t.Errorf("a stored membership of %s reading its settings: err = %v, want ErrPermissionDenied", projectID, err)
+		}
+		if _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, projectID, "", "", 0); !errors.Is(err, ErrPermissionDenied) {
+			t.Errorf("a stored membership of %s listing its users: err = %v, want ErrPermissionDenied", projectID, err)
+		}
 	}
 }

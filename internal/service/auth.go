@@ -972,6 +972,13 @@ type SessionRecord struct {
 	UserID      string
 	CreatedAtMs int64 // epoch ms
 	RevokedAtMs int64 // epoch ms; 0 = active
+	// SecondFactor records that the sign-in which opened the session proved
+	// a second factor: a TOTP code or recovery code after the primary
+	// method, or a passkey with user verification. It is written once, when
+	// the session is created, and a refresh keeps the session, so it holds
+	// for the session's whole life. Access tokens do not carry it; a check
+	// that needs it reads the session.
+	SecondFactor bool
 }
 
 // RefreshTokenRecord represents a stored refresh token.
@@ -1496,11 +1503,11 @@ var (
 	// wrong); this is a state precondition, mapped to
 	// CodeFailedPrecondition.
 	ErrLastOwner = errors.New("a tenant must keep an active owner")
-	// ErrPlatformAdminExists is returned by CreateFirstPlatformAdmin once any
-	// platform admin already exists: the zero-config bootstrap is a one-time
-	// path that permanently closes after the first admin is created, so a
-	// later call cannot escalate to operator. It is a state precondition (not
-	// an authorization failure), mapped to CodeFailedPrecondition.
+	// ErrPlatformAdminExists is returned by CreateFirstPlatformAdmin once the
+	// staff project has any platform admin: the bootstrap makes only the
+	// first, and later ones are granted by a platform admin or the admin
+	// secret (AdminGrantPlatformAdmin). It is a state precondition (not an
+	// authorization failure), mapped to CodeFailedPrecondition.
 	ErrPlatformAdminExists = errors.New("a platform admin already exists; bootstrap is closed")
 	// ErrFirstAdminBootstrapDisabled is returned by CreateFirstPlatformAdmin
 	// when GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP is true: an operator who
@@ -2460,9 +2467,10 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 	if s.cfg.RevocationMode == config.RevocationModeSession {
 		sid = generateSessionID()
 		if _, err := s.repo(ctx).CreateSession(ctx, &SessionRecord{
-			SID:         sid,
-			UserID:      user.ID,
-			CreatedAtMs: now,
+			SID:          sid,
+			UserID:       user.ID,
+			CreatedAtMs:  now,
+			SecondFactor: provenance.SecondFactor,
 		}); err != nil {
 			return "", "", fmt.Errorf("creating session: %w", err)
 		}

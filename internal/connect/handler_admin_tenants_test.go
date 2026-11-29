@@ -287,7 +287,7 @@ func TestTenantOperatorKey_Handler(t *testing.T) {
 	}}
 	members := &connectMembershipStore{}
 	svc := service.NewControlPlaneAdminService(handlerAdminSecret, false, handlerSecretsKey(), &adminControlStore{}, store, members, users, &adminLoginPolicyStore{}, &connectPlatformAdminStore{}, &adminDNSResolver{txt: map[string][]string{}}, nil, zap.NewNop())
-	minted, err := svc.AdminCreateProjectCredential(ctx, handlerAdminSecret, testProjectID, service.CredentialKindTenantOperator)
+	minted, err := svc.AdminCreateProjectCredential(ctx, service.OperatorCredentials{AdminSecret: handlerAdminSecret}, testProjectID, service.CredentialKindTenantOperator)
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}

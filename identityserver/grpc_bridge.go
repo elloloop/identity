@@ -1304,3 +1304,15 @@ func (b *grpcBridge) CompletePasskeyEligibilityVerification(ctx context.Context,
 	}
 	return invoke(ctx, b, in, b.h.CompletePasskeyEligibilityVerification)
 }
+
+func (b *grpcBridge) AdminGrantPlatformAdmin(ctx context.Context, in *identitypb.AdminGrantPlatformAdminRequest) (*identitypb.AdminGrantPlatformAdminResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminGrantPlatformAdmin)
+}
+
+func (b *grpcBridge) AdminRevokePlatformAdmin(ctx context.Context, in *identitypb.AdminRevokePlatformAdminRequest) (*identitypb.AdminRevokePlatformAdminResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminRevokePlatformAdmin)
+}
+
+func (b *grpcBridge) AdminListPlatformAdmins(ctx context.Context, in *identitypb.AdminListPlatformAdminsRequest) (*identitypb.AdminListPlatformAdminsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminListPlatformAdmins)
+}

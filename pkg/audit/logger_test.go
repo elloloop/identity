@@ -213,6 +213,29 @@ func TestWithActor(t *testing.T) {
 	}
 }
 
+// The context's actor names an event that names none of its own, and never
+// becomes its target; an explicit WithActor wins.
+func TestContextWithActor(t *testing.T) {
+	w := &fakeWriter{}
+	l := NewLogger(w, "t", zap.NewNop())
+	ctx := ContextWithActor(context.Background(), "operator-1")
+
+	l.Log(ctx, EventProjectConfigUpdated)
+	data := w.lastCall().Ops[0].Data
+	if data[fieldActorUserID] != "operator-1" {
+		t.Errorf("actor = %v, want the context's operator-1", data[fieldActorUserID])
+	}
+	if data[fieldTargetUserID] != "" {
+		t.Errorf("target = %v, want none: the context's actor is not the event's subject", data[fieldTargetUserID])
+	}
+
+	l.Log(ctx, EventProjectConfigUpdated, WithActor("user-2"), WithTarget("user-3"))
+	data = w.lastCall().Ops[0].Data
+	if data[fieldActorUserID] != "user-2" || data[fieldTargetUserID] != "user-3" {
+		t.Errorf("explicit actor/target = %v/%v, want user-2/user-3", data[fieldActorUserID], data[fieldTargetUserID])
+	}
+}
+
 // TestWithTarget verifies the WithTarget option overrides the default.
 func TestWithTarget(t *testing.T) {
 	w := &fakeWriter{}

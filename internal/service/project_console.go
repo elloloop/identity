@@ -194,7 +194,11 @@ type ProjectConsoleDeps struct {
 	// (GATEWAY_DEVELOPER_PROJECT_ID). Its config's console section is the
 	// console's settings.
 	DeveloperProjectID string
-	Members            ProjectMemberStore
+	// StaffProjectID is the project the host's own staff sign in to
+	// (GATEWAY_STAFF_PROJECT_ID), "" when there is none. Like the developer
+	// project it is the host's to manage and has no console members.
+	StaffProjectID string
+	Members        ProjectMemberStore
 	Settings           ProjectSettingsStore
 	// Projects reads the project an operator names: that it is active, and
 	// what it is called.
@@ -230,6 +234,7 @@ type ProjectConsoleDeps struct {
 // constructs none and the handler answers Unimplemented.
 type ProjectConsoleService struct {
 	developerProjectID string
+	staffProjectID     string
 	members            ProjectMemberStore
 	settings           ProjectSettingsStore
 	projects           ActiveProjectStore
@@ -257,6 +262,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 	}
 	return &ProjectConsoleService{
 		developerProjectID: deps.DeveloperProjectID,
+		staffProjectID:     deps.StaffProjectID,
 		members:            deps.Members,
 		settings:           deps.Settings,
 		projects:           deps.Projects,
@@ -372,6 +378,15 @@ func (s *ProjectConsoleService) requireConsoleChange(ctx context.Context, caller
 	return caller, nil
 }
 
+// hostProject reports whether projectID is one of the projects the host
+// keeps to itself: the developer project, whose accounts are the console's
+// own, and the staff project, whose accounts are the host's staff. A member
+// of either would manage who signs in to the console or to the host's own
+// tools, so neither has members, whatever a row in the store says.
+func (s *ProjectConsoleService) hostProject(projectID string) bool {
+	return projectID == s.developerProjectID || (s.staffProjectID != "" && projectID == s.staffProjectID)
+}
+
 // requireMember returns projectID as its member callerID sees it. A project
 // the caller does not belong to is refused exactly as one that does not
 // exist, so the answer says nothing about other people's projects.
@@ -384,7 +399,7 @@ func (s *ProjectConsoleService) requireMember(ctx context.Context, callerID, pro
 	if err != nil {
 		return nil, err
 	}
-	if project == nil {
+	if project == nil || s.hostProject(projectID) {
 		return nil, fmt.Errorf("%w: not a member of this project", ErrPermissionDenied)
 	}
 	return project, nil

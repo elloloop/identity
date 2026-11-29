@@ -183,6 +183,9 @@ const (
 	IdentityService_AdminRestoreTenant_FullMethodName                     = "/identity.v1.IdentityService/AdminRestoreTenant"
 	IdentityService_AdminRecoverTenantOwnership_FullMethodName            = "/identity.v1.IdentityService/AdminRecoverTenantOwnership"
 	IdentityService_CreateFirstPlatformAdmin_FullMethodName               = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
+	IdentityService_AdminGrantPlatformAdmin_FullMethodName                = "/identity.v1.IdentityService/AdminGrantPlatformAdmin"
+	IdentityService_AdminRevokePlatformAdmin_FullMethodName               = "/identity.v1.IdentityService/AdminRevokePlatformAdmin"
+	IdentityService_AdminListPlatformAdmins_FullMethodName                = "/identity.v1.IdentityService/AdminListPlatformAdmins"
 	IdentityService_ListLinkedIdentities_FullMethodName                   = "/identity.v1.IdentityService/ListLinkedIdentities"
 	IdentityService_LinkIdentity_FullMethodName                           = "/identity.v1.IdentityService/LinkIdentity"
 	IdentityService_UnlinkIdentity_FullMethodName                         = "/identity.v1.IdentityService/UnlinkIdentity"
@@ -793,10 +796,12 @@ type IdentityServiceClient interface {
 	SetUserQuota(ctx context.Context, in *SetUserQuotaRequest, opts ...grpc.CallOption) (*SetUserQuotaResponse, error)
 	// Control-plane admin (redesign). PLATFORM-operator RPCs that provision
 	// projects/tenants/credentials out-of-band. Authenticated by the shared
-	// admin secret in the "X-Admin-Secret" header (NOT a user JWT); disabled
-	// (UNIMPLEMENTED) unless GATEWAY_ADMIN_API_SECRET is set. The tenant
-	// operations documented on AdminGetTenant also accept a tenant_operator
-	// credential in "X-Tenant-Operator-Key", whether or not the secret is set.
+	// admin secret in the "X-Admin-Secret" header, or by a platform admin's
+	// access token in Authorization (see AdminGrantPlatformAdmin for the
+	// conditions); UNIMPLEMENTED when neither GATEWAY_ADMIN_API_SECRET nor
+	// GATEWAY_STAFF_PROJECT_ID is set. The tenant operations documented on
+	// AdminGetTenant also accept a tenant_operator credential in
+	// "X-Tenant-Operator-Key", whether or not the secret is set.
 	AdminCreateProject(ctx context.Context, in *AdminCreateProjectRequest, opts ...grpc.CallOption) (*AdminCreateProjectResponse, error)
 	AdminCreateProjectCredential(ctx context.Context, in *AdminCreateProjectCredentialRequest, opts ...grpc.CallOption) (*AdminCreateProjectCredentialResponse, error)
 	// Revokes a project credential of any kind. Operator-only, like the other
@@ -971,13 +976,49 @@ type IdentityServiceClient interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(ctx context.Context, in *AdminRecoverTenantOwnershipRequest, opts ...grpc.CallOption) (*AdminRecoverTenantOwnershipResponse, error)
-	// Trust-on-first-use bootstrap of the FIRST platform admin: succeeds only
-	// while platform_admins is empty, then permanently closes (FAILED_PRECONDITION).
-	// Zero-config only when GATEWAY_ADMIN_API_SECRET is unset; when it is set the
-	// call requires the X-Admin-Secret header (PERMISSION_DENIED otherwise), and
-	// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP=true closes it entirely
-	// (FAILED_PRECONDITION). Postgres-only; the memory driver returns UNIMPLEMENTED.
+	// Makes the staff project's first platform admin, with the admin secret
+	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(ctx context.Context, in *CreateFirstPlatformAdminRequest, opts ...grpc.CallOption) (*CreateFirstPlatformAdminResponse, error)
+	// Platform admins (ADR-0023). A platform admin is an account of the staff
+	// project (GATEWAY_STAFF_PROJECT_ID) granted the right to act as the
+	// operator: every operator RPC (every Admin* RPC, the project-config and
+	// auth-domain RPCs, the login-policy RPCs, the tenant operations) accepts its
+	// access token in Authorization as it accepts the admin secret. Its token is
+	// admitted only when, read from the store on every call:
+	//   - the request resolves to the staff project (send the staff project's
+	//     publishable key in X-Project-Key, or use its auth domain);
+	//   - the account is an active person with a verified email, not managed by
+	//     a tenant, and holds a grant;
+	//   - the token's session exists, is not revoked, and was opened by a
+	//     sign-in that proved a second factor (a TOTP or recovery code, or a
+	//     passkey with user verification), not by a recovery email;
+	//   - for any change, that sign-in is at most
+	//     GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS old (FAILED_PRECONDITION
+	//     "reauthentication_required" otherwise: sign in again).
+	//
+	// Any other failure is PERMISSION_DENIED, the same for every check, and is
+	// audited in the staff project as platform_admin_refused. Platform admins
+	// need GATEWAY_REVOCATION_MODE=session.
+	//
+	// What only the admin secret may do: CreateFirstPlatformAdmin; revoking
+	// the last platform admin; and a change to the staff project's config that
+	// would end the caller's own sign-in to it (FAILED_PRECONDITION for a
+	// platform admin: an access policy that no longer admits them, or
+	// login.allowed_methods that exclude every method their account has).
+	//
+	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
+	// that is an active person with a verified email (NOT_FOUND for an account
+	// of any other project, INVALID_ARGUMENT for one that is not eligible).
+	// Idempotent: granted is false when the account already held a grant.
+	// FAILED_PRECONDITION when no staff project is configured.
+	AdminGrantPlatformAdmin(ctx context.Context, in *AdminGrantPlatformAdminRequest, opts ...grpc.CallOption) (*AdminGrantPlatformAdminResponse, error)
+	// AdminRevokePlatformAdmin removes user_id's grant; its next operator call
+	// is refused. revoked is false when it held none. FAILED_PRECONDITION when a
+	// platform admin would revoke the last grant: only the admin secret may.
+	AdminRevokePlatformAdmin(ctx context.Context, in *AdminRevokePlatformAdminRequest, opts ...grpc.CallOption) (*AdminRevokePlatformAdminResponse, error)
+	// AdminListPlatformAdmins lists the staff project's platform admins, oldest
+	// grant first.
+	AdminListPlatformAdmins(ctx context.Context, in *AdminListPlatformAdminsRequest, opts ...grpc.CallOption) (*AdminListPlatformAdminsResponse, error)
 	// Self-service linked identities (connected accounts). Authenticated by the
 	// caller's user JWT; each operates only on the caller's own links.
 	ListLinkedIdentities(ctx context.Context, in *ListLinkedIdentitiesRequest, opts ...grpc.CallOption) (*ListLinkedIdentitiesResponse, error)
@@ -2884,6 +2925,36 @@ func (c *identityServiceClient) CreateFirstPlatformAdmin(ctx context.Context, in
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminGrantPlatformAdmin(ctx context.Context, in *AdminGrantPlatformAdminRequest, opts ...grpc.CallOption) (*AdminGrantPlatformAdminResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminGrantPlatformAdminResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminGrantPlatformAdmin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRevokePlatformAdmin(ctx context.Context, in *AdminRevokePlatformAdminRequest, opts ...grpc.CallOption) (*AdminRevokePlatformAdminResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRevokePlatformAdminResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRevokePlatformAdmin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListPlatformAdmins(ctx context.Context, in *AdminListPlatformAdminsRequest, opts ...grpc.CallOption) (*AdminListPlatformAdminsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListPlatformAdminsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListPlatformAdmins_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) ListLinkedIdentities(ctx context.Context, in *ListLinkedIdentitiesRequest, opts ...grpc.CallOption) (*ListLinkedIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListLinkedIdentitiesResponse)
@@ -3861,10 +3932,12 @@ type IdentityServiceServer interface {
 	SetUserQuota(context.Context, *SetUserQuotaRequest) (*SetUserQuotaResponse, error)
 	// Control-plane admin (redesign). PLATFORM-operator RPCs that provision
 	// projects/tenants/credentials out-of-band. Authenticated by the shared
-	// admin secret in the "X-Admin-Secret" header (NOT a user JWT); disabled
-	// (UNIMPLEMENTED) unless GATEWAY_ADMIN_API_SECRET is set. The tenant
-	// operations documented on AdminGetTenant also accept a tenant_operator
-	// credential in "X-Tenant-Operator-Key", whether or not the secret is set.
+	// admin secret in the "X-Admin-Secret" header, or by a platform admin's
+	// access token in Authorization (see AdminGrantPlatformAdmin for the
+	// conditions); UNIMPLEMENTED when neither GATEWAY_ADMIN_API_SECRET nor
+	// GATEWAY_STAFF_PROJECT_ID is set. The tenant operations documented on
+	// AdminGetTenant also accept a tenant_operator credential in
+	// "X-Tenant-Operator-Key", whether or not the secret is set.
 	AdminCreateProject(context.Context, *AdminCreateProjectRequest) (*AdminCreateProjectResponse, error)
 	AdminCreateProjectCredential(context.Context, *AdminCreateProjectCredentialRequest) (*AdminCreateProjectCredentialResponse, error)
 	// Revokes a project credential of any kind. Operator-only, like the other
@@ -4039,13 +4112,49 @@ type IdentityServiceServer interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(context.Context, *AdminRecoverTenantOwnershipRequest) (*AdminRecoverTenantOwnershipResponse, error)
-	// Trust-on-first-use bootstrap of the FIRST platform admin: succeeds only
-	// while platform_admins is empty, then permanently closes (FAILED_PRECONDITION).
-	// Zero-config only when GATEWAY_ADMIN_API_SECRET is unset; when it is set the
-	// call requires the X-Admin-Secret header (PERMISSION_DENIED otherwise), and
-	// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP=true closes it entirely
-	// (FAILED_PRECONDITION). Postgres-only; the memory driver returns UNIMPLEMENTED.
+	// Makes the staff project's first platform admin, with the admin secret
+	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(context.Context, *CreateFirstPlatformAdminRequest) (*CreateFirstPlatformAdminResponse, error)
+	// Platform admins (ADR-0023). A platform admin is an account of the staff
+	// project (GATEWAY_STAFF_PROJECT_ID) granted the right to act as the
+	// operator: every operator RPC (every Admin* RPC, the project-config and
+	// auth-domain RPCs, the login-policy RPCs, the tenant operations) accepts its
+	// access token in Authorization as it accepts the admin secret. Its token is
+	// admitted only when, read from the store on every call:
+	//   - the request resolves to the staff project (send the staff project's
+	//     publishable key in X-Project-Key, or use its auth domain);
+	//   - the account is an active person with a verified email, not managed by
+	//     a tenant, and holds a grant;
+	//   - the token's session exists, is not revoked, and was opened by a
+	//     sign-in that proved a second factor (a TOTP or recovery code, or a
+	//     passkey with user verification), not by a recovery email;
+	//   - for any change, that sign-in is at most
+	//     GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS old (FAILED_PRECONDITION
+	//     "reauthentication_required" otherwise: sign in again).
+	//
+	// Any other failure is PERMISSION_DENIED, the same for every check, and is
+	// audited in the staff project as platform_admin_refused. Platform admins
+	// need GATEWAY_REVOCATION_MODE=session.
+	//
+	// What only the admin secret may do: CreateFirstPlatformAdmin; revoking
+	// the last platform admin; and a change to the staff project's config that
+	// would end the caller's own sign-in to it (FAILED_PRECONDITION for a
+	// platform admin: an access policy that no longer admits them, or
+	// login.allowed_methods that exclude every method their account has).
+	//
+	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
+	// that is an active person with a verified email (NOT_FOUND for an account
+	// of any other project, INVALID_ARGUMENT for one that is not eligible).
+	// Idempotent: granted is false when the account already held a grant.
+	// FAILED_PRECONDITION when no staff project is configured.
+	AdminGrantPlatformAdmin(context.Context, *AdminGrantPlatformAdminRequest) (*AdminGrantPlatformAdminResponse, error)
+	// AdminRevokePlatformAdmin removes user_id's grant; its next operator call
+	// is refused. revoked is false when it held none. FAILED_PRECONDITION when a
+	// platform admin would revoke the last grant: only the admin secret may.
+	AdminRevokePlatformAdmin(context.Context, *AdminRevokePlatformAdminRequest) (*AdminRevokePlatformAdminResponse, error)
+	// AdminListPlatformAdmins lists the staff project's platform admins, oldest
+	// grant first.
+	AdminListPlatformAdmins(context.Context, *AdminListPlatformAdminsRequest) (*AdminListPlatformAdminsResponse, error)
 	// Self-service linked identities (connected accounts). Authenticated by the
 	// caller's user JWT; each operates only on the caller's own links.
 	ListLinkedIdentities(context.Context, *ListLinkedIdentitiesRequest) (*ListLinkedIdentitiesResponse, error)
@@ -4803,6 +4912,15 @@ func (UnimplementedIdentityServiceServer) AdminRecoverTenantOwnership(context.Co
 }
 func (UnimplementedIdentityServiceServer) CreateFirstPlatformAdmin(context.Context, *CreateFirstPlatformAdminRequest) (*CreateFirstPlatformAdminResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateFirstPlatformAdmin not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminGrantPlatformAdmin(context.Context, *AdminGrantPlatformAdminRequest) (*AdminGrantPlatformAdminResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminGrantPlatformAdmin not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRevokePlatformAdmin(context.Context, *AdminRevokePlatformAdminRequest) (*AdminRevokePlatformAdminResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRevokePlatformAdmin not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListPlatformAdmins(context.Context, *AdminListPlatformAdminsRequest) (*AdminListPlatformAdminsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListPlatformAdmins not implemented")
 }
 func (UnimplementedIdentityServiceServer) ListLinkedIdentities(context.Context, *ListLinkedIdentitiesRequest) (*ListLinkedIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListLinkedIdentities not implemented")
@@ -7900,6 +8018,60 @@ func _IdentityService_CreateFirstPlatformAdmin_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminGrantPlatformAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGrantPlatformAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminGrantPlatformAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminGrantPlatformAdmin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminGrantPlatformAdmin(ctx, req.(*AdminGrantPlatformAdminRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRevokePlatformAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRevokePlatformAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRevokePlatformAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRevokePlatformAdmin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRevokePlatformAdmin(ctx, req.(*AdminRevokePlatformAdminRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListPlatformAdmins_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListPlatformAdminsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListPlatformAdmins(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListPlatformAdmins_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListPlatformAdmins(ctx, req.(*AdminListPlatformAdminsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_ListLinkedIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListLinkedIdentitiesRequest)
 	if err := dec(in); err != nil {
@@ -9300,6 +9472,18 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateFirstPlatformAdmin",
 			Handler:    _IdentityService_CreateFirstPlatformAdmin_Handler,
+		},
+		{
+			MethodName: "AdminGrantPlatformAdmin",
+			Handler:    _IdentityService_AdminGrantPlatformAdmin_Handler,
+		},
+		{
+			MethodName: "AdminRevokePlatformAdmin",
+			Handler:    _IdentityService_AdminRevokePlatformAdmin_Handler,
+		},
+		{
+			MethodName: "AdminListPlatformAdmins",
+			Handler:    _IdentityService_AdminListPlatformAdmins_Handler,
 		},
 		{
 			MethodName: "ListLinkedIdentities",

@@ -54,10 +54,12 @@ type ProjectAssuranceView struct {
 // rotation cannot destroy the Android service-account key, which is
 // ciphertext the operator cannot recover. Use ClearIOS / ClearAndroid to
 // remove a platform on purpose.
-func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context, secret, projectID string, in *ProjectAssuranceInput) (*ProjectAssuranceView, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectAssuranceInput) (*ProjectAssuranceView, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
@@ -107,10 +109,12 @@ func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context,
 
 // GetProjectAssurance returns the project's stored assurance block in its
 // redacted read shape.
-func (s *ControlPlaneAdminService) GetProjectAssurance(ctx context.Context, secret, projectID string) (*ProjectAssuranceView, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) GetProjectAssurance(ctx context.Context, caller OperatorCredentials, projectID string) (*ProjectAssuranceView, error) {
+	op, err := s.authorize(ctx, caller, operatorRead)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)

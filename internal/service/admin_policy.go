@@ -112,10 +112,12 @@ func normalizeAllowedMethods(allowed string) (string, error) {
 // validated against the known method tokens. The mutation emits an audit
 // event. When this build has no governance plane (nil policies store) it
 // returns ErrUnimplemented.
-func (s *ControlPlaneAdminService) UpsertLoginPolicy(ctx context.Context, secret string, p *LoginPolicy) (*LoginPolicy, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) UpsertLoginPolicy(ctx context.Context, caller OperatorCredentials, p *LoginPolicy) (*LoginPolicy, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return nil, err
 	}
+	ctx = op.bind(ctx)
 	if s.policies == nil {
 		return nil, ErrUnimplemented
 	}
@@ -186,7 +188,7 @@ func (s *ControlPlaneAdminService) UpsertLoginPolicy(ctx context.Context, secret
 // (nil, nil) when none is set. project_id and tenant_id are required. caller
 // presents the admin secret or a tenant_operator credential of the project.
 func (s *ControlPlaneAdminService) GetLoginPolicy(ctx context.Context, caller OperatorCredentials, projectID, tenantID string) (*LoginPolicy, error) {
-	if _, err := s.authorizeTenantOperator(ctx, caller, projectID); err != nil {
+	if _, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorRead); err != nil {
 		return nil, err
 	}
 	if s.policies == nil {
@@ -202,14 +204,16 @@ func (s *ControlPlaneAdminService) GetLoginPolicy(ctx context.Context, caller Op
 // DeleteLoginPolicy clears a tenant's LoginPolicy, reverting the login
 // path to its safe default for that tenant. It is idempotent (deleting an
 // absent policy is a no-op) and emits an audit event.
-func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, secret, projectID, tenantID string) error {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, caller OperatorCredentials, projectID, tenantID string) error {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return err
 	}
+	ctx = op.bind(ctx)
 	if s.policies == nil {
 		return ErrUnimplemented
 	}
-	projectID, tenantID, err := requireTenantRef(projectID, tenantID)
+	projectID, tenantID, err = requireTenantRef(projectID, tenantID)
 	if err != nil {
 		return err
 	}
@@ -249,16 +253,27 @@ func validateProjectConfigJSON(configJSON string) error {
 // would store; a key already stored is written back as it is
 // (checkNewHostKeys). The mutation emits an audit event. project_id is
 // required; an unknown project surfaces ErrNotFound from the store.
-func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, secret, projectID, configJSON string) (string, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, caller OperatorCredentials, projectID, configJSON string) (string, error) {
+	op, err := s.authorize(ctx, caller, operatorWrite)
+	if err != nil {
 		return "", err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return "", fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
 	if err := validateProjectConfigJSON(configJSON); err != nil {
 		return "", err
+	}
+	if op.isPlatformAdmin() && projectID == s.staff.ProjectID {
+		next, err := ParseProjectConfig(configJSON)
+		if err != nil {
+			return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+		}
+		if err := s.refuseStaffLockout(ctx, op, projectID, next); err != nil {
+			return "", err
+		}
 	}
 	// A whole-blob replace still routes through the optimistic-concurrency helper
 	// so it is serialized against concurrent config mutators (e.g. an in-flight
@@ -280,10 +295,12 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, secr
 
 // GetProjectConfig returns a project's stored config_json ("{}" when unset).
 // project_id is required; an unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, secret, projectID string) (string, error) {
-	if err := s.authorize(secret); err != nil {
+func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, caller OperatorCredentials, projectID string) (string, error) {
+	op, err := s.authorize(ctx, caller, operatorRead)
+	if err != nil {
 		return "", err
 	}
+	ctx = op.bind(ctx)
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return "", fmt.Errorf("%w: missing project_id", ErrInvalidArgument)

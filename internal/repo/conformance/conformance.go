@@ -2260,8 +2260,21 @@ func RunConformance(t *testing.T, driver Driver) {
 			if err != nil || got == nil {
 				t.Fatalf("GetSessionBySid: %v %#v", err, got)
 			}
-			if got.UserID != uid || got.RevokedAtMs != 0 || got.SID != "sess-1" {
+			if got.UserID != uid || got.RevokedAtMs != 0 || got.SID != "sess-1" || got.SecondFactor {
 				t.Fatalf("Session round-trip mismatch: %+v", got)
+			}
+
+			// A session a second factor opened says so for its whole life.
+			if _, err := r.CreateSession(ctx, &service.SessionRecord{
+				SID: "sess-2fa", UserID: uid, CreatedAtMs: 1_700_000_000_000, SecondFactor: true,
+			}); err != nil {
+				t.Fatalf("CreateSession(second factor): %v", err)
+			}
+			if err := r.RevokeSession(ctx, "sess-other", 1); err != nil {
+				t.Fatalf("RevokeSession(unrelated): %v", err)
+			}
+			if got, err := r.GetSessionBySid(ctx, "sess-2fa"); err != nil || got == nil || !got.SecondFactor {
+				t.Fatalf("GetSessionBySid(second factor): err=%v rec=%+v, want SecondFactor", err, got)
 			}
 
 			// Duplicate sid must reject.

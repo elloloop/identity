@@ -467,7 +467,7 @@ func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, cre
 		return nil, err
 	}
 
-	accessToken, refreshToken, err := s.issueTokens(ctx, user, ipAddr, userAgent, credentialEnrollment{Trusted: cred.ReauthenticationEligible && userVerified, PasskeyID: cred.CredentialID})
+	accessToken, refreshToken, err := s.issueTokens(ctx, user, ipAddr, userAgent, credentialEnrollment{Trusted: cred.ReauthenticationEligible && userVerified, PasskeyID: cred.CredentialID, SecondFactor: userVerified})
 	if err != nil {
 		return nil, err
 	}

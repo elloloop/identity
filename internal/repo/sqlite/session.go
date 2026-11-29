@@ -8,12 +8,12 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-const sessionColumns = `id, sid, user_id, created_at_ms, revoked_at_ms`
+const sessionColumns = `id, sid, user_id, created_at_ms, revoked_at_ms, second_factor`
 
 func scanSession(s scanner) (*service.SessionRecord, error) {
 	var rec service.SessionRecord
 	if err := s.Scan(
-		&rec.NodeID, &rec.SID, &rec.UserID, &rec.CreatedAtMs, &rec.RevokedAtMs,
+		&rec.NodeID, &rec.SID, &rec.UserID, &rec.CreatedAtMs, &rec.RevokedAtMs, &rec.SecondFactor,
 	); err != nil {
 		return nil, err
 	}
@@ -38,9 +38,9 @@ func (r *sqliteRepository) CreateSession(ctx context.Context, s *service.Session
 		id = newID()
 	}
 	const q = `
-		INSERT INTO sessions (id, project_id, sid, user_id, created_at_ms, revoked_at_ms)
-		VALUES ($1, $2, $3, $4, $5, $6)`
-	if _, err := r.db.Exec(ctx, q, id, r.projectID, s.SID, s.UserID, s.CreatedAtMs, s.RevokedAtMs); err != nil {
+		INSERT INTO sessions (id, project_id, sid, user_id, created_at_ms, revoked_at_ms, second_factor)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`
+	if _, err := r.db.Exec(ctx, q, id, r.projectID, s.SID, s.UserID, s.CreatedAtMs, s.RevokedAtMs, s.SecondFactor); err != nil {
 		if isUniqueViolation(err) {
 			return "", fmt.Errorf("%w: sid %q", service.ErrAlreadyExists, s.SID)
 		}

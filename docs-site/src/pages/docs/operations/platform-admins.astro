@@ -1,0 +1,102 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Platform admins">
+  <h1>Platform admins</h1>
+  <p>
+    The operator RPCs (every <code>Admin*</code> RPC, project config, auth
+    domains, login policies and the tenant operations) are how a host runs its
+    deployment. They accept the admin secret, and they accept the access token
+    of a <strong>platform admin</strong>: an account of the host's staff
+    project that has been granted the right to act as the operator. A host can
+    build its own admin UI on these RPCs, with each person signed in as
+    themselves, and never put the admin secret in a browser.
+  </p>
+
+  <h2 id="turning-it-on">Turning it on</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Platform admin settings">
+  <table>
+    <thead>
+      <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>GATEWAY_STAFF_PROJECT_ID</code></td>
+        <td>unset</td>
+        <td>Names the staff project. The server creates it at boot if absent, with sign-up by invitation only. Needs the postgres driver and <code>GATEWAY_REVOCATION_MODE=session</code>, and must differ from the default project.</td>
+      </tr>
+      <tr>
+        <td><code>GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS</code></td>
+        <td><code>900</code></td>
+        <td>How old a platform admin's sign-in may be for a change: 60 to 3600. Reads have no such bound.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="getting-started">Getting started</h2>
+  <ol>
+    <li>Set <code>GATEWAY_STAFF_PROJECT_ID</code>, <code>GATEWAY_REVOCATION_MODE=session</code> and <code>GATEWAY_ADMIN_API_SECRET</code>.</li>
+    <li>Mint the staff project a publishable key with the admin secret.</li>
+    <li>Make the first platform admin with the admin secret.</li>
+    <li>Sign in as that account, enroll TOTP or a passkey, and sign in again with it.</li>
+    <li>Invite more staff into the staff project and grant them.</li>
+  </ol>
+  <Code lang="bash" code={`API=https://auth.example.com/identity.v1.IdentityService
+SECRET=...   # GATEWAY_ADMIN_API_SECRET
+
+# 2. The staff project's publishable key.
+curl -s $API/AdminCreateProjectCredential -H "X-Admin-Secret: $SECRET" \\
+  -H 'Content-Type: application/json' -d '{"projectId":"staff","kind":"publishable"}'
+
+# 3. The first platform admin. The response carries a generated password once.
+curl -s $API/CreateFirstPlatformAdmin -H "X-Admin-Secret: $SECRET" \\
+  -H 'Content-Type: application/json' -d '{"email":"ops@example.com"}'`} />
+  <p>
+    Every request the staff make, sign-in included, sends the staff project's
+    publishable key in <code>X-Project-Key</code> (or uses the staff project's
+    auth domain), so it resolves to the staff project.
+  </p>
+
+  <h2 id="checks">What is checked on every call</h2>
+  <p>A platform admin's token is admitted only when, read from the store on that call:</p>
+  <ul>
+    <li>the request resolves to the staff project;</li>
+    <li>the account is an active person with a verified email, not managed by a tenant, and holds a grant;</li>
+    <li>the token's session exists, is not revoked, and was opened by a sign-in that proved a second factor (a TOTP or recovery code, or a passkey with user verification), never by a recovery email;</li>
+    <li>for a change, that sign-in is recent enough.</li>
+  </ul>
+  <p>
+    A revoked grant, an ended session or a deactivated account is refused on
+    the very next call. Every refusal is <code>PERMISSION_DENIED</code>, the
+    same for every check, and is audited in the staff project as
+    <code>platform_admin_refused</code> with the reason. A change with too old
+    a sign-in is <code>FAILED_PRECONDITION</code>
+    (<code>reauthentication_required</code>): sign in again.
+  </p>
+
+  <h2 id="secret-only">What only the admin secret can do</h2>
+  <ul>
+    <li>Make the first platform admin (<code>CreateFirstPlatformAdmin</code>).</li>
+    <li>Revoke the last platform admin.</li>
+    <li>Change the staff project in a way that would end the changer's own sign-in to it: a platform admin is refused such a change, so nobody locks the staff out by mistake.</li>
+  </ul>
+
+  <h2 id="grants">Managing grants</h2>
+  <p>
+    <code>AdminGrantPlatformAdmin</code>, <code>AdminRevokePlatformAdmin</code>
+    and <code>AdminListPlatformAdmins</code> take either credential. A grant can
+    only be given to an active, verified person of the staff project; an
+    account of any other project is <code>NOT_FOUND</code>. Grants and
+    revocations are audited with the granting platform admin as actor.
+  </p>
+
+  <h2 id="browsers">Calling from a browser</h2>
+  <p>
+    A host UI on its own origin calls these RPCs cross-origin. The CORS
+    preflight carries no project key and resolves by <code>Host</code>, so add
+    the UI's origin to <code>GATEWAY_ALLOWED_ORIGINS</code>.
+  </p>
+</DocsLayout>

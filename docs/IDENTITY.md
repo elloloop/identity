@@ -295,49 +295,28 @@ refusals as `tenant_operator_refused` under its project. The calls that
 present it share one per-IP budget (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`)
 on both transports.
 
-#### Zero-config first-admin bootstrap
+#### The first platform admin
 
-The platform's operator accounts live in the `platform_admins` table. To
-let a brand-new deployer establish the **first** operator without
-pre-seeding anything, `CreateFirstPlatformAdmin` is a one-time,
-trust-on-first-use (TOFU) bootstrap RPC that stays zero-config when nothing
-is set yet. It is self-securing:
+Platform admins are accounts of the staff project (`GATEWAY_STAFF_PROJECT_ID`)
+that hold a grant; see "Platform admins" below. `CreateFirstPlatformAdmin`
+makes the first one: an active account of the staff project, its email taken
+as verified, with the in-project admin role so it can invite the other staff,
+granted platform admin. If the request omits a password the server generates
+one and returns it **once**; a supplied one must meet the strength policy, and
+only its bcrypt hash is stored.
 
-- It succeeds **only while `platform_admins` is empty**, returning the new
-  admin's id and email. If the request omits a password, the server
-  generates a strong one and returns it **once** in `generated_password`;
-  a supplied password must meet the strength policy. Only the bcrypt hash
-  is stored.
-- Once any admin exists, the path is **permanently closed**: every later
-  call returns `FAILED_PRECONDITION`, so it can never be replayed to
-  escalate privilege on a provisioned deployment.
-- The emptiness check and insert run inside one transaction holding a
-  Postgres advisory lock, so two concurrent bootstraps create **exactly
-  one** admin and the loser is rejected — there is no check-then-write
-  race window.
+- It **always requires the admin secret**. An account it makes can act as the
+  operator, so there is no zero-config, first-come path.
+- It makes **only the first**: once the staff project has any grant it is
+  `FAILED_PRECONDITION`. The check and the grant are one locked decision, so
+  concurrent bootstraps make exactly one platform admin. Later ones are
+  granted with `AdminGrantPlatformAdmin`.
+- It never takes over an account: an address the staff project already has an
+  account for is `ALREADY_EXISTS`. Grant that account instead.
+- `GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP=true` closes it entirely, for a host
+  that grants its first platform admin another way.
 
-A **fresh** deployment exposed to the internet *before* it is bootstrapped
-still has a window in which an anonymous caller could win the first-admin
-race. Two operator-controlled hardenings narrow it; the guidance is to
-**bootstrap the first admin before exposing the server publicly**, and to
-prefer one of:
-
-- **Gate the bootstrap on the admin secret.** When `GATEWAY_ADMIN_API_SECRET`
-  is configured, this RPC requires the same `X-Admin-Secret` header as every
-  other Admin RPC (a wrong or missing secret is `PERMISSION_DENIED`). TOFU
-  stays zero-config **only** when no secret is set, so anyone already running
-  with an admin secret gets the hardening opt-in-by-default.
-- **Close the surface entirely.** Set `GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP=true`;
-  the RPC then returns `FAILED_PRECONDITION` regardless of whether any admin
-  exists. With it closed, the first admin must be created another way — a direct
-  insert into `platform_admins`, or by toggling the flag off just long enough to
-  bootstrap and back on. No first-party seed CLI or migration ships for this.
-
-Like the other control-plane RPCs it is postgres-only; sqlite/memory
-deployments (which have no `platform_admins` table) return
-`CodeUnimplemented`. After bootstrapping the first admin, the operator
-configures `GATEWAY_ADMIN_API_SECRET` and uses the secret-gated Admin RPCs
-for everything else.
+Like the other control-plane RPCs it is postgres-only.
 
 ### Per-product age guardrails
 
@@ -893,6 +872,33 @@ minute of the account's suspension, removal or reset; the refresh that
 follows checks the account's standing in its tenant and is refused. Calls
 that attach a credential or administer a tenant also read a managed caller's
 account and session from the store, never the session cache.
+
+## Platform admins: the host's staff act as the operator
+
+The operator RPCs (`Admin*`, project config, auth domains, login policies, the
+tenant operations) are how a host runs its deployment. They accept the admin
+secret, which suits machines: bootstrap, automation, break-glass. For people
+they also accept a **platform admin's** own access token
+([ADR-0023](./adr/0023-staff-and-developer-projects.md)), so a host can build
+its own admin UI on them without putting the secret in a browser.
+
+- **The staff project.** `GATEWAY_STAFF_PROJECT_ID` names it. The server
+  creates it at boot when absent, with sign-up by invitation only. Its
+  accounts sign in with identity's own sign-in, under its own access policy.
+- **The grant.** A platform admin is a staff-project account holding a grant
+  (`platform_admin_grants`). Only a staff-project account can hold one.
+  `AdminGrantPlatformAdmin`, `AdminRevokePlatformAdmin` and
+  `AdminListPlatformAdmins` manage grants.
+- **Every call is checked live.** The grant, the account and the session
+  are read from the store on each call. The session must have been opened by
+  a sign-in that proved a second factor, never by a recovery email, and a
+  change needs a recent sign-in (`GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS`). So a
+  revoked grant, an ended session or a deactivated account is refused on the
+  next call. Session revocation mode is required.
+- **The admin secret keeps three things to itself:** the first-admin
+  bootstrap (`CreateFirstPlatformAdmin`, which always requires it),
+  revoking the last platform admin, and a change to the staff project that
+  would end the changer's own sign-in.
 
 ## Project console
 

@@ -461,9 +461,10 @@ func TestUpsertLoginPolicy_PhoneRule(t *testing.T) {
 	f := newAdminFixture(policyAdminSecret)
 	ctx := context.Background()
 
-	got, err := f.svc.UpsertLoginPolicy(ctx, policyAdminSecret, &LoginPolicy{
+	got, err := f.svc.UpsertLoginPolicy(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, &LoginPolicy{
 		ProjectID: "proj-1", TenantID: "tenant-1", RequireVerifiedPhone: true, PhoneCallingCodes: []string{"91", "44"},
 	})
+
 	require.NoError(t, err)
 	assert.True(t, got.RequireVerifiedPhone)
 	assert.Equal(t, []string{"91", "44"}, got.PhoneCallingCodes)
@@ -484,7 +485,7 @@ func TestUpsertLoginPolicy_PhoneRule(t *testing.T) {
 		"a leading zero":                {RequireVerifiedPhone: true, PhoneCallingCodes: []string{"044"}},
 	} {
 		bad.ProjectID, bad.TenantID = "proj-1", "tenant-1"
-		_, err := f.svc.UpsertLoginPolicy(ctx, policyAdminSecret, bad)
+		_, err := f.svc.UpsertLoginPolicy(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, bad)
 		require.ErrorIs(t, err, ErrInvalidArgument, name)
 	}
 	// The requirement is not a permission refusal: the account may act in
