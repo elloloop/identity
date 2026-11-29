@@ -217,7 +217,7 @@ func requireEligibleTenantOwner(u *User) error {
 // or a tenant_operator credential of the project, which the audit records
 // then name as their actor.
 func (s *ControlPlaneAdminService) AdminRecoverTenantOwnership(ctx context.Context, caller OperatorCredentials, projectID, tenantID, userID, reason, ip, ua string) (*TenantMembership, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID)
+	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +345,7 @@ func (s *ControlPlaneAdminService) projectAccount(ctx context.Context, projectID
 // for the admin secret) and reason, if any, so a grant that then fails
 // cannot leave it unrecorded. Any other membership, or none, is left to the
 // grant.
-func (s *ControlPlaneAdminService) liftSuspension(ctx context.Context, op tenantOperator, projectID, tenantID, userID, reason, ip, ua string) (bool, error) {
+func (s *ControlPlaneAdminService) liftSuspension(ctx context.Context, op operatorPrincipal, projectID, tenantID, userID, reason, ip, ua string) (bool, error) {
 	m, restored, err := s.memberships.RestoreMembership(ctx, projectID, tenantID, userID, RestoredByOperator())
 	if errors.Is(err, ErrNotFound) {
 		return false, nil

@@ -200,6 +200,18 @@ const DefaultSelfServiceTenantsWindowSeconds = 86400
 // days).
 const MaxSelfServiceTenantsWindowSeconds = 30 * 86400
 
+// DefaultStaffReauthMaxAgeSeconds is how old a platform admin's sign-in may
+// be for a change when GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS is unset or 0.
+const DefaultStaffReauthMaxAgeSeconds = 900
+
+// MinStaffReauthMaxAgeSeconds and MaxStaffReauthMaxAgeSeconds bound
+// GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS: long enough to finish a change after
+// signing in, short enough that a stolen token cannot make one for long.
+const (
+	MinStaffReauthMaxAgeSeconds = 60
+	MaxStaffReauthMaxAgeSeconds = 3600
+)
+
 // DefaultConsoleMaxProjectsPerAccount is how many projects one console
 // account may own when GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT is unset or 0.
 const DefaultConsoleMaxProjectsPerAccount = 10
@@ -401,16 +413,26 @@ type Config struct {
 	// internal-only listener port bound away from the public RPC surface.
 	AdminAPISecret string
 
-	// DisableFirstAdminBootstrap closes the CreateFirstPlatformAdmin RPC — the
-	// trust-on-first-use bootstrap of the first platform admin — entirely. When
-	// true the RPC is rejected with FAILED_PRECONDITION regardless of whether any
-	// admin exists yet, for operators who prefer the public bootstrap surface
-	// shut. With it closed the first admin must be created another way: a direct
-	// insert into platform_admins, or by toggling this off just long enough to
-	// bootstrap and back on — no first-party seed CLI or migration ships for it.
-	// It does NOT gate the other admin RPCs. The default false preserves the
-	// zero-config bootstrap; note that when GATEWAY_ADMIN_API_SECRET is set the
-	// bootstrap is already secret-gated even with this off. Driven by
+	// StaffProjectID names the staff project (ADR-0023): the project whose
+	// accounts may be granted platform admin, after which every operator RPC
+	// accepts their access token as it accepts AdminAPISecret. When set, the
+	// server creates the project at boot if no project has this id, with
+	// sign-up by invitation only, so a host may also point it at a project it
+	// already has. Empty (the default) leaves platform admins off. Needs the
+	// postgres driver and GATEWAY_REVOCATION_MODE=session, since a platform
+	// admin's every call reads its session. Driven by GATEWAY_STAFF_PROJECT_ID.
+	StaffProjectID string
+	// StaffReauthMaxAgeSeconds bounds how old a platform admin's sign-in may
+	// be for a change: 0 selects the default, 900; otherwise 60 to 3600. A
+	// read has no such bound. Driven by GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS.
+	StaffReauthMaxAgeSeconds int
+
+	// DisableFirstAdminBootstrap closes the CreateFirstPlatformAdmin RPC, the
+	// admin secret's bootstrap of the staff project's first platform admin
+	// (ADR-0023), entirely: it is refused with FAILED_PRECONDITION whether or
+	// not any platform admin exists, for operators who make the first one
+	// another way (AdminGrantPlatformAdmin on an existing staff account, with
+	// the admin secret). It does NOT gate the other admin RPCs. Driven by
 	// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP.
 	DisableFirstAdminBootstrap bool
 
@@ -1810,6 +1832,8 @@ func loadFromEnv() *Config {
 		DefaultProduct:             envStr("GATEWAY_DEFAULT_PRODUCT", DefaultProductFallback),
 		AdminAPISecret:             envStr("GATEWAY_ADMIN_API_SECRET", ""),
 		DisableFirstAdminBootstrap: envBool("GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP", false),
+		StaffProjectID:             envStr("GATEWAY_STAFF_PROJECT_ID", ""),
+		StaffReauthMaxAgeSeconds:   envInt("GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS", DefaultStaffReauthMaxAgeSeconds),
 		ProjectSecretsKey:          envStr("GATEWAY_PROJECT_SECRETS_KEY", ""),
 		DefaultProjectAuthDomains:  envStr("GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS", ""),
 		// Default project access mode defaults to "closed" (deny-all): a
@@ -2632,6 +2656,9 @@ func (c *Config) Validate() error {
 	if c.SessionCacheTTLSeconds < 0 {
 		return fmt.Errorf("config: GATEWAY_SESSION_CACHE_TTL_SECONDS=%d must be >= 0", c.SessionCacheTTLSeconds)
 	}
+	if err := c.validateStaff(); err != nil {
+		return err
+	}
 
 	if err := c.validateRateLimits(); err != nil {
 		return err
@@ -3432,6 +3459,41 @@ func boundedSetting(v, def, ceiling int) int {
 // window: the configured value, or the default when unset.
 func (c *Config) SelfServiceTenantsLimit() int {
 	return boundedSetting(c.SelfServiceTenantsMaxPerUser, DefaultSelfServiceTenantsMaxPerUser, MaxSelfServiceTenantsMaxPerUser)
+}
+
+// StaffReauthMaxAge is how old a platform admin's sign-in may be for a
+// change: the configured value, or the default when unset.
+func (c *Config) StaffReauthMaxAge() time.Duration {
+	return time.Duration(boundedSetting(c.StaffReauthMaxAgeSeconds, DefaultStaffReauthMaxAgeSeconds, MaxStaffReauthMaxAgeSeconds)) * time.Second
+}
+
+// validateStaff checks the staff project's settings: platform admins read a
+// session on every call, so they need session revocation and the postgres
+// control plane, and the staff project may not be the default project,
+// whose accounts are a product's users.
+func (c *Config) validateStaff() error {
+	v := c.StaffReauthMaxAgeSeconds
+	if v != 0 && (v < MinStaffReauthMaxAgeSeconds || v > MaxStaffReauthMaxAgeSeconds) {
+		return fmt.Errorf("config: GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS=%d must be 0 (the default, %d) or between %d and %d",
+			v, DefaultStaffReauthMaxAgeSeconds, MinStaffReauthMaxAgeSeconds, MaxStaffReauthMaxAgeSeconds)
+	}
+	id := strings.TrimSpace(c.StaffProjectID)
+	if id == "" {
+		return nil
+	}
+	if id != c.StaffProjectID {
+		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID=%q must not have surrounding spaces", c.StaffProjectID)
+	}
+	if c.RepoDriver != "" && c.RepoDriver != "postgres" {
+		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
+	}
+	if c.RevocationMode != RevocationModeSession {
+		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID needs GATEWAY_REVOCATION_MODE=session (got %q): a platform admin's every call reads its session", c.RevocationMode)
+	}
+	if IsDefaultProject(c.DefaultProjectID, id) {
+		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID must not be the default project (%q), whose accounts are a product's users", c.DefaultProjectID)
+	}
+	return nil
 }
 
 // ConsoleProjectsLimit is how many projects one console account may own: the

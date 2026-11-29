@@ -26,13 +26,19 @@ func adminSecret(headers headerReader) string {
 	return headers.Get(middleware.AdminAPISecretHeader)
 }
 
-// operatorCredentials reads what the caller of a tenant operation presents:
-// the admin secret, or a tenant_operator key
-// (middleware.TenantOperatorKeyHeader).
+// operatorCredentials reads what the caller of an operator RPC presents: the
+// admin secret, a tenant_operator key (middleware.TenantOperatorKeyHeader),
+// and the identity of a verified access token, which the auth middleware
+// sets after deleting any identity header the request arrived with, so a
+// platform admin's token can be checked (ADR-0023).
 func operatorCredentials(headers headerReader) service.OperatorCredentials {
 	return service.OperatorCredentials{
 		AdminSecret:       adminSecret(headers),
 		TenantOperatorKey: headers.Get(middleware.TenantOperatorKeyHeader),
+		Staff: service.StaffCaller{
+			UserID: authenticatedUserID(headers),
+			SignIn: authenticatedSignIn(headers),
+		},
 	}
 }
 
@@ -44,7 +50,7 @@ func (h *IdentityHandler) AdminCreateProject(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	projectID, err := h.controlAdmin.AdminCreateProject(ctx, adminSecret(req.Header()), req.Msg.Name, req.Msg.StorageScopeId)
+	projectID, err := h.controlAdmin.AdminCreateProject(ctx, operatorCredentials(req.Header()), req.Msg.Name, req.Msg.StorageScopeId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -60,7 +66,7 @@ func (h *IdentityHandler) AdminCreateProjectCredential(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	minted, err := h.controlAdmin.AdminCreateProjectCredential(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Kind)
+	minted, err := h.controlAdmin.AdminCreateProjectCredential(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Kind)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -80,7 +86,7 @@ func (h *IdentityHandler) AdminRevokeProjectCredential(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	if err := h.controlAdmin.AdminRevokeProjectCredential(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.CredentialId); err != nil {
+	if err := h.controlAdmin.AdminRevokeProjectCredential(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.CredentialId); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&identitypb.AdminRevokeProjectCredentialResponse{}), nil
@@ -95,7 +101,7 @@ func (h *IdentityHandler) AdminAddProjectAuthDomain(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	if err := h.controlAdmin.AdminAddProjectAuthDomain(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Hostname, req.Msg.IsPrimary); err != nil {
+	if err := h.controlAdmin.AdminAddProjectAuthDomain(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Hostname, req.Msg.IsPrimary); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&identitypb.AdminAddProjectAuthDomainResponse{}), nil
@@ -110,7 +116,7 @@ func (h *IdentityHandler) AddProjectAuthDomain(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	reg, err := h.controlAdmin.AddProjectAuthDomain(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Hostname, req.Msg.IsPrimary)
+	reg, err := h.controlAdmin.AddProjectAuthDomain(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Hostname, req.Msg.IsPrimary)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -130,7 +136,7 @@ func (h *IdentityHandler) VerifyProjectAuthDomain(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	d, err := h.controlAdmin.VerifyProjectAuthDomain(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Hostname)
+	d, err := h.controlAdmin.VerifyProjectAuthDomain(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Hostname)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -148,7 +154,7 @@ func (h *IdentityHandler) ListProjectAuthDomains(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	domains, err := h.controlAdmin.ListProjectAuthDomains(ctx, adminSecret(req.Header()), req.Msg.ProjectId)
+	domains, err := h.controlAdmin.ListProjectAuthDomains(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -168,7 +174,7 @@ func (h *IdentityHandler) SetPrimaryAuthDomain(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	d, err := h.controlAdmin.SetPrimaryAuthDomain(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Hostname)
+	d, err := h.controlAdmin.SetPrimaryAuthDomain(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Hostname)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -254,7 +260,7 @@ func (h *IdentityHandler) UpsertLoginPolicy(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	policy, err := h.controlAdmin.UpsertLoginPolicy(ctx, adminSecret(req.Header()), &service.LoginPolicy{
+	policy, err := h.controlAdmin.UpsertLoginPolicy(ctx, operatorCredentials(req.Header()), &service.LoginPolicy{
 		ProjectID:                     req.Msg.ProjectId,
 		TenantID:                      req.Msg.TenantId,
 		AllowedMethods:                req.Msg.AllowedMethods,
@@ -303,7 +309,7 @@ func (h *IdentityHandler) DeleteLoginPolicy(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	if err := h.controlAdmin.DeleteLoginPolicy(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.TenantId); err != nil {
+	if err := h.controlAdmin.DeleteLoginPolicy(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.TenantId); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&identitypb.DeleteLoginPolicyResponse{}), nil
@@ -317,7 +323,7 @@ func (h *IdentityHandler) UpsertProjectConfig(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	stored, err := h.controlAdmin.UpsertProjectConfig(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.ConfigJson)
+	stored, err := h.controlAdmin.UpsertProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.ConfigJson)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -332,7 +338,7 @@ func (h *IdentityHandler) GetProjectConfig(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	stored, err := h.controlAdmin.GetProjectConfig(ctx, adminSecret(req.Header()), req.Msg.ProjectId)
+	stored, err := h.controlAdmin.GetProjectConfig(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -349,7 +355,7 @@ func (h *IdentityHandler) AdminSetProjectOAuthProvider(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	view, err := h.controlAdmin.AdminSetProjectOAuthProvider(ctx, adminSecret(req.Header()), req.Msg.ProjectId, oauthProviderInputFromProto(req.Msg.Config))
+	view, err := h.controlAdmin.AdminSetProjectOAuthProvider(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, oauthProviderInputFromProto(req.Msg.Config))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -370,7 +376,7 @@ func (h *IdentityHandler) AdminSetProjectAssurance(
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
 	view, err := h.controlAdmin.AdminSetProjectAssurance(
-		ctx, adminSecret(req.Header()), req.Msg.ProjectId, assuranceInputFromProto(req.Msg.Config),
+		ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, assuranceInputFromProto(req.Msg.Config),
 	)
 	if err != nil {
 		return nil, toConnectError(err)
@@ -389,7 +395,7 @@ func (h *IdentityHandler) AdminGetProjectAssurance(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	view, err := h.controlAdmin.GetProjectAssurance(ctx, adminSecret(req.Header()), req.Msg.ProjectId)
+	view, err := h.controlAdmin.GetProjectAssurance(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -442,7 +448,7 @@ func (h *IdentityHandler) AdminDeleteProjectOAuthProvider(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	if err := h.controlAdmin.AdminDeleteProjectOAuthProvider(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Provider); err != nil {
+	if err := h.controlAdmin.AdminDeleteProjectOAuthProvider(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Provider); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&identitypb.AdminDeleteProjectOAuthProviderResponse{}), nil
@@ -457,7 +463,7 @@ func (h *IdentityHandler) AdminListProjectOAuthProviders(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	providers, hostClients, err := h.controlAdmin.AdminListProjectOAuthProviders(ctx, adminSecret(req.Header()), req.Msg.ProjectId)
+	providers, hostClients, err := h.controlAdmin.AdminListProjectOAuthProviders(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -487,7 +493,7 @@ func (h *IdentityHandler) AdminSetProjectOAuthHostClient(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	view, err := h.controlAdmin.AdminSetProjectOAuthHostClient(ctx, adminSecret(req.Header()), req.Msg.ProjectId, oauthHostClientInputFromProto(req.Msg.Client))
+	view, err := h.controlAdmin.AdminSetProjectOAuthHostClient(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, oauthHostClientInputFromProto(req.Msg.Client))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -503,7 +509,7 @@ func (h *IdentityHandler) AdminDeleteProjectOAuthHostClient(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	if err := h.controlAdmin.AdminDeleteProjectOAuthHostClient(ctx, adminSecret(req.Header()), req.Msg.ProjectId, req.Msg.Provider, req.Msg.CallbackHost); err != nil {
+	if err := h.controlAdmin.AdminDeleteProjectOAuthHostClient(ctx, operatorCredentials(req.Header()), req.Msg.ProjectId, req.Msg.Provider, req.Msg.CallbackHost); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&identitypb.AdminDeleteProjectOAuthHostClientResponse{}), nil
@@ -634,13 +640,9 @@ func loginPolicyToProto(p *service.LoginPolicy) *identitypb.LoginPolicy {
 	}
 }
 
-// CreateFirstPlatformAdmin is the trust-on-first-use bootstrap of the first
-// platform admin. It succeeds only while platform_admins is empty and is
-// rejected (FailedPrecondition) once any admin exists. It stays zero-config
-// only when no admin secret is set: when GATEWAY_ADMIN_API_SECRET is
-// configured the presented X-Admin-Secret must match (like the other admin
-// RPCs), and when GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP is true it is closed
-// entirely. nil controlAdmin (memory, no control plane) yields Unimplemented.
+// CreateFirstPlatformAdmin makes the staff project's first platform admin,
+// with the admin secret only (see the service method). nil controlAdmin
+// (memory, no control plane) yields Unimplemented.
 func (h *IdentityHandler) CreateFirstPlatformAdmin(
 	ctx context.Context,
 	req *connect.Request[identitypb.CreateFirstPlatformAdminRequest],
@@ -657,4 +659,59 @@ func (h *IdentityHandler) CreateFirstPlatformAdmin(
 		Email:             admin.Email,
 		GeneratedPassword: admin.GeneratedPassword,
 	}), nil
+}
+
+// AdminGrantPlatformAdmin makes an account of the staff project a platform
+// admin.
+func (h *IdentityHandler) AdminGrantPlatformAdmin(
+	ctx context.Context,
+	req *connect.Request[identitypb.AdminGrantPlatformAdminRequest],
+) (*connect.Response[identitypb.AdminGrantPlatformAdminResponse], error) {
+	if h.controlAdmin == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
+	}
+	granted, err := h.controlAdmin.AdminGrantPlatformAdmin(ctx, operatorCredentials(req.Header()), req.Msg.GetUserId())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&identitypb.AdminGrantPlatformAdminResponse{Granted: granted}), nil
+}
+
+// AdminRevokePlatformAdmin removes a platform admin's grant.
+func (h *IdentityHandler) AdminRevokePlatformAdmin(
+	ctx context.Context,
+	req *connect.Request[identitypb.AdminRevokePlatformAdminRequest],
+) (*connect.Response[identitypb.AdminRevokePlatformAdminResponse], error) {
+	if h.controlAdmin == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
+	}
+	revoked, err := h.controlAdmin.AdminRevokePlatformAdmin(ctx, operatorCredentials(req.Header()), req.Msg.GetUserId())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&identitypb.AdminRevokePlatformAdminResponse{Revoked: revoked}), nil
+}
+
+// AdminListPlatformAdmins lists the staff project's platform admins.
+func (h *IdentityHandler) AdminListPlatformAdmins(
+	ctx context.Context,
+	req *connect.Request[identitypb.AdminListPlatformAdminsRequest],
+) (*connect.Response[identitypb.AdminListPlatformAdminsResponse], error) {
+	if h.controlAdmin == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
+	}
+	admins, err := h.controlAdmin.AdminListPlatformAdmins(ctx, operatorCredentials(req.Header()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	out := make([]*identitypb.PlatformAdmin, 0, len(admins))
+	for _, a := range admins {
+		out = append(out, &identitypb.PlatformAdmin{
+			UserId:    a.UserID,
+			Email:     a.Email,
+			GrantedBy: a.GrantedBy,
+			GrantedAt: msToTimestamp(a.GrantedAtMs),
+		})
+	}
+	return connect.NewResponse(&identitypb.AdminListPlatformAdminsResponse{PlatformAdmins: out}), nil
 }

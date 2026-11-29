@@ -12,6 +12,11 @@ const enrollmentPasskeyPrefix = "credential_enrollment_passkey:" // #nosec G101 
 type credentialEnrollment struct {
 	Trusted   bool
 	PasskeyID string
+	// SecondFactor is set by a sign-in that proved a second factor (a TOTP
+	// or recovery code after the primary method, or a passkey with user
+	// verification). It is recorded on the session it opens
+	// (SessionRecord.SecondFactor), never in the token's amr.
+	SecondFactor bool
 }
 
 func (p credentialEnrollment) amr() []string {

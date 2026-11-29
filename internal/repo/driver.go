@@ -104,9 +104,8 @@ type Built struct {
 	// postgres driver; shares Repository's pool.
 	InvitationStore *pgrepo.InvitationStore
 
-	// PlatformAdminStore backs the zero-config first-admin bootstrap
-	// (CreateFirstPlatformAdmin). Non-nil ONLY for the postgres driver (the
-	// only one with a platform_admins table); shares Repository's pool.
+	// PlatformAdminStore holds the platform-admin grants. Non-nil ONLY for the
+	// postgres driver; shares Repository's pool.
 	PlatformAdminStore *pgrepo.PlatformAdminStore
 }
 

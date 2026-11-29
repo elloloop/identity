@@ -49,7 +49,7 @@ type TenantPage struct {
 // hold is ErrNotFound. caller presents the admin secret or a tenant_operator
 // credential of the project (authorizeTenantOperator).
 func (s *ControlPlaneAdminService) AdminGetTenant(ctx context.Context, caller OperatorCredentials, projectID, tenantID string) (*Tenant, error) {
-	if _, err := s.authorizeTenantOperator(ctx, caller, projectID); err != nil {
+	if _, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorRead); err != nil {
 		return nil, err
 	}
 	projectID, tenantID, err := requireTenantRef(projectID, tenantID)
@@ -68,7 +68,7 @@ func (s *ControlPlaneAdminService) AdminGetTenant(ctx context.Context, caller Op
 // page. caller presents the admin secret or a tenant_operator credential of
 // the project.
 func (s *ControlPlaneAdminService) AdminListTenants(ctx context.Context, caller OperatorCredentials, projectID string, limit int32, cursor string) (*TenantPage, error) {
-	if _, err := s.authorizeTenantOperator(ctx, caller, projectID); err != nil {
+	if _, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorRead); err != nil {
 		return nil, err
 	}
 	projectID = strings.TrimSpace(projectID)
@@ -136,7 +136,7 @@ type tenantMove struct {
 	projectID, tenantID, reason, ip, ua string
 	from, to                            string
 	event                               audit.EventType
-	admit                               func(context.Context, tenantOperator, *Tenant) error
+	admit                               func(context.Context, operatorPrincipal, *Tenant) error
 }
 
 // moveTenant moves a tenant from one status to another for an operator and
@@ -144,7 +144,7 @@ type tenantMove struct {
 // operator who retries after a lost response gets the same answer; only the
 // call that changes the status records its reason.
 func (s *ControlPlaneAdminService) moveTenant(ctx context.Context, caller OperatorCredentials, m tenantMove) (*Tenant, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, m.projectID)
+	op, err := s.authorizeTenantOperator(ctx, caller, m.projectID, operatorWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func (s *ControlPlaneAdminService) moveTenant(ctx context.Context, caller Operat
 // tenant_operator credential, op, restoring a tenant a credential created
 // (CreatorOperatorKind): whoever holds the project's credentials answers
 // for the tenants they made, so it needs no owner or admin.
-func (s *ControlPlaneAdminService) requireAnswerable(ctx context.Context, op tenantOperator, t *Tenant) error {
+func (s *ControlPlaneAdminService) requireAnswerable(ctx context.Context, op operatorPrincipal, t *Tenant) error {
 	if t.CreatedBy != "" || (op.isCredential() && t.CreatorOperatorKind == OperatorKindTenantOperator) {
 		return nil
 	}

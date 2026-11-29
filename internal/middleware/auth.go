@@ -97,13 +97,15 @@ var AuthExemptPaths = map[string]bool{
 	// ConfirmEmailChange is consumed by clicking a link in the new
 	// email's inbox — the user may not be currently signed in.
 	"/identity.v1.IdentityService/ConfirmEmailChange": true,
-	// Control-plane admin RPCs are PLATFORM-operator operations, NOT
-	// user-authenticated: there is no user JWT for a platform operator. They
-	// are exempt from JWT enforcement, but they are NOT unauthenticated — the
-	// admin handler authenticates each call by constant-time-comparing the
-	// X-Admin-Secret header against GATEWAY_ADMIN_API_SECRET, and the
-	// surface is disabled (CodeUnimplemented) when that secret is unset. So
-	// the secret check, not the JWT, is their auth. The tenant operations
+	// Control-plane admin RPCs are PLATFORM-operator operations. They are
+	// exempt from JWT enforcement, but they are NOT unauthenticated: the
+	// admin service authenticates each call, by constant-time-comparing the
+	// X-Admin-Secret header against GATEWAY_ADMIN_API_SECRET, or by checking
+	// a platform admin's access token (ADR-0023). Being exempt only means a
+	// request without a token reaches that check; a token it carries is still
+	// verified here, and only a verified token's identity reaches the
+	// handler. The surface is disabled (CodeUnimplemented) when neither the
+	// secret nor a staff project is configured. The tenant operations
 	// (app.TenantOperatorProcedures) also accept a tenant_operator project
 	// credential in TenantOperatorKeyHeader in place of the secret, whether
 	// or not the secret is set, which the admin service verifies and which
@@ -136,13 +138,12 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient": true,
 	"/identity.v1.IdentityService/AdminSetProjectAssurance":          true,
 	"/identity.v1.IdentityService/AdminGetProjectAssurance":          true,
-	// CreateFirstPlatformAdmin is the trust-on-first-use bootstrap: a fresh
-	// deployer carries NO JWT (no operator user exists yet), so it must be
-	// JWT-exempt or the first operator could never be created. It is not
-	// unconditionally unauthenticated, though: when GATEWAY_ADMIN_API_SECRET is
-	// set the handler requires the X-Admin-Secret header (like the other admin
-	// RPCs), and GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP closes it entirely. It
-	// also self-secures by closing permanently once any platform admin exists.
+	"/identity.v1.IdentityService/AdminGrantPlatformAdmin":           true,
+	"/identity.v1.IdentityService/AdminRevokePlatformAdmin":          true,
+	"/identity.v1.IdentityService/AdminListPlatformAdmins":           true,
+	// CreateFirstPlatformAdmin makes the first platform admin, before any
+	// account that could hold a token exists, so it is JWT-exempt. It always
+	// requires the admin secret, which the admin service checks.
 	"/identity.v1.IdentityService/CreateFirstPlatformAdmin": true,
 	// LookupUsers is called by a service, not a user: it is authenticated by
 	// a directory_reader project credential in X-Directory-Key, which the

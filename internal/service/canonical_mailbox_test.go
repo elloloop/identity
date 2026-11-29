@@ -64,8 +64,8 @@ func TestTagOnlyAddressIsRefusedOnEveryAccountPath(t *testing.T) {
 	})
 
 	t.Run("first platform admin bootstrap", func(t *testing.T) {
-		f := newAdminFixture("")
-		_, err := f.svc.CreateFirstPlatformAdmin(ctx, "", tagOnlyAddress, "")
+		f := newStaffFixture(t, testAdminSecret)
+		_, err := f.svc.CreateFirstPlatformAdmin(t.Context(), testAdminSecret, tagOnlyAddress, "")
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 

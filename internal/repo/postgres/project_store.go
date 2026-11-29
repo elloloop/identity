@@ -235,6 +235,49 @@ func (s *ProjectStore) GetProjectByStorageScope(ctx context.Context, storageScop
 	return p, nil
 }
 
+// staffProjectConfig is the config a staff project starts with when the
+// server creates it (ADR-0023): sign-up by invitation only, so the accounts
+// that may be granted platform admin are the ones someone invited.
+const staffProjectConfig = `{"access":{"mode":"invite"}}`
+
+// EnsureStaffProject returns the project with projectID, creating it when
+// none exists: named name, mapped onto a storage scope of its own id, and
+// with staffProjectConfig. An existing project is returned unchanged
+// (created=false), so a host may point the staff setting at a project it
+// already runs. A storage scope already mapped to another project is an
+// error: the staff project never adopts someone else's data.
+func (s *ProjectStore) EnsureStaffProject(ctx context.Context, projectID, name string) (*Project, bool, error) {
+	if projectID == "" {
+		return nil, false, fmt.Errorf("%w: missing staff project id", service.ErrInvalidArgument)
+	}
+	if existing, err := s.GetProjectByID(ctx, projectID); err != nil {
+		return nil, false, err
+	} else if existing != nil {
+		return existing, false, nil
+	}
+	if other, err := s.GetProjectByStorageScope(ctx, projectID); err != nil {
+		return nil, false, err
+	} else if other != nil {
+		return nil, false, fmt.Errorf("%w: storage scope %q already belongs to project %q", service.ErrAlreadyExists, projectID, other.ID)
+	}
+	p := &Project{ID: projectID, StorageScopeID: projectID, Name: name, Status: projectStatusActive, ConfigJSON: staffProjectConfig}
+	if _, err := s.createProject(ctx, p); err != nil {
+		if !errors.Is(err, service.ErrAlreadyExists) {
+			return nil, false, err
+		}
+		// A replica booting alongside created it first.
+		existing, gErr := s.GetProjectByID(ctx, projectID)
+		if gErr != nil {
+			return nil, false, gErr
+		}
+		if existing == nil {
+			return nil, false, err
+		}
+		return existing, false, nil
+	}
+	return p, true, nil
+}
+
 // EnsureDefaultProject idempotently ensures the default Project exists,
 // mapped onto the given storage scope (typically GATEWAY_DEFAULT_TENANT_ID).
 // It is safe to call on every boot and from multiple instances at once: it

@@ -256,7 +256,7 @@ func truncateAll(ctx context.Context, dsn string) error {
 			tenants,
 			project_auth_domains,
 			project_credentials,
-			platform_admins,
+			platform_admin_grants,
 			projects,
 			users
 		RESTART IDENTITY CASCADE`

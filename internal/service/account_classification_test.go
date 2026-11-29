@@ -127,7 +127,7 @@ func TestAccountClassificationCredentialsIsolationAndOutages(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnavailable)
 	require.Nil(t, out)
 	auth.WithActiveProjects(nil)
-	require.NoError(t, f.admin.AdminRevokeProjectCredential(ctx, dirTestSecret, dirTestProjectA, key.ID))
+	require.NoError(t, f.admin.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, key.ID))
 	out, err = svc.ClassifyAccounts(ctx, key.RawKey, []string{adult.ID})
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	require.Nil(t, out)
