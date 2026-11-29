@@ -225,6 +225,9 @@ type InviteResult struct {
 	InvitationToken   string
 	SetupURL          string
 	TemporaryPassword string
+	// EmailSent reports whether the invitation's email was handed to the
+	// mailer.
+	EmailSent bool
 }
 
 // ResetPasswordResult is returned by AdminService.ResetUserPassword.

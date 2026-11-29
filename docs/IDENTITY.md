@@ -64,8 +64,8 @@ that other products at the company depend on for:
 - Account-level role/status (admin/member/guest, active/locked/
   deactivated/suspended)
 - Audit of every state-changing identity event
-- A console where a project's own members configure it, signed in with an
-  account instead of the operator's admin secret
+- A console where a project's own members configure it and manage its
+  users, signed in with an account instead of the operator's admin secret
   ([Project console](#project-console))
 
 It is **not**:
@@ -323,6 +323,14 @@ admin's token like every operator RPC, describe it:
 given it back as `expected_version` writes only if no other write has landed
 since (`ABORTED` otherwise). Without it a write replaces whatever is stored,
 as before.
+
+Secrets are write-only through both. Neither returns the value of a setting
+the catalog marks `secret` (a client secret, a private key, a service-account
+key), in any letter case, and `UpsertProjectConfig` keeps a stored secret the
+written config leaves out wherever the object it sits in is still there. A
+config read, changed and written back keeps every secret, so a platform
+admin's browser never holds one; removing a provider's object removes its
+secret. Set or rotate a secret with the RPC its descriptor names.
 
 #### The first platform admin
 
@@ -934,39 +942,109 @@ its own admin UI on them without putting the secret in a browser.
 A project's settings decide how its users authenticate, and the person who
 owns a project is often not the person who operates the server. The console
 ([ADR-0022](./adr/0022-project-console-and-project-members.md)) is how that
-person manages their project without the admin secret, which reaches every
-project. It is off unless `GATEWAY_CONSOLE_ENABLED` is set, and postgres
-only.
+person manages their project, and its users, without the admin secret, which
+reaches every project. It is off unless `GATEWAY_CONSOLE_ENABLED` is set,
+needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 
-- **Console accounts are the default project's accounts.** The page at
-  `/console/` signs in with `Login`, so there is one sign-in system, and the
-  default project's access mode decides who can have a console account. The
-  console RPCs accept a token only on a request that resolved to the default
-  project, and only from an active person with a verified email: not an
-  agent, an anonymous account or a tenant-managed one.
+- **Console accounts are the developer project's accounts.**
+  `GATEWAY_DEVELOPER_PROJECT_ID` names the project; it is never the default
+  project, whose accounts are a product's own users, nor the staff project,
+  whose accounts are the host's people.
+  - The server ensures it at boot (`ensureDeveloperProject`): created as its
+    own storage scope with an empty config and one publishable credential,
+    or adopted unchanged when a project already has the id. A storage scope
+    of that name held by another project fails boot.
+  - An empty config has no access mode, so nobody signs in until the
+    operator chooses one. Its ordinary settings (access mode, login methods,
+    `login.require_2fa`) govern console accounts; there is no second sign-in
+    system.
+  - The console RPCs accept a token only on a request that resolved to the
+    developer project, and only from an active person with a verified email:
+    not an agent, an anonymous account or a tenant-managed one.
+- **The page** at `/console/` is served only on a request that resolved to
+  the developer project: by its auth domain, or by `?project_key=` with its
+  publishable key. Its options carry that key and it sends `X-Project-Key`
+  with every call, sign-in included.
+- **The console's settings are the `console` section of the developer
+  project's `config_json`** (`ProjectConsoleConfig`), read from the store on
+  every call. In any other project's config the section is validated and
+  ignored.
+
+  | Setting | Default | Meaning |
+  |---|---|---|
+  | `self_service_projects` | `false` | A console account may create projects. |
+  | `max_projects_per_account` | `10` | 1 to 100. |
+  | `owner_admission` | `["invitation", "existing_account"]` | How an operator may appoint an owner: `invitation`, `verified_email`, `existing_account`. |
+  | `owner_user_actions` | all except `delete` | What an owner may do to a project's users: `invite`, `deactivate`, `reactivate`, `send_password_reset`, `set_role`, `delete`. |
+  | `owner_editable_settings` | the list below | Sections owners may edit. Never `oauth`, `assurance` or `console`. |
+  | `reauthentication_max_age_seconds` | `900` | 60 to 3600. |
+
+  A list left out takes its default; an empty list allows nothing. Signing
+  in and creating projects are separate switches: the first is the developer
+  project's access mode, the second `self_service_projects`.
 - **A project has members.** A `project_members` row (role `owner` or
   `admin`) is what authorizes a console call on a project. A project the
   caller does not belong to is refused exactly as one that does not exist.
-- **Creating a project** (`CreateProject`) is a second switch,
-  `GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED`, bounded per account by
-  `GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT`. The project comes with one
-  publishable credential and no access mode: it admits nobody until its
-  owner chooses one.
-- **Members edit an allow-listed part of the config**
-  (`GetProjectSettings`, `UpdateProjectSettings`): `access`, `age_gate`,
-  `anonymous`, `cors`, `guardian`, `jurisdictions`, `login`,
-  `recovery_emails`, `tenants`, and `accounts.email_signup` /
-  `accounts.username_signup`. The rest of `config_json` is the operator's:
-  `oauth` (secrets, hub sharing), `accounts.domain`, `branding`,
-  `email_delivery`, `phone`, `passkey`, `assurance`, `products`. The list
-  lives in `memberEditableSettings`; a section added to the config later is
-  closed to members until it is added there on purpose. While a project has
-  a product age guardrail, `age_gate` and `jurisdictions`, which it is built
-  on, are the operator's too. Settings are read and stored through the
-  config parser, so a member sees, and writes, exactly what is enforced.
+  The developer and staff projects have no members (`hostProject`): a member
+  of either would decide who signs in to the console or to the host's tools.
+- **Creating a project** (`CreateProject`) needs `self_service_projects` and
+  is bounded per account by `max_projects_per_account`, and per address by
+  the sign-up budget. The project comes with one publishable credential and
+  no access mode: it admits nobody until its owner chooses one.
+- **An operator appoints owners** of the projects it created
+  (`AdminAppointProjectOwner`, by a method `owner_admission` lists), sees
+  them with every appointment still pending (`AdminListProjectMembers`), and
+  removes either (`AdminRemoveProjectMember`). They authorize as every
+  operator RPC does: the admin secret, or a platform admin's token, whose
+  account is then the actor of what the call records.
+  - `existing_account`: an active, verified person of the developer project
+    becomes an owner at once.
+  - `invitation`: an account invitation of the developer project, the
+    machinery `InviteUser` and `AcceptInvitation` already are, with a pending
+    row in `project_owner_admissions`. The link goes only into the email and
+    lands on the console. Accepting it sets the account's password, marks its
+    address verified, and makes it an owner of every project with an
+    unexpired invitation waiting on that account, in one transaction that
+    spends them. It works while the developer project's sign-up is closed
+    (mode `invite`). An account already set up is never given a new password
+    or a session by such a link.
+  - `verified_email`: a claim row. Every console call redeems the claims for
+    its caller's verified address (`ClaimOwnerships`); the delete that takes
+    a claim is what makes the first account win.
+- **Members edit part of the config** (`GetProjectSettings`,
+  `UpdateProjectSettings`): the sections `owner_editable_settings` lists,
+  which by default are `access`, `age_gate`, `anonymous`, `cors`,
+  `guardian`, `jurisdictions`, `login`, `recovery_emails`, `tenants` and
+  `accounts`. Two rules hold for every list: of `accounts` only
+  `email_signup` and `username_signup` are theirs (`memberRestrictedFields`),
+  and `oauth`, `assurance` and `console` never are (`ownerSettingsCeiling`).
+  While a project has a product age guardrail, `age_gate` and
+  `jurisdictions`, which it is built on, are the operator's too. Settings
+  are read and stored through the config parser, so a member sees, and
+  writes, exactly what is enforced.
+- **Members manage the project's users** (`ListProjectUsers`,
+  `GetProjectUser`, `InviteProjectUser`, `DeactivateProjectUser`,
+  `ReactivateProjectUser`, `DeleteProjectUser`,
+  `SendProjectUserPasswordReset`, `SetProjectUserRole`).
+  - The console service scopes the call to the member's project and runs the
+    account logic `AdminService`'s own RPCs run (`inviteAccount`,
+    `deactivateAccount` and the rest), so there is one implementation of each
+    action and its audit event lands in the project's own log with the owner
+    as actor.
+  - A write needs its action in `owner_user_actions`, a sign-in within
+    `reauthentication_max_age_seconds` (the token's `auth_time`), and a
+    session no recovery hold binds.
+  - An owner is handed no credential: an invitation's token and a reset link
+    go only to the user's mailbox, and `ProjectUser` has no field for a
+    password hash, a second-factor seed, a passkey or a provider's token. An
+    account a guardian manages shows its id, username, role and status
+    alone.
 - **The operator's path is unchanged.** `AdminCreateProject`,
   `UpsertProjectConfig` and the other admin-secret RPCs work as before, on
-  every project, console-created ones included.
+  every project, console-created ones and the developer project included.
+- **Agent authority.** A change to the `console` section revokes no agent
+  machine or agent authorization (postgres `0076`, SQLite `0037`): only the
+  console reads it.
 
 ## Recovery emails
 

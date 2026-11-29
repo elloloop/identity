@@ -147,7 +147,7 @@ func buildProjectSettingsCatalog(
 		if !ok {
 			return nil, fmt.Errorf("project settings catalog: section %q has no description", name)
 		}
-		_, editable := memberEditableSettings[name]
+		_, editable := memberEditable(defaultOwnerEditableSettings, name)
 		catalog.Sections = append(catalog.Sections, ProjectSettingsSection{
 			Name:                              name,
 			Description:                       description,
@@ -217,11 +217,13 @@ func describeSetting(leaf reflectedSetting, meta projectSettingMeta, keys map[st
 	return setting
 }
 
-// memberMayEdit reports whether memberEditableSettings opens the setting at
-// path to a project's members: its section whole, or the section's field the
-// path goes through.
+// memberMayEdit reports whether the default console.owner_editable_settings
+// opens the setting at path to a project's members: its section whole, or the
+// section's field the path goes through. The catalog is the same for every
+// project, so it describes the default; the developer project's console
+// section is what is in force.
 func memberMayEdit(path []string) bool {
-	fields, editable := memberEditableSettings[path[0]]
+	fields, editable := memberEditable(defaultOwnerEditableSettings, path[0])
 	if !editable {
 		return false
 	}
@@ -396,6 +398,7 @@ var projectSectionDescriptions = map[string]string{
 	"tenants":         "Whether users may create tenants of their own.",
 	"recovery_emails": "The extra email addresses an account may keep for recovery.",
 	"phone":           "How the project verifies phone numbers.",
+	"console":         "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
 // projectSettingKeyMetadata describes each object whose keys a project
@@ -724,9 +727,55 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 	}
 
+	addConsoleSettings(meta)
 	addBrandingSettings(meta, "branding", "the server's")
 	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")
 	return meta
+}
+
+// addConsoleSettings describes the console section. Its lists take their
+// default only when absent or null; an empty list allows nothing.
+func addConsoleSettings(meta map[string]projectSettingMeta) {
+	const unsetOrEmpty = " Absent selects the default; an empty list allows nothing."
+	meta["console.self_service_projects"] = projectSettingMeta{
+		description: "Lets a console account create projects it owns (CreateProject). Who may sign in to the console at all is the developer project's access mode.",
+	}
+	meta["console.max_projects_per_account"] = projectSettingMeta{
+		description: "How many projects one console account may own. 0 selects the default.",
+		minimum:     bound(0),
+		maximum:     bound(maxConsoleMaxProjectsPerAccount),
+		defaultJSON: strconv.Itoa(defaultConsoleMaxProjectsPerAccount),
+	}
+	meta["console.owner_admission"] = projectSettingMeta{
+		description:   "How an operator may make someone the owner of a project they did not create (AdminAppointProjectOwner): invitation mails a single-use set-up link, existing_account appoints a developer account at once, and verified_email gives the project to the first developer account that proves the address." + unsetOrEmpty,
+		allowedValues: ownerAdmissionMethods,
+		defaultJSON:   jsonList(defaultOwnerAdmission),
+	}
+	meta["console.owner_user_actions"] = projectSettingMeta{
+		description:   "What an owner may do to their projects' users from the console. Reading them needs none of these. delete cannot be undone and is left out by default." + unsetOrEmpty,
+		allowedValues: ownerUserActions,
+		defaultJSON:   jsonList(defaultOwnerUserActions),
+	}
+	meta["console.owner_editable_settings"] = projectSettingMeta{
+		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth, assurance or console, and of accounts owners edit only email_signup and username_signup." + unsetOrEmpty,
+		allowedValues: ownerEditableChoices(),
+		defaultJSON:   jsonList(defaultOwnerEditableSettings),
+	}
+	meta["console.reauthentication_max_age_seconds"] = projectSettingMeta{
+		description: "How recently, in seconds, an owner must have signed in to act on a project's users. Absent selects the default.",
+		minimum:     bound(minConsoleReauthMaxAgeSeconds),
+		maximum:     bound(maxConsoleReauthMaxAgeSeconds),
+		defaultJSON: strconv.Itoa(defaultConsoleReauthMaxAgeSeconds),
+	}
+}
+
+// jsonList is values as a JSON array.
+func jsonList(values []string) string {
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		panic(fmt.Sprintf("project settings catalog: encode %v: %v", values, err))
+	}
+	return string(encoded)
 }
 
 // addBrandingSettings describes a branding block's fields under prefix. The

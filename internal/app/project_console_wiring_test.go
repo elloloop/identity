@@ -5,76 +5,91 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/app/ui"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 )
 
-const wiringDefaultProject = "default"
+const (
+	wiringDefaultProject   = "default"
+	wiringDeveloperProject = "developers"
+	wiringDeveloperKey     = "pk_developers"
+)
 
 // stubProjectMemberStore satisfies service.ProjectMemberStore so
-// buildProjectConsole's non-nil check passes. Its methods are never called.
+// buildProjectConsole's non-nil check passes. It answers the one read the
+// console page makes; its other methods are never called.
 type stubProjectMemberStore struct {
 	service.ProjectMemberStore
+	keyErr error
 }
+
+func (s *stubProjectMemberStore) ProjectPublishableKey(context.Context, string) (string, error) {
+	return wiringDeveloperKey, s.keyErr
+}
+
+type (
+	stubProjectScopes  struct{ service.ProjectScopeReader }
+	stubActiveProjects struct{ service.ActiveProjectStore }
+)
 
 func consoleDeps(cfg *config.Config) Deps {
 	return Deps{
 		Config:             cfg,
 		ControlPlaneStore:  &stubControlPlaneStore{},
 		ProjectMemberStore: &stubProjectMemberStore{},
+		ProjectScopes:      &stubProjectScopes{},
+		ActiveProjects:     &stubActiveProjects{},
 	}
+}
+
+func consoleOn() *config.Config {
+	return &config.Config{ConsoleEnabled: true, DeveloperProjectID: wiringDeveloperProject, DefaultProjectID: wiringDefaultProject}
 }
 
 // The console is built only when it is switched on and the build has the
 // control-plane stores it reads; otherwise its RPCs stay Unimplemented and
-// its page is not served.
+// its page is not served. Its accounts are the developer project's.
 func TestBuildProjectConsole(t *testing.T) {
 	logger := zap.NewNop()
-	users := &stubUserDirectory{}
-	on := &config.Config{ConsoleEnabled: true, ConsoleSelfServiceProjectsEnabled: true, DefaultProjectID: wiringDefaultProject}
+	accounts := consoleAccounts{users: &stubUserDirectory{}}
 
-	svc := buildProjectConsole(consoleDeps(on), nil, users, nil, logger)
+	svc := buildProjectConsole(consoleDeps(consoleOn()), accounts, true, nil, logger)
 	if svc == nil {
 		t.Fatal("console enabled with its stores: want a service, got nil")
 	}
-	if !svc.SelfServiceProjects() {
-		t.Error("GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED did not reach the service")
+	if got := svc.DeveloperProjectID(); got != wiringDeveloperProject {
+		t.Errorf("console accounts belong to %q, want GATEWAY_DEVELOPER_PROJECT_ID (%q)", got, wiringDeveloperProject)
 	}
 
-	if svc := buildProjectConsole(consoleDeps(&config.Config{DefaultProjectID: wiringDefaultProject}), nil, users, nil, logger); svc != nil {
+	off := consoleOn()
+	off.ConsoleEnabled = false
+	if svc := buildProjectConsole(consoleDeps(off), accounts, true, nil, logger); svc != nil {
 		t.Error("console disabled: want nil")
 	}
-	if svc := buildProjectConsole(consoleDeps(nil), nil, users, nil, logger); svc != nil {
+	if svc := buildProjectConsole(consoleDeps(nil), accounts, true, nil, logger); svc != nil {
 		t.Error("nil config: want nil")
 	}
-	noMembers := consoleDeps(on)
-	noMembers.ProjectMemberStore = nil
-	if svc := buildProjectConsole(noMembers, nil, users, nil, logger); svc != nil {
-		t.Error("no project-member store (no control plane): want nil")
+	for name, drop := range map[string]func(*Deps){
+		"no project-member store":  func(d *Deps) { d.ProjectMemberStore = nil },
+		"no control-plane store":   func(d *Deps) { d.ControlPlaneStore = nil },
+		"no project scope reader":  func(d *Deps) { d.ProjectScopes = nil },
+		"no active-project reader": func(d *Deps) { d.ActiveProjects = nil },
+	} {
+		deps := consoleDeps(consoleOn())
+		drop(&deps)
+		if svc := buildProjectConsole(deps, accounts, true, nil, logger); svc != nil {
+			t.Errorf("%s (no control plane): want nil", name)
+		}
 	}
-	noConfigStore := consoleDeps(on)
-	noConfigStore.ControlPlaneStore = nil
-	if svc := buildProjectConsole(noConfigStore, nil, users, nil, logger); svc != nil {
-		t.Error("no control-plane store: want nil")
-	}
-	if svc := buildProjectConsole(consoleDeps(on), nil, nil, nil, logger); svc != nil {
+	if svc := buildProjectConsole(consoleDeps(consoleOn()), consoleAccounts{}, true, nil, logger); svc != nil {
 		t.Error("no user directory: want nil")
-	}
-}
-
-// The page is mounted where the auth middleware lets an unauthenticated
-// browser reach it: the two packages each name the path, and they must agree.
-func TestConsolePath_MatchesTheAuthExemption(t *testing.T) {
-	if ui.ConsolePath != middleware.ConsolePathPrefix {
-		t.Fatalf("ui.ConsolePath = %q, middleware.ConsolePathPrefix = %q: the page would be mounted where the JWT layer refuses it",
-			ui.ConsolePath, middleware.ConsolePathPrefix)
 	}
 }
 
@@ -87,40 +102,56 @@ func consoleRequest(projectID string) *http.Request {
 }
 
 // The console page answers only when the console is built, and only on a
-// request that resolved to the default project: on another project's auth
-// domain there is no console.
+// request that resolved to the developer project, whose publishable key it
+// carries: on the default project's address, or any other project's, there
+// is no console.
 func TestMountProjectConsole(t *testing.T) {
-	cfg := &config.Config{ConsoleEnabled: true, DefaultProjectID: wiringDefaultProject}
-	svc := buildProjectConsole(consoleDeps(cfg), nil, &stubUserDirectory{}, nil, zap.NewNop())
+	cfg := consoleOn()
+	deps := consoleDeps(cfg)
+	svc := buildProjectConsole(deps, consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop())
 	if svc == nil {
 		t.Fatal("want a console service")
 	}
 
-	status := func(mux *http.ServeMux, req *http.Request) int {
+	serve := func(mux *http.ServeMux, req *http.Request) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
-		return rec.Code
+		return rec
 	}
 
 	off := http.NewServeMux()
 	mountProjectConsole(off, cfg, nil)
-	if got := status(off, consoleRequest(wiringDefaultProject)); got != http.StatusNotFound {
+	if got := serve(off, consoleRequest(wiringDeveloperProject)).Code; got != http.StatusNotFound {
 		t.Errorf("no console service: status = %d, want 404", got)
 	}
 
 	on := http.NewServeMux()
 	mountProjectConsole(on, cfg, svc)
-	if got := status(on, consoleRequest(wiringDefaultProject)); got != http.StatusOK {
-		t.Errorf("default project: status = %d, want 200", got)
+	page := serve(on, consoleRequest(wiringDeveloperProject))
+	if page.Code != http.StatusOK {
+		t.Fatalf("developer project: status = %d, want 200", page.Code)
 	}
-	if got := status(on, consoleRequest("acme-project")); got != http.StatusNotFound {
-		t.Errorf("another project's host: status = %d, want 404", got)
+	if !strings.Contains(page.Body.String(), `"projectKey":"`+wiringDeveloperKey+`"`) {
+		t.Error("the page does not carry the developer project's publishable key")
 	}
-	// A build with no project middleware (no control plane) resolves no
-	// scope; the console is never built there, but a request that carries
-	// none is the default project's by definition.
-	if got := status(on, consoleRequest("")); got != http.StatusOK {
-		t.Errorf("no project scope: status = %d, want 200", got)
+	for name, projectID := range map[string]string{
+		"the default project": wiringDefaultProject,
+		"another project":     "acme-project",
+		// A request that resolved to no project is not the developer
+		// project's.
+		"no project scope": "",
+	} {
+		if got := serve(on, consoleRequest(projectID)).Code; got != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", name, got)
+		}
+	}
+
+	// A page that cannot learn its key is not served without one.
+	deps.ProjectMemberStore = &stubProjectMemberStore{keyErr: errors.New("store down")}
+	broken := http.NewServeMux()
+	mountProjectConsole(broken, cfg, buildProjectConsole(deps, consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop()))
+	if got := serve(broken, consoleRequest(wiringDeveloperProject)).Code; got != http.StatusInternalServerError {
+		t.Errorf("key unreadable: status = %d, want 500", got)
 	}
 }
 

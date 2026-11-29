@@ -591,6 +591,18 @@ func configUnderKey(t *testing.T, keyPath, key string) string {
 	return config
 }
 
+// consoleAdmissions is the admission methods c admits, in the order the code
+// lists them.
+func consoleAdmissions(c ProjectConsoleConfig) []string {
+	var admitted []string
+	for _, method := range ownerAdmissionMethods {
+		if c.admits(method) {
+			admitted = append(admitted, method)
+		}
+	}
+	return admitted
+}
+
 // The default the catalog states for a setting is the value the code falls
 // back to when the key is absent.
 func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
@@ -612,6 +624,12 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
+
+		"console.max_projects_per_account":         strconv.Itoa(ProjectConsoleConfig{}.maxProjectsPerAccount()),
+		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
+		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
+		"console.owner_user_actions":               list(ProjectConsoleConfig{}.allowedUserActions()),
+		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]
@@ -631,14 +649,15 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 // ── Member-editable: the catalog and the member write agree ──────────────
 
 // A setting the catalog calls member-editable is one a member's write
-// reaches, and every other is refused: member_editable is read from the same
-// table ApplyMemberSettings enforces.
+// reaches under the default console.owner_editable_settings, and every other
+// is refused: member_editable is read from the same list ApplyMemberSettings
+// is given.
 func TestProjectSettingsCatalog_MemberEditableIsWhatAMemberCanWrite(t *testing.T) {
 	t.Parallel()
 	editable := 0
 	for _, s := range mustCatalog(t).Settings {
 		settings := configWith(t, emptyJSONObject, s, typedValue(s))
-		_, _, err := ApplyMemberSettings(emptyJSONObject, settings)
+		_, _, err := ApplyMemberSettings(emptyJSONObject, settings, defaultOwnerEditableSettings)
 		if s.MemberEditable {
 			editable++
 			if err != nil {
@@ -684,10 +703,26 @@ func TestProjectSettingsCatalog_Sections(t *testing.T) {
 			}
 			continue
 		}
-		_, _, err := ApplyMemberSettings(guarded, configWith(t, emptyJSONObject, first, typedValue(first)))
+		_, _, err := ApplyMemberSettings(guarded, configWith(t, emptyJSONObject, first, typedValue(first)), defaultOwnerEditableSettings)
 		if refused := errors.Is(err, ErrInvalidArgument); refused != section.OperatorOnlyWithProductGuardrails {
 			t.Errorf("section %s: operator_only_with_product_guardrails %v, but under a guardrail a member's write gives err = %v",
 				section.Name, section.OperatorOnlyWithProductGuardrails, err)
+		}
+	}
+}
+
+// The sections above the ceiling stay the host's however wide the developer
+// project opens owner_editable_settings: no setting of them is written by a
+// member even when every section is listed.
+func TestProjectSettingsCatalog_CeilingHoldsWhateverTheList(t *testing.T) {
+	t.Parallel()
+	for _, s := range mustCatalog(t).Settings {
+		if _, above := ownerSettingsCeiling[s.Section]; !above {
+			continue
+		}
+		settings := configWith(t, emptyJSONObject, s, typedValue(s))
+		if _, _, err := ApplyMemberSettings(emptyJSONObject, settings, projectConfigSections); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("%s is above the ceiling but a member's write of %s gives err = %v", s.Path, settings, err)
 		}
 	}
 }

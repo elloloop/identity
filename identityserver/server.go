@@ -140,6 +140,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	var directoryCredentials service.DirectoryCredentialStore
 	var platformAdminStore service.PlatformAdminStore
 	var projectMembers service.ProjectMemberStore
+	var projectScopes service.ProjectScopeReader
 	var loginPolicyStore service.LoginPolicyStore
 	var loginGovernance *service.LoginGovernance
 	if authRepo == nil || dbAdapter == nil {
@@ -180,6 +181,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		directoryCredentials = built.DirectoryCredentialStore()
 		platformAdminStore = built.PlatformAdminStoreIface()
 		projectMembers = built.ProjectMembers()
+		projectScopes = built.ProjectScopes()
 		loginPolicyStore = built.LoginPolicyStoreIface()
 		loginGovernance = built.LoginGovernance()
 
@@ -196,6 +198,13 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 			return nil, err
 		}
 		if err := ensureStaffProject(ctx, built, &cfg, logger); err != nil {
+			s.cleanupOnError(ctx)
+			return nil, err
+		}
+
+		// Seed the project console accounts belong to
+		// (GATEWAY_DEVELOPER_PROJECT_ID), beside the default project.
+		if err := ensureDeveloperProject(ctx, built, &cfg, logger); err != nil {
 			s.cleanupOnError(ctx)
 			return nil, err
 		}
@@ -253,6 +262,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		DirectoryCredentials:  directoryCredentials,
 		PlatformAdminStore:    platformAdminStore,
 		ProjectMemberStore:    projectMembers,
+		ProjectScopes:         projectScopes,
 		LoginPolicyStore:      loginPolicyStore,
 		LoginGovernance:       loginGovernance,
 		DNSResolver:           opts.DNSResolver,
@@ -293,6 +303,48 @@ func ensureDefaultProject(ctx context.Context, built *repo.Built, cfg *Config, l
 	logger.Info("default_project_ensured",
 		zap.String("project_id", proj.ID),
 		zap.String("storage_scope_id", proj.StorageScopeID))
+	return nil
+}
+
+// developerProjectName is the human-readable name stamped on the developer
+// project when the server creates it.
+const developerProjectName = "Developers"
+
+// ensureDeveloperProject idempotently seeds the project whose accounts are
+// console accounts when GATEWAY_DEVELOPER_PROJECT_ID names one and identity
+// built a postgres-backed repository. It is a no-op for memory (no control
+// plane) and when no developer project is configured.
+//
+// A project that already has the id is adopted unchanged, so a host can
+// point the setting at a project it already runs. A new one is its own
+// storage scope and has an empty config: no access mode, so nobody signs in
+// to the console until the operator chooses one. Either way the project ends
+// up with a publishable key, which the console page sends to reach it. A
+// storage scope by that name that another project holds fails boot, like any
+// other error here.
+func ensureDeveloperProject(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
+	if built.ProjectStore == nil || cfg.DeveloperProjectID == "" {
+		return nil
+	}
+	proj, err := built.ProjectStore.EnsureDeveloperProject(
+		ctx, cfg.DeveloperProjectID, developerProjectName, service.NewPublishableKey(),
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"developer project bootstrap (GATEWAY_DEVELOPER_PROJECT_ID=%q; run `identity migrate` if the projects table is missing): %w",
+			cfg.DeveloperProjectID, err,
+		)
+	}
+	// The key is the public lookup key the console is opened with
+	// (/console/?project_key=…) where the project has no address of its own.
+	key, err := built.ProjectStore.ProjectPublishableKey(ctx, proj.ID)
+	if err != nil {
+		return fmt.Errorf("developer project bootstrap: %w", err)
+	}
+	logger.Info("developer_project_ensured",
+		zap.String("project_id", proj.ID),
+		zap.String("storage_scope_id", proj.StorageScopeID),
+		zap.String("publishable_key", key))
 	return nil
 }
 

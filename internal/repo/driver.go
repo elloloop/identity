@@ -254,6 +254,17 @@ func (b *Built) ProjectMembers() service.ProjectMemberStore {
 	return b.ProjectStore
 }
 
+// ProjectScopes returns the control-plane store as the reader that resolves a
+// project by its id, which the project console acts on a member's project
+// through, or a true nil when this build has no control plane (memory) —
+// avoiding the typed-nil trap.
+func (b *Built) ProjectScopes() service.ProjectScopeReader {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
 // PlatformAdminStoreIface returns the platform-admin store as a
 // driver-agnostic interface, or a true nil when this build has no control
 // plane (memory) — avoiding the typed-nil trap.

@@ -74,6 +74,12 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_CAPTCHA_ENFORCE_":                  "prefix fragment of the removed v3.x enforce family named in the UPGRADE rename table",
 	"GATEWAY_CAPTCHA_":                          "prefix fragment of the removed v3.x captcha family named in ADR-0012 and the UPGRADE rename table",
 
+	// Never released: ADR-0022 records the console's creation settings as
+	// first decided, before ADR-0023 moved them into the developer project's
+	// config_json (the console section).
+	"GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED": "never released; ADR-0022's first decision, now console.self_service_projects (ADR-0023)",
+	"GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT":      "never released; ADR-0022's first decision, now console.max_projects_per_account (ADR-0023)",
+
 	// (2) Test-harness only: read by internal/repo/postgres/*_test.go and the
 	// CI postgres legs, referenced in ops/testing docs (postgres-rls, redesign).
 	"GATEWAY_TEST_POSTGRES_DSN": "test-harness env var (read by *_test.go and CI), not a runtime config key",

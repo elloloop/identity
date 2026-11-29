@@ -21,12 +21,16 @@ var projectSettingChanges = map[string]struct {
 	value   string
 	revokes bool
 }{
-	"access":          {`{"mode":"open"}`, true},
-	"accounts":        {`{"domain":"accounts.example.test","email_signup":"admin"}`, false},
-	"age_gate":        {`{"require_dob":true}`, true},
-	"anonymous":       {`{"enabled":true}`, false},
-	"assurance":       {`{"ios":{"app_ids":["ACME000000.com.example.app"]}}`, true},
-	"branding":        {`{"product_name":"Acme","primary_color":"#123456"}`, false},
+	"access":    {`{"mode":"open"}`, true},
+	"accounts":  {`{"domain":"accounts.example.test","email_signup":"admin"}`, false},
+	"age_gate":  {`{"require_dob":true}`, true},
+	"anonymous": {`{"enabled":true}`, false},
+	"assurance": {`{"ios":{"app_ids":["ACME000000.com.example.app"]}}`, true},
+	"branding":  {`{"product_name":"Acme","primary_color":"#123456"}`, false},
+	// console is read by the project console alone, from the developer
+	// project's config: what a project's owners may do there. No agent
+	// owner's admission, and no account's sign-in, reads it.
+	"console":         {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
 	"cors":            {`{"allowed_origins":["https://app.example.test"]}`, false},
 	"email_delivery":  {`{"disabled":true}`, false},
 	"guardian":        {`{"require_step_up":true}`, false},

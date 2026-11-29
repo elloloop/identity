@@ -581,6 +581,39 @@ const (
 	// IdentityServiceUpdateProjectSettingsProcedure is the fully-qualified name of the
 	// IdentityService's UpdateProjectSettings RPC.
 	IdentityServiceUpdateProjectSettingsProcedure = "/identity.v1.IdentityService/UpdateProjectSettings"
+	// IdentityServiceListProjectUsersProcedure is the fully-qualified name of the IdentityService's
+	// ListProjectUsers RPC.
+	IdentityServiceListProjectUsersProcedure = "/identity.v1.IdentityService/ListProjectUsers"
+	// IdentityServiceGetProjectUserProcedure is the fully-qualified name of the IdentityService's
+	// GetProjectUser RPC.
+	IdentityServiceGetProjectUserProcedure = "/identity.v1.IdentityService/GetProjectUser"
+	// IdentityServiceInviteProjectUserProcedure is the fully-qualified name of the IdentityService's
+	// InviteProjectUser RPC.
+	IdentityServiceInviteProjectUserProcedure = "/identity.v1.IdentityService/InviteProjectUser"
+	// IdentityServiceDeactivateProjectUserProcedure is the fully-qualified name of the
+	// IdentityService's DeactivateProjectUser RPC.
+	IdentityServiceDeactivateProjectUserProcedure = "/identity.v1.IdentityService/DeactivateProjectUser"
+	// IdentityServiceReactivateProjectUserProcedure is the fully-qualified name of the
+	// IdentityService's ReactivateProjectUser RPC.
+	IdentityServiceReactivateProjectUserProcedure = "/identity.v1.IdentityService/ReactivateProjectUser"
+	// IdentityServiceDeleteProjectUserProcedure is the fully-qualified name of the IdentityService's
+	// DeleteProjectUser RPC.
+	IdentityServiceDeleteProjectUserProcedure = "/identity.v1.IdentityService/DeleteProjectUser"
+	// IdentityServiceSendProjectUserPasswordResetProcedure is the fully-qualified name of the
+	// IdentityService's SendProjectUserPasswordReset RPC.
+	IdentityServiceSendProjectUserPasswordResetProcedure = "/identity.v1.IdentityService/SendProjectUserPasswordReset"
+	// IdentityServiceSetProjectUserRoleProcedure is the fully-qualified name of the IdentityService's
+	// SetProjectUserRole RPC.
+	IdentityServiceSetProjectUserRoleProcedure = "/identity.v1.IdentityService/SetProjectUserRole"
+	// IdentityServiceAdminAppointProjectOwnerProcedure is the fully-qualified name of the
+	// IdentityService's AdminAppointProjectOwner RPC.
+	IdentityServiceAdminAppointProjectOwnerProcedure = "/identity.v1.IdentityService/AdminAppointProjectOwner"
+	// IdentityServiceAdminListProjectMembersProcedure is the fully-qualified name of the
+	// IdentityService's AdminListProjectMembers RPC.
+	IdentityServiceAdminListProjectMembersProcedure = "/identity.v1.IdentityService/AdminListProjectMembers"
+	// IdentityServiceAdminRemoveProjectMemberProcedure is the fully-qualified name of the
+	// IdentityService's AdminRemoveProjectMember RPC.
+	IdentityServiceAdminRemoveProjectMemberProcedure = "/identity.v1.IdentityService/AdminRemoveProjectMember"
 	// IdentityServiceAdminSetProjectOAuthProviderProcedure is the fully-qualified name of the
 	// IdentityService's AdminSetProjectOAuthProvider RPC.
 	IdentityServiceAdminSetProjectOAuthProviderProcedure = "/identity.v1.IdentityService/AdminSetProjectOAuthProvider"
@@ -1467,8 +1500,9 @@ type IdentityServiceClient interface {
 	// can build its own admin screens from the API alone: list the projects,
 	// learn what a project's config can hold, read and write it, and see the
 	// server's own settings. All three are read-only and operator-only, like
-	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
-	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// the other Admin* RPCs: they take the admin secret or a platform admin's
+	// access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for
+	// anything else, and UNIMPLEMENTED when the server accepts neither or the
 	// build has no control plane. A server that predates them refuses them and
 	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
 	// know them as admin-secret calls, and through an embedder's native gRPC
@@ -1500,28 +1534,34 @@ type IdentityServiceClient interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
-	// Project console (ADR-0022). The people who own a project manage it with
-	// these four RPCs. The caller is an account of the deployment's own
-	// (default) project: the Authorization header carries its access token, the
-	// request must resolve to that project, and no admin secret is involved.
-	// Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the postgres
-	// control-plane driver: UNIMPLEMENTED otherwise. Every one of them answers
+	// Project console (ADR-0022, ADR-0023). The people who own a project
+	// manage it with these RPCs. The caller is an account of the server's
+	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
+	// header carries its access token, the request must resolve to that
+	// project (the console page sends its publishable key in X-Project-Key),
+	// and no admin secret is involved. Served only while
+	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
+	// driver: UNIMPLEMENTED otherwise. Every one of them answers
 	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
 	// another project, for an account that is not an active person (an agent,
 	// an anonymous or managed account, one that is deactivated), and for a
 	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email.
+	// required) until the caller has verified their email. What the console
+	// allows beyond that is the console section of the developer project's
+	// config, read on every call. A caller whose verified email an operator
+	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
+	// its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
 	// access mode, so nobody can sign up or sign in to it until its owner sets
 	// one with UpdateProjectSettings. FAILED_PRECONDITION unless
-	// GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED is on; RESOURCE_EXHAUSTED
-	// once the caller owns GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT projects,
-	// or past the per-address budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes;
-	// INVALID_ARGUMENT for a blank or over-long name. There is no idempotency
-	// key: a retry after a lost response may create a second project, which the
-	// limit bounds and ListMyProjects shows.
+	// console.self_service_projects is on; RESOURCE_EXHAUSTED once the caller
+	// owns console.max_projects_per_account projects, or past the per-address
+	// budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes; INVALID_ARGUMENT for a
+	// blank or over-long name. There is no idempotency key: a retry after a
+	// lost response may create a second project, which the limit bounds and
+	// ListMyProjects shows.
 	CreateProject(context.Context, *connect.Request[v1.CreateProjectRequest]) (*connect.Response[v1.CreateProjectResponse], error)
 	// ListMyProjects lists the active projects the caller is a member of.
 	ListMyProjects(context.Context, *connect.Request[v1.ListMyProjectsRequest]) (*connect.Response[v1.ListMyProjectsResponse], error)
@@ -1537,6 +1577,94 @@ type IdentityServiceClient interface {
 	// write names accounts and the stored config spells that section more
 	// than one way, which the project's operator corrects.
 	UpdateProjectSettings(context.Context, *connect.Request[v1.UpdateProjectSettingsRequest]) (*connect.Response[v1.UpdateProjectSettingsResponse], error)
+	// A project's members manage its users with the eight RPCs below. Each
+	// names a project and is refused as GetProjectSettings is for one the
+	// caller is not a member of. The two that read need nothing more. The six
+	// that act are each refused with FAILED_PRECONDITION unless their action
+	// is listed in the developer project's console.owner_user_actions
+	// (`owner_action_disabled`), and unless the caller signed in within
+	// console.reauthentication_max_age_seconds (`reauthentication_required`:
+	// sign in again). Each records its event in the audit log of the project
+	// acted on, with the caller as actor. NOT_FOUND for a user_id that is not
+	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
+	// account a tenant manages.
+	//
+	// ListProjectUsers pages through the project's accounts, agents left out.
+	ListProjectUsers(context.Context, *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error)
+	// GetProjectUser reads one account of the project.
+	GetProjectUser(context.Context, *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error)
+	// InviteProjectUser creates an account waiting for its invitation and
+	// mails the link (action "invite"; user_invited). The link's token goes
+	// only into the email, never into the response. An address whose account
+	// still waits is sent a new link; ALREADY_EXISTS for one whose account is
+	// set up. FAILED_PRECONDITION when the server or the project sends no
+	// mail, or the project has email accounts off; PERMISSION_DENIED for an
+	// address the project's access policy refuses.
+	InviteProjectUser(context.Context, *connect.Request[v1.InviteProjectUserRequest]) (*connect.Response[v1.InviteProjectUserResponse], error)
+	// DeactivateProjectUser deactivates an account and ends its sessions
+	// (action "deactivate"; user_deactivated).
+	DeactivateProjectUser(context.Context, *connect.Request[v1.DeactivateProjectUserRequest]) (*connect.Response[v1.DeactivateProjectUserResponse], error)
+	// ReactivateProjectUser sets a deactivated account back to active (action
+	// "reactivate"; user_reactivated). FAILED_PRECONDITION for an account
+	// waiting on parental consent, or one merged into another.
+	ReactivateProjectUser(context.Context, *connect.Request[v1.ReactivateProjectUserRequest]) (*connect.Response[v1.ReactivateProjectUserResponse], error)
+	// DeleteProjectUser removes an account and everything it owns, for good
+	// (action "delete", which a server lists only by choice; user_deleted).
+	DeleteProjectUser(context.Context, *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error)
+	// SendProjectUserPasswordReset has the server mail the account its
+	// password reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no
+	// password and is handed no token. FAILED_PRECONDITION for an account
+	// with no email address or with no sign-in of its own (an agent, an
+	// anonymous account), and when the server or the project sends no mail.
+	SendProjectUserPasswordReset(context.Context, *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error)
+	// SetProjectUserRole sets the role an account holds in the project (action
+	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
+	// admin, member or guest, and for an agent account.
+	SetProjectUserRole(context.Context, *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error)
+	// Project members. An operator decides who manages a project in the
+	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
+	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
+	// NOT_FOUND for an unknown or suspended project; INVALID_ARGUMENT for the
+	// developer project itself, which has no members.
+	//
+	// AdminAppointProjectOwner makes someone the owner of a project they did
+	// not create, by a method the developer project's console.owner_admission
+	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
+	// not.
+	//   - "existing_account" makes a developer account an owner at once
+	//     (project_owner_appointed). The account must be an active person with
+	//     a verified email that no tenant manages: FAILED_PRECONDITION
+	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
+	//     account.
+	//   - "invitation" mails the address a single-use link, good for 7 days,
+	//     that sets up its developer account and makes it an owner of the
+	//     project (project_owner_admission_pending, then
+	//     project_owner_appointed when it is accepted with AcceptInvitation).
+	//     It works whether or not the developer project lets people sign up.
+	//     The link's token goes only into the email. FAILED_PRECONDITION when
+	//     the server or the developer project sends no mail, and
+	//     (`owner_has_account`) for an address whose developer account is
+	//     already set up, which "existing_account" appoints; PERMISSION_DENIED
+	//     for an address the developer project's access policy would refuse
+	//     at sign-in.
+	//   - "verified_email" records a claim for the address
+	//     (project_owner_admission_pending). The first developer account whose
+	//     verified email is that address becomes the owner on its next console
+	//     call (project_owner_appointed), and the claim is spent. No mail is
+	//     sent.
+	//
+	// Appointing an address again by the same method replaces the appointment
+	// that was waiting.
+	AdminAppointProjectOwner(context.Context, *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error)
+	// AdminListProjectMembers lists a project's console members and the
+	// appointments still waiting on a person.
+	AdminListProjectMembers(context.Context, *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error)
+	// AdminRemoveProjectMember ends a membership, or withdraws a pending
+	// appointment, whose invitation link then stops working
+	// (project_member_removed). NOT_FOUND when the project has no such member
+	// or appointment. A project may be left with no owner: it keeps running.
+	AdminRemoveProjectMember(context.Context, *connect.Request[v1.AdminRemoveProjectMemberRequest]) (*connect.Response[v1.AdminRemoveProjectMemberResponse], error)
 	// Per-project OAuth provider authoring. AdminSetProjectOAuthProvider
 	// sets/rotates one provider (encrypting any plaintext secret server-side and
 	// merging it into config_json without disturbing other keys);
@@ -2742,6 +2870,72 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("UpdateProjectSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		listProjectUsers: connect.NewClient[v1.ListProjectUsersRequest, v1.ListProjectUsersResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectUsersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectUsers")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectUser: connect.NewClient[v1.GetProjectUserRequest, v1.GetProjectUserResponse](
+			httpClient,
+			baseURL+IdentityServiceGetProjectUserProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("GetProjectUser")),
+			connect.WithClientOptions(opts...),
+		),
+		inviteProjectUser: connect.NewClient[v1.InviteProjectUserRequest, v1.InviteProjectUserResponse](
+			httpClient,
+			baseURL+IdentityServiceInviteProjectUserProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("InviteProjectUser")),
+			connect.WithClientOptions(opts...),
+		),
+		deactivateProjectUser: connect.NewClient[v1.DeactivateProjectUserRequest, v1.DeactivateProjectUserResponse](
+			httpClient,
+			baseURL+IdentityServiceDeactivateProjectUserProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeactivateProjectUser")),
+			connect.WithClientOptions(opts...),
+		),
+		reactivateProjectUser: connect.NewClient[v1.ReactivateProjectUserRequest, v1.ReactivateProjectUserResponse](
+			httpClient,
+			baseURL+IdentityServiceReactivateProjectUserProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ReactivateProjectUser")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProjectUser: connect.NewClient[v1.DeleteProjectUserRequest, v1.DeleteProjectUserResponse](
+			httpClient,
+			baseURL+IdentityServiceDeleteProjectUserProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeleteProjectUser")),
+			connect.WithClientOptions(opts...),
+		),
+		sendProjectUserPasswordReset: connect.NewClient[v1.SendProjectUserPasswordResetRequest, v1.SendProjectUserPasswordResetResponse](
+			httpClient,
+			baseURL+IdentityServiceSendProjectUserPasswordResetProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SendProjectUserPasswordReset")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectUserRole: connect.NewClient[v1.SetProjectUserRoleRequest, v1.SetProjectUserRoleResponse](
+			httpClient,
+			baseURL+IdentityServiceSetProjectUserRoleProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SetProjectUserRole")),
+			connect.WithClientOptions(opts...),
+		),
+		adminAppointProjectOwner: connect.NewClient[v1.AdminAppointProjectOwnerRequest, v1.AdminAppointProjectOwnerResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminAppointProjectOwnerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminAppointProjectOwner")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListProjectMembers: connect.NewClient[v1.AdminListProjectMembersRequest, v1.AdminListProjectMembersResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListProjectMembersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListProjectMembers")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRemoveProjectMember: connect.NewClient[v1.AdminRemoveProjectMemberRequest, v1.AdminRemoveProjectMemberResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRemoveProjectMemberProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRemoveProjectMember")),
+			connect.WithClientOptions(opts...),
+		),
 		adminSetProjectOAuthProvider: connect.NewClient[v1.AdminSetProjectOAuthProviderRequest, v1.AdminSetProjectOAuthProviderResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminSetProjectOAuthProviderProcedure,
@@ -3038,6 +3232,17 @@ type identityServiceClient struct {
 	listMyProjects                         *connect.Client[v1.ListMyProjectsRequest, v1.ListMyProjectsResponse]
 	getProjectSettings                     *connect.Client[v1.GetProjectSettingsRequest, v1.GetProjectSettingsResponse]
 	updateProjectSettings                  *connect.Client[v1.UpdateProjectSettingsRequest, v1.UpdateProjectSettingsResponse]
+	listProjectUsers                       *connect.Client[v1.ListProjectUsersRequest, v1.ListProjectUsersResponse]
+	getProjectUser                         *connect.Client[v1.GetProjectUserRequest, v1.GetProjectUserResponse]
+	inviteProjectUser                      *connect.Client[v1.InviteProjectUserRequest, v1.InviteProjectUserResponse]
+	deactivateProjectUser                  *connect.Client[v1.DeactivateProjectUserRequest, v1.DeactivateProjectUserResponse]
+	reactivateProjectUser                  *connect.Client[v1.ReactivateProjectUserRequest, v1.ReactivateProjectUserResponse]
+	deleteProjectUser                      *connect.Client[v1.DeleteProjectUserRequest, v1.DeleteProjectUserResponse]
+	sendProjectUserPasswordReset           *connect.Client[v1.SendProjectUserPasswordResetRequest, v1.SendProjectUserPasswordResetResponse]
+	setProjectUserRole                     *connect.Client[v1.SetProjectUserRoleRequest, v1.SetProjectUserRoleResponse]
+	adminAppointProjectOwner               *connect.Client[v1.AdminAppointProjectOwnerRequest, v1.AdminAppointProjectOwnerResponse]
+	adminListProjectMembers                *connect.Client[v1.AdminListProjectMembersRequest, v1.AdminListProjectMembersResponse]
+	adminRemoveProjectMember               *connect.Client[v1.AdminRemoveProjectMemberRequest, v1.AdminRemoveProjectMemberResponse]
 	adminSetProjectOAuthProvider           *connect.Client[v1.AdminSetProjectOAuthProviderRequest, v1.AdminSetProjectOAuthProviderResponse]
 	signInAnonymously                      *connect.Client[v1.SignInAnonymouslyRequest, v1.SignInAnonymouslyResponse]
 	upgradeAnonymousAccount                *connect.Client[v1.UpgradeAnonymousAccountRequest, v1.UpgradeAnonymousAccountResponse]
@@ -3968,6 +4173,61 @@ func (c *identityServiceClient) UpdateProjectSettings(ctx context.Context, req *
 	return c.updateProjectSettings.CallUnary(ctx, req)
 }
 
+// ListProjectUsers calls identity.v1.IdentityService.ListProjectUsers.
+func (c *identityServiceClient) ListProjectUsers(ctx context.Context, req *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error) {
+	return c.listProjectUsers.CallUnary(ctx, req)
+}
+
+// GetProjectUser calls identity.v1.IdentityService.GetProjectUser.
+func (c *identityServiceClient) GetProjectUser(ctx context.Context, req *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error) {
+	return c.getProjectUser.CallUnary(ctx, req)
+}
+
+// InviteProjectUser calls identity.v1.IdentityService.InviteProjectUser.
+func (c *identityServiceClient) InviteProjectUser(ctx context.Context, req *connect.Request[v1.InviteProjectUserRequest]) (*connect.Response[v1.InviteProjectUserResponse], error) {
+	return c.inviteProjectUser.CallUnary(ctx, req)
+}
+
+// DeactivateProjectUser calls identity.v1.IdentityService.DeactivateProjectUser.
+func (c *identityServiceClient) DeactivateProjectUser(ctx context.Context, req *connect.Request[v1.DeactivateProjectUserRequest]) (*connect.Response[v1.DeactivateProjectUserResponse], error) {
+	return c.deactivateProjectUser.CallUnary(ctx, req)
+}
+
+// ReactivateProjectUser calls identity.v1.IdentityService.ReactivateProjectUser.
+func (c *identityServiceClient) ReactivateProjectUser(ctx context.Context, req *connect.Request[v1.ReactivateProjectUserRequest]) (*connect.Response[v1.ReactivateProjectUserResponse], error) {
+	return c.reactivateProjectUser.CallUnary(ctx, req)
+}
+
+// DeleteProjectUser calls identity.v1.IdentityService.DeleteProjectUser.
+func (c *identityServiceClient) DeleteProjectUser(ctx context.Context, req *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error) {
+	return c.deleteProjectUser.CallUnary(ctx, req)
+}
+
+// SendProjectUserPasswordReset calls identity.v1.IdentityService.SendProjectUserPasswordReset.
+func (c *identityServiceClient) SendProjectUserPasswordReset(ctx context.Context, req *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error) {
+	return c.sendProjectUserPasswordReset.CallUnary(ctx, req)
+}
+
+// SetProjectUserRole calls identity.v1.IdentityService.SetProjectUserRole.
+func (c *identityServiceClient) SetProjectUserRole(ctx context.Context, req *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error) {
+	return c.setProjectUserRole.CallUnary(ctx, req)
+}
+
+// AdminAppointProjectOwner calls identity.v1.IdentityService.AdminAppointProjectOwner.
+func (c *identityServiceClient) AdminAppointProjectOwner(ctx context.Context, req *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error) {
+	return c.adminAppointProjectOwner.CallUnary(ctx, req)
+}
+
+// AdminListProjectMembers calls identity.v1.IdentityService.AdminListProjectMembers.
+func (c *identityServiceClient) AdminListProjectMembers(ctx context.Context, req *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error) {
+	return c.adminListProjectMembers.CallUnary(ctx, req)
+}
+
+// AdminRemoveProjectMember calls identity.v1.IdentityService.AdminRemoveProjectMember.
+func (c *identityServiceClient) AdminRemoveProjectMember(ctx context.Context, req *connect.Request[v1.AdminRemoveProjectMemberRequest]) (*connect.Response[v1.AdminRemoveProjectMemberResponse], error) {
+	return c.adminRemoveProjectMember.CallUnary(ctx, req)
+}
+
 // AdminSetProjectOAuthProvider calls identity.v1.IdentityService.AdminSetProjectOAuthProvider.
 func (c *identityServiceClient) AdminSetProjectOAuthProvider(ctx context.Context, req *connect.Request[v1.AdminSetProjectOAuthProviderRequest]) (*connect.Response[v1.AdminSetProjectOAuthProviderResponse], error) {
 	return c.adminSetProjectOAuthProvider.CallUnary(ctx, req)
@@ -4883,8 +5143,9 @@ type IdentityServiceHandler interface {
 	// can build its own admin screens from the API alone: list the projects,
 	// learn what a project's config can hold, read and write it, and see the
 	// server's own settings. All three are read-only and operator-only, like
-	// the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
-	// secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+	// the other Admin* RPCs: they take the admin secret or a platform admin's
+	// access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for
+	// anything else, and UNIMPLEMENTED when the server accepts neither or the
 	// build has no control plane. A server that predates them refuses them and
 	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
 	// know them as admin-secret calls, and through an embedder's native gRPC
@@ -4916,28 +5177,34 @@ type IdentityServiceHandler interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
-	// Project console (ADR-0022). The people who own a project manage it with
-	// these four RPCs. The caller is an account of the deployment's own
-	// (default) project: the Authorization header carries its access token, the
-	// request must resolve to that project, and no admin secret is involved.
-	// Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the postgres
-	// control-plane driver: UNIMPLEMENTED otherwise. Every one of them answers
+	// Project console (ADR-0022, ADR-0023). The people who own a project
+	// manage it with these RPCs. The caller is an account of the server's
+	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
+	// header carries its access token, the request must resolve to that
+	// project (the console page sends its publishable key in X-Project-Key),
+	// and no admin secret is involved. Served only while
+	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
+	// driver: UNIMPLEMENTED otherwise. Every one of them answers
 	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
 	// another project, for an account that is not an active person (an agent,
 	// an anonymous or managed account, one that is deactivated), and for a
 	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email.
+	// required) until the caller has verified their email. What the console
+	// allows beyond that is the console section of the developer project's
+	// config, read on every call. A caller whose verified email an operator
+	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
+	// its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
 	// access mode, so nobody can sign up or sign in to it until its owner sets
 	// one with UpdateProjectSettings. FAILED_PRECONDITION unless
-	// GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED is on; RESOURCE_EXHAUSTED
-	// once the caller owns GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT projects,
-	// or past the per-address budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes;
-	// INVALID_ARGUMENT for a blank or over-long name. There is no idempotency
-	// key: a retry after a lost response may create a second project, which the
-	// limit bounds and ListMyProjects shows.
+	// console.self_service_projects is on; RESOURCE_EXHAUSTED once the caller
+	// owns console.max_projects_per_account projects, or past the per-address
+	// budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes; INVALID_ARGUMENT for a
+	// blank or over-long name. There is no idempotency key: a retry after a
+	// lost response may create a second project, which the limit bounds and
+	// ListMyProjects shows.
 	CreateProject(context.Context, *connect.Request[v1.CreateProjectRequest]) (*connect.Response[v1.CreateProjectResponse], error)
 	// ListMyProjects lists the active projects the caller is a member of.
 	ListMyProjects(context.Context, *connect.Request[v1.ListMyProjectsRequest]) (*connect.Response[v1.ListMyProjectsResponse], error)
@@ -4953,6 +5220,94 @@ type IdentityServiceHandler interface {
 	// write names accounts and the stored config spells that section more
 	// than one way, which the project's operator corrects.
 	UpdateProjectSettings(context.Context, *connect.Request[v1.UpdateProjectSettingsRequest]) (*connect.Response[v1.UpdateProjectSettingsResponse], error)
+	// A project's members manage its users with the eight RPCs below. Each
+	// names a project and is refused as GetProjectSettings is for one the
+	// caller is not a member of. The two that read need nothing more. The six
+	// that act are each refused with FAILED_PRECONDITION unless their action
+	// is listed in the developer project's console.owner_user_actions
+	// (`owner_action_disabled`), and unless the caller signed in within
+	// console.reauthentication_max_age_seconds (`reauthentication_required`:
+	// sign in again). Each records its event in the audit log of the project
+	// acted on, with the caller as actor. NOT_FOUND for a user_id that is not
+	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
+	// account a tenant manages.
+	//
+	// ListProjectUsers pages through the project's accounts, agents left out.
+	ListProjectUsers(context.Context, *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error)
+	// GetProjectUser reads one account of the project.
+	GetProjectUser(context.Context, *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error)
+	// InviteProjectUser creates an account waiting for its invitation and
+	// mails the link (action "invite"; user_invited). The link's token goes
+	// only into the email, never into the response. An address whose account
+	// still waits is sent a new link; ALREADY_EXISTS for one whose account is
+	// set up. FAILED_PRECONDITION when the server or the project sends no
+	// mail, or the project has email accounts off; PERMISSION_DENIED for an
+	// address the project's access policy refuses.
+	InviteProjectUser(context.Context, *connect.Request[v1.InviteProjectUserRequest]) (*connect.Response[v1.InviteProjectUserResponse], error)
+	// DeactivateProjectUser deactivates an account and ends its sessions
+	// (action "deactivate"; user_deactivated).
+	DeactivateProjectUser(context.Context, *connect.Request[v1.DeactivateProjectUserRequest]) (*connect.Response[v1.DeactivateProjectUserResponse], error)
+	// ReactivateProjectUser sets a deactivated account back to active (action
+	// "reactivate"; user_reactivated). FAILED_PRECONDITION for an account
+	// waiting on parental consent, or one merged into another.
+	ReactivateProjectUser(context.Context, *connect.Request[v1.ReactivateProjectUserRequest]) (*connect.Response[v1.ReactivateProjectUserResponse], error)
+	// DeleteProjectUser removes an account and everything it owns, for good
+	// (action "delete", which a server lists only by choice; user_deleted).
+	DeleteProjectUser(context.Context, *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error)
+	// SendProjectUserPasswordReset has the server mail the account its
+	// password reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no
+	// password and is handed no token. FAILED_PRECONDITION for an account
+	// with no email address or with no sign-in of its own (an agent, an
+	// anonymous account), and when the server or the project sends no mail.
+	SendProjectUserPasswordReset(context.Context, *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error)
+	// SetProjectUserRole sets the role an account holds in the project (action
+	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
+	// admin, member or guest, and for an agent account.
+	SetProjectUserRole(context.Context, *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error)
+	// Project members. An operator decides who manages a project in the
+	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
+	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
+	// NOT_FOUND for an unknown or suspended project; INVALID_ARGUMENT for the
+	// developer project itself, which has no members.
+	//
+	// AdminAppointProjectOwner makes someone the owner of a project they did
+	// not create, by a method the developer project's console.owner_admission
+	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
+	// not.
+	//   - "existing_account" makes a developer account an owner at once
+	//     (project_owner_appointed). The account must be an active person with
+	//     a verified email that no tenant manages: FAILED_PRECONDITION
+	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
+	//     account.
+	//   - "invitation" mails the address a single-use link, good for 7 days,
+	//     that sets up its developer account and makes it an owner of the
+	//     project (project_owner_admission_pending, then
+	//     project_owner_appointed when it is accepted with AcceptInvitation).
+	//     It works whether or not the developer project lets people sign up.
+	//     The link's token goes only into the email. FAILED_PRECONDITION when
+	//     the server or the developer project sends no mail, and
+	//     (`owner_has_account`) for an address whose developer account is
+	//     already set up, which "existing_account" appoints; PERMISSION_DENIED
+	//     for an address the developer project's access policy would refuse
+	//     at sign-in.
+	//   - "verified_email" records a claim for the address
+	//     (project_owner_admission_pending). The first developer account whose
+	//     verified email is that address becomes the owner on its next console
+	//     call (project_owner_appointed), and the claim is spent. No mail is
+	//     sent.
+	//
+	// Appointing an address again by the same method replaces the appointment
+	// that was waiting.
+	AdminAppointProjectOwner(context.Context, *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error)
+	// AdminListProjectMembers lists a project's console members and the
+	// appointments still waiting on a person.
+	AdminListProjectMembers(context.Context, *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error)
+	// AdminRemoveProjectMember ends a membership, or withdraws a pending
+	// appointment, whose invitation link then stops working
+	// (project_member_removed). NOT_FOUND when the project has no such member
+	// or appointment. A project may be left with no owner: it keeps running.
+	AdminRemoveProjectMember(context.Context, *connect.Request[v1.AdminRemoveProjectMemberRequest]) (*connect.Response[v1.AdminRemoveProjectMemberResponse], error)
 	// Per-project OAuth provider authoring. AdminSetProjectOAuthProvider
 	// sets/rotates one provider (encrypting any plaintext secret server-side and
 	// merging it into config_json without disturbing other keys);
@@ -6154,6 +6509,72 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("UpdateProjectSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceListProjectUsersHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectUsersProcedure,
+		svc.ListProjectUsers,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectUsers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceGetProjectUserHandler := connect.NewUnaryHandler(
+		IdentityServiceGetProjectUserProcedure,
+		svc.GetProjectUser,
+		connect.WithSchema(identityServiceMethods.ByName("GetProjectUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceInviteProjectUserHandler := connect.NewUnaryHandler(
+		IdentityServiceInviteProjectUserProcedure,
+		svc.InviteProjectUser,
+		connect.WithSchema(identityServiceMethods.ByName("InviteProjectUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDeactivateProjectUserHandler := connect.NewUnaryHandler(
+		IdentityServiceDeactivateProjectUserProcedure,
+		svc.DeactivateProjectUser,
+		connect.WithSchema(identityServiceMethods.ByName("DeactivateProjectUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceReactivateProjectUserHandler := connect.NewUnaryHandler(
+		IdentityServiceReactivateProjectUserProcedure,
+		svc.ReactivateProjectUser,
+		connect.WithSchema(identityServiceMethods.ByName("ReactivateProjectUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDeleteProjectUserHandler := connect.NewUnaryHandler(
+		IdentityServiceDeleteProjectUserProcedure,
+		svc.DeleteProjectUser,
+		connect.WithSchema(identityServiceMethods.ByName("DeleteProjectUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSendProjectUserPasswordResetHandler := connect.NewUnaryHandler(
+		IdentityServiceSendProjectUserPasswordResetProcedure,
+		svc.SendProjectUserPasswordReset,
+		connect.WithSchema(identityServiceMethods.ByName("SendProjectUserPasswordReset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSetProjectUserRoleHandler := connect.NewUnaryHandler(
+		IdentityServiceSetProjectUserRoleProcedure,
+		svc.SetProjectUserRole,
+		connect.WithSchema(identityServiceMethods.ByName("SetProjectUserRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminAppointProjectOwnerHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminAppointProjectOwnerProcedure,
+		svc.AdminAppointProjectOwner,
+		connect.WithSchema(identityServiceMethods.ByName("AdminAppointProjectOwner")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListProjectMembersHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListProjectMembersProcedure,
+		svc.AdminListProjectMembers,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListProjectMembers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRemoveProjectMemberHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRemoveProjectMemberProcedure,
+		svc.AdminRemoveProjectMember,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRemoveProjectMember")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceAdminSetProjectOAuthProviderHandler := connect.NewUnaryHandler(
 		IdentityServiceAdminSetProjectOAuthProviderProcedure,
 		svc.AdminSetProjectOAuthProvider,
@@ -6629,6 +7050,28 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceGetProjectSettingsHandler.ServeHTTP(w, r)
 		case IdentityServiceUpdateProjectSettingsProcedure:
 			identityServiceUpdateProjectSettingsHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectUsersProcedure:
+			identityServiceListProjectUsersHandler.ServeHTTP(w, r)
+		case IdentityServiceGetProjectUserProcedure:
+			identityServiceGetProjectUserHandler.ServeHTTP(w, r)
+		case IdentityServiceInviteProjectUserProcedure:
+			identityServiceInviteProjectUserHandler.ServeHTTP(w, r)
+		case IdentityServiceDeactivateProjectUserProcedure:
+			identityServiceDeactivateProjectUserHandler.ServeHTTP(w, r)
+		case IdentityServiceReactivateProjectUserProcedure:
+			identityServiceReactivateProjectUserHandler.ServeHTTP(w, r)
+		case IdentityServiceDeleteProjectUserProcedure:
+			identityServiceDeleteProjectUserHandler.ServeHTTP(w, r)
+		case IdentityServiceSendProjectUserPasswordResetProcedure:
+			identityServiceSendProjectUserPasswordResetHandler.ServeHTTP(w, r)
+		case IdentityServiceSetProjectUserRoleProcedure:
+			identityServiceSetProjectUserRoleHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminAppointProjectOwnerProcedure:
+			identityServiceAdminAppointProjectOwnerHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListProjectMembersProcedure:
+			identityServiceAdminListProjectMembersHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRemoveProjectMemberProcedure:
+			identityServiceAdminRemoveProjectMemberHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminSetProjectOAuthProviderProcedure:
 			identityServiceAdminSetProjectOAuthProviderHandler.ServeHTTP(w, r)
 		case IdentityServiceSignInAnonymouslyProcedure:
@@ -7400,6 +7843,50 @@ func (UnimplementedIdentityServiceHandler) GetProjectSettings(context.Context, *
 
 func (UnimplementedIdentityServiceHandler) UpdateProjectSettings(context.Context, *connect.Request[v1.UpdateProjectSettingsRequest]) (*connect.Response[v1.UpdateProjectSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.UpdateProjectSettings is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectUsers(context.Context, *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectUsers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) GetProjectUser(context.Context, *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectUser is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) InviteProjectUser(context.Context, *connect.Request[v1.InviteProjectUserRequest]) (*connect.Response[v1.InviteProjectUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.InviteProjectUser is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DeactivateProjectUser(context.Context, *connect.Request[v1.DeactivateProjectUserRequest]) (*connect.Response[v1.DeactivateProjectUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeactivateProjectUser is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ReactivateProjectUser(context.Context, *connect.Request[v1.ReactivateProjectUserRequest]) (*connect.Response[v1.ReactivateProjectUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ReactivateProjectUser is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DeleteProjectUser(context.Context, *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteProjectUser is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SendProjectUserPasswordReset(context.Context, *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SendProjectUserPasswordReset is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SetProjectUserRole(context.Context, *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SetProjectUserRole is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminAppointProjectOwner(context.Context, *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminAppointProjectOwner is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListProjectMembers(context.Context, *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListProjectMembers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRemoveProjectMember(context.Context, *connect.Request[v1.AdminRemoveProjectMemberRequest]) (*connect.Response[v1.AdminRemoveProjectMemberResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRemoveProjectMember is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) AdminSetProjectOAuthProvider(context.Context, *connect.Request[v1.AdminSetProjectOAuthProviderRequest]) (*connect.Response[v1.AdminSetProjectOAuthProviderResponse], error) {

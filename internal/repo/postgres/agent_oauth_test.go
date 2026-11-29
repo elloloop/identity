@@ -273,3 +273,46 @@ func TestProjectAgentRevocationMigrationRoundTrip(t *testing.T) {
 	migrateToVersion(t, scratch, 71)
 	require.False(t, revokes(`{"branding":{"product_name":"Acme Three"},"access":{"mode":"open"}}`))
 }
+
+// TestConsoleSettingsAgentRevocationMigrationRoundTrip: under 0076 a write to
+// the console section leaves the project's agent grants, while one to access
+// still revokes them; with 0076 rolled back, console revokes like any setting
+// 0071 does not name.
+func TestConsoleSettingsAgentRevocationMigrationRoundTrip(t *testing.T) {
+	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	scratch := createScratchDatabase(ctx, t, dsn)
+	migrateToVersion(t, scratch, 76)
+	raw, err := pgx.Connect(ctx, scratch)
+	require.NoError(t, err)
+	defer func() { _ = raw.Close(ctx) }()
+	_, err = raw.Exec(ctx, `INSERT INTO projects(id,storage_scope_id,created_at_ms,updated_at_ms) VALUES('round-trip','round-trip',1,1)`)
+	require.NoError(t, err)
+	_, err = raw.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,created_at_ms,updated_at_ms) VALUES('round-trip','client','native_public','{}',1,1,1)`)
+	require.NoError(t, err)
+	grant := 0
+	revokes := func(config string) bool {
+		t.Helper()
+		grant++
+		id := fmt.Sprintf("grant-%d", grant)
+		_, err := raw.Exec(ctx, `INSERT INTO agent_authorizations(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
+		require.NoError(t, err)
+		_, err = raw.Exec(ctx, `UPDATE projects SET config_json=$1::jsonb WHERE id='round-trip'`, config)
+		require.NoError(t, err)
+		var revokedAt int64
+		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM agent_authorizations WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
+		return revokedAt != 0
+	}
+	require.False(t, revokes(`{"console":{"self_service_projects":true}}`))
+	require.False(t, revokes(`{"console":{"owner_admission":["verified_email"]},"branding":{"product_name":"Acme"}}`))
+	require.True(t, revokes(`{"console":{"owner_admission":["verified_email"]},"access":{"mode":"open"}}`))
+	migrateToVersion(t, scratch, 75)
+	require.True(t, revokes(`{"console":{"self_service_projects":true},"access":{"mode":"open"}}`))
+	require.False(t, revokes(`{"console":{"self_service_projects":true},"access":{"mode":"open"},"branding":{"product_name":"Acme"}}`), "0071 still ignores branding")
+	migrateToVersion(t, scratch, 76)
+	require.False(t, revokes(`{"console":{"max_projects_per_account":3},"access":{"mode":"open"},"branding":{"product_name":"Acme"}}`))
+}

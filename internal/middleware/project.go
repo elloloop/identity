@@ -107,7 +107,8 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 	// accept the key from the request parameters (see oauthProjectKey) and
 	// the hosted auth UI from its query string; an explicit key that does
 	// not resolve is rejected either way — it is never silently downgraded
-	// to host/default resolution.
+	// to host/default resolution. The console page takes its key the same
+	// way.
 	key := r.Header.Get(ProjectKeyHeader)
 	if key == "" {
 		switch {
@@ -117,7 +118,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 				writeConnectError(w, http.StatusBadRequest, "invalid_argument", "malformed form body")
 				return nil, false
 			}
-		case strings.HasPrefix(r.URL.Path, authUIPathPrefix):
+		case strings.HasPrefix(r.URL.Path, authUIPathPrefix), strings.HasPrefix(r.URL.Path, ConsolePathPrefix):
 			key = r.URL.Query().Get(ProjectKeyParam)
 		}
 	}
@@ -132,7 +133,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "invalid project key")
 			return nil, false
 		}
-		return ScopeFromResolved(rp), true
+		return rp.Scope(), true
 	}
 
 	// 2. Host → auth-domain.
@@ -145,7 +146,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 				return nil, false
 			}
 			if rp != nil {
-				return ScopeFromResolved(rp), true
+				return rp.Scope(), true
 			}
 		}
 	}
@@ -178,7 +179,7 @@ const (
 	// ProjectKeyParam is the query/form parameter that carries the same
 	// project credential key as ProjectKeyHeader on the hosted OAuth
 	// routes, where browser redirects cannot set headers.
-	ProjectKeyParam = "project_key"
+	ProjectKeyParam = service.ProjectKeyParam
 	// OAuthFormMaxBytes bounds how much of a hosted-OAuth request body is
 	// parsed, both here and in the callback handler — the middleware
 	// parses first, so a larger limit in either place would defeat the
@@ -188,7 +189,10 @@ const (
 	// the browser-facing hosted OAuth routes (/oauth/start, /oauth/callback);
 	// authUIPathPrefix extends it (query-only) to the hosted auth UI, so the
 	// page can render a non-default project's options when served from the
-	// central hub. These are the only routes a key arrives without the header.
+	// central hub, and ConsolePathPrefix to the console page, which is served
+	// for the developer project alone and so is opened by that project's key
+	// on a host other projects share. These are the only routes a key arrives
+	// without the header.
 	oauthPathPrefix  = "/oauth/"
 	authUIPathPrefix = "/auth/"
 )
@@ -216,32 +220,6 @@ func oauthProjectKey(w http.ResponseWriter, r *http.Request) (key string, ok boo
 	}
 	key, _ = oauth.SplitProjectKeyState(r.Form.Get("state"))
 	return key, true
-}
-
-// ScopeFromResolved carries the same resolved policy on HTTP and native RPC transports.
-func ScopeFromResolved(rp *service.ResolvedProject) *service.ProjectScope {
-	return &service.ProjectScope{
-		ProjectID:          rp.ID,
-		StorageScopeID:     rp.StorageScopeID,
-		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
-		CORSAllowedOrigins: rp.CORSAllowedOrigins,
-		Branding:           rp.Branding,
-		Passkey:            rp.Passkey,
-		LoginDefaults:      rp.LoginDefaults,
-		OAuth:              rp.OAuth,
-		Access:             rp.Access,
-		Products:           rp.Products,
-		Assurance:          rp.Assurance,
-		Anonymous:          rp.Anonymous,
-		Jurisdictions:      rp.Jurisdictions,
-		Accounts:           rp.Accounts,
-		Tenants:            rp.Tenants,
-		Guardian:           rp.Guardian,
-		AgeGate:            rp.AgeGate,
-		EmailDelivery:      rp.EmailDelivery,
-		RecoveryEmails:     rp.RecoveryEmails,
-		Phone:              rp.Phone,
-	}
 }
 
 // requestHost returns the lower-cased request host with any port stripped,

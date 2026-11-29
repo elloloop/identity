@@ -656,8 +656,11 @@ func TestTenantSenderAndDomainLimits(t *testing.T) {
 func TestTenantFeaturesNeedPostgres(t *testing.T) {
 	for name, set := range map[string]func(*Config){
 		"GATEWAY_SELF_SERVICE_TENANTS_ENABLED": func(c *Config) { c.SelfServiceTenantsEnabled = true },
-		"GATEWAY_CONSOLE_ENABLED":              func(c *Config) { c.ConsoleEnabled = true },
-		"GATEWAY_TENANT_SELECTION_ENABLED":     func(c *Config) { c.TenantSelectionEnabled = true },
+		"GATEWAY_CONSOLE_ENABLED": func(c *Config) {
+			c.ConsoleEnabled = true
+			c.DeveloperProjectID = "developers"
+		},
+		"GATEWAY_TENANT_SELECTION_ENABLED": func(c *Config) { c.TenantSelectionEnabled = true },
 		"GATEWAY_MANAGED_ACCOUNTS_ENABLED": func(c *Config) {
 			c.ManagedAccountsEnabled = true
 			c.RevocationMode = RevocationModeSession
@@ -674,44 +677,50 @@ func TestTenantFeaturesNeedPostgres(t *testing.T) {
 	}
 }
 
-// The console and its project creation are opt-in, and creation needs the
-// console its projects are managed in.
+// The console is opt-in and needs the developer project its accounts belong
+// to, which is never the default project.
 func TestConsoleSettings(t *testing.T) {
 	t.Setenv("GATEWAY_CONSOLE_ENABLED", "")
-	t.Setenv("GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED", "")
-	t.Setenv("GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT", "")
+	t.Setenv("GATEWAY_DEVELOPER_PROJECT_ID", "")
 	c := Load()
-	if c.ConsoleEnabled || c.ConsoleSelfServiceProjectsEnabled {
-		t.Fatal("the console and self-service projects must default off")
-	}
-	if got := c.ConsoleProjectsLimit(); got != DefaultConsoleMaxProjectsPerAccount {
-		t.Fatalf("unset project limit: got %d, want the default %d", got, DefaultConsoleMaxProjectsPerAccount)
+	if c.ConsoleEnabled || c.DeveloperProjectID != "" {
+		t.Fatalf("the console must default off with no developer project, got enabled=%v project=%q", c.ConsoleEnabled, c.DeveloperProjectID)
 	}
 
 	t.Setenv("GATEWAY_CONSOLE_ENABLED", "true")
-	t.Setenv("GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED", "true")
-	t.Setenv("GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT", "3")
+	t.Setenv("GATEWAY_DEVELOPER_PROJECT_ID", " developers ")
 	c = Load()
-	if !c.ConsoleEnabled || !c.ConsoleSelfServiceProjectsEnabled || c.ConsoleProjectsLimit() != 3 {
-		t.Fatalf("env not read: enabled=%v self_service=%v limit=%d", c.ConsoleEnabled, c.ConsoleSelfServiceProjectsEnabled, c.ConsoleProjectsLimit())
+	if !c.ConsoleEnabled || c.DeveloperProjectID != "developers" {
+		t.Fatalf("env not read: enabled=%v project=%q", c.ConsoleEnabled, c.DeveloperProjectID)
 	}
 
 	c = Load()
 	c.RepoDriver = "postgres"
-	c.ConsoleEnabled = false
-	c.ConsoleSelfServiceProjectsEnabled = true
-	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED") {
-		t.Fatalf("self-service projects without the console must be refused, got %v", err)
+	c.ConsoleEnabled = true
+	c.DeveloperProjectID = ""
+	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "GATEWAY_DEVELOPER_PROJECT_ID") {
+		t.Fatalf("the console without a developer project must be refused, got %v", err)
 	}
+	c.DeveloperProjectID = c.DefaultProjectID
+	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "must differ from GATEWAY_DEFAULT_PROJECT_ID") {
+		t.Fatalf("the default project as the developer project must be refused, got %v", err)
+	}
+	c.ConsoleEnabled = false
+	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "must differ from GATEWAY_DEFAULT_PROJECT_ID") {
+		t.Fatalf("the default project as the developer project must be refused with the console off too, got %v", err)
+	}
+	c.DeveloperProjectID = "developers"
+	if err := c.validateTenantGovernance(); err != nil {
+		t.Fatalf("a developer project without the console: %v", err)
+	}
+	c.StaffProjectID = "developers"
+	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "must differ from GATEWAY_STAFF_PROJECT_ID") {
+		t.Fatalf("the staff project as the developer project must be refused, got %v", err)
+	}
+	c.StaffProjectID = "staff"
 	c.ConsoleEnabled = true
 	if err := c.validateTenantGovernance(); err != nil {
-		t.Fatalf("the console with self-service projects on postgres: %v", err)
-	}
-	for _, limit := range []int{-1, MaxConsoleMaxProjectsPerAccount + 1} {
-		c.ConsoleMaxProjectsPerAccount = limit
-		if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT") {
-			t.Fatalf("project limit %d must be refused, got %v", limit, err)
-		}
+		t.Fatalf("the console with a developer project on postgres: %v", err)
 	}
 }
 

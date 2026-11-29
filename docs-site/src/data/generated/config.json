@@ -472,25 +472,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "serves the project console at /console/ and its RPCs: an account of the default project signs in and manages the projects it is a member of (ListMyProjects, GetProjectSettings, UpdateProjectSettings), without the admin secret (ADR-0022).",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT",
-    "type": "integer",
-    "default": "10",
-    "required": false,
-    "description": "caps how many projects one console account may own, from 0 to 100 (0 selects the default, 10); a creation past it is RESOURCE_EXHAUSTED.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "lets a console account create a project it owns (CreateProject).",
+    "description": "serves the project console at /console/ and its RPCs: an account of the developer project (DeveloperProjectID) signs in and manages the projects it is a member of, their settings and their users, without the admin secret (ADR-0022, ADR-0023).",
     "category": "Other",
     "anchor": "other"
   },
@@ -673,6 +655,15 @@
     "description": "is the storage-scope (shard) id the default project maps onto — the data-plane tenant zero-config requests are pinned to; distinct from DefaultProjectID.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
+  },
+  {
+    "name": "GATEWAY_DEVELOPER_PROJECT_ID",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the id of the project whose accounts are console accounts: the people who own projects on this server.",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP",

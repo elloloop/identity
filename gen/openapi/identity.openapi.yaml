@@ -370,6 +370,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminAddTenantMemberResponse'
+  /identity.v1.IdentityService/AdminAppointProjectOwner:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: |-
+        Project members. An operator decides who manages a project in the
+         console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
+         unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
+         NOT_FOUND for an unknown or suspended project; INVALID_ARGUMENT for the
+         developer project itself, which has no members.
+      description: |-
+        AdminAppointProjectOwner makes someone the owner of a project they did
+         not create, by a method the developer project's console.owner_admission
+         lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
+         not.
+           - "existing_account" makes a developer account an owner at once
+             (project_owner_appointed). The account must be an active person with
+             a verified email that no tenant manages: FAILED_PRECONDITION
+             (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
+             account.
+           - "invitation" mails the address a single-use link, good for 7 days,
+             that sets up its developer account and makes it an owner of the
+             project (project_owner_admission_pending, then
+             project_owner_appointed when it is accepted with AcceptInvitation).
+             It works whether or not the developer project lets people sign up.
+             The link's token goes only into the email. FAILED_PRECONDITION when
+             the server or the developer project sends no mail, and
+             (`owner_has_account`) for an address whose developer account is
+             already set up, which "existing_account" appoints; PERMISSION_DENIED
+             for an address the developer project's access policy would refuse
+             at sign-in.
+           - "verified_email" records a claim for the address
+             (project_owner_admission_pending). The first developer account whose
+             verified email is that address becomes the owner on its next console
+             call (project_owner_appointed), and the claim is spent. No mail is
+             sent.
+         Appointing an address again by the same method replaces the appointment
+         that was waiting.
+      operationId: identity.v1.IdentityService.AdminAppointProjectOwner
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminAppointProjectOwnerRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminAppointProjectOwnerResponse'
   /identity.v1.IdentityService/AdminCreateProject:
     post:
       tags:
@@ -570,8 +638,9 @@ paths:
          can build its own admin screens from the API alone: list the projects,
          learn what a project's config can hold, read and write it, and see the
          server's own settings. All three are read-only and operator-only, like
-         the other Admin* RPCs: PERMISSION_DENIED for a wrong or missing admin
-         secret, and UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset or the
+         the other Admin* RPCs: they take the admin secret or a platform admin's
+         access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for
+         anything else, and UNIMPLEMENTED when the server accepts neither or the
          build has no control plane. A server that predates them refuses them and
          changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
          know them as admin-secret calls, and through an embedder's native gRPC
@@ -863,6 +932,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListPlatformAdminsResponse'
+  /identity.v1.IdentityService/AdminListProjectMembers:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListProjectMembers
+      description: |-
+        AdminListProjectMembers lists a project's console members and the
+         appointments still waiting on a person.
+      operationId: identity.v1.IdentityService.AdminListProjectMembers
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListProjectMembersRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListProjectMembersResponse'
   /identity.v1.IdentityService/AdminListProjectOAuthProviders:
     post:
       tags:
@@ -1044,6 +1151,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRecoverTenantOwnershipResponse'
+  /identity.v1.IdentityService/AdminRemoveProjectMember:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRemoveProjectMember
+      description: |-
+        AdminRemoveProjectMember ends a membership, or withdraws a pending
+         appointment, whose invitation link then stops working
+         (project_member_removed). NOT_FOUND when the project has no such member
+         or appointment. A project may be left with no owner: it keeps running.
+      operationId: identity.v1.IdentityService.AdminRemoveProjectMember
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRemoveProjectMemberRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRemoveProjectMemberResponse'
   /identity.v1.IdentityService/AdminRestoreTenant:
     post:
       tags:
@@ -2471,28 +2618,34 @@ paths:
       tags:
         - identity.v1.IdentityService
       summary: |-
-        Project console (ADR-0022). The people who own a project manage it with
-         these four RPCs. The caller is an account of the deployment's own
-         (default) project: the Authorization header carries its access token, the
-         request must resolve to that project, and no admin secret is involved.
-         Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the postgres
-         control-plane driver: UNIMPLEMENTED otherwise. Every one of them answers
+        Project console (ADR-0022, ADR-0023). The people who own a project
+         manage it with these RPCs. The caller is an account of the server's
+         developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
+         header carries its access token, the request must resolve to that
+         project (the console page sends its publishable key in X-Project-Key),
+         and no admin secret is involved. Served only while
+         GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
+         driver: UNIMPLEMENTED otherwise. Every one of them answers
          UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
          another project, for an account that is not an active person (an agent,
          an anonymous or managed account, one that is deactivated), and for a
          session a recovery hold binds; FAILED_PRECONDITION (email verification
-         required) until the caller has verified their email.
+         required) until the caller has verified their email. What the console
+         allows beyond that is the console section of the developer project's
+         config, read on every call. A caller whose verified email an operator
+         left a project for (AdminAppointProjectOwner, "verified_email") becomes
+         its owner on their next call to any of them.
       description: |-
         CreateProject creates a project the caller owns, with one publishable
          credential, and records project_created. The project starts with no
          access mode, so nobody can sign up or sign in to it until its owner sets
          one with UpdateProjectSettings. FAILED_PRECONDITION unless
-         GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED is on; RESOURCE_EXHAUSTED
-         once the caller owns GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT projects,
-         or past the per-address budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes;
-         INVALID_ARGUMENT for a blank or over-long name. There is no idempotency
-         key: a retry after a lost response may create a second project, which the
-         limit bounds and ListMyProjects shows.
+         console.self_service_projects is on; RESOURCE_EXHAUSTED once the caller
+         owns console.max_projects_per_account projects, or past the per-address
+         budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes; INVALID_ARGUMENT for a
+         blank or over-long name. There is no idempotency key: a retry after a
+         lost response may create a second project, which the limit bounds and
+         ListMyProjects shows.
       operationId: identity.v1.IdentityService.CreateProject
       parameters:
         - name: Connect-Protocol-Version
@@ -2746,6 +2899,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/DeactivateProjectUser:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeactivateProjectUser
+      description: |-
+        DeactivateProjectUser deactivates an account and ends its sessions
+         (action "deactivate"; user_deactivated).
+      operationId: identity.v1.IdentityService.DeactivateProjectUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeactivateProjectUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeactivateProjectUserResponse'
   /identity.v1.IdentityService/DeactivateUser:
     post:
       tags:
@@ -3065,6 +3256,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeletePasskeyResponse'
+  /identity.v1.IdentityService/DeleteProjectUser:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeleteProjectUser
+      description: |-
+        DeleteProjectUser removes an account and everything it owns, for good
+         (action "delete", which a server lists only by choice; user_deleted).
+      operationId: identity.v1.IdentityService.DeleteProjectUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeleteProjectUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeleteProjectUserResponse'
   /identity.v1.IdentityService/DeleteUser:
     post:
       tags:
@@ -3625,6 +3854,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.GetProjectSettingsResponse'
+  /identity.v1.IdentityService/GetProjectUser:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: GetProjectUser
+      description: GetProjectUser reads one account of the project.
+      operationId: identity.v1.IdentityService.GetProjectUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.GetProjectUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.GetProjectUserResponse'
   /identity.v1.IdentityService/GetQrLoginSession:
     post:
       tags:
@@ -3863,6 +4128,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.IntrospectAgentMachineResponse'
+  /identity.v1.IdentityService/InviteProjectUser:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: InviteProjectUser
+      description: |-
+        InviteProjectUser creates an account waiting for its invitation and
+         mails the link (action "invite"; user_invited). The link's token goes
+         only into the email, never into the response. An address whose account
+         still waits is sent a new link; ALREADY_EXISTS for one whose account is
+         set up. FAILED_PRECONDITION when the server or the project sends no
+         mail, or the project has email accounts off; PERMISSION_DENIED for an
+         address the project's access policy refuses.
+      operationId: identity.v1.IdentityService.InviteProjectUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.InviteProjectUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.InviteProjectUserResponse'
   /identity.v1.IdentityService/InviteUser:
     post:
       tags:
@@ -4684,6 +4992,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListProjectAuthDomainsResponse'
+  /identity.v1.IdentityService/ListProjectUsers:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: |-
+        A project's members manage its users with the eight RPCs below. Each
+         names a project and is refused as GetProjectSettings is for one the
+         caller is not a member of. The two that read need nothing more. The six
+         that act are each refused with FAILED_PRECONDITION unless their action
+         is listed in the developer project's console.owner_user_actions
+         (`owner_action_disabled`), and unless the caller signed in within
+         console.reauthentication_max_age_seconds (`reauthentication_required`:
+         sign in again). Each records its event in the audit log of the project
+         acted on, with the caller as actor. NOT_FOUND for a user_id that is not
+         an account of the project; PERMISSION_DENIED (`managed_account`) for an
+         account a tenant manages.
+      description: ListProjectUsers pages through the project's accounts, agents left out.
+      operationId: identity.v1.IdentityService.ListProjectUsers
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectUsersRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListProjectUsersResponse'
   /identity.v1.IdentityService/ListRecoveryEmails:
     post:
       tags:
@@ -5328,6 +5683,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ReactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/ReactivateProjectUser:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ReactivateProjectUser
+      description: |-
+        ReactivateProjectUser sets a deactivated account back to active (action
+         "reactivate"; user_reactivated). FAILED_PRECONDITION for an account
+         waiting on parental consent, or one merged into another.
+      operationId: identity.v1.IdentityService.ReactivateProjectUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ReactivateProjectUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ReactivateProjectUserResponse'
   /identity.v1.IdentityService/ReactivateUser:
     post:
       tags:
@@ -6545,6 +6939,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SendEmailVerificationResponse'
+  /identity.v1.IdentityService/SendProjectUserPasswordReset:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SendProjectUserPasswordReset
+      description: |-
+        SendProjectUserPasswordReset has the server mail the account its
+         password reset link, as the account's own request for one would (action
+         "send_password_reset"; admin_reset_password). The caller sets no
+         password and is handed no token. FAILED_PRECONDITION for an account
+         with no email address or with no sign-in of its own (an agent, an
+         anonymous account), and when the server or the project sends no mail.
+      operationId: identity.v1.IdentityService.SendProjectUserPasswordReset
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SendProjectUserPasswordResetRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SendProjectUserPasswordResetResponse'
   /identity.v1.IdentityService/SetAccountMarket:
     post:
       tags:
@@ -6737,6 +7173,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SetPrimaryAuthDomainResponse'
+  /identity.v1.IdentityService/SetProjectUserRole:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SetProjectUserRole
+      description: |-
+        SetProjectUserRole sets the role an account holds in the project (action
+         "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
+         admin, member or guest, and for an agent account.
+      operationId: identity.v1.IdentityService.SetProjectUserRole
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SetProjectUserRoleRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetProjectUserRoleResponse'
   /identity.v1.IdentityService/SetTenantMemberRole:
     post:
       tags:
@@ -8369,6 +8844,54 @@ components:
           $ref: '#/components/schemas/identity.v1.TenantMembership'
       title: AdminAddTenantMemberResponse
       additionalProperties: false
+    identity.v1.AdminAppointProjectOwnerRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        method:
+          type: string
+          title: method
+          description: |-
+            method is how the person becomes an owner: "existing_account",
+             "invitation" or "verified_email". It must be listed in the developer
+             project's console.owner_admission.
+        email:
+          type: string
+          title: email
+          description: |-
+            email names the person. Required for "invitation" and "verified_email";
+             for "existing_account" give it or user_id, not both.
+        userId:
+          type: string
+          title: user_id
+          description: user_id names a developer account, for "existing_account" only.
+      title: AdminAppointProjectOwnerRequest
+      additionalProperties: false
+    identity.v1.AdminAppointProjectOwnerResponse:
+      type: object
+      properties:
+        member:
+          title: member
+          description: |-
+            member is set when an account became an owner at once
+             ("existing_account").
+          $ref: '#/components/schemas/identity.v1.ProjectMember'
+        pending:
+          title: pending
+          description: |-
+            pending is set when the appointment waits on the person ("invitation",
+             "verified_email").
+          $ref: '#/components/schemas/identity.v1.PendingProjectOwner'
+        emailSent:
+          type: boolean
+          title: email_sent
+          description: |-
+            email_sent reports whether an invitation's email was handed to the
+             mailer. When false the link reached nobody: appoint the address again.
+      title: AdminAppointProjectOwnerResponse
+      additionalProperties: false
     identity.v1.AdminCreateProjectCredentialRequest:
       type: object
       properties:
@@ -8650,6 +9173,31 @@ components:
           title: platform_admins
       title: AdminListPlatformAdminsResponse
       additionalProperties: false
+    identity.v1.AdminListProjectMembersRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: AdminListProjectMembersRequest
+      additionalProperties: false
+    identity.v1.AdminListProjectMembersResponse:
+      type: object
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectMember'
+          title: members
+          description: members are the project's console members, oldest first.
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.PendingProjectOwner'
+          title: pending
+          description: pending are the appointments still waiting on a person, oldest first.
+      title: AdminListProjectMembersResponse
+      additionalProperties: false
     identity.v1.AdminListProjectOAuthProvidersRequest:
       type: object
       properties:
@@ -8833,6 +9381,28 @@ components:
           description: membership is the appointed owner's membership.
           $ref: '#/components/schemas/identity.v1.TenantMembership'
       title: AdminRecoverTenantOwnershipResponse
+      additionalProperties: false
+    identity.v1.AdminRemoveProjectMemberRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+          description: user_id removes that member. Give it or admission_id, not both.
+        admissionId:
+          type: string
+          title: admission_id
+          description: |-
+            admission_id withdraws that pending appointment
+             (PendingProjectOwner.admission_id).
+      title: AdminRemoveProjectMemberRequest
+      additionalProperties: false
+    identity.v1.AdminRemoveProjectMemberResponse:
+      type: object
+      title: AdminRemoveProjectMemberResponse
       additionalProperties: false
     identity.v1.AdminRestoreTenantRequest:
       type: object
@@ -10506,6 +11076,25 @@ components:
       description: |-
         Deactivation is reversible by the same guardian via
          ReactivateManagedChildAccount, and cuts the child's sessions immediately.
+    identity.v1.DeactivateProjectUserRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+        reason:
+          type: string
+          title: reason
+          description: reason is recorded in the project's audit log. Optional.
+      title: DeactivateProjectUserRequest
+      additionalProperties: false
+    identity.v1.DeactivateProjectUserResponse:
+      type: object
+      title: DeactivateProjectUserResponse
+      additionalProperties: false
     identity.v1.DeactivateUserRequest:
       type: object
       properties:
@@ -10673,6 +11262,21 @@ components:
     identity.v1.DeletePasskeyResponse:
       type: object
       title: DeletePasskeyResponse
+      additionalProperties: false
+    identity.v1.DeleteProjectUserRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+      title: DeleteProjectUserRequest
+      additionalProperties: false
+    identity.v1.DeleteProjectUserResponse:
+      type: object
+      title: DeleteProjectUserResponse
       additionalProperties: false
     identity.v1.DeleteUserRequest:
       type: object
@@ -11208,13 +11812,15 @@ components:
           title: settings_json
           description: |-
             settings_json is a JSON object holding the part of the project's config
-             its members may edit: the sections access, age_gate, anonymous, cors,
-             guardian, jurisdictions, login, recovery_emails and tenants, and from
-             accounts the fields email_signup and username_signup. They are the
-             settings as the server reads them, under their canonical names: a field
-             at its default is absent, and so is a section with none set. Everything
-             else in the project's config is the operator's and is never returned
-             here.
+             its members may edit: the sections the developer project's
+             console.owner_editable_settings lists, which unless it says otherwise
+             are access, age_gate, anonymous, cors, guardian, jurisdictions, login,
+             recovery_emails, tenants and accounts. Of accounts only the fields
+             email_signup and username_signup are ever theirs, and oauth, assurance
+             and console never are. They are the settings as the server reads them,
+             under their canonical names: a field at its default is absent, and so
+             is a section with none set. Everything else in the project's config is
+             the operator's and is never returned here.
         version:
           type:
             - integer
@@ -11224,7 +11830,36 @@ components:
           description: |-
             version identifies the config these settings were read from; send it
              back as UpdateProjectSettingsRequest.expected_version.
+        editableSections:
+          type: array
+          items:
+            type: string
+          title: editable_sections
+          description: |-
+            editable_sections are the sections UpdateProjectSettings accepts from
+             the caller, sorted: the developer project's
+             console.owner_editable_settings. A section listed here and absent from
+             settings_json is theirs and unset.
       title: GetProjectSettingsResponse
+      additionalProperties: false
+    identity.v1.GetProjectUserRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+      title: GetProjectUserRequest
+      additionalProperties: false
+    identity.v1.GetProjectUserResponse:
+      type: object
+      properties:
+        user:
+          title: user
+          $ref: '#/components/schemas/identity.v1.ProjectUser'
+      title: GetProjectUserResponse
       additionalProperties: false
     identity.v1.GetQrLoginSessionRequest:
       type: object
@@ -11543,6 +12178,39 @@ components:
           description: Present only for this resource's active connection.
           $ref: '#/components/schemas/identity.v1.AgentMachine'
       title: IntrospectAgentMachineResponse
+      additionalProperties: false
+    identity.v1.InviteProjectUserRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        email:
+          type: string
+          title: email
+        name:
+          type: string
+          title: name
+          description: 'name is optional: the part of the address before the @ when blank.'
+        role:
+          type: string
+          title: role
+          description: role is "admin", "member" or "guest"; "member" when blank.
+      title: InviteProjectUserRequest
+      additionalProperties: false
+    identity.v1.InviteProjectUserResponse:
+      type: object
+      properties:
+        user:
+          title: user
+          $ref: '#/components/schemas/identity.v1.ProjectUser'
+        emailSent:
+          type: boolean
+          title: email_sent
+          description: |-
+            email_sent reports whether the invitation was handed to the mailer.
+             When false the link reached nobody: invite the address again.
+      title: InviteProjectUserResponse
       additionalProperties: false
     identity.v1.InviteUserRequest:
       type: object
@@ -12122,8 +12790,8 @@ components:
           title: can_create_project
           description: |-
             can_create_project reports whether CreateProject is open on this server
-             (GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED). It does not say whether
-             the caller is under their project limit.
+             (console.self_service_projects in the developer project's config). It
+             does not say whether the caller is under their project limit.
       title: ListMyProjectsResponse
       additionalProperties: false
     identity.v1.ListMySessionsRequest:
@@ -12219,6 +12887,60 @@ components:
             $ref: '#/components/schemas/identity.v1.ProjectAuthDomain'
           title: domains
       title: ListProjectAuthDomainsResponse
+      additionalProperties: false
+    identity.v1.ListProjectUsersRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        search:
+          type: string
+          title: search
+          description: |-
+            search keeps the accounts whose email, name or username contains it,
+             without regard to case. Empty lists every account.
+        cursor:
+          type: string
+          title: cursor
+          description: |-
+            cursor is ListProjectUsersResponse.next_cursor of the page before; empty
+             for the first page.
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: 'limit is the page size: 50 when unset, 100 at most.'
+      title: ListProjectUsersRequest
+      additionalProperties: false
+    identity.v1.ListProjectUsersResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectUser'
+          title: users
+        nextCursor:
+          type: string
+          title: next_cursor
+          description: next_cursor is empty on the last page.
+        totalCount:
+          type: integer
+          title: total_count
+          format: int32
+          description: total_count is how many accounts match search, across every page.
+        allowedActions:
+          type: array
+          items:
+            type: string
+          title: allowed_actions
+          description: |-
+            allowed_actions are the actions the developer project's
+             console.owner_user_actions lets the caller take on these users: any of
+             "invite", "deactivate", "reactivate", "send_password_reset", "set_role"
+             and "delete". Each still needs a recent sign-in when it is taken.
+      title: ListProjectUsersResponse
       additionalProperties: false
     identity.v1.ListRecoveryEmailsRequest:
       type: object
@@ -13147,6 +13869,45 @@ components:
           format: int32
       title: PasswordSignupResponse
       additionalProperties: false
+    identity.v1.PendingProjectOwner:
+      type: object
+      properties:
+        admissionId:
+          type: string
+          title: admission_id
+          description: admission_id names the appointment to AdminRemoveProjectMember.
+        projectId:
+          type: string
+          title: project_id
+        method:
+          type: string
+          title: method
+          description: method is "invitation" or "verified_email".
+        email:
+          type: string
+          title: email
+          description: email is the address appointed.
+        userId:
+          type: string
+          title: user_id
+          description: |-
+            user_id is the developer account an invitation sets up. Empty for a
+             claim, which names no account until one redeems it.
+        expiresAt:
+          title: expires_at
+          description: |-
+            expires_at is when an invitation stops being redeemable; one in the past
+             is listed until it is withdrawn or replaced. Unset for a claim, which
+             stands until it is redeemed or withdrawn.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PendingProjectOwner
+      additionalProperties: false
+      description: |-
+        PendingProjectOwner is an appointment that waits on the person: an
+         invitation not yet accepted, or a claim no account has redeemed.
     identity.v1.PlatformAdmin:
       type: object
       properties:
@@ -13278,6 +14039,33 @@ components:
          customer-facing custom-domain RPCs. verified_at_ms is 0 until ownership is
          proven (a deployer-seeded or operator-vouched domain is pre-verified); an
          unverified domain does NOT resolve requests.
+    identity.v1.ProjectMember:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+          description: user_id is the member's account in the developer project.
+        role:
+          type: string
+          title: role
+          description: role is "owner" or "admin".
+        email:
+          type: string
+          title: email
+          description: email and name are the account's.
+        name:
+          type: string
+          title: name
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ProjectMember
+      additionalProperties: false
+      description: ProjectMember is a console account's membership of a project.
     identity.v1.ProjectOAuthHostClient:
       type: object
       properties:
@@ -13634,6 +14422,54 @@ components:
       title: ProjectSettingsSection
       additionalProperties: false
       description: ProjectSettingsSection is one top-level key of a project's config_json.
+    identity.v1.ProjectUser:
+      type: object
+      properties:
+        userId:
+          type: string
+          title: user_id
+        email:
+          type: string
+          title: email
+        username:
+          type: string
+          title: username
+        name:
+          type: string
+          title: name
+        role:
+          type: string
+          title: role
+          description: 'role is the account''s role in the project: "admin", "member" or "guest".'
+        status:
+          title: status
+          $ref: '#/components/schemas/identity.v1.UserStatus'
+        emailVerified:
+          type: boolean
+          title: email_verified
+        agent:
+          type: boolean
+          title: agent
+          description: agent reports an agent account, which acts for the person who owns it.
+        child:
+          type: boolean
+          title: child
+          description: |-
+            child reports an account a guardian manages. Such an account carries
+             only user_id, username, role, status and created_at.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        lastLoginAt:
+          title: last_login_at
+          description: last_login_at is unset for an account that has never signed in.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ProjectUser
+      additionalProperties: false
+      description: |-
+        ProjectUser is an account of a project as the project's members see it in
+         the console. It carries nothing that signs the account in, and nothing
+         about a person's age or guardian.
     identity.v1.QrLoginStatus:
       type: string
       title: QrLoginStatus
@@ -13683,6 +14519,21 @@ components:
          USER_STATUS_ACTIVE. It refuses to move an account out of
          USER_STATUS_PENDING_PARENTAL_CONSENT — the only valid exit from that state
          is GrantParentalConsent, so reactivation cannot bypass the consent gate.
+    identity.v1.ReactivateProjectUserRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+      title: ReactivateProjectUserRequest
+      additionalProperties: false
+    identity.v1.ReactivateProjectUserResponse:
+      type: object
+      title: ReactivateProjectUserResponse
+      additionalProperties: false
     identity.v1.ReactivateUserRequest:
       type: object
       properties:
@@ -14636,6 +15487,21 @@ components:
       type: object
       title: SendEmailVerificationResponse
       additionalProperties: false
+    identity.v1.SendProjectUserPasswordResetRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+      title: SendProjectUserPasswordResetRequest
+      additionalProperties: false
+    identity.v1.SendProjectUserPasswordResetResponse:
+      type: object
+      title: SendProjectUserPasswordResetResponse
+      additionalProperties: false
     identity.v1.ServerSetting:
       type: object
       properties:
@@ -14866,6 +15732,29 @@ components:
           title: domain
           $ref: '#/components/schemas/identity.v1.ProjectAuthDomain'
       title: SetPrimaryAuthDomainResponse
+      additionalProperties: false
+    identity.v1.SetProjectUserRoleRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        userId:
+          type: string
+          title: user_id
+        role:
+          type: string
+          title: role
+          description: role is "admin", "member" or "guest".
+      title: SetProjectUserRoleRequest
+      additionalProperties: false
+    identity.v1.SetProjectUserRoleResponse:
+      type: object
+      properties:
+        user:
+          title: user
+          $ref: '#/components/schemas/identity.v1.ProjectUser'
+      title: SetProjectUserRoleResponse
       additionalProperties: false
     identity.v1.SetTenantMemberRoleRequest:
       type: object
