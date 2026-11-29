@@ -331,9 +331,16 @@ func ensureDeveloperProject(ctx context.Context, built *repo.Built, cfg *Config,
 			cfg.DeveloperProjectID, err,
 		)
 	}
+	// The key is the public lookup key the console is opened with
+	// (/console/?project_key=…) where the project has no address of its own.
+	key, err := built.ProjectStore.ProjectPublishableKey(ctx, proj.ID)
+	if err != nil {
+		return fmt.Errorf("developer project bootstrap: %w", err)
+	}
 	logger.Info("developer_project_ensured",
 		zap.String("project_id", proj.ID),
-		zap.String("storage_scope_id", proj.StorageScopeID))
+		zap.String("storage_scope_id", proj.StorageScopeID),
+		zap.String("publishable_key", key))
 	return nil
 }
 
