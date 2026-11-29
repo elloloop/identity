@@ -236,6 +236,7 @@ func TestManagedCreateRefusalReason(t *testing.T) {
 		ErrManagedDomainUnverified:   "domain_unverified",
 		ErrPermissionDenied:          "not_permitted",
 		ErrInvitationResendTooSoon:   "limited",
+		ErrManagedSetupLimited:       "limited",
 		errors.New("boom"):           "store_error",
 	} {
 		require.Equal(t, want, managedCreateRefusalReason(err))

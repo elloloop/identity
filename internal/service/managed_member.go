@@ -163,7 +163,7 @@ type ManagedAccountReset struct {
 // ErrNotFound. Resets are exempt from the resend cooldown and the
 // per-recipient cap but count toward the tenant's and the caller's
 // invitation caps, and the links sent to one canonical delivery address are
-// capped (ErrManagedResetLimited) by GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT
+// capped (ErrManagedSetupLimited) by GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT
 // across the project in the invitation window. Each call logs one line,
 // managed_account_reset or managed_account_reset_refused with the reason, and
 // a reset is audited as EventManagedAccountReset.
@@ -234,7 +234,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 		return refuse("not_found", err)
 	case errors.Is(err, ErrPermissionDenied):
 		return refuse("not_permitted", err)
-	case errors.Is(err, ErrManagedResetLimited) || isInvitationLimit(err):
+	case isManagedSetupLimit(err):
 		return refuse("limited", err)
 	case err != nil:
 		return refuse("store_error", err)

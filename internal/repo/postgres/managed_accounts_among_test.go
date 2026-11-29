@@ -74,7 +74,7 @@ func TestInvitationStore_SetUpLinksPerDeliveryAddress(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrInvitationResendTooSoon, "a second link to one delivery address inside the cooldown")
 
 	_, err = store.CreateManagedSetup(ctx, f.annSetup("cat", "home@example.net", f.other, service.RoleMember, service.InvitationLimits{WindowStartMs: hourAgo}, 1))
-	require.ErrorIs(t, err, service.ErrManagedResetLimited, "past the per-delivery cap")
+	require.ErrorIs(t, err, service.ErrManagedSetupLimited, "past the per-delivery cap")
 	_, err = store.CreateManagedSetup(ctx, f.annSetup("dan", "work@example.net", f.other, service.RoleMember, service.InvitationLimits{WindowStartMs: hourAgo}, 1))
 	require.NoError(t, err, "another delivery address keeps its own count")
 }

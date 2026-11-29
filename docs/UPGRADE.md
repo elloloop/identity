@@ -1,5 +1,19 @@
 # Upgrade guide
 
+## Next — two managed-account refusals are logged as what they are (no migration; no API change; `ErrManagedResetLimited` is renamed `ErrManagedSetupLimited` (Go API))
+
+- **A capped set-up link.** A new managed account's set-up link refused
+  past the per-delivery-address cap (`GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT`)
+  logs `managed_account_create_refused` with `reason=limited`, as a reset
+  past the cap already did. It logged `store_error`, which reads as a
+  database failure and hid the limit from whoever watches for abuse. The
+  caller's answer, `RESOURCE_EXHAUSTED`, is unchanged.
+- **An owner's set-up link.** An admin revoking an owner's set-up link logs
+  `tenant_invitation_revoke_refused` with `reason=not_permitted` instead of
+  `store_error`. The answer, `PERMISSION_DENIED`, is unchanged.
+- **Go API.** The cap's error covers both kinds of set-up link, so
+  `ErrManagedResetLimited` is renamed `ErrManagedSetupLimited`.
+
 ## Next — the console signs developers up and redeems the developer project's reset and verification links (no migration; no API change; `ConsoleEmailLinks`, `AuthService.WithConsoleLinks`, `ProjectConsoleService.ConsoleEmailLink`, `ConsoleOptions.SignUp`, `ConsoleOptions.PasswordReset` (Go API))
 
 For a server that does not set `GATEWAY_CONSOLE_ENABLED`, nothing changes.
@@ -31,6 +45,7 @@ For a server that does not set `GATEWAY_CONSOLE_ENABLED`, nothing changes.
 - **Go API.** `AuthService.WithConsoleLinks` takes the `ConsoleEmailLinks`
   that `ProjectConsoleService` implements; `app.New` wires it whenever the
   console is built.
+||||||| parent of 2bdfd288 (fix(managed): log a capped set-up link and an owner-only revoke as the refusals they are)
 
 ## Next — the console takes developer-project accounts, and its settings are stored (migrations `0075_add_project_owner_admissions`, `0076_exempt_console_from_agent_revocation`, schema 76; SQLite `0037`; `GATEWAY_DEVELOPER_PROJECT_ID` (required by the console); a `console` section in `config_json`; additive RPCs `AdminAppointProjectOwner`, `AdminListProjectMembers`, `AdminRemoveProjectMember`, `ListProjectUsers`, `GetProjectUser`, `InviteProjectUser`, `DeactivateProjectUser`, `ReactivateProjectUser`, `DeleteProjectUser`, `SendProjectUserPasswordReset`, `SetProjectUserRole`; additive fields `GetProjectSettingsResponse.editable_sections`, `ListProjectUsersResponse.allowed_actions`; audit events `project_owner_admission_pending`, `project_owner_appointed`, `project_member_removed`, `user_role_changed`)
 

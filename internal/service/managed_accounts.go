@@ -37,9 +37,9 @@ var (
 	// account's current one: it was revoked or replaced, or the account is no
 	// longer waiting to be set up.
 	ErrManagedSetupStale = errors.New("this set-up link is no longer valid")
-	// ErrManagedResetLimited refuses a reset past the per-delivery-address
-	// cap.
-	ErrManagedResetLimited = errors.New("too many set-up links sent to this address recently; try again later")
+	// ErrManagedSetupLimited refuses a set-up link, a new account's or a
+	// reset's, past the per-delivery-address cap.
+	ErrManagedSetupLimited = errors.New("too many set-up links sent to this address recently; try again later")
 	// ErrManagedElsewhere refuses a membership of a managed account, or of
 	// an agent one owns, in any tenant but the one that manages the account,
 	// and a reset of a managed account that holds one. It is an
@@ -89,7 +89,7 @@ type ManagedSetup struct {
 	Limits InvitationLimits
 	// MaxPerDeliveryEmail caps the set-up links sent to DeliveryEmail, under
 	// FoldEmail, across the project at or after Limits.WindowStartMs: past it
-	// the link is ErrManagedResetLimited. Zero applies no cap.
+	// the link is ErrManagedSetupLimited. Zero applies no cap.
 	MaxPerDeliveryEmail int
 }
 
@@ -180,7 +180,7 @@ type ManagedReset struct {
 	Limits InvitationLimits
 	// MaxPerDeliveryEmail caps the set-up links sent to DeliveryEmail, under
 	// FoldEmail, across the project at or after Limits.WindowStartMs: past it
-	// the reset is ErrManagedResetLimited. Zero applies no cap.
+	// the reset is ErrManagedSetupLimited. Zero applies no cap.
 	MaxPerDeliveryEmail int
 }
 

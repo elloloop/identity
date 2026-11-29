@@ -560,11 +560,11 @@ func TestResetManaged_Refusals(t *testing.T) {
 	require.NoError(t, err)
 	capped.TokenHash = managedToken()
 	_, err = f.ms.ResetManaged(ctx, capped)
-	require.ErrorIs(t, err, service.ErrManagedResetLimited)
+	require.ErrorIs(t, err, service.ErrManagedSetupLimited)
 	capped.DeliveryEmail = "CAP@example.com"
 	capped.TokenHash = managedToken()
 	_, err = f.ms.ResetManaged(ctx, capped)
-	require.ErrorIs(t, err, service.ErrManagedResetLimited, "the cap counts the address under its folded form")
+	require.ErrorIs(t, err, service.ErrManagedSetupLimited, "the cap counts the address under its folded form")
 }
 
 // raceRounds is how often each race runs, so both orders occur.
@@ -909,7 +909,7 @@ func TestManagedSetup_CreateCapsTheDeliveryAddress(t *testing.T) {
 	s = f.setup("bob@acme.com", "Home@example.com", f.other)
 	s.MaxPerDeliveryEmail = 1
 	_, err := f.is.CreateManagedSetup(ctx, s)
-	require.ErrorIs(t, err, service.ErrManagedResetLimited)
+	require.ErrorIs(t, err, service.ErrManagedSetupLimited)
 	bob, err := f.accounts.FindUserByEmail(ctx, "bob@acme.com")
 	require.NoError(t, err)
 	assert.Nil(t, bob, "a refused create writes nothing")

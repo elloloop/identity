@@ -421,7 +421,7 @@ func TestManagedAccountGreeting(t *testing.T) {
 }
 
 func TestResetManagedAccount_StoreRefusalsPassThrough(t *testing.T) {
-	for _, want := range []error{ErrNotFound, ErrPermissionDenied, ErrManagedResetLimited, ErrInvitationLimited, ErrInviterLimited, errors.New("boom")} {
+	for _, want := range []error{ErrNotFound, ErrPermissionDenied, ErrManagedSetupLimited, ErrInvitationLimited, ErrInviterLimited, errors.New("boom")} {
 		f := newManagedFixture(t)
 		f.managed.reset = func(ManagedReset) (*ManagedResetDone, error) { return nil, want }
 

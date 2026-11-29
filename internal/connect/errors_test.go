@@ -410,7 +410,7 @@ func TestToConnectErrorManagedAccountReset(t *testing.T) {
 	t.Parallel()
 	for err, want := range map[error]connect.Code{
 		service.ErrManagedResetReauthenticationRequired:               connect.CodePermissionDenied,
-		service.ErrManagedResetLimited:                                connect.CodeResourceExhausted,
+		service.ErrManagedSetupLimited:                                connect.CodeResourceExhausted,
 		service.ErrManagedAccountsNotAdmitted:                         connect.CodeFailedPrecondition,
 		fmt.Errorf("wrapped: %w", service.ErrManagedSetupNeedsMailer): connect.CodeFailedPrecondition,
 	} {
