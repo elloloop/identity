@@ -107,7 +107,7 @@ func (f *fakeProjectMembers) RemoveProjectMember(_ context.Context, projectID, u
 
 func (f *fakeProjectMembers) SaveOwnerAdmission(_ context.Context, adm *OwnerAdmission) error {
 	f.seq++
-	adm.ID = "admission-" + string(rune('0'+f.seq))
+	adm.ID = "admission-" + strconv.Itoa(f.seq)
 	kept := f.admissions[:0]
 	for _, other := range f.admissions {
 		if other.ProjectID != adm.ProjectID || other.Method != adm.Method || !strings.EqualFold(other.Email, adm.Email) {
@@ -115,7 +115,8 @@ func (f *fakeProjectMembers) SaveOwnerAdmission(_ context.Context, adm *OwnerAdm
 		}
 	}
 	stored := *adm
-	f.admissions = append(kept, &stored)
+	kept = append(kept, &stored)
+	f.admissions = kept
 	return nil
 }
 

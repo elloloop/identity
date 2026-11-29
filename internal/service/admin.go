@@ -243,17 +243,18 @@ func (s *AdminService) inviteAccount(ctx context.Context, by accountActor, req a
 // project and issues its invitation, sending nothing. The account is created
 // when the address has none; one still waiting for an invitation is reused
 // when req.Reissue allows; any other is errInviteeHasAccount.
-func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, req accountInvite) (user *User, invitation issuedInvitation, tempPassword string, err error) {
-	req, err = s.admissibleInvite(ctx, req)
+func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, req accountInvite) (*User, issuedInvitation, string, error) {
+	req, err := s.admissibleInvite(ctx, req)
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
-	user, err = s.accountByEmail(ctx, req.Email)
+	tempPassword := ""
+	user, found, err := s.accountByEmail(ctx, req.Email)
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
 	switch {
-	case user == nil:
+	case !found:
 		user, tempPassword, err = s.createInvitedAccount(ctx, by, req)
 	case req.Reissue && user.Status == StatusInvited:
 		// A managed account never set up also waits in this status; its
@@ -265,7 +266,7 @@ func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, r
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
-	invitation, err = s.issueInvitation(ctx, user, by.id)
+	invitation, err := s.issueInvitation(ctx, user, by.id)
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
@@ -315,16 +316,16 @@ func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) 
 }
 
 // accountByEmail returns the account of the request's project stored under
-// email, or nil.
-func (s *AdminService) accountByEmail(ctx context.Context, email string) (*User, error) {
+// email, and whether there is one.
+func (s *AdminService) accountByEmail(ctx context.Context, email string) (account *User, found bool, err error) {
 	existing, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeUser, map[string]any{ufEmail: email})
 	if err != nil {
-		return nil, fmt.Errorf("duplicate check failed: %w", err)
+		return nil, false, fmt.Errorf("duplicate check failed: %w", err)
 	}
 	if len(existing) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
-	return userFromNode(existing[0]), nil
+	return userFromNode(existing[0]), true, nil
 }
 
 // createInvitedAccount creates the account req invites: waiting for its
