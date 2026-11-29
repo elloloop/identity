@@ -1221,7 +1221,7 @@
 <a href="#view-delegated" aria-hidden="true" tabindex="-1"><rect x="680" y="218" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
 <a href="#view-delegated" aria-label="Delegated OAuth for agents A registered public client requests a particular resource and scopes on an owner&#x27;s authority."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="256.1">Delegated OAuth for agents</tspan><tspan x="985" y="281.1">A registered public client requests a particular resource and</tspan><tspan x="985" y="306.1">scopes on an owner&#x27;s authority.</tspan></text></a>
 <a href="#view-machine" aria-hidden="true" tabindex="-1"><rect x="40" y="363" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
-<a href="#view-machine" aria-label="Unattended machines and teammate keys Owner-managed machines and placement-scoped teammate keys support distinct access paths."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Unattended machines and teammate keys</tspan><tspan x="345" y="426.1">Owner-managed machines and placement-scoped teammate</tspan><tspan x="345" y="451.1">keys support distinct access paths.</tspan></text></a>
+<a href="#view-machine" aria-label="Unattended machines and non-human identity keys Owner-managed machines and provisioned non-human identity keys support distinct access paths."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Unattended machines and non-human identity keys</tspan><tspan x="345" y="426.1">Owner-managed machines and provisioned</tspan><tspan x="345" y="451.1">non-human identity keys support distinct access paths.</tspan></text></a>
 <a href="#view-enterprise" aria-hidden="true" tabindex="-1"><rect x="680" y="363" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
 <a href="#view-enterprise" aria-label="Provisioning and federation surfaces SCIM provisions users in the configured project. The optional SAML HTTP surface publishes IdP metadata."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="401.1">Provisioning and federation surfaces</tspan><tspan x="985" y="426.1">SCIM provisions users in the configured project. The optional</tspan><tspan x="985" y="451.1">SAML HTTP surface publishes IdP metadata.</tspan></text></a>
 <a href="#view-outbound" aria-hidden="true" tabindex="-1"><rect x="40" y="508" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
@@ -1336,8 +1336,8 @@
 </g>
 <g class="sheet" id="sheet-machine" transform="translate(4434 4256)"><rect width="1340" height="924" fill="var(--paper)"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
-<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Unattended machines and teammate keys</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">Owner-managed machines and placement-scoped teammate keys support distinct access paths.</tspan></text>
+<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Unattended machines and non-human identity keys</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">Owner-managed machines and provisioned non-human identity keys support distinct access paths.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Machine</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Owner registers a machine and</tspan><tspan x="361" y="278.6">selects eligible agents</tspan></text>
@@ -1349,18 +1349,18 @@
 <path d="M 911 260.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="377.67">Key binding</tspan></text>
 <rect x="192" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="366.1">Registered machine or teammate</tspan><tspan x="361" y="391.1">begins the supported challenge</tspan><tspan x="361" y="416.1">flow</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="366.1">Registered machine or key</tspan><tspan x="361" y="391.1">begins the supported challenge</tspan><tspan x="361" y="416.1">flow</tspan></text>
 <rect x="569" y="336" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="378.6">Service binds the presented public</tspan><tspan x="738" y="403.6">key to the eligible agent context</tspan></text>
 <rect x="946" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="378.6">Subsequent exchanges check</tspan><tspan x="1115" y="403.6">current registration and standing</tspan></text>
 <path d="M 534 385.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <path d="M 911 385.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="502.67">Placement</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="502.67">Identity key</tspan></text>
 <rect x="192" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Owner or project admin grants a</tspan><tspan x="361" y="528.6">hire for a placement</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Owner or project admin approves</tspan><tspan x="361" y="528.6">a key for an agent</tspan></text>
 <rect x="569" y="461" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="503.6">Single-use hire grant authorizes</tspan><tspan x="738" y="528.6">teammate key registration</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="503.6">Single-use approval lets the</tspan><tspan x="738" y="528.6">provisioning service register it</tspan></text>
 <rect x="946" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="503.6">Registered key can be revoked</tspan><tspan x="1115" y="528.6">through the dedicated key service</tspan></text>
 <path d="M 534 510.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
@@ -1375,13 +1375,13 @@
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3978" aria-label="RevokeAgentMachine"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="648.88">RevokeAgentMachine</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3979" aria-label="ExchangeAgentMachineCredential"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="672.88">ExchangeAgentMachineCredential</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3980" aria-label="ListAgentMachineAgents"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="696.88">ListAgentMachineAgents</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4973" aria-label="RegisterTeammateKey"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">RegisterTeammateKey</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4977" aria-label="RevokeTeammateKey"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">RevokeTeammateKey</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L5007" aria-label="CreateHireGrant"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="696.88">CreateHireGrant</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="RegisterNonHumanIdentityKey"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">RegisterNonHumanIdentityKey</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="RevokeNonHumanIdentityKey"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">RevokeNonHumanIdentityKey</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="CreateNonHumanIdentityKeyApproval"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="696.88">CreateNonHumanIdentityKeyApproval</tspan></text></a>
 <text font-size="17" text-anchor="start" fill="var(--muted)"><tspan x="40" y="826.81">Source</tspan></text>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/agent_machine_access.go" aria-label="agent_machine_access.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">agent_machine_access.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/teammate_keys.go" aria-label="teammate_keys.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">teammate_keys.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/hire_grants.go" aria-label="hire_grants.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">hire_grants.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/service/non_human_identity_keys.go" aria-label="non_human_identity_keys.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">non_human_identity_keys.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/service/non_human_identity_key_approvals.go" aria-label="non_human_identity_key_approvals.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">non_human_identity_key_approvals.go</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
 <a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
 <a href="#view-enterprise" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>

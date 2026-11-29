@@ -1077,8 +1077,8 @@ default; a control-plane project's `config_json` only).
   change the password or the primary email, end the account's other
   sessions, or delete the account. Nor does it hand out access that would
   outlast the hold, from any seat the account holds: it connects no agent or
-  agent machine, hires out no teammate, registers or changes no OAuth client,
-  takes or uses no guardian's control over a child, gives no agent away,
+  agent machine, approves no non-human identity key, registers or changes no
+  OAuth client, takes or uses no guardian's control over a child, gives no agent away,
   changes no tenant's members or roles (domains included), and, as a project
   admin, adds, merges or reactivates no account and sets no role or other
   account's password. So whoever got into one recovery mailbox can neither

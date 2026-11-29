@@ -66,7 +66,7 @@ func TestAccountClassifierCredentialMigrationRoundTrip(t *testing.T) {
 		return err
 	}
 	require.NoError(t, insert("ak_one", "account_classifier"))
-	require.NoError(t, insert("tk_one", "teammate_key_manager"))
+	require.NoError(t, insert("dk_one", "directory_reader"))
 	kinds := func() string {
 		var def string
 		require.NoError(t, raw.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'project_credentials_kind_check'`).Scan(&def))
@@ -76,12 +76,12 @@ func TestAccountClassifierCredentialMigrationRoundTrip(t *testing.T) {
 
 	migrateToVersion(t, scratch, 65)
 	require.NotContains(t, kinds(), "account_classifier")
-	require.Contains(t, kinds(), "teammate_key_manager")
+	require.Contains(t, kinds(), "directory_reader")
 	rows, err := raw.Query(ctx, `SELECT id FROM project_credentials ORDER BY id`)
 	require.NoError(t, err)
 	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
-	require.Equal(t, []string{"tk_one"}, left, "the rollback deletes the account_classifier credentials alone")
+	require.Equal(t, []string{"dk_one"}, left, "the rollback deletes the account_classifier credentials alone")
 	err = insert("ak_two", "account_classifier")
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "project_credentials_kind_check"), err.Error())

@@ -32,8 +32,8 @@ import (
 //     agents: the check runs wherever a token pair is issued, refresh
 //     included, so it cannot be skipped by a path added later. A token an
 //     agent gets outside a session (a delegated grant, a machine's exchange,
-//     a teammate key's) is issued under admitAgentOwner, which holds the
-//     owner to the same standing and to their whole admission.
+//     a non-human identity key's) is issued under admitAgentOwner, which
+//     holds the owner to the same standing and to their whole admission.
 //
 // Who may act on an agent is the owner or a project admin — nothing else.
 // Identity holds no notion of what an agent may do inside an application:

@@ -807,8 +807,8 @@ RestoreTenantMember(tenant_id, user_id)
     tenant is claimed or latent (a suspended tenant's accounts sign nothing
     in). The same rule decides whether it may stand behind an agent: an agent
     it owns gets no session, refresh, OAuth or machine exchange, and no
-    teammate-key token, while its owner, or the person who granted a
-    teammate's hire, is out of standing, and gets them again once that person
+    non-human identity token, while its owner, or the person who approved its
+    non-human identity key, is out of standing, and gets them again once that person
     is restored. A standing that cannot be read refuses the token and leaves
     the grant in place for a retry. Every way
     of signing in, a two-step code and a refresh included, checks this when it
@@ -1184,8 +1184,8 @@ All three:
       calls and across HTTP and native gRPC, so a guessed secret cannot be
       tried at line rate. Calls made with the admin secret alone are not
       counted. The setting is shared with the <code>LookupUsers</code>,
-      <code>MatchTenantMemberPhones</code>, <code>TeammateKeyService</code>
-      and <code>HireGrantService</code> budgets, which are counted separately:
+      <code>MatchTenantMemberPhones</code> and <code>NonHumanIdentityKeyService</code>
+      budgets, which are counted separately:
       raising it raises those too.
     </li>
     <li>

@@ -118,7 +118,7 @@ func (m *memSigner) SignClaims(ctx context.Context, claims map[string]any) (stri
 	return m.signClaims(ctx, claims, "JWT")
 }
 
-func (m *memSigner) SignTeammateAccessToken(ctx context.Context, claims TeammateAccessClaims) (string, error) {
+func (m *memSigner) SignNonHumanIdentityAccessToken(ctx context.Context, claims NonHumanIdentityAccessClaims) (string, error) {
 	claimMap, err := claims.ClaimsMap()
 	if err != nil {
 		return "", err

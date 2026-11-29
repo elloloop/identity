@@ -26,8 +26,6 @@
 package arch_test
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -42,88 +40,20 @@ import (
 var consumerIdentifierRe = regexp.MustCompile(
 	`(?i)tinykite|nesta|arun88m|sowjanya|cursive\.ai|admin-gloss|account-portal`)
 
-// neutralExts are the authored text formats the guard scans. Binary and
-// image formats are skipped by omission.
-var neutralExts = map[string]bool{
-	".go": true, ".md": true, ".yaml": true, ".yml": true, ".json": true,
-	".proto": true, ".toml": true, ".ts": true, ".tsx": true, ".js": true,
-	".mjs": true, ".sh": true, ".sql": true, ".py": true, ".astro": true,
-	".html": true, ".txt": true,
-}
-
-// neutralSkipDirs are directory names skipped anywhere in the walk:
-// VCS metadata, dependency trees, and build output are not authored content.
-var neutralSkipDirs = map[string]bool{
-	".git": true, "node_modules": true, "dist": true, ".astro": true, "testdata": true,
-}
-
-// neutralSkipPrefixes are repo-relative path prefixes excluded for a
-// specific reason. Paths are slash-separated.
-var neutralSkipPrefixes = map[string]string{
-	"docs-site/public/scalar/": "vendored minified bundles — third-party bytes, not authored content",
-	".antigravitycli/":         "tool session state — transient, not authored content",
-}
-
 // neutralExemptFiles are files that legitimately contain the banned
 // patterns as data rather than as consumer values.
 var neutralExemptFiles = map[string]string{
 	"tests/arch/product_neutral_test.go": "the guard itself carries the patterns as data",
 }
 
-// neutralSkipFiles are individual file names skipped anywhere: lockfiles
-// record third-party dependency data, not authored content.
-var neutralSkipFiles = map[string]bool{
-	"go.sum": true, "pnpm-lock.yaml": true, "package-lock.json": true, "yarn.lock": true,
-}
-
 func TestProductNeutralRepo(t *testing.T) {
-	root := repoRoot(t)
-
 	var violations []string
-	scanned := 0
-
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if neutralSkipDirs[d.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		for prefix := range neutralSkipPrefixes {
-			if strings.HasPrefix(rel, prefix) {
-				return nil
-			}
-		}
+	forEachAuthoredFile(t, repoRoot(t), func(rel, text string) {
 		if _, ok := neutralExemptFiles[rel]; ok {
-			return nil
+			return
 		}
-		// Untracked local scratch files (*.local.md) are git-excluded by
-		// convention and must never be committed; they are out of scope.
-		if strings.HasSuffix(rel, ".local.md") {
-			return nil
-		}
-		if neutralSkipFiles[filepath.Base(path)] {
-			return nil
-		}
-		if !neutralExts[filepath.Ext(path)] {
-			return nil
-		}
-		scanned++
-		violations = append(violations, scanNeutral(t, rel, path)...)
-		return nil
+		violations = append(violations, scanNeutral(rel, text)...)
 	})
-	if err != nil {
-		t.Fatalf("walking repo: %v", err)
-	}
-
-	if scanned == 0 {
-		t.Fatal("scanned zero files; the walker is misconfigured")
-	}
 
 	if len(violations) > 0 {
 		sort.Strings(violations)
@@ -135,18 +65,10 @@ func TestProductNeutralRepo(t *testing.T) {
 }
 
 // scanNeutral returns a violation string (file:line: match) for every line
-// containing a banned consumer identifier.
-func scanNeutral(t *testing.T, rel, path string) []string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return nil // transient file vanished mid-walk (tool state dirs)
-	}
-	if err != nil {
-		t.Fatalf("reading %s: %v", rel, err)
-	}
+// of text containing a banned consumer identifier.
+func scanNeutral(rel, text string) []string {
 	var out []string
-	for i, line := range strings.Split(string(data), "\n") {
+	for i, line := range strings.Split(text, "\n") {
 		if m := consumerIdentifierRe.FindString(line); m != "" {
 			out = append(out, rel+":"+strconv.Itoa(i+1)+": consumer identifier "+strconv.Quote(m))
 		}

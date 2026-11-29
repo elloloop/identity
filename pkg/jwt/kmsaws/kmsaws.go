@@ -272,7 +272,7 @@ func (s *Signer) SignClaims(ctx context.Context, claims map[string]any) (string,
 	return s.signClaims(ctx, claims, "JWT")
 }
 
-func (s *Signer) SignTeammateAccessToken(ctx context.Context, claims jwt.TeammateAccessClaims) (string, error) {
+func (s *Signer) SignNonHumanIdentityAccessToken(ctx context.Context, claims jwt.NonHumanIdentityAccessClaims) (string, error) {
 	m, err := claims.ClaimsMap()
 	if err != nil {
 		return "", err

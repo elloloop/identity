@@ -31,3 +31,38 @@ breaking:
     - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
   except:
     - FIELD_NO_DELETE
+  # TEMPORARY, for v5.0.0 only (ADR-0024). Delete this `ignore_only` block
+  # right after v5.0.0 is tagged.
+  #
+  # v5.0.0 renames the non-human identity key surface. Two services, eleven
+  # messages and one enum leave identity.proto under their old names and
+  # come back under new ones, and the key id field of the two agent-machine
+  # messages that carry one changes name (same number, same type). The old
+  # names are not kept as an additive path: the feature is off by default,
+  # and serving one surface under two sets of names is the compatibility
+  # layer AGENTS.md §1 forbids.
+  #
+  # Deleting a service, message or enum has no reserved-aware rule, as
+  # FIELD_NO_DELETE has, so unlike the v4.0.0 change above this one needs a
+  # waiver. This is the narrowest buf offers: the five rules the rename
+  # trips, for the one file it touches. buf cannot waive a rule for one
+  # message. While the block stands, a deleted service, message or enum and
+  # a renamed field elsewhere in identity.proto go unreported; every other
+  # rule (a field's type, renumbered or reused tags, RPC signatures, the
+  # reserved-aware field deletion above) still applies.
+  #
+  # It has to outlive the pull request that makes the change: on a push to
+  # main the check compares with the last release tag, so the same rules
+  # trip until v5.0.0 is that tag. After it they compare v5 with v5, and the
+  # block has nothing left to waive.
+  ignore_only:
+    SERVICE_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    MESSAGE_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    ENUM_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    FIELD_SAME_NAME:
+      - proto/identity/v1/identity.proto
+    FIELD_SAME_JSON_NAME:
+      - proto/identity/v1/identity.proto
