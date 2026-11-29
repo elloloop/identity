@@ -62,7 +62,7 @@ func (s *AgentOAuthService) RegisterMachine(ctx context.Context, human AgentOAut
 	if err != nil {
 		return nil, err
 	}
-	if err = s.admitOwner(ctx, authority.Owner, product); err != nil {
+	if err = s.auth.admitAgentOwner(ctx, authority.Owner, product); err != nil {
 		return nil, err
 	}
 	machine := &AgentMachine{ID: input.ID, OwnerID: human.UserID, ClientID: input.ClientID, ClientRevision: client.Revision, Resource: input.Resource, Product: product, Scopes: slices.Clone(input.Scopes), DisplayName: input.DisplayName, PublicKey: input.PublicKey, RegistrationSID: human.SignIn.SessionID, AllAgents: input.AllAgents, AgentIDs: slices.Clone(input.AgentIDs), ExcludedAgentIDs: slices.Clone(input.ExcludedAgentIDs), CreatedAtMs: s.auth.nowMs(), Revision: 1}

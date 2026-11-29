@@ -366,14 +366,26 @@ const (
 	// Teammate keys: a teammate_key_manager credential registers and revokes a
 	// claim's key (actor the credential), a refused credential is recorded
 	// under its project, and every token a key exchanges for is recorded with
-	// the teammate as actor.
+	// the teammate as actor. teammate_key_registered carries the grant_id and
+	// placement_id of the hire it was registered for, which join it to
+	// hire_grant_created. teammate_key_revoked has the key as target and, in
+	// details, claim_id, reason and key_registered, which is false for a
+	// claim revoked before it had a key: that event names no key. Its actor is
+	// the credential, or the person who stopped the key (StopTeammateKey); a
+	// person refused that is recorded as a failure with the teammate as target
+	// and the step.
 	EventTeammateKeyRegistered     EventType = "teammate_key_registered"
 	EventTeammateKeyRevoked        EventType = "teammate_key_revoked"
 	EventTeammateKeyManagerRefused EventType = "teammate_key_manager_refused"
 	EventTeammateAccessIssued      EventType = "teammate_access_issued"
+	// EventTeammateKeysListed records a refused listing of a teammate's keys
+	// and a project admin's listing of someone else's teammate's; an owner
+	// listing their own teammate's keys is not logged.
+	EventTeammateKeysListed EventType = "teammate_keys_listed"
 	// A signed-in person grants a hire, with that person as actor and the
 	// teammate as target; a registration whose grant does not qualify is
-	// refused with the managing credential as actor.
+	// refused with the managing credential as actor. hire_grant_created
+	// carries the grant_id.
 	EventHireGrantCreated   EventType = "hire_grant_created"
 	EventHireGrantRefused   EventType = "hire_grant_refused"
 	EventOAuthClientCreated EventType = "oauth_client_created"
@@ -699,6 +711,7 @@ var validEventTypes = map[EventType]struct{}{
 	EventTeammateKeyRevoked:                {},
 	EventTeammateKeyManagerRefused:         {},
 	EventTeammateAccessIssued:              {},
+	EventTeammateKeysListed:                {},
 	EventHireGrantCreated:                  {},
 	EventHireGrantRefused:                  {},
 	EventOAuthClientCreated:                {},

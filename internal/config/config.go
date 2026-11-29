@@ -1470,8 +1470,9 @@ type Config struct {
 	// MatchTenantMemberPhones (directory_reader, a budget each), the
 	// TeammateKeyService (teammate_key_manager) and the tenant operations
 	// called with a tenant_operator credential, across the HTTP and native
-	// gRPC surfaces, and HireGrantService over HTTP, called with a person's
-	// session; unlike the other per-IP caps it cannot be switched off,
+	// gRPC surfaces, and HireGrantService and the TeammateKeyService calls a
+	// person makes (ListTeammateKeys, StopTeammateKey) over HTTP, called with
+	// a person's session; unlike the other per-IP caps it cannot be switched off,
 	// so zero selects the default and a negative value is refused at boot.
 	// Each surface has its own budget per client IP, which covers both
 	// transports; a LookupUsers call resolves up to 100 addresses. Managed-child
@@ -1603,8 +1604,9 @@ type Config struct {
 	// TeammateKeysEnabled serves TeammateKeyService and lets
 	// CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a
 	// teammate_key_id. Off, the service is not mounted and a teammate key
-	// exchange is refused. Requires the postgres driver, GATEWAY_JWT_ISSUER
-	// and GATEWAY_JWT_AUDIENCE, the audience every teammate token carries.
+	// exchange is refused. Requires the postgres driver, agents, session
+	// revocation, an HTTPS issuer (as GATEWAY_AGENT_OAUTH_ENABLED does) and
+	// GATEWAY_JWT_AUDIENCE, the audience every teammate token carries.
 	// GATEWAY_TEAMMATE_KEYS_ENABLED defaults to false.
 	TeammateKeysEnabled bool
 	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.

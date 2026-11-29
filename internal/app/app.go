@@ -697,6 +697,12 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, Tag: "agent_oauth_protocol", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)})
 	}
 	if cfg.TeammateKeysEnabled {
+		// A person's calls come first, so they are counted apart from the
+		// managing service's, which the service-wide prefix below matches.
+		owner := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
+		for _, path := range []string{identityconnectgen.TeammateKeyServiceListTeammateKeysProcedure, identityconnectgen.TeammateKeyServiceStopTeammateKeyProcedure} {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "teammate_key_owner", Limiter: owner})
+		}
 		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.TeammateKeyServiceName + "/", Tag: "teammate_key_manager", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
 		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.HireGrantServiceName + "/", Tag: "hire_grant", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
 	}
@@ -1011,7 +1017,7 @@ func New(deps Deps) (*Built, error) {
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	var teammateKeys *service.TeammateKeyService
 	if deps.Config.TeammateKeysEnabled {
-		if teammateKeys, err = buildTeammateKeys(deps, auditLog, logger); err != nil {
+		if teammateKeys, err = buildTeammateKeys(deps, authSvc, logger); err != nil {
 			return nil, err
 		}
 	}

@@ -30,7 +30,10 @@ import (
 //     project. Suspending, scheduling for deletion or deleting the owner
 //     makes every agent they own unusable at once, without a write to the
 //     agents: the check runs wherever a token pair is issued, refresh
-//     included, so it cannot be skipped by a path added later.
+//     included, so it cannot be skipped by a path added later. A token an
+//     agent gets outside a session (a delegated grant, a machine's exchange,
+//     a teammate key's) is issued under admitAgentOwner, which holds the
+//     owner to the same standing and to their whole admission.
 //
 // Who may act on an agent is the owner or a project admin — nothing else.
 // Identity holds no notion of what an agent may do inside an application:
@@ -236,7 +239,7 @@ func (s *AuthService) authorizeAgentAction(
 	ctx context.Context, op agentOperation, callerID, agentID, ip, userAgent string,
 ) (*User, error) {
 	agentID = strings.TrimSpace(agentID)
-	caller, isAdmin, err := s.agentCaller(ctx, op, callerID, agentID, ip, userAgent)
+	caller, _, err := s.agentCaller(ctx, op, callerID, agentID, ip, userAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -247,12 +250,19 @@ func (s *AuthService) authorizeAgentAction(
 	if err != nil {
 		return nil, fmt.Errorf("fetch agent: %w", err)
 	}
-	if !agent.IsAgent() || (agent.OwnerUserID != caller.ID && !isAdmin) {
+	if !mayActOnAgent(caller, agent) {
 		s.auditAgentAction(ctx, op, callerID, agentID, false, ip, userAgent,
 			map[string]any{"step": "not_permitted"})
 		return nil, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
 	}
 	return agent, nil
+}
+
+// mayActOnAgent is who may act on an agent: the person who owns it, or a
+// project admin. Whatever else a caller must be (active, signed in) is for
+// the path that asks.
+func mayActOnAgent(person, agent *User) bool {
+	return agent.IsAgent() && (agent.OwnerUserID == person.ID || strings.EqualFold(person.Role, RoleAdmin))
 }
 
 // normalizeAgentProfile trims and validates an agent's name and avatar URL.

@@ -87,16 +87,28 @@ func (c *Config) ValidateAgentOAuth() error {
 	if c.AgentOAuthProtocolPerIP < 0 || c.AgentOAuthIntrospectionPerIP < 0 || c.AgentMachineChallengePerIP < 0 {
 		return errors.New("config: delegated OAuth rate limits cannot be disabled: GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP, GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP and GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP must not be negative")
 	}
-	if !c.AgentsEnabled || c.RevocationMode != RevocationModeSession {
-		return errors.New("config: GATEWAY_AGENT_OAUTH_ENABLED requires agents and session revocation")
-	}
-	issuer, err := url.Parse(c.JWTIssuer)
-	if err != nil || len(c.JWTIssuer) > maxAgentOAuthIssuerBytes || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.Path != "" || issuer.RawPath != "" || issuer.Opaque != "" || issuer.RawQuery != "" || issuer.ForceQuery || strings.Contains(c.JWTIssuer, "#") {
-		return errors.New("config: delegated OAuth requires GATEWAY_JWT_ISSUER to be an HTTPS origin without path, query, fragment or trailing slash")
+	if err := c.validateAgentTokenIssuance(EnvAgentOauthEnabled); err != nil {
+		return err
 	}
 	if c.AgentOAuthAccessSeconds < 1 || c.AgentOAuthAccessSeconds > maxAgentOAuthAccessSeconds || c.AgentOAuthConsentSeconds < c.AgentOAuthAccessSeconds || c.AgentOAuthConsentSeconds > int(maxAgentOAuthConsentDuration.Seconds()) || c.AgentOAuthRefreshIdleSeconds < c.AgentOAuthAccessSeconds || c.AgentOAuthRefreshIdleSeconds > c.AgentOAuthConsentSeconds {
 		return errors.New("config: invalid delegated access, consent or refresh lifetime")
 	}
-	_, err = c.AgentOAuthCredentials()
+	_, err := c.AgentOAuthCredentials()
 	return err
+}
+
+// validateAgentTokenIssuance is what every feature that issues an agent a
+// token outside a session needs, whichever setting (feature) turns it on:
+// agent accounts, so that turning them off stops the tokens; session
+// revocation, so that the person who authorizes the agent does it from a
+// session the server can still end; and an issuer that is an HTTPS origin.
+func (c *Config) validateAgentTokenIssuance(feature string) error {
+	if !c.AgentsEnabled || c.RevocationMode != RevocationModeSession {
+		return errors.New("config: " + feature + " requires " + EnvAgentsEnabled + " and " + EnvRevocationMode + "=" + string(RevocationModeSession))
+	}
+	issuer, err := url.Parse(c.JWTIssuer)
+	if err != nil || len(c.JWTIssuer) > maxAgentOAuthIssuerBytes || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.Path != "" || issuer.RawPath != "" || issuer.Opaque != "" || issuer.RawQuery != "" || issuer.ForceQuery || strings.Contains(c.JWTIssuer, "#") {
+		return errors.New("config: " + feature + " requires " + EnvJwtIssuer + " to be an HTTPS origin without path, query, fragment or trailing slash")
+	}
+	return nil
 }

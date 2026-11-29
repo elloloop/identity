@@ -56,13 +56,14 @@ type teammateHarness struct {
 }
 
 type teammateFixture struct {
-	h        *teammateHarness
-	keys     identityconnectgen.TeammateKeyServiceClient
-	grants   identityconnectgen.HireGrantServiceClient
-	agentID  string
-	ownerID  string
-	unique   string
-	managers string
+	h          *teammateHarness
+	keys       identityconnectgen.TeammateKeyServiceClient
+	grants     identityconnectgen.HireGrantServiceClient
+	agentID    string
+	ownerID    string
+	ownerToken string
+	unique     string
+	managers   string
 }
 
 func startTeammateHarness(t *testing.T, enabled bool, configure ...func(*config.Config)) *teammateHarness {
@@ -76,6 +77,8 @@ func startTeammateHarness(t *testing.T, enabled bool, configure ...func(*config.
 	cfg.DefaultTenantID = project
 	cfg.DefaultProjectID = project
 	cfg.TeammateKeysEnabled = enabled
+	cfg.AgentsEnabled = true
+	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = teammateIssuer
 	cfg.JWTAudience = teammateAudience
 	for _, apply := range configure {
@@ -144,7 +147,7 @@ func newTeammateFixture(t *testing.T, configure ...func(*config.Config)) *teamma
 		t.Fatalf("PasswordLogin(lead): %v", err)
 	}
 	manager := mintTeammateCredential(t, h, service.CredentialKindTeammateKeyManager, "tk_"+unique)
-	return &teammateFixture{h: h, keys: teammateKeyClient(h, manager), grants: hireGrantClient(h, login.Msg.AccessToken), agentID: agent, ownerID: owner, unique: unique, managers: manager}
+	return &teammateFixture{h: h, keys: teammateKeyClient(h, manager), grants: hireGrantClient(h, login.Msg.AccessToken), agentID: agent, ownerID: owner, ownerToken: login.Msg.AccessToken, unique: unique, managers: manager}
 }
 
 func (f *teammateFixture) person(t *testing.T, name, role string) identityconnectgen.HireGrantServiceClient {
@@ -154,6 +157,14 @@ func (f *teammateFixture) person(t *testing.T, name, role string) identityconnec
 }
 
 func (f *teammateFixture) personWithID(t *testing.T, name, role string) (identityconnectgen.HireGrantServiceClient, string) {
+	t.Helper()
+	token, id := f.signedIn(t, name, role)
+	return hireGrantClient(f.h, token), id
+}
+
+// signedIn creates an active person with role and returns the access token
+// of a session they have just opened, and their id.
+func (f *teammateFixture) signedIn(t *testing.T, name, role string) (string, string) {
 	t.Helper()
 	email := name + "-" + f.unique + "@example.com"
 	passwordHash, err := passwords.Hash(issue3Password)
@@ -168,11 +179,17 @@ func (f *teammateFixture) personWithID(t *testing.T, name, role string) (identit
 	if err != nil {
 		t.Fatalf("PasswordLogin(%s): %v", name, err)
 	}
-	return hireGrantClient(f.h, login.Msg.AccessToken), id
+	return login.Msg.AccessToken, id
 }
 
 func hireGrantClient(h *teammateHarness, accessToken string) identityconnectgen.HireGrantServiceClient {
 	return identityconnectgen.NewHireGrantServiceClient(issue3BearerHTTPClient{base: h.HTTP, token: accessToken}, h.BaseURL)
+}
+
+// personKeyClient calls TeammateKeyService as the person accessToken signs
+// in, who presents no managing credential.
+func personKeyClient(h *teammateHarness, accessToken string) identityconnectgen.TeammateKeyServiceClient {
+	return identityconnectgen.NewTeammateKeyServiceClient(issue3BearerHTTPClient{base: h.HTTP, token: accessToken}, h.BaseURL)
 }
 
 func mintTeammateCredential(t *testing.T, h *teammateHarness, kind, publicID string) string {

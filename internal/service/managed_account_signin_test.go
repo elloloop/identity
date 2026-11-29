@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/passwords"
 )
@@ -207,7 +206,7 @@ func TestIsEligibleAgentOwner_IsTheOneRule(t *testing.T) {
 // the tenant, a failed read stays retryable, and a restored grantor gets
 // them again. A managed lead's teammate gets tokens only while the lead
 // stands in its tenant.
-func TestTeammateOwnerStandsBehind_ManagedGrantorNeedsStanding(t *testing.T) {
+func TestTeammateStandingBehind_ManagedGrantorNeedsStanding(t *testing.T) {
 	repo := newFakeRepo()
 	lead := seedPerson(repo, "lead@example.com")
 	grantor := seedPerson(repo, "admin@acme.example.com")
@@ -216,30 +215,30 @@ func TestTeammateOwnerStandsBehind_ManagedGrantorNeedsStanding(t *testing.T) {
 	repo.mu.Unlock()
 	teammate := seedAgent(repo, lead.ID)
 	reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
-	keys := (&TeammateKeyService{base: repo, logger: zap.NewNop()}).WithManagedStanding(reader, tenantIn(TenantStatusClaimed))
-	key := &TeammateKey{OwnerUserID: grantor.ID, TeammateID: teammate.ID}
-	ctx := context.Background()
+	keys := &TeammateKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(reader, tenantIn(TenantStatusClaimed)), base: repo}
+	key := &TeammateKey{OwnerUserID: grantor.ID, TeammateOwnerID: lead.ID, TeammateID: teammate.ID}
+	ctx := managedScope(admitted())
 
-	require.NoError(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, key)))
+	require.NoError(t, standsErr(keys.standingBehind(ctx, key)))
 	reader.get = membershipIn(MembershipStatusSuspended)
-	require.ErrorIs(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, key)), ErrUnauthenticated)
+	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, key)), ErrUnauthenticated)
 	reader.get = func(string, string, string) (*TenantMembership, error) { return nil, errors.New("db down") }
-	require.ErrorIs(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, key)), errManagedStandingUnread, "a failed read is not a refusal for good")
+	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, key)), errManagedStandingUnread, "a failed read is not a refusal for good")
 	reader.get = membershipIn(MembershipStatusActive)
-	require.NoError(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, key)))
+	require.NoError(t, standsErr(keys.standingBehind(ctx, key)))
 
-	unwired := &TeammateKeyService{base: repo, logger: zap.NewNop()}
-	require.ErrorIs(t, standsErr(unwired.ownerStandsBehind(ctx, mTestProject, key)), errManagedStandingUnread, "unwired, a managed grantor fails closed")
-	require.Equal(t, ErrUnauthenticated, standingRefusal(ErrAccountNotActive))
-	require.NoError(t, standingRefusal(nil))
+	unwired := &TeammateKeyService{auth: newTestAuthService(t, repo), base: repo}
+	require.ErrorIs(t, standsErr(unwired.standingBehind(ctx, key)), errManagedStandingUnread, "unwired, a managed grantor fails closed")
+	require.Equal(t, ErrUnauthenticated, refusedExchange(ErrAccountNotActive))
+	require.NoError(t, refusedExchange(nil))
 
 	repo.mu.Lock()
 	lead.ManagedByTenantID, lead.SetUpAtMs = mTestTenant, 1
 	repo.mu.Unlock()
-	leadsKey := &TeammateKey{OwnerUserID: lead.ID, TeammateID: teammate.ID}
-	require.NoError(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, leadsKey)), "a managed lead in standing")
+	leadsKey := &TeammateKey{OwnerUserID: lead.ID, TeammateOwnerID: lead.ID, TeammateID: teammate.ID}
+	require.NoError(t, standsErr(keys.standingBehind(ctx, leadsKey)), "a managed lead in standing")
 	reader.get = membershipIn(MembershipStatusSuspended)
-	require.ErrorIs(t, standsErr(keys.ownerStandsBehind(ctx, mTestProject, leadsKey)), ErrUnauthenticated, "a suspended managed lead's teammate gets no token")
+	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, leadsKey)), ErrUnauthenticated, "a suspended managed lead's teammate gets no token")
 }
 
 func TestAgentOwnerStanding_IsTheOneRule(t *testing.T) {
@@ -253,12 +252,11 @@ func TestAgentOwnerStanding_IsTheOneRule(t *testing.T) {
 	notSetUp.SetUpAtMs = 0
 	require.ErrorIs(t, svc.agentOwnerStanding(ctx, &notSetUp), ErrAccountNotActive)
 
-	oauth := &AgentOAuthService{auth: svc}
-	require.NoError(t, oauth.ownerStanding(ctx, managed))
-	require.ErrorIs(t, oauth.ownerStanding(ctx, &notSetUp), ErrAccountNotActive)
+	require.NoError(t, svc.delegatedOwnerStanding(ctx, managed))
+	require.ErrorIs(t, svc.delegatedOwnerStanding(ctx, &notSetUp), ErrAccountNotActive)
 	require.False(t, isAgentOAuthAdmissionRefusal(errManagedStandingUnread), "an unread standing does not end a grant")
 	require.True(t, isAgentOAuthAdmissionRefusal(ErrAccountNotActive))
 }
 
-// standsErr is the error of an ownerStandsBehind call.
-func standsErr(_ bool, err error) error { return err }
+// standsErr is the error of a standingBehind call.
+func standsErr(_ []*User, err error) error { return err }

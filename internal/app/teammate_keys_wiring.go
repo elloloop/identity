@@ -7,16 +7,18 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
-	"github.com/elloloop/identity/pkg/audit"
 )
 
-func buildTeammateKeys(deps Deps, auditLog *audit.Logger, logger *zap.Logger) (*service.TeammateKeyService, error) {
-	keys, err := service.NewTeammateKeyService(deps.Config, deps.DirectoryCredentials, deps.Repo, deps.Signer, auditLog, logger, deps.MetricsRegistry)
+// buildTeammateKeys builds the teammate key service on authSvc, whose rules
+// for an agent's owner it applies, and on deps.Repo, the store no session
+// cache fronts.
+func buildTeammateKeys(deps Deps, authSvc *service.AuthService, logger *zap.Logger) (*service.TeammateKeyService, error) {
+	keys, err := service.NewTeammateKeyService(authSvc, deps.DirectoryCredentials, deps.Repo, deps.MetricsRegistry)
 	if err != nil {
 		return nil, fmt.Errorf("teammate keys: %w", err)
 	}
 	logger.Info("teammate_keys_enabled", zap.String("audience", deps.Config.JWTAudience))
-	return keys.WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps)), nil
+	return keys, nil
 }
 
 func configureTeammateKeySweep(sweep *sweeper, deps Deps, keys *service.TeammateKeyService) {

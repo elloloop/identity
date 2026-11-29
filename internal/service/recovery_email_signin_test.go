@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
@@ -153,7 +151,7 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 	if human.SignIn.SessionID == "" {
 		human.SignIn.SessionID = "sid-held"
 	}
-	keys := &TeammateKeyService{base: f.repo, logger: zap.NewNop(), audit: audit.NewLogger(nil, "project-a", zap.NewNop()), now: now}
+	keys := &TeammateKeyService{auth: f.svc, base: f.repo}
 	members := NewMembershipService(newFakeInvitationStore(), newFakeMembershipStore(), newFakeTenantStore(), newFakeUserDirectory(), f.mailer, true, &config.Config{}, nil).WithAccounts(f.repo)
 	members.nowFunc = now
 	domains := NewDomainService(newFakeDomainStore(), newFakeTenantStore(), newFakeMembershipStore(), nil, &config.Config{}, nil).WithAccounts(f.repo)
@@ -176,7 +174,7 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 			return err
 		},
 		"CreateHireGrant": func() error {
-			_, err := keys.CreateHireGrant(f.ctx, userID, session, "agent-1", "placement-1", "company-1")
+			_, err := keys.CreateHireGrant(f.ctx, human, "agent-1", "placement-1", "company-1")
 			return err
 		},
 		"CreateOAuthClient": func() error {

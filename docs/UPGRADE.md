@@ -1,5 +1,146 @@
 # Upgrade guide
 
+## Next — a teammate key stops with its teammate's owner and its registering credential, and the owner or a project admin can see and stop it (migration `0077_bind_teammate_keys`, schema 77; **behaviour changes behind `GATEWAY_TEAMMATE_KEYS_ENABLED`, which now needs `GATEWAY_AGENTS_ENABLED`, `GATEWAY_REVOCATION_MODE=session` and an HTTPS `GATEWAY_JWT_ISSUER`**; additive RPCs `TeammateKeyService.ListTeammateKeys` and `StopTeammateKey`; additive enum value `TEAMMATE_KEY_REVOCATION_REASON_STOPPED`; audit event `teammate_keys_listed`, and new details on `hire_grant_created`, `teammate_key_registered` and `teammate_key_revoked`; `NewTeammateKeyService`, `TeammateKeyService.CreateHireGrant` and `TeammateKeyRepository` change shape (Go API))
+
+For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration
+applies and nothing else changes.
+
+Until this release a teammate key kept minting tokens after the project
+stopped admitting the teammate's owner, after the teammate changed owner
+under a project admin's grant, and after the credential that registered it
+was revoked; and only the managing service could see a key or stop one. This
+release closes all four. **Migration 0077 revokes some existing keys** (see
+Migration below).
+
+- **`GATEWAY_TEAMMATE_KEYS_ENABLED` needs what `GATEWAY_AGENT_OAUTH_ENABLED`
+  needs (start-up check).** The server refuses to start with teammate keys
+  on unless `GATEWAY_AGENTS_ENABLED` is set, `GATEWAY_REVOCATION_MODE` is
+  `session`, and `GATEWAY_JWT_ISSUER` is an HTTPS origin with no path, query,
+  fragment or trailing slash. Turning agent accounts off now stops teammate
+  tokens. Set all three before upgrading. The revocation mode and the issuer
+  are settings of the whole deployment, not of teammate keys alone, so
+  change either as its own step.
+- **The exchange admits the teammate's owner as every other agent token does
+  (behaviour change).** It checked that the owner was an active person in
+  standing in a managing tenant. It now applies the owner's whole admission
+  to the project, the rule a delegated token and a machine token are issued
+  under: a verified email where `GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL` is
+  set, a verified identity where `GATEWAY_IDV_REQUIRED` is, a date of birth
+  where the project requires one, and the project's access mode and deny
+  list. A teammate whose owner could not sign in today gets no token. A
+  project admin who granted a hire for someone else's teammate must be
+  admitted in the same way. A refusal is `UNAUTHENTICATED` and rewrites
+  nothing: the tokens come back when the person is admitted again.
+- **A key is bound to the teammate's owner (behaviour change).** A hire
+  grant records who owns the teammate, and the key copies it. Once the
+  teammate has another owner the key mints nothing, whoever granted the
+  hire: a project admin's grant used to outlive a transfer for as long as
+  they stayed an admin. A grant made before a transfer registers nothing
+  after it (`PERMISSION_DENIED`, `hire_grant_refused`). The key works again
+  only if the teammate returns to the owner it was granted under.
+- **Revoking a `teammate_key_manager` credential stops the keys it
+  registered (behaviour change).** Each key records its registering
+  credential and is refused at its next challenge or exchange once that
+  credential is revoked; repeating the registration under another credential
+  returns the same `key_id` and does not bring it back. **If you rotate
+  manager credentials by revoking the old one, its workstations now stop.**
+  Register new claims with the new credential first, then revoke the old.
+- **`CreateHireGrant` needs a recent sign-in from a live session (behaviour
+  change).** Like `RegisterAgentMachine`, it is refused with
+  `FAILED_PRECONDITION` (`reauthentication_required`) unless the caller
+  signed in within the last five minutes and the store still holds their
+  session; the session is read on the call, so an access token left over
+  from a sign-out on another replica grants nothing. A hiring application
+  that calls it long after sign-in must send the person to sign in again. A
+  caller the project no longer admits gets the answer a sign-in would give
+  them, audited as `hire_grant_refused` with step `caller_not_admitted`.
+- **`TeammateKeyService.ListTeammateKeys(teammate_id, after_key_id, limit)`
+  and `StopTeammateKey(teammate_id, key_id)`** are new, called with a
+  person's access token: the teammate's owner or a project admin, as for
+  every action on an agent, and every other caller gets one
+  `PERMISSION_DENIED`. The list shows each key's claim, company,
+  workstation, who granted the hire, whose teammate it was, and when and why
+  it stops. A stop is immediate and final, with reason
+  `TEAMMATE_KEY_REVOCATION_REASON_STOPPED` (5), which `RevokeTeammateKey`
+  refuses with `INVALID_ARGUMENT`. The two calls share one
+  `GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP` budget per address, counted apart
+  from the managing service's. They are not on the JWT-exempt list, so a
+  managing credential alone cannot call them.
+- **Revoking a claim that has no key ends the claim (behaviour change).**
+  `RevokeTeammateKey` for such a claim still answers with no `revoked_at`,
+  and now records the claim, at once whatever the deadline: a
+  `RegisterTeammateKey` that arrives for it afterwards is
+  `FAILED_PRECONDITION`, where it used to store a working key. The record is
+  kept for a year, as a revoked key is.
+- **Audit.** `hire_grant_created` carries `grant_id` and
+  `teammate_owner_id`; `teammate_key_registered` carries `placement_id` and
+  `teammate_owner_id` beside `grant_id`, so a grant can be joined to its key
+  after the sweeper deleted the grant; `teammate_access_issued` carries
+  `teammate_owner_id` too. `teammate_key_revoked` now has the
+  key as its target and `key_registered` in its details (false for a claim
+  revoked before it had a key); its actor is the credential, or the person
+  who stopped the key. `teammate_keys_listed` records a project admin's look
+  at someone else's teammate, and every look refused to someone who may not
+  act on the teammate.
+  `identity_teammate_keys_revoked_total` counts `StopTeammateKey` too, as
+  `schedule="immediate"`.
+- **One log field.** A managed owner or grantor refused at a teammate
+  exchange or a hire grant is logged as `managed_account_refused` with
+  `surface` `agent_owner`, as on every other agent token; it was
+  `teammate_exchange` or `hire_grant`.
+- **Go API.** `service.NewTeammateKeyService` takes the `*AuthService` whose
+  owner rules it applies, the credential store, the repository and the
+  metrics registry; `TeammateKeyService.WithManagedStanding` is gone, since
+  that standing is the auth service's. `CreateHireGrant` takes an
+  `AgentOAuthHuman`. `TeammateKeyRepository` gains `ListTeammateKeys`;
+  its `RevokeTeammateKey` returns a `TeammateKeyRevocation`, and its
+  `RegisterTeammateKey` matches the grant's `TeammateOwnerID` and can return
+  `ErrTeammateClaimRevoked`. `TeammateKey` gains `TeammateOwnerID` and
+  `RegistrarCredentialID`, and `HireGrant` gains `TeammateOwnerID`.
+
+### Migration
+
+- **`0077_bind_teammate_keys` revokes every existing key it cannot bind,
+  whatever `GATEWAY_TEAMMATE_KEYS_ENABLED` is set to**, with reason `removed`
+  and no drain, as 0055 did. It keeps a key when both of these hold:
+  - the person who granted its hire is the teammate's owner today. A key a
+    project admin granted for someone else's teammate, or one whose teammate
+    has changed owner or is gone, cannot say whose teammate it was, and is
+    revoked;
+  - its project has only ever had one `teammate_key_manager` credential,
+    revoked ones counted. Credentials are never deleted, so that one
+    registered the key. In a project with several, nothing recorded which
+    one did, and its keys are revoked.
+
+  A key bound to a credential that is already revoked is kept and stops
+  working. A key already revoked keeps its time and reason; one that was
+  draining stops now. To recover a revoked key, have the teammate's owner or
+  a project admin call `CreateHireGrant` again and register a new key pair
+  under a new claim: the old public key stays unique in its project for the
+  year a revoked key is kept.
+- **Hire grants not yet used** when the migration runs were made before the
+  owner was recorded and register nothing (`PERMISSION_DENIED`). Create them
+  again.
+- **Roll out the server before anything registers a key.** A server of the
+  previous release still running once 0077 is applied fails
+  `RegisterTeammateKey` with an internal error, because its keys name no
+  owner or credential, makes hire grants that register nothing, and keeps
+  exchanging without the new checks until it is replaced.
+- It adds `hire_grants.teammate_owner_id`, `teammate_keys.teammate_owner_id`
+  and `teammate_keys.registrar_credential_id`, the constraint
+  `teammate_keys_bound` (a working key names both), the index
+  `teammate_keys_teammate_idx` and the table `revoked_teammate_claims`, with
+  row-level security like its neighbours. It takes ACCESS EXCLUSIVE on
+  `hire_grants` and `teammate_keys`, both small, for its transaction;
+  `lock_timeout` bounds the wait at 10 seconds. On a timeout it rolls back
+  and leaves version 77 dirty: run `identity migrate force 76`, then
+  `identity migrate` again. It reads `users` and writes `teammate_keys` one
+  project at a time with `app.current_project_id` set, so it lifts no
+  table's row-level security and does not lock `users`.
+- Rolling it back drops the three columns, the constraint, the index and
+  `revoked_teammate_claims`. The keys it revoked stay revoked, and an older
+  release reads the rest without either binding.
+
 ## Next — two managed-account refusals are logged as what they are (no migration; no API change; `ErrManagedResetLimited` is renamed `ErrManagedSetupLimited` (Go API))
 
 - **A capped set-up link.** A new managed account's set-up link refused
@@ -13,6 +154,7 @@
   `store_error`. The answer, `PERMISSION_DENIED`, is unchanged.
 - **Go API.** The cap's error covers both kinds of set-up link, so
   `ErrManagedResetLimited` is renamed `ErrManagedSetupLimited`.
+||||||| parent of fb8399e1 (fix(teammate-keys): hold a key to its owner's admission, owner and registrar)
 
 ## Next — the console signs developers up and redeems the developer project's reset and verification links (no migration; no API change; `ConsoleEmailLinks`, `AuthService.WithConsoleLinks`, `ProjectConsoleService.ConsoleEmailLink`, `ConsoleOptions.SignUp`, `ConsoleOptions.PasswordReset` (Go API))
 

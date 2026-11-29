@@ -103,6 +103,7 @@
   "teammate_key_manager_refused",
   "teammate_key_registered",
   "teammate_key_revoked",
+  "teammate_keys_listed",
   "tenant_admin_added",
   "tenant_created",
   "tenant_invitation_revoked",
