@@ -1,5 +1,37 @@
 # Upgrade guide
 
+## Next — the console signs developers up and redeems the developer project's reset and verification links (no migration; no API change; `ConsoleEmailLinks`, `AuthService.WithConsoleLinks`, `ProjectConsoleService.ConsoleEmailLink`, `ConsoleOptions.SignUp`, `ConsoleOptions.PasswordReset` (Go API))
+
+For a server that does not set `GATEWAY_CONSOLE_ENABLED`, nothing changes.
+
+- **The developer project's reset and verification links go to the
+  console.** A password-reset or email-verification email to a developer
+  account now links to `/console/?token=…&page=reset-password` or
+  `…&page=verify-email`, with the project's publishable key, on the
+  developer project's primary auth domain, else on `GATEWAY_APP_BASE_URL`:
+  where owner invitations already link. Before, they went to
+  `/auth/reset-password` and `/auth/verify-email`, which identity does not
+  serve, so a developer who signed up on their own could not verify their
+  address and so could not open the console.
+  - Make sure that address reaches this server.
+  - `GATEWAY_EMAIL_LINK_BASE_URL` no longer applies to the developer
+    project. Its own `branding.email_link_base_url` still does, if you
+    would rather serve those pages yourself.
+- **The console signs developers up.** Where the developer project lets
+  people create their own email accounts, *Create an account* opens a form
+  on the page instead of linking to `/auth/`. Where the server asks for a
+  check that a person is human at sign-up (`GATEWAY_ASSURANCE_ENABLED` with
+  `GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP`), the page still links to
+  `/auth/?project_key=…`, which can show that check. Where the project lets
+  nobody sign up, the page no longer offers to.
+- **The console resets a forgotten password.** The sign-in form offers a
+  reset link where `GATEWAY_PASSWORD_RESET_ENABLED` is on and the server
+  asks for no check first (`GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET` with
+  assurance on). The link opens a page that sets the new password.
+- **Go API.** `AuthService.WithConsoleLinks` takes the `ConsoleEmailLinks`
+  that `ProjectConsoleService` implements; `app.New` wires it whenever the
+  console is built.
+
 ## Next — the console takes developer-project accounts, and its settings are stored (migrations `0075_add_project_owner_admissions`, `0076_exempt_console_from_agent_revocation`, schema 76; SQLite `0037`; `GATEWAY_DEVELOPER_PROJECT_ID` (required by the console); a `console` section in `config_json`; additive RPCs `AdminAppointProjectOwner`, `AdminListProjectMembers`, `AdminRemoveProjectMember`, `ListProjectUsers`, `GetProjectUser`, `InviteProjectUser`, `DeactivateProjectUser`, `ReactivateProjectUser`, `DeleteProjectUser`, `SendProjectUserPasswordReset`, `SetProjectUserRole`; additive fields `GetProjectSettingsResponse.editable_sections`, `ListProjectUsersResponse.allowed_actions`; audit events `project_owner_admission_pending`, `project_owner_appointed`, `project_member_removed`, `user_role_changed`)
 
 For a server that does not set `GATEWAY_CONSOLE_ENABLED`, the migrations

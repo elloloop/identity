@@ -11,11 +11,13 @@ import (
 // resolvedBranding is the effective transactional-email branding for a single
 // send: the branding of the product the email is for (config_json
 // products.<slug>.branding), over the request's per-project branding
-// (config_json branding.*), over the global defaults (GATEWAY_EMAIL_BRAND_*,
-// and GATEWAY_EMAIL_LINK_BASE_URL for the link base), which themselves fall
-// back to today's byte-compatible behaviour. It is the
+// (config_json branding.*), over the global defaults (GATEWAY_EMAIL_BRAND_*),
+// which themselves fall back to today's byte-compatible behaviour. It is the
 // single place the "per-product, per-project, global default, legacy"
-// precedence is decided so every email send path stays consistent.
+// precedence is decided so every email send path stays consistent. The link
+// base is the exception: the deployment's is kept apart from the product's or
+// project's, because the console sits between them for the developer
+// project's accounts (emailLinkURL decides).
 type resolvedBranding struct {
 	productName     string
 	from            string
@@ -24,7 +26,11 @@ type resolvedBranding struct {
 	primaryColor    string
 	supportEmail    string
 	listUnsubscribe string
-	linkBaseURL     string
+	// linkBaseURL is the base the product or the project names for the
+	// pages that redeem its emailed links; deploymentLinkBaseURL is
+	// GATEWAY_EMAIL_LINK_BASE_URL. Either may be empty.
+	linkBaseURL           string
+	deploymentLinkBaseURL string
 }
 
 // resolveBranding computes the effective branding for an email sent for
@@ -32,10 +38,10 @@ type resolvedBranding struct {
 // request in ctx.
 //
 // Precedence per field: the project's value for product (when set) >
-// per-project value > global default (GATEWAY_EMAIL_BRAND_*, and
-// GATEWAY_EMAIL_LINK_BASE_URL for the link base) > legacy. For the From
-// address the legacy fallback is GATEWAY_SMTP_FROM, preserving today's output
-// for a zero-config deployment.
+// per-project value > global default (GATEWAY_EMAIL_BRAND_*) > legacy, except
+// for the link base, whose global default stays apart. For the From address
+// the legacy fallback is GATEWAY_SMTP_FROM, preserving today's output for a
+// zero-config deployment.
 func resolveBranding(ctx context.Context, cfg *config.Config, product string) resolvedBranding {
 	var p, prod ProjectBrandingConfig
 	if scope := ProjectScopeFromContext(ctx); scope != nil {
@@ -64,7 +70,9 @@ func resolveBranding(ctx context.Context, cfg *config.Config, product string) re
 		primaryColor:    pick(prod.PrimaryColor, p.PrimaryColor, cfg.EmailBrandPrimaryColor),
 		supportEmail:    pick(prod.SupportEmail, p.SupportEmail, cfg.EmailBrandSupportEmail),
 		listUnsubscribe: cfg.EmailListUnsubscribe,
-		linkBaseURL:     pick(prod.EmailLinkBaseURL, p.EmailLinkBaseURL, cfg.EmailLinkBaseURL),
+		linkBaseURL:     pick(prod.EmailLinkBaseURL, p.EmailLinkBaseURL, ""),
+		// The deployment's base reaches a link only where neither names one.
+		deploymentLinkBaseURL: cfg.EmailLinkBaseURL,
 	}
 }
 

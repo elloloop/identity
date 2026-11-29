@@ -1562,6 +1562,10 @@ type AuthService struct {
 	// make its invitee a project's owner (WithOwnerInvitations). Without one
 	// no such invitation is accepted.
 	ownerInvitations OwnerInvitationRedeemer
+	// consoleLinks locates the console's pages for the developer project's
+	// reset and verification links (WithConsoleLinks). nil sends every
+	// project's links to the pages emailLinkPageURL locates.
+	consoleLinks ConsoleEmailLinks
 	// managedSetups and managedTenants set managed accounts up from their
 	// links (WithManagedAccounts). Either nil sets none up.
 	managedSetups  ManagedSetupStore
@@ -1768,6 +1772,13 @@ func (s *AuthService) WithTenantSelection(r UserTenantReader) *AuthService {
 // that appoints a project's owner, and returns the service for chaining.
 func (s *AuthService) WithOwnerInvitations(r OwnerInvitationRedeemer) *AuthService {
 	s.ownerInvitations = r
+	return s
+}
+
+// WithConsoleLinks wires where the developer project's password-reset and
+// email-verification links go, and returns the service for chaining.
+func (s *AuthService) WithConsoleLinks(l ConsoleEmailLinks) *AuthService {
+	s.consoleLinks = l
 	return s
 }
 

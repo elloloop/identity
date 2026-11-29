@@ -93,6 +93,14 @@ func TestBuildProjectConsole(t *testing.T) {
 	}
 }
 
+// stubSignIn answers whether the developer project lets people sign up, as
+// the hosted sign-in page reads it.
+type stubSignIn struct{ open bool }
+
+func (s stubSignIn) HostedUIOptions(context.Context, string) service.HostedUIOptions {
+	return service.HostedUIOptions{PasswordSignupEnabled: s.open}
+}
+
 func consoleRequest(projectID string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, ui.ConsolePath, nil)
 	if projectID == "" {
@@ -120,13 +128,13 @@ func TestMountProjectConsole(t *testing.T) {
 	}
 
 	off := http.NewServeMux()
-	mountProjectConsole(off, cfg, nil)
+	mountProjectConsole(off, cfg, nil, stubSignIn{})
 	if got := serve(off, consoleRequest(wiringDeveloperProject)).Code; got != http.StatusNotFound {
 		t.Errorf("no console service: status = %d, want 404", got)
 	}
 
 	on := http.NewServeMux()
-	mountProjectConsole(on, cfg, svc)
+	mountProjectConsole(on, cfg, svc, stubSignIn{})
 	page := serve(on, consoleRequest(wiringDeveloperProject))
 	if page.Code != http.StatusOK {
 		t.Fatalf("developer project: status = %d, want 200", page.Code)
@@ -149,9 +157,38 @@ func TestMountProjectConsole(t *testing.T) {
 	// A page that cannot learn its key is not served without one.
 	deps.ProjectMemberStore = &stubProjectMemberStore{keyErr: errors.New("store down")}
 	broken := http.NewServeMux()
-	mountProjectConsole(broken, cfg, buildProjectConsole(deps, consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop()))
+	mountProjectConsole(broken, cfg, buildProjectConsole(deps, consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop()), stubSignIn{})
 	if got := serve(broken, consoleRequest(wiringDeveloperProject)).Code; got != http.StatusInternalServerError {
 		t.Errorf("key unreadable: status = %d, want 500", got)
+	}
+}
+
+// The page offers sign-up and a forgotten password's reset link as the
+// developer project and the server allow, read for each page.
+func TestMountProjectConsole_OffersWhatTheServerAllows(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		open  bool
+		reset bool
+		want  []string
+	}{
+		{"sign-up open, resets mailed", true, true, []string{`"signUp":"console"`, `"passwordReset":true`}},
+		{"sign-up closed, no resets", false, false, []string{`"signUp":""`, `"passwordReset":false`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := consoleOn()
+			cfg.PasswordResetEnabled = tc.reset
+			svc := buildProjectConsole(consoleDeps(cfg), consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop())
+			mux := http.NewServeMux()
+			mountProjectConsole(mux, cfg, svc, stubSignIn{open: tc.open})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, consoleRequest(wiringDeveloperProject))
+			for _, want := range tc.want {
+				if !strings.Contains(rec.Body.String(), want) {
+					t.Errorf("the page's options lack %s", want)
+				}
+			}
+		})
 	}
 }
 

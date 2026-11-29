@@ -1027,6 +1027,9 @@ func New(deps Deps) (*Built, error) {
 		// An invitation that appoints a project's owner is accepted like any
 		// account invitation, and the console decides what it grants.
 		authSvc.WithOwnerInvitations(consoleSvc)
+		// The console is the developer project's app, so the reset and
+		// verification links that project mails go to it.
+		authSvc.WithConsoleLinks(consoleSvc)
 		if controlAdminSvc != nil {
 			controlAdminSvc.WithProjectConsole(consoleSvc)
 		}
@@ -1042,7 +1045,7 @@ func New(deps Deps) (*Built, error) {
 	// Default auth UI (login/signup). Rendered per request so it offers
 	// exactly the sign-in options the resolved project enables server-side.
 	mux.Handle("/auth/", ui.Handler(deps.Config, authSvc, returnAllow.Enabled()))
-	mountProjectConsole(mux, deps.Config, consoleSvc)
+	mountProjectConsole(mux, deps.Config, consoleSvc, authSvc)
 	logHostedOAuthFlow(logger, returnAllow)
 	(&hostedOAuthHandler{auth: authSvc, allowlist: returnAllow, logger: logger}).register(mux)
 
@@ -1674,8 +1677,9 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 // a request that resolved to that project: by the project's auth domain, or
 // by its publishable key in the project_key query parameter. On any other
 // project's address there is no console, as its RPCs would refuse that
-// project's tokens anyway.
-func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *service.ProjectConsoleService) {
+// project's tokens anyway. signIn says whether the developer project lets
+// people sign up, read for each page as the hosted sign-in page reads it.
+func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *service.ProjectConsoleService, signIn ui.OptionsSource) {
 	if console == nil {
 		return
 	}
@@ -1686,8 +1690,11 @@ func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *servic
 		if err != nil {
 			return ui.ConsoleOptions{}, err
 		}
+		open := signIn.HostedUIOptions(r.Context(), ui.RequestOrigin(r).String()).PasswordSignupEnabled
 		return ui.ConsoleOptions{
-			ProjectKey: key,
+			ProjectKey:    key,
+			SignUp:        ui.ConsoleSignUp(cfg, open),
+			PasswordReset: ui.ConsolePasswordReset(cfg),
 			// A saved setting governs sign-ins once the project-resolution
 			// cache has let go of the project's old config, so the page tells
 			// its user that lifetime rather than letting a change look as if

@@ -32,10 +32,9 @@ func (s *AuthService) emailTokenExpiry() time.Duration {
 // (https://<primary-auth-domain>) so a user sees a URL on the product's
 // own domain. Otherwise it falls back to the configured GATEWAY_APP_BASE_URL
 // (or a localhost dev default). Every emailed link is built on it unless
-// that kind of link has a page of its own: a reset or verification link when
-// a link base resolves (the product's or the project's
-// branding.email_link_base_url, else GATEWAY_EMAIL_LINK_BASE_URL; see
-// emailLinkPageURL), a tenant invitation when
+// that kind of link has a page of its own: a reset or verification link that
+// goes to a link base or to the console (see emailLinkURL), a tenant
+// invitation when
 // GATEWAY_TENANT_INVITATION_PAGE_URL is set (see tenantInvitationLink).
 func appBaseURL(ctx context.Context, cfg *config.Config) string {
 	if scope := ProjectScopeFromContext(ctx); scope != nil && scope.PrimaryAuthDomain != "" {
@@ -185,9 +184,14 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	}
 
 	brand := resolveBranding(ctx, s.cfg, link.product)
+	resetLink, err := s.emailLinkURL(ctx, brand, emailLinkPageResetPassword, rawToken, link)
+	if err != nil {
+		s.logger.Warn("password_reset_link_failed", zap.String("user_id", user.ID), zap.Error(err))
+		return
+	}
 	html, text, err := email.Render(email.TemplatePasswordReset, brand.templateData(map[string]any{
 		"UserName":  displayNameOrEmail(user),
-		"Link":      s.emailLinkURL(ctx, brand, emailLinkPageResetPassword, rawToken, link),
+		"Link":      resetLink,
 		"ExpiresIn": formatExpiresIn(expiry),
 	}))
 	if err != nil {
@@ -411,9 +415,13 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 	}
 
 	brand := resolveBranding(ctx, s.cfg, link.product)
+	verifyLink, err := s.emailLinkURL(ctx, brand, emailLinkPageVerifyEmail, rawToken, link)
+	if err != nil {
+		return err
+	}
 	html, text, err := email.Render(email.TemplateEmailVerification, brand.templateData(map[string]any{
 		"UserName":  displayNameOrEmail(user),
-		"Link":      s.emailLinkURL(ctx, brand, emailLinkPageVerifyEmail, rawToken, link),
+		"Link":      verifyLink,
 		"ExpiresIn": formatExpiresIn(expiry),
 	}))
 	if err != nil {

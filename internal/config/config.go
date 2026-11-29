@@ -1303,7 +1303,8 @@ type Config struct {
 	// outside identity (e.g. a sign-in hub). When set, the links are
 	// <base>/reset-password?token=… and <base>/verify-email?token=… for every
 	// project that sets no branding.email_link_base_url of its own, ahead of
-	// the project's primary auth domain. When empty they stay on <primary
+	// the project's primary auth domain; the developer project's go to the
+	// project console instead while it is on. When empty they stay on <primary
 	// auth domain or GATEWAY_APP_BASE_URL>/auth/…. Magic-link, email-change
 	// and invitation links are unaffected (a tenant invitation's page is
 	// TenantInvitationPageURL). Must be an absolute https URL (http only for

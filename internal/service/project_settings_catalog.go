@@ -809,8 +809,9 @@ func addBrandingSettings(meta map[string]projectSettingMeta, prefix, fallback st
 			format:      SettingFormatEmail,
 		},
 		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." + fallsBack(config.EnvEmailLinkBaseUrl),
-			format:      SettingFormatHTTPSURL,
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." +
+				fallsBack(config.EnvEmailLinkBaseUrl) + " For the developer project's accounts the project console, which redeems their links itself, comes before the server's base.",
+			format: SettingFormatHTTPSURL,
 		},
 	}
 	for field, m := range fields {
