@@ -346,7 +346,12 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 	f.setConsole(`{"max_projects_per_account": ` + strconv.Itoa(testConsoleMaxOwn) + `, "self_service_projects": ` + strconv.FormatBool(selfService) + `}`)
 	f.addProject(testConsoleProject, ProjectAccessConfig{Mode: AccessModeInvite})
 	f.users.put(testConsoleProject, testConsoleOwner, "owner@example.com")
-	auditLog := audit.NewLogger(f.audit, testConsoleProject, zap.NewNop())
+	// As the app wires it: an event lands under the project its request, or
+	// the service acting on a project, is scoped to.
+	auditLog := audit.NewLogger(f.audit, testConsoleProject, zap.NewNop()).
+		WithProjectScoper(func(ctx context.Context) (audit.NodeWriter, string) {
+			return f.audit, requestProjectID(ctx, testConsoleProject)
+		})
 	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, config.Load(), f.mail, zap.NewNop())
 	f.svc = NewProjectConsoleService(ProjectConsoleDeps{
 		DeveloperProjectID: testConsoleProject,

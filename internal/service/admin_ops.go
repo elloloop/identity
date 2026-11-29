@@ -256,14 +256,20 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		patch[ufAvatarURL] = avatarURL
 	}
 
+	// Read before the write: a store may hand back the node it then updates.
+	previousRole := ""
+	if target != nil {
+		previousRole = userFromNode(target).Role
+	}
+
 	op := graph.Operation{Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: userID, Patch: patch}
 	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
 	}
-	if newRole, changed := patch[ufRole].(string); changed && target != nil && userFromNode(target).Role != newRole {
+	if newRole, set := patch[ufRole].(string); set && target != nil && previousRole != newRole {
 		s.audit.Log(ctx, audit.EventUserRoleChanged,
 			audit.WithActor(by.id), audit.WithTarget(userID), audit.WithSuccess(true),
-			audit.WithDetails(map[string]any{"from": userFromNode(target).Role, "to": newRole}))
+			audit.WithDetails(map[string]any{"from": previousRole, "to": newRole}))
 	}
 
 	// Re-fetch to return the updated user.

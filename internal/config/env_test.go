@@ -660,7 +660,7 @@ func TestTenantFeaturesNeedPostgres(t *testing.T) {
 			c.ConsoleEnabled = true
 			c.DeveloperProjectID = "developers"
 		},
-		"GATEWAY_TENANT_SELECTION_ENABLED":     func(c *Config) { c.TenantSelectionEnabled = true },
+		"GATEWAY_TENANT_SELECTION_ENABLED": func(c *Config) { c.TenantSelectionEnabled = true },
 		"GATEWAY_MANAGED_ACCOUNTS_ENABLED": func(c *Config) {
 			c.ManagedAccountsEnabled = true
 			c.RevocationMode = RevocationModeSession
