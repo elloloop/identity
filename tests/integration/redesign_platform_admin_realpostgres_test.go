@@ -114,6 +114,20 @@ func TestRedesign_PlatformAdmin_EndToEnd(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("UpsertProjectConfig as a platform admin: %v", err)
 	}
+	// Everything a host's own admin UI needs is reachable with the same token:
+	// the settings catalog, the server's settings and every project.
+	catalog, err := admin.AdminDescribeProjectSettings(ctx, connect.NewRequest(&identitypb.AdminDescribeProjectSettingsRequest{}))
+	if err != nil || len(catalog.Msg.GetSettings()) == 0 {
+		t.Fatalf("AdminDescribeProjectSettings as a platform admin: %v", err)
+	}
+	if _, err := admin.AdminGetServerSettings(ctx, connect.NewRequest(&identitypb.AdminGetServerSettingsRequest{})); err != nil {
+		t.Fatalf("AdminGetServerSettings as a platform admin: %v", err)
+	}
+	projects, err := admin.AdminListProjects(ctx, connect.NewRequest(&identitypb.AdminListProjectsRequest{Limit: 200}))
+	if err != nil || len(projects.Msg.GetProjects()) == 0 {
+		t.Fatalf("AdminListProjects as a platform admin: %v", err)
+	}
+
 	listed, err := admin.AdminListPlatformAdmins(ctx, connect.NewRequest(&identitypb.AdminListPlatformAdminsRequest{}))
 	if err != nil || len(listed.Msg.GetPlatformAdmins()) != 1 || listed.Msg.GetPlatformAdmins()[0].GetEmail() != email {
 		t.Fatalf("AdminListPlatformAdmins: %v %+v", err, listed)
