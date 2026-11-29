@@ -101,11 +101,13 @@ func (h *IdentityHandler) GetProjectSettings(
 	if err != nil {
 		return nil, err
 	}
-	settings, version, err := h.console.GetProjectSettings(ctx, userID, req.Msg.GetProjectId())
+	settings, version, editable, err := h.console.GetProjectSettings(ctx, userID, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.GetProjectSettingsResponse{SettingsJson: settings, Version: version}), nil
+	return connect.NewResponse(&identitypb.GetProjectSettingsResponse{
+		SettingsJson: settings, Version: version, EditableSections: editable,
+	}), nil
 }
 
 // UpdateProjectSettings changes the member-editable part of a project's

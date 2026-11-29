@@ -60,6 +60,19 @@ var jsonZeroValues = []string{jsonNull, "false", "0", `""`, "[]", emptyJSONObjec
 // rewrites the config with one spelling. Mapped to CodeFailedPrecondition.
 var ErrProjectConfigAmbiguous = errors.New("the project's stored config spells a section more than one way; its operator must correct it")
 
+// editableSections is the sections of editable members may edit, sorted: the
+// list without any section above the ceiling.
+func editableSections(editable []string) []string {
+	sections := make([]string, 0, len(editable))
+	for _, section := range editable {
+		if _, ok := memberEditable(editable, section); ok {
+			sections = append(sections, section)
+		}
+	}
+	sort.Strings(sections)
+	return sections
+}
+
 // MemberSettings returns the member-editable part of a project's config_json
 // as a JSON object, read through the config parser: each section of editable
 // members may edit (memberEditable), and of a field-restricted section only

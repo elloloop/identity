@@ -20228,9 +20228,14 @@ type GetProjectSettingsResponse struct {
 	SettingsJson string `protobuf:"bytes,1,opt,name=settings_json,json=settingsJson,proto3" json:"settings_json,omitempty"`
 	// version identifies the config these settings were read from; send it
 	// back as UpdateProjectSettingsRequest.expected_version.
-	Version       int64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version int64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// editable_sections are the sections UpdateProjectSettings accepts from
+	// the caller, sorted: the developer project's
+	// console.owner_editable_settings. A section listed here and absent from
+	// settings_json is theirs and unset.
+	EditableSections []string `protobuf:"bytes,3,rep,name=editable_sections,json=editableSections,proto3" json:"editable_sections,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetProjectSettingsResponse) Reset() {
@@ -20275,6 +20280,13 @@ func (x *GetProjectSettingsResponse) GetVersion() int64 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *GetProjectSettingsResponse) GetEditableSections() []string {
+	if x != nil {
+		return x.EditableSections
+	}
+	return nil
 }
 
 type UpdateProjectSettingsRequest struct {
@@ -29346,10 +29358,11 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x12can_create_project\x18\x02 \x01(\bR\x10canCreateProject\":\n" +
 	"\x19GetProjectSettingsRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"[\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x88\x01\n" +
 	"\x1aGetProjectSettingsResponse\x12#\n" +
 	"\rsettings_json\x18\x01 \x01(\tR\fsettingsJson\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x03R\aversion\"\x8d\x01\n" +
+	"\aversion\x18\x02 \x01(\x03R\aversion\x12+\n" +
+	"\x11editable_sections\x18\x03 \x03(\tR\x10editableSections\"\x8d\x01\n" +
 	"\x1cUpdateProjectSettingsRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12#\n" +

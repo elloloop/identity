@@ -218,6 +218,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 .editor-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px; }
 .select-row { max-width: 320px; margin-top: 8px; }
 
+.user-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; padding: 16px var(--gutter); }
+.user-form .stack { flex: 1 1 180px; }
+.user-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 18px; }
+.user-row .actions { margin-top: 0; }
+.user-row .input { width: auto; }
 .project-list { overflow: hidden; }
 .project-list li + li { border-top: 1px solid var(--line); }
 .project-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; color: var(--text); text-decoration: none; }
@@ -287,7 +292,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       <svg class="brand-mark" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect class="mark-ground" width="26" height="26" rx="7"/><circle class="mark-figure" cx="13" cy="10" r="3.5"/><path class="mark-figure" d="M13 13.5v6.5M13 17h3"/></svg>
       <span>Project console</span>
     </div>
-    <h1>Sign in</h1>
+    <h1 id="signin-title">Sign in</h1>
     <p class="lead" id="signin-lead"></p>
     <div class="auth-message" id="signin-message" hidden></div>
     <form id="signin-form" method="post" novalidate>
@@ -310,7 +315,19 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       <button class="btn btn-primary btn-block" id="code-submit" type="submit">Verify</button>
       <button class="btn btn-quiet btn-block" id="code-back" type="button">Use a different account</button>
     </form>
-    <p class="auth-foot">New here? <a href="../auth/">Create an account</a></p>
+    <form id="invite-form" method="post" novalidate hidden>
+      <div class="stack">
+        <label class="field-label" for="invite-name">Your name</label>
+        <input class="input" id="invite-name" name="name" type="text" autocomplete="name" maxlength="100">
+      </div>
+      <div class="stack">
+        <label class="field-label" for="invite-password">Choose a password</label>
+        <input class="input" id="invite-password" name="password" type="password" autocomplete="new-password" required>
+      </div>
+      <button class="btn btn-primary btn-block" id="invite-submit" type="submit">Accept invitation</button>
+      <button class="btn btn-quiet btn-block" id="invite-skip" type="button">Sign in instead</button>
+    </form>
+    <p class="auth-foot" id="signup-foot">New here? <a href="../auth/" id="signup-link">Create an account</a></p>
     <noscript><p class="auth-foot">The console needs JavaScript to run.</p></noscript>
   </div>
 </main>
@@ -392,6 +409,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   const Code = Object.freeze({
     aborted: 'aborted',
+    alreadyExists: 'already_exists',
     failedPrecondition: 'failed_precondition',
     invalidArgument: 'invalid_argument',
     notFound: 'not_found',
@@ -427,6 +445,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PASSWORD_CHANGE_MARK = 'password_change_required';
   const DATE_OF_BIRTH_MARK = 'dob_required';
   const HUMAN_CHECK_MARK = 'assurance';
+  const REAUTHENTICATION_MARK = 'reauthentication_required';
+  const ACTION_OFF_MARK = 'owner_action_disabled';
+  const NO_MAIL_MARK = 'email_delivery_disabled';
+  const NO_RESET_MARK = 'password_reset_unavailable';
+  const MANAGED_ACCOUNT_MARK = 'managed_account';
 
   class RpcError extends Error {
     constructor(code, message) {
@@ -437,6 +460,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   async function rpc(method, message, accessToken) {
     const headers = { 'Content-Type': 'application/json' };
+    // Console accounts belong to one project. Its key goes with every call,
+    // sign-in included, so each reaches that project whichever address the
+    // page was opened on.
+    if (serverOptions.projectKey) headers[PROJECT_KEY_HEADER] = serverOptions.projectKey;
     if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
     let response;
     try {
@@ -704,6 +731,43 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (common) return common;
     if (err.code === Code.failedPrecondition) return { text: 'Projects cannot be created from this account on this server.', detail: said(err) };
     return { text: 'The project could not be created.', detail: said(err) };
+  }
+
+  function invitationProblem(err) {
+    if (err.code === Code.failedPrecondition && !needsVerifiedEmail(err)) {
+      return { text: 'This invitation has been used, has expired or was withdrawn. Ask whoever invited you for a new one.', detail: said(err) };
+    }
+    if (err.code === Code.invalidArgument) return { text: 'That password cannot be used.', detail: said(err) };
+    if (err.code === Code.unauthenticated || err.code === Code.notFound) return { text: 'This invitation link is not valid. Open the link from the invitation email again.' };
+    if (err.code === Code.permissionDenied) return { text: 'This invitation cannot be accepted here.', detail: said(err) };
+    return commonProblem(err) || { text: 'The invitation could not be accepted.', detail: said(err) };
+  }
+
+  function usersProblem(err) {
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: 'Changing a project\'s users needs a recent sign-in. Sign out, sign in again, then repeat this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+      return { text: 'This server does not let a project\'s owners do this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, NO_MAIL_MARK)) {
+      return { text: 'This project does not send email, so the message could not be sent.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, NO_RESET_MARK)) {
+      return { text: 'This account cannot be sent a reset link.', detail: said(err) };
+    }
+    if (err.code === Code.permissionDenied && mentions(err, MANAGED_ACCOUNT_MARK)) {
+      return { text: 'An organization manages this account, so it cannot be changed here.' };
+    }
+    if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
+    if (err.code === Code.notFound) return { text: 'That account is no longer in this project.' };
+    if (err.code === Code.alreadyExists) return { text: 'An account in this project already uses that email address.' };
+    if (err.code === Code.resourceExhausted) return { text: 'There were too many requests. Wait a while, then try again.' };
+    if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'That cannot be done to this account.', detail: said(err) };
+    return { text: 'That did not work.', detail: said(err) };
   }
 
   function loadProblem(err) {
@@ -1020,8 +1084,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   const PAGE_OVERVIEW = 'overview';
   const PAGE_ACCESS = 'access';
+  const PAGE_USERS = 'users';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
+    { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project.', users: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
@@ -1042,6 +1108,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     canCreateProject: false,
     refusal: null,
     records: new Map(),
+    users: new Map(),
     saving: null,
   };
 
@@ -1055,7 +1122,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function recordFor(projectId) {
     let record = state.records.get(projectId);
     if (!record) {
-      record = { status: LOAD.idle, failure: null, settings: {}, version: ZERO_VERSION, savingSection: '', edits: {}, problems: {}, outcomes: {} };
+      record = { status: LOAD.idle, failure: null, settings: {}, editable: null, version: ZERO_VERSION, savingSection: '', edits: {}, problems: {}, outcomes: {} };
       state.records.set(projectId, record);
     }
     return record;
@@ -1117,6 +1184,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // that still differ from them.
   function acceptSettings(record, answer) {
     record.settings = readSettings(answer.settingsJson);
+    // A read says which sections are this account's to edit; a save does not,
+    // and leaves what the read said.
+    if (Array.isArray(answer.editableSections)) record.editable = answer.editableSections;
     record.version = answer.version === undefined ? ZERO_VERSION : String(answer.version);
     for (const name of Object.keys(record.edits)) {
       const fields = SECTIONS[name].fields;
@@ -1763,6 +1833,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     // Settings are read afresh each time a project is opened; edits made
     // earlier in this visit are kept and laid over them.
     if (entered) loadSettings(project.projectId);
+    if (project && view.page === PAGE_USERS && usersFor(project.projectId).status === LOAD.idle) loadUsers(project.projectId, false);
     renderSidebar(project);
     renderMain(options);
   }
@@ -1823,6 +1894,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (!project) return missingProjectPage();
     const page = PAGES.find((candidate) => candidate.id === route.page);
     document.title = page.title + ' · ' + (project.name || project.projectId) + ' · ' + PRODUCT_TITLE;
+    if (page.users) return usersPage(project, page);
     return page.sections ? settingsPage(project, page) : overviewPage(project, page);
   }
 
@@ -1853,8 +1925,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function loadingPage() {
     document.title = PRODUCT_TITLE;
     return [
-      h('div', { class: 'page-head' }, h('div', { class: 'skeleton skeleton-title' }),
-        serverOptions.selfServiceProjects === true && h('button', { class: 'btn btn-primary', type: 'button', disabled: true }, icon('plus'), 'New project')),
+      h('div', { class: 'page-head' }, h('div', { class: 'skeleton skeleton-title' })),
       h('p', { class: 'visually-hidden', role: 'status', text: 'Loading your projects.' }),
       h('div', { class: 'skeleton skeleton-block' }),
     ];
@@ -2037,8 +2108,214 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading settings.' })].concat(
         page.sections.map(() => h('div', { class: 'skeleton skeleton-block' })));
     }
-    view.cards = page.sections.map((name) => buildCard(record, project.projectId, name));
+    // The server's operator decides which sections a project's members edit.
+    const mine = page.sections.filter((name) => !record.editable || record.editable.includes(name));
+    if (!mine.length) {
+      return [head, h('section', { class: 'card empty' },
+        h('span', { class: 'empty-mark' }, icon('lock')),
+        h('h2', { text: 'Managed by the server' }),
+        h('p', { text: 'The operator of this server sets these for every project. Ask them if something here needs to change.' }))];
+    }
+    view.cards = mine.map((name) => buildCard(record, project.projectId, name));
     return [head].concat(view.cards.map((card) => card.node));
+  }
+
+  // ── Users ────────────────────────────────────────────────────────────
+
+  const USER_ACTION = Object.freeze({
+    invite: 'invite', deactivate: 'deactivate', reactivate: 'reactivate',
+    reset: 'send_password_reset', role: 'set_role', remove: 'delete',
+  });
+  const USER_ROLES = Object.freeze([
+    { value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }, { value: 'guest', label: 'Guest' },
+  ]);
+  const USER_STATUS = Object.freeze({
+    USER_STATUS_ACTIVE: 'Active', USER_STATUS_INVITED: 'Invited', USER_STATUS_DEACTIVATED: 'Deactivated',
+    USER_STATUS_SUSPENDED: 'Suspended', USER_STATUS_PENDING_PARENTAL_CONSENT: 'Waiting for a parent',
+    USER_STATUS_PENDING_DELETION: 'Being deleted',
+  });
+  const STATUS_DEACTIVATED = 'USER_STATUS_DEACTIVATED';
+  const STATUS_INVITED = 'USER_STATUS_INVITED';
+  const USERS_PAGE_SIZE = 50;
+
+  function usersFor(projectId) {
+    let users = state.users.get(projectId);
+    if (!users) {
+      users = { status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false };
+      state.users.set(projectId, users);
+    }
+    return users;
+  }
+
+  // Reads a page of the project's users: the first one, or with more the one
+  // after those already shown.
+  async function loadUsers(projectId, more) {
+    const session = state.session;
+    const users = usersFor(projectId);
+    users.status = LOAD.loading;
+    users.failure = null;
+    try {
+      const answer = await authed('ListProjectUsers', {
+        projectId, search: users.search, cursor: more ? users.next : '', limit: USERS_PAGE_SIZE,
+      });
+      const page = Array.isArray(answer.users) ? answer.users.filter((user) => isRecord(user) && user.userId) : [];
+      users.items = more ? users.items.concat(page) : page;
+      users.next = typeof answer.nextCursor === 'string' ? answer.nextCursor : '';
+      users.total = Number(answer.totalCount) || users.items.length;
+      users.allowed = Array.isArray(answer.allowedActions) ? answer.allowedActions : [];
+      users.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      users.status = LOAD.failed;
+      users.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
+  }
+
+  // Takes one action on the project's users, then reads them again. One runs
+  // at a time, so two answers never race to redraw the list.
+  async function actOnUsers(projectId, method, message, done) {
+    const session = state.session;
+    const users = usersFor(projectId);
+    if (users.busy) return;
+    users.busy = true;
+    users.notice = null;
+    renderMain();
+    try {
+      const answer = await authed(method, Object.assign({ projectId }, message));
+      users.notice = { kind: 'ok', problem: { text: done(answer) } };
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      users.notice = { kind: 'error', problem: usersProblem(err) };
+    } finally {
+      users.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(users.notice.problem.text);
+    await loadUsers(projectId, false);
+  }
+
+  function userName(user) {
+    return user.name || user.email || user.username || user.userId;
+  }
+
+  function userRow(project, users, user) {
+    const can = (action) => users.allowed.includes(action);
+    const name = userName(user);
+    const act = (label, method, message, done) => h('button', {
+      class: 'btn btn-small', type: 'button', disabled: users.busy,
+      click: () => actOnUsers(project.projectId, method, Object.assign({ userId: user.userId }, message), done),
+    }, label);
+    const roleNames = USER_ROLES.map((role) => role.value);
+    const rolePicker = can(USER_ACTION.role) && !user.agent && h('select', {
+      class: 'input', 'aria-label': 'Role of ' + name, disabled: users.busy,
+      change: (event) => actOnUsers(project.projectId, 'SetProjectUserRole', { userId: user.userId, role: event.target.value },
+        () => name + ' is now ' + event.target.value + '.'),
+    }, USER_ROLES.concat(roleNames.includes(user.role) || !user.role ? [] : [{ value: user.role, label: user.role }])
+      .map((role) => h('option', { value: role.value, text: role.label, selected: role.value === (user.role || 'member') })));
+    const deactivated = user.status === STATUS_DEACTIVATED;
+    const remove = can(USER_ACTION.remove) && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: users.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Delete ' + name + '?',
+          text: 'The account and everything it owns in this project are removed for good. This cannot be undone.',
+          accept: 'Delete account',
+        });
+        if (sure) actOnUsers(project.projectId, 'DeleteProjectUser', { userId: user.userId }, () => name + ' was deleted.');
+      },
+    }, 'Delete');
+    return h('li', { class: 'user-row' },
+      h('span', { class: 'project-main' },
+        h('span', { class: 'project-name', text: name }),
+        h('span', { class: 'project-id', text: [user.email, user.username].filter((part) => part && part !== name).join(' · ') || user.userId })),
+      user.child && h('span', { class: 'pill', text: 'Child account' }),
+      user.agent && h('span', { class: 'pill', text: 'Agent' }),
+      h('span', { class: 'pill', text: USER_STATUS[user.status] || 'Unknown' }),
+      !rolePicker && h('span', { class: 'pill', text: user.role || 'member' }),
+      h('span', { class: 'actions' },
+        rolePicker,
+        user.status === STATUS_INVITED && user.email && can(USER_ACTION.invite) &&
+          act('Send invitation again', 'InviteProjectUser', { email: user.email }, () => 'A new invitation was sent to ' + user.email + '.'),
+        !deactivated && can(USER_ACTION.deactivate) && act('Deactivate', 'DeactivateProjectUser', {}, () => name + ' was deactivated and signed out.'),
+        deactivated && can(USER_ACTION.reactivate) && act('Reactivate', 'ReactivateProjectUser', {}, () => name + ' can sign in again.'),
+        user.email && !user.agent && can(USER_ACTION.reset) &&
+          act('Send reset link', 'SendProjectUserPasswordReset', {}, () => 'A password reset link is on its way to ' + user.email + '.'),
+        remove));
+  }
+
+  function inviteForm(project, users) {
+    const email = h('input', { class: 'input', id: 'invite-user-email', type: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
+    const name = h('input', { class: 'input', id: 'invite-user-name', type: 'text', autocomplete: 'off', maxlength: '100' });
+    const role = h('select', { class: 'input', id: 'invite-user-role' }, USER_ROLES.map((item) => h('option', { value: item.value, text: item.label })));
+    return h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        const address = email.value.trim();
+        if (!EMAIL_SHAPE.test(address)) {
+          users.notice = { kind: 'error', problem: { text: 'Enter the email address to invite.' } };
+          renderMain();
+          return;
+        }
+        actOnUsers(project.projectId, 'InviteProjectUser', { email: address, name: name.value.trim(), role: role.value },
+          (answer) => (answer.emailSent ? 'An invitation was sent to ' + address + '.' : 'The account was created, but the invitation email could not be sent. Invite the address again.'));
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'invite-user-email', text: 'Email' }), email),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'invite-user-name', text: 'Name (optional)' }), name),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'invite-user-role', text: 'Role' }), role),
+    h('button', { class: 'btn btn-primary', type: 'submit', disabled: users.busy }, 'Invite'));
+  }
+
+  function usersPage(project, page) {
+    const users = usersFor(project.projectId);
+    const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    if (users.status === LOAD.failed) {
+      const again = h('button', { class: 'btn', type: 'button', click: () => { loadUsers(project.projectId, false); renderMain(); } }, 'Try again');
+      const problem = users.failure.code === Code.permissionDenied
+        ? { text: 'You are not a member of this project, or it is no longer active.', detail: said(users.failure) }
+        : commonProblem(users.failure) || { text: "This project's users could not be loaded.", detail: said(users.failure) };
+      return [head, alertBox('error', problem, [again])];
+    }
+    if (users.status !== LOAD.ready && !users.items.length) {
+      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading users.' }), h('div', { class: 'skeleton skeleton-block' })];
+    }
+
+    const query = h('input', { class: 'input', id: 'users-search', type: 'search', value: users.search, autocomplete: 'off' });
+    const search = h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        users.search = query.value.trim();
+        users.notice = null;
+        loadUsers(project.projectId, false);
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'users-search', text: 'Search by email, name or username' }), query),
+    h('button', { class: 'btn', type: 'submit' }, 'Search'));
+
+    const canInvite = users.allowed.includes(USER_ACTION.invite);
+    const list = users.items.length
+      ? h('ul', { class: 'card project-list' }, users.items.map((user) => userRow(project, users, user)))
+      : h('section', { class: 'card empty' },
+        h('span', { class: 'empty-mark' }, icon('folder')),
+        h('h2', { text: users.search ? 'Nobody matches' : 'No users yet' }),
+        h('p', { text: users.search ? 'No account in this project matches that search.' : 'Accounts appear here once people sign up or are invited.' }));
+    return [
+      head,
+      users.notice && alertBox(users.notice.kind, users.notice.problem),
+      canInvite && h('section', { class: 'card' },
+        h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Invite someone' }),
+          h('p', { text: 'They get an email with a link to set their own password. You are never shown it.' }))),
+        inviteForm(project, users)),
+      h('section', { class: 'card' }, search),
+      list,
+      h('p', { class: 'footnote', role: 'status', text: 'Showing ' + users.items.length + ' of ' + users.total + '.' }),
+      users.next && h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', disabled: users.status === LOAD.loading, click: () => { loadUsers(project.projectId, true); } }, 'Show more')),
+      !users.allowed.length && h('p', { class: 'footnote', text: 'This server lets a project\'s owners see its users, not change them.' }),
+    ];
   }
 
   // ── New project ──────────────────────────────────────────────────────
@@ -2115,8 +2392,68 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Signing in and out ───────────────────────────────────────────────
 
+  // An invitation's link names its token in the page's address.
+  const INVITATION_PARAM = 'token';
+  const SIGN_IN_TITLE = 'Sign in';
+  const SIGN_IN_LEAD = 'Manage your projects, their settings and their users.';
+
+  function invitationToken() {
+    return new URLSearchParams(location.search).get(INVITATION_PARAM) || '';
+  }
+
+  // Takes the token out of the address, so a reload, the history or a copied
+  // link does not carry it.
+  function forgetInvitation() {
+    const params = new URLSearchParams(location.search);
+    params.delete(INVITATION_PARAM);
+    const query = params.toString();
+    history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+  }
+
+  const invite = {
+    form: byId('invite-form'), name: byId('invite-name'), password: byId('invite-password'),
+    submit: byId('invite-submit'), skip: byId('invite-skip'), foot: byId('signup-foot'),
+  };
+
+  function showInvitationStep(kind, problem) {
+    signin.title.textContent = 'Accept your invitation';
+    signin.lead.textContent = 'Choose a password to set up your account. You become an owner of the project you were invited to.';
+    signin.form.hidden = true;
+    signin.codeForm.hidden = true;
+    invite.form.hidden = false;
+    invite.foot.hidden = true;
+    showIn(signin.message, kind, problem);
+    invite.name.focus();
+  }
+
+  async function submitInvitation() {
+    const password = invite.password.value;
+    if (!password) {
+      showIn(signin.message, 'error', { text: 'Choose a password.' });
+      invite.password.focus();
+      return;
+    }
+    setBusy(invite.submit, true, 'Accepting…');
+    showIn(signin.message, '', null);
+    try {
+      const answer = await rpc('AcceptInvitation', { invitationToken: invitationToken(), password, name: invite.name.value.trim() });
+      invite.password.value = '';
+      forgetInvitation();
+      if (answer.accessToken && answer.refreshToken) {
+        startSession(answer, '');
+      } else {
+        // The account was already set up: the invitation made it an owner
+        // and left its password alone.
+        showSignIn('ok', { text: 'The invitation is accepted. Sign in to open your project.' });
+      }
+    } catch (err) {
+      showInvitationStep('error', invitationProblem(err));
+    }
+    setBusy(invite.submit, false);
+  }
+
   const signin = {
-    root: byId('signin'), lead: byId('signin-lead'), message: byId('signin-message'),
+    root: byId('signin'), title: byId('signin-title'), lead: byId('signin-lead'), message: byId('signin-message'),
     form: byId('signin-form'), email: byId('signin-email'), password: byId('signin-password'), submit: byId('signin-submit'),
     codeForm: byId('code-form'), code: byId('code-input'), codeSubmit: byId('code-submit'), codeBack: byId('code-back'),
     challenge: '',
@@ -2126,7 +2463,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     signin.challenge = '';
     signin.code.value = '';
     signin.password.value = '';
+    signin.title.textContent = SIGN_IN_TITLE;
+    signin.lead.textContent = SIGN_IN_LEAD;
     signin.codeForm.hidden = true;
+    invite.form.hidden = true;
+    invite.foot.hidden = false;
     signin.form.hidden = false;
     showIn(signin.message, kind, problem);
     (signin.email.value ? signin.password : signin.email).focus();
@@ -2210,6 +2551,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     state.refusal = null;
     state.saving = null;
     state.records = new Map();
+    state.users = new Map();
     view.projectId = '';
     view.page = '';
     view.cards = [];
@@ -2245,9 +2587,19 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Wiring ───────────────────────────────────────────────────────────
 
-  signin.lead.textContent = serverOptions.selfServiceProjects === true
-    ? 'Create projects and decide who can sign in to them.'
-    : 'Manage the projects you belong to.';
+  // The sign-up page is the server's own, for the same project.
+  if (serverOptions.projectKey) {
+    byId('signup-link').setAttribute('href', '../auth/?project_key=' + encodeURIComponent(serverOptions.projectKey));
+  }
+
+  invite.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitInvitation();
+  });
+  invite.skip.addEventListener('click', () => {
+    forgetInvitation();
+    showPasswordStep('', null);
+  });
 
   signin.form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2281,6 +2633,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   });
 
   showSignIn('', null);
+  if (invitationToken()) showInvitationStep('', null);
 })();
 </script>
 </body>

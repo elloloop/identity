@@ -521,7 +521,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 					return err
 				},
 				"GetProjectSettings": func() error {
-					_, _, err := f.svc.GetProjectSettings(tc.ctx, tc.caller, testOtherProject)
+					_, _, _, err := f.svc.GetProjectSettings(tc.ctx, tc.caller, testOtherProject)
 					return err
 				},
 				"UpdateProjectSettings": func() error {
@@ -633,18 +633,24 @@ func TestProjectConsole_SettingsFollowOwnerEditableSettings(t *testing.T) {
 	f.members.add(testOtherProject, testConsoleOwner, ProjectRoleOwner)
 	f.settings.config[testOtherProject] = `{"access": {"mode": "open"}, "branding": {"product_name": "Acme"}}`
 
-	settings, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
+	settings, _, editable, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}
 	if want := map[string]any{"access": map[string]any{"mode": "open"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
 		t.Fatalf("default list: settings = %s, want %v", settings, want)
 	}
+	if !reflect.DeepEqual(editable, defaultOwnerEditableSettings) {
+		t.Errorf("editable sections = %v, want the default %v", editable, defaultOwnerEditableSettings)
+	}
 
 	f.setConsole(`{"owner_editable_settings": ["branding"]}`)
-	settings, version, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
+	settings, version, editable, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
+	}
+	if !reflect.DeepEqual(editable, []string{"branding"}) {
+		t.Errorf("editable sections = %v, want [branding]", editable)
 	}
 	if want := map[string]any{"branding": map[string]any{"product_name": "Acme"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
 		t.Fatalf("narrowed list: settings = %s, want %v", settings, want)
@@ -670,7 +676,7 @@ func TestProjectConsole_SettingsRefuseNonMembers(t *testing.T) {
 
 	var refusals []string
 	for _, projectID := range []string{"project-theirs", "project-missing"} {
-		_, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID)
+		_, _, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID)
 		if !errors.Is(err, ErrPermissionDenied) {
 			t.Fatalf("GetProjectSettings(%s): err = %v, want ErrPermissionDenied", projectID, err)
 		}
@@ -686,7 +692,7 @@ func TestProjectConsole_SettingsRefuseNonMembers(t *testing.T) {
 	if f.settings.config["project-theirs"] != `{"access":{"mode":"closed"}}` {
 		t.Error("a non-member changed the project's config")
 	}
-	if _, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, "  "); !errors.Is(err, ErrInvalidArgument) {
+	if _, _, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, "  "); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("blank project_id: err = %v, want ErrInvalidArgument", err)
 	}
 }
@@ -698,7 +704,7 @@ func TestProjectConsole_GetAndUpdateSettings(t *testing.T) {
 	f.settings.config[projectID] = `{"oauth":{"hub":true},"accounts":{"domain":"accounts.example.com"},"tenants":{"self_service":true}}`
 	f.settings.version[projectID] = 4
 
-	settings, version, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID)
+	settings, version, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID)
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}

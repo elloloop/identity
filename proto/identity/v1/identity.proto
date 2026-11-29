@@ -3161,6 +3161,11 @@ message GetProjectSettingsResponse {
   // version identifies the config these settings were read from; send it
   // back as UpdateProjectSettingsRequest.expected_version.
   int64 version = 2;
+  // editable_sections are the sections UpdateProjectSettings accepts from
+  // the caller, sorted: the developer project's
+  // console.owner_editable_settings. A section listed here and absent from
+  // settings_json is theirs and unset.
+  repeated string editable_sections = 3;
 }
 
 message UpdateProjectSettingsRequest {

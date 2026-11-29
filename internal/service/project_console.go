@@ -449,26 +449,28 @@ func (s *ProjectConsoleService) ListMyProjects(ctx context.Context, callerID str
 	return projects, caller.settings.SelfServiceProjects, nil
 }
 
-// GetProjectSettings returns the member-editable part of projectID's config
-// and the version it was read at.
-func (s *ProjectConsoleService) GetProjectSettings(ctx context.Context, callerID, projectID string) (settingsJSON string, version int64, err error) {
+// GetProjectSettings returns the member-editable part of projectID's config,
+// the version it was read at, and the sections members may edit, so a caller
+// can tell a section nobody has set from one that is not theirs.
+func (s *ProjectConsoleService) GetProjectSettings(ctx context.Context, callerID, projectID string) (settingsJSON string, version int64, editable []string, err error) {
 	caller, err := s.requireConsoleAccount(ctx, callerID)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
 	project, err := s.requireMember(ctx, callerID, projectID)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
 	configJSON, version, err := s.settings.GetProjectConfig(ctx, project.ID)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
-	settingsJSON, err = MemberSettings(configJSON, caller.settings.editableSettings())
+	editable = editableSections(caller.settings.editableSettings())
+	settingsJSON, err = MemberSettings(configJSON, editable)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
-	return settingsJSON, version, nil
+	return settingsJSON, version, editable, nil
 }
 
 // UpdateProjectSettings writes settingsJSON's sections into projectID's

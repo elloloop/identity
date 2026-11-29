@@ -11359,6 +11359,16 @@ components:
           description: |-
             version identifies the config these settings were read from; send it
              back as UpdateProjectSettingsRequest.expected_version.
+        editableSections:
+          type: array
+          items:
+            type: string
+          title: editable_sections
+          description: |-
+            editable_sections are the sections UpdateProjectSettings accepts from
+             the caller, sorted: the developer project's
+             console.owner_editable_settings. A section listed here and absent from
+             settings_json is theirs and unset.
       title: GetProjectSettingsResponse
       additionalProperties: false
     identity.v1.GetProjectUserRequest:
