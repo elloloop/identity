@@ -12,7 +12,8 @@ data migration.
   default project.
   - Set `GATEWAY_DEVELOPER_PROJECT_ID` to the id the project should have,
     for example `developers`. `GATEWAY_CONSOLE_ENABLED` refuses to boot
-    without it, and the id must differ from `GATEWAY_DEFAULT_PROJECT_ID`.
+    without it, and the id must differ from `GATEWAY_DEFAULT_PROJECT_ID` and
+    from `GATEWAY_STAFF_PROJECT_ID`.
   - The server creates the project at boot when no project has that id: its
     own storage scope, one publishable key, an empty config. A project that
     already has the id is used as it is. Boot fails when another project
@@ -56,7 +57,9 @@ data migration.
   `verified_email`, the first account to prove an address.
   `AdminListProjectMembers` shows members and pending appointments, and
   `AdminRemoveProjectMember` removes either. An invitation's token goes
-  only into its email, so that method needs a mailer that delivers.
+  only into its email, so that method needs a mailer that delivers. The
+  three take the admin secret or a platform admin's token, as every operator
+  RPC does. The developer and staff projects have no members.
 - **Owners manage their projects' users** through the eight new console
   RPCs and the page's Users tab. Each action must be listed in
   `owner_user_actions` (all but `delete` by default) and needs a sign-in

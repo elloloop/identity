@@ -911,7 +911,8 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 
 - **Console accounts are the developer project's accounts.**
   `GATEWAY_DEVELOPER_PROJECT_ID` names the project; it is never the default
-  project, whose accounts are a product's own users.
+  project, whose accounts are a product's own users, nor the staff project,
+  whose accounts are the host's people.
   - The server ensures it at boot (`ensureDeveloperProject`): created as its
     own storage scope with an empty config and one publishable credential,
     or adopted unchanged when a project already has the id. A storage scope
@@ -947,7 +948,8 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 - **A project has members.** A `project_members` row (role `owner` or
   `admin`) is what authorizes a console call on a project. A project the
   caller does not belong to is refused exactly as one that does not exist.
-  The developer project itself has no members.
+  The developer and staff projects have no members (`hostProject`): a member
+  of either would decide who signs in to the console or to the host's tools.
 - **Creating a project** (`CreateProject`) needs `self_service_projects` and
   is bounded per account by `max_projects_per_account`, and per address by
   the sign-up budget. The project comes with one publishable credential and
@@ -955,7 +957,9 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 - **An operator appoints owners** of the projects it created
   (`AdminAppointProjectOwner`, by a method `owner_admission` lists), sees
   them with every appointment still pending (`AdminListProjectMembers`), and
-  removes either (`AdminRemoveProjectMember`).
+  removes either (`AdminRemoveProjectMember`). They authorize as every
+  operator RPC does: the admin secret, or a platform admin's token, whose
+  account is then the actor of what the call records.
   - `existing_account`: an active, verified person of the developer project
     becomes an owner at once.
   - `invitation`: an account invitation of the developer project, the

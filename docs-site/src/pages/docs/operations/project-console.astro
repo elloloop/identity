@@ -34,7 +34,8 @@ import { Code } from "astro-expressive-code/components";
         <td>none</td>
         <td>
           The project console accounts belong to. It must differ from
-          <code>GATEWAY_DEFAULT_PROJECT_ID</code>.
+          <code>GATEWAY_DEFAULT_PROJECT_ID</code> and from
+          <code>GATEWAY_STAFF_PROJECT_ID</code>.
         </td>
       </tr>
     </tbody>
@@ -192,7 +193,11 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
   <p>
     A project you created with <code>AdminCreateProject</code> has no members
     and appears in nobody's console until you appoint an owner. Three
-    operator calls, each taking the admin secret, manage a project's members.
+    operator calls manage a project's members. Like every operator call they
+    take the admin secret or a
+    <a href="/docs/operations/platform-admins">platform admin's</a> token.
+    The developer project and the staff project have no members: the host
+    manages both.
   </p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Owner admission methods">
   <table>

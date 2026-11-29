@@ -199,7 +199,7 @@ type ProjectConsoleDeps struct {
 	// project it is the host's to manage and has no console members.
 	StaffProjectID string
 	Members        ProjectMemberStore
-	Settings           ProjectSettingsStore
+	Settings       ProjectSettingsStore
 	// Projects reads the project an operator names: that it is active, and
 	// what it is called.
 	Projects ActiveProjectStore
