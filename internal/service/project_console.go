@@ -14,11 +14,23 @@ import (
 
 // A project member's role. An owner created the project or was made one; an
 // admin was added by an owner. Both may read and change the project's
-// member-editable settings.
+// member-editable settings and manage its users.
 const (
 	ProjectRoleOwner = "owner"
 	ProjectRoleAdmin = "admin"
 )
+
+// ConsoleMountPath is the console's bare root and ConsolePagePath the one
+// address its page is served at.
+const (
+	ConsoleMountPath = "/console"
+	ConsolePagePath  = ConsoleMountPath + "/"
+)
+
+// ProjectKeyParam is the query parameter a browser navigation names its
+// project with, where it cannot send the X-Project-Key header: the value is a
+// project's publishable key.
+const ProjectKeyParam = "project_key"
 
 // projectNameMaxRunes bounds a project's name as tenantNameMaxRunes bounds a
 // tenant's.
@@ -31,13 +43,13 @@ const auditReasonProjectLimit = "project_limit"
 
 var (
 	// ErrSelfServiceProjectsDisabled is returned by CreateProject when the
-	// server does not let console accounts create projects
-	// (GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED). Mapped to
+	// developer project's console settings do not let accounts create
+	// projects (console.self_service_projects). Mapped to
 	// CodeFailedPrecondition.
 	ErrSelfServiceProjectsDisabled = errors.New("this server does not let accounts create projects")
 
 	// ErrProjectCreationLimited is returned by CreateProject when the caller
-	// already owns GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT projects. Mapped to
+	// already owns console.max_projects_per_account projects. Mapped to
 	// CodeResourceExhausted.
 	ErrProjectCreationLimited = errors.New("this account owns as many projects as one account may")
 )
@@ -68,6 +80,36 @@ type OwnedProjectRequest struct {
 	NowMs int64
 }
 
+// ProjectMember is a console account's membership of a project.
+type ProjectMember struct {
+	ProjectID   string
+	UserID      string
+	Role        string
+	CreatedAtMs int64
+}
+
+// OwnerAdmission is an operator's appointment of a project's owner that
+// waits on the person: an invitation they have not accepted, or a claim no
+// account has proven the address of.
+type OwnerAdmission struct {
+	ID        string
+	ProjectID string
+	// Method is OwnerAdmissionInvitation or OwnerAdmissionVerifiedEmail.
+	Method string
+	// Email is the address appointed, in its canonical form.
+	Email string
+	// UserID is the developer account an invitation sets up; "" on a claim,
+	// which names no account until one proves the address.
+	UserID string
+	// InvitationID is the account invitation whose link redeems an
+	// invitation admission; "" on a claim.
+	InvitationID string
+	// ExpiresAtMs is when an invitation stops being redeemable; 0 on a
+	// claim, which stands until it is redeemed or withdrawn.
+	ExpiresAtMs int64
+	CreatedAtMs int64
+}
+
 // ProjectMemberStore is the control-plane store of who belongs to which
 // project. *pgrepo.ProjectStore satisfies it.
 type ProjectMemberStore interface {
@@ -84,6 +126,43 @@ type ProjectMemberStore interface {
 	// when userID is not a member of it, the project does not exist, or it is
 	// suspended.
 	GetMemberProject(ctx context.Context, projectID, userID string) (*MemberProject, error)
+	// ProjectPublishableKey returns the public id of projectID's oldest
+	// active publishable credential, or "" when it has none.
+	ProjectPublishableKey(ctx context.Context, projectID string) (string, error)
+
+	// AppointProjectOwner makes userID an owner of projectID and reports
+	// whether that changed anything: an admin becomes an owner, an owner
+	// stays one. ErrNotFound when there is no such project.
+	AppointProjectOwner(ctx context.Context, projectID, userID string, nowMs int64) (appointed bool, err error)
+	// ListProjectMembers returns projectID's members, oldest first.
+	ListProjectMembers(ctx context.Context, projectID string) ([]*ProjectMember, error)
+	// RemoveProjectMember ends userID's membership of projectID and returns
+	// it as it stood, or (nil, nil) when there was none.
+	RemoveProjectMember(ctx context.Context, projectID, userID string) (*ProjectMember, error)
+
+	// SaveOwnerAdmission records adm, replacing the pending admission of the
+	// same project, method and address, and writes its id back.
+	SaveOwnerAdmission(ctx context.Context, adm *OwnerAdmission) error
+	// ListOwnerAdmissions returns projectID's pending admissions, expired
+	// invitations included, oldest first.
+	ListOwnerAdmissions(ctx context.Context, projectID string) ([]*OwnerAdmission, error)
+	// RemoveOwnerAdmission withdraws projectID's pending admission
+	// admissionID and returns it as it stood, or (nil, nil) when there was
+	// none.
+	RemoveOwnerAdmission(ctx context.Context, projectID, admissionID string) (*OwnerAdmission, error)
+	// OwnerInvitationAdmission returns the pending admission the account
+	// invitation invitationID redeems, or (nil, nil).
+	OwnerInvitationAdmission(ctx context.Context, invitationID string) (*OwnerAdmission, error)
+	// RedeemOwnerInvitations makes userID an owner of every project that has
+	// a pending invitation for that account at email, unexpired at nowMs, and
+	// removes those admissions, in one transaction. It returns the projects.
+	RedeemOwnerInvitations(ctx context.Context, userID, email string, nowMs int64) ([]string, error)
+	// ClaimOwnerships makes userID an owner of every project that has a
+	// pending claim for email and removes those claims, in one transaction.
+	// A claim is taken by exactly one caller: of two accounts that prove the
+	// address at once, one gets the project and the other gets nothing. It
+	// returns the projects.
+	ClaimOwnerships(ctx context.Context, userID, email string, nowMs int64) ([]string, error)
 }
 
 // ProjectSettingsStore is the part of the control-plane project store the
@@ -94,119 +173,203 @@ type ProjectSettingsStore interface {
 	UpdateProjectConfig(ctx context.Context, projectID string, expectedVersion int64, configJSON string) (stored string, version int64, err error)
 }
 
-// ProjectConsoleConfig is the console's server-wide configuration.
-type ProjectConsoleConfig struct {
-	// ConsoleProjectID is the project whose accounts are console accounts:
-	// the deployment's own (default) project.
-	ConsoleProjectID string
-	// SelfServiceProjects lets a console account create projects.
-	SelfServiceProjects bool
-	// MaxProjectsPerAccount is how many projects one account may own.
-	MaxProjectsPerAccount int
+// ProjectScopeReader resolves a project by its id, as a request that named it
+// would have resolved it. *pgrepo.ProjectStore satisfies it.
+type ProjectScopeReader interface {
+	// ResolveByID returns the active project projectID, read from the store
+	// at the time of the call, or (nil, nil) when there is none or it is
+	// suspended.
+	ResolveByID(ctx context.Context, projectID string) (*ResolvedProject, error)
 }
 
-// ProjectConsoleService implements the project console (ADR-0022): the RPCs a
-// project's own members manage it with. Unlike ControlPlaneAdminService,
-// which the operator's shared secret authenticates, every call here is made
-// by a signed-in account of the console project and authorized by that
-// account's membership of the project it names.
+// PasswordResetSender mails an account of the request's project the link
+// that lets its holder choose a new password. *AuthService satisfies it.
+type PasswordResetSender interface {
+	RequestPasswordReset(ctx context.Context, emailAddr string, params EmailLinkParams) error
+}
+
+// ProjectConsoleDeps is what the console service is built from.
+type ProjectConsoleDeps struct {
+	// DeveloperProjectID is the project whose accounts are console accounts
+	// (GATEWAY_DEVELOPER_PROJECT_ID). Its config's console section is the
+	// console's settings.
+	DeveloperProjectID string
+	Members            ProjectMemberStore
+	Settings           ProjectSettingsStore
+	// Projects reads the project an operator names: that it is active, and
+	// what it is called.
+	Projects ActiveProjectStore
+	Scopes   ProjectScopeReader
+	Users    UserDirectory
+	// Accounts carries out what an owner does to a project's users, with the
+	// logic the project's own admins use.
+	Accounts *AdminService
+	// Resets mails a user their password reset link.
+	Resets PasswordResetSender
+	// Repo is the boot repository; scoped to the developer project it is
+	// where refuseHeldSession reads a session's recovery hold from.
+	Repo Repository
+	// MailDelivers reports whether the server's mailer delivers. An
+	// invitation whose token goes only into its email is refused when it
+	// does not.
+	MailDelivers bool
+	Audit        *audit.Logger
+	Logger       *zap.Logger
+}
+
+// ProjectConsoleService implements the project console (ADR-0022, ADR-0023):
+// the RPCs a project's own members manage it with. Unlike
+// ControlPlaneAdminService, which the operator's shared secret
+// authenticates, every call here is made by a signed-in account of the
+// developer project and authorized by that account's membership of the
+// project it names. What the console allows beyond that is the console
+// section of the developer project's config, read from the store on each
+// call.
 //
 // It exists only where there is a control plane (postgres): on memory the app
 // constructs none and the handler answers Unimplemented.
 type ProjectConsoleService struct {
-	cfg      ProjectConsoleConfig
-	members  ProjectMemberStore
-	settings ProjectSettingsStore
-	users    UserDirectory
-	// repo is the boot repository; scoped to the console project it is where
-	// refuseHeldSession reads a session's recovery hold from.
-	repo    Repository
-	audit   *audit.Logger
-	logger  *zap.Logger
-	nowFunc func() time.Time
+	developerProjectID string
+	members            ProjectMemberStore
+	settings           ProjectSettingsStore
+	projects           ActiveProjectStore
+	scopes             ProjectScopeReader
+	users              UserDirectory
+	accounts           *AdminService
+	resets             PasswordResetSender
+	repo               Repository
+	mailDelivers       bool
+	audit              *audit.Logger
+	logger             *zap.Logger
+	nowFunc            func() time.Time
 }
 
 // NewProjectConsoleService wires the console service. A nil logger or audit
 // logger defaults to a no-op.
-func NewProjectConsoleService(
-	cfg ProjectConsoleConfig,
-	members ProjectMemberStore,
-	settings ProjectSettingsStore,
-	users UserDirectory,
-	repo Repository,
-	auditLog *audit.Logger,
-	logger *zap.Logger,
-) *ProjectConsoleService {
+func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
+	logger := deps.Logger
 	if logger == nil {
 		logger = zap.NewNop()
 	}
+	auditLog := deps.Audit
 	if auditLog == nil {
 		auditLog = audit.NewLogger(nil, "", zap.NewNop())
 	}
 	return &ProjectConsoleService{
-		cfg:      cfg,
-		members:  members,
-		settings: settings,
-		users:    users,
-		repo:     repo,
-		audit:    auditLog,
-		logger:   logger,
-		nowFunc:  time.Now,
+		developerProjectID: deps.DeveloperProjectID,
+		members:            deps.Members,
+		settings:           deps.Settings,
+		projects:           deps.Projects,
+		scopes:             deps.Scopes,
+		users:              deps.Users,
+		accounts:           deps.Accounts,
+		resets:             deps.Resets,
+		repo:               deps.Repo,
+		mailDelivers:       deps.MailDelivers,
+		audit:              auditLog,
+		logger:             logger,
+		nowFunc:            time.Now,
 	}
 }
 
-// SelfServiceProjects reports whether console accounts may create projects.
-func (s *ProjectConsoleService) SelfServiceProjects() bool {
-	return s.cfg.SelfServiceProjects
+// DeveloperProjectID is the project whose accounts are console accounts.
+func (s *ProjectConsoleService) DeveloperProjectID() string {
+	return s.developerProjectID
+}
+
+// PublishableKey is the developer project's publishable key: what the console
+// page sends in X-Project-Key so its calls reach that project. "" when the
+// project has none.
+func (s *ProjectConsoleService) PublishableKey(ctx context.Context) (string, error) {
+	return s.members.ProjectPublishableKey(ctx, s.developerProjectID)
+}
+
+// consoleSettings reads the console section of the developer project's stored
+// config. It is read on each call, so a setting an operator changes governs
+// the next one.
+func (s *ProjectConsoleService) consoleSettings(ctx context.Context) (ProjectConsoleConfig, error) {
+	configJSON, _, err := s.settings.GetProjectConfig(ctx, s.developerProjectID)
+	if err != nil {
+		return ProjectConsoleConfig{}, fmt.Errorf("reading the console settings: %w", err)
+	}
+	cfg, err := parseStoredConfig(configJSON)
+	if err != nil {
+		return ProjectConsoleConfig{}, err
+	}
+	return cfg.Console, nil
+}
+
+// consoleCaller is an account a console call was admitted for, with the
+// console settings in force for the call.
+type consoleCaller struct {
+	user     *User
+	settings ProjectConsoleConfig
 }
 
 // requireConsoleAccount admits callerID as a console account: a signed-in,
-// active person of the console project with a verified email. A project's
+// active person of the developer project with a verified email. A project's
 // settings decide who can sign in to it, so the rule is the one for owning a
 // tenant (judgeTenantOwner), and an account another party controls, a
 // tenant-managed one, is refused as on every path only a personal account
 // may take.
 //
-// The request must have resolved to the console project. A token is only
+// The request must have resolved to the developer project. A token is only
 // ever checked against the project its request resolved to, so this is what
-// stops an account of some other project, whose ids the console project knows
-// nothing of, from being read as a console account.
-func (s *ProjectConsoleService) requireConsoleAccount(ctx context.Context, callerID string) error {
+// stops an account of some other project, whose ids the developer project
+// knows nothing of, from being read as a console account.
+//
+// An admitted account takes the projects an operator left for its address to
+// claim (claimOwnerships) before the call goes on, so the call already sees
+// them.
+func (s *ProjectConsoleService) requireConsoleAccount(ctx context.Context, callerID string) (consoleCaller, error) {
 	if callerID == "" {
-		return ErrUnauthenticated
+		return consoleCaller{}, ErrUnauthenticated
 	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope == nil || scope.ProjectID != s.cfg.ConsoleProjectID {
-		return fmt.Errorf("%w: the console takes an account of the server's own project", ErrPermissionDenied)
+	if scope == nil || scope.ProjectID != s.developerProjectID {
+		return consoleCaller{}, fmt.Errorf("%w: the console takes an account of the server's developer project", ErrPermissionDenied)
 	}
-	caller, err := s.users.GetUserInProject(ctx, s.cfg.ConsoleProjectID, callerID)
+	caller, err := s.users.GetUserInProject(ctx, s.developerProjectID, callerID)
 	if err != nil {
-		return err
+		return consoleCaller{}, err
 	}
-	if err := refuseManagedAccountPath(ctx, s.logger, s.cfg.ConsoleProjectID, caller, "project_console"); err != nil {
-		return err
+	if err := refuseManagedAccountPath(ctx, s.logger, s.developerProjectID, caller, "project_console"); err != nil {
+		return consoleCaller{}, err
 	}
 	switch judgeTenantOwner(caller) {
 	case notAnActivePerson:
-		return fmt.Errorf("%w: only an active, signed-up person may use the console", ErrPermissionDenied)
+		return consoleCaller{}, fmt.Errorf("%w: only an active, signed-up person may use the console", ErrPermissionDenied)
 	case ownerEmailUnverified:
-		return fmt.Errorf("%w: verify your email before using the console", ErrEmailVerificationRequired)
+		return consoleCaller{}, fmt.Errorf("%w: verify your email before using the console", ErrEmailVerificationRequired)
 	}
-	return nil
+	settings, err := s.consoleSettings(ctx)
+	if err != nil {
+		return consoleCaller{}, err
+	}
+	admitted := consoleCaller{user: caller, settings: settings}
+	if err := s.claimOwnerships(ctx, admitted); err != nil {
+		return consoleCaller{}, err
+	}
+	return admitted, nil
 }
 
 // requireConsoleChange is requireConsoleAccount for a call whose effect
-// outlasts the session: creating a project or changing one's settings. A
-// session a recovery hold binds, or whose recovery email is gone, is refused
-// (refuseHeldSession), as it is for an admin's changes (requireAdminChange).
-func (s *ProjectConsoleService) requireConsoleChange(ctx context.Context, callerID string, signIn SessionSignIn) error {
+// outlasts the session: creating a project, changing one's settings or
+// acting on its users. A session a recovery hold binds, or whose recovery
+// email is gone, is refused (refuseHeldSession), as it is for an admin's
+// changes (requireAdminChange).
+func (s *ProjectConsoleService) requireConsoleChange(ctx context.Context, callerID string, signIn SessionSignIn) (consoleCaller, error) {
 	// The account check comes first: it is what establishes that the request
-	// resolved to the console project, whose repository holds the session.
-	if err := s.requireConsoleAccount(ctx, callerID); err != nil {
-		return err
+	// resolved to the developer project, whose repository holds the session.
+	caller, err := s.requireConsoleAccount(ctx, callerID)
+	if err != nil {
+		return consoleCaller{}, err
 	}
-	repo := scopedRepository(ctx, s.repo, s.cfg.ConsoleProjectID)
-	return refuseHeldSession(ctx, repo, s.logger, callerID, signIn, s.nowFunc().UnixMilli())
+	repo := scopedRepository(ctx, s.repo, s.developerProjectID)
+	if err := refuseHeldSession(ctx, repo, s.logger, callerID, signIn, s.nowFunc().UnixMilli()); err != nil {
+		return consoleCaller{}, err
+	}
+	return caller, nil
 }
 
 // requireMember returns projectID as its member callerID sees it. A project
@@ -232,13 +395,14 @@ func (s *ProjectConsoleService) requireMember(ctx context.Context, callerID, pro
 // yet, and an unset mode denies all authentication (ProjectAccessConfig), so
 // it serves nobody until its owner chooses one.
 func (s *ProjectConsoleService) CreateProject(ctx context.Context, callerID string, signIn SessionSignIn, name, ip, userAgent string) (*MemberProject, error) {
-	if err := s.requireConsoleChange(ctx, callerID, signIn); err != nil {
+	caller, err := s.requireConsoleChange(ctx, callerID, signIn)
+	if err != nil {
 		return nil, err
 	}
-	if !s.cfg.SelfServiceProjects {
+	if !caller.settings.SelfServiceProjects {
 		return nil, ErrSelfServiceProjectsDisabled
 	}
-	name, err := normalizeText("name", name, projectNameMaxRunes)
+	name, err = normalizeText("name", name, projectNameMaxRunes)
 	if err != nil {
 		return nil, err
 	}
@@ -246,8 +410,8 @@ func (s *ProjectConsoleService) CreateProject(ctx context.Context, callerID stri
 	project, err := s.members.CreateOwnedProject(ctx, OwnedProjectRequest{
 		Name:           name,
 		OwnerID:        callerID,
-		MaxOwned:       s.cfg.MaxProjectsPerAccount,
-		PublishableKey: publishableKeyPrefix + randomToken(adminPublicIDBytes),
+		MaxOwned:       caller.settings.maxProjectsPerAccount(),
+		PublishableKey: NewPublishableKey(),
 		NowMs:          s.nowFunc().UnixMilli(),
 	})
 	if errors.Is(err, ErrProjectCreationLimited) {
@@ -265,18 +429,31 @@ func (s *ProjectConsoleService) CreateProject(ctx context.Context, callerID stri
 	return project, nil
 }
 
-// ListMyProjects returns the active projects callerID is a member of.
-func (s *ProjectConsoleService) ListMyProjects(ctx context.Context, callerID string) ([]*MemberProject, error) {
-	if err := s.requireConsoleAccount(ctx, callerID); err != nil {
-		return nil, err
+// NewPublishableKey mints the public id of a publishable credential: the key
+// an application sends in X-Project-Key to select its project.
+func NewPublishableKey() string {
+	return publishableKeyPrefix + randomToken(adminPublicIDBytes)
+}
+
+// ListMyProjects returns the active projects callerID is a member of, and
+// whether the console lets an account create one.
+func (s *ProjectConsoleService) ListMyProjects(ctx context.Context, callerID string) (projects []*MemberProject, canCreate bool, err error) {
+	caller, err := s.requireConsoleAccount(ctx, callerID)
+	if err != nil {
+		return nil, false, err
 	}
-	return s.members.ListMemberProjects(ctx, callerID)
+	projects, err = s.members.ListMemberProjects(ctx, callerID)
+	if err != nil {
+		return nil, false, err
+	}
+	return projects, caller.settings.SelfServiceProjects, nil
 }
 
 // GetProjectSettings returns the member-editable part of projectID's config
 // and the version it was read at.
 func (s *ProjectConsoleService) GetProjectSettings(ctx context.Context, callerID, projectID string) (settingsJSON string, version int64, err error) {
-	if err := s.requireConsoleAccount(ctx, callerID); err != nil {
+	caller, err := s.requireConsoleAccount(ctx, callerID)
+	if err != nil {
 		return "", 0, err
 	}
 	project, err := s.requireMember(ctx, callerID, projectID)
@@ -287,7 +464,7 @@ func (s *ProjectConsoleService) GetProjectSettings(ctx context.Context, callerID
 	if err != nil {
 		return "", 0, err
 	}
-	settingsJSON, err = MemberSettings(configJSON)
+	settingsJSON, err = MemberSettings(configJSON, caller.settings.editableSettings())
 	if err != nil {
 		return "", 0, err
 	}
@@ -308,13 +485,15 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	projectID, settingsJSON string, expectedVersion int64,
 	ip, userAgent string,
 ) (stored string, version int64, err error) {
-	if err := s.requireConsoleChange(ctx, callerID, signIn); err != nil {
+	caller, err := s.requireConsoleChange(ctx, callerID, signIn)
+	if err != nil {
 		return "", 0, err
 	}
 	project, err := s.requireMember(ctx, callerID, projectID)
 	if err != nil {
 		return "", 0, err
 	}
+	editable := caller.settings.editableSettings()
 
 	current, currentVersion, err := s.settings.GetProjectConfig(ctx, project.ID)
 	if err != nil {
@@ -323,7 +502,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if currentVersion != expectedVersion {
 		return "", 0, ErrProjectConfigConflict
 	}
-	next, changed, err := ApplyMemberSettings(current, settingsJSON)
+	next, changed, err := ApplyMemberSettings(current, settingsJSON, editable)
 	if err != nil {
 		return "", 0, err
 	}
@@ -336,7 +515,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if len(changed) == 0 {
 		// Nothing to store. Writing anyway would advance the version, and
 		// with it refuse whoever else is editing for a change nobody made.
-		stored, err = MemberSettings(current)
+		stored, err = MemberSettings(current, editable)
 		return stored, currentVersion, err
 	}
 
@@ -348,7 +527,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		"project_id": project.ID,
 		"sections":   changed,
 	})
-	stored, err = MemberSettings(storedConfig)
+	stored, err = MemberSettings(storedConfig, editable)
 	if err != nil {
 		return "", 0, err
 	}
@@ -356,7 +535,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 }
 
 // auditProject records a console event. The actor is the console account and
-// the event lands under the console project, where that account lives; the
+// the event lands under the developer project, where that account lives; the
 // project acted on is in the details.
 func (s *ProjectConsoleService) auditProject(ctx context.Context, event audit.EventType, callerID string, ok bool, ip, userAgent string, details map[string]any) {
 	s.audit.Log(ctx, event,

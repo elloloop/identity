@@ -1028,6 +1028,50 @@ func (b *grpcBridge) UpdateProjectSettings(ctx context.Context, in *identitypb.U
 	return invoke(ctx, b, in, b.h.UpdateProjectSettings)
 }
 
+func (b *grpcBridge) ListProjectUsers(ctx context.Context, in *identitypb.ListProjectUsersRequest) (*identitypb.ListProjectUsersResponse, error) {
+	return invoke(ctx, b, in, b.h.ListProjectUsers)
+}
+
+func (b *grpcBridge) GetProjectUser(ctx context.Context, in *identitypb.GetProjectUserRequest) (*identitypb.GetProjectUserResponse, error) {
+	return invoke(ctx, b, in, b.h.GetProjectUser)
+}
+
+func (b *grpcBridge) InviteProjectUser(ctx context.Context, in *identitypb.InviteProjectUserRequest) (*identitypb.InviteProjectUserResponse, error) {
+	return invoke(ctx, b, in, b.h.InviteProjectUser)
+}
+
+func (b *grpcBridge) DeactivateProjectUser(ctx context.Context, in *identitypb.DeactivateProjectUserRequest) (*identitypb.DeactivateProjectUserResponse, error) {
+	return invoke(ctx, b, in, b.h.DeactivateProjectUser)
+}
+
+func (b *grpcBridge) ReactivateProjectUser(ctx context.Context, in *identitypb.ReactivateProjectUserRequest) (*identitypb.ReactivateProjectUserResponse, error) {
+	return invoke(ctx, b, in, b.h.ReactivateProjectUser)
+}
+
+func (b *grpcBridge) DeleteProjectUser(ctx context.Context, in *identitypb.DeleteProjectUserRequest) (*identitypb.DeleteProjectUserResponse, error) {
+	return invoke(ctx, b, in, b.h.DeleteProjectUser)
+}
+
+func (b *grpcBridge) SendProjectUserPasswordReset(ctx context.Context, in *identitypb.SendProjectUserPasswordResetRequest) (*identitypb.SendProjectUserPasswordResetResponse, error) {
+	return invoke(ctx, b, in, b.h.SendProjectUserPasswordReset)
+}
+
+func (b *grpcBridge) SetProjectUserRole(ctx context.Context, in *identitypb.SetProjectUserRoleRequest) (*identitypb.SetProjectUserRoleResponse, error) {
+	return invoke(ctx, b, in, b.h.SetProjectUserRole)
+}
+
+func (b *grpcBridge) AdminAppointProjectOwner(ctx context.Context, in *identitypb.AdminAppointProjectOwnerRequest) (*identitypb.AdminAppointProjectOwnerResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminAppointProjectOwner)
+}
+
+func (b *grpcBridge) AdminListProjectMembers(ctx context.Context, in *identitypb.AdminListProjectMembersRequest) (*identitypb.AdminListProjectMembersResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminListProjectMembers)
+}
+
+func (b *grpcBridge) AdminRemoveProjectMember(ctx context.Context, in *identitypb.AdminRemoveProjectMemberRequest) (*identitypb.AdminRemoveProjectMemberResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminRemoveProjectMember)
+}
+
 func (b *grpcBridge) ListJoinableTenants(ctx context.Context, in *identitypb.ListJoinableTenantsRequest) (*identitypb.ListJoinableTenantsResponse, error) {
 	return invoke(ctx, b, in, b.h.ListJoinableTenants)
 }
@@ -1242,7 +1286,7 @@ func (b *grpcBridge) accountProofProjectContext(ctx context.Context) (context.Co
 	if project == nil || project.ID == "" {
 		return nil, status.Error(codes.Unauthenticated, "invalid project key")
 	}
-	return service.WithProjectScope(ctx, middleware.ScopeFromResolved(project)), nil
+	return service.WithProjectScope(ctx, project.Scope()), nil
 }
 
 func (b *grpcBridge) BeginPasskeyEligibilityVerification(ctx context.Context, in *identitypb.BeginPasskeyEligibilityVerificationRequest) (*identitypb.BeginPasskeyEligibilityVerificationResponse, error) {

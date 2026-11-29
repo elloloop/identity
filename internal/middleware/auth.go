@@ -136,6 +136,9 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient": true,
 	"/identity.v1.IdentityService/AdminSetProjectAssurance":          true,
 	"/identity.v1.IdentityService/AdminGetProjectAssurance":          true,
+	"/identity.v1.IdentityService/AdminAppointProjectOwner":          true,
+	"/identity.v1.IdentityService/AdminListProjectMembers":           true,
+	"/identity.v1.IdentityService/AdminRemoveProjectMember":          true,
 	// CreateFirstPlatformAdmin is the trust-on-first-use bootstrap: a fresh
 	// deployer carries NO JWT (no operator user exists yet), so it must be
 	// JWT-exempt or the first operator could never be created. It is not
@@ -200,8 +203,8 @@ const authUIPrefix = "/auth/"
 // is a static document a browser loads before anyone has signed in, so it
 // carries no JWT; the RPCs it then calls are authenticated like any other.
 const (
-	consoleMountPath  = "/console"
-	ConsolePathPrefix = consoleMountPath + "/"
+	consoleMountPath  = service.ConsoleMountPath
+	ConsolePathPrefix = service.ConsolePagePath
 )
 
 // isAuthExempt reports whether path bypasses JWT enforcement: either an

@@ -189,6 +189,33 @@ type ResolvedProject struct {
 	Phone              ProjectPhoneConfig
 }
 
+// Scope is the per-request binding of rp: the same resolved policy whichever
+// transport, or service acting on a project it names, puts it in a context.
+func (rp *ResolvedProject) Scope() *ProjectScope {
+	return &ProjectScope{
+		ProjectID:          rp.ID,
+		StorageScopeID:     rp.StorageScopeID,
+		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
+		CORSAllowedOrigins: rp.CORSAllowedOrigins,
+		Branding:           rp.Branding,
+		Passkey:            rp.Passkey,
+		LoginDefaults:      rp.LoginDefaults,
+		OAuth:              rp.OAuth,
+		Access:             rp.Access,
+		Products:           rp.Products,
+		Assurance:          rp.Assurance,
+		Anonymous:          rp.Anonymous,
+		Jurisdictions:      rp.Jurisdictions,
+		Accounts:           rp.Accounts,
+		Tenants:            rp.Tenants,
+		Guardian:           rp.Guardian,
+		AgeGate:            rp.AgeGate,
+		EmailDelivery:      rp.EmailDelivery,
+		RecoveryEmails:     rp.RecoveryEmails,
+		Phone:              rp.Phone,
+	}
+}
+
 // ProjectResolver resolves a request's project from the credentials it
 // carries. It is implemented by the control-plane store (postgres only);
 // deployments whose driver has no control plane pass a nil resolver and the

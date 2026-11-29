@@ -255,6 +255,10 @@ type ControlPlaneAdminService struct {
 	// build has no control plane (memory), which makes CreateFirstPlatformAdmin
 	// return ErrUnimplemented.
 	admins PlatformAdminStore
+	// console appoints and removes the console accounts that manage a
+	// project (WithProjectConsole). nil unless the console is served, which
+	// makes the project-member admin RPCs return ErrUnimplemented.
+	console *ProjectConsoleService
 	// resolver is the DNS TXT-lookup boundary VerifyProjectAuthDomain uses to
 	// confirm a custom domain's ownership challenge. Injected so tests drive
 	// the present/absent paths without real DNS.

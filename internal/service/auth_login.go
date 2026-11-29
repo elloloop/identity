@@ -1754,6 +1754,12 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	if user.MergedIntoUserID != "" {
 		return nil, fmt.Errorf("%w: a merged account cannot accept an invitation", ErrMergeRefused)
 	}
+	ownerInvitation := inv.InvitedBy == ownerAdmissionInviter
+	if ownerInvitation {
+		if err := s.checkOwnerInvitation(ctx, inv, user); err != nil {
+			return nil, err
+		}
+	}
 
 	// Enforce the project access mode (login/invite context) on the invitee.
 	// Invitation acceptance is the sanctioned way into an invite-only project, so
@@ -1763,6 +1769,19 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	// (canonical) account email; wrap once (idempotent, self-heals a legacy row).
 	if err := s.enforceAccountAccessLogin(ctx, user); err != nil {
 		return nil, err
+	}
+
+	// An owner invitation sets up an account that was never set up. On one
+	// already set up it only makes the account an owner: its password stays
+	// its holder's and no session is issued, so the link is never a way past
+	// the account's own sign-in.
+	if ownerInvitation && user.Status == StatusActive {
+		if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
+			return nil, err
+		}
+		_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": s.nowMs()})
+		s.logger.Info("invitation_accepted", zap.String("user_id", user.ID), zap.Bool("account_already_set_up", true))
+		return &LoginResult{User: user}, nil
 	}
 
 	// Enforce the invited member's tenant password policy now that the
@@ -1787,15 +1806,30 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		patch["name"] = strings.TrimSpace(name)
 		user.Name = strings.TrimSpace(name)
 	}
+	// An owner invitation's token goes only into its email, so redeeming it
+	// proves the address.
+	if ownerInvitation {
+		patch["email_verified"] = true
+		patch["email_verified_at"] = now
+		user.EmailVerified = true
+		user.EmailVerifiedAt = now
+	}
 	if err := s.repo(ctx).UpdateUser(ctx, user.ID, patch); err != nil {
 		return nil, fmt.Errorf("updating user: %w", err)
+	}
+	user.Status = StatusActive
+	user.UpdatedAt = msToTime(now)
+
+	// The ownership is granted before the invitation is marked accepted, so
+	// a failure here leaves the link good for another try.
+	if ownerInvitation {
+		if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
+			return nil, err
+		}
 	}
 
 	// Mark invitation as accepted.
 	_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": now})
-
-	user.Status = StatusActive
-	user.UpdatedAt = msToTime(now)
 
 	// The invitation token is shown to the inviting admin as well as mailed,
 	// so redeeming it proves nothing about the address. While verification is
@@ -1823,6 +1857,19 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		RefreshToken: refreshToken,
 		ExpiresIn:    s.accessTokenExpiresIn(user),
 	}, nil
+}
+
+// checkOwnerInvitation admits inv, an invitation an operator sent to make
+// user a project's owner, or says why it no longer does. The account must be
+// one the invitation can still act on: waiting for it, or active.
+func (s *AuthService) checkOwnerInvitation(ctx context.Context, inv *InvitationRecord, user *User) error {
+	if s.ownerInvitations == nil {
+		return fmt.Errorf("%w: this server does not serve the console the invitation is for", ErrPermissionDenied)
+	}
+	if user.Status != StatusInvited && user.Status != StatusActive {
+		return fmt.Errorf("%w: account is %s", ErrAccountNotActive, user.Status)
+	}
+	return s.ownerInvitations.CheckOwnerInvitation(ctx, inv, user)
 }
 
 // msToTime converts epoch milliseconds to time.Time.

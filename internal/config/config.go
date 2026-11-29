@@ -200,16 +200,6 @@ const DefaultSelfServiceTenantsWindowSeconds = 86400
 // days).
 const MaxSelfServiceTenantsWindowSeconds = 30 * 86400
 
-// DefaultConsoleMaxProjectsPerAccount is how many projects one console
-// account may own when GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT is unset or 0.
-const DefaultConsoleMaxProjectsPerAccount = 10
-
-// MaxConsoleMaxProjectsPerAccount is the largest
-// GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT accepted. ListMyProjects is not
-// paged, so the cap is what one answer may carry; a project is also an
-// isolation shard an operator may have to clean up.
-const MaxConsoleMaxProjectsPerAccount = 100
-
 // DefaultTenantInvitationMaxPerTenant is how many invitations one tenant may
 // send in each window when GATEWAY_TENANT_INVITATION_MAX_PER_TENANT is unset
 // or 0.
@@ -1640,22 +1630,20 @@ type Config struct {
 	// Driven by GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS.
 	SelfServiceTenantsWindowSeconds int
 	// ConsoleEnabled serves the project console at /console/ and its RPCs:
-	// an account of the default project signs in and manages the projects it
-	// is a member of (ListMyProjects, GetProjectSettings,
-	// UpdateProjectSettings), without the admin secret (ADR-0022).
-	// CreateProject needs ConsoleSelfServiceProjectsEnabled as well. Postgres
-	// only. Default OFF. Driven by GATEWAY_CONSOLE_ENABLED.
+	// an account of the developer project (DeveloperProjectID) signs in and
+	// manages the projects it is a member of, their settings and their
+	// users, without the admin secret (ADR-0022, ADR-0023). What a console
+	// account may do beyond that is the console section of the developer
+	// project's config. Postgres only, and needs DeveloperProjectID. Default
+	// OFF. Driven by GATEWAY_CONSOLE_ENABLED.
 	ConsoleEnabled bool
-	// ConsoleSelfServiceProjectsEnabled lets a console account create a
-	// project it owns (CreateProject). Needs ConsoleEnabled. Default OFF: a
-	// project is an isolation shard, so opening creation to everyone who can
-	// sign up to the default project is the operator's decision. Driven by
-	// GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED.
-	ConsoleSelfServiceProjectsEnabled bool
-	// ConsoleMaxProjectsPerAccount caps how many projects one console account
-	// may own, from 0 to 100 (0 selects the default, 10); a creation past it
-	// is RESOURCE_EXHAUSTED. Driven by GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT.
-	ConsoleMaxProjectsPerAccount int
+	// DeveloperProjectID is the id of the project whose accounts are console
+	// accounts: the people who own projects on this server. When set, the
+	// server creates the project at boot if no project has that id, with no
+	// access mode, so nobody signs in to it until the operator chooses one.
+	// It must differ from DefaultProjectID. No default. Driven by
+	// GATEWAY_DEVELOPER_PROJECT_ID.
+	DeveloperProjectID string
 	// TenantSelectionEnabled lets RefreshToken put a tenant the caller may
 	// act in into the new access token's "tenant" claim, on postgres only;
 	// turn it on only once every replica runs this release and every
@@ -2118,8 +2106,7 @@ func loadFromEnv() *Config {
 		SelfServiceTenantsMaxPerUser:      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
 		SelfServiceTenantsWindowSeconds:   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
 		ConsoleEnabled:                    envBool("GATEWAY_CONSOLE_ENABLED", false),
-		ConsoleSelfServiceProjectsEnabled: envBool("GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED", false),
-		ConsoleMaxProjectsPerAccount:      envInt("GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT", DefaultConsoleMaxProjectsPerAccount),
+		DeveloperProjectID:                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
 		TenantSelectionEnabled:            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
 		ManagedAccountsEnabled:            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
 		ManagedAccessTokenExpirySeconds:   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
@@ -3434,12 +3421,6 @@ func (c *Config) SelfServiceTenantsLimit() int {
 	return boundedSetting(c.SelfServiceTenantsMaxPerUser, DefaultSelfServiceTenantsMaxPerUser, MaxSelfServiceTenantsMaxPerUser)
 }
 
-// ConsoleProjectsLimit is how many projects one console account may own: the
-// configured value, or the default when unset.
-func (c *Config) ConsoleProjectsLimit() int {
-	return boundedSetting(c.ConsoleMaxProjectsPerAccount, DefaultConsoleMaxProjectsPerAccount, MaxConsoleMaxProjectsPerAccount)
-}
-
 // SelfServiceTenantsWindow is the window the per-user creation limit counts
 // over: the configured value, or the default when unset.
 func (c *Config) SelfServiceTenantsWindow() time.Duration {
@@ -3520,6 +3501,19 @@ func (c *Config) TenantStatusCacheTTL() time.Duration {
 	return time.Duration(min(c.TenantStatusCacheTTLSeconds, MaxTenantStatusCacheTTLSeconds)) * time.Second
 }
 
+// validateDeveloperProject checks the project console accounts live in: one
+// is named whenever the console is on, and it is never the default project,
+// whose accounts are a product's own users rather than project owners.
+func (c *Config) validateDeveloperProject() error {
+	if c.ConsoleEnabled && c.DeveloperProjectID == "" {
+		return errors.New("config: GATEWAY_CONSOLE_ENABLED needs GATEWAY_DEVELOPER_PROJECT_ID, the project console accounts belong to")
+	}
+	if c.DeveloperProjectID != "" && c.DeveloperProjectID == c.DefaultProjectID {
+		return fmt.Errorf("config: GATEWAY_DEVELOPER_PROJECT_ID=%q must differ from GATEWAY_DEFAULT_PROJECT_ID: console accounts are kept apart from the default project's", c.DeveloperProjectID)
+	}
+	return nil
+}
+
 // validateTenantGovernance checks the tenant settings: the limits in range,
 // selection given the default tenant it falls back to, and the features
 // that need the postgres governance stores refused on any other driver,
@@ -3533,7 +3527,6 @@ func (c *Config) validateTenantGovernance() error {
 	}{
 		{"GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", c.SelfServiceTenantsMaxPerUser, MaxSelfServiceTenantsMaxPerUser, DefaultSelfServiceTenantsMaxPerUser, noOff},
 		{"GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", c.SelfServiceTenantsWindowSeconds, MaxSelfServiceTenantsWindowSeconds, DefaultSelfServiceTenantsWindowSeconds, ""},
-		{"GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT", c.ConsoleMaxProjectsPerAccount, MaxConsoleMaxProjectsPerAccount, DefaultConsoleMaxProjectsPerAccount, noOff},
 		{"GATEWAY_TENANT_INVITATION_MAX_PER_TENANT", c.TenantInvitationMaxPerTenant, MaxTenantInvitationMaxPerTenant, DefaultTenantInvitationMaxPerTenant, noOff},
 		{"GATEWAY_TENANT_INVITATION_WINDOW_SECONDS", c.TenantInvitationWindowSeconds, MaxTenantInvitationWindowSeconds, DefaultTenantInvitationWindowSeconds, ""},
 		{"GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS", c.TenantInvitationResendCooldownSeconds, MaxTenantInvitationResendCooldownSeconds, DefaultTenantInvitationResendCooldownSeconds, "; the cooldown cannot be turned off"},
@@ -3562,8 +3555,8 @@ func (c *Config) validateTenantGovernance() error {
 	if c.RateLimitDomainPerIP < 0 {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_DOMAIN_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitDomainPerIP)
 	}
-	if c.ConsoleSelfServiceProjectsEnabled && !c.ConsoleEnabled {
-		return errors.New("config: GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED needs GATEWAY_CONSOLE_ENABLED, the console its projects are created and managed in")
+	if err := c.validateDeveloperProject(); err != nil {
+		return err
 	}
 	if c.RepoDriver != "" && c.RepoDriver != "postgres" {
 		if c.ConsoleEnabled {

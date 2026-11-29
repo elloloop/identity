@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // SetUserQuota updates the storage quota for a user.
@@ -52,7 +53,15 @@ func (s *AdminService) ListUsers(
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, "", 0, err
 	}
+	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeAgents)
+}
 
+// listAccounts is one page of the request's project's accounts, filtered by
+// status and by a substring of the email, name or username, with the cursor
+// of the next page and the number of accounts that match.
+func (s *AdminService) listAccounts(
+	ctx context.Context, statusFilter, search, cursor string, limit int, includeAgents bool,
+) ([]*User, string, int, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -116,6 +125,12 @@ func (s *AdminService) GetUser(ctx context.Context, actorID, userID string) (*Us
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, err
 	}
+	return s.getAccount(ctx, userID)
+}
+
+// getAccount returns userID, an account of the request's project, or
+// ErrNotFound.
+func (s *AdminService) getAccount(ctx context.Context, userID string) (*User, error) {
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user: %w", err)
@@ -142,11 +157,17 @@ func (s *AdminService) DeleteUser(ctx context.Context, actorID, targetUserID str
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return err
 	}
-	if targetUserID == "" {
-		return errors.New("user_id is required")
-	}
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: delete your own account with DeleteMyAccount", ErrAdminOwnAccount)
+	}
+	return s.deleteAccount(ctx, projectAdminActor(actorID), targetUserID)
+}
+
+// deleteAccount removes targetUserID, an account of the request's project,
+// and everything it owns on behalf of by (purgeUser).
+func (s *AdminService) deleteAccount(ctx context.Context, by accountActor, targetUserID string) error {
+	if targetUserID == "" {
+		return errors.New("user_id is required")
 	}
 	u, err := s.repo(ctx).GetUser(ctx, targetUserID)
 	if err != nil {
@@ -158,7 +179,7 @@ func (s *AdminService) DeleteUser(ctx context.Context, actorID, targetUserID str
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), u, "admin_delete_user"); err != nil {
 		return err
 	}
-	return s.purgeUser(ctx, actorID, u, false)
+	return s.purgeUser(ctx, by.id, u, false)
 }
 
 // deleteGroupMembershipsForUser removes every MEMBER_OF edge from the
@@ -197,6 +218,13 @@ func (s *AdminService) UpdateUser(ctx context.Context, actorID string, signIn Se
 	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
 		return nil, err
 	}
+	return s.updateAccount(ctx, projectAdminActor(actorID), userID, name, role, avatarURL)
+}
+
+// updateAccount patches the name, role and avatar of userID, an account of
+// the request's project, on behalf of by; an empty value leaves its field as
+// it is.
+func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userID, name, role, avatarURL string) (*User, error) {
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
@@ -229,8 +257,13 @@ func (s *AdminService) UpdateUser(ctx context.Context, actorID string, signIn Se
 	}
 
 	op := graph.Operation{Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: userID, Patch: patch}
-	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), actorStr(actorID), []graph.Operation{op}); err != nil {
+	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
+	}
+	if newRole, changed := patch[ufRole].(string); changed && target != nil && userFromNode(target).Role != newRole {
+		s.audit.Log(ctx, audit.EventUserRoleChanged,
+			audit.WithActor(by.id), audit.WithTarget(userID), audit.WithSuccess(true),
+			audit.WithDetails(map[string]any{"from": userFromNode(target).Role, "to": newRole}))
 	}
 
 	// Re-fetch to return the updated user.

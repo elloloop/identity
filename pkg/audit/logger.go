@@ -109,6 +109,10 @@ const (
 	EventUserDeactivated   EventType = "user_deactivated"
 	EventUserReactivated   EventType = "user_reactivated"
 	EventUserDeleted       EventType = "user_deleted"
+	// EventUserRoleChanged records an admin of the project, or one of its
+	// owners in the console, setting an account's role. The details carry
+	// the role it held and the one it now holds.
+	EventUserRoleChanged EventType = "user_role_changed"
 	// EventAccountMerged records one account merged into another. The actor
 	// is whoever asked (the survivor's owner or an admin), or none for the
 	// operator's `identity repair-emails` run; the target is the retired
@@ -233,6 +237,20 @@ const (
 	// account's project limit is recorded as a failed project_created.
 	EventProjectCreated         EventType = "project_created"
 	EventProjectSettingsUpdated EventType = "project_settings_updated"
+
+	// EventProjectOwnerAdmissionPending / EventProjectOwnerAppointed /
+	// EventProjectMemberRemoved record how a project comes to have, and to
+	// lose, an owner it did not start with (ADR-0023). An operator's
+	// appointment that waits on the person, an invitation mailed or a claim
+	// recorded for an address, is project_owner_admission_pending; an account
+	// that became an owner, appointed outright or by redeeming an invitation
+	// or a claim, is project_owner_appointed, with that account as target and
+	// as actor when it redeemed; a member removed, or a pending admission
+	// withdrawn, is project_member_removed. The details carry the project and
+	// the method, never the invitation's token.
+	EventProjectOwnerAdmissionPending EventType = "project_owner_admission_pending"
+	EventProjectOwnerAppointed        EventType = "project_owner_appointed"
+	EventProjectMemberRemoved         EventType = "project_member_removed"
 
 	// EventDirectoryLookup records a service resolving email addresses through
 	// LookupUsers with a directory_reader credential. The actor is
@@ -633,6 +651,10 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectCredentialRevoked:          {},
 	EventProjectCreated:                    {},
 	EventProjectSettingsUpdated:            {},
+	EventProjectOwnerAdmissionPending:      {},
+	EventProjectOwnerAppointed:             {},
+	EventProjectMemberRemoved:              {},
+	EventUserRoleChanged:                   {},
 	EventDirectoryLookup:                   {},
 	EventManagedChildAuthorization:         {},
 	EventAccountsClassified:                {},

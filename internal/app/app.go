@@ -147,6 +147,10 @@ type Deps struct {
 	// (ADR-0022). Non-nil ONLY for the postgres driver; with it nil the
 	// project console is not built and its RPCs answer Unimplemented.
 	ProjectMemberStore service.ProjectMemberStore
+	// ProjectScopes resolves a project by its id, which is how the console
+	// acts on the users of a project its caller is a member of. Non-nil ONLY
+	// for the postgres driver; the console is not built without it.
+	ProjectScopes service.ProjectScopeReader
 
 	// LoginPolicyStore backs the operator LoginPolicy-authoring admin RPCs
 	// (UpsertLoginPolicy / GetLoginPolicy / DeleteLoginPolicy) — the write
@@ -514,6 +518,19 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			// reason as tenant creation.
 			PathPrefix: identityconnectgen.IdentityServiceCreateProjectProcedure, Tag: "project_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
+		},
+		{
+			// A project member's invitation of a user sends an email per
+			// admitted call, as a tenant invitation does, so it spends a
+			// budget of the same size.
+			PathPrefix: identityconnectgen.IdentityServiceInviteProjectUserProcedure, Tag: "project_user_invite",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitInvitationPerIP, 0),
+		},
+		{
+			// A project member's reset link for a user is an email too: the
+			// budget of the reset a person asks for themselves.
+			PathPrefix: identityconnectgen.IdentityServiceSendProjectUserPasswordResetProcedure, Tag: "project_user_reset",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitResetPerIP, 0),
 		},
 		{
 			// A domain registration writes a claim row and a verification
@@ -1007,8 +1024,16 @@ func New(deps Deps) (*Built, error) {
 		return nil, fmt.Errorf("agent exchange metrics: %w", err)
 	}
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
-	consoleSvc := buildProjectConsole(deps, repo, users, auditLog, logger)
+	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
 	handler.WithProjectConsole(consoleSvc)
+	if consoleSvc != nil {
+		// An invitation that appoints a project's owner is accepted like any
+		// account invitation, and the console decides what it grants.
+		authSvc.WithOwnerInvitations(consoleSvc)
+		if controlAdminSvc != nil {
+			controlAdminSvc.WithProjectConsole(consoleSvc)
+		}
+	}
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
 	handler.WithTeammateKeys(teammateKeys).WithAgentExchangeMetrics(exchanges)
 
@@ -1587,51 +1612,75 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 	)
 }
 
-// buildProjectConsole builds the project console service (ADR-0022), or
-// returns nil when GATEWAY_CONSOLE_ENABLED is off or the build has no control
-// plane (memory), in which case its RPCs answer Unimplemented and its page is
-// not mounted. Console accounts are the default project's accounts, so that
-// project's id is the one the service admits tokens of.
-func buildProjectConsole(deps Deps, repo service.Repository, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger) *service.ProjectConsoleService {
+// consoleAccounts is the account-side wiring the project console is built
+// from: where console accounts are read, and the services whose logic it
+// runs on a project's users.
+type consoleAccounts struct {
+	repo  service.Repository
+	users service.UserDirectory
+	admin *service.AdminService
+	auth  *service.AuthService
+}
+
+// buildProjectConsole builds the project console service (ADR-0022,
+// ADR-0023), or returns nil when GATEWAY_CONSOLE_ENABLED is off or the build
+// has no control plane (memory), in which case its RPCs answer Unimplemented
+// and its page is not mounted. Console accounts are the developer project's
+// accounts, so that project's id is the one the service admits tokens of.
+func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool, auditLog *audit.Logger, logger *zap.Logger) *service.ProjectConsoleService {
 	if deps.Config == nil || !deps.Config.ConsoleEnabled {
 		return nil
 	}
-	if deps.ProjectMemberStore == nil || deps.ControlPlaneStore == nil || users == nil {
+	if deps.ProjectMemberStore == nil || deps.ControlPlaneStore == nil || deps.ProjectScopes == nil || deps.ActiveProjects == nil || accounts.users == nil {
 		logger.Info("project_console_disabled", zap.String("hint", "GATEWAY_CONSOLE_ENABLED needs the postgres control plane"))
 		return nil
 	}
-	logger.Info("project_console_enabled",
-		zap.Bool("self_service_projects", deps.Config.ConsoleSelfServiceProjectsEnabled),
-		zap.Int("max_projects_per_account", deps.Config.ConsoleProjectsLimit()))
-	return service.NewProjectConsoleService(
-		service.ProjectConsoleConfig{
-			ConsoleProjectID:      deps.Config.DefaultProjectID,
-			SelfServiceProjects:   deps.Config.ConsoleSelfServiceProjectsEnabled,
-			MaxProjectsPerAccount: deps.Config.ConsoleProjectsLimit(),
-		},
-		deps.ProjectMemberStore, deps.ControlPlaneStore, users, repo, auditLog, logger,
-	)
+	logger.Info("project_console_enabled", zap.String("developer_project_id", deps.Config.DeveloperProjectID))
+	return service.NewProjectConsoleService(service.ProjectConsoleDeps{
+		DeveloperProjectID: deps.Config.DeveloperProjectID,
+		Members:            deps.ProjectMemberStore,
+		Settings:           deps.ControlPlaneStore,
+		Projects:           deps.ActiveProjects,
+		Scopes:             deps.ProjectScopes,
+		Users:              accounts.users,
+		Accounts:           accounts.admin,
+		Resets:             accounts.auth,
+		Repo:               accounts.repo,
+		MailDelivers:       mailDelivers,
+		Audit:              auditLog,
+		Logger:             logger,
+	})
 }
 
 // mountProjectConsole serves the console page when the console is built. The
-// page is static, but it is the door to the default project's accounts, so it
-// answers only on a request that resolved to that project: on another
-// project's auth domain there is no console, as its RPCs would refuse that
+// page is the door to the developer project's accounts, so it answers only on
+// a request that resolved to that project: by the project's auth domain, or
+// by its publishable key in the project_key query parameter. On any other
+// project's address there is no console, as its RPCs would refuse that
 // project's tokens anyway.
 func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *service.ProjectConsoleService) {
 	if console == nil {
 		return
 	}
-	// A saved setting governs sign-ins once the project-resolution cache has
-	// let go of the project's old config, so the page tells its user that
-	// lifetime rather than letting a change look as if it did nothing.
-	page := ui.ConsoleHandler(ui.ConsoleOptions{
-		SelfServiceProjects:        console.SelfServiceProjects(),
-		SettingsApplyWithinSeconds: cfg.ProjectResolutionCacheTTLSeconds,
+	page := ui.ConsoleHandler(func(r *http.Request) (ui.ConsoleOptions, error) {
+		// Read for each page, so a key the operator replaces is the one the
+		// next page load carries.
+		key, err := console.PublishableKey(r.Context())
+		if err != nil {
+			return ui.ConsoleOptions{}, err
+		}
+		return ui.ConsoleOptions{
+			ProjectKey: key,
+			// A saved setting governs sign-ins once the project-resolution
+			// cache has let go of the project's old config, so the page tells
+			// its user that lifetime rather than letting a change look as if
+			// it did nothing.
+			SettingsApplyWithinSeconds: cfg.ProjectResolutionCacheTTLSeconds,
+		}, nil
 	})
 	mux.Handle(middleware.ConsolePathPrefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scope := service.ProjectScopeFromContext(r.Context())
-		if scope != nil && scope.ProjectID != cfg.DefaultProjectID {
+		if scope == nil || scope.ProjectID != console.DeveloperProjectID() {
 			http.NotFound(w, r)
 			return
 		}

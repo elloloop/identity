@@ -27,7 +27,7 @@ func TestMemberSettings_ReturnsOnlyEditableSections(t *testing.T) {
 		"branding": {"from": "team@example.com"},
 		"passkey": {"rp_id": "example.com"}
 	}`
-	got, err := MemberSettings(config)
+	got, err := MemberSettings(config, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("MemberSettings: %v", err)
 	}
@@ -47,12 +47,12 @@ func TestMemberSettings_EmptyAndUnsetConfig(t *testing.T) {
 		// Every field at its default is a section with nothing set.
 		`{"tenants": {"self_service": false}, "access": {"mode": "", "allowed_emails": [], "blocked_domains": null}, "recovery_emails": {"max": 0}}`,
 	} {
-		got, err := MemberSettings(config)
+		got, err := MemberSettings(config, defaultOwnerEditableSettings)
 		if err != nil {
-			t.Fatalf("MemberSettings(%q): %v", config, err)
+			t.Fatalf("MemberSettings(%q, defaultOwnerEditableSettings): %v", config, err)
 		}
 		if got != "{}" {
-			t.Errorf("MemberSettings(%q) = %s, want {}", config, got)
+			t.Errorf("MemberSettings(%q, defaultOwnerEditableSettings) = %s, want {}", config, got)
 		}
 	}
 }
@@ -62,7 +62,7 @@ func TestMemberSettings_EmptyAndUnsetConfig(t *testing.T) {
 // field an operator stored under another letter case governs sign-in, and is
 // what the console shows.
 func TestMemberSettings_ReadsTheSpellingTheParserReads(t *testing.T) {
-	got, err := MemberSettings(`{"Access": {"Mode": "allowlist", "ALLOWED_DOMAINS": ["example.com"]}, "accounts": {"Email_Signup": "admin"}}`)
+	got, err := MemberSettings(`{"Access": {"Mode": "allowlist", "ALLOWED_DOMAINS": ["example.com"]}, "accounts": {"Email_Signup": "admin"}}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("MemberSettings: %v", err)
 	}
@@ -90,9 +90,9 @@ func TestMemberSettings_AgreesWithTheParserOnDuplicateSpellings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseProjectConfig(%s): %v", config, err)
 		}
-		got, err := MemberSettings(config)
+		got, err := MemberSettings(config, defaultOwnerEditableSettings)
 		if err != nil {
-			t.Fatalf("MemberSettings(%s): %v", config, err)
+			t.Fatalf("MemberSettings(%s, defaultOwnerEditableSettings): %v", config, err)
 		}
 		shown, err := ParseProjectConfig(got)
 		if err != nil {
@@ -106,7 +106,7 @@ func TestMemberSettings_AgreesWithTheParserOnDuplicateSpellings(t *testing.T) {
 }
 
 func TestMemberSettings_RejectsAStoredConfigThatIsNotAnObject(t *testing.T) {
-	if _, err := MemberSettings(`[1,2]`); err == nil {
+	if _, err := MemberSettings(`[1,2]`, defaultOwnerEditableSettings); err == nil {
 		t.Fatal("want an error for a stored config that is not an object")
 	}
 }
@@ -118,7 +118,7 @@ func TestApplyMemberSettings_ReplacesPresentSectionsAndKeepsTheRest(t *testing.T
 		"oauth": {"google": {"client_id": "id", "client_secret_enc": "ciphertext"}},
 		"branding": {"from": "team@example.com"}
 	}`
-	next, changed, err := ApplyMemberSettings(config, `{"access": {"mode": "open"}, "anonymous": {"enabled": true}}`)
+	next, changed, err := ApplyMemberSettings(config, `{"access": {"mode": "open"}, "anonymous": {"enabled": true}}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestApplyMemberSettings_ReplacesPresentSectionsAndKeepsTheRest(t *testing.T
 
 func TestApplyMemberSettings_ReportsOnlySectionsWhoseValueChanged(t *testing.T) {
 	config := `{"access": {"mode": "open"}, "tenants": {"self_service": true}}`
-	_, changed, err := ApplyMemberSettings(config, `{"access": { "mode" : "open" }, "tenants": {"self_service": false}, "login": null}`)
+	_, changed, err := ApplyMemberSettings(config, `{"access": { "mode" : "open" }, "tenants": {"self_service": false}, "login": null}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestApplyMemberSettings_ReportsOnlySectionsWhoseValueChanged(t *testing.T) 
 }
 
 func TestApplyMemberSettings_NullClearsASection(t *testing.T) {
-	next, changed, err := ApplyMemberSettings(`{"access": {"mode": "open"}, "branding": {"from": "team@example.com"}}`, `{"access": null}`)
+	next, changed, err := ApplyMemberSettings(`{"access": {"mode": "open"}, "branding": {"from": "team@example.com"}}`, `{"access": null}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestApplyMemberSettings_RefusesWhatIsNotEditable(t *testing.T) {
 	const config = `{"accounts": {"domain": "accounts.example.com"}, "oauth": {"google": {"client_id": "ours", "client_secret_enc": "ciphertext"}}}`
 	for name, settings := range cases {
 		t.Run(name, func(t *testing.T) {
-			next, changed, err := ApplyMemberSettings(config, settings)
+			next, changed, err := ApplyMemberSettings(config, settings, defaultOwnerEditableSettings)
 			if !errors.Is(err, ErrInvalidArgument) {
 				t.Fatalf("err = %v, want ErrInvalidArgument (next=%q changed=%v)", err, next, changed)
 			}
@@ -200,7 +200,7 @@ func TestApplyMemberSettings_RestrictedSectionKeepsOperatorFields(t *testing.T) 
 
 	// Present fields are written; an editable field left out is cleared, as a
 	// whole section's absent field is; the operator's field stays.
-	next, changed, err := ApplyMemberSettings(config, `{"accounts": {"email_signup": "admin"}}`)
+	next, changed, err := ApplyMemberSettings(config, `{"accounts": {"email_signup": "admin"}}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
@@ -213,9 +213,9 @@ func TestApplyMemberSettings_RestrictedSectionKeepsOperatorFields(t *testing.T) 
 	}
 
 	// Clearing the section clears the editable fields only.
-	next, _, err = ApplyMemberSettings(config, `{"accounts": null}`)
+	next, _, err = ApplyMemberSettings(config, `{"accounts": null}`, defaultOwnerEditableSettings)
 	if err != nil {
-		t.Fatalf("ApplyMemberSettings(null): %v", err)
+		t.Fatalf("ApplyMemberSettings(null, defaultOwnerEditableSettings): %v", err)
 	}
 	want = map[string]any{"accounts": map[string]any{"domain": "accounts.example.com"}}
 	if !reflect.DeepEqual(decodeForTest(t, next), want) {
@@ -230,6 +230,7 @@ func TestApplyMemberSettings_WriteReplacesEverySpelling(t *testing.T) {
 	next, _, err := ApplyMemberSettings(
 		`{"Access": {"mode": "open"}, "ACCESS": {"mode": "open"}, "accounts": {"Email_Signup": "self", "Domain": "accounts.example.com"}}`,
 		`{"access": {"mode": "closed"}, "accounts": {"email_signup": "off"}}`,
+		defaultOwnerEditableSettings,
 	)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
@@ -259,7 +260,7 @@ func TestApplyMemberSettings_WriteReplacesEverySpelling(t *testing.T) {
 // be validated under one reading and enforced under another.
 func TestApplyMemberSettings_StoresAWholeSectionAsParsed(t *testing.T) {
 	const written = `{"access": {"Mode": "closed", "mode": "open", "ALLOWED_EMAILS": [], "block_public_email_domains": false}}`
-	next, changed, err := ApplyMemberSettings(`{}`, written)
+	next, changed, err := ApplyMemberSettings(`{}`, written, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
@@ -279,9 +280,9 @@ func TestApplyMemberSettings_StoresAWholeSectionAsParsed(t *testing.T) {
 	}
 
 	// A section written with nothing but defaults is a section unset.
-	next, changed, err = ApplyMemberSettings(`{"tenants": {"self_service": true}}`, `{"tenants": {"self_service": false}}`)
+	next, changed, err = ApplyMemberSettings(`{"tenants": {"self_service": true}}`, `{"tenants": {"self_service": false}}`, defaultOwnerEditableSettings)
 	if err != nil {
-		t.Fatalf("ApplyMemberSettings(defaults): %v", err)
+		t.Fatalf("ApplyMemberSettings(defaults, defaultOwnerEditableSettings): %v", err)
 	}
 	if next != "{}" {
 		t.Errorf("config = %s, want {}", next)
@@ -305,7 +306,7 @@ func TestApplyMemberSettings_ProductGuardrailsHoldTheAgeSections(t *testing.T) {
 		"re-sending the stored values": `{"age_gate": {"require_dob": true}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			next, changed, err := ApplyMemberSettings(guarded, settings)
+			next, changed, err := ApplyMemberSettings(guarded, settings, defaultOwnerEditableSettings)
 			if !errors.Is(err, ErrInvalidArgument) {
 				t.Fatalf("err = %v, want ErrInvalidArgument (next=%q changed=%v)", err, next, changed)
 			}
@@ -315,12 +316,12 @@ func TestApplyMemberSettings_ProductGuardrailsHoldTheAgeSections(t *testing.T) {
 		})
 	}
 
-	if _, changed, err := ApplyMemberSettings(guarded, `{"access": {"mode": "open"}, "guardian": {"require_step_up": true}}`); err != nil || !reflect.DeepEqual(changed, []string{"access", "guardian"}) {
+	if _, changed, err := ApplyMemberSettings(guarded, `{"access": {"mode": "open"}, "guardian": {"require_step_up": true}}`, defaultOwnerEditableSettings); err != nil || !reflect.DeepEqual(changed, []string{"access", "guardian"}) {
 		t.Errorf("sections no guardrail rests on: changed = %v, err = %v, want [access guardian]", changed, err)
 	}
 
 	const brandingOnly = `{"products": {"studio": {"branding": {"from": "studio@example.com"}}}}`
-	if _, changed, err := ApplyMemberSettings(brandingOnly, `{"age_gate": {"require_dob": true}}`); err != nil || !reflect.DeepEqual(changed, []string{"age_gate"}) {
+	if _, changed, err := ApplyMemberSettings(brandingOnly, `{"age_gate": {"require_dob": true}}`, defaultOwnerEditableSettings); err != nil || !reflect.DeepEqual(changed, []string{"age_gate"}) {
 		t.Errorf("a product with no age band: changed = %v, err = %v, want [age_gate]", changed, err)
 	}
 }
@@ -335,6 +336,7 @@ func TestApplyMemberSettings_DuplicateSectionSpellings(t *testing.T) {
 	next, changed, err := ApplyMemberSettings(
 		`{"Accounts": {"domain": "accounts.example.com"}, "accounts": {"email_signup": "self"}}`,
 		`{"accounts": {"email_signup": "admin"}}`,
+		defaultOwnerEditableSettings,
 	)
 	if !errors.Is(err, ErrProjectConfigAmbiguous) {
 		t.Fatalf("err = %v, want ErrProjectConfigAmbiguous (next=%q changed=%v)", err, next, changed)
@@ -346,6 +348,7 @@ func TestApplyMemberSettings_DuplicateSectionSpellings(t *testing.T) {
 	next, changed, err = ApplyMemberSettings(
 		`{"Access": {"mode": "closed"}, "access": {"mode": "open"}}`,
 		`{"access": {"mode": "open"}}`,
+		defaultOwnerEditableSettings,
 	)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
@@ -358,19 +361,26 @@ func TestApplyMemberSettings_DuplicateSectionSpellings(t *testing.T) {
 	}
 }
 
-// Every name in the allow list must be a section, or a field, the typed
+// Every name the member rules use must be a section, or a field, the typed
 // config really has: a typo would silently open a key the parser ignores and
 // close the one that was meant.
 func TestMemberEditableSettings_NameRealConfigFields(t *testing.T) {
 	sections := jsonFieldTypes(reflect.TypeOf(ProjectConfig{}))
-	for section, fields := range memberEditableSettings {
+	named := append([]string{}, defaultOwnerEditableSettings...)
+	for section := range ownerSettingsCeiling {
+		named = append(named, section)
+	}
+	for section := range memberRestrictedFields {
+		named = append(named, section)
+	}
+	for _, section := range named {
 		sectionType, ok := sections[section]
 		if !ok {
 			t.Errorf("section %q is not a field of ProjectConfig", section)
 			continue
 		}
 		known := jsonFieldTypes(sectionType)
-		for _, field := range fields {
+		for _, field := range memberRestrictedFields[section] {
 			if _, ok := known[field]; !ok {
 				t.Errorf("field %q is not a field of section %q", field, section)
 			}
@@ -379,15 +389,84 @@ func TestMemberEditableSettings_NameRealConfigFields(t *testing.T) {
 }
 
 // The sections that carry secrets, or bind the project to an identity the
-// operator vouches for, stay out of members' reach.
+// operator vouches for, stay out of members' reach by default.
 func TestMemberEditableSettings_LeavesOperatorSectionsOut(t *testing.T) {
-	for _, section := range []string{"oauth", "branding", "email_delivery", "phone", "passkey", "assurance", "products"} {
-		if _, ok := memberEditableSettings[section]; ok {
+	for _, section := range []string{"oauth", "branding", "email_delivery", "phone", "passkey", "assurance", "products", "console"} {
+		if _, ok := memberEditable(defaultOwnerEditableSettings, section); ok {
 			t.Errorf("section %q is member-editable; it is the operator's", section)
 		}
 	}
-	if fields := memberEditableSettings["accounts"]; fields == nil || strings.Contains(strings.Join(fields, ","), "domain") {
-		t.Errorf("accounts fields = %v: accounts.domain is the operator's", fields)
+	fields, ok := memberEditable(defaultOwnerEditableSettings, "accounts")
+	if !ok || fields == nil || strings.Contains(strings.Join(fields, ","), "domain") {
+		t.Errorf("accounts fields = %v (editable=%v): accounts.domain is the operator's", fields, ok)
+	}
+}
+
+// The developer project's list decides which sections members read and
+// write: one it adds opens, one it drops closes.
+func TestMemberSettings_FollowEditableList(t *testing.T) {
+	config := `{"access": {"mode": "open"}, "branding": {"product_name": "Acme"}, "tenants": {"self_service": true}}`
+	editable := []string{"branding", "tenants"}
+
+	got, err := MemberSettings(config, editable)
+	if err != nil {
+		t.Fatalf("MemberSettings: %v", err)
+	}
+	want := map[string]any{
+		"branding": map[string]any{"product_name": "Acme"},
+		"tenants":  map[string]any{"self_service": true},
+	}
+	if !reflect.DeepEqual(decodeForTest(t, got), want) {
+		t.Fatalf("settings = %s, want %v", got, want)
+	}
+
+	next, changed, err := ApplyMemberSettings(config, `{"branding": {"product_name": "Acme Files"}}`, editable)
+	if err != nil || !reflect.DeepEqual(changed, []string{"branding"}) {
+		t.Fatalf("a section the list adds: changed=%v err=%v", changed, err)
+	}
+	if got := decodeForTest(t, next)["branding"]; !reflect.DeepEqual(got, map[string]any{"product_name": "Acme Files"}) {
+		t.Errorf("branding = %v", got)
+	}
+	if _, _, err := ApplyMemberSettings(config, `{"access": {"mode": "closed"}}`, editable); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("a section the list drops: err = %v, want ErrInvalidArgument", err)
+	}
+
+	if got, err := MemberSettings(config, []string{}); err != nil || got != "{}" {
+		t.Errorf("an empty list shows %s (err %v), want {}", got, err)
+	}
+	if _, _, err := ApplyMemberSettings(config, `{"tenants": null}`, []string{}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("an empty list: err = %v, want ErrInvalidArgument", err)
+	}
+}
+
+// accounts stays restricted to its member fields however the list reads, and
+// a section above the ceiling opens for no list, even one validation would
+// have refused.
+func TestMemberSettings_CeilingAndRestrictedFieldsHoldForEveryList(t *testing.T) {
+	config := `{
+		"accounts": {"domain": "accounts.example.com", "email_signup": "self"},
+		"oauth": {"google": {"client_id": "id", "client_secret_enc": "ciphertext"}},
+		"assurance": {"ios": {"team_id": "ACME000000", "bundle_id": "com.example.app"}},
+		"console": {"self_service_projects": true}
+	}`
+	everything := append([]string{}, projectConfigSections...)
+
+	got, err := MemberSettings(config, everything)
+	if err != nil {
+		t.Fatalf("MemberSettings: %v", err)
+	}
+	if want := map[string]any{"accounts": map[string]any{"email_signup": "self"}}; !reflect.DeepEqual(decodeForTest(t, got), want) {
+		t.Fatalf("settings = %s, want %v", got, want)
+	}
+	for _, settings := range []string{
+		`{"accounts": {"domain": "other.example.com"}}`,
+		`{"oauth": null}`,
+		`{"assurance": null}`,
+		`{"console": {"self_service_projects": false}}`,
+	} {
+		if _, _, err := ApplyMemberSettings(config, settings, everything); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("ApplyMemberSettings(%s): err = %v, want ErrInvalidArgument", settings, err)
+		}
 	}
 }
 
