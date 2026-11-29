@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/elloloop/identity/internal/config"
 )
 
 // SettingKind is the JSON type of a project setting's value.
@@ -737,28 +739,28 @@ func addBrandingSettings(meta map[string]projectSettingMeta, prefix, fallback st
 	}
 	fields := map[string]projectSettingMeta{
 		"product_name": {
-			description: "The product name shown in the bodies of the emails sent." + fallsBack("GATEWAY_EMAIL_BRAND_PRODUCT_NAME"),
+			description: "The product name shown in the bodies of the emails sent." + fallsBack(config.EnvEmailBrandProductName),
 		},
 		"email_from": {
-			description: "The From address of the emails sent." + fallsBack("GATEWAY_EMAIL_BRAND_FROM, then GATEWAY_SMTP_FROM"),
+			description: "The From address of the emails sent." + fallsBack(config.EnvEmailBrandFrom+", then "+config.EnvSmtpFrom),
 			format:      SettingFormatEmail,
 		},
 		"email_from_name": {
-			description: "The display name shown beside the From address." + fallsBack("GATEWAY_EMAIL_BRAND_FROM_NAME"),
+			description: "The display name shown beside the From address." + fallsBack(config.EnvEmailBrandFromName),
 		},
 		"logo_url": {
-			description: "The logo shown in HTML email." + fallsBack("GATEWAY_EMAIL_BRAND_LOGO_URL"),
+			description: "The logo shown in HTML email." + fallsBack(config.EnvEmailBrandLogoUrl),
 			format:      SettingFormatHTTPSURL,
 		},
 		"primary_color": {
-			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack("GATEWAY_EMAIL_BRAND_PRIMARY_COLOR"),
+			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack(config.EnvEmailBrandPrimaryColor),
 		},
 		"support_email": {
-			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack("GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"),
+			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack(config.EnvEmailBrandSupportEmail),
 			format:      SettingFormatEmail,
 		},
 		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." + fallsBack("GATEWAY_EMAIL_LINK_BASE_URL"),
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." + fallsBack(config.EnvEmailLinkBaseUrl),
 			format:      SettingFormatHTTPSURL,
 		},
 	}

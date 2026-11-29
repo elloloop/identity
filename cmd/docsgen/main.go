@@ -527,8 +527,33 @@ func renderServerSettings(vars []ConfigVar) ([]byte, error) {
 		fmt.Fprintf(&b, "\t\tDescription: %q,\n", v.Description)
 		fmt.Fprintf(&b, "\t\tCategory: %q,\n\t},\n", v.Category)
 	}
-	b.WriteString("}\n")
+	b.WriteString("}\n\n")
+	b.WriteString("// The name of every GATEWAY_* variable, for text elsewhere that refers to\n")
+	b.WriteString("// one, such as a settings description. Only Load reads the environment.\n")
+	b.WriteString("const (\n")
+	for _, v := range vars {
+		fmt.Fprintf(&b, "\t%s = %q\n", envNameConst(v.Name), v.Name)
+	}
+	b.WriteString(")\n")
 	return format.Source(b.Bytes())
+}
+
+// envNamePrefix is the prefix every server setting's name carries.
+const envNamePrefix = "GATEWAY_"
+
+// envNameConst is the Go constant naming the variable name, such as
+// EnvEmailBrandFrom for GATEWAY_EMAIL_BRAND_FROM.
+func envNameConst(name string) string {
+	var b strings.Builder
+	b.WriteString("Env")
+	for _, word := range strings.Split(strings.TrimPrefix(name, envNamePrefix), "_") {
+		if word == "" {
+			continue
+		}
+		b.WriteString(word[:1])
+		b.WriteString(strings.ToLower(word[1:]))
+	}
+	return b.String()
 }
 
 // evalConst resolves a constant expression to a go/constant Value, following
