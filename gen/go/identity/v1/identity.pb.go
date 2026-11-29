@@ -20200,6 +20200,13 @@ type UpsertProjectConfigRequest struct {
 	// an oauth.hosts key (under any letter case of oauth and hosts) other than
 	// one ProjectOAuthHostClient.callback_host would store: a lower-case LDH
 	// hostname. A key already stored is written back as it is.
+	//
+	// Secrets are write-only: a value AdminDescribeProjectSettings marks
+	// secret that the stored config holds and config_json leaves out is kept,
+	// wherever config_json still has the object it sits in, so a config read
+	// with GetProjectConfig, which never returns secrets, can be written back
+	// as it is. Removing that object removes the secret with it. Set or rotate
+	// a secret with the RPC its descriptor names.
 	ConfigJson string `protobuf:"bytes,2,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	// expected_version, when set, makes the write one compare-and-swap: the
 	// config is replaced only while the project's config version still equals
@@ -20267,8 +20274,9 @@ func (x *UpsertProjectConfigRequest) GetExpectedVersion() int64 {
 }
 
 type UpsertProjectConfigResponse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	ConfigJson string                 `protobuf:"bytes,1,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// config_json is the config as stored, without its secrets.
+	ConfigJson string `protobuf:"bytes,1,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	// version is the project's config version after this write: the value to
 	// send as expected_version on the next one.
 	Version       int64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
@@ -20366,7 +20374,9 @@ func (x *GetProjectConfigRequest) GetProjectId() string {
 
 type GetProjectConfigResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// config_json is the project's stored config blob ("{}" when unset).
+	// config_json is the project's stored config blob ("{}" when unset),
+	// without the value of any setting AdminDescribeProjectSettings marks
+	// secret, in any letter case.
 	ConfigJson string `protobuf:"bytes,1,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	// version is the project's config version: 0 for a project whose config was
 	// never written, and one higher after every write of the config, whichever
@@ -20714,8 +20724,9 @@ type ProjectSettingDescriptor struct {
 	// Nobody types it into config_json: set_by_rpc names the RPC that takes
 	// the plaintext and encrypts it, and the reads meant for display
 	// (AdminListProjectOAuthProviders, AdminGetProjectAssurance) say only
-	// whether one is stored. GetProjectConfig returns the stored ciphertext so
-	// that a config read and written back keeps it; show it to no one.
+	// whether one is stored. GetProjectConfig and UpsertProjectConfig never
+	// return it, and UpsertProjectConfig keeps the stored one when the config
+	// it is given leaves it out, so a config read and written back keeps it.
 	Secret bool `protobuf:"varint,11,opt,name=secret,proto3" json:"secret,omitempty"`
 	// set_by_rpc is the IdentityService RPC that sets a secret value, such as
 	// "AdminSetProjectOAuthProvider". Empty when secret is false.

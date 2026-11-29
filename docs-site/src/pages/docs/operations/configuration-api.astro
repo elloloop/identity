@@ -173,8 +173,9 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
   <p>
     <code>UpsertProjectConfig</code> replaces the whole config, so write back
     what <code>GetProjectConfig</code> returned with only the intended
-    change. That includes the encrypted secrets it returned, which must not
-    be shown to anyone. To set or rotate a secret, call the RPC its
+    change. Secrets are write-only: neither RPC ever returns one, and a
+    stored secret the written config leaves out is kept wherever the object
+    it sits in is still there. To set or rotate a secret, call the RPC its
     descriptor names, such as <code>AdminSetProjectOAuthProvider</code>.
   </p>
 

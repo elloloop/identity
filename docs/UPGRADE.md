@@ -6,7 +6,8 @@ Nothing changes for an existing caller. See
 [Reading all configuration through the API](./IDENTITY.md#reading-all-configuration-through-the-api).
 
 - **What it is.** Three read-only operator RPCs, authorized by the admin
-  secret like the other `Admin*` RPCs, so that a host can build its own admin
+  secret or a platform admin's token like the other `Admin*` RPCs, so that a
+  host can build its own admin
   screens from the API alone. `AdminDescribeProjectSettings` is a catalog of
   every key a project's `config_json` can hold: path, type, allowed values,
   bounds, default, format, whether it is a write-only secret and which RPC
@@ -20,6 +21,14 @@ Nothing changes for an existing caller. See
   its default. In the catalog a secret project setting is marked
   `secret`: set it with the RPC `set_by_rpc` names, never by typing a value
   into `config_json`.
+- **Secrets are write-only in the whole config.** `GetProjectConfig` and
+  `UpsertProjectConfig` no longer return the stored ciphertext of any secret
+  setting (client secrets, private keys, the Play service-account key).
+  `UpsertProjectConfig` keeps a stored secret the written config leaves out,
+  wherever the object it sits in is still there, so writing back a config
+  read with `GetProjectConfig` keeps every secret; removing the object
+  removes its secret. A caller that copied ciphertext between projects
+  through these RPCs must set each secret with its own RPC instead.
 - **Guarded config writes.** `GetProjectConfig` now returns the config's
   `version`. Send it back as `UpsertProjectConfigRequest.expected_version`
   and the write lands only if no other write has landed since; otherwise it

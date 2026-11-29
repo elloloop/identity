@@ -248,7 +248,11 @@ func validateProjectConfigJSON(configJSON string) error {
 }
 
 // UpsertProjectConfig REPLACES a project's config_json blob and returns the
-// stored (normalised) value with its new version. The blob must be a valid
+// stored (normalised) value, without its secrets, with its new version. A
+// secret value the stored config holds and configJSON leaves out is kept
+// where configJSON still has the object it sits in (keepConfigSecrets), so a
+// config read with GetProjectConfig, which never returns secrets, can be
+// written back unchanged. The blob must be a valid
 // JSON object — it is validated by decoding it through ParseProjectConfig so a
 // malformed config is rejected (ErrInvalidArgument) before it is persisted,
 // never silently stored. Each oauth.hosts key it adds must also be one
@@ -272,23 +276,32 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	if projectID == "" {
 		return "", 0, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	if err := validateProjectConfigJSON(configJSON); err != nil {
-		return "", 0, err
+	if _, err := decodeJSONObject(configJSON); err != nil {
+		return "", 0, fmt.Errorf("%w: config_json: %s", ErrInvalidArgument, err.Error())
 	}
-	if op.isPlatformAdmin() && projectID == s.staff.ProjectID {
-		next, err := ParseProjectConfig(configJSON)
-		if err != nil {
-			return "", 0, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
-		}
-		if err := s.refuseStaffLockout(ctx, op, projectID, next); err != nil {
-			return "", 0, err
-		}
-	}
+	// The written config is the caller's with the stored secrets it left out
+	// kept (keepConfigSecrets), so the checks run on what will be stored.
 	replace := func(current string) (string, error) {
-		if err := checkNewHostKeys(current, configJSON); err != nil {
+		next, err := keepConfigSecrets(current, configJSON)
+		if err != nil {
 			return "", err
 		}
-		return configJSON, nil
+		if err := validateProjectConfigJSON(next); err != nil {
+			return "", err
+		}
+		if op.isPlatformAdmin() && projectID == s.staff.ProjectID {
+			parsed, err := ParseProjectConfig(next)
+			if err != nil {
+				return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+			}
+			if err := s.refuseStaffLockout(ctx, op, projectID, parsed); err != nil {
+				return "", err
+			}
+		}
+		if err := checkNewHostKeys(current, next); err != nil {
+			return "", err
+		}
+		return next, nil
 	}
 	// A whole-blob replace still routes through the optimistic-concurrency helper
 	// so it is serialized against concurrent config mutators (e.g. an in-flight
@@ -304,11 +317,16 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	s.audit.Log(ctx, audit.EventProjectConfigUpdated, audit.WithSuccess(true), audit.WithDetails(map[string]any{
 		"project_id": projectID,
 	}))
+	stored, err = redactConfigSecrets(stored)
+	if err != nil {
+		return "", 0, err
+	}
 	return stored, version, nil
 }
 
 // GetProjectConfig returns a project's stored config_json ("{}" when unset)
-// and its config version, the value UpsertProjectConfig compares.
+// without the value of any secret setting (redactConfigSecrets), and its
+// config version, the value UpsertProjectConfig compares.
 // project_id is required; an unknown project surfaces ErrNotFound.
 func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, caller OperatorCredentials, projectID string) (configJSON string, version int64, err error) {
 	op, err := s.authorize(ctx, caller, operatorRead)
@@ -320,5 +338,13 @@ func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, caller 
 	if projectID == "" {
 		return "", 0, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	return s.projects.GetProjectConfig(ctx, projectID)
+	stored, version, err := s.projects.GetProjectConfig(ctx, projectID)
+	if err != nil {
+		return "", 0, err
+	}
+	redacted, err := redactConfigSecrets(stored)
+	if err != nil {
+		return "", 0, err
+	}
+	return redacted, version, nil
 }

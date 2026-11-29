@@ -11159,7 +11159,10 @@ components:
         configJson:
           type: string
           title: config_json
-          description: config_json is the project's stored config blob ("{}" when unset).
+          description: |-
+            config_json is the project's stored config blob ("{}" when unset),
+             without the value of any setting AdminDescribeProjectSettings marks
+             secret, in any letter case.
         version:
           type:
             - integer
@@ -13544,8 +13547,9 @@ components:
              Nobody types it into config_json: set_by_rpc names the RPC that takes
              the plaintext and encrypts it, and the reads meant for display
              (AdminListProjectOAuthProviders, AdminGetProjectAssurance) say only
-             whether one is stored. GetProjectConfig returns the stored ciphertext so
-             that a config read and written back keeps it; show it to no one.
+             whether one is stored. GetProjectConfig and UpsertProjectConfig never
+             return it, and UpsertProjectConfig keeps the stored one when the config
+             it is given leaves it out, so a config read and written back keeps it.
         setByRpc:
           type: string
           title: set_by_rpc
@@ -15708,6 +15712,13 @@ components:
              an oauth.hosts key (under any letter case of oauth and hosts) other than
              one ProjectOAuthHostClient.callback_host would store: a lower-case LDH
              hostname. A key already stored is written back as it is.
+
+             Secrets are write-only: a value AdminDescribeProjectSettings marks
+             secret that the stored config holds and config_json leaves out is kept,
+             wherever config_json still has the object it sits in, so a config read
+             with GetProjectConfig, which never returns secrets, can be written back
+             as it is. Removing that object removes the secret with it. Set or rotate
+             a secret with the RPC its descriptor names.
         expectedVersion:
           type:
             - integer
@@ -15733,6 +15744,7 @@ components:
         configJson:
           type: string
           title: config_json
+          description: config_json is the config as stored, without its secrets.
         version:
           type:
             - integer
