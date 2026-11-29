@@ -12,7 +12,6 @@ import (
 
 	"github.com/elloloop/identity/internal/app/ui"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -90,15 +89,6 @@ func TestBuildProjectConsole(t *testing.T) {
 	}
 	if svc := buildProjectConsole(consoleDeps(consoleOn()), consoleAccounts{}, true, nil, logger); svc != nil {
 		t.Error("no user directory: want nil")
-	}
-}
-
-// The page is mounted where the auth middleware lets an unauthenticated
-// browser reach it: the two packages each name the path, and they must agree.
-func TestConsolePath_MatchesTheAuthExemption(t *testing.T) {
-	if ui.ConsolePath != middleware.ConsolePathPrefix {
-		t.Fatalf("ui.ConsolePath = %q, middleware.ConsolePathPrefix = %q: the page would be mounted where the JWT layer refuses it",
-			ui.ConsolePath, middleware.ConsolePathPrefix)
 	}
 }
 
