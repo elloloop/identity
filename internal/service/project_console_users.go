@@ -61,6 +61,19 @@ type ProjectUser struct {
 	LastLoginAtMs int64
 }
 
+// ProjectUsersPage is one page of a project's users as its owner sees them.
+type ProjectUsersPage struct {
+	Users []*ProjectUser
+	// NextCursor is the cursor of the next page, "" on the last.
+	NextCursor string
+	// TotalCount is how many accounts match the search, across every page.
+	TotalCount int
+	// AllowedActions are the actions the console settings let the caller
+	// take on these users (OwnerUserAction* values), so a page offers no
+	// action the server would refuse.
+	AllowedActions []string
+}
+
 // projectUserView is u as a project's owner sees it; child says a guardian
 // manages the account.
 func projectUserView(u *User, child bool) *ProjectUser {
@@ -87,12 +100,15 @@ type projectUsersCall struct {
 	project *MemberProject
 	// actor is the console account, as the project's records name it.
 	actor accountActor
+	// settings are the console settings in force for the call.
+	settings ProjectConsoleConfig
 }
 
 // admitProjectUsers scopes an admitted console call to projectID's users.
 // The caller must be a member of the project, owner or admin; a project they
 // do not belong to is refused as one that does not exist.
-func (s *ProjectConsoleService) admitProjectUsers(ctx context.Context, callerID, projectID string) (projectUsersCall, error) {
+func (s *ProjectConsoleService) admitProjectUsers(ctx context.Context, caller consoleCaller, projectID string) (projectUsersCall, error) {
+	callerID := caller.user.ID
 	project, err := s.requireMember(ctx, callerID, projectID)
 	if err != nil {
 		return projectUsersCall{}, err
@@ -106,15 +122,16 @@ func (s *ProjectConsoleService) admitProjectUsers(ctx context.Context, callerID,
 	if err != nil {
 		return projectUsersCall{}, err
 	}
-	return projectUsersCall{ctx: projectCtx, project: project, actor: projectOwnerActor(callerID)}, nil
+	return projectUsersCall{ctx: projectCtx, project: project, actor: projectOwnerActor(callerID), settings: caller.settings}, nil
 }
 
 // readProjectUsers admits a console call that reads projectID's users.
 func (s *ProjectConsoleService) readProjectUsers(ctx context.Context, callerID, projectID string) (projectUsersCall, error) {
-	if _, err := s.requireConsoleAccount(ctx, callerID); err != nil {
+	caller, err := s.requireConsoleAccount(ctx, callerID)
+	if err != nil {
 		return projectUsersCall{}, err
 	}
-	return s.admitProjectUsers(ctx, callerID, projectID)
+	return s.admitProjectUsers(ctx, caller, projectID)
 }
 
 // changeProjectUsers admits a console call that takes action on projectID's
@@ -127,7 +144,7 @@ func (s *ProjectConsoleService) changeProjectUsers(ctx context.Context, callerID
 	if err != nil {
 		return projectUsersCall{}, err
 	}
-	call, err := s.admitProjectUsers(ctx, callerID, projectID)
+	call, err := s.admitProjectUsers(ctx, caller, projectID)
 	if err != nil {
 		return projectUsersCall{}, err
 	}
@@ -160,26 +177,29 @@ func (s *ProjectConsoleService) requireMailDelivery(call projectUsersCall) error
 }
 
 // ListProjectUsers returns one page of projectID's users whose email, name or
-// username contains query, with the token of the next page and the number of
-// users that match. Agent accounts are left out.
-func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, projectID, query, pageToken string, pageSize int) (users []*ProjectUser, nextPageToken string, total int, err error) {
+// username contains query, after cursor. Agent accounts are left out.
+func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, projectID, query, cursor string, limit int) (*ProjectUsersPage, error) {
 	call, err := s.readProjectUsers(ctx, callerID, projectID)
 	if err != nil {
-		return nil, "", 0, err
+		return nil, err
 	}
-	accounts, nextPageToken, total, err := s.accounts.listAccounts(call.ctx, "", query, pageToken, min(pageSize, consoleUsersMaxPage), false)
+	accounts, next, total, err := s.accounts.listAccounts(call.ctx, "", query, cursor, min(limit, consoleUsersMaxPage), false)
 	if err != nil {
-		return nil, "", 0, err
+		return nil, err
 	}
-	users = make([]*ProjectUser, 0, len(accounts))
+	page := &ProjectUsersPage{
+		Users:      make([]*ProjectUser, 0, len(accounts)),
+		NextCursor: next, TotalCount: total,
+		AllowedActions: call.settings.allowedUserActions(),
+	}
 	for _, account := range accounts {
 		user, err := s.view(call, account)
 		if err != nil {
-			return nil, "", 0, err
+			return nil, err
 		}
-		users = append(users, user)
+		page.Users = append(page.Users, user)
 	}
-	return users, nextPageToken, total, nil
+	return page, nil
 }
 
 // GetProjectUser returns one of projectID's users.

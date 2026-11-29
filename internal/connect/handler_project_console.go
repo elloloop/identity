@@ -158,18 +158,19 @@ func (h *IdentityHandler) ListProjectUsers(
 	if err != nil {
 		return nil, err
 	}
-	users, next, total, err := h.console.ListProjectUsers(
+	page, err := h.console.ListProjectUsers(
 		ctx, userID, req.Msg.GetProjectId(), req.Msg.GetSearch(), req.Msg.GetCursor(), int(req.Msg.GetLimit()),
 	)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	out := make([]*identitypb.ProjectUser, 0, len(users))
-	for _, u := range users {
+	out := make([]*identitypb.ProjectUser, 0, len(page.Users))
+	for _, u := range page.Users {
 		out = append(out, projectUserToProto(u))
 	}
 	return connect.NewResponse(&identitypb.ListProjectUsersResponse{
-		Users: out, NextCursor: next, TotalCount: intToProtoInt32(total),
+		Users: out, NextCursor: page.NextCursor, TotalCount: intToProtoInt32(page.TotalCount),
+		AllowedActions: page.AllowedActions,
 	}), nil
 }
 

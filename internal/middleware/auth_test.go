@@ -80,6 +80,9 @@ func TestAuthMiddleware_OperatorRPCs_Exempt(t *testing.T) {
 		"AdminDeleteProjectOAuthHostClient",
 		"AdminSetProjectAssurance",
 		"AdminGetProjectAssurance",
+		"AdminAppointProjectOwner",
+		"AdminListProjectMembers",
+		"AdminRemoveProjectMember",
 		"CreateFirstPlatformAdmin",
 	}
 	for _, rpc := range operatorRPCs {
@@ -133,10 +136,18 @@ func TestAuthMiddleware_ConsolePaths(t *testing.T) {
 		"/console/":         true,
 		"/console/anything": true,
 		"/consolex":         false,
-		"/identity.v1.IdentityService/CreateProject":         false,
-		"/identity.v1.IdentityService/ListMyProjects":        false,
-		"/identity.v1.IdentityService/GetProjectSettings":    false,
-		"/identity.v1.IdentityService/UpdateProjectSettings": false,
+		"/identity.v1.IdentityService/CreateProject":                false,
+		"/identity.v1.IdentityService/ListMyProjects":               false,
+		"/identity.v1.IdentityService/GetProjectSettings":           false,
+		"/identity.v1.IdentityService/UpdateProjectSettings":        false,
+		"/identity.v1.IdentityService/ListProjectUsers":             false,
+		"/identity.v1.IdentityService/GetProjectUser":               false,
+		"/identity.v1.IdentityService/InviteProjectUser":            false,
+		"/identity.v1.IdentityService/DeactivateProjectUser":        false,
+		"/identity.v1.IdentityService/ReactivateProjectUser":        false,
+		"/identity.v1.IdentityService/DeleteProjectUser":            false,
+		"/identity.v1.IdentityService/SendProjectUserPasswordReset": false,
+		"/identity.v1.IdentityService/SetProjectUserRole":           false,
 	} {
 		t.Run(path, func(t *testing.T) {
 			var called bool

@@ -20614,9 +20614,14 @@ type ListProjectUsersResponse struct {
 	// next_cursor is empty on the last page.
 	NextCursor string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	// total_count is how many accounts match search, across every page.
-	TotalCount    int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TotalCount int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	// allowed_actions are the actions the developer project's
+	// console.owner_user_actions lets the caller take on these users: any of
+	// "invite", "deactivate", "reactivate", "send_password_reset", "set_role"
+	// and "delete". Each still needs a recent sign-in when it is taken.
+	AllowedActions []string `protobuf:"bytes,4,rep,name=allowed_actions,json=allowedActions,proto3" json:"allowed_actions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListProjectUsersResponse) Reset() {
@@ -20668,6 +20673,13 @@ func (x *ListProjectUsersResponse) GetTotalCount() int32 {
 		return x.TotalCount
 	}
 	return 0
+}
+
+func (x *ListProjectUsersResponse) GetAllowedActions() []string {
+	if x != nil {
+		return x.AllowedActions
+	}
+	return nil
 }
 
 type GetProjectUserRequest struct {
@@ -29365,13 +29377,14 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x16\n" +
 	"\x06search\x18\x02 \x01(\tR\x06search\x12\x16\n" +
 	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\x8c\x01\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xb5\x01\n" +
 	"\x18ListProjectUsersResponse\x12.\n" +
 	"\x05users\x18\x01 \x03(\v2\x18.identity.v1.ProjectUserR\x05users\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\"O\n" +
+	"totalCount\x12'\n" +
+	"\x0fallowed_actions\x18\x04 \x03(\tR\x0eallowedActions\"O\n" +
 	"\x15GetProjectUserRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x17\n" +

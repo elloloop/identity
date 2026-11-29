@@ -12449,6 +12449,16 @@ components:
           title: total_count
           format: int32
           description: total_count is how many accounts match search, across every page.
+        allowedActions:
+          type: array
+          items:
+            type: string
+          title: allowed_actions
+          description: |-
+            allowed_actions are the actions the developer project's
+             console.owner_user_actions lets the caller take on these users: any of
+             "invite", "deactivate", "reactivate", "send_password_reset", "set_role"
+             and "delete". Each still needs a recent sign-in when it is taken.
       title: ListProjectUsersResponse
       additionalProperties: false
     identity.v1.ListRecoveryEmailsRequest:

@@ -30,7 +30,7 @@ const consoleRPCService = "identity.v1.IdentityService/"
 func serveConsole(t *testing.T, opts ConsoleOptions, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	ConsoleHandler(opts).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	ConsoleHandler(func(*http.Request) (ConsoleOptions, error) { return opts, nil }).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -169,10 +169,12 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 		opts ConsoleOptions
 		want string
 	}{
-		{ConsoleOptions{}, `{"selfServiceProjects":false,"settingsApplyWithinSeconds":0}`},
-		{ConsoleOptions{SelfServiceProjects: true}, `{"selfServiceProjects":true,"settingsApplyWithinSeconds":0}`},
-		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"selfServiceProjects":false,"settingsApplyWithinSeconds":30}`},
-		{ConsoleOptions{SelfServiceProjects: true, SettingsApplyWithinSeconds: 300}, `{"selfServiceProjects":true,"settingsApplyWithinSeconds":300}`},
+		{ConsoleOptions{}, `{"projectKey":"","settingsApplyWithinSeconds":0}`},
+		{ConsoleOptions{ProjectKey: "pk_developers"}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":0}`},
+		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"projectKey":"","settingsApplyWithinSeconds":30}`},
+		{ConsoleOptions{ProjectKey: "pk_developers", SettingsApplyWithinSeconds: 300}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":300}`},
+		// A key is data in the page's script whatever it holds.
+		{ConsoleOptions{ProjectKey: `</script><script>alert(1)`}, `{"projectKey":"\u003c/script\u003e\u003cscript\u003ealert(1)","settingsApplyWithinSeconds":0}`},
 	} {
 		script := parseConsole(t, serveConsole(t, tc.opts, http.MethodGet, ConsolePath).Body.String()).script
 		if got := strings.Count(script, "const serverOptions = "+tc.want+";"); got != 1 {
@@ -185,10 +187,33 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 // script decides what to offer and what to say from each of them.
 func TestConsoleScriptReadsEveryOption(t *testing.T) {
 	script := servedConsole(t).script
-	for _, option := range []string{"selfServiceProjects", "settingsApplyWithinSeconds"} {
+	for _, option := range []string{"projectKey", "settingsApplyWithinSeconds"} {
 		if !strings.Contains(script, "serverOptions."+option) {
 			t.Errorf("the script never reads the %s option", option)
 		}
+	}
+}
+
+// Every call the page makes names the developer project by its key, sign-in
+// included: the page may be open on an address that resolves to another
+// project.
+func TestConsoleScriptSendsTheProjectKeyWithEveryCall(t *testing.T) {
+	script := servedConsole(t).script
+	if got := strings.Count(script, "await fetch("); got != 1 {
+		t.Fatalf("the script calls the server from %d places, want the one that sets the headers", got)
+	}
+	if !strings.Contains(script, "headers[PROJECT_KEY_HEADER] = serverOptions.projectKey") {
+		t.Error("the script's one call does not send the project key")
+	}
+}
+
+// A page that cannot read its options is an error, not a page without them.
+func TestConsoleFailsWithoutItsOptions(t *testing.T) {
+	rec := httptest.NewRecorder()
+	ConsoleHandler(func(*http.Request) (ConsoleOptions, error) { return ConsoleOptions{}, errors.New("store down") }).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, ConsolePath, nil))
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "<script") {
+		t.Errorf("status %d with the page in the body: %v; want 500 and no page", rec.Code, strings.Contains(rec.Body.String(), "<script"))
 	}
 }
 

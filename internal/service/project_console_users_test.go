@@ -77,31 +77,38 @@ func projectUserActions(f *consoleFixture) map[string]func(signIn SessionSignIn,
 
 func TestProjectUsers_ListAndGet(t *testing.T) {
 	f := newUsersFixture(t)
-	users, next, total, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 0)
+	page, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 0)
 	if err != nil {
 		t.Fatalf("ListProjectUsers: %v", err)
 	}
-	if total != 2 || next != "" || len(users) != 2 {
-		t.Fatalf("listed %d of %d (next %q), want the project's two users and nobody else's", len(users), total, next)
+	if page.TotalCount != 2 || page.NextCursor != "" || len(page.Users) != 2 {
+		t.Fatalf("listed %d of %d (next %q), want the project's two users and nobody else's", len(page.Users), page.TotalCount, page.NextCursor)
 	}
-	for _, u := range users {
+	for _, u := range page.Users {
 		if u.ID == "user-carol" {
 			t.Fatal("a user of another project was listed")
 		}
 	}
-
-	found, _, total, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "ALICE", "", 0)
-	if err != nil || total != 1 || found[0].ID != testUserAlice || found[0].Email != "alice@example.com" || found[0].Status != StatusActive {
-		t.Fatalf("search: %+v total %d err %v, want alice", found, total, err)
+	if !reflect.DeepEqual(page.AllowedActions, defaultOwnerUserActions) {
+		t.Errorf("allowed actions = %v, want the default %v", page.AllowedActions, defaultOwnerUserActions)
+	}
+	f.setConsole(`{"owner_user_actions": ["delete", "invite"]}`)
+	if page, err = f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 0); err != nil || !reflect.DeepEqual(page.AllowedActions, []string{OwnerUserActionInvite, OwnerUserActionDelete}) {
+		t.Errorf("allowed actions = %v (err %v), want the two the setting lists", page.AllowedActions, err)
 	}
 
-	page, next, total, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 1)
-	if err != nil || len(page) != 1 || total != 2 || next == "" {
-		t.Fatalf("first page: %d users, total %d, next %q, err %v", len(page), total, next, err)
+	found, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "ALICE", "", 0)
+	if err != nil || found.TotalCount != 1 || found.Users[0].ID != testUserAlice || found.Users[0].Email != "alice@example.com" || found.Users[0].Status != StatusActive {
+		t.Fatalf("search: %+v err %v, want alice", found, err)
 	}
-	rest, next, _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", next, 1)
-	if err != nil || len(rest) != 1 || next != "" || rest[0].ID == page[0].ID {
-		t.Fatalf("second page: %+v next %q err %v", rest, next, err)
+
+	first, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 1)
+	if err != nil || len(first.Users) != 1 || first.TotalCount != 2 || first.NextCursor == "" {
+		t.Fatalf("first page: %+v err %v", first, err)
+	}
+	rest, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", first.NextCursor, 1)
+	if err != nil || len(rest.Users) != 1 || rest.NextCursor != "" || rest.Users[0].ID == first.Users[0].ID {
+		t.Fatalf("second page: %+v err %v", rest, err)
 	}
 
 	got, err := f.svc.GetProjectUser(consoleCtx(), testConsoleOwner, testUsersProject, testUserBob)
@@ -124,9 +131,9 @@ func TestProjectUsers_ListIsBounded(t *testing.T) {
 		id := "user-bulk-" + string(rune('a'+i/26)) + string(rune('a'+i%26))
 		db.addUser(id, id+"@example.com", id, "member", StatusActive)
 	}
-	users, next, _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 100000)
-	if err != nil || len(users) != consoleUsersMaxPage || next == "" {
-		t.Fatalf("listed %d (next %q, err %v), want %d and a next page", len(users), next, err, consoleUsersMaxPage)
+	page, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 100000)
+	if err != nil || len(page.Users) != consoleUsersMaxPage || page.NextCursor == "" {
+		t.Fatalf("listed %+v (err %v), want %d users and a next page", page, err, consoleUsersMaxPage)
 	}
 }
 
@@ -182,7 +189,7 @@ func TestProjectUsers_AdmitOnlyMembers(t *testing.T) {
 	f.users.put(testConsoleProject, "user-project-admin", "admin@example.com")
 
 	read := func(ctx context.Context, callerID, projectID string) error {
-		_, _, _, err := f.svc.ListProjectUsers(ctx, callerID, projectID, "", "", 0)
+		_, err := f.svc.ListProjectUsers(ctx, callerID, projectID, "", "", 0)
 		return err
 	}
 	if err := read(consoleCtx(), "user-stranger", testUsersProject); !errors.Is(err, ErrPermissionDenied) {
@@ -310,7 +317,7 @@ func TestProjectUsers_ActionsNeedARecentSignIn(t *testing.T) {
 	}
 
 	// Reading needs no recent sign-in.
-	if _, _, _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 0); err != nil {
+	if _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, testUsersProject, "", "", 0); err != nil {
 		t.Errorf("ListProjectUsers: %v", err)
 	}
 

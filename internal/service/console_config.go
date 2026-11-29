@@ -207,6 +207,18 @@ func (c ProjectConsoleConfig) allowsUserAction(action string) bool {
 	return slices.Contains(orDefault(c.OwnerUserActions, defaultOwnerUserActions), action)
 }
 
+// allowedUserActions is the actions an owner may take on a user, in the order
+// ownerUserActions lists them.
+func (c ProjectConsoleConfig) allowedUserActions() []string {
+	allowed := make([]string, 0, len(ownerUserActions))
+	for _, action := range ownerUserActions {
+		if c.allowsUserAction(action) {
+			allowed = append(allowed, action)
+		}
+	}
+	return allowed
+}
+
 // editableSettings is the sections of their projects' config owners may edit.
 func (c ProjectConsoleConfig) editableSettings() []string {
 	return orDefault(c.OwnerEditableSettings, defaultOwnerEditableSettings)

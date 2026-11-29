@@ -3228,6 +3228,11 @@ message ListProjectUsersResponse {
   string next_cursor = 2;
   // total_count is how many accounts match search, across every page.
   int32 total_count = 3;
+  // allowed_actions are the actions the developer project's
+  // console.owner_user_actions lets the caller take on these users: any of
+  // "invite", "deactivate", "reactivate", "send_password_reset", "set_role"
+  // and "delete". Each still needs a recent sign-in when it is taken.
+  repeated string allowed_actions = 4;
 }
 
 message GetProjectUserRequest {
