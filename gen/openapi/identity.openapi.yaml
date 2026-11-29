@@ -1,41 +1,6 @@
 openapi: 3.1.0
 info: {}
 paths:
-  /identity.v1.IdentityService/AcceptAgentTransfer:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: AcceptAgentTransfer
-      operationId: identity.v1.IdentityService.AcceptAgentTransfer
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.AcceptAgentTransferRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.AcceptAgentTransferResponse'
   /identity.v1.IdentityService/AcceptInvitation:
     post:
       tags:
@@ -71,6 +36,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AcceptInvitationResponse'
+  /identity.v1.IdentityService/AcceptNonHumanIdentityTransfer:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AcceptNonHumanIdentityTransfer
+      operationId: identity.v1.IdentityService.AcceptNonHumanIdentityTransfer
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AcceptNonHumanIdentityTransferRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AcceptNonHumanIdentityTransferResponse'
   /identity.v1.IdentityService/AcceptTenantInvitation:
     post:
       tags:
@@ -1156,9 +1156,9 @@ paths:
          identity's HTTP chain accepts the tokens that chose it within
          GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
          policy governed it throughout. Like any change of a tenant's status, a
-         restore revokes again the agent grants and machines of the same members
-         and accounts, including any connected while it was suspended, and brings
-         back none the suspension revoked.
+         restore revokes again the non-human identity grants and machines of the
+         same members and accounts, including any connected while it was suspended,
+         and brings back none the suspension revoked.
       description: |-
         A tenant already claimed is returned unchanged and nothing is recorded,
          so a retry is safe. Operator-only, authorized like AdminGetTenant: the
@@ -1422,7 +1422,7 @@ paths:
          each replica's cached status expires; a host that verifies tokens
          itself sees the suspension only when the token expires, unless it
          checks the tenant's status too. Its admins can no longer administer
-         it, and the agent grants and machines of its members, in any
+         it, and the non-human identity grants and machines of its members, in any
          membership status, and of the accounts on its verified domains and its
          primary domain are revoked. Its domains, members and
          invitations are kept. Its login policy keeps governing the sign-ins
@@ -1824,12 +1824,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CancelAccountDeletionResponse'
-  /identity.v1.IdentityService/CancelAgentTransfer:
+  /identity.v1.IdentityService/CancelNonHumanIdentityTransfer:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: CancelAgentTransfer
-      operationId: identity.v1.IdentityService.CancelAgentTransfer
+      summary: CancelNonHumanIdentityTransfer
+      operationId: identity.v1.IdentityService.CancelNonHumanIdentityTransfer
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -1844,7 +1844,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.CancelAgentTransferRequest'
+              $ref: '#/components/schemas/identity.v1.CancelNonHumanIdentityTransferRequest'
         required: true
       responses:
         default:
@@ -1858,7 +1858,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.CancelAgentTransferResponse'
+                $ref: '#/components/schemas/identity.v1.CancelNonHumanIdentityTransferResponse'
   /identity.v1.IdentityService/ChangePassword:
     post:
       tags:
@@ -2239,84 +2239,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ConfirmPasswordResetResponse'
-  /identity.v1.IdentityService/CreateAgent:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: CreateAgent
-      description: |-
-        Agent accounts — non-human accounts a person owns. Each RPC is
-         authorized for the agent's owner or a project admin, and answering a
-         transfer for its recipient alone; any other caller gets the same
-         PERMISSION_DENIED whether or not the agent exists. A transfer is an
-         offer the recipient accepts or declines. An agent never signs in. Deactivating or deleting its owner makes it
-         unusable at once (its sessions end), and every token issued to an agent
-         checks the owner again. Off unless GATEWAY_AGENTS_ENABLED is set.
-      operationId: identity.v1.IdentityService.CreateAgent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.CreateAgentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.CreateAgentResponse'
-  /identity.v1.IdentityService/CreateAgentMachineChallenge:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: CreateAgentMachineChallenge
-      operationId: identity.v1.IdentityService.CreateAgentMachineChallenge
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.CreateAgentMachineChallengeRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.CreateAgentMachineChallengeResponse'
   /identity.v1.IdentityService/CreateAssuranceChallenge:
     post:
       tags:
@@ -2531,6 +2453,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CreateManagedChildAccountResponse'
+  /identity.v1.IdentityService/CreateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: CreateNonHumanIdentity
+      description: |-
+        Non-human identities — accounts that are not people, each owned by a
+         person. Each RPC is
+         authorized for the non-human identity's owner or a project admin, and
+         answering a transfer for its recipient alone; any other caller gets the
+         same PERMISSION_DENIED whether or not the non-human identity exists. A
+         transfer is an offer the recipient accepts or declines. A non-human
+         identity never signs in. Deactivating or deleting its owner makes it
+         unusable at once (its sessions end), and every token issued to a non-human
+         identity checks the owner again. Off unless
+         GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+      operationId: identity.v1.IdentityService.CreateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityResponse'
+  /identity.v1.IdentityService/CreateNonHumanIdentityMachineChallenge:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: CreateNonHumanIdentityMachineChallenge
+      operationId: identity.v1.IdentityService.CreateNonHumanIdentityMachineChallenge
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityMachineChallengeRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityMachineChallengeResponse'
   /identity.v1.IdentityService/CreateOAuthClient:
     post:
       tags:
@@ -2572,23 +2575,22 @@ paths:
       tags:
         - identity.v1.IdentityService
       summary: |-
-        Project console (ADR-0022, ADR-0023). The people who own a project
-         manage it with these RPCs. The caller is an account of the server's
-         developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-         header carries its access token, the request must resolve to that
-         project (the console page sends its publishable key in X-Project-Key),
-         and no admin secret is involved. Served only while
-         GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-         driver: UNIMPLEMENTED otherwise. Every one of them answers
-         UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-         another project, for an account that is not an active person (an agent,
-         an anonymous or managed account, one that is deactivated), and for a
-         session a recovery hold binds; FAILED_PRECONDITION (email verification
-         required) until the caller has verified their email. What the console
-         allows beyond that is the console section of the developer project's
-         config, read on every call. A caller whose verified email an operator
-         left a project for (AdminAppointProjectOwner, "verified_email") becomes
-         its owner on their next call to any of them.
+        Project console (ADR-0022, ADR-0023). The people who own a project manage
+         it with these RPCs. The caller is an account of the server's developer
+         project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+         its access token, the request must resolve to that project (the console
+         page sends its publishable key in X-Project-Key), and no admin secret is
+         involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+         postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+         answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+         of another project, for an account that is not an active person (a
+         non-human identity, an anonymous or managed account, one that is
+         deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+         (email verification required) until the caller has verified their email.
+         What the console allows beyond that is the console section of the
+         developer project's config, read on every call. A caller whose verified
+         email an operator left a project for (AdminAppointProjectOwner,
+         "verified_email") becomes its owner on their next call to any of them.
       description: |-
         CreateProject creates a project the caller owns, with one publishable
          credential, and records project_created. The project starts with no
@@ -2636,11 +2638,11 @@ paths:
         - identity.v1.IdentityService
       summary: CreateTenant
       description: |-
-        Self-service tenants. Authenticated and project-scoped. CreateTenant
-         makes a claimed tenant with the caller as its owner, in one transaction;
-         it is FAILED_PRECONDITION unless the project's config sets
-         tenants.self_service, and until the caller has verified their email,
-         PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+        Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+         a claimed tenant with the caller as its owner, in one transaction; it is
+         FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+         and until the caller has verified their email, PERMISSION_DENIED for an
+         anonymous, non-human identity, merged or inactive account,
          INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
          characters, not valid UTF-8 or carrying control or format characters, and
          RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -2651,11 +2653,11 @@ paths:
          the native gRPC registration does not apply it. It carries no idempotency
          key: a retry after a lost response creates a second tenant, so reconcile
          with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-         may act in within this project (see ListMyTenantsResponse).
-         RefreshToken's tenant_id selects one of them for the access token when
-         the server has tenant selection on and the tenant's login policy admits
-         the session. Available only on the postgres control-plane driver; the
-         memory and SQLite drivers return Unimplemented.
+         may act in within this project (see ListMyTenantsResponse). RefreshToken's
+         tenant_id selects one of them for the access token when the server has
+         tenant selection on and the tenant's login policy admits the session.
+         Available only on the postgres control-plane driver; the memory and SQLite
+         drivers return Unimplemented.
       operationId: identity.v1.IdentityService.CreateTenant
       parameters:
         - name: Connect-Protocol-Version
@@ -2783,41 +2785,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CreateUserResponse'
-  /identity.v1.IdentityService/DeactivateAgent:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: DeactivateAgent
-      operationId: identity.v1.IdentityService.DeactivateAgent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.DeactivateAgentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.DeactivateAgentResponse'
   /identity.v1.IdentityService/DeactivateManagedChildAccount:
     post:
       tags:
@@ -2853,6 +2820,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/DeactivateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeactivateNonHumanIdentity
+      operationId: identity.v1.IdentityService.DeactivateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityResponse'
   /identity.v1.IdentityService/DeactivateProjectUser:
     post:
       tags:
@@ -2926,12 +2928,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeactivateUserResponse'
-  /identity.v1.IdentityService/DecideAgentAuthorization:
+  /identity.v1.IdentityService/DecideNonHumanIdentityAuthorization:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: DecideAgentAuthorization
-      operationId: identity.v1.IdentityService.DecideAgentAuthorization
+      summary: DecideNonHumanIdentityAuthorization
+      operationId: identity.v1.IdentityService.DecideNonHumanIdentityAuthorization
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -2946,7 +2948,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.DecideAgentAuthorizationRequest'
+              $ref: '#/components/schemas/identity.v1.DecideNonHumanIdentityAuthorizationRequest'
         required: true
       responses:
         default:
@@ -2960,13 +2962,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DecideAgentAuthorizationResponse'
-  /identity.v1.IdentityService/DeclineAgentTransfer:
+                $ref: '#/components/schemas/identity.v1.DecideNonHumanIdentityAuthorizationResponse'
+  /identity.v1.IdentityService/DeclineNonHumanIdentityTransfer:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: DeclineAgentTransfer
-      operationId: identity.v1.IdentityService.DeclineAgentTransfer
+      summary: DeclineNonHumanIdentityTransfer
+      operationId: identity.v1.IdentityService.DeclineNonHumanIdentityTransfer
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -2981,7 +2983,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.DeclineAgentTransferRequest'
+              $ref: '#/components/schemas/identity.v1.DeclineNonHumanIdentityTransferRequest'
         required: true
       responses:
         default:
@@ -2995,42 +2997,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DeclineAgentTransferResponse'
-  /identity.v1.IdentityService/DeleteAgent:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: DeleteAgent
-      operationId: identity.v1.IdentityService.DeleteAgent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.DeleteAgentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.DeleteAgentResponse'
+                $ref: '#/components/schemas/identity.v1.DeclineNonHumanIdentityTransferResponse'
   /identity.v1.IdentityService/DeleteGroup:
     post:
       tags:
@@ -3175,6 +3142,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeleteMyAccountResponse'
+  /identity.v1.IdentityService/DeleteNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeleteNonHumanIdentity
+      operationId: identity.v1.IdentityService.DeleteNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityResponse'
   /identity.v1.IdentityService/DeletePasskey:
     post:
       tags:
@@ -3318,12 +3320,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DisableTotpResponse'
-  /identity.v1.IdentityService/ExchangeAgentMachineCredential:
+  /identity.v1.IdentityService/ExchangeNonHumanIdentityMachineCredential:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: ExchangeAgentMachineCredential
-      operationId: identity.v1.IdentityService.ExchangeAgentMachineCredential
+      summary: ExchangeNonHumanIdentityMachineCredential
+      operationId: identity.v1.IdentityService.ExchangeNonHumanIdentityMachineCredential
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -3338,7 +3340,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.ExchangeAgentMachineCredentialRequest'
+              $ref: '#/components/schemas/identity.v1.ExchangeNonHumanIdentityMachineCredentialRequest'
         required: true
       responses:
         default:
@@ -3352,7 +3354,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ExchangeAgentMachineCredentialResponse'
+                $ref: '#/components/schemas/identity.v1.ExchangeNonHumanIdentityMachineCredentialResponse'
   /identity.v1.IdentityService/ExportMyData:
     post:
       tags:
@@ -3392,44 +3394,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ExportMyDataResponse'
-  /identity.v1.IdentityService/GetAgentAuthorization:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: GetAgentAuthorization
-      description: |-
-        OAuth-only human consent requires a live durable human SID and recent sign-in.
-         Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-      operationId: identity.v1.IdentityService.GetAgentAuthorization
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.GetAgentAuthorizationRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.GetAgentAuthorizationResponse'
   /identity.v1.IdentityService/GetCurrentUser:
     post:
       tags:
@@ -3659,6 +3623,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.GetManagedChildProfileResponse'
+  /identity.v1.IdentityService/GetNonHumanIdentityAuthorization:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: GetNonHumanIdentityAuthorization
+      description: |-
+        OAuth-only human consent requires a live durable human SID and recent sign-in.
+         Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
+      operationId: identity.v1.IdentityService.GetNonHumanIdentityAuthorization
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.GetNonHumanIdentityAuthorizationRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.GetNonHumanIdentityAuthorizationResponse'
   /identity.v1.IdentityService/GetOAuthClient:
     post:
       tags:
@@ -4047,12 +4049,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.InitiateQrLoginResponse'
-  /identity.v1.IdentityService/IntrospectAgentMachine:
+  /identity.v1.IdentityService/IntrospectNonHumanIdentityMachine:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: IntrospectAgentMachine
-      operationId: identity.v1.IdentityService.IntrospectAgentMachine
+      summary: IntrospectNonHumanIdentityMachine
+      operationId: identity.v1.IdentityService.IntrospectNonHumanIdentityMachine
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -4067,7 +4069,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.IntrospectAgentMachineRequest'
+              $ref: '#/components/schemas/identity.v1.IntrospectNonHumanIdentityMachineRequest'
         required: true
       responses:
         default:
@@ -4081,7 +4083,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.IntrospectAgentMachineResponse'
+                $ref: '#/components/schemas/identity.v1.IntrospectNonHumanIdentityMachineResponse'
   /identity.v1.IdentityService/InviteProjectUser:
     post:
       tags:
@@ -4222,15 +4224,14 @@ paths:
          PERMISSION_DENIED, with a message saying so, until an owner or admin
          restores them.
 
-         Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-         account, for a caller removed from or suspended in the tenant, and for
-         every tenant the domain does not let the caller join (one that has not
-         verified it, has joining off, or is suspended or latent), an unknown
+         Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+         inactive account, for a caller removed from or suspended in the tenant,
+         and for every tenant the domain does not let the caller join (one that has
+         not verified it, has joining off, or is suspended or latent), an unknown
          tenant included, so the call reveals nothing about other tenants;
          FAILED_PRECONDITION until the caller has verified their email;
          INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-         control-plane driver; the memory and SQLite drivers return
-         Unimplemented.
+         control-plane driver; the memory and SQLite drivers return Unimplemented.
       operationId: identity.v1.IdentityService.JoinTenantByDomain
       parameters:
         - name: Connect-Protocol-Version
@@ -4296,146 +4297,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.LinkIdentityResponse'
-  /identity.v1.IdentityService/ListAgentDelegations:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: ListAgentDelegations
-      operationId: identity.v1.IdentityService.ListAgentDelegations
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.ListAgentDelegationsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.ListAgentDelegationsResponse'
-  /identity.v1.IdentityService/ListAgentMachineAgents:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: ListAgentMachineAgents
-      operationId: identity.v1.IdentityService.ListAgentMachineAgents
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.ListAgentMachineAgentsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.ListAgentMachineAgentsResponse'
-  /identity.v1.IdentityService/ListAgentMachines:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: ListAgentMachines
-      operationId: identity.v1.IdentityService.ListAgentMachines
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.ListAgentMachinesRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.ListAgentMachinesResponse'
-  /identity.v1.IdentityService/ListAgents:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: ListAgents
-      operationId: identity.v1.IdentityService.ListAgents
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.ListAgentsRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.ListAgentsResponse'
   /identity.v1.IdentityService/ListAuditEvents:
     post:
       tags:
@@ -4577,12 +4438,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListHelpRequestsResponse'
-  /identity.v1.IdentityService/ListIncomingAgentTransfers:
+  /identity.v1.IdentityService/ListIncomingNonHumanIdentityTransfers:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: ListIncomingAgentTransfers
-      operationId: identity.v1.IdentityService.ListIncomingAgentTransfers
+      summary: ListIncomingNonHumanIdentityTransfers
+      operationId: identity.v1.IdentityService.ListIncomingNonHumanIdentityTransfers
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -4597,7 +4458,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.ListIncomingAgentTransfersRequest'
+              $ref: '#/components/schemas/identity.v1.ListIncomingNonHumanIdentityTransfersRequest'
         required: true
       responses:
         default:
@@ -4611,7 +4472,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListIncomingAgentTransfersResponse'
+                $ref: '#/components/schemas/identity.v1.ListIncomingNonHumanIdentityTransfersResponse'
   /identity.v1.IdentityService/ListJoinableTenants:
     post:
       tags:
@@ -4841,6 +4702,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListMyTenantsResponse'
+  /identity.v1.IdentityService/ListNonHumanIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListNonHumanIdentities
+      operationId: identity.v1.IdentityService.ListNonHumanIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitiesResponse'
+  /identity.v1.IdentityService/ListNonHumanIdentityDelegations:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListNonHumanIdentityDelegations
+      operationId: identity.v1.IdentityService.ListNonHumanIdentityDelegations
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityDelegationsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityDelegationsResponse'
+  /identity.v1.IdentityService/ListNonHumanIdentityMachineIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListNonHumanIdentityMachineIdentities
+      operationId: identity.v1.IdentityService.ListNonHumanIdentityMachineIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityMachineIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityMachineIdentitiesResponse'
+  /identity.v1.IdentityService/ListNonHumanIdentityMachines:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListNonHumanIdentityMachines
+      operationId: identity.v1.IdentityService.ListNonHumanIdentityMachines
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityMachinesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityMachinesResponse'
   /identity.v1.IdentityService/ListOAuthClients:
     post:
       tags:
@@ -4962,7 +4963,9 @@ paths:
          acted on, with the caller as actor. NOT_FOUND for a user_id that is not
          an account of the project; PERMISSION_DENIED (`managed_account`) for an
          account a tenant manages.
-      description: ListProjectUsers pages through the project's accounts, agents left out.
+      description: |-
+        ListProjectUsers pages through the project's accounts, non-human
+         identities left out.
       operationId: identity.v1.IdentityService.ListProjectUsers
       parameters:
         - name: Connect-Protocol-Version
@@ -5567,41 +5570,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.PollQrLoginResponse'
-  /identity.v1.IdentityService/ReactivateAgent:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: ReactivateAgent
-      operationId: identity.v1.IdentityService.ReactivateAgent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.ReactivateAgentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.ReactivateAgentResponse'
   /identity.v1.IdentityService/ReactivateManagedChildAccount:
     post:
       tags:
@@ -5637,6 +5605,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ReactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/ReactivateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ReactivateNonHumanIdentity
+      operationId: identity.v1.IdentityService.ReactivateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityResponse'
   /identity.v1.IdentityService/ReactivateProjectUser:
     post:
       tags:
@@ -5886,18 +5889,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RegenerateRecoveryCodesResponse'
-  /identity.v1.IdentityService/RegisterAgentMachine:
+  /identity.v1.IdentityService/RegisterNonHumanIdentityMachine:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: RegisterAgentMachine
+      summary: RegisterNonHumanIdentityMachine
       description: |-
         Creation and selection changes require a recently signed-in owning human.
-         List/revoke require the owning human; agent tokens cannot manage machines.
-         Exchange uses the agent key and list-agents uses the engine key, each
-         proving possession through a single-use signed challenge. Neither uses a
-         human bearer. Revocation and excluded/revoked children cannot auto-revive.
-      operationId: identity.v1.IdentityService.RegisterAgentMachine
+         List/revoke require the owning human; non-human identity tokens cannot
+         manage machines. Exchange uses the non-human identity key and
+         list-non-human-identities uses the engine key, each proving possession
+         through a single-use signed challenge. Neither uses a human bearer.
+         Revocation and excluded/revoked children cannot auto-revive.
+      operationId: identity.v1.IdentityService.RegisterNonHumanIdentityMachine
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -5912,7 +5916,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.RegisterAgentMachineRequest'
+              $ref: '#/components/schemas/identity.v1.RegisterNonHumanIdentityMachineRequest'
         required: true
       responses:
         default:
@@ -5926,13 +5930,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RegisterAgentMachineResponse'
-  /identity.v1.IdentityService/RegisterAgentMachineAgentKey:
+                $ref: '#/components/schemas/identity.v1.RegisterNonHumanIdentityMachineResponse'
+  /identity.v1.IdentityService/RegisterNonHumanIdentityMachineIdentityKey:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: RegisterAgentMachineAgentKey
-      operationId: identity.v1.IdentityService.RegisterAgentMachineAgentKey
+      summary: RegisterNonHumanIdentityMachineIdentityKey
+      operationId: identity.v1.IdentityService.RegisterNonHumanIdentityMachineIdentityKey
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -5947,7 +5951,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.RegisterAgentMachineAgentKeyRequest'
+              $ref: '#/components/schemas/identity.v1.RegisterNonHumanIdentityMachineIdentityKeyRequest'
         required: true
       responses:
         default:
@@ -5961,7 +5965,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RegisterAgentMachineAgentKeyResponse'
+                $ref: '#/components/schemas/identity.v1.RegisterNonHumanIdentityMachineIdentityKeyResponse'
   /identity.v1.IdentityService/RemoveGroupMember:
     post:
       tags:
@@ -6391,25 +6395,24 @@ paths:
         - identity.v1.IdentityService
       summary: ResetManagedAccount
       description: |-
-        ResetManagedAccount takes back a managed account its tenant can no
-         longer trust: it signs the account out everywhere, ends its outstanding
-         reset, sign-in and verification links, clears its password, passkeys,
-         linked providers, recovery emails, two-step methods, backup codes and
-         phone, deactivates its agents, and sends a new set-up link to
+        ResetManagedAccount takes back a managed account its tenant can no longer
+         trust: it signs the account out everywhere, ends its outstanding reset,
+         sign-in and verification links, clears its password, passkeys, linked
+         providers, recovery emails, two-step methods, backup codes and phone,
+         deactivates its non-human identities, and sends a new set-up link to
          delivery_address with the member's current role. The membership is
-         unchanged. Notices go to every address the account had. The caller must
-         be an active owner or admin of the managing tenant, a tenant that is not
+         unchanged. Notices go to every address the account had. The caller must be
+         an active owner or admin of the managing tenant, a tenant that is not
          suspended, with a recent sign-in (PERMISSION_DENIED otherwise); only an
          owner may reset an owner, an admin may reset another admin's account, and
          naming the caller is INVALID_ARGUMENT. Every reset is audited. As with
          CreateTenantInvitation for a managed account, the new link's token goes
          only into its email and is never returned, so the call needs a mail
-         provider (FAILED_PRECONDITION without one). A
-         user_id that is not a managed account of tenant_id with an active or
-         suspended membership is NOT_FOUND. Resets are limited per delivery
-         address (RESOURCE_EXHAUSTED). Available only on the postgres
-         control-plane driver; the memory and SQLite drivers return
-         Unimplemented.
+         provider (FAILED_PRECONDITION without one). A user_id that is not a
+         managed account of tenant_id with an active or suspended membership is
+         NOT_FOUND. Resets are limited per delivery address (RESOURCE_EXHAUSTED).
+         Available only on the postgres control-plane driver; the memory and SQLite
+         drivers return Unimplemented.
       operationId: identity.v1.IdentityService.ResetManagedAccount
       parameters:
         - name: Connect-Protocol-Version
@@ -6562,76 +6565,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RestoreTenantMemberResponse'
-  /identity.v1.IdentityService/RevokeAgentDelegation:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: RevokeAgentDelegation
-      operationId: identity.v1.IdentityService.RevokeAgentDelegation
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.RevokeAgentDelegationRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.RevokeAgentDelegationResponse'
-  /identity.v1.IdentityService/RevokeAgentMachine:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: RevokeAgentMachine
-      operationId: identity.v1.IdentityService.RevokeAgentMachine
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.RevokeAgentMachineRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.RevokeAgentMachineResponse'
   /identity.v1.IdentityService/RevokeAllSessions:
     post:
       tags:
@@ -6702,6 +6635,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RevokeManagedChildSessionsResponse'
+  /identity.v1.IdentityService/RevokeNonHumanIdentityDelegation:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RevokeNonHumanIdentityDelegation
+      operationId: identity.v1.IdentityService.RevokeNonHumanIdentityDelegation
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityDelegationRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityDelegationResponse'
+  /identity.v1.IdentityService/RevokeNonHumanIdentityMachine:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RevokeNonHumanIdentityMachine
+      operationId: identity.v1.IdentityService.RevokeNonHumanIdentityMachine
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityMachineRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityMachineResponse'
   /identity.v1.IdentityService/RevokeParentalConsent:
     post:
       tags:
@@ -6822,12 +6825,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RevokeTenantInvitationResponse'
-  /identity.v1.IdentityService/SelectAgentMachineAgents:
+  /identity.v1.IdentityService/SelectNonHumanIdentityMachineIdentities:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: SelectAgentMachineAgents
-      operationId: identity.v1.IdentityService.SelectAgentMachineAgents
+      summary: SelectNonHumanIdentityMachineIdentities
+      operationId: identity.v1.IdentityService.SelectNonHumanIdentityMachineIdentities
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -6842,7 +6845,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.SelectAgentMachineAgentsRequest'
+              $ref: '#/components/schemas/identity.v1.SelectNonHumanIdentityMachineIdentitiesRequest'
         required: true
       responses:
         default:
@@ -6856,7 +6859,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SelectAgentMachineAgentsResponse'
+                $ref: '#/components/schemas/identity.v1.SelectNonHumanIdentityMachineIdentitiesResponse'
   /identity.v1.IdentityService/SendEmailVerification:
     post:
       tags:
@@ -6899,12 +6902,12 @@ paths:
         - identity.v1.IdentityService
       summary: SendProjectUserPasswordReset
       description: |-
-        SendProjectUserPasswordReset has the server mail the account its
-         password reset link, as the account's own request for one would (action
-         "send_password_reset"; admin_reset_password). The caller sets no
-         password and is handed no token. FAILED_PRECONDITION for an account
-         with no email address or with no sign-in of its own (an agent, an
-         anonymous account), and when the server or the project sends no mail.
+        SendProjectUserPasswordReset has the server mail the account its password
+         reset link, as the account's own request for one would (action
+         "send_password_reset"; admin_reset_password). The caller sets no password
+         and is handed no token. FAILED_PRECONDITION for an account with no email
+         address or with no sign-in of its own (a non-human identity, an anonymous
+         account), and when the server or the project sends no mail.
       operationId: identity.v1.IdentityService.SendProjectUserPasswordReset
       parameters:
         - name: Connect-Protocol-Version
@@ -7135,7 +7138,7 @@ paths:
       description: |-
         SetProjectUserRole sets the role an account holds in the project (action
          "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-         admin, member or guest, and for an agent account.
+         admin, member or guest, and for a non-human identity.
       operationId: identity.v1.IdentityService.SetProjectUserRole
       parameters:
         - name: Connect-Protocol-Version
@@ -7508,12 +7511,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SuspendTenantMemberResponse'
-  /identity.v1.IdentityService/TransferAgent:
+  /identity.v1.IdentityService/TransferNonHumanIdentity:
     post:
       tags:
         - identity.v1.IdentityService
-      summary: TransferAgent
-      operationId: identity.v1.IdentityService.TransferAgent
+      summary: TransferNonHumanIdentity
+      operationId: identity.v1.IdentityService.TransferNonHumanIdentity
       parameters:
         - name: Connect-Protocol-Version
           in: header
@@ -7528,7 +7531,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/identity.v1.TransferAgentRequest'
+              $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityRequest'
         required: true
       responses:
         default:
@@ -7542,7 +7545,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.TransferAgentResponse'
+                $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityResponse'
   /identity.v1.IdentityService/TransferTenantOwnership:
     post:
       tags:
@@ -7628,41 +7631,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.UnlinkIdentityResponse'
-  /identity.v1.IdentityService/UpdateAgent:
-    post:
-      tags:
-        - identity.v1.IdentityService
-      summary: UpdateAgent
-      operationId: identity.v1.IdentityService.UpdateAgent
-      parameters:
-        - name: Connect-Protocol-Version
-          in: header
-          required: true
-          schema:
-            $ref: '#/components/schemas/connect-protocol-version'
-        - name: Connect-Timeout-Ms
-          in: header
-          schema:
-            $ref: '#/components/schemas/connect-timeout-header'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/identity.v1.UpdateAgentRequest'
-        required: true
-      responses:
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/connect.error'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/identity.v1.UpdateAgentResponse'
   /identity.v1.IdentityService/UpdateGroup:
     post:
       tags:
@@ -7698,6 +7666,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.UpdateGroupResponse'
+  /identity.v1.IdentityService/UpdateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: UpdateNonHumanIdentity
+      operationId: identity.v1.IdentityService.UpdateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityResponse'
   /identity.v1.IdentityService/UpdateOAuthClient:
     post:
       tags:
@@ -8335,25 +8338,26 @@ paths:
       summary: CreateNonHumanIdentityKeyApproval
       description: |-
         Records that the signed-in person approves a non-human identity key for
-         the agent under the labels. The approval is single use:
+         the non-human identity under the labels. The approval is single use:
          RegisterNonHumanIdentityKey consumes it for one external_id, and it
-         expires after 24 hours unused. It records who owns the agent, and
-         registers nothing once the agent has another owner. The key it registers
-         outlasts the session, so the call needs what RegisterAgentMachine needs:
-         a sign-in within the last five minutes, and a session the server still
-         holds, read from the store on this call. UNAUTHENTICATED: no session.
-         PERMISSION_DENIED: the caller is not an active person, or is neither the
-         agent's owner nor a project admin, or agent_user_id is not an active
-         agent account of the project; every such caller gets the same answer.
-         INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-         their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-         sign-in is older than five minutes or the session has ended; sign in
-         again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-         project no longer admits the caller (an unverified email or identity, a
-         missing date of birth, the access mode or the deny list).
-         FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-         recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-         email the account no longer holds.
+         expires after 24 hours unused. It records who owns the non-human identity,
+         and registers nothing once the non-human identity has another owner. The
+         key it registers outlasts the session, so the call needs what
+         RegisterNonHumanIdentityMachine needs: a sign-in within the last five
+         minutes, and a session the server still holds, read from the store on this
+         call. UNAUTHENTICATED: no session. PERMISSION_DENIED: the caller is not an
+         active person, or is neither the non-human identity's owner nor a project
+         admin, or non_human_identity_id is not an active non-human identity of the
+         project; every such caller gets the same answer. INVALID_ARGUMENT: a blank
+         or malformed non_human_identity_id, or labels outside their limits.
+         FAILED_PRECONDITION (`reauthentication_required`): the sign-in is older
+         than five minutes or the session has ended; sign in again.
+         FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the project no
+         longer admits the caller (an unverified email or identity, a missing date
+         of birth, the access mode or the deny list). FAILED_PRECONDITION
+         (`recovery_hold`, RecoveryHoldDetails): a session a recovery hold binds;
+         UNAUTHENTICATED, too, for a session whose recovery email the account no
+         longer holds.
       operationId: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval
       parameters:
         - name: Connect-Protocol-Version
@@ -8390,12 +8394,13 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: ListNonHumanIdentityKeys
       description: |-
-        Lists an agent's non-human identity keys for the person responsible for
-         it. As for every action on an agent, the caller must be an active person
-         who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-         PERMISSION_DENIED: any other caller, with the same answer whether
-         agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-         blank agent_user_id, a malformed after_key_id or a limit out of range.
+        Lists a non-human identity's non-human identity keys for the person
+         responsible for it. As for every action on a non-human identity, the
+         caller must be an active person who owns the non-human identity, or a
+         project admin. UNAUTHENTICATED: no session. PERMISSION_DENIED: any other
+         caller, with the same answer whether non_human_identity_id names a
+         non-human identity, a person or nothing. INVALID_ARGUMENT: a blank
+         non_human_identity_id, a malformed after_key_id or a limit out of range.
          FAILED_PRECONDITION: the caller's account is not active.
       operationId: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys
       parameters:
@@ -8433,18 +8438,18 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: RegisterNonHumanIdentityKey
       description: |-
-        Registering an external_id again with the same agent, labels, key,
-         algorithm and approval returns the same key_id, even after the approval
-         expired. FAILED_PRECONDITION: the external_id already has a different
-         registration or was revoked, with a key or before it had one, or the key
-         is registered under another external_id. PERMISSION_DENIED: the
-         approval_id is blank, unknown, expired, used by another external_id,
-         names another agent or a label the registration does not carry, or was
-         made before the agent changed owner; an approval_id is never
-         INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-         outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-         ECDSA P-256 key, or an agent_user_id that is not an active agent account
-         of the project.
+        Registering an external_id again with the same non-human identity, labels,
+         key, algorithm and approval returns the same key_id, even after the
+         approval expired. FAILED_PRECONDITION: the external_id already has a
+         different registration or was revoked, with a key or before it had one, or
+         the key is registered under another external_id. PERMISSION_DENIED: the
+         approval_id is blank, unknown, expired, used by another external_id, names
+         another non-human identity or a label the registration does not carry, or
+         was made before the non-human identity changed owner; an approval_id is
+         never INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field,
+         labels outside their limits, a key that is not a DER SubjectPublicKeyInfo
+         of an ECDSA P-256 key, or a non_human_identity_id that is not an active
+         non-human identity of the project.
       operationId: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -8524,13 +8529,13 @@ paths:
         - identity.v1.NonHumanIdentityKeyService
       summary: StopNonHumanIdentityKey
       description: |-
-        Stops one of an agent's non-human identity keys at once, for the callers
-         ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-         exchange is refused from this call; a token already issued keeps its own
-         expiry, at most 300 seconds later. A key that has already stopped keeps
-         its time, and one that is draining stops now. NOT_FOUND: the agent has no
-         such key. A stopped key is never started again: approve and register a
-         key under a new external_id.
+        Stops one of a non-human identity's non-human identity keys at once, for
+         the callers ListNonHumanIdentityKeys serves and with its refusals. Every
+         challenge and exchange is refused from this call; a token already issued
+         keeps its own expiry, at most 300 seconds later. A key that has already
+         stopped keeps its time, and one that is draining stops now. NOT_FOUND: the
+         non-human identity has no such key. A stopped key is never started again:
+         approve and register a key under a new external_id.
       operationId: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey
       parameters:
         - name: Connect-Protocol-Version
@@ -8728,30 +8733,6 @@ components:
          the Joda Time's [`ISODateTimeFormat.dateTime()`](
          http://joda-time.sourceforge.net/apidocs/org/joda/time/format/ISODateTimeFormat.html#dateTime()
          ) to obtain a formatter capable of generating timestamps in this format.
-    identity.v1.AcceptAgentTransferRequest:
-      type: object
-      properties:
-        agentUserId:
-          type: string
-          title: agent_user_id
-      title: AcceptAgentTransferRequest
-      additionalProperties: false
-      description: |-
-        AcceptAgentTransferRequest takes ownership of an agent offered to the
-         caller. Only the recipient may accept; an admin cannot accept on their
-         behalf. Refused with RESOURCE_EXHAUSTED when the caller already holds the
-         per-owner cap. An offer cancelled or replaced since the caller read it is
-         refused with PERMISSION_DENIED; re-list the incoming offers. The agent's
-         sessions end: whatever its previous owner
-         approved for it does not carry over to the new one.
-    identity.v1.AcceptAgentTransferResponse:
-      type: object
-      properties:
-        agent:
-          title: agent
-          $ref: '#/components/schemas/identity.v1.User'
-      title: AcceptAgentTransferResponse
-      additionalProperties: false
     identity.v1.AcceptInvitationRequest:
       type: object
       properties:
@@ -8783,6 +8764,30 @@ components:
           title: expires_in
           format: int32
       title: AcceptInvitationResponse
+      additionalProperties: false
+    identity.v1.AcceptNonHumanIdentityTransferRequest:
+      type: object
+      properties:
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+      title: AcceptNonHumanIdentityTransferRequest
+      additionalProperties: false
+      description: |-
+        AcceptNonHumanIdentityTransferRequest takes ownership of a non-human
+         identity offered to the caller. Only the recipient may accept; an admin
+         cannot accept on their behalf. Refused with RESOURCE_EXHAUSTED when the
+         caller already holds the per-owner cap. An offer cancelled or replaced since
+         the caller read it is refused with PERMISSION_DENIED; re-list the incoming
+         offers. The non-human identity's sessions end: whatever its previous owner
+         approved for it does not carry over to the new one.
+    identity.v1.AcceptNonHumanIdentityTransferResponse:
+      type: object
+      properties:
+        agent:
+          title: agent
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AcceptNonHumanIdentityTransferResponse
       additionalProperties: false
     identity.v1.AcceptTenantInvitationRequest:
       type: object
@@ -9709,160 +9714,6 @@ components:
         AgeBand is the coarse age classification derived from a user's date of
          birth and the deployment's configured age thresholds. Zero-value
          (UNSPECIFIED) means age is unknown or age-gating is off.
-    identity.v1.AgentAuthorizationDecision:
-      type: string
-      title: AgentAuthorizationDecision
-      enum:
-        - AGENT_AUTHORIZATION_DECISION_UNSPECIFIED
-        - AGENT_AUTHORIZATION_DECISION_APPROVE
-        - AGENT_AUTHORIZATION_DECISION_DENY
-    identity.v1.AgentDelegation:
-      type: object
-      properties:
-        delegationId:
-          type: string
-          title: delegation_id
-        agentUserId:
-          type: string
-          title: agent_user_id
-        clientId:
-          type: string
-          title: client_id
-        resource:
-          type: string
-          title: resource
-        scopes:
-          type: array
-          items:
-            type: string
-          title: scopes
-        product:
-          type: string
-          title: product
-        consentedAtMs:
-          type:
-            - integer
-            - string
-          title: consented_at_ms
-          format: int64
-        expiresAtMs:
-          type:
-            - integer
-            - string
-          title: expires_at_ms
-          format: int64
-        revokedAtMs:
-          type:
-            - integer
-            - string
-          title: revoked_at_ms
-          format: int64
-          description: Terminal; reactivation requires fresh consent.
-        machineId:
-          type: string
-          title: machine_id
-          description: Empty for browser OAuth grants; durable grants expire only on revocation.
-      title: AgentDelegation
-      additionalProperties: false
-    identity.v1.AgentMachine:
-      type: object
-      properties:
-        machineId:
-          type: string
-          title: machine_id
-        ownerUserId:
-          type: string
-          title: owner_user_id
-        clientId:
-          type: string
-          title: client_id
-        resource:
-          type: string
-          title: resource
-        scopes:
-          type: array
-          items:
-            type: string
-          title: scopes
-        product:
-          type: string
-          title: product
-        displayName:
-          type: string
-          title: display_name
-        selection:
-          title: selection
-          $ref: '#/components/schemas/identity.v1.AgentMachineSelection'
-        createdAtMs:
-          type:
-            - integer
-            - string
-          title: created_at_ms
-          format: int64
-        revision:
-          type:
-            - integer
-            - string
-          title: revision
-          format: int64
-        revokedAtMs:
-          type:
-            - integer
-            - string
-          title: revoked_at_ms
-          format: int64
-        enginePublicKey:
-          type: string
-          title: engine_public_key
-      title: AgentMachine
-      additionalProperties: false
-    identity.v1.AgentMachineOperation:
-      type: string
-      title: AgentMachineOperation
-      enum:
-        - AGENT_MACHINE_OPERATION_UNSPECIFIED
-        - AGENT_MACHINE_OPERATION_ENROLL_AGENT
-        - AGENT_MACHINE_OPERATION_EXCHANGE_AGENT
-        - AGENT_MACHINE_OPERATION_LIST_AGENTS
-        - AGENT_MACHINE_OPERATION_INSPECT_MACHINE
-    identity.v1.AgentMachineProof:
-      type: object
-      properties:
-        challengeId:
-          type: string
-          title: challenge_id
-        signature:
-          type: string
-          title: signature
-          format: byte
-          description: |-
-            Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-             non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
-             digest.
-      title: AgentMachineProof
-      additionalProperties: false
-    identity.v1.AgentMachineSelection:
-      type: object
-      properties:
-        allAgents:
-          type: boolean
-          title: all_agents
-        agentUserIds:
-          type: array
-          items:
-            type: string
-          title: agent_user_ids
-        excludedAgentUserIds:
-          type: array
-          items:
-            type: string
-          title: excluded_agent_user_ids
-      title: AgentMachineSelection
-      additionalProperties: false
-      description: |-
-        Durable machine authority is separate from a human browser session. Omission
-         of selection on registration selects all current and future owned agents;
-         resources still enforce their own current activation and service permissions.
     identity.v1.ApproveQrLoginRequest:
       type: object
       properties:
@@ -10153,25 +10004,25 @@ components:
           $ref: '#/components/schemas/identity.v1.UserStatus'
       title: CancelAccountDeletionResponse
       additionalProperties: false
-    identity.v1.CancelAgentTransferRequest:
+    identity.v1.CancelNonHumanIdentityTransferRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
-      title: CancelAgentTransferRequest
+          title: non_human_identity_id
+      title: CancelNonHumanIdentityTransferRequest
       additionalProperties: false
       description: |-
-        CancelAgentTransferRequest withdraws the agent's pending offer. The owner
-         or a project admin may cancel. An agent with no pending offer is returned
-         unchanged.
-    identity.v1.CancelAgentTransferResponse:
+        CancelNonHumanIdentityTransferRequest withdraws the non-human identity's
+         pending offer. The owner or a project admin may cancel. A non-human identity
+         with no pending offer is returned unchanged.
+    identity.v1.CancelNonHumanIdentityTransferResponse:
       type: object
       properties:
         agent:
           title: agent
           $ref: '#/components/schemas/identity.v1.User'
-      title: CancelAgentTransferResponse
+      title: CancelNonHumanIdentityTransferResponse
       additionalProperties: false
     identity.v1.ChangePasswordRequest:
       type: object
@@ -10572,92 +10423,6 @@ components:
       title: ConsoleProject
       additionalProperties: false
       description: ConsoleProject is a project as one of its members sees it.
-    identity.v1.CreateAgentMachineChallengeRequest:
-      type: object
-      properties:
-        machineId:
-          type: string
-          title: machine_id
-        agentUserId:
-          type: string
-          title: agent_user_id
-        operation:
-          title: operation
-          $ref: '#/components/schemas/identity.v1.AgentMachineOperation'
-        agentPublicKey:
-          type: string
-          title: agent_public_key
-          description: 'Enrollment only: 64 lowercase hex characters.'
-        offset:
-          type: integer
-          title: offset
-          format: int32
-          description: 'Roster only: binds the proof to this page.'
-        nonHumanIdentityKeyId:
-          type: string
-          title: non_human_identity_key_id
-          description: |-
-            Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-             challenge is for this non-human identity key instead of a machine's agent.
-      title: CreateAgentMachineChallengeRequest
-      additionalProperties: false
-    identity.v1.CreateAgentMachineChallengeResponse:
-      type: object
-      properties:
-        challengeId:
-          type: string
-          title: challenge_id
-        message:
-          type: string
-          title: message
-          format: byte
-          description: Exact UTF-8 document to sign; includes issuer and project.
-        expiresAtMs:
-          type:
-            - integer
-            - string
-          title: expires_at_ms
-          format: int64
-      title: CreateAgentMachineChallengeResponse
-      additionalProperties: false
-    identity.v1.CreateAgentRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          title: name
-          description: name is the agent's display name. Required.
-        avatarUrl:
-          type: string
-          title: avatar_url
-        ownerUserId:
-          type: string
-          title: owner_user_id
-          description: |-
-            owner_user_id names the person who will own the agent. Empty means the
-             caller. Naming anyone else requires the admin role. The owner must be an
-             active person, not an anonymous account.
-        clientRequestId:
-          type: string
-          title: client_request_id
-          description: |-
-            Retries a lost creation response without provisioning another subject.
-             Optional case-sensitive opaque key, at most 128 UTF-8 bytes without control
-             characters, scoped to this project and authenticated caller. Malformed keys
-             are INVALID_ARGUMENT; a different normalized name/avatar/owner for a used
-             key is ALREADY_EXISTS. An invalidated receipt is PERMISSION_DENIED forever.
-             Keep the same key after an unknown outcome; never replace it to evade refusal.
-             Revocation, deletion or an ownership change permanently ends replay access.
-      title: CreateAgentRequest
-      additionalProperties: false
-    identity.v1.CreateAgentResponse:
-      type: object
-      properties:
-        agent:
-          title: agent
-          $ref: '#/components/schemas/identity.v1.User'
-      title: CreateAgentResponse
-      additionalProperties: false
     identity.v1.CreateAssuranceChallengeRequest:
       type: object
       properties:
@@ -10914,12 +10679,13 @@ components:
     identity.v1.CreateNonHumanIdentityKeyApprovalRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
+          title: non_human_identity_id
           description: |-
-            agent_user_id is an active agent account of the caller's project that
-             the caller owns, or any one when the caller is a project admin.
+            non_human_identity_id is an active non-human identity of the caller's
+             project that the caller owns, or any one when the caller is a project
+             admin.
         labels:
           type: object
           title: labels
@@ -10956,6 +10722,93 @@ components:
           title: expires_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: CreateNonHumanIdentityKeyApprovalResponse
+      additionalProperties: false
+    identity.v1.CreateNonHumanIdentityMachineChallengeRequest:
+      type: object
+      properties:
+        machineId:
+          type: string
+          title: machine_id
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+        operation:
+          title: operation
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineOperation'
+        nonHumanIdentityPublicKey:
+          type: string
+          title: non_human_identity_public_key
+          description: 'Enrollment only: 64 lowercase hex characters.'
+        offset:
+          type: integer
+          title: offset
+          format: int32
+          description: 'Roster only: binds the proof to this page.'
+        nonHumanIdentityKeyId:
+          type: string
+          title: non_human_identity_key_id
+          description: |-
+            Exchange only, set alone with
+             NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY: the challenge is
+             for this non-human identity key instead of a machine's non-human identity.
+      title: CreateNonHumanIdentityMachineChallengeRequest
+      additionalProperties: false
+    identity.v1.CreateNonHumanIdentityMachineChallengeResponse:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          title: challenge_id
+        message:
+          type: string
+          title: message
+          format: byte
+          description: Exact UTF-8 document to sign; includes issuer and project.
+        expiresAtMs:
+          type:
+            - integer
+            - string
+          title: expires_at_ms
+          format: int64
+      title: CreateNonHumanIdentityMachineChallengeResponse
+      additionalProperties: false
+    identity.v1.CreateNonHumanIdentityRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: name is the non-human identity's display name. Required.
+        avatarUrl:
+          type: string
+          title: avatar_url
+        ownerUserId:
+          type: string
+          title: owner_user_id
+          description: |-
+            owner_user_id names the person who will own the non-human identity. Empty
+             means the caller. Naming anyone else requires the admin role. The owner
+             must be an active person, not an anonymous account.
+        clientRequestId:
+          type: string
+          title: client_request_id
+          description: |-
+            Retries a lost creation response without provisioning another subject.
+             Optional case-sensitive opaque key, at most 128 UTF-8 bytes without control
+             characters, scoped to this project and authenticated caller. Malformed keys
+             are INVALID_ARGUMENT; a different normalized name/avatar/owner for a used
+             key is ALREADY_EXISTS. An invalidated receipt is PERMISSION_DENIED forever.
+             Keep the same key after an unknown outcome; never replace it to evade refusal.
+             Revocation, deletion or an ownership change permanently ends replay access.
+      title: CreateNonHumanIdentityRequest
+      additionalProperties: false
+    identity.v1.CreateNonHumanIdentityResponse:
+      type: object
+      properties:
+        agent:
+          title: agent
+          $ref: '#/components/schemas/identity.v1.User'
+      title: CreateNonHumanIdentityResponse
       additionalProperties: false
     identity.v1.CreateOAuthClientRequest:
       type: object
@@ -11157,25 +11010,6 @@ components:
         DOBRequiredDetails is the error detail attached to the `dob_required`
          refusal returned by any session-issuing RPC when
          the project or deployment requires DOB and the account has no date of birth.
-    identity.v1.DeactivateAgentRequest:
-      type: object
-      properties:
-        agentUserId:
-          type: string
-          title: agent_user_id
-        reason:
-          type: string
-          title: reason
-          description: reason is optional free text, retained for the audit trail only.
-      title: DeactivateAgentRequest
-      additionalProperties: false
-      description: |-
-        DeactivateAgentRequest suspends the agent, reversibly, and ends its
-         sessions at once.
-    identity.v1.DeactivateAgentResponse:
-      type: object
-      title: DeactivateAgentResponse
-      additionalProperties: false
     identity.v1.DeactivateManagedChildAccountRequest:
       type: object
       properties:
@@ -11202,6 +11036,25 @@ components:
       description: |-
         Deactivation is reversible by the same guardian via
          ReactivateManagedChildAccount, and cuts the child's sessions immediately.
+    identity.v1.DeactivateNonHumanIdentityRequest:
+      type: object
+      properties:
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+        reason:
+          type: string
+          title: reason
+          description: reason is optional free text, retained for the audit trail only.
+      title: DeactivateNonHumanIdentityRequest
+      additionalProperties: false
+      description: |-
+        DeactivateNonHumanIdentityRequest suspends the non-human identity,
+         reversibly, and ends its sessions at once.
+    identity.v1.DeactivateNonHumanIdentityResponse:
+      type: object
+      title: DeactivateNonHumanIdentityResponse
+      additionalProperties: false
     identity.v1.DeactivateProjectUserRequest:
       type: object
       properties:
@@ -11236,7 +11089,7 @@ components:
       type: object
       title: DeactivateUserResponse
       additionalProperties: false
-    identity.v1.DecideAgentAuthorizationRequest:
+    identity.v1.DecideNonHumanIdentityAuthorizationRequest:
       type: object
       properties:
         requestId:
@@ -11250,56 +11103,40 @@ components:
           format: int64
         decision:
           title: decision
-          $ref: '#/components/schemas/identity.v1.AgentAuthorizationDecision'
-        agentUserId:
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityAuthorizationDecision'
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
-          description: Only a currently owned active agent may be selected.
-      title: DecideAgentAuthorizationRequest
+          title: non_human_identity_id
+          description: Only a currently owned active non-human identity may be selected.
+      title: DecideNonHumanIdentityAuthorizationRequest
       additionalProperties: false
-    identity.v1.DecideAgentAuthorizationResponse:
+    identity.v1.DecideNonHumanIdentityAuthorizationResponse:
       type: object
       properties:
         redirectUri:
           type: string
           title: redirect_uri
           description: Server-validated registered redirect with original state.
-      title: DecideAgentAuthorizationResponse
+      title: DecideNonHumanIdentityAuthorizationResponse
       additionalProperties: false
-    identity.v1.DeclineAgentTransferRequest:
+    identity.v1.DeclineNonHumanIdentityTransferRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
-      title: DeclineAgentTransferRequest
+          title: non_human_identity_id
+      title: DeclineNonHumanIdentityTransferRequest
       additionalProperties: false
       description: |-
-        DeclineAgentTransferRequest refuses an agent offered to the caller. The
-         agent stays with its owner.
-    identity.v1.DeclineAgentTransferResponse:
+        DeclineNonHumanIdentityTransferRequest refuses a non-human identity offered
+         to the caller. The non-human identity stays with its owner.
+    identity.v1.DeclineNonHumanIdentityTransferResponse:
       type: object
       properties:
         agent:
           title: agent
           $ref: '#/components/schemas/identity.v1.User'
-      title: DeclineAgentTransferResponse
-      additionalProperties: false
-    identity.v1.DeleteAgentRequest:
-      type: object
-      properties:
-        agentUserId:
-          type: string
-          title: agent_user_id
-      title: DeleteAgentRequest
-      additionalProperties: false
-      description: |-
-        DeleteAgentRequest erases the agent the way DeleteUser erases an account:
-         its sessions end, then the account and what it holds are deleted. The
-         audit trail survives.
-    identity.v1.DeleteAgentResponse:
-      type: object
-      title: DeleteAgentResponse
+      title: DeclineNonHumanIdentityTransferResponse
       additionalProperties: false
     identity.v1.DeleteGroupRequest:
       type: object
@@ -11376,6 +11213,22 @@ components:
           format: int64
           description: epoch ms the account is purged at
       title: DeleteMyAccountResponse
+      additionalProperties: false
+    identity.v1.DeleteNonHumanIdentityRequest:
+      type: object
+      properties:
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+      title: DeleteNonHumanIdentityRequest
+      additionalProperties: false
+      description: |-
+        DeleteNonHumanIdentityRequest erases the non-human identity the way
+         DeleteUser erases an account: its sessions end, then the account and what it
+         holds are deleted. The audit trail survives.
+    identity.v1.DeleteNonHumanIdentityResponse:
+      type: object
+      title: DeleteNonHumanIdentityResponse
       additionalProperties: false
     identity.v1.DeletePasskeyRequest:
       type: object
@@ -11526,7 +11379,7 @@ components:
       description: |-
         EmailSendStatus says whether the server handed an email to a mail
          provider.
-    identity.v1.ExchangeAgentMachineCredentialRequest:
+    identity.v1.ExchangeNonHumanIdentityMachineCredentialRequest:
       type: object
       properties:
         machineId:
@@ -11535,22 +11388,23 @@ components:
         proof:
           title: proof
           description: |-
-            Signed by this agent's registered key, never the engine key. With
-             non_human_identity_key_id, signed by that non-human identity key.
-          $ref: '#/components/schemas/identity.v1.AgentMachineProof'
-        agentUserId:
+            Signed by this non-human identity's registered key, never the engine key.
+             With non_human_identity_key_id, signed by that non-human identity key.
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineProof'
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
+          title: non_human_identity_id
         nonHumanIdentityKeyId:
           type: string
           title: non_human_identity_key_id
           description: |-
             A key RegisterNonHumanIdentityKey returned. Set it alone, without
-             machine_id or agent_user_id; the token then names the key's agent,
-             external_id and labels, all read from the key, never from this request.
-      title: ExchangeAgentMachineCredentialRequest
+             machine_id or non_human_identity_id; the token then names the key's
+             non-human identity, external_id and labels, all read from the key, never
+             from this request.
+      title: ExchangeNonHumanIdentityMachineCredentialRequest
       additionalProperties: false
-    identity.v1.ExchangeAgentMachineCredentialResponse:
+    identity.v1.ExchangeNonHumanIdentityMachineCredentialResponse:
       type: object
       properties:
         accessToken:
@@ -11568,7 +11422,7 @@ components:
         tokenType:
           type: string
           title: token_type
-      title: ExchangeAgentMachineCredentialResponse
+      title: ExchangeNonHumanIdentityMachineCredentialResponse
       additionalProperties: false
     identity.v1.ExportMyDataRequest:
       type: object
@@ -11638,72 +11492,6 @@ components:
             audit_events are the security/audit events where the caller is the actor
              OR the target, newest first, capped by GATEWAY_EXPORT_MAX_AUDIT_EVENTS.
       title: ExportMyDataResponse
-      additionalProperties: false
-    identity.v1.GetAgentAuthorizationRequest:
-      type: object
-      properties:
-        requestId:
-          type: string
-          title: request_id
-        agentOffset:
-          type: integer
-          title: agent_offset
-          format: int32
-          description: Bounded owner-choice pages; zero starts listing.
-      title: GetAgentAuthorizationRequest
-      additionalProperties: false
-    identity.v1.GetAgentAuthorizationResponse:
-      type: object
-      properties:
-        requestId:
-          type: string
-          title: request_id
-        revision:
-          type:
-            - integer
-            - string
-          title: revision
-          format: int64
-        clientId:
-          type: string
-          title: client_id
-        clientName:
-          type: string
-          title: client_name
-        resource:
-          type: string
-          title: resource
-        scopes:
-          type: array
-          items:
-            type: string
-          title: scopes
-        product:
-          type: string
-          title: product
-        requestExpiresAtMs:
-          type:
-            - integer
-            - string
-          title: request_expires_at_ms
-          format: int64
-        grantExpiresAtMs:
-          type:
-            - integer
-            - string
-          title: grant_expires_at_ms
-          format: int64
-        agents:
-          type: array
-          items:
-            $ref: '#/components/schemas/identity.v1.User'
-          title: agents
-        nextAgentOffset:
-          type: integer
-          title: next_agent_offset
-          format: int32
-          description: -1 ends the choices.
-      title: GetAgentAuthorizationResponse
       additionalProperties: false
     identity.v1.GetCurrentUserRequest:
       type: object
@@ -11858,6 +11646,72 @@ components:
              holds very little, and this RPC adds nothing to it.
           $ref: '#/components/schemas/identity.v1.User'
       title: GetManagedChildProfileResponse
+      additionalProperties: false
+    identity.v1.GetNonHumanIdentityAuthorizationRequest:
+      type: object
+      properties:
+        requestId:
+          type: string
+          title: request_id
+        nonHumanIdentityOffset:
+          type: integer
+          title: non_human_identity_offset
+          format: int32
+          description: Bounded owner-choice pages; zero starts listing.
+      title: GetNonHumanIdentityAuthorizationRequest
+      additionalProperties: false
+    identity.v1.GetNonHumanIdentityAuthorizationResponse:
+      type: object
+      properties:
+        requestId:
+          type: string
+          title: request_id
+        revision:
+          type:
+            - integer
+            - string
+          title: revision
+          format: int64
+        clientId:
+          type: string
+          title: client_id
+        clientName:
+          type: string
+          title: client_name
+        resource:
+          type: string
+          title: resource
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+        product:
+          type: string
+          title: product
+        requestExpiresAtMs:
+          type:
+            - integer
+            - string
+          title: request_expires_at_ms
+          format: int64
+        grantExpiresAtMs:
+          type:
+            - integer
+            - string
+          title: grant_expires_at_ms
+          format: int64
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.User'
+          title: agents
+        nextNonHumanIdentityOffset:
+          type: integer
+          title: next_non_human_identity_offset
+          format: int32
+          description: -1 ends the choices.
+      title: GetNonHumanIdentityAuthorizationResponse
       additionalProperties: false
     identity.v1.GetOAuthClientRequest:
       type: object
@@ -12278,7 +12132,7 @@ components:
              sees the scanned QR code cannot poll for the issued tokens.
       title: InitiateQrLoginResponse
       additionalProperties: false
-    identity.v1.IntrospectAgentMachineRequest:
+    identity.v1.IntrospectNonHumanIdentityMachineRequest:
       type: object
       properties:
         machineId:
@@ -12286,14 +12140,14 @@ components:
           title: machine_id
         proof:
           title: proof
-          $ref: '#/components/schemas/identity.v1.AgentMachineProof'
-      title: IntrospectAgentMachineRequest
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineProof'
+      title: IntrospectNonHumanIdentityMachineRequest
       additionalProperties: false
       description: |-
         A configured resource authenticates with its dedicated HTTP Basic credential
          before any machine proof is examined. Introspect on every control request;
          neither a public client ID, directory key nor human JWT substitutes for it.
-    identity.v1.IntrospectAgentMachineResponse:
+    identity.v1.IntrospectNonHumanIdentityMachineResponse:
       type: object
       properties:
         active:
@@ -12302,8 +12156,8 @@ components:
         machine:
           title: machine
           description: Present only for this resource's active connection.
-          $ref: '#/components/schemas/identity.v1.AgentMachine'
-      title: IntrospectAgentMachineResponse
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachine'
+      title: IntrospectNonHumanIdentityMachineResponse
       additionalProperties: false
     identity.v1.InviteProjectUserRequest:
       type: object
@@ -12481,17 +12335,17 @@ components:
         - KEY_ALGORITHM_ED25519
         - KEY_ALGORITHM_ECDSA_P256
       description: |-
-        A non-human identity is an identity that is not a person; in this service
-         it is an agent account. A non-human identity key is a key registered for
-         one agent, which its holder exchanges for the agent's access tokens. A
-         person signed in to the project approves it:
+        A non-human identity is an identity that is not a person. A non-human
+         identity key is a key registered for one, which its holder exchanges for the
+         non-human identity's access tokens. A person signed in to the project approves it:
          CreateNonHumanIdentityKeyApproval records, under that person's session, a
-         single-use approval for the agent and a set of labels. A provisioning
-         service then registers, with that approval, the public half of a key pair;
-         whoever holds the private half proves it through
-         CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-         (non_human_identity_key_id) and receives a short access token for the
-         agent whose act.sub is the person who approved it.
+         single-use approval for the non-human identity and a set of labels. A
+         provisioning service then registers, with that approval, the public half of
+         a key pair; whoever holds the private half proves it through
+         CreateNonHumanIdentityMachineChallenge and
+         ExchangeNonHumanIdentityMachineCredential (non_human_identity_key_id) and
+         receives a short access token for the non-human identity whose act.sub is
+         the person who approved it.
 
          external_id and labels are the provisioning service's own values: identity
          stores them and repeats them in the key's tokens, and cannot verify what
@@ -12499,14 +12353,15 @@ components:
          registration: the idempotency key, and the handle it revokes by. labels
          say whatever else it has to say about the key.
 
-         A key is bound to the agent's owner when the approval was given and to the
-         credential that registered it. It is exchanged for a token only while the
-         agent still has that owner, the owner and the person who approved are
-         admitted to the project as an agent's owner is on every other token an
-         agent gets (active, in standing in a tenant that manages the account,
-         email and identity verified where the deployment requires it, a date of
-         birth where the project does, and let in by the project's access mode and
-         deny list), and the registering credential is not revoked.
+         A key is bound to the non-human identity's owner when the approval was given
+         and to the credential that registered it. It is exchanged for a token only
+         while the non-human identity still has that owner, the owner and the person
+         who approved are admitted to the project as a non-human identity's owner is
+         on every other token a non-human identity gets (active, in standing in a
+         tenant that manages the account, email and identity verified where the
+         deployment requires it, a date of birth where the project does, and let in
+         by the project's access mode and deny list), and the registering credential
+         is not revoked.
     identity.v1.LinkIdentityRequest:
       type: object
       properties:
@@ -12575,113 +12430,6 @@ components:
       title: LinkedIdentity
       additionalProperties: false
       description: LinkedIdentity is one connected provider identity for the authenticated user.
-    identity.v1.ListAgentDelegationsRequest:
-      type: object
-      properties:
-        afterDelegationId:
-          type: string
-          title: after_delegation_id
-        limit:
-          type: integer
-          title: limit
-          format: int32
-          description: 1..100; zero selects 50.
-      title: ListAgentDelegationsRequest
-      additionalProperties: false
-    identity.v1.ListAgentDelegationsResponse:
-      type: object
-      properties:
-        delegations:
-          type: array
-          items:
-            $ref: '#/components/schemas/identity.v1.AgentDelegation'
-          title: delegations
-        nextCursor:
-          type: string
-          title: next_cursor
-          description: Empty ends listing.
-      title: ListAgentDelegationsResponse
-      additionalProperties: false
-    identity.v1.ListAgentMachineAgentsRequest:
-      type: object
-      properties:
-        machineId:
-          type: string
-          title: machine_id
-        proof:
-          title: proof
-          $ref: '#/components/schemas/identity.v1.AgentMachineProof'
-        offset:
-          type: integer
-          title: offset
-          format: int32
-      title: ListAgentMachineAgentsRequest
-      additionalProperties: false
-    identity.v1.ListAgentMachineAgentsResponse:
-      type: object
-      properties:
-        agents:
-          type: array
-          items:
-            $ref: '#/components/schemas/identity.v1.User'
-          title: agents
-        nextOffset:
-          type: integer
-          title: next_offset
-          format: int32
-          description: -1 ends listing, including filtered empty pages.
-      title: ListAgentMachineAgentsResponse
-      additionalProperties: false
-    identity.v1.ListAgentMachinesRequest:
-      type: object
-      properties:
-        afterMachineId:
-          type: string
-          title: after_machine_id
-        limit:
-          type: integer
-          title: limit
-          format: int32
-      title: ListAgentMachinesRequest
-      additionalProperties: false
-    identity.v1.ListAgentMachinesResponse:
-      type: object
-      properties:
-        machines:
-          type: array
-          items:
-            $ref: '#/components/schemas/identity.v1.AgentMachine'
-          title: machines
-        nextCursor:
-          type: string
-          title: next_cursor
-      title: ListAgentMachinesResponse
-      additionalProperties: false
-    identity.v1.ListAgentsRequest:
-      type: object
-      properties:
-        ownerUserId:
-          type: string
-          title: owner_user_id
-          description: |-
-            owner_user_id names the owner whose agents to list. Empty means the
-             caller. Naming anyone else requires the admin role.
-      title: ListAgentsRequest
-      additionalProperties: false
-    identity.v1.ListAgentsResponse:
-      type: object
-      properties:
-        agents:
-          type: array
-          items:
-            $ref: '#/components/schemas/identity.v1.User'
-          title: agents
-      title: ListAgentsResponse
-      additionalProperties: false
-      description: |-
-        ListAgentsResponse lists every agent of the owner. Creation stops at
-         GATEWAY_AGENTS_MAX_PER_OWNER, but a merge can carry an owner past it, so
-         the list is complete rather than capped.
     identity.v1.ListAuditEventsRequest:
       type: object
       properties:
@@ -12821,14 +12569,14 @@ components:
           format: int32
       title: ListHelpRequestsResponse
       additionalProperties: false
-    identity.v1.ListIncomingAgentTransfersRequest:
+    identity.v1.ListIncomingNonHumanIdentityTransfersRequest:
       type: object
-      title: ListIncomingAgentTransfersRequest
+      title: ListIncomingNonHumanIdentityTransfersRequest
       additionalProperties: false
       description: |-
-        ListIncomingAgentTransfersRequest lists the agents offered to the caller
-         and not yet answered.
-    identity.v1.ListIncomingAgentTransfersResponse:
+        ListIncomingNonHumanIdentityTransfersRequest lists the non-human identities
+         offered to the caller and not yet answered.
+    identity.v1.ListIncomingNonHumanIdentityTransfersResponse:
       type: object
       properties:
         agents:
@@ -12836,7 +12584,7 @@ components:
           items:
             $ref: '#/components/schemas/identity.v1.User'
           title: agents
-      title: ListIncomingAgentTransfersResponse
+      title: ListIncomingNonHumanIdentityTransfersResponse
       additionalProperties: false
     identity.v1.ListJoinableTenantsRequest:
       type: object
@@ -12973,15 +12721,67 @@ components:
              does not forward.
       title: ListMyTenantsResponse
       additionalProperties: false
+    identity.v1.ListNonHumanIdentitiesRequest:
+      type: object
+      properties:
+        ownerUserId:
+          type: string
+          title: owner_user_id
+          description: |-
+            owner_user_id names the owner whose non-human identities to list. Empty
+             means the caller. Naming anyone else requires the admin role.
+      title: ListNonHumanIdentitiesRequest
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentitiesResponse:
+      type: object
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.User'
+          title: agents
+      title: ListNonHumanIdentitiesResponse
+      additionalProperties: false
+      description: |-
+        ListNonHumanIdentitiesResponse lists every non-human identity of the owner.
+         Creation stops at GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER, but a merge
+         can carry an owner past it, so the list is complete rather than capped.
+    identity.v1.ListNonHumanIdentityDelegationsRequest:
+      type: object
+      properties:
+        afterDelegationId:
+          type: string
+          title: after_delegation_id
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: 1..100; zero selects 50.
+      title: ListNonHumanIdentityDelegationsRequest
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentityDelegationsResponse:
+      type: object
+      properties:
+        delegations:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentityDelegation'
+          title: delegations
+        nextCursor:
+          type: string
+          title: next_cursor
+          description: Empty ends listing.
+      title: ListNonHumanIdentityDelegationsResponse
+      additionalProperties: false
     identity.v1.ListNonHumanIdentityKeysRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
+          title: non_human_identity_id
           description: |-
-            agent_user_id is an agent account of the caller's project that the
-             caller owns, or any one when the caller is a project admin.
+            non_human_identity_id is a non-human identity of the caller's project that
+             the caller owns, or any one when the caller is a project admin.
         afterKeyId:
           type: string
           title: after_key_id
@@ -13002,13 +12802,69 @@ components:
             $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
           title: keys
           description: |-
-            keys are the agent's non-human identity keys in key_id order. A revoked
-             key stays listed until the sweeper deletes it, a year after it stopped.
+            keys are the non-human identity's non-human identity keys in key_id order.
+             A revoked key stays listed until the sweeper deletes it, a year after it
+             stopped.
         nextCursor:
           type: string
           title: next_cursor
           description: next_cursor is the last key_id of this page; empty when the page is.
       title: ListNonHumanIdentityKeysResponse
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentityMachineIdentitiesRequest:
+      type: object
+      properties:
+        machineId:
+          type: string
+          title: machine_id
+        proof:
+          title: proof
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineProof'
+        offset:
+          type: integer
+          title: offset
+          format: int32
+      title: ListNonHumanIdentityMachineIdentitiesRequest
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentityMachineIdentitiesResponse:
+      type: object
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.User'
+          title: agents
+        nextOffset:
+          type: integer
+          title: next_offset
+          format: int32
+          description: -1 ends listing, including filtered empty pages.
+      title: ListNonHumanIdentityMachineIdentitiesResponse
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentityMachinesRequest:
+      type: object
+      properties:
+        afterMachineId:
+          type: string
+          title: after_machine_id
+        limit:
+          type: integer
+          title: limit
+          format: int32
+      title: ListNonHumanIdentityMachinesRequest
+      additionalProperties: false
+    identity.v1.ListNonHumanIdentityMachinesResponse:
+      type: object
+      properties:
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachine'
+          title: machines
+        nextCursor:
+          type: string
+          title: next_cursor
+      title: ListNonHumanIdentityMachinesResponse
       additionalProperties: false
     identity.v1.ListOAuthClientsRequest:
       type: object
@@ -13221,12 +13077,12 @@ components:
           type: string
           title: search
           description: optional substring match on email, name or username
-        includeAgents:
+        includeNonHumanIdentities:
           type: boolean
-          title: include_agents
+          title: include_non_human_identities
           description: |-
-            include_agents lists agent accounts too. Without it only people are
-             listed.
+            include_non_human_identities lists non-human identities too. Without it
+             only people are listed.
       title: ListUsersRequest
       additionalProperties: false
       description: |-
@@ -13498,13 +13354,13 @@ components:
           description: |-
             user_ids are the accounts, in ascending order, that are members of the
              tenant and whose VERIFIED phone number hashes to one of the request's
-             hashes. A member is one who may act in the tenant: an active membership
-             of a claimed tenant, where one through the email's domain counts only
-             while that email is verified and on a domain the tenant has verified,
-             as ListMyTenants applies it; a suspended or latent tenant has none. The
-             account must be an active person's (not anonymous, not an agent). An
-             account whose number is unverified, or that has none, never matches,
-             and the response does not say which hash matched which account.
+             hashes. A member is one who may act in the tenant: an active membership of
+             a claimed tenant, where one through the email's domain counts only while
+             that email is verified and on a domain the tenant has verified, as
+             ListMyTenants applies it; a suspended or latent tenant has none. The
+             account must be an active person's (not anonymous, not a non-human
+             identity). An account whose number is unverified, or that has none, never
+             matches, and the response does not say which hash matched which account.
       title: MatchTenantMemberPhonesResponse
       additionalProperties: false
     identity.v1.MergeAccountsRequest:
@@ -13647,6 +13503,61 @@ components:
       description: |-
         NativeOAuthLoginResponse mirrors OAuthLoginResponse: the backend-issued
          token pair plus the resolved user.
+    identity.v1.NonHumanIdentityAuthorizationDecision:
+      type: string
+      title: NonHumanIdentityAuthorizationDecision
+      enum:
+        - NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED
+        - NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE
+        - NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY
+    identity.v1.NonHumanIdentityDelegation:
+      type: object
+      properties:
+        delegationId:
+          type: string
+          title: delegation_id
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+        clientId:
+          type: string
+          title: client_id
+        resource:
+          type: string
+          title: resource
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+        product:
+          type: string
+          title: product
+        consentedAtMs:
+          type:
+            - integer
+            - string
+          title: consented_at_ms
+          format: int64
+        expiresAtMs:
+          type:
+            - integer
+            - string
+          title: expires_at_ms
+          format: int64
+        revokedAtMs:
+          type:
+            - integer
+            - string
+          title: revoked_at_ms
+          format: int64
+          description: Terminal; reactivation requires fresh consent.
+        machineId:
+          type: string
+          title: machine_id
+          description: Empty for browser OAuth grants; durable grants expire only on revocation.
+      title: NonHumanIdentityDelegation
+      additionalProperties: false
     identity.v1.NonHumanIdentityKey:
       type: object
       properties:
@@ -13656,9 +13567,9 @@ components:
         externalId:
           type: string
           title: external_id
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
+          title: non_human_identity_id
         labels:
           type: object
           title: labels
@@ -13675,8 +13586,9 @@ components:
           type: string
           title: owner_user_id
           description: |-
-            owner_user_id is the agent's owner when the approval was given. The key
-             is exchanged for a token only while the agent still has this owner.
+            owner_user_id is the non-human identity's owner when the approval was
+             given. The key is exchanged for a token only while the non-human identity
+             still has this owner.
         createdAt:
           title: created_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
@@ -13693,8 +13605,8 @@ components:
       title: NonHumanIdentityKey
       additionalProperties: false
       description: |-
-        NonHumanIdentityKey is one registered key as the agent's owner or a project
-         admin sees it.
+        NonHumanIdentityKey is one registered key as the non-human identity's owner
+         or a project admin sees it.
     identity.v1.NonHumanIdentityKey.LabelsEntry:
       type: object
       properties:
@@ -13721,6 +13633,106 @@ components:
          service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
          RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
          key; every reason stops the key in the same way.
+    identity.v1.NonHumanIdentityMachine:
+      type: object
+      properties:
+        machineId:
+          type: string
+          title: machine_id
+        ownerUserId:
+          type: string
+          title: owner_user_id
+        clientId:
+          type: string
+          title: client_id
+        resource:
+          type: string
+          title: resource
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+        product:
+          type: string
+          title: product
+        displayName:
+          type: string
+          title: display_name
+        selection:
+          title: selection
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineSelection'
+        createdAtMs:
+          type:
+            - integer
+            - string
+          title: created_at_ms
+          format: int64
+        revision:
+          type:
+            - integer
+            - string
+          title: revision
+          format: int64
+        revokedAtMs:
+          type:
+            - integer
+            - string
+          title: revoked_at_ms
+          format: int64
+        enginePublicKey:
+          type: string
+          title: engine_public_key
+      title: NonHumanIdentityMachine
+      additionalProperties: false
+    identity.v1.NonHumanIdentityMachineOperation:
+      type: string
+      title: NonHumanIdentityMachineOperation
+      enum:
+        - NON_HUMAN_IDENTITY_MACHINE_OPERATION_UNSPECIFIED
+        - NON_HUMAN_IDENTITY_MACHINE_OPERATION_ENROLL_IDENTITY
+        - NON_HUMAN_IDENTITY_MACHINE_OPERATION_EXCHANGE_IDENTITY
+        - NON_HUMAN_IDENTITY_MACHINE_OPERATION_LIST_IDENTITIES
+        - NON_HUMAN_IDENTITY_MACHINE_OPERATION_INSPECT_MACHINE
+    identity.v1.NonHumanIdentityMachineProof:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          title: challenge_id
+        signature:
+          type: string
+          title: signature
+          format: byte
+          description: |-
+            Ed25519 signature over the exact challenge message, or for an ECDSA P-256
+             non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
+             digest.
+      title: NonHumanIdentityMachineProof
+      additionalProperties: false
+    identity.v1.NonHumanIdentityMachineSelection:
+      type: object
+      properties:
+        allNonHumanIdentities:
+          type: boolean
+          title: all_non_human_identities
+        nonHumanIdentityIds:
+          type: array
+          items:
+            type: string
+          title: non_human_identity_ids
+        excludedNonHumanIdentityIds:
+          type: array
+          items:
+            type: string
+          title: excluded_non_human_identity_ids
+      title: NonHumanIdentityMachineSelection
+      additionalProperties: false
+      description: |-
+        Durable machine authority is separate from a human browser session. Omission
+         of selection on registration selects all current and future owned non-human
+         identities; resources still enforce their own current activation and service
+         permissions.
     identity.v1.OAuthClient:
       type: object
       properties:
@@ -13788,8 +13800,9 @@ components:
             type: string
           title: grant_types
           description: |-
-            authorization_code is required; refresh_token and agent_machine are optional. These bounds
-             do not advertise or enable either protocol flow.
+            authorization_code is required; refresh_token and
+             non_human_identity_machine are optional. These bounds do not advertise or
+             enable either protocol flow.
         disabled:
           type: boolean
           title: disabled
@@ -14701,10 +14714,12 @@ components:
         emailVerified:
           type: boolean
           title: email_verified
-        agent:
+        nonHumanIdentity:
           type: boolean
-          title: agent
-          description: agent reports an agent account, which acts for the person who owns it.
+          title: non_human_identity
+          description: |-
+            non_human_identity reports a non-human identity, which acts for the
+             person who owns it.
         child:
           type: boolean
           title: child
@@ -14734,21 +14749,6 @@ components:
         - QR_LOGIN_STATUS_REJECTED
         - QR_LOGIN_STATUS_EXPIRED
         - QR_LOGIN_STATUS_CONSUMED
-    identity.v1.ReactivateAgentRequest:
-      type: object
-      properties:
-        agentUserId:
-          type: string
-          title: agent_user_id
-      title: ReactivateAgentRequest
-      additionalProperties: false
-      description: |-
-        ReactivateAgentRequest restores a deactivated agent. It is usable again
-         only while its owner is active.
-    identity.v1.ReactivateAgentResponse:
-      type: object
-      title: ReactivateAgentResponse
-      additionalProperties: false
     identity.v1.ReactivateManagedChildAccountRequest:
       type: object
       properties:
@@ -14773,6 +14773,21 @@ components:
          USER_STATUS_ACTIVE. It refuses to move an account out of
          USER_STATUS_PENDING_PARENTAL_CONSENT — the only valid exit from that state
          is GrantParentalConsent, so reactivation cannot bypass the consent gate.
+    identity.v1.ReactivateNonHumanIdentityRequest:
+      type: object
+      properties:
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+      title: ReactivateNonHumanIdentityRequest
+      additionalProperties: false
+      description: |-
+        ReactivateNonHumanIdentityRequest restores a deactivated non-human identity.
+         It is usable again only while its owner is active.
+    identity.v1.ReactivateNonHumanIdentityResponse:
+      type: object
+      title: ReactivateNonHumanIdentityResponse
+      additionalProperties: false
     identity.v1.ReactivateProjectUserRequest:
       type: object
       properties:
@@ -14862,25 +14877,26 @@ components:
          provider, change the password or the primary email, end another session
          (RevokeSession of any session but its own, RevokeAllSessions,
          SignOutEverywhere) or delete the account. Nor does it hand out access that
-         would outlast it, whatever the account's role: it cannot connect an agent
-         or an agent machine (GetAgentAuthorization, DecideAgentAuthorization,
-         RegisterAgentMachine, SelectAgentMachineAgents), approve a non-human
-         identity key for an agent (CreateNonHumanIdentityKeyApproval), register or
+         would outlast it, whatever the account's role: it cannot connect a non-human
+         identity or a non-human identity machine (GetNonHumanIdentityAuthorization,
+         DecideNonHumanIdentityAuthorization, RegisterNonHumanIdentityMachine,
+         SelectNonHumanIdentityMachineIdentities), approve a non-human identity key
+         for a non-human identity (CreateNonHumanIdentityKeyApproval), register or
          change an OAuth client, take or use a guardian's control over a child
          (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
-         calls), give an agent to someone else (TransferAgent), change who belongs
-         to a tenant or with what role (CreateTenantInvitation,
-         RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
-         RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,
-         CreateDomain, VerifyDomain, SetDomainJoin), or, as a project admin, add,
-         merge or reactivate an account or set a role or another account's password
-         (InviteUser, CreateUser, UpdateUser, ResetUserPassword, MergeUsers,
-         ReactivateUser). So whoever got into a recovery mailbox cannot take the
-         rest of the account, take it from the owner, or hand out what removing the
-         address would not take back, before the owner has had the notice. It can
-         still sign itself out: Logout, or RevokeSession of its own session where
-         its token carries a `sid`. A session opened any other way is not held, and
-         removing every address whose hold is still in force
+         calls), give a non-human identity to someone else
+         (TransferNonHumanIdentity), change who belongs to a tenant or with what role
+         (CreateTenantInvitation, RevokeTenantInvitation, RemoveTenantMember,
+         SuspendTenantMember, RestoreTenantMember, TransferTenantOwnership,
+         SetTenantMemberRole, CreateDomain, VerifyDomain, SetDomainJoin), or, as a
+         project admin, add, merge or reactivate an account or set a role or another
+         account's password (InviteUser, CreateUser, UpdateUser, ResetUserPassword,
+         MergeUsers, ReactivateUser). So whoever got into a recovery mailbox cannot
+         take the rest of the account, take it from the owner, or hand out what
+         removing the address would not take back, before the owner has had the
+         notice. It can still sign itself out: Logout, or RevokeSession of its own
+         session where its token carries a `sid`. A session opened any other way is
+         not held, and removing every address whose hold is still in force
          (RecoveryEmail.hold_started_at) ends the hold. Merging either account is
          refused, whoever asks. Once its address is removed, such a session makes
          none of these calls, hold or not, for as long as its access token lasts:
@@ -15078,33 +15094,97 @@ components:
           title: recovery_codes
       title: RegenerateRecoveryCodesResponse
       additionalProperties: false
-    identity.v1.RegisterAgentMachineAgentKeyRequest:
+    identity.v1.RegisterNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        externalId:
+          type: string
+          title: external_id
+          description: |-
+            external_id is the provisioning service's identifier for this
+             registration and its idempotency key: one key per external_id, for life.
+             RevokeNonHumanIdentityKey names the key by it.
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+          description: |-
+            non_human_identity_id is an active non-human identity of the credential's
+             project; it becomes the token's sub.
+        labels:
+          type: object
+          title: labels
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            labels are the provisioning service's values for the key, under the
+             limits of an approval's labels. They include every label of the
+             approval, and may add others. They are copied into every token the key
+             is exchanged for.
+        publicKey:
+          type: string
+          title: public_key
+          format: byte
+          description: public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
+        algorithm:
+          title: algorithm
+          $ref: '#/components/schemas/identity.v1.KeyAlgorithm'
+        approvalId:
+          type: string
+          title: approval_id
+          description: |-
+            approval_id is an approval of the credential's project for this non-human
+             identity, unexpired, not used by another external_id, and made while the
+             non-human identity had the owner it has now. Its person becomes the
+             act.sub of every token the key is exchanged for.
+      title: RegisterNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        value:
+          type: string
+          title: value
+      title: LabelsEntry
+      additionalProperties: false
+    identity.v1.RegisterNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        keyId:
+          type: string
+          title: key_id
+      title: RegisterNonHumanIdentityKeyResponse
+      additionalProperties: false
+    identity.v1.RegisterNonHumanIdentityMachineIdentityKeyRequest:
       type: object
       properties:
         machineId:
           type: string
           title: machine_id
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
-        agentPublicKey:
+          title: non_human_identity_id
+        nonHumanIdentityPublicKey:
           type: string
-          title: agent_public_key
+          title: non_human_identity_public_key
         proof:
           title: proof
           description: Signed by the registered engine key.
-          $ref: '#/components/schemas/identity.v1.AgentMachineProof'
-      title: RegisterAgentMachineAgentKeyRequest
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineProof'
+      title: RegisterNonHumanIdentityMachineIdentityKeyRequest
       additionalProperties: false
-    identity.v1.RegisterAgentMachineAgentKeyResponse:
+    identity.v1.RegisterNonHumanIdentityMachineIdentityKeyResponse:
       type: object
       properties:
         delegationId:
           type: string
           title: delegation_id
-      title: RegisterAgentMachineAgentKeyResponse
+      title: RegisterNonHumanIdentityMachineIdentityKeyResponse
       additionalProperties: false
-    identity.v1.RegisterAgentMachineRequest:
+    identity.v1.RegisterNonHumanIdentityMachineRequest:
       type: object
       properties:
         machineId:
@@ -15134,80 +15214,16 @@ components:
           description: Ed25519 public key, 64 lowercase hex characters.
         selection:
           title: selection
-          $ref: '#/components/schemas/identity.v1.AgentMachineSelection'
-      title: RegisterAgentMachineRequest
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineSelection'
+      title: RegisterNonHumanIdentityMachineRequest
       additionalProperties: false
-    identity.v1.RegisterAgentMachineResponse:
+    identity.v1.RegisterNonHumanIdentityMachineResponse:
       type: object
       properties:
         machine:
           title: machine
-          $ref: '#/components/schemas/identity.v1.AgentMachine'
-      title: RegisterAgentMachineResponse
-      additionalProperties: false
-    identity.v1.RegisterNonHumanIdentityKeyRequest:
-      type: object
-      properties:
-        externalId:
-          type: string
-          title: external_id
-          description: |-
-            external_id is the provisioning service's identifier for this
-             registration and its idempotency key: one key per external_id, for life.
-             RevokeNonHumanIdentityKey names the key by it.
-        agentUserId:
-          type: string
-          title: agent_user_id
-          description: |-
-            agent_user_id is an active agent account of the credential's project; it
-             becomes the token's sub.
-        labels:
-          type: object
-          title: labels
-          additionalProperties:
-            type: string
-            title: value
-          description: |-
-            labels are the provisioning service's values for the key, under the
-             limits of an approval's labels. They include every label of the
-             approval, and may add others. They are copied into every token the key
-             is exchanged for.
-        publicKey:
-          type: string
-          title: public_key
-          format: byte
-          description: public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
-        algorithm:
-          title: algorithm
-          $ref: '#/components/schemas/identity.v1.KeyAlgorithm'
-        approvalId:
-          type: string
-          title: approval_id
-          description: |-
-            approval_id is an approval of the credential's project for this agent,
-             unexpired, not used by another external_id, and made while the agent had
-             the owner it has now. Its person becomes the act.sub of every token the
-             key is exchanged for.
-      title: RegisterNonHumanIdentityKeyRequest
-      additionalProperties: false
-    identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry:
-      type: object
-      properties:
-        key:
-          type: string
-          title: key
-        value:
-          type: string
-          title: value
-      title: LabelsEntry
-      additionalProperties: false
-    identity.v1.RegisterNonHumanIdentityKeyResponse:
-      type: object
-      properties:
-        keyId:
-          type: string
-          title: key_id
-      title: RegisterNonHumanIdentityKeyResponse
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachine'
+      title: RegisterNonHumanIdentityMachineResponse
       additionalProperties: false
     identity.v1.RemoveGroupMemberRequest:
       type: object
@@ -15534,41 +15550,17 @@ components:
              "active", or "inactive" for one through the email's domain whose email
              is not on a domain the tenant has verified when it is restored.
           $ref: '#/components/schemas/identity.v1.TenantMembership'
-        agentsLeftDeactivated:
+        nonHumanIdentitiesLeftDeactivated:
           type: integer
-          title: agents_left_deactivated
+          title: non_human_identities_left_deactivated
           format: int32
           description: |-
-            agents_left_deactivated is how many of the member's agents stay
-             deactivated: suspending, removing or resetting an account the tenant
-             manages deactivates its agents, and a restore does not bring them back,
-             so their owner reactivates each (ReactivateAgent). 0 for an account the
-             tenant does not manage.
+            non_human_identities_left_deactivated is how many of the member's
+             non-human identities stay deactivated: suspending, removing or resetting
+             an account the tenant manages deactivates its non-human identities, and a
+             restore does not bring them back, so their owner reactivates each
+             (ReactivateNonHumanIdentity). 0 for an account the tenant does not manage.
       title: RestoreTenantMemberResponse
-      additionalProperties: false
-    identity.v1.RevokeAgentDelegationRequest:
-      type: object
-      properties:
-        delegationId:
-          type: string
-          title: delegation_id
-      title: RevokeAgentDelegationRequest
-      additionalProperties: false
-    identity.v1.RevokeAgentDelegationResponse:
-      type: object
-      title: RevokeAgentDelegationResponse
-      additionalProperties: false
-    identity.v1.RevokeAgentMachineRequest:
-      type: object
-      properties:
-        machineId:
-          type: string
-          title: machine_id
-      title: RevokeAgentMachineRequest
-      additionalProperties: false
-    identity.v1.RevokeAgentMachineResponse:
-      type: object
-      title: RevokeAgentMachineResponse
       additionalProperties: false
     identity.v1.RevokeAllSessionsRequest:
       type: object
@@ -15610,6 +15602,18 @@ components:
       description: |-
         Every session and refresh token of the child is invalidated
          unconditionally: a revoked session cannot refresh.
+    identity.v1.RevokeNonHumanIdentityDelegationRequest:
+      type: object
+      properties:
+        delegationId:
+          type: string
+          title: delegation_id
+      title: RevokeNonHumanIdentityDelegationRequest
+      additionalProperties: false
+    identity.v1.RevokeNonHumanIdentityDelegationResponse:
+      type: object
+      title: RevokeNonHumanIdentityDelegationResponse
+      additionalProperties: false
     identity.v1.RevokeNonHumanIdentityKeyRequest:
       type: object
       properties:
@@ -15642,6 +15646,18 @@ components:
              the external_id has no key.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: RevokeNonHumanIdentityKeyResponse
+      additionalProperties: false
+    identity.v1.RevokeNonHumanIdentityMachineRequest:
+      type: object
+      properties:
+        machineId:
+          type: string
+          title: machine_id
+      title: RevokeNonHumanIdentityMachineRequest
+      additionalProperties: false
+    identity.v1.RevokeNonHumanIdentityMachineResponse:
+      type: object
+      title: RevokeNonHumanIdentityMachineResponse
       additionalProperties: false
     identity.v1.RevokeParentalConsentRequest:
       type: object
@@ -15708,7 +15724,7 @@ components:
           $ref: '#/components/schemas/identity.v1.TenantInvitation'
       title: RevokeTenantInvitationResponse
       additionalProperties: false
-    identity.v1.SelectAgentMachineAgentsRequest:
+    identity.v1.SelectNonHumanIdentityMachineIdentitiesRequest:
       type: object
       properties:
         machineId:
@@ -15722,16 +15738,16 @@ components:
           format: int64
         selection:
           title: selection
-          $ref: '#/components/schemas/identity.v1.AgentMachineSelection'
-      title: SelectAgentMachineAgentsRequest
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachineSelection'
+      title: SelectNonHumanIdentityMachineIdentitiesRequest
       additionalProperties: false
-    identity.v1.SelectAgentMachineAgentsResponse:
+    identity.v1.SelectNonHumanIdentityMachineIdentitiesResponse:
       type: object
       properties:
         machine:
           title: machine
-          $ref: '#/components/schemas/identity.v1.AgentMachine'
-      title: SelectAgentMachineAgentsResponse
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityMachine'
+      title: SelectNonHumanIdentityMachineIdentitiesResponse
       additionalProperties: false
     identity.v1.SendEmailVerificationRequest:
       type: object
@@ -16207,14 +16223,16 @@ components:
     identity.v1.StopNonHumanIdentityKeyRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
-          description: agent_user_id is the agent account the key belongs to.
+          title: non_human_identity_id
+          description: non_human_identity_id is the non-human identity the key belongs to.
         keyId:
           type: string
           title: key_id
-          description: key_id is a key_id ListNonHumanIdentityKeys returned for that agent.
+          description: |-
+            key_id is a key_id ListNonHumanIdentityKeys returned for that non-human
+             identity.
       title: StopNonHumanIdentityKeyRequest
       additionalProperties: false
     identity.v1.StopNonHumanIdentityKeyResponse:
@@ -16480,41 +16498,44 @@ components:
          refresh token is consumed, so the same token still rotates: the client may
          retry with it, without tenant_id or once the reason is gone. Only this
          detail says so; see RefreshTokenRequest.tenant_id.
-    identity.v1.TransferAgentRequest:
+    identity.v1.TransferNonHumanIdentityRequest:
       type: object
       properties:
-        agentUserId:
+        nonHumanIdentityId:
           type: string
-          title: agent_user_id
+          title: non_human_identity_id
         newOwnerUserId:
           type: string
           title: new_owner_user_id
-      title: TransferAgentRequest
+      title: TransferNonHumanIdentityRequest
       additionalProperties: false
       description: |-
-        TransferAgentRequest offers the agent to another active person in the
-         same project. Ownership changes only when the recipient accepts
-         (AcceptAgentTransfer); until then the agent stays with its owner and
-         carries the recipient in pending_owner_user_id. A new offer replaces a
-         pending one. The recipient's per-owner cap is checked when they accept.
-         The offer is written only while the agent still has the owner the call
-         was authorized against; one that raced a change of owner is refused with
-         PERMISSION_DENIED, and the caller re-reads the agent.
+        TransferNonHumanIdentityRequest offers the non-human identity to another
+         active person in the same project. Ownership changes only when the recipient
+         accepts (AcceptNonHumanIdentityTransfer); until then the non-human identity
+         stays with its owner and carries the recipient in pending_owner_user_id. A
+         new offer replaces a pending one. The recipient's per-owner cap is checked
+         when they accept. The offer is written only while the non-human identity
+         still has the owner the call was authorized against; one that raced a change
+         of owner is refused with PERMISSION_DENIED, and the caller re-reads the
+         non-human identity.
 
-         One exception: a project admin's transfer of an orphan (an agent whose
-         owner no longer exists) takes effect at once, under the recipient's cap,
-         because nobody is left to hand the agent over. Its sessions end.
-    identity.v1.TransferAgentResponse:
+         One exception: a project admin's transfer of an orphan (a non-human identity
+         whose owner no longer exists) takes effect at once, under the recipient's
+         cap, because nobody is left to hand the non-human identity over. Its
+         sessions end.
+    identity.v1.TransferNonHumanIdentityResponse:
       type: object
       properties:
         agent:
           title: agent
           $ref: '#/components/schemas/identity.v1.User'
-      title: TransferAgentResponse
+      title: TransferNonHumanIdentityResponse
       additionalProperties: false
       description: |-
-        TransferAgentResponse returns the agent: with pending_owner_user_id set
-         for an offer, or with its new owner_user_id for an orphan's reassignment.
+        TransferNonHumanIdentityResponse returns the non-human identity: with
+         pending_owner_user_id set for an offer, or with its new owner_user_id for an
+         orphan's reassignment.
     identity.v1.TransferTenantOwnershipRequest:
       type: object
       properties:
@@ -16566,32 +16587,6 @@ components:
       type: object
       title: UnlinkIdentityResponse
       additionalProperties: false
-    identity.v1.UpdateAgentRequest:
-      type: object
-      properties:
-        agentUserId:
-          type: string
-          title: agent_user_id
-        name:
-          type: string
-          title: name
-          description: name is required.
-        avatarUrl:
-          type: string
-          title: avatar_url
-      title: UpdateAgentRequest
-      additionalProperties: false
-      description: |-
-        UpdateAgentRequest replaces the agent's name and avatar. Both are written:
-         an empty avatar_url clears it.
-    identity.v1.UpdateAgentResponse:
-      type: object
-      properties:
-        agent:
-          title: agent
-          $ref: '#/components/schemas/identity.v1.User'
-      title: UpdateAgentResponse
-      additionalProperties: false
     identity.v1.UpdateGroupRequest:
       type: object
       properties:
@@ -16616,6 +16611,32 @@ components:
           title: group
           $ref: '#/components/schemas/identity.v1.Group'
       title: UpdateGroupResponse
+      additionalProperties: false
+    identity.v1.UpdateNonHumanIdentityRequest:
+      type: object
+      properties:
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+        name:
+          type: string
+          title: name
+          description: name is required.
+        avatarUrl:
+          type: string
+          title: avatar_url
+      title: UpdateNonHumanIdentityRequest
+      additionalProperties: false
+      description: |-
+        UpdateNonHumanIdentityRequest replaces the non-human identity's name and
+         avatar. Both are written: an empty avatar_url clears it.
+    identity.v1.UpdateNonHumanIdentityResponse:
+      type: object
+      properties:
+        agent:
+          title: agent
+          $ref: '#/components/schemas/identity.v1.User'
+      title: UpdateNonHumanIdentityResponse
       additionalProperties: false
     identity.v1.UpdateOAuthClientRequest:
       type: object
@@ -17112,24 +17133,26 @@ components:
              user chooses their own password through CompleteRequiredPasswordChange.
         kind:
           title: kind
-          description: kind is PERSON for every account except an agent.
+          description: kind is HUMAN for every account except a non-human identity.
           $ref: '#/components/schemas/identity.v1.UserKind'
         ownerUserId:
           type: string
           title: owner_user_id
           description: |-
-            owner_user_id is set on an agent: the person in the same project who
-             owns it. Empty on a person. It can name an account that no longer exists
-             once the owner was deleted; such an agent (an orphan) is unusable until
-             a project admin transfers it (TransferAgent) to a new owner.
+            owner_user_id is set on a non-human identity: the person in the same
+             project who owns it. Empty on a person. It can name an account that no
+             longer exists once the owner was deleted; such a non-human identity (an
+             orphan) is unusable until a project admin transfers it
+             (TransferNonHumanIdentity) to a new owner.
         pendingOwnerUserId:
           type: string
           title: pending_owner_user_id
           description: |-
-            pending_owner_user_id is set on an agent while a transfer to that
-             person awaits their answer (AcceptAgentTransfer, DeclineAgentTransfer).
-             The agent stays with owner_user_id until it is accepted. Empty when no
-             transfer is pending, and always empty on a person.
+            pending_owner_user_id is set on a non-human identity while a transfer to
+             that person awaits their answer (AcceptNonHumanIdentityTransfer,
+             DeclineNonHumanIdentityTransfer). The non-human identity stays with
+             owner_user_id until it is accepted. Empty when no transfer is pending, and
+             always empty on a person.
         dateOfBirthUnixMs:
           type:
             - integer
@@ -17147,11 +17170,13 @@ components:
       title: UserKind
       enum:
         - USER_KIND_UNSPECIFIED
-        - USER_KIND_PERSON
-        - USER_KIND_AGENT
+        - USER_KIND_HUMAN
+        - USER_KIND_NON_HUMAN
       description: |-
-        UserKind says what an account is. Every account is a PERSON unless it was
-         created as an AGENT: a non-human account a person owns (see CreateAgent).
+        UserKind says what an account is: an identity is either human or non-human.
+         Every account is HUMAN unless it was created as a non-human identity, an
+         account that is not a person and that a person owns (see
+         CreateNonHumanIdentity).
     identity.v1.UserStatus:
       type: string
       title: UserStatus

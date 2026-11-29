@@ -37,18 +37,19 @@ enum AgeBand {
   AGE_BAND_ADULT = 3; // at/above the adult age
 }
 
-// UserKind says what an account is. Every account is a PERSON unless it was
-// created as an AGENT: a non-human account a person owns (see
+// UserKind says what an account is: an identity is either human or non-human.
+// Every account is HUMAN unless it was created as a non-human identity, an
+// account that is not a person and that a person owns (see
 // CreateNonHumanIdentity).
 enum UserKind {
   // UNSPECIFIED is never sent by a server that knows about non-human
   // identities; a server that predates them leaves the field unset. Treat it
-  // as PERSON.
+  // as HUMAN.
   USER_KIND_UNSPECIFIED = 0;
   USER_KIND_HUMAN = 1;
-  // AGENT has no sign-in method of any kind and is usable only while its owner
-  // is an active person. A token issued to a non-human identity carries the
-  // claim kind="non_human".
+  // NON_HUMAN has no sign-in method of any kind and is usable only while its
+  // owner is an active person. A token issued to a non-human identity carries
+  // the claim kind="non_human".
   USER_KIND_NON_HUMAN = 2;
 }
 
@@ -125,7 +126,7 @@ message User {
   // PasswordLogin with it is refused `password_change_required` until the
   // user chooses their own password through CompleteRequiredPasswordChange.
   bool password_change_required = 31;
-  // kind is PERSON for every account except a non-human identity.
+  // kind is HUMAN for every account except a non-human identity.
   UserKind kind = 32;
   // owner_user_id is set on a non-human identity: the person in the same
   // project who owns it. Empty on a person. It can name an account that no
@@ -1298,9 +1299,9 @@ message RevokeParentalConsentResponse {
   UserStatus child_status = 2;
 }
 
-// ─── Non-human identities ─────────────────────────────────────────────────
-// A non-human identity is a non-human account owned by a person: an assistant
-// that acts alongside people in an application. It has a name, an avatar, a
+// ─── Non-human identities ───────────────────────────────────────────
+// A non-human identity is an account that is not a person and that a person
+// owns: an assistant that acts alongside people in an application. It has a name, an avatar, a
 // project and a status like any account, but no sign-in method of any kind —
 // no password, passkey, linked provider, email, phone or username. Every RPC
 // here is authorized for the non-human identity's owner or a project admin,
@@ -3531,8 +3532,8 @@ message ProjectUser {
   string role = 5;
   UserStatus status = 6;
   bool email_verified = 7;
-  // non-human identity reports a non-human identity, which acts for the person
-  // who owns it.
+  // non_human_identity reports a non-human identity, which acts for the
+  // person who owns it.
   bool non_human_identity = 8;
   // child reports an account a guardian manages. Such an account carries
   // only user_id, username, role, status and created_at.
@@ -4775,7 +4776,8 @@ service IdentityService {
   rpc ReactivateManagedChildAccount(ReactivateManagedChildAccountRequest) returns (ReactivateManagedChildAccountResponse);
   rpc DeleteManagedChildAccount(DeleteManagedChildAccountRequest) returns (DeleteManagedChildAccountResponse);
 
-  // Non-human identities — non-human accounts a person owns. Each RPC is
+  // Non-human identities — accounts that are not people, each owned by a
+  // person. Each RPC is
   // authorized for the non-human identity's owner or a project admin, and
   // answering a transfer for its recipient alone; any other caller gets the
   // same PERMISSION_DENIED whether or not the non-human identity exists. A
@@ -5728,10 +5730,9 @@ service IdentityService {
 
 // ─── Non-human identity keys (machine credential) ───────────────────
 
-// A non-human identity is an identity that is not a person; in this service it
-// is a non-human identity. A non-human identity key is a key registered for
-// one non-human identity, which its holder exchanges for the non-human
-// identity's access tokens. A person signed in to the project approves it:
+// A non-human identity is an identity that is not a person. A non-human
+// identity key is a key registered for one, which its holder exchanges for the
+// non-human identity's access tokens. A person signed in to the project approves it:
 // CreateNonHumanIdentityKeyApproval records, under that person's session, a
 // single-use approval for the non-human identity and a set of labels. A
 // provisioning service then registers, with that approval, the public half of
