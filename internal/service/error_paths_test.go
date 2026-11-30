@@ -146,7 +146,7 @@ func TestAcceptInvitation_FindByEmailErrors(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAcceptInvitation_UpdateUserErrors(t *testing.T) {
+func TestAcceptInvitation_StoreErrors(t *testing.T) {
 	r := newErrorRepo()
 	u := seedUser(r.fakeRepo, "upd-err@example.com", "", "invited")
 	rawToken := "upd-tok"
@@ -155,11 +155,11 @@ func TestAcceptInvitation_UpdateUserErrors(t *testing.T) {
 		TokenHash: tokenHash, Email: "upd-err@example.com", UserID: u.ID,
 		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
 	})
-	r.failUpdateUser = true
+	r.failAcceptInvitation = true
 	svc := newTestAuthServiceErr(t, r)
 
 	_, err := svc.AcceptInvitation(context.Background(), rawToken, strongPW, "", "", "")
-	require.Error(t, err)
+	require.ErrorIs(t, err, errInjected)
 }
 
 func TestAcceptInvitation_IssueTokensFails(t *testing.T) {

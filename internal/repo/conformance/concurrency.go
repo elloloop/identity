@@ -58,6 +58,12 @@ func RunConcurrencyConformance(t *testing.T, driver Driver) {
 	t.Helper()
 
 	t.Run(driver.Name+"/Concurrency", func(t *testing.T) {
+		// An acceptance racing the demotion of its inviter ends consistently
+		// whichever wins: accepted whole, or refused with nothing written.
+		t.Run("ConcurrentAcceptVsDemotion_Consistent", func(t *testing.T) {
+			runAcceptVsDemotion(t, driver)
+		})
+
 		// Durability: N goroutines each create a distinct refresh token
 		// concurrently; after a barrier, every token must be readable.
 		// A backend that drops a write under contention fails here.

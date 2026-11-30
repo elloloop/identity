@@ -140,12 +140,30 @@ func TestConformance(t *testing.T) {
 			seedProject(constructCtx(t), t, pg, projectID)
 			return pg.WithProject(projectID)
 		},
-		Now:    conformanceNow,
-		Elapse: conformanceElapse,
+		Now:            conformanceNow,
+		Elapse:         conformanceElapse,
+		SeedInvitation: seedInvitation,
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
+}
+
+// seedInvitation writes inv as an account invitation of repo's project, as the
+// graph does.
+func seedInvitation(t *testing.T, repo service.Repository, inv service.InvitationRecord) string {
+	t.Helper()
+	scoped := repo.(*pgRepository)
+	id := newID()
+	_, err := scoped.pool.Exec(context.Background(), `
+		INSERT INTO user_invitations
+		  (id, project_id, token_hash, email, user_id, invited_by, role,
+		   expires_at_ms, accepted_at_ms, created_at_ms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		id, scoped.projectID, inv.TokenHash, inv.Email, inv.UserID, inv.InvitedBy, inv.Role,
+		inv.ExpiresAt, inv.AcceptedAt, inv.CreatedAt)
+	require.NoError(t, err)
+	return id
 }
 
 // seedProject inserts the projects(id) row a project-scoped data-plane write

@@ -437,13 +437,10 @@ var userFieldColumns = map[string]struct {
 	"password_change_required": {"password_change_required", "bool"},
 }
 
-func (r *pgRepository) UpdateUser(ctx context.Context, userID string, fields map[string]any) error {
-	if userID == "" {
-		return errors.New("postgres: UpdateUser: missing user id")
-	}
-	if len(fields) == 0 {
-		return nil
-	}
+// userUpdateStatement is the UPDATE that writes fields on userID of
+// projectID and its arguments, or "" when none of fields maps to a column.
+// UpdateUser runs it alone and AcceptInvitation inside its transaction.
+func userUpdateStatement(projectID, userID string, fields map[string]any) (string, []any) {
 	sets := make([]string, 0, len(fields))
 	args := make([]any, 0, len(fields)+2)
 	idx := 1
@@ -481,13 +478,26 @@ func (r *pgRepository) UpdateUser(ctx context.Context, userID string, fields map
 		idx++
 	}
 	if len(sets) == 0 {
-		return nil
+		return "", nil
 	}
-	args = append(args, r.projectID, userID)
-	q := fmt.Sprintf(
+	args = append(args, projectID, userID)
+	return fmt.Sprintf(
 		`UPDATE users SET %s WHERE project_id = $%d AND id = $%d`,
 		strings.Join(sets, ", "), idx, idx+1,
-	)
+	), args
+}
+
+func (r *pgRepository) UpdateUser(ctx context.Context, userID string, fields map[string]any) error {
+	if userID == "" {
+		return errors.New("postgres: UpdateUser: missing user id")
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	q, args := userUpdateStatement(r.projectID, userID, fields)
+	if q == "" {
+		return nil
+	}
 	email, _ := fields["email"].(string)
 	_, err := r.execHoldingAddress(ctx, "UpdateUser", email, q, args...)
 	return err
