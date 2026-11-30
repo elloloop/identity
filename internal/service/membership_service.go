@@ -236,7 +236,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		return nil, err
 	}
 
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role}); err != nil {
 		return nil, err
 	}
 	if err := s.refuseManagedAddress(ctx, projectID, tenantID, normEmail); err != nil {
@@ -944,11 +944,15 @@ func (s *MembershipService) requireTenantAdminOver(ctx context.Context, projectI
 }
 
 // tenantAct is what a tenant-admin call does, for the rules that depend on
-// it: the member it acts on, if any, and whether it moves the tenant's
-// ownership.
+// it: the member it acts on, if any, whether it moves the tenant's
+// ownership, and the role it gives an account, if it gives one.
 type tenantAct struct {
 	member    string
 	ownership bool
+	// grant is the role the call gives (an invitation's, a managed
+	// account's): never above the caller's own, and a non-human identity
+	// gives only the member role.
+	grant string
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -997,6 +1001,9 @@ func authorizeTenantAdmin(ctx context.Context, c tenantAdminCheck, projectID, te
 	if err := c.refuseNonHumanAuthority(ctx, projectID, tenantID, caller); err != nil {
 		return nil, err
 	}
+	if roleRank(c.act.grant) > roleRank(m.Role) {
+		return nil, fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
+	}
 	var sessions Repository
 	if c.accounts != nil {
 		sessions = c.accounts.WithProject(projectID)
@@ -1042,7 +1049,8 @@ func normalizeInvitationEmail(emailAddr string) (string, error) {
 }
 
 // normalizeInvitationRole defaults a blank role to member and rejects an
-// unknown one. Only the three known roles may be granted via an invitation.
+// unknown one. Only the three known roles may be named in an invitation; which
+// of them the inviter may give is tenantAct.grant's rule.
 func normalizeInvitationRole(role string) (string, error) {
 	switch r := strings.TrimSpace(strings.ToLower(role)); r {
 	case "":
@@ -1087,6 +1095,8 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 		return refuse("admin_roles_off")
 	case c.act.ownership:
 		return refuse("non_human_ownership")
+	case roleRank(c.act.grant) > roleRank(RoleMember):
+		return refuse("non_human_grant")
 	case c.act.member == "":
 		return nil
 	}

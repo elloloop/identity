@@ -184,9 +184,10 @@ docker run ... \\
     <code>tenant_ownership_transferred</code>. A transfer is not idempotent:
     once it succeeds the caller is an admin, so a retry is
     <code>PERMISSION_DENIED</code>; a client that lost the response reads
-    <code>ListTenantMembers</code> to see where ownership stands. An admin
-    can still invite an owner, themselves included, so being the owner does
-    not yet keep a tenant from its admins (tracked in
+    <code>ListTenantMembers</code> to see where ownership stands. An
+    invitation gives at most the role its inviter holds, and a non-human
+    identity invites only as a member, so an admin cannot invite an owner.
+    An admin can still remove an owner who is not the last (tracked in
     <a href="https://github.com/elloloop/identity/issues/657">issue #657,
     admins can make themselves owners</a>).
   </p>
