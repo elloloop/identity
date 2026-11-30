@@ -1487,7 +1487,7 @@ message DeactivateNonHumanIdentityRequest {
 message DeactivateNonHumanIdentityResponse {}
 
 // ReactivateNonHumanIdentityRequest restores a deactivated non-human identity.
-// It is usable again only while its owner is active.
+// Its owner's standing does not decide it.
 message ReactivateNonHumanIdentityRequest {
   string non_human_identity_id = 1;
 }
@@ -3723,65 +3723,115 @@ message CreateProjectNonHumanIdentityRequest {
   // the project, so it names the human of the project the identity acts for.
   CreateNonHumanIdentityRequest request = 2;
 }
+// CreateProjectNonHumanIdentityResponse is CreateProjectNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+message CreateProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
 
 message UpdateProjectNonHumanIdentityRequest {
   string project_id = 1;
   UpdateNonHumanIdentityRequest request = 2;
+}
+// UpdateProjectNonHumanIdentityResponse is UpdateProjectNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+message UpdateProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
 message DeactivateProjectNonHumanIdentityRequest {
   string project_id = 1;
   DeactivateNonHumanIdentityRequest request = 2;
 }
+// DeactivateProjectNonHumanIdentityResponse is DeactivateProjectNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+message DeactivateProjectNonHumanIdentityResponse {}
 
 message ReactivateProjectNonHumanIdentityRequest {
   string project_id = 1;
   ReactivateNonHumanIdentityRequest request = 2;
 }
+// ReactivateProjectNonHumanIdentityResponse is ReactivateProjectNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+message ReactivateProjectNonHumanIdentityResponse {}
 
 message DeleteProjectNonHumanIdentityRequest {
   string project_id = 1;
   DeleteNonHumanIdentityRequest request = 2;
 }
+// DeleteProjectNonHumanIdentityResponse is DeleteProjectNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+message DeleteProjectNonHumanIdentityResponse {}
 
 message TransferProjectNonHumanIdentityRequest {
   string project_id = 1;
   TransferNonHumanIdentityRequest request = 2;
+}
+// TransferProjectNonHumanIdentityResponse is TransferProjectNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+message TransferProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
 message AddProjectNonHumanIdentityKeyRequest {
   string project_id = 1;
   AddNonHumanIdentityKeyRequest request = 2;
 }
+// AddProjectNonHumanIdentityKeyResponse is AddProjectNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+message AddProjectNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
 
 message ListProjectNonHumanIdentityKeysRequest {
   string project_id = 1;
   ListNonHumanIdentityKeysRequest request = 2;
+}
+// ListProjectNonHumanIdentityKeysResponse is ListProjectNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+message ListProjectNonHumanIdentityKeysResponse {
+  // keys are the identity's keys, the ones that have stopped included until
+  // the sweeper deletes them, newest first.
+  repeated NonHumanIdentityKey keys = 1;
 }
 
 message RevokeProjectNonHumanIdentityKeyRequest {
   string project_id = 1;
   RevokeNonHumanIdentityKeyRequest request = 2;
 }
+// RevokeProjectNonHumanIdentityKeyResponse is RevokeProjectNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+message RevokeProjectNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
 
 message ListProjectNonHumanIdentitySessionsRequest {
   string project_id = 1;
   ListNonHumanIdentitySessionsRequest request = 2;
+}
+// ListProjectNonHumanIdentitySessionsResponse is ListProjectNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+message ListProjectNonHumanIdentitySessionsResponse {
+  // sessions are the identity's live sessions, newest first.
+  repeated NonHumanIdentitySession sessions = 1;
 }
 
 message RevokeProjectNonHumanIdentitySessionsRequest {
   string project_id = 1;
   RevokeNonHumanIdentitySessionsRequest request = 2;
 }
+// RevokeProjectNonHumanIdentitySessionsResponse is RevokeProjectNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+message RevokeProjectNonHumanIdentitySessionsResponse {
+  // revoked is how many sessions the call ended.
+  int32 revoked = 1;
+}
 
 message SetProjectNonHumanIdentityRoleRequest {
   string project_id = 1;
   SetNonHumanIdentityRoleRequest request = 2;
 }
+// SetProjectNonHumanIdentityRoleResponse is SetProjectNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+message SetProjectNonHumanIdentityRoleResponse {
+  User non_human_identity = 1;
+}
 
 message SetProjectNonHumanIdentityAllowedNetworksRequest {
   string project_id = 1;
   SetNonHumanIdentityAllowedNetworksRequest request = 2;
+}
+// SetProjectNonHumanIdentityAllowedNetworksResponse is SetProjectNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+message SetProjectNonHumanIdentityAllowedNetworksResponse {
+  User non_human_identity = 1;
 }
 
 message SuspendProjectNonHumanIdentitiesRequest {
@@ -3789,6 +3839,11 @@ message SuspendProjectNonHumanIdentitiesRequest {
   // request.scope is the project or one owner; the console does not suspend
   // a tenant's identities (INVALID_ARGUMENT).
   SuspendNonHumanIdentitiesRequest request = 2;
+}
+// SuspendProjectNonHumanIdentitiesResponse is SuspendProjectNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+message SuspendProjectNonHumanIdentitiesResponse {
+  // non_human_identity_ids are the identities the call suspended.
+  repeated string non_human_identity_ids = 1;
 }
 
 // ─── Project members (admin) ──────────────────────────────────────────
@@ -4901,33 +4956,33 @@ service IdentityService {
   // secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
   // needs a sign-in within the project's enrollment_reauth_max_age_seconds.
   // An id that names no non-human identity of the project is NOT_FOUND.
-  rpc AdminCreateNonHumanIdentity(AdminCreateNonHumanIdentityRequest) returns (CreateNonHumanIdentityResponse);
-  rpc AdminListNonHumanIdentities(AdminListNonHumanIdentitiesRequest) returns (ListNonHumanIdentitiesResponse) {
+  rpc AdminCreateNonHumanIdentity(AdminCreateNonHumanIdentityRequest) returns (AdminCreateNonHumanIdentityResponse);
+  rpc AdminListNonHumanIdentities(AdminListNonHumanIdentitiesRequest) returns (AdminListNonHumanIdentitiesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc AdminGetNonHumanIdentity(AdminGetNonHumanIdentityRequest) returns (AdminGetNonHumanIdentityResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  rpc AdminUpdateNonHumanIdentity(AdminUpdateNonHumanIdentityRequest) returns (UpdateNonHumanIdentityResponse);
-  rpc AdminDeactivateNonHumanIdentity(AdminDeactivateNonHumanIdentityRequest) returns (DeactivateNonHumanIdentityResponse);
-  rpc AdminReactivateNonHumanIdentity(AdminReactivateNonHumanIdentityRequest) returns (ReactivateNonHumanIdentityResponse);
-  rpc AdminDeleteNonHumanIdentity(AdminDeleteNonHumanIdentityRequest) returns (DeleteNonHumanIdentityResponse);
+  rpc AdminUpdateNonHumanIdentity(AdminUpdateNonHumanIdentityRequest) returns (AdminUpdateNonHumanIdentityResponse);
+  rpc AdminDeactivateNonHumanIdentity(AdminDeactivateNonHumanIdentityRequest) returns (AdminDeactivateNonHumanIdentityResponse);
+  rpc AdminReactivateNonHumanIdentity(AdminReactivateNonHumanIdentityRequest) returns (AdminReactivateNonHumanIdentityResponse);
+  rpc AdminDeleteNonHumanIdentity(AdminDeleteNonHumanIdentityRequest) returns (AdminDeleteNonHumanIdentityResponse);
   // Offers the identity to another owner, or, for an identity whose owner
   // was deleted, gives it to them at once.
-  rpc AdminTransferNonHumanIdentity(AdminTransferNonHumanIdentityRequest) returns (TransferNonHumanIdentityResponse);
-  rpc AdminAddNonHumanIdentityKey(AdminAddNonHumanIdentityKeyRequest) returns (AddNonHumanIdentityKeyResponse);
-  rpc AdminListNonHumanIdentityKeys(AdminListNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse) {
+  rpc AdminTransferNonHumanIdentity(AdminTransferNonHumanIdentityRequest) returns (AdminTransferNonHumanIdentityResponse);
+  rpc AdminAddNonHumanIdentityKey(AdminAddNonHumanIdentityKeyRequest) returns (AdminAddNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentityKeys(AdminListNonHumanIdentityKeysRequest) returns (AdminListNonHumanIdentityKeysResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  rpc AdminRevokeNonHumanIdentityKey(AdminRevokeNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
-  rpc AdminListNonHumanIdentitySessions(AdminListNonHumanIdentitySessionsRequest) returns (ListNonHumanIdentitySessionsResponse) {
+  rpc AdminRevokeNonHumanIdentityKey(AdminRevokeNonHumanIdentityKeyRequest) returns (AdminRevokeNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentitySessions(AdminListNonHumanIdentitySessionsRequest) returns (AdminListNonHumanIdentitySessionsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  rpc AdminRevokeNonHumanIdentitySessions(AdminRevokeNonHumanIdentitySessionsRequest) returns (RevokeNonHumanIdentitySessionsResponse);
-  rpc AdminSetNonHumanIdentityRole(AdminSetNonHumanIdentityRoleRequest) returns (SetNonHumanIdentityRoleResponse);
-  rpc AdminSetNonHumanIdentityAllowedNetworks(AdminSetNonHumanIdentityAllowedNetworksRequest) returns (SetNonHumanIdentityAllowedNetworksResponse);
-  rpc AdminSuspendNonHumanIdentities(AdminSuspendNonHumanIdentitiesRequest) returns (SuspendNonHumanIdentitiesResponse);
-  rpc AdminAddNonHumanIdentityTenantMember(AdminAddNonHumanIdentityTenantMemberRequest) returns (AddNonHumanIdentityTenantMemberResponse);
+  rpc AdminRevokeNonHumanIdentitySessions(AdminRevokeNonHumanIdentitySessionsRequest) returns (AdminRevokeNonHumanIdentitySessionsResponse);
+  rpc AdminSetNonHumanIdentityRole(AdminSetNonHumanIdentityRoleRequest) returns (AdminSetNonHumanIdentityRoleResponse);
+  rpc AdminSetNonHumanIdentityAllowedNetworks(AdminSetNonHumanIdentityAllowedNetworksRequest) returns (AdminSetNonHumanIdentityAllowedNetworksResponse);
+  rpc AdminSuspendNonHumanIdentities(AdminSuspendNonHumanIdentitiesRequest) returns (AdminSuspendNonHumanIdentitiesResponse);
+  rpc AdminAddNonHumanIdentityTenantMember(AdminAddNonHumanIdentityTenantMemberRequest) returns (AdminAddNonHumanIdentityTenantMemberResponse);
 
   // Admin help (replaces self-serve ForgotPassword)
   rpc RequestAdminHelp(RequestAdminHelpRequest) returns (RequestAdminHelpResponse);
@@ -5735,22 +5790,22 @@ service IdentityService {
   // required. A retry key (client_request_id) is scoped to the project, and
   // shared with the operator's and with every other member's: use a random
   // one.
-  rpc CreateProjectNonHumanIdentity(CreateProjectNonHumanIdentityRequest) returns (CreateNonHumanIdentityResponse);
+  rpc CreateProjectNonHumanIdentity(CreateProjectNonHumanIdentityRequest) returns (CreateProjectNonHumanIdentityResponse);
   // UpdateProjectNonHumanIdentity replaces an identity's name and avatar
   // (action "update").
-  rpc UpdateProjectNonHumanIdentity(UpdateProjectNonHumanIdentityRequest) returns (UpdateNonHumanIdentityResponse);
+  rpc UpdateProjectNonHumanIdentity(UpdateProjectNonHumanIdentityRequest) returns (UpdateProjectNonHumanIdentityResponse);
   // DeactivateProjectNonHumanIdentity suspends an identity and ends its
   // sessions (action "deactivate").
-  rpc DeactivateProjectNonHumanIdentity(DeactivateProjectNonHumanIdentityRequest) returns (DeactivateNonHumanIdentityResponse);
+  rpc DeactivateProjectNonHumanIdentity(DeactivateProjectNonHumanIdentityRequest) returns (DeactivateProjectNonHumanIdentityResponse);
   // ReactivateProjectNonHumanIdentity sets a suspended identity back to
   // active (action "reactivate").
-  rpc ReactivateProjectNonHumanIdentity(ReactivateProjectNonHumanIdentityRequest) returns (ReactivateNonHumanIdentityResponse);
+  rpc ReactivateProjectNonHumanIdentity(ReactivateProjectNonHumanIdentityRequest) returns (ReactivateProjectNonHumanIdentityResponse);
   // DeleteProjectNonHumanIdentity erases an identity for good (action
   // "delete", which a server lists only by choice).
-  rpc DeleteProjectNonHumanIdentity(DeleteProjectNonHumanIdentityRequest) returns (DeleteNonHumanIdentityResponse);
+  rpc DeleteProjectNonHumanIdentity(DeleteProjectNonHumanIdentityRequest) returns (DeleteProjectNonHumanIdentityResponse);
   // TransferProjectNonHumanIdentity offers an identity to another human of
   // the project, or gives an orphan to one at once (action "transfer").
-  rpc TransferProjectNonHumanIdentity(TransferProjectNonHumanIdentityRequest) returns (TransferNonHumanIdentityResponse);
+  rpc TransferProjectNonHumanIdentity(TransferProjectNonHumanIdentityRequest) returns (TransferProjectNonHumanIdentityResponse);
   // AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
   // the one approval a human gives. On top of the checks every action has,
   // the console session must have proved a second factor and the sign-in
@@ -5758,30 +5813,30 @@ service IdentityService {
   // non_human_identities.enrollment_reauth_max_age_seconds
   // (`reauthentication_required`, `second_factor_required`). The identity's
   // owner is emailed that someone else added the key.
-  rpc AddProjectNonHumanIdentityKey(AddProjectNonHumanIdentityKeyRequest) returns (AddNonHumanIdentityKeyResponse);
+  rpc AddProjectNonHumanIdentityKey(AddProjectNonHumanIdentityKeyRequest) returns (AddProjectNonHumanIdentityKeyResponse);
   // ListProjectNonHumanIdentityKeys lists an identity's keys.
-  rpc ListProjectNonHumanIdentityKeys(ListProjectNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse);
+  rpc ListProjectNonHumanIdentityKeys(ListProjectNonHumanIdentityKeysRequest) returns (ListProjectNonHumanIdentityKeysResponse);
   // RevokeProjectNonHumanIdentityKey revokes one key at once (action
   // "revoke_key").
-  rpc RevokeProjectNonHumanIdentityKey(RevokeProjectNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
+  rpc RevokeProjectNonHumanIdentityKey(RevokeProjectNonHumanIdentityKeyRequest) returns (RevokeProjectNonHumanIdentityKeyResponse);
   // ListProjectNonHumanIdentitySessions lists an identity's live sessions.
-  rpc ListProjectNonHumanIdentitySessions(ListProjectNonHumanIdentitySessionsRequest) returns (ListNonHumanIdentitySessionsResponse);
+  rpc ListProjectNonHumanIdentitySessions(ListProjectNonHumanIdentitySessionsRequest) returns (ListProjectNonHumanIdentitySessionsResponse);
   // RevokeProjectNonHumanIdentitySessions ends one session, or all of an
   // identity's when session_id is empty (action "revoke_sessions").
-  rpc RevokeProjectNonHumanIdentitySessions(RevokeProjectNonHumanIdentitySessionsRequest) returns (RevokeNonHumanIdentitySessionsResponse);
+  rpc RevokeProjectNonHumanIdentitySessions(RevokeProjectNonHumanIdentitySessionsRequest) returns (RevokeProjectNonHumanIdentitySessionsResponse);
   // SetProjectNonHumanIdentityRole sets an identity's project role (action
   // "set_role"). Nobody gives a role above their own: "admin" needs the
   // project's non_human_identities.allow_admin_roles.
-  rpc SetProjectNonHumanIdentityRole(SetProjectNonHumanIdentityRoleRequest) returns (SetNonHumanIdentityRoleResponse);
+  rpc SetProjectNonHumanIdentityRole(SetProjectNonHumanIdentityRoleRequest) returns (SetProjectNonHumanIdentityRoleResponse);
   // SetProjectNonHumanIdentityAllowedNetworks confines the networks an
   // identity may sign in, renew and rotate from (action
   // "set_allowed_networks"); none lets it call from anywhere.
-  rpc SetProjectNonHumanIdentityAllowedNetworks(SetProjectNonHumanIdentityAllowedNetworksRequest) returns (SetNonHumanIdentityAllowedNetworksResponse);
+  rpc SetProjectNonHumanIdentityAllowedNetworks(SetProjectNonHumanIdentityAllowedNetworksRequest) returns (SetProjectNonHumanIdentityAllowedNetworksResponse);
   // SuspendProjectNonHumanIdentities is the kill switch: it suspends every
   // identity of the project, or the ones one owner owns, and ends their
   // sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
   // a tenant's memberships are not the console's to cut.
-  rpc SuspendProjectNonHumanIdentities(SuspendProjectNonHumanIdentitiesRequest) returns (SuspendNonHumanIdentitiesResponse);
+  rpc SuspendProjectNonHumanIdentities(SuspendProjectNonHumanIdentitiesRequest) returns (SuspendProjectNonHumanIdentitiesResponse);
 
   // Project members. An operator decides who manages a project in the
   // console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
@@ -6210,11 +6265,19 @@ message AdminCreateNonHumanIdentityRequest {
   // request.owner_user_id is required: the operator owns nothing.
   CreateNonHumanIdentityRequest request = 2;
 }
+// AdminCreateNonHumanIdentityResponse is AdminCreateNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+message AdminCreateNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
 
 message AdminListNonHumanIdentitiesRequest {
   string project_id = 1;
   // request.owner_user_id is required.
   ListNonHumanIdentitiesRequest request = 2;
+}
+// AdminListNonHumanIdentitiesResponse is AdminListNonHumanIdentities's answer: what ListNonHumanIdentitiesResponse carries.
+message AdminListNonHumanIdentitiesResponse {
+  repeated User non_human_identities = 1;
 }
 
 message AdminGetNonHumanIdentityRequest {
@@ -6230,68 +6293,123 @@ message AdminUpdateNonHumanIdentityRequest {
   string project_id = 1;
   UpdateNonHumanIdentityRequest request = 2;
 }
+// AdminUpdateNonHumanIdentityResponse is AdminUpdateNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+message AdminUpdateNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
 
 message AdminDeactivateNonHumanIdentityRequest {
   string project_id = 1;
   DeactivateNonHumanIdentityRequest request = 2;
 }
+// AdminDeactivateNonHumanIdentityResponse is AdminDeactivateNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+message AdminDeactivateNonHumanIdentityResponse {}
 
 message AdminReactivateNonHumanIdentityRequest {
   string project_id = 1;
   ReactivateNonHumanIdentityRequest request = 2;
 }
+// AdminReactivateNonHumanIdentityResponse is AdminReactivateNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+message AdminReactivateNonHumanIdentityResponse {}
 
 message AdminDeleteNonHumanIdentityRequest {
   string project_id = 1;
   DeleteNonHumanIdentityRequest request = 2;
 }
+// AdminDeleteNonHumanIdentityResponse is AdminDeleteNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+message AdminDeleteNonHumanIdentityResponse {}
 
 message AdminTransferNonHumanIdentityRequest {
   string project_id = 1;
   TransferNonHumanIdentityRequest request = 2;
+}
+// AdminTransferNonHumanIdentityResponse is AdminTransferNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+message AdminTransferNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
 message AdminAddNonHumanIdentityKeyRequest {
   string project_id = 1;
   AddNonHumanIdentityKeyRequest request = 2;
 }
+// AdminAddNonHumanIdentityKeyResponse is AdminAddNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+message AdminAddNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
 
 message AdminListNonHumanIdentityKeysRequest {
   string project_id = 1;
   ListNonHumanIdentityKeysRequest request = 2;
+}
+// AdminListNonHumanIdentityKeysResponse is AdminListNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+message AdminListNonHumanIdentityKeysResponse {
+  // keys are the identity's keys, the ones that have stopped included until
+  // the sweeper deletes them, newest first.
+  repeated NonHumanIdentityKey keys = 1;
 }
 
 message AdminRevokeNonHumanIdentityKeyRequest {
   string project_id = 1;
   RevokeNonHumanIdentityKeyRequest request = 2;
 }
+// AdminRevokeNonHumanIdentityKeyResponse is AdminRevokeNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+message AdminRevokeNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
 
 message AdminListNonHumanIdentitySessionsRequest {
   string project_id = 1;
   ListNonHumanIdentitySessionsRequest request = 2;
+}
+// AdminListNonHumanIdentitySessionsResponse is AdminListNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+message AdminListNonHumanIdentitySessionsResponse {
+  // sessions are the identity's live sessions, newest first.
+  repeated NonHumanIdentitySession sessions = 1;
 }
 
 message AdminRevokeNonHumanIdentitySessionsRequest {
   string project_id = 1;
   RevokeNonHumanIdentitySessionsRequest request = 2;
 }
+// AdminRevokeNonHumanIdentitySessionsResponse is AdminRevokeNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+message AdminRevokeNonHumanIdentitySessionsResponse {
+  // revoked is how many sessions the call ended.
+  int32 revoked = 1;
+}
 
 message AdminSetNonHumanIdentityRoleRequest {
   string project_id = 1;
   SetNonHumanIdentityRoleRequest request = 2;
+}
+// AdminSetNonHumanIdentityRoleResponse is AdminSetNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+message AdminSetNonHumanIdentityRoleResponse {
+  User non_human_identity = 1;
 }
 
 message AdminSetNonHumanIdentityAllowedNetworksRequest {
   string project_id = 1;
   SetNonHumanIdentityAllowedNetworksRequest request = 2;
 }
+// AdminSetNonHumanIdentityAllowedNetworksResponse is AdminSetNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+message AdminSetNonHumanIdentityAllowedNetworksResponse {
+  User non_human_identity = 1;
+}
 
 message AdminSuspendNonHumanIdentitiesRequest {
   string project_id = 1;
   SuspendNonHumanIdentitiesRequest request = 2;
 }
+// AdminSuspendNonHumanIdentitiesResponse is AdminSuspendNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+message AdminSuspendNonHumanIdentitiesResponse {
+  // non_human_identity_ids are the identities the call suspended.
+  repeated string non_human_identity_ids = 1;
+}
 
 message AdminAddNonHumanIdentityTenantMemberRequest {
   string project_id = 1;
   AddNonHumanIdentityTenantMemberRequest request = 2;
+}
+// AdminAddNonHumanIdentityTenantMemberResponse is AdminAddNonHumanIdentityTenantMember's answer: what AddNonHumanIdentityTenantMemberResponse carries.
+message AdminAddNonHumanIdentityTenantMemberResponse {
+  TenantMembership membership = 1;
 }

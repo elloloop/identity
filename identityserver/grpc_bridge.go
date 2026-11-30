@@ -1394,14 +1394,14 @@ func (b *grpcBridge) AddNonHumanIdentityTenantMember(ctx context.Context, in *id
 	return invoke(ctx, b, in, b.h.AddNonHumanIdentityTenantMember)
 }
 
-func (b *grpcBridge) AdminCreateNonHumanIdentity(ctx context.Context, in *identitypb.AdminCreateNonHumanIdentityRequest) (*identitypb.CreateNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminCreateNonHumanIdentity(ctx context.Context, in *identitypb.AdminCreateNonHumanIdentityRequest) (*identitypb.AdminCreateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminCreateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminCreateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminListNonHumanIdentities(ctx context.Context, in *identitypb.AdminListNonHumanIdentitiesRequest) (*identitypb.ListNonHumanIdentitiesResponse, error) {
+func (b *grpcBridge) AdminListNonHumanIdentities(ctx context.Context, in *identitypb.AdminListNonHumanIdentitiesRequest) (*identitypb.AdminListNonHumanIdentitiesResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentitiesProcedure); err != nil {
 		return nil, err
 	}
@@ -1415,98 +1415,98 @@ func (b *grpcBridge) AdminGetNonHumanIdentity(ctx context.Context, in *identityp
 	return invoke(ctx, b, in, b.h.AdminGetNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminUpdateNonHumanIdentity(ctx context.Context, in *identitypb.AdminUpdateNonHumanIdentityRequest) (*identitypb.UpdateNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminUpdateNonHumanIdentity(ctx context.Context, in *identitypb.AdminUpdateNonHumanIdentityRequest) (*identitypb.AdminUpdateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminUpdateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminUpdateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminDeactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeactivateNonHumanIdentityRequest) (*identitypb.DeactivateNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminDeactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeactivateNonHumanIdentityRequest) (*identitypb.AdminDeactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeactivateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminDeactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminReactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminReactivateNonHumanIdentityRequest) (*identitypb.ReactivateNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminReactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminReactivateNonHumanIdentityRequest) (*identitypb.AdminReactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminReactivateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminReactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminDeleteNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeleteNonHumanIdentityRequest) (*identitypb.DeleteNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminDeleteNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeleteNonHumanIdentityRequest) (*identitypb.AdminDeleteNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeleteNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminDeleteNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminTransferNonHumanIdentity(ctx context.Context, in *identitypb.AdminTransferNonHumanIdentityRequest) (*identitypb.TransferNonHumanIdentityResponse, error) {
+func (b *grpcBridge) AdminTransferNonHumanIdentity(ctx context.Context, in *identitypb.AdminTransferNonHumanIdentityRequest) (*identitypb.AdminTransferNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminTransferNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminTransferNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminAddNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityKeyRequest) (*identitypb.AddNonHumanIdentityKeyResponse, error) {
+func (b *grpcBridge) AdminAddNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityKeyRequest) (*identitypb.AdminAddNonHumanIdentityKeyResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminAddNonHumanIdentityKeyProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminAddNonHumanIdentityKey)
 }
 
-func (b *grpcBridge) AdminListNonHumanIdentityKeys(ctx context.Context, in *identitypb.AdminListNonHumanIdentityKeysRequest) (*identitypb.ListNonHumanIdentityKeysResponse, error) {
+func (b *grpcBridge) AdminListNonHumanIdentityKeys(ctx context.Context, in *identitypb.AdminListNonHumanIdentityKeysRequest) (*identitypb.AdminListNonHumanIdentityKeysResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentityKeysProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminListNonHumanIdentityKeys)
 }
 
-func (b *grpcBridge) AdminRevokeNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentityKeyRequest) (*identitypb.RevokeNonHumanIdentityKeyResponse, error) {
+func (b *grpcBridge) AdminRevokeNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentityKeyRequest) (*identitypb.AdminRevokeNonHumanIdentityKeyResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminRevokeNonHumanIdentityKeyProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminRevokeNonHumanIdentityKey)
 }
 
-func (b *grpcBridge) AdminListNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminListNonHumanIdentitySessionsRequest) (*identitypb.ListNonHumanIdentitySessionsResponse, error) {
+func (b *grpcBridge) AdminListNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminListNonHumanIdentitySessionsRequest) (*identitypb.AdminListNonHumanIdentitySessionsResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentitySessionsProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminListNonHumanIdentitySessions)
 }
 
-func (b *grpcBridge) AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentitySessionsRequest) (*identitypb.RevokeNonHumanIdentitySessionsResponse, error) {
+func (b *grpcBridge) AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentitySessionsRequest) (*identitypb.AdminRevokeNonHumanIdentitySessionsResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminRevokeNonHumanIdentitySessionsProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminRevokeNonHumanIdentitySessions)
 }
 
-func (b *grpcBridge) AdminSetNonHumanIdentityRole(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityRoleRequest) (*identitypb.SetNonHumanIdentityRoleResponse, error) {
+func (b *grpcBridge) AdminSetNonHumanIdentityRole(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityRoleRequest) (*identitypb.AdminSetNonHumanIdentityRoleResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSetNonHumanIdentityRoleProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminSetNonHumanIdentityRole)
 }
 
-func (b *grpcBridge) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityAllowedNetworksRequest) (*identitypb.SetNonHumanIdentityAllowedNetworksResponse, error) {
+func (b *grpcBridge) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityAllowedNetworksRequest) (*identitypb.AdminSetNonHumanIdentityAllowedNetworksResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSetNonHumanIdentityAllowedNetworksProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminSetNonHumanIdentityAllowedNetworks)
 }
 
-func (b *grpcBridge) AdminSuspendNonHumanIdentities(ctx context.Context, in *identitypb.AdminSuspendNonHumanIdentitiesRequest) (*identitypb.SuspendNonHumanIdentitiesResponse, error) {
+func (b *grpcBridge) AdminSuspendNonHumanIdentities(ctx context.Context, in *identitypb.AdminSuspendNonHumanIdentitiesRequest) (*identitypb.AdminSuspendNonHumanIdentitiesResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSuspendNonHumanIdentitiesProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminSuspendNonHumanIdentities)
 }
 
-func (b *grpcBridge) AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityTenantMemberRequest) (*identitypb.AddNonHumanIdentityTenantMemberResponse, error) {
+func (b *grpcBridge) AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityTenantMemberRequest) (*identitypb.AdminAddNonHumanIdentityTenantMemberResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminAddNonHumanIdentityTenantMemberProcedure); err != nil {
 		return nil, err
 	}

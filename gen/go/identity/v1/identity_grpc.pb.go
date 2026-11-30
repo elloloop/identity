@@ -528,25 +528,25 @@ type IdentityServiceClient interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
-	AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error)
+	AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminCreateNonHumanIdentityResponse, error)
+	AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentitiesResponse, error)
 	AdminGetNonHumanIdentity(ctx context.Context, in *AdminGetNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminGetNonHumanIdentityResponse, error)
-	AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
-	AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error)
-	AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error)
-	AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
+	AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminUpdateNonHumanIdentityResponse, error)
+	AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminDeactivateNonHumanIdentityResponse, error)
+	AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminReactivateNonHumanIdentityResponse, error)
+	AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminDeleteNonHumanIdentityResponse, error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
-	AdminAddNonHumanIdentityKey(ctx context.Context, in *AdminAddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
-	AdminListNonHumanIdentityKeys(ctx context.Context, in *AdminListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
-	AdminRevokeNonHumanIdentityKey(ctx context.Context, in *AdminRevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
-	AdminListNonHumanIdentitySessions(ctx context.Context, in *AdminListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error)
-	AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *AdminRevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error)
-	AdminSetNonHumanIdentityRole(ctx context.Context, in *AdminSetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error)
-	AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *AdminSetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error)
-	AdminSuspendNonHumanIdentities(ctx context.Context, in *AdminSuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error)
-	AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *AdminAddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityTenantMemberResponse, error)
+	AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminTransferNonHumanIdentityResponse, error)
+	AdminAddNonHumanIdentityKey(ctx context.Context, in *AdminAddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AdminAddNonHumanIdentityKeyResponse, error)
+	AdminListNonHumanIdentityKeys(ctx context.Context, in *AdminListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentityKeysResponse, error)
+	AdminRevokeNonHumanIdentityKey(ctx context.Context, in *AdminRevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AdminRevokeNonHumanIdentityKeyResponse, error)
+	AdminListNonHumanIdentitySessions(ctx context.Context, in *AdminListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentitySessionsResponse, error)
+	AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *AdminRevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*AdminRevokeNonHumanIdentitySessionsResponse, error)
+	AdminSetNonHumanIdentityRole(ctx context.Context, in *AdminSetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*AdminSetNonHumanIdentityRoleResponse, error)
+	AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *AdminSetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*AdminSetNonHumanIdentityAllowedNetworksResponse, error)
+	AdminSuspendNonHumanIdentities(ctx context.Context, in *AdminSuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*AdminSuspendNonHumanIdentitiesResponse, error)
+	AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *AdminAddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AdminAddNonHumanIdentityTenantMemberResponse, error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(ctx context.Context, in *RequestAdminHelpRequest, opts ...grpc.CallOption) (*RequestAdminHelpResponse, error)
 	ListHelpRequests(ctx context.Context, in *ListHelpRequestsRequest, opts ...grpc.CallOption) (*ListHelpRequestsResponse, error)
@@ -1331,22 +1331,22 @@ type IdentityServiceClient interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
+	CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateProjectNonHumanIdentityResponse, error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
+	UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateProjectNonHumanIdentityResponse, error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error)
+	DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateProjectNonHumanIdentityResponse, error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error)
+	ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateProjectNonHumanIdentityResponse, error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
+	DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteProjectNonHumanIdentityResponse, error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
+	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferProjectNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -1354,30 +1354,30 @@ type IdentityServiceClient interface {
 	// non_human_identities.enrollment_reauth_max_age_seconds
 	// (`reauthentication_required`, `second_factor_required`). The identity's
 	// owner is emailed that someone else added the key.
-	AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
+	AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentityKeys lists an identity's keys.
-	ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
+	ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentityKeysResponse, error)
 	// RevokeProjectNonHumanIdentityKey revokes one key at once (action
 	// "revoke_key").
-	RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
+	RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentitySessions lists an identity's live sessions.
-	ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error)
+	ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentitySessionsResponse, error)
 	// RevokeProjectNonHumanIdentitySessions ends one session, or all of an
 	// identity's when session_id is empty (action "revoke_sessions").
-	RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error)
+	RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeProjectNonHumanIdentitySessionsResponse, error)
 	// SetProjectNonHumanIdentityRole sets an identity's project role (action
 	// "set_role"). Nobody gives a role above their own: "admin" needs the
 	// project's non_human_identities.allow_admin_roles.
-	SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error)
+	SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetProjectNonHumanIdentityRoleResponse, error)
 	// SetProjectNonHumanIdentityAllowedNetworks confines the networks an
 	// identity may sign in, renew and rotate from (action
 	// "set_allowed_networks"); none lets it call from anywhere.
-	SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetProjectNonHumanIdentityAllowedNetworksResponse, error)
 	// SuspendProjectNonHumanIdentities is the kill switch: it suspends every
 	// identity of the project, or the ones one owner owns, and ends their
 	// sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
 	// a tenant's memberships are not the console's to cut.
-	SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error)
+	SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendProjectNonHumanIdentitiesResponse, error)
 	// Project members. An operator decides who manages a project in the
 	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
 	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
@@ -2371,9 +2371,9 @@ func (c *identityServiceClient) AddNonHumanIdentityTenantMember(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminCreateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateNonHumanIdentityResponse)
+	out := new(AdminCreateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminCreateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2381,9 +2381,9 @@ func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error) {
+func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentitiesResponse)
+	out := new(AdminListNonHumanIdentitiesResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminListNonHumanIdentities_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2401,9 +2401,9 @@ func (c *identityServiceClient) AdminGetNonHumanIdentity(ctx context.Context, in
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminUpdateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateNonHumanIdentityResponse)
+	out := new(AdminUpdateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminUpdateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2411,9 +2411,9 @@ func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminDeactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeactivateNonHumanIdentityResponse)
+	out := new(AdminDeactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminDeactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2421,9 +2421,9 @@ func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminReactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReactivateNonHumanIdentityResponse)
+	out := new(AdminReactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminReactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2431,9 +2431,9 @@ func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminDeleteNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteNonHumanIdentityResponse)
+	out := new(AdminDeleteNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminDeleteNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2441,9 +2441,9 @@ func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminTransferNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TransferNonHumanIdentityResponse)
+	out := new(AdminTransferNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminTransferNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2451,9 +2451,9 @@ func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminAddNonHumanIdentityKey(ctx context.Context, in *AdminAddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error) {
+func (c *identityServiceClient) AdminAddNonHumanIdentityKey(ctx context.Context, in *AdminAddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AdminAddNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AddNonHumanIdentityKeyResponse)
+	out := new(AdminAddNonHumanIdentityKeyResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminAddNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2461,9 +2461,9 @@ func (c *identityServiceClient) AdminAddNonHumanIdentityKey(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminListNonHumanIdentityKeys(ctx context.Context, in *AdminListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
+func (c *identityServiceClient) AdminListNonHumanIdentityKeys(ctx context.Context, in *AdminListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentityKeysResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentityKeysResponse)
+	out := new(AdminListNonHumanIdentityKeysResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminListNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2471,9 +2471,9 @@ func (c *identityServiceClient) AdminListNonHumanIdentityKeys(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminRevokeNonHumanIdentityKey(ctx context.Context, in *AdminRevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
+func (c *identityServiceClient) AdminRevokeNonHumanIdentityKey(ctx context.Context, in *AdminRevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AdminRevokeNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentityKeyResponse)
+	out := new(AdminRevokeNonHumanIdentityKeyResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminRevokeNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2481,9 +2481,9 @@ func (c *identityServiceClient) AdminRevokeNonHumanIdentityKey(ctx context.Conte
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminListNonHumanIdentitySessions(ctx context.Context, in *AdminListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error) {
+func (c *identityServiceClient) AdminListNonHumanIdentitySessions(ctx context.Context, in *AdminListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentitySessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentitySessionsResponse)
+	out := new(AdminListNonHumanIdentitySessionsResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminListNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2491,9 +2491,9 @@ func (c *identityServiceClient) AdminListNonHumanIdentitySessions(ctx context.Co
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *AdminRevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error) {
+func (c *identityServiceClient) AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *AdminRevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*AdminRevokeNonHumanIdentitySessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentitySessionsResponse)
+	out := new(AdminRevokeNonHumanIdentitySessionsResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminRevokeNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2501,9 +2501,9 @@ func (c *identityServiceClient) AdminRevokeNonHumanIdentitySessions(ctx context.
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminSetNonHumanIdentityRole(ctx context.Context, in *AdminSetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error) {
+func (c *identityServiceClient) AdminSetNonHumanIdentityRole(ctx context.Context, in *AdminSetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*AdminSetNonHumanIdentityRoleResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetNonHumanIdentityRoleResponse)
+	out := new(AdminSetNonHumanIdentityRoleResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminSetNonHumanIdentityRole_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2511,9 +2511,9 @@ func (c *identityServiceClient) AdminSetNonHumanIdentityRole(ctx context.Context
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *AdminSetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+func (c *identityServiceClient) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *AdminSetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*AdminSetNonHumanIdentityAllowedNetworksResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetNonHumanIdentityAllowedNetworksResponse)
+	out := new(AdminSetNonHumanIdentityAllowedNetworksResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminSetNonHumanIdentityAllowedNetworks_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2521,9 +2521,9 @@ func (c *identityServiceClient) AdminSetNonHumanIdentityAllowedNetworks(ctx cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminSuspendNonHumanIdentities(ctx context.Context, in *AdminSuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error) {
+func (c *identityServiceClient) AdminSuspendNonHumanIdentities(ctx context.Context, in *AdminSuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*AdminSuspendNonHumanIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SuspendNonHumanIdentitiesResponse)
+	out := new(AdminSuspendNonHumanIdentitiesResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminSuspendNonHumanIdentities_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2531,9 +2531,9 @@ func (c *identityServiceClient) AdminSuspendNonHumanIdentities(ctx context.Conte
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *AdminAddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityTenantMemberResponse, error) {
+func (c *identityServiceClient) AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *AdminAddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AdminAddNonHumanIdentityTenantMemberResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AddNonHumanIdentityTenantMemberResponse)
+	out := new(AdminAddNonHumanIdentityTenantMemberResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminAddNonHumanIdentityTenantMember_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3651,9 +3651,9 @@ func (c *identityServiceClient) GetProjectNonHumanIdentity(ctx context.Context, 
 	return out, nil
 }
 
-func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateNonHumanIdentityResponse)
+	out := new(CreateProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_CreateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3661,9 +3661,9 @@ func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateNonHumanIdentityResponse)
+	out := new(UpdateProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_UpdateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3671,9 +3671,9 @@ func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeactivateNonHumanIdentityResponse)
+	out := new(DeactivateProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_DeactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3681,9 +3681,9 @@ func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Co
 	return out, nil
 }
 
-func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReactivateNonHumanIdentityResponse)
+	out := new(ReactivateProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_ReactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3691,9 +3691,9 @@ func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Co
 	return out, nil
 }
 
-func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteNonHumanIdentityResponse)
+	out := new(DeleteProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3701,9 +3701,9 @@ func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error) {
+func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferProjectNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TransferNonHumanIdentityResponse)
+	out := new(TransferProjectNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_TransferProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3711,9 +3711,9 @@ func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error) {
+func (c *identityServiceClient) AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddProjectNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AddNonHumanIdentityKeyResponse)
+	out := new(AddProjectNonHumanIdentityKeyResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AddProjectNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3721,9 +3721,9 @@ func (c *identityServiceClient) AddProjectNonHumanIdentityKey(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
+func (c *identityServiceClient) ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentityKeysResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentityKeysResponse)
+	out := new(ListProjectNonHumanIdentityKeysResponse)
 	err := c.cc.Invoke(ctx, IdentityService_ListProjectNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3731,9 +3731,9 @@ func (c *identityServiceClient) ListProjectNonHumanIdentityKeys(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
+func (c *identityServiceClient) RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeProjectNonHumanIdentityKeyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentityKeyResponse)
+	out := new(RevokeProjectNonHumanIdentityKeyResponse)
 	err := c.cc.Invoke(ctx, IdentityService_RevokeProjectNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3741,9 +3741,9 @@ func (c *identityServiceClient) RevokeProjectNonHumanIdentityKey(ctx context.Con
 	return out, nil
 }
 
-func (c *identityServiceClient) ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error) {
+func (c *identityServiceClient) ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentitySessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentitySessionsResponse)
+	out := new(ListProjectNonHumanIdentitySessionsResponse)
 	err := c.cc.Invoke(ctx, IdentityService_ListProjectNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3751,9 +3751,9 @@ func (c *identityServiceClient) ListProjectNonHumanIdentitySessions(ctx context.
 	return out, nil
 }
 
-func (c *identityServiceClient) RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error) {
+func (c *identityServiceClient) RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeProjectNonHumanIdentitySessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentitySessionsResponse)
+	out := new(RevokeProjectNonHumanIdentitySessionsResponse)
 	err := c.cc.Invoke(ctx, IdentityService_RevokeProjectNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3761,9 +3761,9 @@ func (c *identityServiceClient) RevokeProjectNonHumanIdentitySessions(ctx contex
 	return out, nil
 }
 
-func (c *identityServiceClient) SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error) {
+func (c *identityServiceClient) SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetProjectNonHumanIdentityRoleResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetNonHumanIdentityRoleResponse)
+	out := new(SetProjectNonHumanIdentityRoleResponse)
 	err := c.cc.Invoke(ctx, IdentityService_SetProjectNonHumanIdentityRole_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3771,9 +3771,9 @@ func (c *identityServiceClient) SetProjectNonHumanIdentityRole(ctx context.Conte
 	return out, nil
 }
 
-func (c *identityServiceClient) SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+func (c *identityServiceClient) SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetProjectNonHumanIdentityAllowedNetworksResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetNonHumanIdentityAllowedNetworksResponse)
+	out := new(SetProjectNonHumanIdentityAllowedNetworksResponse)
 	err := c.cc.Invoke(ctx, IdentityService_SetProjectNonHumanIdentityAllowedNetworks_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3781,9 +3781,9 @@ func (c *identityServiceClient) SetProjectNonHumanIdentityAllowedNetworks(ctx co
 	return out, nil
 }
 
-func (c *identityServiceClient) SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error) {
+func (c *identityServiceClient) SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendProjectNonHumanIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SuspendNonHumanIdentitiesResponse)
+	out := new(SuspendProjectNonHumanIdentitiesResponse)
 	err := c.cc.Invoke(ctx, IdentityService_SuspendProjectNonHumanIdentities_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -4261,25 +4261,25 @@ type IdentityServiceServer interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
-	AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error)
+	AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*AdminCreateNonHumanIdentityResponse, error)
+	AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*AdminListNonHumanIdentitiesResponse, error)
 	AdminGetNonHumanIdentity(context.Context, *AdminGetNonHumanIdentityRequest) (*AdminGetNonHumanIdentityResponse, error)
-	AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
-	AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error)
-	AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error)
-	AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
+	AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*AdminUpdateNonHumanIdentityResponse, error)
+	AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*AdminDeactivateNonHumanIdentityResponse, error)
+	AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*AdminReactivateNonHumanIdentityResponse, error)
+	AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*AdminDeleteNonHumanIdentityResponse, error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
-	AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
-	AdminListNonHumanIdentityKeys(context.Context, *AdminListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
-	AdminRevokeNonHumanIdentityKey(context.Context, *AdminRevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
-	AdminListNonHumanIdentitySessions(context.Context, *AdminListNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error)
-	AdminRevokeNonHumanIdentitySessions(context.Context, *AdminRevokeNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error)
-	AdminSetNonHumanIdentityRole(context.Context, *AdminSetNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error)
-	AdminSetNonHumanIdentityAllowedNetworks(context.Context, *AdminSetNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error)
-	AdminSuspendNonHumanIdentities(context.Context, *AdminSuspendNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error)
-	AdminAddNonHumanIdentityTenantMember(context.Context, *AdminAddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error)
+	AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*AdminTransferNonHumanIdentityResponse, error)
+	AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AdminAddNonHumanIdentityKeyResponse, error)
+	AdminListNonHumanIdentityKeys(context.Context, *AdminListNonHumanIdentityKeysRequest) (*AdminListNonHumanIdentityKeysResponse, error)
+	AdminRevokeNonHumanIdentityKey(context.Context, *AdminRevokeNonHumanIdentityKeyRequest) (*AdminRevokeNonHumanIdentityKeyResponse, error)
+	AdminListNonHumanIdentitySessions(context.Context, *AdminListNonHumanIdentitySessionsRequest) (*AdminListNonHumanIdentitySessionsResponse, error)
+	AdminRevokeNonHumanIdentitySessions(context.Context, *AdminRevokeNonHumanIdentitySessionsRequest) (*AdminRevokeNonHumanIdentitySessionsResponse, error)
+	AdminSetNonHumanIdentityRole(context.Context, *AdminSetNonHumanIdentityRoleRequest) (*AdminSetNonHumanIdentityRoleResponse, error)
+	AdminSetNonHumanIdentityAllowedNetworks(context.Context, *AdminSetNonHumanIdentityAllowedNetworksRequest) (*AdminSetNonHumanIdentityAllowedNetworksResponse, error)
+	AdminSuspendNonHumanIdentities(context.Context, *AdminSuspendNonHumanIdentitiesRequest) (*AdminSuspendNonHumanIdentitiesResponse, error)
+	AdminAddNonHumanIdentityTenantMember(context.Context, *AdminAddNonHumanIdentityTenantMemberRequest) (*AdminAddNonHumanIdentityTenantMemberResponse, error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(context.Context, *RequestAdminHelpRequest) (*RequestAdminHelpResponse, error)
 	ListHelpRequests(context.Context, *ListHelpRequestsRequest) (*ListHelpRequestsResponse, error)
@@ -5064,22 +5064,22 @@ type IdentityServiceServer interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
+	CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateProjectNonHumanIdentityResponse, error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
+	UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateProjectNonHumanIdentityResponse, error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error)
+	DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateProjectNonHumanIdentityResponse, error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error)
+	ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateProjectNonHumanIdentityResponse, error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
+	DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteProjectNonHumanIdentityResponse, error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
+	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferProjectNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -5087,30 +5087,30 @@ type IdentityServiceServer interface {
 	// non_human_identities.enrollment_reauth_max_age_seconds
 	// (`reauthentication_required`, `second_factor_required`). The identity's
 	// owner is emailed that someone else added the key.
-	AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
+	AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentityKeys lists an identity's keys.
-	ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
+	ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListProjectNonHumanIdentityKeysResponse, error)
 	// RevokeProjectNonHumanIdentityKey revokes one key at once (action
 	// "revoke_key").
-	RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
+	RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentitySessions lists an identity's live sessions.
-	ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error)
+	ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListProjectNonHumanIdentitySessionsResponse, error)
 	// RevokeProjectNonHumanIdentitySessions ends one session, or all of an
 	// identity's when session_id is empty (action "revoke_sessions").
-	RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error)
+	RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeProjectNonHumanIdentitySessionsResponse, error)
 	// SetProjectNonHumanIdentityRole sets an identity's project role (action
 	// "set_role"). Nobody gives a role above their own: "admin" needs the
 	// project's non_human_identities.allow_admin_roles.
-	SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error)
+	SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetProjectNonHumanIdentityRoleResponse, error)
 	// SetProjectNonHumanIdentityAllowedNetworks confines the networks an
 	// identity may sign in, renew and rotate from (action
 	// "set_allowed_networks"); none lets it call from anywhere.
-	SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetProjectNonHumanIdentityAllowedNetworksResponse, error)
 	// SuspendProjectNonHumanIdentities is the kill switch: it suspends every
 	// identity of the project, or the ones one owner owns, and ends their
 	// sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
 	// a tenant's memberships are not the console's to cut.
-	SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error)
+	SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendProjectNonHumanIdentitiesResponse, error)
 	// Project members. An operator decides who manages a project in the
 	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
 	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
@@ -5516,55 +5516,55 @@ func (UnimplementedIdentityServiceServer) SuspendNonHumanIdentities(context.Cont
 func (UnimplementedIdentityServiceServer) AddNonHumanIdentityTenantMember(context.Context, *AddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddNonHumanIdentityTenantMember not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*AdminCreateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*AdminListNonHumanIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminListNonHumanIdentities not implemented")
 }
 func (UnimplementedIdentityServiceServer) AdminGetNonHumanIdentity(context.Context, *AdminGetNonHumanIdentityRequest) (*AdminGetNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminGetNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*AdminUpdateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*AdminDeactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminDeactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*AdminReactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminReactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*AdminDeleteNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*AdminTransferNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminTransferNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AdminAddNonHumanIdentityKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminAddNonHumanIdentityKey not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentityKeys(context.Context, *AdminListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentityKeys(context.Context, *AdminListNonHumanIdentityKeysRequest) (*AdminListNonHumanIdentityKeysResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminListNonHumanIdentityKeys not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminRevokeNonHumanIdentityKey(context.Context, *AdminRevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminRevokeNonHumanIdentityKey(context.Context, *AdminRevokeNonHumanIdentityKeyRequest) (*AdminRevokeNonHumanIdentityKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminRevokeNonHumanIdentityKey not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentitySessions(context.Context, *AdminListNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentitySessions(context.Context, *AdminListNonHumanIdentitySessionsRequest) (*AdminListNonHumanIdentitySessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminListNonHumanIdentitySessions not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminRevokeNonHumanIdentitySessions(context.Context, *AdminRevokeNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminRevokeNonHumanIdentitySessions(context.Context, *AdminRevokeNonHumanIdentitySessionsRequest) (*AdminRevokeNonHumanIdentitySessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminRevokeNonHumanIdentitySessions not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminSetNonHumanIdentityRole(context.Context, *AdminSetNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminSetNonHumanIdentityRole(context.Context, *AdminSetNonHumanIdentityRoleRequest) (*AdminSetNonHumanIdentityRoleResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminSetNonHumanIdentityRole not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminSetNonHumanIdentityAllowedNetworks(context.Context, *AdminSetNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminSetNonHumanIdentityAllowedNetworks(context.Context, *AdminSetNonHumanIdentityAllowedNetworksRequest) (*AdminSetNonHumanIdentityAllowedNetworksResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminSetNonHumanIdentityAllowedNetworks not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminSuspendNonHumanIdentities(context.Context, *AdminSuspendNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminSuspendNonHumanIdentities(context.Context, *AdminSuspendNonHumanIdentitiesRequest) (*AdminSuspendNonHumanIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminSuspendNonHumanIdentities not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminAddNonHumanIdentityTenantMember(context.Context, *AdminAddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminAddNonHumanIdentityTenantMember(context.Context, *AdminAddNonHumanIdentityTenantMemberRequest) (*AdminAddNonHumanIdentityTenantMemberResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminAddNonHumanIdentityTenantMember not implemented")
 }
 func (UnimplementedIdentityServiceServer) RequestAdminHelp(context.Context, *RequestAdminHelpRequest) (*RequestAdminHelpResponse, error) {
@@ -5900,46 +5900,46 @@ func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentities(context.
 func (UnimplementedIdentityServiceServer) GetProjectNonHumanIdentity(context.Context, *GetProjectNonHumanIdentityRequest) (*GetProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeactivateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReactivateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error) {
+func (UnimplementedIdentityServiceServer) TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
+func (UnimplementedIdentityServiceServer) AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddProjectNonHumanIdentityKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddProjectNonHumanIdentityKey not implemented")
 }
-func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
+func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListProjectNonHumanIdentityKeysResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProjectNonHumanIdentityKeys not implemented")
 }
-func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
+func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeProjectNonHumanIdentityKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeProjectNonHumanIdentityKey not implemented")
 }
-func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error) {
+func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListProjectNonHumanIdentitySessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProjectNonHumanIdentitySessions not implemented")
 }
-func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error) {
+func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeProjectNonHumanIdentitySessionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeProjectNonHumanIdentitySessions not implemented")
 }
-func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error) {
+func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetProjectNonHumanIdentityRoleResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetProjectNonHumanIdentityRole not implemented")
 }
-func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetProjectNonHumanIdentityAllowedNetworksResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetProjectNonHumanIdentityAllowedNetworks not implemented")
 }
-func (UnimplementedIdentityServiceServer) SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error) {
+func (UnimplementedIdentityServiceServer) SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendProjectNonHumanIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SuspendProjectNonHumanIdentities not implemented")
 }
 func (UnimplementedIdentityServiceServer) AdminAppointProjectOwner(context.Context, *AdminAppointProjectOwnerRequest) (*AdminAppointProjectOwnerResponse, error) {

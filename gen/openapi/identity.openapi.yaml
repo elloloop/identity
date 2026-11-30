@@ -312,7 +312,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyResponse'
+                $ref: '#/components/schemas/identity.v1.AddProjectNonHumanIdentityKeyResponse'
   /identity.v1.IdentityService/AdminAddNonHumanIdentityKey:
     post:
       tags:
@@ -347,7 +347,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyResponse'
+                $ref: '#/components/schemas/identity.v1.AdminAddNonHumanIdentityKeyResponse'
   /identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember:
     post:
       tags:
@@ -382,7 +382,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityTenantMemberResponse'
+                $ref: '#/components/schemas/identity.v1.AdminAddNonHumanIdentityTenantMemberResponse'
   /identity.v1.IdentityService/AdminAddProjectAuthDomain:
     post:
       tags:
@@ -637,7 +637,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminCreateNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminCreateProject:
     post:
       tags:
@@ -793,7 +793,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminDeactivateNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminDeleteNonHumanIdentity:
     post:
       tags:
@@ -828,7 +828,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminDeleteNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient:
     post:
       tags:
@@ -1233,7 +1233,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitiesResponse'
+                $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentitiesResponse'
   /identity.v1.IdentityService/AdminListNonHumanIdentityKeys:
     post:
       tags:
@@ -1268,7 +1268,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysResponse'
+                $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentityKeysResponse'
   /identity.v1.IdentityService/AdminListNonHumanIdentitySessions:
     post:
       tags:
@@ -1303,7 +1303,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsResponse'
+                $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/AdminListPlatformAdmins:
     post:
       tags:
@@ -1537,7 +1537,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminReactivateNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminRecoverTenantOwnership:
     post:
       tags:
@@ -1727,7 +1727,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyResponse'
+                $ref: '#/components/schemas/identity.v1.AdminRevokeNonHumanIdentityKeyResponse'
   /identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions:
     post:
       tags:
@@ -1762,7 +1762,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsResponse'
+                $ref: '#/components/schemas/identity.v1.AdminRevokeNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/AdminRevokePlatformAdmin:
     post:
       tags:
@@ -1876,7 +1876,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksResponse'
+                $ref: '#/components/schemas/identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse'
   /identity.v1.IdentityService/AdminSetNonHumanIdentityRole:
     post:
       tags:
@@ -1911,7 +1911,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleResponse'
+                $ref: '#/components/schemas/identity.v1.AdminSetNonHumanIdentityRoleResponse'
   /identity.v1.IdentityService/AdminSetProjectAssurance:
     post:
       tags:
@@ -2074,7 +2074,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesResponse'
+                $ref: '#/components/schemas/identity.v1.AdminSuspendNonHumanIdentitiesResponse'
   /identity.v1.IdentityService/AdminSuspendTenant:
     post:
       tags:
@@ -2169,7 +2169,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminTransferNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminUpdateNonHumanIdentity:
     post:
       tags:
@@ -2204,7 +2204,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.AdminUpdateNonHumanIdentityResponse'
   /identity.v1.IdentityService/ApproveQrLogin:
     post:
       tags:
@@ -3375,7 +3375,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.CreateProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/CreateTenant:
     post:
       tags:
@@ -3636,7 +3636,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.DeactivateProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/DeactivateProjectUser:
     post:
       tags:
@@ -4031,7 +4031,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.DeleteProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/DeleteProjectUser:
     post:
       tags:
@@ -5824,7 +5824,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysResponse'
+                $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentityKeysResponse'
   /identity.v1.IdentityService/ListProjectNonHumanIdentitySessions:
     post:
       tags:
@@ -5860,7 +5860,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsResponse'
+                $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/ListProjectUsers:
     post:
       tags:
@@ -6593,7 +6593,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.ReactivateProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/ReactivateProjectUser:
     post:
       tags:
@@ -7739,7 +7739,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyResponse'
+                $ref: '#/components/schemas/identity.v1.RevokeProjectNonHumanIdentityKeyResponse'
   /identity.v1.IdentityService/RevokeProjectNonHumanIdentitySessions:
     post:
       tags:
@@ -7777,7 +7777,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsResponse'
+                $ref: '#/components/schemas/identity.v1.RevokeProjectNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/RevokeSession:
     post:
       tags:
@@ -8293,7 +8293,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksResponse'
+                $ref: '#/components/schemas/identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse'
   /identity.v1.IdentityService/SetProjectNonHumanIdentityRole:
     post:
       tags:
@@ -8332,7 +8332,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleResponse'
+                $ref: '#/components/schemas/identity.v1.SetProjectNonHumanIdentityRoleResponse'
   /identity.v1.IdentityService/SetProjectUserRole:
     post:
       tags:
@@ -8790,7 +8790,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesResponse'
+                $ref: '#/components/schemas/identity.v1.SuspendProjectNonHumanIdentitiesResponse'
   /identity.v1.IdentityService/SuspendTenantMember:
     post:
       tags:
@@ -8916,7 +8916,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.TransferProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/TransferTenantOwnership:
     post:
       tags:
@@ -9180,7 +9180,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityResponse'
+                $ref: '#/components/schemas/identity.v1.UpdateProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/UpdateProjectSettings:
     post:
       tags:
@@ -10122,6 +10122,15 @@ components:
           $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyRequest'
       title: AddProjectNonHumanIdentityKeyRequest
       additionalProperties: false
+    identity.v1.AddProjectNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        key:
+          title: key
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+      title: AddProjectNonHumanIdentityKeyResponse
+      additionalProperties: false
+      description: 'AddProjectNonHumanIdentityKeyResponse is AddProjectNonHumanIdentityKey''s answer: what AddNonHumanIdentityKeyResponse carries.'
     identity.v1.AdminAddNonHumanIdentityKeyRequest:
       type: object
       properties:
@@ -10133,6 +10142,15 @@ components:
           $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyRequest'
       title: AdminAddNonHumanIdentityKeyRequest
       additionalProperties: false
+    identity.v1.AdminAddNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        key:
+          title: key
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+      title: AdminAddNonHumanIdentityKeyResponse
+      additionalProperties: false
+      description: 'AdminAddNonHumanIdentityKeyResponse is AdminAddNonHumanIdentityKey''s answer: what AddNonHumanIdentityKeyResponse carries.'
     identity.v1.AdminAddNonHumanIdentityTenantMemberRequest:
       type: object
       properties:
@@ -10144,6 +10162,15 @@ components:
           $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityTenantMemberRequest'
       title: AdminAddNonHumanIdentityTenantMemberRequest
       additionalProperties: false
+    identity.v1.AdminAddNonHumanIdentityTenantMemberResponse:
+      type: object
+      properties:
+        membership:
+          title: membership
+          $ref: '#/components/schemas/identity.v1.TenantMembership'
+      title: AdminAddNonHumanIdentityTenantMemberResponse
+      additionalProperties: false
+      description: 'AdminAddNonHumanIdentityTenantMemberResponse is AdminAddNonHumanIdentityTenantMember''s answer: what AddNonHumanIdentityTenantMemberResponse carries.'
     identity.v1.AdminAddProjectAuthDomainRequest:
       type: object
       properties:
@@ -10273,6 +10300,15 @@ components:
           $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityRequest'
       title: AdminCreateNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminCreateNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminCreateNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminCreateNonHumanIdentityResponse is AdminCreateNonHumanIdentity''s answer: what CreateNonHumanIdentityResponse carries.'
     identity.v1.AdminCreateProjectCredentialRequest:
       type: object
       properties:
@@ -10376,6 +10412,11 @@ components:
           $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityRequest'
       title: AdminDeactivateNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminDeactivateNonHumanIdentityResponse:
+      type: object
+      title: AdminDeactivateNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminDeactivateNonHumanIdentityResponse is AdminDeactivateNonHumanIdentity''s answer: what DeactivateNonHumanIdentityResponse carries.'
     identity.v1.AdminDeleteNonHumanIdentityRequest:
       type: object
       properties:
@@ -10387,6 +10428,11 @@ components:
           $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityRequest'
       title: AdminDeleteNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminDeleteNonHumanIdentityResponse:
+      type: object
+      title: AdminDeleteNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminDeleteNonHumanIdentityResponse is AdminDeleteNonHumanIdentity''s answer: what DeleteNonHumanIdentityResponse carries.'
     identity.v1.AdminDeleteProjectOAuthHostClientRequest:
       type: object
       properties:
@@ -10591,6 +10637,17 @@ components:
           $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitiesRequest'
       title: AdminListNonHumanIdentitiesRequest
       additionalProperties: false
+    identity.v1.AdminListNonHumanIdentitiesResponse:
+      type: object
+      properties:
+        nonHumanIdentities:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.User'
+          title: non_human_identities
+      title: AdminListNonHumanIdentitiesResponse
+      additionalProperties: false
+      description: 'AdminListNonHumanIdentitiesResponse is AdminListNonHumanIdentities''s answer: what ListNonHumanIdentitiesResponse carries.'
     identity.v1.AdminListNonHumanIdentityKeysRequest:
       type: object
       properties:
@@ -10602,6 +10659,20 @@ components:
           $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysRequest'
       title: AdminListNonHumanIdentityKeysRequest
       additionalProperties: false
+    identity.v1.AdminListNonHumanIdentityKeysResponse:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+          title: keys
+          description: |-
+            keys are the identity's keys, the ones that have stopped included until
+             the sweeper deletes them, newest first.
+      title: AdminListNonHumanIdentityKeysResponse
+      additionalProperties: false
+      description: 'AdminListNonHumanIdentityKeysResponse is AdminListNonHumanIdentityKeys''s answer: what ListNonHumanIdentityKeysResponse carries.'
     identity.v1.AdminListNonHumanIdentitySessionsRequest:
       type: object
       properties:
@@ -10613,6 +10684,18 @@ components:
           $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsRequest'
       title: AdminListNonHumanIdentitySessionsRequest
       additionalProperties: false
+    identity.v1.AdminListNonHumanIdentitySessionsResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentitySession'
+          title: sessions
+          description: sessions are the identity's live sessions, newest first.
+      title: AdminListNonHumanIdentitySessionsResponse
+      additionalProperties: false
+      description: 'AdminListNonHumanIdentitySessionsResponse is AdminListNonHumanIdentitySessions''s answer: what ListNonHumanIdentitySessionsResponse carries.'
     identity.v1.AdminListPlatformAdminsRequest:
       type: object
       title: AdminListPlatformAdminsRequest
@@ -10813,6 +10896,11 @@ components:
           $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityRequest'
       title: AdminReactivateNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminReactivateNonHumanIdentityResponse:
+      type: object
+      title: AdminReactivateNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminReactivateNonHumanIdentityResponse is AdminReactivateNonHumanIdentity''s answer: what ReactivateNonHumanIdentityResponse carries.'
     identity.v1.AdminRecoverTenantOwnershipRequest:
       type: object
       properties:
@@ -10911,6 +10999,15 @@ components:
           $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyRequest'
       title: AdminRevokeNonHumanIdentityKeyRequest
       additionalProperties: false
+    identity.v1.AdminRevokeNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        key:
+          title: key
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+      title: AdminRevokeNonHumanIdentityKeyResponse
+      additionalProperties: false
+      description: 'AdminRevokeNonHumanIdentityKeyResponse is AdminRevokeNonHumanIdentityKey''s answer: what RevokeNonHumanIdentityKeyResponse carries.'
     identity.v1.AdminRevokeNonHumanIdentitySessionsRequest:
       type: object
       properties:
@@ -10922,6 +11019,17 @@ components:
           $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsRequest'
       title: AdminRevokeNonHumanIdentitySessionsRequest
       additionalProperties: false
+    identity.v1.AdminRevokeNonHumanIdentitySessionsResponse:
+      type: object
+      properties:
+        revoked:
+          type: integer
+          title: revoked
+          format: int32
+          description: revoked is how many sessions the call ended.
+      title: AdminRevokeNonHumanIdentitySessionsResponse
+      additionalProperties: false
+      description: 'AdminRevokeNonHumanIdentitySessionsResponse is AdminRevokeNonHumanIdentitySessions''s answer: what RevokeNonHumanIdentitySessionsResponse carries.'
     identity.v1.AdminRevokePlatformAdminRequest:
       type: object
       properties:
@@ -10972,6 +11080,15 @@ components:
           $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksRequest'
       title: AdminSetNonHumanIdentityAllowedNetworksRequest
       additionalProperties: false
+    identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminSetNonHumanIdentityAllowedNetworksResponse
+      additionalProperties: false
+      description: 'AdminSetNonHumanIdentityAllowedNetworksResponse is AdminSetNonHumanIdentityAllowedNetworks''s answer: what SetNonHumanIdentityAllowedNetworksResponse carries.'
     identity.v1.AdminSetNonHumanIdentityRoleRequest:
       type: object
       properties:
@@ -10983,6 +11100,15 @@ components:
           $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleRequest'
       title: AdminSetNonHumanIdentityRoleRequest
       additionalProperties: false
+    identity.v1.AdminSetNonHumanIdentityRoleResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminSetNonHumanIdentityRoleResponse
+      additionalProperties: false
+      description: 'AdminSetNonHumanIdentityRoleResponse is AdminSetNonHumanIdentityRole''s answer: what SetNonHumanIdentityRoleResponse carries.'
     identity.v1.AdminSetProjectAssuranceRequest:
       type: object
       properties:
@@ -11079,6 +11205,18 @@ components:
           $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesRequest'
       title: AdminSuspendNonHumanIdentitiesRequest
       additionalProperties: false
+    identity.v1.AdminSuspendNonHumanIdentitiesResponse:
+      type: object
+      properties:
+        nonHumanIdentityIds:
+          type: array
+          items:
+            type: string
+          title: non_human_identity_ids
+          description: non_human_identity_ids are the identities the call suspended.
+      title: AdminSuspendNonHumanIdentitiesResponse
+      additionalProperties: false
+      description: 'AdminSuspendNonHumanIdentitiesResponse is AdminSuspendNonHumanIdentities''s answer: what SuspendNonHumanIdentitiesResponse carries.'
     identity.v1.AdminSuspendTenantRequest:
       type: object
       properties:
@@ -11121,6 +11259,15 @@ components:
           $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityRequest'
       title: AdminTransferNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminTransferNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminTransferNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminTransferNonHumanIdentityResponse is AdminTransferNonHumanIdentity''s answer: what TransferNonHumanIdentityResponse carries.'
     identity.v1.AdminUpdateNonHumanIdentityRequest:
       type: object
       properties:
@@ -11132,6 +11279,15 @@ components:
           $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityRequest'
       title: AdminUpdateNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.AdminUpdateNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminUpdateNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'AdminUpdateNonHumanIdentityResponse is AdminUpdateNonHumanIdentity''s answer: what UpdateNonHumanIdentityResponse carries.'
     identity.v1.AgeBand:
       type: string
       title: AgeBand
@@ -12175,6 +12331,15 @@ components:
           $ref: '#/components/schemas/identity.v1.CreateNonHumanIdentityRequest'
       title: CreateProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.CreateProjectNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: CreateProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'CreateProjectNonHumanIdentityResponse is CreateProjectNonHumanIdentity''s answer: what CreateNonHumanIdentityResponse carries.'
     identity.v1.CreateProjectRequest:
       type: object
       properties:
@@ -12422,6 +12587,11 @@ components:
           $ref: '#/components/schemas/identity.v1.DeactivateNonHumanIdentityRequest'
       title: DeactivateProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.DeactivateProjectNonHumanIdentityResponse:
+      type: object
+      title: DeactivateProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'DeactivateProjectNonHumanIdentityResponse is DeactivateProjectNonHumanIdentity''s answer: what DeactivateNonHumanIdentityResponse carries.'
     identity.v1.DeactivateProjectUserRequest:
       type: object
       properties:
@@ -12620,6 +12790,11 @@ components:
           $ref: '#/components/schemas/identity.v1.DeleteNonHumanIdentityRequest'
       title: DeleteProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.DeleteProjectNonHumanIdentityResponse:
+      type: object
+      title: DeleteProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'DeleteProjectNonHumanIdentityResponse is DeleteProjectNonHumanIdentity''s answer: what DeleteNonHumanIdentityResponse carries.'
     identity.v1.DeleteProjectUserRequest:
       type: object
       properties:
@@ -14279,6 +14454,20 @@ components:
           $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysRequest'
       title: ListProjectNonHumanIdentityKeysRequest
       additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentityKeysResponse:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+          title: keys
+          description: |-
+            keys are the identity's keys, the ones that have stopped included until
+             the sweeper deletes them, newest first.
+      title: ListProjectNonHumanIdentityKeysResponse
+      additionalProperties: false
+      description: 'ListProjectNonHumanIdentityKeysResponse is ListProjectNonHumanIdentityKeys''s answer: what ListNonHumanIdentityKeysResponse carries.'
     identity.v1.ListProjectNonHumanIdentitySessionsRequest:
       type: object
       properties:
@@ -14290,6 +14479,18 @@ components:
           $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsRequest'
       title: ListProjectNonHumanIdentitySessionsRequest
       additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentitySessionsResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.NonHumanIdentitySession'
+          title: sessions
+          description: sessions are the identity's live sessions, newest first.
+      title: ListProjectNonHumanIdentitySessionsResponse
+      additionalProperties: false
+      description: 'ListProjectNonHumanIdentitySessionsResponse is ListProjectNonHumanIdentitySessions''s answer: what ListNonHumanIdentitySessionsResponse carries.'
     identity.v1.ListProjectUsersRequest:
       type: object
       properties:
@@ -16114,7 +16315,7 @@ components:
       additionalProperties: false
       description: |-
         ReactivateNonHumanIdentityRequest restores a deactivated non-human identity.
-         It is usable again only while its owner is active.
+         Its owner's standing does not decide it.
     identity.v1.ReactivateNonHumanIdentityResponse:
       type: object
       title: ReactivateNonHumanIdentityResponse
@@ -16130,6 +16331,11 @@ components:
           $ref: '#/components/schemas/identity.v1.ReactivateNonHumanIdentityRequest'
       title: ReactivateProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.ReactivateProjectNonHumanIdentityResponse:
+      type: object
+      title: ReactivateProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'ReactivateProjectNonHumanIdentityResponse is ReactivateProjectNonHumanIdentity''s answer: what ReactivateNonHumanIdentityResponse carries.'
     identity.v1.ReactivateProjectUserRequest:
       type: object
       properties:
@@ -16921,6 +17127,15 @@ components:
           $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyRequest'
       title: RevokeProjectNonHumanIdentityKeyRequest
       additionalProperties: false
+    identity.v1.RevokeProjectNonHumanIdentityKeyResponse:
+      type: object
+      properties:
+        key:
+          title: key
+          $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
+      title: RevokeProjectNonHumanIdentityKeyResponse
+      additionalProperties: false
+      description: 'RevokeProjectNonHumanIdentityKeyResponse is RevokeProjectNonHumanIdentityKey''s answer: what RevokeNonHumanIdentityKeyResponse carries.'
     identity.v1.RevokeProjectNonHumanIdentitySessionsRequest:
       type: object
       properties:
@@ -16932,6 +17147,17 @@ components:
           $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsRequest'
       title: RevokeProjectNonHumanIdentitySessionsRequest
       additionalProperties: false
+    identity.v1.RevokeProjectNonHumanIdentitySessionsResponse:
+      type: object
+      properties:
+        revoked:
+          type: integer
+          title: revoked
+          format: int32
+          description: revoked is how many sessions the call ended.
+      title: RevokeProjectNonHumanIdentitySessionsResponse
+      additionalProperties: false
+      description: 'RevokeProjectNonHumanIdentitySessionsResponse is RevokeProjectNonHumanIdentitySessions''s answer: what RevokeNonHumanIdentitySessionsResponse carries.'
     identity.v1.RevokeSessionRequest:
       type: object
       properties:
@@ -17320,6 +17546,15 @@ components:
           $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksRequest'
       title: SetProjectNonHumanIdentityAllowedNetworksRequest
       additionalProperties: false
+    identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: SetProjectNonHumanIdentityAllowedNetworksResponse
+      additionalProperties: false
+      description: 'SetProjectNonHumanIdentityAllowedNetworksResponse is SetProjectNonHumanIdentityAllowedNetworks''s answer: what SetNonHumanIdentityAllowedNetworksResponse carries.'
     identity.v1.SetProjectNonHumanIdentityRoleRequest:
       type: object
       properties:
@@ -17331,6 +17566,15 @@ components:
           $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleRequest'
       title: SetProjectNonHumanIdentityRoleRequest
       additionalProperties: false
+    identity.v1.SetProjectNonHumanIdentityRoleResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: SetProjectNonHumanIdentityRoleResponse
+      additionalProperties: false
+      description: 'SetProjectNonHumanIdentityRoleResponse is SetProjectNonHumanIdentityRole''s answer: what SetNonHumanIdentityRoleResponse carries.'
     identity.v1.SetProjectUserRoleRequest:
       type: object
       properties:
@@ -17669,6 +17913,18 @@ components:
           $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesRequest'
       title: SuspendProjectNonHumanIdentitiesRequest
       additionalProperties: false
+    identity.v1.SuspendProjectNonHumanIdentitiesResponse:
+      type: object
+      properties:
+        nonHumanIdentityIds:
+          type: array
+          items:
+            type: string
+          title: non_human_identity_ids
+          description: non_human_identity_ids are the identities the call suspended.
+      title: SuspendProjectNonHumanIdentitiesResponse
+      additionalProperties: false
+      description: 'SuspendProjectNonHumanIdentitiesResponse is SuspendProjectNonHumanIdentities''s answer: what SuspendNonHumanIdentitiesResponse carries.'
     identity.v1.SuspendTenantMemberRequest:
       type: object
       properties:
@@ -17913,6 +18169,15 @@ components:
           $ref: '#/components/schemas/identity.v1.TransferNonHumanIdentityRequest'
       title: TransferProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.TransferProjectNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: TransferProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'TransferProjectNonHumanIdentityResponse is TransferProjectNonHumanIdentity''s answer: what TransferNonHumanIdentityResponse carries.'
     identity.v1.TransferTenantOwnershipRequest:
       type: object
       properties:
@@ -18072,6 +18337,15 @@ components:
           $ref: '#/components/schemas/identity.v1.UpdateNonHumanIdentityRequest'
       title: UpdateProjectNonHumanIdentityRequest
       additionalProperties: false
+    identity.v1.UpdateProjectNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: UpdateProjectNonHumanIdentityResponse
+      additionalProperties: false
+      description: 'UpdateProjectNonHumanIdentityResponse is UpdateProjectNonHumanIdentity''s answer: what UpdateNonHumanIdentityResponse carries.'
     identity.v1.UpdateProjectSettingsRequest:
       type: object
       properties:
