@@ -750,8 +750,14 @@ func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, call
 		if err := s.admitAppointment(ctx, projectID, governors, userID); err != nil {
 			return nil, err
 		}
-	} else if _, err := s.projectAccount(ctx, projectID, userID); err != nil {
-		return nil, err
+	} else {
+		user, err := s.projectAccount(ctx, projectID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.requireGrantableTenantAdmin(ctx, projectID, user, role); err != nil {
+			return nil, err
+		}
 	}
 	previous, err := s.memberships.GetMembership(ctx, projectID, tenantID, userID)
 	if err != nil {

@@ -171,7 +171,7 @@ func (h *hostedOAuthHandler) handleCallback(w http.ResponseWriter, r *http.Reque
 
 	result, err := h.auth.CompleteHostedOAuth(
 		r.Context(), provider, r.FormValue("code"), state, r.FormValue("user"),
-		clientIPFromRequest(r), r.UserAgent(), csrfTokens,
+		middleware.ClientIPFromContext(r.Context()), r.UserAgent(), csrfTokens,
 	)
 	if err != nil {
 		h.logger.Info("hosted_oauth_callback_failed",
@@ -372,22 +372,4 @@ func appendQueryParam(base, key, value string) string {
 
 func isOAuthDisabled(err error) bool {
 	return err != nil && strings.Contains(err.Error(), service.ErrOAuthDisabled.Error())
-}
-
-// clientIPFromRequest returns the best-effort client IP for audit
-// logging on the hosted callback. It prefers the first X-Forwarded-For
-// hop, falling back to the request RemoteAddr. The hosted handler runs
-// outside the Connect client-IP middleware (which keys on RPC headers),
-// so it resolves the address itself.
-func clientIPFromRequest(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i >= 0 {
-			return strings.TrimSpace(xff[:i])
-		}
-		return strings.TrimSpace(xff)
-	}
-	if host, _, ok := strings.Cut(r.RemoteAddr, ":"); ok {
-		return host
-	}
-	return r.RemoteAddr
 }

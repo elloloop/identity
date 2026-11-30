@@ -72,6 +72,10 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 	if err := validateEmailFormat(email); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
+	name, err := NormalizePersonName("name", cred.Name)
+	if err != nil {
+		return nil, err
+	}
 	cemail, usable := canonicalMailbox(email)
 	if !usable {
 		return nil, errNoUsableMailbox
@@ -131,7 +135,7 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 
 	if err := s.UpgradeAnonymousUser(ctx, userID, map[string]any{
 		"email":         email,
-		"name":          fallbackDisplayName(email, cred.Name),
+		"name":          fallbackDisplayName(email, name),
 		"password_hash": hash,
 		// The address is unproven at this point — the user typed it. Marking
 		// it verified here would hand out a verified identity for free, which

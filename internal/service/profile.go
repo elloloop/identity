@@ -151,7 +151,11 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	minimizeChild := s.minorData.BlocksChildFor(ctx, user)
 
 	patch := map[string]any{"updated_at": s.nowMs()}
-	if n := strings.TrimSpace(name); n != "" {
+	n, err := NormalizePersonName("name", name)
+	if err != nil {
+		return nil, err
+	}
+	if n != "" {
 		patch["name"] = n
 	}
 	if a := strings.TrimSpace(avatarURL); a != "" {
@@ -170,7 +174,7 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	if err != nil || updated == nil {
 		// Fallback: apply patch on the pre-update snapshot so callers
 		// still see their submitted values even if the re-fetch races.
-		if n := strings.TrimSpace(name); n != "" {
+		if n != "" {
 			user.Name = n
 		}
 		if a := strings.TrimSpace(avatarURL); a != "" && !minimizeChild {

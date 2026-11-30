@@ -6,7 +6,6 @@ import (
 	"net"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -201,9 +200,9 @@ func (b *grpcBridge) clientIP(ctx context.Context) string {
 	if !ok || p.Addr == nil {
 		return ""
 	}
-	var xff string
+	var xff []string
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		xff = strings.Join(md.Get("x-forwarded-for"), ",")
+		xff = md.Get("x-forwarded-for")
 	}
 	return middleware.ResolveClientIP(p.Addr.String(), xff, b.trustedProxies)
 }
@@ -257,7 +256,7 @@ func invoke[Req, Resp any](
 		creq.Header().Set(middleware.AuthenticatedAMRHeader, service.AMRUnvouched)
 		creq.Header().Del(middleware.AuthenticatedRecoveryEmailIDHeader)
 	}
-	ctx, err := b.refuseNonHumanIdentityCall(ctx, creq.Header().Get(middleware.AuthenticatedUserIDHeader))
+	ctx, err := b.admitVerifiedCaller(ctx, creq.Header().Get(middleware.AuthenticatedUserIDHeader))
 	if err != nil {
 		return nil, err
 	}
@@ -272,19 +271,36 @@ func invoke[Req, Resp any](
 // caller's kind may not make.
 const nonHumanIdentityCallRefusedMessage = "this caller may not make this call"
 
-// refuseNonHumanIdentityCall holds a non-human identity to the calls its
-// token may make over HTTP (middleware.NonHumanIdentityMayCall). The host's
-// interceptor verified the token and passes only its subject, so the
-// caller's kind and role are read from its account; a call whose caller
-// cannot be read is refused.
-func (b *grpcBridge) refuseNonHumanIdentityCall(ctx context.Context, userID string) (context.Context, error) {
+// admitVerifiedCaller holds the caller the host's interceptor verified to what
+// its token may do over HTTP. The interceptor passes the token's subject and
+// project claim, so the bridge does what the HTTP chain does with them: it
+// resolves the project (the x-project-key credential, else the default
+// project), refuses a token issued for another project, and reads the
+// caller's kind and role from its account in that project to hold a non-human
+// identity to the calls it may make (middleware.NonHumanIdentityMayCall). A
+// caller whose account does not exist in the project is refused, never
+// answered as a human.
+func (b *grpcBridge) admitVerifiedCaller(ctx context.Context, userID string) (context.Context, error) {
 	if userID == "" {
 		return ctx, nil
 	}
 	procedure, _ := grpc.Method(ctx)
-	kind, role, err := b.h.AccountKindAndRole(ctx, userID)
-	if err != nil {
-		b.logger.Warn("non_human_identity_kind_unread", zap.String("procedure", procedure), zap.Error(err))
+	metadataValue := incomingMetadata(ctx)
+	if key := metadataValue(middleware.ProjectKeyHeader); key != "" && b.projectResolver != nil {
+		scoped, err := b.projectScopeFromKey(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		ctx = scoped
+	}
+	kind, role, err := b.h.VerifiedCaller(ctx, userID, metadataValue(middleware.AuthenticatedProjectHeader))
+	switch {
+	case errors.Is(err, service.ErrPermissionDenied):
+		return nil, status.Error(codes.PermissionDenied, "access token was issued for a different project")
+	case errors.Is(err, service.ErrUnauthenticated):
+		return nil, status.Error(codes.Unauthenticated, "the caller's account was not found")
+	case err != nil:
+		b.logger.Warn("verified_caller_unread", zap.String("procedure", procedure), zap.Error(err))
 		return nil, status.Error(codes.Unavailable, "the caller could not be read")
 	}
 	ctx = middleware.WithVerifiedCaller(ctx, middleware.VerifiedCaller{Kind: kind, Role: role})
@@ -1257,6 +1273,13 @@ func (b *grpcBridge) accountProofProjectContext(ctx context.Context) (context.Co
 	if key == "" {
 		return nil, status.Error(codes.Unauthenticated, "project key is required")
 	}
+	return b.projectScopeFromKey(ctx, key)
+}
+
+// projectScopeFromKey resolves the project a credential names and scopes ctx
+// to it. A key that does not resolve is refused, never downgraded to the
+// default project.
+func (b *grpcBridge) projectScopeFromKey(ctx context.Context, key string) (context.Context, error) {
 	project, err := b.projectResolver.ResolveByCredential(ctx, key)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "project resolution failed")

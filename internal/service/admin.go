@@ -343,7 +343,10 @@ func (s *AdminService) admissibleInvite(ctx context.Context, by accountActor, re
 		return accountInvite{}, err
 	}
 	req.Role = role
-	req.Name = strings.TrimSpace(req.Name)
+	req.Name, err = NormalizePersonName("name", req.Name)
+	if err != nil {
+		return accountInvite{}, err
+	}
 	if req.Name == "" {
 		req.Name = strings.Split(req.Email, "@")[0]
 	}

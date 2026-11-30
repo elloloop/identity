@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"unicode"
 )
 
 // Message is a single outgoing email. Validate must be called (or NewMessage
@@ -63,8 +64,23 @@ func NewMessage(to, from, subject, html, text string) (Message, error) {
 //   - To must parse as an RFC 5322 address.
 //   - From, if non-empty, must parse as an RFC 5322 address.
 //   - Subject must be non-empty.
+//   - To, From, ReplyTo, Subject and ListUnsubscribe are written into the
+//     header as they are, so none may carry a control character: a line break
+//     would start a header of the caller's choosing, and NUL ends a line for
+//     some servers.
 //   - At least one of HTML or Text must be non-empty.
 func (m Message) Validate() error {
+	for _, h := range []struct{ name, value string }{
+		{"to", m.To},
+		{"from", m.From},
+		{"reply-to", m.ReplyTo},
+		{"subject", m.Subject},
+		{"list-unsubscribe", m.ListUnsubscribe},
+	} {
+		if strings.ContainsFunc(h.value, isHeaderControl) {
+			return fmt.Errorf("%w: %s must be one line without control characters", ErrInvalidMessage, h.name)
+		}
+	}
 	if strings.TrimSpace(m.To) == "" {
 		return fmt.Errorf("%w: to is required", ErrInvalidMessage)
 	}
@@ -84,13 +100,15 @@ func (m Message) Validate() error {
 	if strings.TrimSpace(m.Subject) == "" {
 		return fmt.Errorf("%w: subject is required", ErrInvalidMessage)
 	}
-	// The subject is written into the header as-is: a line break would start
-	// a header of the caller's choosing.
-	if strings.ContainsAny(m.Subject, "\r\n") {
-		return fmt.Errorf("%w: subject must be one line", ErrInvalidMessage)
-	}
 	if strings.TrimSpace(m.HTML) == "" && strings.TrimSpace(m.Text) == "" {
 		return fmt.Errorf("%w: at least one of html or text body must be non-empty", ErrInvalidMessage)
 	}
 	return nil
+}
+
+// isHeaderControl reports whether r may not appear in a header value: any
+// control character but the tab, which folded headers use. The line and
+// paragraph separators are refused too, as some clients break a line on them.
+func isHeaderControl(r rune) bool {
+	return r != '\t' && (unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp))
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -54,6 +53,10 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	}
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
+	}
+	name, err := NormalizePersonName("name", name)
+	if err != nil {
+		return nil, err
 	}
 	ctx, policyErr := s.activeProjectPolicyContext(ctx)
 	if policyErr != nil {
@@ -112,7 +115,6 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	if err != nil {
 		return nil, fmt.Errorf("hashing password: %w", err)
 	}
-	name = strings.TrimSpace(name)
 	if name == "" {
 		name = username
 	}

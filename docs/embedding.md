@@ -140,6 +140,17 @@ metadata. Two rules it must follow, both of them load-bearing:
    win. Delete every `x-authenticated-` key before appending your own,
    including any a later identity release starts reading.
 
+The bridge holds every call that carries `x-authenticated-user-id` to the
+project it runs in, as the HTTP chain does. Forward the token's `project`
+claim as `x-authenticated-project` (it is not read from the client, so
+delete any value the client sent): a token issued for a project other than
+the one the call resolves to is refused `PERMISSION_DENIED`. The call
+resolves to the project its `x-project-key` metadata names, else to the
+default project. A caller whose account does not exist in that project is
+refused `UNAUTHENTICATED`; it is never treated as a human. A token without a
+`project` claim carries nothing to check, so forward the claim whenever the
+token has one.
+
 `MergeAccounts` and the recovery-email changes also read
 `x-authenticated-auth-time`, the token's `auth_time` claim (epoch seconds,
 the session's sign-in; a refresh keeps it, a QR hand-off or anonymous session
@@ -224,6 +235,9 @@ func authInterceptor(kp jwt.KeyProvider, tenant, audience string, requireAud boo
                 strings.TrimPrefix(toks[0], "Bearer "), kp, tenant, audience, requireAud)
             if err == nil {
                 md.Set("x-authenticated-user-id", claims.Sub)
+                if claims.Project != "" {
+                    md.Set("x-authenticated-project", claims.Project)
+                }
                 if claims.AuthTime > 0 {
                     md.Set("x-authenticated-auth-time", strconv.FormatInt(claims.AuthTime, 10))
                 }

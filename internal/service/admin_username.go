@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -47,7 +46,10 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name, err = NormalizePersonName("name", name)
+	if err != nil {
+		return nil, err
+	}
 	if name == "" {
 		name = username
 	}

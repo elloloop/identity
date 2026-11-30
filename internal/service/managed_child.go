@@ -174,6 +174,10 @@ func (s *AuthService) CreateManagedChildAccount(
 	if req.PolicyVersion = strings.TrimSpace(req.PolicyVersion); req.PolicyVersion == "" {
 		return nil, fmt.Errorf("%w: policy_version is required", ErrInvalidArgument)
 	}
+	displayName, err := NormalizePersonName("display_name", req.DisplayName)
+	if err != nil {
+		return nil, err
+	}
 	if (req.Password == "") == !req.PasskeyEnrolment {
 		return nil, fmt.Errorf("%w: exactly one of password / passkey_enrolment must be set", ErrInvalidArgument)
 	}
@@ -183,7 +187,6 @@ func (s *AuthService) CreateManagedChildAccount(
 	if err := validateCompletionDOB(req.DateOfBirthMs, s.nowFunc()); err != nil {
 		return nil, err
 	}
-	var err error
 	ctx, err = s.activeProjectPolicyContext(ctx)
 	if err != nil {
 		return nil, err
@@ -296,7 +299,7 @@ func (s *AuthService) CreateManagedChildAccount(
 	}
 	child := &User{
 		Username:      username,
-		Name:          strings.TrimSpace(req.DisplayName),
+		Name:          displayName,
 		AvatarURL:     avatarURL,
 		Role:          "member",
 		Status:        StatusActive,

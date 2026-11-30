@@ -81,8 +81,12 @@ func finishPasswordSignupFloor(start time.Time) {
 	}
 }
 
+// fallbackDisplayName is the name an account is created under: the preferred
+// one when it is a name NormalizePersonName accepts, else the address's local
+// part. A caller whose preferred name a person typed refuses a bad one first;
+// one an identity provider sent reaches here as it came.
 func fallbackDisplayName(email, preferred string) string {
-	if name := strings.TrimSpace(preferred); name != "" {
+	if name := cleanProviderName(preferred); name != "" {
 		return name
 	}
 	if local, _, ok := strings.Cut(email, "@"); ok && local != "" {
@@ -134,6 +138,9 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	email = strings.TrimSpace(strings.ToLower(email))
 	if err := validateEmailFormat(email); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+	}
+	if name, err = NormalizePersonName("name", name); err != nil {
+		return nil, err
 	}
 	// Canonicalize for dedup + storage: dot-stripping for @gmail.com /
 	// @googlemail.com local parts, universal '+' tag stripping,
@@ -1570,9 +1577,9 @@ func (s *AuthService) externalProofSweepFailed(userID string, proof externalProo
 // fails the login; a failed profile patch is logged.
 func (s *AuthService) applyOAuthProfileUpdates(ctx context.Context, u *User, identity *oauth.Identity, email string, nowMs int64) error {
 	patch := make(map[string]any)
-	if identity.Name != "" && identity.Name != u.Name {
-		patch["name"] = identity.Name
-		u.Name = identity.Name
+	if name := cleanProviderName(identity.Name); name != "" && name != u.Name {
+		patch["name"] = name
+		u.Name = name
 	}
 	if identity.AvatarURL != "" && identity.AvatarURL != u.AvatarURL {
 		patch["avatar_url"] = identity.AvatarURL
@@ -1713,6 +1720,10 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
 	}
+	name, err := NormalizePersonName("name", name)
+	if err != nil {
+		return nil, err
+	}
 	// Global baseline check up front (before any token lookup); the
 	// tenant-specific tightening runs once the owning user is resolved.
 	if err := validatePasswordStrength(password); err != nil {
@@ -1807,8 +1818,8 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		"updated_at":               now,
 	}
 	if name != "" {
-		patch["name"] = strings.TrimSpace(name)
-		user.Name = strings.TrimSpace(name)
+		patch["name"] = name
+		user.Name = name
 	}
 	// An owner invitation's token goes only into its email, so redeeming it
 	// proves the address.

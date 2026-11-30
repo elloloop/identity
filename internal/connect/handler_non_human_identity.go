@@ -117,11 +117,12 @@ func suspensionFromProto(m *identitypb.SuspendNonHumanIdentitiesRequest) service
 	}
 }
 
-// AccountKindAndRole is the kind and effective role of the caller's account,
-// for a transport that judges a non-human identity's call from the account
-// rather than a token (the native gRPC bridge).
-func (h *IdentityHandler) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
-	return h.auth.AccountKindAndRole(ctx, userID)
+// VerifiedCaller is the kind and effective role of the account a verified
+// token names, for a transport that judges a call from the account rather than
+// the token (the native gRPC bridge). A token project other than the request's,
+// and an account that does not exist, are refused.
+func (h *IdentityHandler) VerifiedCaller(ctx context.Context, userID, tokenProject string) (kind, role string, err error) {
+	return h.auth.VerifiedCaller(ctx, userID, tokenProject)
 }
 
 // RecordRefusedNonHumanIdentityCall audits a non-human identity's call the
