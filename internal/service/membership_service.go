@@ -331,13 +331,16 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 // never here: once it is accepted, accepting it again returns its own
 // account's membership and nothing else, and any other caller, or a link
 // still pending, is refused.
-func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID, rawToken string) (*TenantMembership, error) {
+func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID string, signIn SessionSignIn, rawToken string) (*TenantMembership, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if callerID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
+		return nil, err
 	}
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {

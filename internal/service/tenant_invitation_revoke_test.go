@@ -80,7 +80,7 @@ func TestRevokeTenantInvitation_OwnerRevokesAndTheTokenStopsRedeeming(t *testing
 		"project_id": mTestProject, "tenant_id": mTestTenant, "invitation_id": f.inv.ID, "user_id": mAdminID,
 	})
 
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, f.token)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, f.token)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	m, err := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
 	require.NoError(t, err)
@@ -186,7 +186,7 @@ func TestRevokeTenantInvitation_AnotherTenantsOrUnknownInvitationIsNotFound(t *t
 func TestRevokeTenantInvitation_AcceptedInvitationIsRefused(t *testing.T) {
 	f := newRevokeFixture(t)
 	ctx := withProject(mTestProject)
-	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, f.token)
+	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, f.token)
 	require.NoError(t, err)
 
 	_, err = f.svc.RevokeTenantInvitation(ctx, mAdminID, SessionSignIn{}, mTestTenant, f.inv.ID, "", "")
@@ -206,7 +206,7 @@ func TestRevokeTenantInvitation_ExpiredInvitationIsUnchanged(t *testing.T) {
 	f := newRevokeFixture(t)
 	ctx := withProject(mTestProject)
 	f.svc.nowFunc = func() time.Time { return time.Now().Add(defaultInvitationTTL + time.Hour) }
-	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, f.token)
+	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, f.token)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
 	got, err := f.svc.RevokeTenantInvitation(ctx, mAdminID, SessionSignIn{}, mTestTenant, f.inv.ID, "", "")

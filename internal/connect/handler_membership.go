@@ -72,7 +72,7 @@ func (h *IdentityHandler) AcceptTenantInvitation(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	m, err := h.members.AcceptTenantInvitation(ctx, userID, req.Msg.Token)
+	m, err := h.members.AcceptTenantInvitation(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.Token)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -408,7 +408,7 @@ func (h *IdentityHandler) JoinTenantByDomain(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	m, err := h.members.JoinTenantByDomain(ctx, userID, req.Msg.GetTenantId(), clientIP(req.Header()), clientUserAgent(req.Header()))
+	m, err := h.members.JoinTenantByDomain(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.GetTenantId(), clientIP(req.Header()), clientUserAgent(req.Header()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}

@@ -164,7 +164,7 @@ func TestSignUpWithTenantInvitation_TheInvitationIsThenAccepted(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, before, "the account is in no tenant until it accepts")
 
-	m, err := members.AcceptTenantInvitation(ctx, res.User.ID, token)
+	m, err := members.AcceptTenantInvitation(ctx, res.User.ID, SessionSignIn{}, token)
 	require.NoError(t, err)
 	require.Equal(t, mTestTenant, m.TenantID)
 	require.Equal(t, RoleMember, m.Role)
@@ -410,7 +410,7 @@ func TestSignUpWithTenantInvitation_RefusedWhenTheTokenLeftTheEmail(t *testing.T
 		memberships := newFakeMembershipStore()
 		seedInviterOwner(memberships)
 		members := NewMembershipService(f.invitations, memberships, tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
-		m, err := members.AcceptTenantInvitation(ctx, id, token)
+		m, err := members.AcceptTenantInvitation(ctx, id, SessionSignIn{}, token)
 		require.NoError(t, err)
 		require.Equal(t, mTestTenant, m.TenantID)
 		require.Equal(t, InvitationStatusAccepted, f.status("inv-1"))

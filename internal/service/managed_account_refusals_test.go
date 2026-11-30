@@ -203,7 +203,7 @@ func TestMembership_RefusesAManagedAccountsSelfServicePaths(t *testing.T) {
 
 	f = managedMemberFixture(t)
 	f.svc.WithDomains(newFakeDomainStore())
-	_, err = f.svc.JoinTenantByDomain(ctx, mInviteeID, "other-tenant", "", "")
+	_, err = f.svc.JoinTenantByDomain(ctx, mInviteeID, SessionSignIn{}, "other-tenant", "", "")
 	require.ErrorIs(t, err, ErrManagedAccount)
 
 	f = managedMemberFixture(t)
@@ -213,7 +213,7 @@ func TestMembership_RefusesAManagedAccountsSelfServicePaths(t *testing.T) {
 		ID: "inv-other", ProjectID: mTestProject, TenantID: "other-tenant", TokenHash: sha256Hex(raw),
 		Email: maAddress, Role: RoleMember, Status: InvitationStatusPending, InvitedBy: mAdminID,
 	}
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, raw)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, raw)
 	require.ErrorIs(t, err, ErrManagedAccount)
 	require.Equal(t, InvitationStatusPending, f.invitations.byID[f.invitations.key(mTestProject, "inv-other")].Status)
 

@@ -46,7 +46,7 @@ func TestAcceptTenantInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 			f.users.put(mTestProject, mInviteeID, mInvitee)
 			c.strip(t, f)
 
-			m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, out.RawToken)
+			m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, out.RawToken)
 
 			stored, getErr := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
 			require.NoError(t, getErr)
@@ -72,7 +72,7 @@ func TestAcceptTenantInvitation_AnOwnersAdminInvitationStands(t *testing.T) {
 	rawToken := f.seedInvite(t)
 	f.users.put(mTestProject, mInviteeID, mInvitee)
 
-	m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, m.Role)
 }
