@@ -97,6 +97,22 @@ func (c NonHumanIdentityCaller) actorID() string {
 	return OperatorActorID
 }
 
+// creationCallerID is the CallerID of the creations the caller makes, which
+// keys their receipts: the caller's account id for a person, else the actor
+// in the namespace of its kind (AgentCreation.WithoutAccount). account is
+// the person's account, nil for a caller that has none.
+func (c NonHumanIdentityCaller) creationCallerID(account *User) string {
+	switch {
+	case c.console != nil:
+		return creationCallerConsole + c.console.accountID
+	case c.operator != nil && c.operator.actor != "":
+		return creationCallerOperator + c.operator.actor
+	case c.operator != nil:
+		return creationCallerOperator + creationCallerAdminSecret
+	}
+	return account.ID
+}
+
 // nonHumanIdentityAuthority is what a caller was admitted as.
 type nonHumanIdentityAuthority struct {
 	NonHumanIdentityCaller

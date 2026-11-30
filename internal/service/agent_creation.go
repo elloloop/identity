@@ -50,19 +50,36 @@ func agentCreationFingerprint(values ...string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// ByOperator reports whether the operator makes the creation: it has no
-// account in the project, and its CallerID is OperatorActorID.
-func (request AgentCreation) ByOperator() bool { return request.CallerID == OperatorActorID }
+// The namespaces of the CallerID of a caller with no account in the project,
+// so its receipts are its own: a person's CallerID is their account id, and
+// no id of an account starts with either. The rest of one is the actor who
+// made the call, never a constant, so one actor can neither replay nor
+// collide with another's creation by reusing its request id.
+const (
+	creationCallerOperator = "operator:"
+	creationCallerConsole  = "console:"
+	// creationCallerAdminSecret is the operator's actor when the admin secret
+	// made the call, which names nobody.
+	creationCallerAdminSecret = "admin-secret"
+)
+
+// WithoutAccount reports whether the creation is made by a caller with no
+// account in the project: the operator or a console account. The surface
+// that admitted it checked its authority.
+func (request AgentCreation) WithoutAccount() bool {
+	return strings.HasPrefix(request.CallerID, creationCallerOperator) || strings.HasPrefix(request.CallerID, creationCallerConsole)
+}
 
 // CheckAgentCreationAuthority is checked again within the storage transaction:
 // the service's earlier reads cannot authorize a write after standing changes.
-// caller is the caller's account, nil for the operator (request.ByOperator),
-// whose authority the operator surface checked.
+// caller is the caller's account, nil for a caller with none
+// (request.WithoutAccount), whose authority the surface that admitted it
+// checked.
 func CheckAgentCreationAuthority(request AgentCreation, caller, owner *User) error {
 	if !isEligibleAgentOwner(owner) {
 		return errNonHumanIdentityRefused
 	}
-	if request.ByOperator() {
+	if request.WithoutAccount() {
 		return nil
 	}
 	if !isEligibleAgentOwner(caller) || (caller.ID != owner.ID && !strings.EqualFold(caller.Role, RoleAdmin)) {

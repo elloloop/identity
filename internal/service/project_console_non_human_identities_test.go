@@ -703,3 +703,86 @@ func TestConsoleAccountCaller(t *testing.T) {
 		t.Error("a console account owns an identity because an id matches")
 	}
 }
+
+// A creation's receipt is its caller's own: another caller that reuses the
+// same client_request_id creates its own identity, and never gets the first
+// one's back.
+func TestProjectNonHumanIdentities_CreationReceiptsBelongToTheirCaller(t *testing.T) {
+	const (
+		secondMember = "user-second-owner"
+		requestID    = "shared-request-id"
+	)
+	f := newNonHumanIdentityConsoleFixture(t)
+	f.users.put(testConsoleProject, secondMember, "second@example.com")
+	f.members.add(testUsersProject, secondMember, ProjectRoleOwner)
+	f.setConsole(`{"owner_non_human_identity_actions": ["create"]}`)
+	ctx := consoleCtx()
+
+	second := f.call()
+	second.CallerID = secondMember
+	first, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", testIdentityOwner, requestID)
+	if err != nil {
+		t.Fatalf("first console account: %v", err)
+	}
+	other, err := f.svc.CreateProjectNonHumanIdentity(ctx, second, "Builder", "", testIdentityOwner, requestID)
+	if err != nil {
+		t.Fatalf("second console account: %v", err)
+	}
+	if first.ID == other.ID {
+		t.Fatalf("both console accounts got identity %s: the second replayed the first's creation", first.ID)
+	}
+
+	// Each still replays its own retry.
+	again, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", testIdentityOwner, requestID)
+	if err != nil || again.ID != first.ID {
+		t.Errorf("a retry by the first: %+v, err %v; want identity %s", again, err, first.ID)
+	}
+	again, err = f.svc.CreateProjectNonHumanIdentity(ctx, second, "Builder", "", testIdentityOwner, requestID)
+	if err != nil || again.ID != other.ID {
+		t.Errorf("a retry by the second: %+v, err %v; want identity %s", again, err, other.ID)
+	}
+
+	// The operator, and each platform admin, are callers of their own too.
+	projectCtx, _, err := f.svc.admitNonHumanIdentities(ctx, f.call(), NonHumanIdentityActionCreate)
+	if err != nil {
+		t.Fatalf("admit: %v", err)
+	}
+	made := map[string]string{first.ID: "the first console account", other.ID: "the second console account"}
+	for name, op := range map[string]operatorPrincipal{
+		"the admin secret":          {kind: OperatorKindAdminSecret},
+		"the first platform admin":  {kind: OperatorKindPlatformAdmin, actor: "admin-1"},
+		"the second platform admin": {kind: OperatorKindPlatformAdmin, actor: "admin-2"},
+	} {
+		identity, err := f.auth.CreateAgent(projectCtx, operatorCaller(op, SessionSignIn{}, "", ""), "Builder", "", testIdentityOwner, requestID)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if who, taken := made[identity.ID]; taken {
+			t.Fatalf("%s got the identity %s made by %s", name, identity.ID, who)
+		}
+		made[identity.ID] = name
+	}
+}
+
+// The receipts of callers with no account live in a namespace of their kind
+// and actor, so no two actors, and no person, share one.
+func TestCreationCallerID(t *testing.T) {
+	person := &User{ID: "user-1"}
+	for name, tc := range map[string]struct {
+		caller NonHumanIdentityCaller
+		want   string
+	}{
+		"a person":         {HumanCaller("user-1", SessionSignIn{}, "", ""), "user-1"},
+		"a console member": {consoleAccountCaller(consolePrincipal{accountID: "user-1"}, SessionSignIn{}, "", ""), "console:user-1"},
+		"the admin secret": {operatorCaller(operatorPrincipal{kind: OperatorKindAdminSecret}, SessionSignIn{}, "", ""), "operator:admin-secret"},
+		"a platform admin": {operatorCaller(operatorPrincipal{kind: OperatorKindPlatformAdmin, actor: "user-1"}, SessionSignIn{}, "", ""), "operator:user-1"},
+	} {
+		if got := tc.caller.creationCallerID(person); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+		creation := AgentCreation{CallerID: tc.want}
+		if creation.WithoutAccount() != (tc.want != "user-1") {
+			t.Errorf("%s: WithoutAccount() = %v for %q", name, creation.WithoutAccount(), tc.want)
+		}
+	}
+}

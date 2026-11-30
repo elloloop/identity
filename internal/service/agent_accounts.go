@@ -264,14 +264,10 @@ func (s *AuthService) CreateAgent(ctx context.Context, c NonHumanIdentityCaller,
 		UpdatedAt:   now,
 	}
 	// A caller with no account in the project, the operator or a console
-	// member, is checked by the surface that admitted it, and the store
-	// treats its creation as the operator's (AgentCreation.ByOperator).
-	creatorID := OperatorActorID
-	if authority.account != nil {
-		creatorID = authority.account.ID
-	}
+	// member, is checked by the surface that admitted it, and its receipts
+	// are in its own namespace (AgentCreation.WithoutAccount).
 	agent, created, err := s.repo(ctx).CreateAgent(ctx, AgentCreation{
-		CallerID: creatorID, RequestID: clientRequestID,
+		CallerID: c.creationCallerID(authority.account), RequestID: clientRequestID,
 		Fingerprint: agentCreationFingerprint(name, avatarURL, owner.ID),
 		Agent:       agent, OwnerLimit: nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).maxPerOwner(),
 	})
