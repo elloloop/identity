@@ -183,7 +183,11 @@ func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c 
 // which takes a project admin or the operator, or every one ownerUserID
 // owns, which that human may also do, and so may an owner or admin of the
 // tenant that manages that owner's account. It deactivates each and ends its
-// sessions, and returns their ids. Each is reactivated one by one.
+// sessions, and returns their ids. Each is reactivated one by one, and only by
+// a caller whose authority is at least that of the one who suspended it: the
+// switch records the caller's, and also raises the recorded authority of an
+// identity somebody lower had already suspended, so that its owner cannot
+// undo it.
 func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, ownerUserID, reason string) ([]string, error) {
 	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentitiesSuspended}
 	reason = strings.TrimSpace(reason)
@@ -199,6 +203,7 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 		s.auditNonHumanIdentityAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
 		return nil, errNonHumanIdentityRefused
 	}
+	by := authority.standing()
 	if !authority.admin && authority.account.ID != ownerUserID {
 		governs, err := s.governsManagedOwner(ctx, authority.account, ownerUserID)
 		if err != nil {
@@ -208,9 +213,10 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 			s.auditNonHumanIdentityAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
 			return nil, errNonHumanIdentityRefused
 		}
+		by = NonHumanIdentityAuthorityTenantAdmin
 	}
 	store := s.repo(ctx)
-	suspended, err := store.SuspendNonHumanIdentities(ctx, ownerUserID)
+	suspended, err := store.SuspendNonHumanIdentities(ctx, ownerUserID, by)
 	if err != nil {
 		return nil, fmt.Errorf("suspend non-human identities: %w", err)
 	}
@@ -219,10 +225,10 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 		scope = NonHumanIdentitySuspendedByOwner
 	}
 	for _, id := range suspended {
-		s.auditNonHumanIdentityAction(ctx, op, c, id, true, map[string]any{"scope": scope, "owner_user_id": ownerUserID, "reason": reason})
+		s.auditNonHumanIdentityAction(ctx, op, c, id, true, map[string]any{"scope": scope, "owner_user_id": ownerUserID, "reason": reason, "authority": by.String()})
 	}
 	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOperation{event: audit.EventNonHumanIdentityKillSwitch}, c, ownerUserID, true,
-		map[string]any{"scope": scope, "owner_user_id": ownerUserID, "suspended": len(suspended), "reason": reason})
+		map[string]any{"scope": scope, "owner_user_id": ownerUserID, "suspended": len(suspended), "reason": reason, "authority": by.String()})
 	return suspended, nil
 }
 

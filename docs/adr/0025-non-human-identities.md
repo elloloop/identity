@@ -243,6 +243,28 @@ identity's, in the project and in each tenant where it is an admin, or the
 operator. A caller below it may still narrow it: revoke a key, end a session,
 suspend it.
 
+**Nobody lifts a suspension stronger than their own authority.** The store
+records, in the statement that suspends X, the authority that did: the
+operator, a project admin (or a console member, who ranks as one), an owner
+or admin of the tenant that manages X's owner (the owner-scoped kill switch),
+X's owner, or the dormancy sweep. In that order, highest first, the order is
+the rule: reactivating X takes at least the authority that suspended it. The
+owner may therefore undo only their own suspension, not a project admin's or
+the operator's, and the sweep's suspension, the lowest, is lifted by anyone
+who may reactivate X. A higher authority suspending an identity that is
+already suspended raises the record (X stays suspended, its sessions are
+revoked again), so a stronger suspension cannot be hidden under a weaker one,
+and any write that makes X active again clears it. A tenant's governor ranks
+below a project admin: the tenant manages the owner's account, not the
+project, and the project's staff must be able to keep suspended what a tenant
+suspended, not the reverse. A governor may suspend with the owner-scoped kill
+switch but holds no control over X to lift it, so what they suspended is
+lifted by the owner or the project's staff. A reactivation refused for this
+reason answers `PERMISSION_DENIED` and is audited with the authority that
+suspended X. The write is conditional on the status and the recorded
+authority, so two reactivations, or a reactivation racing a stronger
+suspension, never undo it.
+
 **A change needs a session no recovery hold binds**, as every change that
 outlasts a session does; reading does not.
 

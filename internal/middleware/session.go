@@ -424,12 +424,22 @@ func (r *RevokingSessionRepository) RevokeNonHumanIdentitySessions(ctx context.C
 // SuspendNonHumanIdentities ends every session of the identities it
 // suspends, which it does not name one by one, so it drops every cached
 // entry when it suspended any.
-func (r *RevokingSessionRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string) ([]string, error) {
-	ids, err := r.Repository.SuspendNonHumanIdentities(ctx, ownerUserID)
+func (r *RevokingSessionRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
+	ids, err := r.Repository.SuspendNonHumanIdentities(ctx, ownerUserID, by)
 	if len(ids) > 0 || err != nil {
 		r.cache.InvalidateAll()
 	}
 	return ids, err
+}
+
+// SuspendNonHumanIdentity ends every session of the identity it suspends,
+// which it does not name, so it drops every cached entry.
+func (r *RevokingSessionRepository) SuspendNonHumanIdentity(ctx context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	changed, err := r.Repository.SuspendNonHumanIdentity(ctx, identityID, by)
+	if changed || err != nil {
+		r.cache.InvalidateAll()
+	}
+	return changed, err
 }
 
 // SweepNonHumanIdentities ends the sessions of the identities it suspends

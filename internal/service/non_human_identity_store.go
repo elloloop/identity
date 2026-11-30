@@ -266,7 +266,63 @@ type NonHumanIdentityState struct {
 	UnownedSinceMs  int64
 	LastActiveAtMs  int64
 	LastRotatedAtMs int64
+	// SuspendedBy is the authority that suspended the identity, or
+	// NonHumanIdentityAuthorityNone while it is active or no authority was
+	// recorded.
+	SuspendedBy NonHumanIdentityAuthority
 }
+
+// NonHumanIdentityAuthority is the standing a suspension was made with, and
+// the standing a reactivation is made with. Authorities are ordered: a
+// suspension is lifted only by a caller whose authority is at least the
+// one it was made with (ADR-0025, G9). A tenant admin, who suspends the
+// identities of an owner their tenant manages, ranks below a project admin,
+// who answers for the whole project, and above the owner, whom the tenant
+// governs.
+type NonHumanIdentityAuthority int
+
+const (
+	// NonHumanIdentityAuthorityNone is no authority recorded: the identity is
+	// active, or its status was written by something that records none.
+	NonHumanIdentityAuthorityNone NonHumanIdentityAuthority = iota
+	// NonHumanIdentityAuthoritySweep is the sweep, which suspends the
+	// dormant and the orphaned. The owner or an admin lifts it.
+	NonHumanIdentityAuthoritySweep
+	// NonHumanIdentityAuthorityOwner is the identity's owner.
+	NonHumanIdentityAuthorityOwner
+	// NonHumanIdentityAuthorityTenantAdmin is an owner or admin of the tenant
+	// that manages the identity's owner.
+	NonHumanIdentityAuthorityTenantAdmin
+	// NonHumanIdentityAuthorityProjectAdmin is a project admin, or a console
+	// member, who answers for the project.
+	NonHumanIdentityAuthorityProjectAdmin
+	// NonHumanIdentityAuthorityOperator is the operator.
+	NonHumanIdentityAuthorityOperator
+)
+
+var nonHumanIdentityAuthorityNames = [...]string{"none", "sweep", "owner", "tenant_admin", "project_admin", "operator"}
+
+// String is the name an audit record gives the authority.
+func (a NonHumanIdentityAuthority) String() string {
+	if !a.Valid() {
+		return "unknown"
+	}
+	return nonHumanIdentityAuthorityNames[a]
+}
+
+// Valid reports whether a is one of the authorities above.
+func (a NonHumanIdentityAuthority) Valid() bool {
+	return a >= NonHumanIdentityAuthorityNone && a <= NonHumanIdentityAuthorityOperator
+}
+
+// Acts reports whether a is an authority that suspends or reactivates: any
+// but none, which records only that nothing did.
+func (a NonHumanIdentityAuthority) Acts() bool {
+	return a > NonHumanIdentityAuthorityNone && a <= NonHumanIdentityAuthorityOperator
+}
+
+// Outranks reports whether a is above b.
+func (a NonHumanIdentityAuthority) Outranks(b NonHumanIdentityAuthority) bool { return a > b }
 
 // NonHumanIdentitySweepPolicy is what a project lets its non-human
 // identities be. An active identity is orphaned once now - UnownedSinceMs >=
@@ -477,8 +533,23 @@ var (
 // non-human identity of the project, or of those ownerUserID owns when that
 // is not empty, and returns their ids ascending. To suspend an identity is,
 // in one step, to set its status to StatusDeactivated and its UpdatedAt and
-// DeactivatedAt to now, and to revoke every SessionRecord of the account
-// that is not revoked yet.
+// DeactivatedAt to now, to record by as the authority it was suspended with
+// (NonHumanIdentityState.SuspendedBy), and to revoke every SessionRecord of
+// the account that is not revoked yet. An identity that is already
+// suspended by a lower authority than by is not suspended again, but its
+// recorded authority is raised to by in the same step, and its id is
+// returned with the rest: the kill switch of someone above its owner must
+// not leave it for the owner to lift. An identity already suspended with by
+// or higher is left as it is. SuspendNonHumanIdentity does the same for one
+// identity and reports whether it changed anything; an identity that is
+// neither active nor suspended changes nothing.
+//
+// ReactivateNonHumanIdentity sets a suspended non-human identity back to
+// active, in one conditional write, only while its recorded authority is at
+// most by, and reports whether it did; the recorded authority is cleared
+// with the status. An active identity, one that is not an identity of the
+// project, and one suspended by a higher authority than by, are left as they
+// are.
 //
 // SweepNonHumanIdentities does, each for up to limit rows: deletes the uses
 // of assertions that have expired (ExpiresAtMs <= now); deletes the keys
@@ -507,6 +578,8 @@ type NonHumanIdentityRepository interface {
 	GetNonHumanIdentityStates(ctx context.Context, identityIDs []string) (map[string]*NonHumanIdentityState, error)
 	SetNonHumanIdentityAllowedNetworks(ctx context.Context, identityID string, networks []string) error
 
-	SuspendNonHumanIdentities(ctx context.Context, ownerUserID string) ([]string, error)
+	SuspendNonHumanIdentities(ctx context.Context, ownerUserID string, by NonHumanIdentityAuthority) ([]string, error)
+	SuspendNonHumanIdentity(ctx context.Context, identityID string, by NonHumanIdentityAuthority) (bool, error)
+	ReactivateNonHumanIdentity(ctx context.Context, identityID string, by NonHumanIdentityAuthority) (bool, error)
 	SweepNonHumanIdentities(ctx context.Context, policy NonHumanIdentitySweepPolicy, limit int) (NonHumanIdentitySweep, error)
 }

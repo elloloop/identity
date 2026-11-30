@@ -120,6 +120,7 @@ type fakeRepo struct {
 	guardianDeletions   map[[2]string]int64
 	sessions            map[string]*service.SessionRecord
 	auditEvents         []*service.AuditEvent
+	suspendedBy         map[string]service.NonHumanIdentityAuthority
 
 	// Optional error injections for specific calls.
 	errFindUser   error

@@ -186,7 +186,7 @@ func TestNonHumanIdentitySessions_SignInRacingTheKillSwitch(t *testing.T) {
 		}()
 		go func() {
 			<-start
-			_, err := f.repo.SuspendNonHumanIdentities(f.ctx, f.human)
+			_, err := f.repo.SuspendNonHumanIdentities(f.ctx, f.human, service.NonHumanIdentityAuthorityProjectAdmin)
 			suspendErr <- err
 		}()
 		close(start)

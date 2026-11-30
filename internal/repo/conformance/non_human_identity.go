@@ -49,6 +49,7 @@ func RunNonHumanIdentityConformance(t *testing.T, driver Driver) {
 		t.Run("Orphans", func(t *testing.T) { runNonHumanOrphans(t, driver) })
 		t.Run("Reactivation", func(t *testing.T) { runNonHumanReactivation(t, driver) })
 		t.Run("Suspension", func(t *testing.T) { runNonHumanSuspension(t, driver) })
+		t.Run("SuspensionAuthority", func(t *testing.T) { runNonHumanSuspensionAuthority(t, driver) })
 		t.Run("Sweep", func(t *testing.T) { runNonHumanSweep(t, driver) })
 		t.Run("ProjectIsolation", func(t *testing.T) { runNonHumanProjectIsolation(t, driver) })
 		t.Run("Concurrency", func(t *testing.T) { runNonHumanConcurrency(t, driver) })
@@ -1747,7 +1748,7 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 
 		// One owner's identities only.
 		now := e.now()
-		got, err := e.store.SuspendNonHumanIdentities(e.ctx, ownerA)
+		got, err := e.store.SuspendNonHumanIdentities(e.ctx, ownerA, service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil {
 			t.Fatalf("SuspendNonHumanIdentities(owner): %v", err)
 		}
@@ -1766,7 +1767,7 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 		e.wantRefusal(service.NonHumanIdentityRefusedIdentityInactive, e.assertion(a1, key.ID, "j"))
 
 		// Then every identity.
-		if got, err = e.store.SuspendNonHumanIdentities(e.ctx, ""); err != nil {
+		if got, err = e.store.SuspendNonHumanIdentities(e.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin); err != nil {
 			t.Fatalf("SuspendNonHumanIdentities: %v", err)
 		}
 		wantIDs(t, "suspended for the project", got, []string{b1})
@@ -1776,7 +1777,7 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 		if u := e.user(gone); !u.UpdatedAt.Equal(goneUpdatedAt) {
 			t.Fatalf("an identity that was not active was written: UpdatedAt %v then %v", goneUpdatedAt, u.UpdatedAt)
 		}
-		if got, err = e.store.SuspendNonHumanIdentities(e.ctx, ""); err != nil || len(got) != 0 {
+		if got, err = e.store.SuspendNonHumanIdentities(e.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin); err != nil || len(got) != 0 {
 			t.Fatalf("a second SuspendNonHumanIdentities = (%v, %v), want none", got, err)
 		}
 	})
@@ -1788,7 +1789,7 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 		for range 6 {
 			created = append(created, e.nonHumanIdentity(owner))
 		}
-		got, err := e.store.SuspendNonHumanIdentities(e.ctx, "")
+		got, err := e.store.SuspendNonHumanIdentities(e.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil {
 			t.Fatalf("SuspendNonHumanIdentities: %v", err)
 		}
@@ -1801,11 +1802,11 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 		b := e.other("project-b")
 		foreignOwner := b.foreignHuman(e)
 		b.nonHumanIdentity(foreignOwner)
-		got, err := e.store.SuspendNonHumanIdentities(e.ctx, foreignOwner)
+		got, err := e.store.SuspendNonHumanIdentities(e.ctx, foreignOwner, service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil || len(got) != 0 {
 			t.Fatalf("SuspendNonHumanIdentities(another project's owner) = (%v, %v), want none", got, err)
 		}
-		got, err = b.store.SuspendNonHumanIdentities(b.ctx, "")
+		got, err = b.store.SuspendNonHumanIdentities(b.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil || len(got) != 1 {
 			t.Fatalf("SuspendNonHumanIdentities in the other project = (%v, %v), want its own identity", got, err)
 		}
@@ -2104,7 +2105,7 @@ func runNonHumanProjectIsolation(t *testing.T, driver Driver) {
 			t.Fatalf("GetNonHumanIdentityStates saw another project's state: %+v", state)
 		}
 		wantErr(t, "SetNonHumanIdentityAllowedNetworks", b.store.SetNonHumanIdentityAllowedNetworks(b.ctx, idA, []string{"198.51.100.0/24"}), service.ErrNotFound)
-		if got, err := b.store.SuspendNonHumanIdentities(b.ctx, ""); err != nil || len(got) != 1 || got[0] != idB {
+		if got, err := b.store.SuspendNonHumanIdentities(b.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin); err != nil || len(got) != 1 || got[0] != idB {
 			t.Fatalf("SuspendNonHumanIdentities = (%v, %v), want only the project's own %q", got, err, idB)
 		}
 
@@ -2216,7 +2217,7 @@ func runNonHumanConcurrency(t *testing.T, driver Driver) {
 			if i != 9 {
 				return nil
 			}
-			_, err := e.store.SuspendNonHumanIdentities(e.ctx, "")
+			_, err := e.store.SuspendNonHumanIdentities(e.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
 			return err
 		})
 		wg.Wait()

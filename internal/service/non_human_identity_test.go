@@ -509,7 +509,12 @@ func TestNonHumanIdentitySuspend_ProjectAndOwnerScopes(t *testing.T) {
 
 	ids, err = SuspendNonHumanIdentitiesIn(f.ctx, f.svc, nil, f.operator(), NonHumanIdentitySuspension{Project: true})
 	require.NoError(t, err)
-	assert.Equal(t, []string{adminsIdentity.ID}, ids)
+	assert.ElementsMatch(t, []string{f.identity.ID, adminsIdentity.ID}, ids,
+		"the operator's switch also raises what the owner's suspended, which it changes the authority of")
+	f.repo.mu.Lock()
+	defer f.repo.mu.Unlock()
+	assert.Equal(t, NonHumanIdentityAuthorityOperator, f.repo.nhiState(f.identity.ID).SuspendedBy)
+	assert.Equal(t, NonHumanIdentityAuthorityOperator, f.repo.nhiState(adminsIdentity.ID).SuspendedBy)
 }
 
 // ── D9: the owner answers for the identity, and does not run it ─────────

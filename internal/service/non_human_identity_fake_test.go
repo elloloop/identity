@@ -350,12 +350,15 @@ func (r *fakeRepo) SetNonHumanIdentityAllowedNetworks(_ context.Context, identit
 	return nil
 }
 
-// nhiSuspendLocked suspends each active identity which holds for, at most
-// limit of them (0 for all), in id order.
-func (r *fakeRepo) nhiSuspendLocked(which func(*User) bool, limit int, nowMs int64) []string {
+// nhiSuspendLocked suspends with authority by each active identity which
+// holds for, at most limit of them (0 for all), in id order. With raise, an
+// identity already suspended by a lower authority takes by too.
+func (r *fakeRepo) nhiSuspendLocked(which func(*User) bool, limit int, nowMs int64, by NonHumanIdentityAuthority, raise bool) []string {
 	var ids []string
 	for id, u := range r.users {
-		if u.IsActiveNonHumanIdentity() && which(u) {
+		recorded := r.nhiState(id).SuspendedBy
+		raised := raise && u.IsNonHumanIdentity() && u.Status == StatusDeactivated && recorded != NonHumanIdentityAuthorityNone && by.Outranks(recorded)
+		if (u.IsActiveNonHumanIdentity() || raised) && which(u) {
 			ids = append(ids, id)
 		}
 	}
@@ -366,6 +369,7 @@ func (r *fakeRepo) nhiSuspendLocked(which func(*User) bool, limit int, nowMs int
 	for _, id := range ids {
 		u := r.users[id]
 		u.Status, u.UpdatedAt = StatusDeactivated, time.UnixMilli(nowMs)
+		r.nhiState(id).SuspendedBy = by
 		for _, rec := range r.sessions {
 			if rec.UserID == id && rec.RevokedAtMs == 0 {
 				rec.RevokedAtMs = nowMs
@@ -378,11 +382,37 @@ func (r *fakeRepo) nhiSuspendLocked(which func(*User) bool, limit int, nowMs int
 	return ids
 }
 
-func (r *fakeRepo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string) ([]string, error) {
+func (r *fakeRepo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string, by NonHumanIdentityAuthority) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.nhiInit()
-	return r.nhiSuspendLocked(func(u *User) bool { return ownerUserID == "" || u.OwnerUserID == ownerUserID }, 0, r.nhiClock()), nil
+	return r.nhiSuspendLocked(func(u *User) bool { return ownerUserID == "" || u.OwnerUserID == ownerUserID }, 0, r.nhiClock(), by, true), nil
+}
+
+func (r *fakeRepo) SuspendNonHumanIdentity(_ context.Context, identityID string, by NonHumanIdentityAuthority) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nhiInit()
+	return len(r.nhiSuspendLocked(func(u *User) bool { return u.ID == identityID }, 0, r.nhiClock(), by, true)) > 0, nil
+}
+
+// ReactivateNonHumanIdentity is the conditional write. nhiBeforeReactivate,
+// when set, runs first, as another caller's write that lands between the
+// service's read and this write.
+func (r *fakeRepo) ReactivateNonHumanIdentity(_ context.Context, identityID string, by NonHumanIdentityAuthority) (bool, error) {
+	if hook := r.nhiBeforeReactivate; hook != nil {
+		hook()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nhiInit()
+	u := r.users[identityID]
+	if u == nil || !u.IsNonHumanIdentity() || u.Status != StatusDeactivated || r.nhiState(identityID).SuspendedBy.Outranks(by) {
+		return false, nil
+	}
+	u.Status, u.UpdatedAt = StatusActive, time.UnixMilli(r.nhiClock())
+	r.nhiState(identityID).SuspendedBy = NonHumanIdentityAuthorityNone
+	return true, nil
 }
 
 func (r *fakeRepo) SweepNonHumanIdentities(_ context.Context, policy NonHumanIdentitySweepPolicy, limit int) (NonHumanIdentitySweep, error) {
@@ -405,7 +435,7 @@ func (r *fakeRepo) SweepNonHumanIdentities(_ context.Context, policy NonHumanIde
 		return policy.Dormant > 0 && now-since >= policy.Dormant.Milliseconds()
 	}
 	var out NonHumanIdentitySweep
-	for _, id := range r.nhiSuspendLocked(func(u *User) bool { return orphaned(u) || dormant(u) }, limit, now) {
+	for _, id := range r.nhiSuspendLocked(func(u *User) bool { return orphaned(u) || dormant(u) }, limit, now, NonHumanIdentityAuthoritySweep, false) {
 		if st := r.nhiStates[id]; st != nil && st.UnownedSinceMs != 0 && now-st.UnownedSinceMs >= policy.OrphanGrace.Milliseconds() {
 			out.Orphaned = append(out.Orphaned, id)
 		} else {

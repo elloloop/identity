@@ -89,7 +89,7 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 		if state := home.state(victim); len(state.AllowedNetworks) != 0 {
 			t.Errorf("GetNonHumanIdentityStates(foreign identity) = %+v, want the zero state", state)
 		}
-		if got, err := store.SuspendNonHumanIdentities(ctx, owner); err != nil || len(got) != 0 {
+		if got, err := store.SuspendNonHumanIdentities(ctx, owner, service.NonHumanIdentityAuthorityProjectAdmin); err != nil || len(got) != 0 {
 			t.Errorf("SuspendNonHumanIdentities(foreign owner) = %v, %v; want none", got, err)
 		}
 
@@ -455,7 +455,7 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 			identities = append(identities, e.nonHumanIdentity(owner))
 		}
 		slices.Sort(identities)
-		suspended, err := e.store.SuspendNonHumanIdentities(e.ctx, owner)
+		suspended, err := e.store.SuspendNonHumanIdentities(e.ctx, owner, service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil {
 			t.Fatalf("SuspendNonHumanIdentities: %v", err)
 		}
@@ -470,7 +470,7 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 		session := e.createSession(identity, key.ID, "sid-suspended", sessionLimits)
 		untouchedSession := e.createSession(untouched, untouchedKey.ID, "sid-untouched", sessionLimits)
 
-		suspended, err := e.store.SuspendNonHumanIdentities(e.ctx, owner)
+		suspended, err := e.store.SuspendNonHumanIdentities(e.ctx, owner, service.NonHumanIdentityAuthorityProjectAdmin)
 		if err != nil {
 			t.Fatalf("SuspendNonHumanIdentities: %v", err)
 		}

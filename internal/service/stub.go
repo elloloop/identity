@@ -685,8 +685,16 @@ func (StubRepository) SetNonHumanIdentityAllowedNetworks(context.Context, string
 	return ErrServiceUnavailable
 }
 
-func (StubRepository) SuspendNonHumanIdentities(context.Context, string) ([]string, error) {
+func (StubRepository) SuspendNonHumanIdentities(context.Context, string, NonHumanIdentityAuthority) ([]string, error) {
 	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) SuspendNonHumanIdentity(context.Context, string, NonHumanIdentityAuthority) (bool, error) {
+	return false, ErrServiceUnavailable
+}
+
+func (StubRepository) ReactivateNonHumanIdentity(context.Context, string, NonHumanIdentityAuthority) (bool, error) {
+	return false, ErrServiceUnavailable
 }
 
 func (StubRepository) SweepNonHumanIdentities(context.Context, NonHumanIdentitySweepPolicy, int) (NonHumanIdentitySweep, error) {

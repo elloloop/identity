@@ -21,7 +21,11 @@
 --     row of the same sid, which is what an access token is checked against.
 --   - non_human_identity_states: what is kept about an identity beside its
 --     account: the networks it may sign in from, when it lost its owner, when
---     it was last active and when it last rotated a key.
+--     it was last active, when it last rotated a key and the authority that
+--     suspended it (suspended_authority: 0 none, 1 sweep, 2 owner, 3 tenant
+--     admin, 4 project admin, 5 operator; set in the statement that
+--     deactivates the account, and back to 0 when the account is active
+--     again). A suspension is lifted only by an authority at least as high.
 --
 -- The rule that a tenant's sessions end with an identity's membership of it,
 -- or with the tenant, is Postgres-only, because only Postgres has tenants:
@@ -117,6 +121,7 @@ CREATE TABLE non_human_identity_states (
  unowned_since_ms INTEGER NOT NULL DEFAULT 0,
  last_active_at_ms INTEGER NOT NULL DEFAULT 0,
  last_rotated_at_ms INTEGER NOT NULL DEFAULT 0,
+ suspended_authority INTEGER NOT NULL DEFAULT 0 CONSTRAINT non_human_identity_states_suspended_authority_check CHECK (suspended_authority BETWEEN 0 AND 5),
  PRIMARY KEY (project_id, identity_id),
  FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE
 );
@@ -143,7 +148,7 @@ WHEN NEW.owner_user_id <> '' AND lower(NEW.status) IN ('', 'active') AND lower(O
 BEGIN
  INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
   SELECT NEW.project_id, NEW.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) WHERE true
- ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = excluded.last_active_at_ms;
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = excluded.last_active_at_ms, suspended_authority = 0;
 END;
 
 COMMIT;
