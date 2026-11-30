@@ -548,17 +548,13 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 		return err
 	}
 
-	// Refuse to move an account out of pending_parental_consent via the
-	// ordinary reactivation path. The only valid exit from that state is the
-	// dedicated parental-consent flow; activating here would bypass the COPPA
-	// consent gate (issue #256).
-	if pstrOr(node.Payload, ufStatus, "active") == StatusPendingParentalConsent {
-		return ErrParentalConsentRequired
-	}
 	// A merged account is retired for good: its sign-in now belongs to the
 	// account it was merged into.
 	if pstr(node.Payload, ufMergedInto) != "" {
 		return fmt.Errorf("%w: a merged account cannot be reactivated", ErrMergeRefused)
+	}
+	if err := reactivationRefusal(pstr(node.Payload, ufStatus)); err != nil {
+		return err
 	}
 
 	now := nowMs()
@@ -575,6 +571,37 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 		audit.WithActor(by.id), audit.WithTarget(targetUserID), audit.WithSuccess(true),
 	)
 	return nil
+}
+
+// ErrAccountNotDeactivated refuses to reactivate an account that is not
+// deactivated: each other state has its own way back, which reactivation
+// must not short-circuit. Mapped to FAILED_PRECONDITION.
+var ErrAccountNotDeactivated = errors.New("account is not deactivated")
+
+// reactivationRefusal is nil for the one status ReactivateUser moves to
+// active, deactivated, and says why for every other:
+//   - active (or none) has nothing to undo;
+//   - pending_parental_consent leaves only by the parental-consent flow, the
+//     COPPA gate (issue #256);
+//   - pending_deletion leaves only by its owner's own sign-in in the grace
+//     window, which cancels the deletion;
+//   - invited leaves only by accepting the invitation, which sets a
+//     password;
+//   - any other status, one this server does not know, is refused.
+func reactivationRefusal(status string) error {
+	switch strings.ToLower(status) {
+	case StatusDeactivated:
+		return nil
+	case "", StatusActive:
+		return fmt.Errorf("%w: the account is already active", ErrAccountNotDeactivated)
+	case StatusPendingParentalConsent:
+		return ErrParentalConsentRequired
+	case StatusPendingDeletion:
+		return fmt.Errorf("%w: an account scheduled for deletion is restored by its owner signing in", ErrAccountNotDeactivated)
+	case StatusInvited:
+		return fmt.Errorf("%w: an invited account becomes active by accepting its invitation", ErrAccountNotDeactivated)
+	}
+	return fmt.Errorf("%w: status %q", ErrAccountNotDeactivated, status)
 }
 
 // ResetUserPassword generates a temp password or reset token for a user

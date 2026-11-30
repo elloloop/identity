@@ -166,6 +166,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrPasskeySignupDisabled),
 		errors.Is(err, service.ErrNativeOAuthDisabled),
 		errors.Is(err, service.ErrParentalConsentRequired),
+		errors.Is(err, service.ErrAccountNotDeactivated),
 		errors.Is(err, service.ErrParentalConsentFactorMissing),
 		errors.Is(err, service.ErrParentalConsentNotPending),
 		errors.Is(err, service.ErrGuardianRightsExpired),

@@ -449,6 +449,14 @@ func TestProjectUsers_DeactivateAndReactivate(t *testing.T) {
 	if f.status(testUsersProject, testUserAlice) != StatusActive || len(f.auditOf(audit.EventUserReactivated)) != 1 {
 		t.Error("the user was not reactivated and audited")
 	}
+	// The console's reactivation is ReactivateUser's: an account that is not
+	// deactivated is refused, and nothing is written or recorded.
+	if err := f.svc.ReactivateProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, testUserAlice); !errors.Is(err, ErrAccountNotDeactivated) {
+		t.Errorf("reactivating an active user = %v, want ErrAccountNotDeactivated", err)
+	}
+	if len(f.auditOf(audit.EventUserReactivated)) != 1 {
+		t.Error("a refused reactivation was recorded")
+	}
 	if err := f.svc.DeactivateProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "", ""); err == nil {
 		t.Error("a blank user_id was accepted")
 	}
