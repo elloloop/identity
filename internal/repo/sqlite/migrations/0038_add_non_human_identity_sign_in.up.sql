@@ -1,0 +1,129 @@
+-- 0038_add_non_human_identity_sign_in.up.sql
+--
+-- SQLite mirror of postgres 0079: a non-human identity signs in by itself,
+-- with a key of its own (ADR-0025).
+--
+-- The tables are the same, minus row-level security (every statement of the
+-- store names its project_id) and minus the removal of the keys a
+-- provisioning service registered, which this driver never had.
+--
+--   - non_human_identity_keys: the public keys an identity signs with. A
+--     public key is unique in its project for good, so a revoked key cannot be
+--     enrolled again. A key is never stored as revoked at or after its expiry
+--     (the stops check), so "when it stops" is one expression, and the stops
+--     index is on it.
+--   - non_human_identity_assertions: the one-time ids of the assertions an
+--     identity has signed in, renewed or rotated with, kept until each
+--     assertion expires.
+--   - non_human_identity_sessions: the session a sign-in opens, with the
+--     deadlines it was created with (expires_at_ms, 0 for none; and
+--     idle_timeout_ms, 0 for none). Whether it was revoked is in the sessions
+--     row of the same sid, which is what an access token is checked against.
+--   - non_human_identity_states: what is kept about an identity beside its
+--     account: the networks it may sign in from, when it lost its owner, when
+--     it was last active and when it last rotated a key.
+--
+-- Users has a primary key of id alone here, so the identity columns cannot
+-- carry a (project_id, id) foreign key: the store checks that an identity is an
+-- account of its own project.
+--
+-- Three triggers on users, so that every writer of users is covered:
+--   - non_human_identity_owner_delete: deleting an account that owns none
+--     (owner_user_id = '', a human's) stamps each account it owned, whose
+--     owner_user_id goes on naming it, as unowned from now (R8).
+--   - non_human_identity_owner_update: a change of an account's owner clears
+--     that stamp (R8).
+--   - non_human_identity_reactivated: setting a non-human identity's status
+--     back to active starts its dormancy clock again, as a sign-in does (R9).
+--     users.kind is not rewritten.
+--
+-- Clock: the database's, here and in every statement of the store, in
+-- milliseconds.
+BEGIN;
+
+CREATE TABLE non_human_identity_keys (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ id TEXT NOT NULL,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ algorithm TEXT NOT NULL CONSTRAINT non_human_identity_keys_algorithm_check CHECK (algorithm IN ('es256','eddsa')),
+ public_key BLOB NOT NULL,
+ created_by TEXT NOT NULL,
+ created_at_ms INTEGER NOT NULL CONSTRAINT non_human_identity_keys_created_at_ms_check CHECK (created_at_ms > 0),
+ expires_at_ms INTEGER NOT NULL,
+ last_used_at_ms INTEGER NOT NULL DEFAULT 0,
+ revoked_at_ms INTEGER NOT NULL DEFAULT 0,
+ revocation_reason TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY (project_id, id),
+ CONSTRAINT non_human_identity_keys_public_key_key UNIQUE (project_id, public_key),
+ CONSTRAINT non_human_identity_keys_expires_check CHECK (expires_at_ms > created_at_ms),
+ CONSTRAINT non_human_identity_keys_stops_check CHECK (revoked_at_ms < expires_at_ms),
+ CONSTRAINT non_human_identity_keys_reason_check CHECK ((revoked_at_ms = 0) = (revocation_reason = ''))
+);
+CREATE INDEX non_human_identity_keys_identity_idx ON non_human_identity_keys (project_id, identity_id, created_at_ms DESC, id DESC);
+CREATE INDEX non_human_identity_keys_stops_idx
+    ON non_human_identity_keys (project_id, (CASE WHEN revoked_at_ms <> 0 THEN revoked_at_ms ELSE expires_at_ms END), id);
+
+CREATE TABLE non_human_identity_assertions (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ jti TEXT NOT NULL,
+ expires_at_ms INTEGER NOT NULL,
+ PRIMARY KEY (project_id, identity_id, jti)
+);
+CREATE INDEX non_human_identity_assertions_sweep_idx ON non_human_identity_assertions (project_id, expires_at_ms, identity_id, jti);
+
+CREATE TABLE non_human_identity_sessions (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ sid TEXT NOT NULL,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ key_id TEXT NOT NULL,
+ tenant_id TEXT NOT NULL DEFAULT '',
+ ip_address TEXT NOT NULL DEFAULT '',
+ user_agent TEXT NOT NULL DEFAULT '',
+ created_at_ms INTEGER NOT NULL,
+ renewed_at_ms INTEGER NOT NULL,
+ expires_at_ms INTEGER NOT NULL DEFAULT 0,
+ idle_timeout_ms INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY (project_id, sid)
+);
+CREATE INDEX non_human_identity_sessions_identity_idx ON non_human_identity_sessions (project_id, identity_id, created_at_ms DESC, sid DESC);
+CREATE INDEX non_human_identity_sessions_key_idx ON non_human_identity_sessions (project_id, key_id);
+CREATE INDEX non_human_identity_sessions_renewed_idx ON non_human_identity_sessions (project_id, renewed_at_ms, sid);
+
+CREATE TABLE non_human_identity_states (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ allowed_networks TEXT NOT NULL DEFAULT '[]' CONSTRAINT non_human_identity_states_allowed_networks_check CHECK (json_valid(allowed_networks) AND json_type(allowed_networks) = 'array'),
+ unowned_since_ms INTEGER NOT NULL DEFAULT 0,
+ last_active_at_ms INTEGER NOT NULL DEFAULT 0,
+ last_rotated_at_ms INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY (project_id, identity_id)
+);
+CREATE INDEX non_human_identity_states_unowned_idx ON non_human_identity_states (project_id, unowned_since_ms, identity_id) WHERE unowned_since_ms <> 0;
+
+CREATE TRIGGER non_human_identity_owner_delete AFTER DELETE ON users
+WHEN OLD.owner_user_id = ''
+BEGIN
+ INSERT INTO non_human_identity_states (project_id, identity_id, unowned_since_ms)
+  SELECT u.project_id, u.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) FROM users u
+   WHERE u.project_id = OLD.project_id AND u.owner_user_id <> '' AND u.owner_user_id = OLD.id
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET unowned_since_ms = excluded.unowned_since_ms;
+END;
+
+CREATE TRIGGER non_human_identity_owner_update AFTER UPDATE OF owner_user_id ON users
+WHEN OLD.owner_user_id IS NOT NEW.owner_user_id
+BEGIN
+ UPDATE non_human_identity_states SET unowned_since_ms = 0
+  WHERE project_id = NEW.project_id AND identity_id = NEW.id AND unowned_since_ms <> 0;
+END;
+
+CREATE TRIGGER non_human_identity_reactivated AFTER UPDATE OF status ON users
+WHEN NEW.kind = 'agent' AND NEW.status = 'active' AND OLD.status IS NOT NEW.status
+BEGIN
+ INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
+  SELECT NEW.project_id, NEW.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) WHERE true
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = excluded.last_active_at_ms;
+END;
+
+COMMIT;

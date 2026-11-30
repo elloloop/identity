@@ -437,6 +437,14 @@ func (r *Repo) CreateUser(_ context.Context, u *service.User) (string, error) {
 	if u.Kind == "" {
 		u.Kind = service.UserKindPerson
 	}
+	// As the SQL drivers do, stamp an account the caller left unstamped, here
+	// with the store's clock.
+	if u.CreatedAt.IsZero() {
+		u.CreatedAt = time.UnixMilli(r.nowMs())
+	}
+	if u.UpdatedAt.IsZero() {
+		u.UpdatedAt = u.CreatedAt
+	}
 	cp := *u.Clone()
 	r.users[id] = &cp
 	return id, nil
@@ -495,6 +503,7 @@ func (r *Repo) UpdateUser(_ context.Context, userID string, fields map[string]an
 	}
 	before := *u
 	applyUserFields(u, fields)
+	r.markReactivatedLocked(&before, u)
 	if service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(userID)
 	}
@@ -597,6 +606,8 @@ func (r *Repo) DeleteUser(_ context.Context, userID string) error {
 // hold r.mu — it exists so a sweep can select and delete under ONE lock
 // rather than snapshotting ids and deleting after releasing it.
 func (r *Repo) deleteUserLocked(userID string) {
+	r.markOrphansLocked(userID)
+	r.deleteNonHumanIdentityLocked(userID)
 	r.invalidateAgentCreations(userID)
 	r.revokeAgentOAuthUserLocked(r.users[userID], nil, time.Now().UnixMilli())
 	deleteByUser(r.refreshTokens, userID, func(t *service.RefreshTokenRecord) string { return t.UserID })
@@ -2445,6 +2456,9 @@ func (r *Repo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID st
 	}
 	before := *u
 	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
+	if changed && before.OwnerUserID != u.OwnerUserID {
+		r.clearUnownedLocked(agentID)
+	}
 	if changed && service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(agentID)
 	}
@@ -2468,6 +2482,9 @@ func (r *Repo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ow
 	}
 	before := *u
 	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && before.OwnerUserID != u.OwnerUserID {
+		r.clearUnownedLocked(agentID)
+	}
 	if changed && service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(agentID)
 	}
@@ -2488,6 +2505,9 @@ func (r *Repo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) erro
 	}
 	defer func() {
 		for id, u := range before {
+			if now := r.users[id]; now != nil && now.OwnerUserID != u.OwnerUserID {
+				r.clearUnownedLocked(id)
+			}
 			r.revokeAgentOAuthUserLocked(&u, r.users[id], m.AtMs)
 		}
 	}()
