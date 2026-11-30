@@ -271,7 +271,7 @@ func TestSetTenantMemberRole_PromotesOnlyAnAccountThatMayBeAnAdmin(t *testing.T)
 		f.requireRefused(t, ssOwnerID, id, "ineligible_admin")
 	}
 	_, err := f.setRole(ssOwnerID, "agent", RoleAdmin)
-	assert.ErrorContains(t, err, "not an active person's")
+	assert.ErrorContains(t, err, "does not let a non-human identity be an admin")
 	_, err = f.setRole(ssOwnerID, "unverified", RoleAdmin)
 	assert.ErrorContains(t, err, "email is unverified")
 	assert.Zero(t, f.audit.countByEventType(roleChangedEvent))

@@ -75,7 +75,8 @@ func (r *scimFakeRepo) RevokeSessionsForUser(_ context.Context, id string, _ int
 	return r.errRevoke
 }
 
-// ListUsers answers the owned-agent lookup the access revocation makes.
+// ListUsers answers an owned-agent lookup, so a revocation that reached the
+// agents a person owns would show in revokedIDs.
 func (r *scimFakeRepo) ListUsers(_ context.Context, f service.UserListFilter) ([]*service.User, error) {
 	if !f.IncludeAgents || f.OwnerUserID == "" || f.Offset > 0 {
 		return nil, nil
@@ -83,11 +84,12 @@ func (r *scimFakeRepo) ListUsers(_ context.Context, f service.UserListFilter) ([
 	return r.agents, nil
 }
 
-// TestRepoSCIMStore_AgentsHiddenAndCutOff pins the two agent rules of the
-// SCIM surface: an agent account is not addressable by id, and deprovisioning
-// a person (PATCH active:false or DELETE) also ends the sessions of the
-// agents they own.
-func TestRepoSCIMStore_AgentsHiddenAndCutOff(t *testing.T) {
+// TestRepoSCIMStore_AgentsHiddenAndKeepTheirSessions pins the two agent rules
+// of the SCIM surface: an agent account is not addressable by id, and
+// deprovisioning a person (PATCH active:false or DELETE) ends that person's
+// sessions only, not those of the non-human identities they own: an owner
+// answers for an identity and does not run it (ADR-0025).
+func TestRepoSCIMStore_AgentsHiddenAndKeepTheirSessions(t *testing.T) {
 	ctx := context.Background()
 
 	agent := &service.User{ID: "agent-1", Kind: service.UserKindAgent, OwnerUserID: "owner-1"}
@@ -105,8 +107,8 @@ func TestRepoSCIMStore_AgentsHiddenAndCutOff(t *testing.T) {
 	if _, err := s.PatchUser(ctx, "owner-1", scim.UserPatch{Active: boolPtr(false)}); err != nil {
 		t.Fatalf("PatchUser deactivate: %v", err)
 	}
-	if got := fr.revokedIDs; len(got) != 2 || got[0] != "owner-1" || got[1] != "agent-1" {
-		t.Fatalf("revoked %v, want the owner then the owned agent", got)
+	if got := fr.revokedIDs; len(got) != 1 || got[0] != "owner-1" {
+		t.Fatalf("revoked %v, want the owner alone", got)
 	}
 
 	fr = &scimFakeRepo{user: owner, agents: []*service.User{agent}}
@@ -114,8 +116,8 @@ func TestRepoSCIMStore_AgentsHiddenAndCutOff(t *testing.T) {
 	if err := s.DeleteUser(ctx, "owner-1"); err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
-	if got := fr.revokedIDs; len(got) != 2 || got[1] != "agent-1" {
-		t.Fatalf("revoked %v, want the owned agent cut off on delete", got)
+	if got := fr.revokedIDs; len(got) != 1 || got[0] != "owner-1" {
+		t.Fatalf("revoked %v, want the owner alone on delete", got)
 	}
 	if !fr.deleteCalled {
 		t.Fatal("DeleteUser must still delete the owner")

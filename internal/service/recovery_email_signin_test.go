@@ -192,7 +192,7 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 			return f.svc.DeleteManagedChildAccount(f.ctx, userID, session, "child-1", "Str0ng!Pass1", nil, "", "")
 		},
 		"TransferAgent": func() error {
-			_, err := f.svc.TransferAgent(f.ctx, userID, session, "agent-1", "someone-else", "", "")
+			_, err := f.svc.TransferAgent(f.ctx, HumanCaller(userID, session, "", ""), "agent-1", "someone-else")
 			return err
 		},
 		"CreateTenantInvitation": func() error {
