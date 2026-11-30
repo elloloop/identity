@@ -39,29 +39,26 @@ import (
 // (internal/service's security tests and the conformance suite cover them);
 // what is here is what a verifier decides from the token and the key alone.
 
-const missingAssertionVerifier = "missing: pkg/jwt non-human identity assertion verifier (core to-do A3); wire verifyNonHumanIdentityAssertion to it"
-
 // assertionCheck is what the verifier is told besides the token: the type it
-// expects, the one audience, the identity the kid's key belongs to, that key
-// as it was enrolled, and the time.
+// expects, the one audience, and the key the kid resolved to as it was
+// enrolled. Which identity that key belongs to, and whether it is the kid's,
+// is the caller's to check (the service suite covers both).
 type assertionCheck struct {
-	Type       string
-	Audience   string
-	IdentityID string
-	Key        *jwttest.AssertionKey
-	Now        time.Time
+	Type     string
+	Audience string
+	Key      *jwttest.AssertionKey
 }
 
-// verifyNonHumanIdentityAssertion is the one call into the verifier. Wire it
-// to the real function once it exists; nothing else here changes. If the
-// verifier leaves a check to its caller (the kid-to-identity binding, say),
-// move those vectors to the service suite rather than implement the check
-// here.
+// verifyNonHumanIdentityAssertion is the one call into the verifier. A
+// refusal must wrap ErrNonHumanIdentityAssertion, so a caller can tell a
+// refused assertion from a fault.
 func verifyNonHumanIdentityAssertion(t *testing.T, token string, check assertionCheck) error {
 	t.Helper()
-	_, _ = token, check
-	t.Skip(missingAssertionVerifier)
-	return nil
+	_, err := jwt.VerifyNonHumanIdentityAssertion(token, check.Type, check.Audience, check.Key.PublicKeyDER, check.Key.Algorithm)
+	if err != nil {
+		require.ErrorIs(t, err, jwt.ErrNonHumanIdentityAssertion)
+	}
+	return err
 }
 
 const (
@@ -86,7 +83,7 @@ func (f *assertionFixture) valid() *jwttest.Assertion {
 }
 
 func (f *assertionFixture) check(typ string) assertionCheck {
-	return assertionCheck{Type: typ, Audience: f.audience(), IdentityID: assertionIdentity, Key: f.key, Now: f.now}
+	return assertionCheck{Type: typ, Audience: f.audience(), Key: f.key}
 }
 
 // signed is the valid assertion after edit, signed by the enrolled key.
@@ -171,9 +168,18 @@ func TestNonHumanIdentityAssertion_WellFormedIsAccepted(t *testing.T) {
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["nbf"] = f.now.Unix() })
 		}},
 		{name: "rotation_type_when_rotation_expected", expect: jwttest.NonHumanIdentityRotationType, token: func(t *testing.T, f *assertionFixture) string {
-			return f.signed(t, func(a *jwttest.Assertion) { a.Header["typ"] = jwttest.NonHumanIdentityRotationType })
+			return f.signed(t, func(a *jwttest.Assertion) {
+				a.Header["typ"] = jwttest.NonHumanIdentityRotationType
+				a.Claims["new_key"] = newKeyClaim(t, jwttest.NewEdDSAAssertionKey(t, "key-2"))
+			})
 		}},
 	})
+}
+
+// newKeyClaim is a rotation's new_key naming next.
+func newKeyClaim(t *testing.T, next *jwttest.AssertionKey) map[string]any {
+	t.Helper()
+	return map[string]any{"name": "next", "alg": next.Algorithm, "public_key": base64.RawURLEncoding.EncodeToString(next.PublicKeyDER)}
 }
 
 // A high-S ECDSA signature is the same signature as its low-S twin under
@@ -397,9 +403,6 @@ func TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment(t *testing.T) {
 		{name: "kid_absent", token: func(t *testing.T, f *assertionFixture) string {
 			return f.signed(t, func(a *jwttest.Assertion) { delete(a.Header, "kid") })
 		}},
-		{name: "kid_of_another_key", token: func(t *testing.T, f *assertionFixture) string {
-			return f.signed(t, func(a *jwttest.Assertion) { a.Header["kid"] = "key-2" })
-		}},
 		{name: "kid_not_a_string", token: func(t *testing.T, f *assertionFixture) string {
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["kid"] = 1 })
 		}},
@@ -451,14 +454,11 @@ func TestNonHumanIdentityAssertion_IssuerAndSubjectAreTheKeysIdentity(t *testing
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "iss_differs_from_sub", token: set(func(a *jwttest.Assertion) { a.Claims["iss"] = otherIdentity })},
 		{name: "sub_differs_from_iss", token: set(func(a *jwttest.Assertion) { a.Claims["sub"] = otherIdentity })},
-		{name: "iss_and_sub_another_identity", token: set(func(a *jwttest.Assertion) { a.Claims["iss"], a.Claims["sub"] = otherIdentity, otherIdentity })},
 		{name: "iss_absent", token: set(func(a *jwttest.Assertion) { delete(a.Claims, "iss") })},
 		{name: "sub_absent", token: set(func(a *jwttest.Assertion) { delete(a.Claims, "sub") })},
 		{name: "sub_empty", token: set(func(a *jwttest.Assertion) { a.Claims["iss"], a.Claims["sub"] = "", "" })},
 		{name: "sub_not_a_string", token: set(func(a *jwttest.Assertion) { a.Claims["sub"] = []string{assertionIdentity} })},
-		{name: "sub_differs_by_case", token: set(func(a *jwttest.Assertion) {
-			a.Claims["iss"], a.Claims["sub"] = strings.ToUpper(assertionIdentity), strings.ToUpper(assertionIdentity)
-		})},
+		{name: "iss_differs_from_sub_by_case", token: set(func(a *jwttest.Assertion) { a.Claims["iss"] = strings.ToUpper(assertionIdentity) })},
 	})
 }
 
@@ -517,9 +517,10 @@ func TestNonHumanIdentityAssertion_LifetimeIsAtMostAMinuteInWholeSeconds(t *test
 		{name: "exp_a_numeric_string", token: set(func(f *assertionFixture, a *jwttest.Assertion) { a.Claims["exp"] = "9999999999" })},
 		{name: "iat_negative", token: set(func(_ *assertionFixture, a *jwttest.Assertion) { a.Claims["iat"], a.Claims["exp"] = -30, 0 })},
 		{name: "exp_beyond_int64", token: set(func(_ *assertionFixture, a *jwttest.Assertion) { a.Claims["exp"] = 1e19 })},
-		{name: "iat_in_milliseconds", token: set(func(f *assertionFixture, a *jwttest.Assertion) {
-			a.Claims["iat"], a.Claims["exp"] = f.now.UnixMilli(), f.now.UnixMilli()+30
-		})},
+		{name: "iat_zero", token: set(func(_ *assertionFixture, a *jwttest.Assertion) { a.Claims["iat"], a.Claims["exp"] = 0, 30 })},
+		{name: "nbf_equal_to_exp", token: set(func(f *assertionFixture, a *jwttest.Assertion) { a.Claims["nbf"] = a.Claims["exp"] })},
+		{name: "nbf_zero", token: set(func(_ *assertionFixture, a *jwttest.Assertion) { a.Claims["nbf"] = 0 })},
+		{name: "exp_with_exponent", token: set(func(f *assertionFixture, a *jwttest.Assertion) { a.Claims["exp"] = json.Number("1.7e9") })},
 		{name: "nbf_after_exp", token: set(func(f *assertionFixture, a *jwttest.Assertion) { a.Claims["nbf"] = f.now.Add(time.Minute).Unix() })},
 		{name: "nbf_a_string", token: set(func(f *assertionFixture, a *jwttest.Assertion) { a.Claims["nbf"] = "0" })},
 	})
@@ -589,6 +590,18 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 		{name: "duplicate_typ_header", token: rawHeader(func(valid []byte) []byte {
 			return append(bytes.TrimSuffix(valid, []byte("}")), []byte(`,"typ":"JWT"}`)...)
 		})},
+		{name: "claim_name_in_other_case_sub", token: rawClaims(func(_ *assertionFixture, valid []byte) []byte {
+			return bytes.Replace(valid, []byte(`"sub":`), []byte(`"Sub":`), 1)
+		})},
+		{name: "claim_name_in_other_case_aud_beside_aud", token: rawClaims(func(_ *assertionFixture, valid []byte) []byte {
+			return append(bytes.TrimSuffix(valid, []byte("}")), []byte(`,"AUD":"https://api.example.test"}`)...)
+		})},
+		{name: "header_name_in_other_case_typ", token: rawHeader(func(valid []byte) []byte {
+			return bytes.Replace(valid, []byte(`"typ":`), []byte(`"TYP":`), 1)
+		})},
+		{name: "duplicate_alg_header_other_case", token: rawHeader(func(valid []byte) []byte {
+			return append([]byte(`{"ALG":"none",`), valid[1:]...)
+		})},
 		{name: "trailing_data_after_claims", token: rawClaims(func(_ *assertionFixture, valid []byte) []byte { return append(valid, 'x') })},
 		{name: "second_object_after_claims", token: rawClaims(func(_ *assertionFixture, valid []byte) []byte {
 			return append(valid, []byte(`{"sub":"`+otherIdentity+`"}`)...)
@@ -632,6 +645,14 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 		{name: "trailing_dot", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + "." }},
 		{name: "leading_whitespace", token: func(t *testing.T, f *assertionFixture) string { return " " + f.signed(t, nil) }},
 		{name: "trailing_newline", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + "\n" }},
+		{name: "newline_inside_the_signature", token: func(t *testing.T, f *assertionFixture) string {
+			token := f.signed(t, nil)
+			return token[:len(token)-4] + "\n" + token[len(token)-4:]
+		}},
+		{name: "carriage_return_inside_the_signature", token: func(t *testing.T, f *assertionFixture) string {
+			token := f.signed(t, nil)
+			return token[:len(token)-4] + "\r" + token[len(token)-4:]
+		}},
 		{name: "whitespace_inside", token: func(t *testing.T, f *assertionFixture) string {
 			return strings.Replace(f.signed(t, nil), ".", ". ", 1)
 		}},

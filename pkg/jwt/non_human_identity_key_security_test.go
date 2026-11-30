@@ -8,18 +8,19 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha512"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"math/big"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
 
@@ -29,16 +30,16 @@ import (
 // P-256 or Ed25519 public key, in its one canonical DER encoding and of the
 // algorithm it is enrolled for, is refused.
 
-const missingKeyParser = "missing: the enrolled public key parser (core to-do A3); wire parseEnrolledPublicKey to it"
-
 // parseEnrolledPublicKey is the one call into the parser that enrollment and
 // rotation use: alg is the JOSE name the key is enrolled for, der what the
-// caller sent. Wire it to the real function once it exists.
+// caller sent. A refusal is ErrNonHumanIdentityPublicKey.
 func parseEnrolledPublicKey(t *testing.T, alg string, der []byte) error {
 	t.Helper()
-	_, _ = alg, der
-	t.Skip(missingKeyParser)
-	return nil
+	_, err := jwt.ParseNonHumanIdentityPublicKey(der, alg)
+	if err != nil {
+		require.ErrorIs(t, err, jwt.ErrNonHumanIdentityPublicKey)
+	}
+	return err
 }
 
 type keyVector struct {
@@ -248,6 +249,22 @@ func TestEd25519_IdentityKeyAcceptsAForgeryForAnyMessage(t *testing.T) {
 	t.Log("crypto/ed25519 verifies R=identity, S=0 under the identity key: enrollment must refuse small-order keys")
 }
 
+// The whole attack through this package: a small-order key passes
+// enrollment's parser, and an assertion nobody signed passes the verifier
+// under it. Either refusal closes it; neither may be missing.
+func TestNonHumanIdentityAssertion_SmallOrderKeyAdmitsNoForgery(t *testing.T) {
+	identity := mustHex(t, ed25519SmallOrderKeys["order_1_identity"])
+	der := edSPKI(t, oidEd25519, identity, nil)
+	if _, err := jwt.ParseNonHumanIdentityPublicKey(der, jwt.NonHumanIdentityAlgEdDSA); err != nil {
+		return
+	}
+	audience := jwttest.NonHumanIdentityAudience(assertionIssuer, assertionProject)
+	a := jwttest.NewAssertion(&jwttest.AssertionKey{ID: "key-1", Algorithm: jwttest.AssertionAlgEdDSA}, jwttest.NonHumanIdentityAssertionType, assertionIdentity, audience, time.Now())
+	forged := a.SigningInput(t) + "." + base64.RawURLEncoding.EncodeToString(append(bytes.Clone(identity), make([]byte, 32)...))
+	_, err := jwt.VerifyNonHumanIdentityAssertion(forged, jwt.NonHumanIdentityAssertionType, audience, der, jwt.NonHumanIdentityAlgEdDSA)
+	require.Error(t, err, "an assertion signed by nobody verified under an enrolled small-order key")
+}
+
 // forgeWithSmallOrderKey looks for a message whose signature R = identity,
 // S = 0 verifies under public, as it does whenever [k]A is the identity.
 func forgeWithSmallOrderKey(public []byte) (string, bool) {
@@ -259,7 +276,6 @@ func forgeWithSmallOrderKey(public []byte) (string, bool) {
 			return message, true
 		}
 	}
-	_ = sha512.Size
 	return "", false
 }
 
@@ -344,5 +360,3 @@ func mustHex(t *testing.T, s string) []byte {
 	require.NoError(t, err)
 	return b
 }
-
-var _ = big.NewInt
