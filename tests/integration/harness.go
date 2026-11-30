@@ -734,6 +734,10 @@ func newTestConfig() *config.Config {
 // flows. All operations are mutex-protected so tests using
 // t.Parallel() are race-free.
 type MemRepo struct {
+	// StubRepository answers the operations the in-memory harness does not
+	// drive, such as a non-human identity's keys and sessions.
+	service.StubRepository
+
 	oauthClients        map[string]*service.OAuthClient
 	attestedDevices     map[string]*service.AttestedDeviceRecord
 	assuranceChallenges map[string]*service.AssuranceChallengeRecord

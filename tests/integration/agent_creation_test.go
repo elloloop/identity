@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -12,9 +13,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// defaultNonHumanIdentitiesMaxPerOwner is the project setting
+// non_human_identities.max_per_owner when a project sets none.
+const defaultNonHumanIdentitiesMaxPerOwner = 25
+
 func TestAgentCreationRetryLifecycleOverHTTP(t *testing.T) {
 	ctx := context.Background()
-	h := StartServer(t, WithConfig(func(c *config.Config) { c.AgentsEnabled = true; c.AgentsMaxPerOwner = 1 }))
+	h := StartServer(t, WithConfig(func(c *config.Config) {
+		c.AgentsEnabled = true
+		c.RevocationMode = config.RevocationModeSession
+		c.JWTIssuer = "https://auth.example.test"
+	}))
 	access, _, _ := signupViaClient(t, h, "agent-retry-owner@example.com")
 	client := h.AuthedClient(access)
 	create := func(name, key string) (*connect.Response[identitypb.CreateAgentResponse], error) {
@@ -22,6 +31,10 @@ func TestAgentCreationRetryLifecycleOverHTTP(t *testing.T) {
 	}
 	first, err := create("Helper", "lost-response")
 	require.NoError(t, err)
+	for i := 1; i < defaultNonHumanIdentitiesMaxPerOwner; i++ {
+		_, err = create(fmt.Sprintf("Filler %d", i), fmt.Sprintf("filler-%d", i))
+		require.NoError(t, err)
+	}
 	replay, err := create(" Helper ", "lost-response")
 	require.NoError(t, err)
 	require.Equal(t, first.Msg.Agent.Id, replay.Msg.Agent.Id)
