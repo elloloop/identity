@@ -326,6 +326,10 @@ func TestNonHumanIdentityOps_OwnerAndAdminAdmitted(t *testing.T) {
 				if who == "admin" {
 					caller = f.admin.ID
 				}
+				if op.name == "reactivate" {
+					// Only a deactivated identity can be reactivated.
+					f.setStatus(nonHumanIdentity.ID, StatusDeactivated)
+				}
 				require.NoError(t, op.call(f, caller, nonHumanIdentity.ID))
 			})
 		}
@@ -819,7 +823,16 @@ func TestDeactivateAndReactivateNonHumanIdentity(t *testing.T) {
 	require.NoError(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID))
 	stored, _ = f.repo.GetUser(ctx, nonHumanIdentity.ID)
 	assert.Equal(t, StatusActive, stored.Status)
-	require.NoError(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID))
+	// An active identity is refused, as ReactivateUser refuses an active
+	// user, and nothing is written: no change to the account, no event, no
+	// audit record.
+	updatedAt, published, audited :=stored.UpdatedAt, len(f.pub.all()), f.writer.countByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, nonHumanIdentity.ID)
+	require.ErrorIs(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID), ErrAccountNotDeactivated)
+	stored, _ = f.repo.GetUser(ctx, nonHumanIdentity.ID)
+	assert.Equal(t, StatusActive, stored.Status)
+	assert.Equal(t, updatedAt, stored.UpdatedAt)
+	assert.Len(t, f.pub.all(), published)
+	assert.Equal(t, audited, f.writer.countByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, nonHumanIdentity.ID))
 
 	// Another state is refused, not overwritten.
 	f.setStatus(nonHumanIdentity.ID, StatusPendingDeletion)

@@ -698,7 +698,8 @@ func (s *AuthService) DeactivateNonHumanIdentity(ctx context.Context, c NonHuman
 }
 
 // ReactivateNonHumanIdentity returns a deactivated non-human identity to
-// active. An active non-human identity is left as it is. Its owner's standing
+// active. An active one is refused with ErrAccountNotDeactivated, as
+// ReactivateUser refuses an active user, and nothing is written. Its owner's standing
 // does not matter: the owner answers for the identity and does not run it. The
 // store starts the identity's dormancy period anew; an orphan reactivated
 // without a transfer is suspended again once its grace has run.
@@ -713,8 +714,7 @@ func (s *AuthService) ReactivateNonHumanIdentity(ctx context.Context, c NonHuman
 	status := strings.ToLower(nonHumanIdentity.Status)
 	switch {
 	case isActiveStatus(status):
-		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentity.ID, true, map[string]any{"unchanged": true})
-		return nil
+		return fmt.Errorf("%w: the non-human identity is already active", ErrAccountNotDeactivated)
 	case status != StatusDeactivated:
 		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentity.ID, false, map[string]any{"step": "non_human_identity_status", "status": nonHumanIdentity.Status})
 		return fmt.Errorf("%w: non-human identity is %s", ErrAccountNotActive, nonHumanIdentity.Status)
