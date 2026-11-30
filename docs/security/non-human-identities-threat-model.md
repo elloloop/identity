@@ -1,0 +1,248 @@
+# Threat model: non-human identities
+
+This is the threat model for non-human identities as
+[ADR-0025](../adr/0025-non-human-identities.md) defines them: accounts that
+are not a human's, that hold their own keys and sign in by themselves. It
+lists what is worth protecting, who attacks it and how they get in. The
+attack matrix then maps every attack to the tests that prove it fails. A
+test named here is the regression guard for its row: when a row's defence
+changes, its tests change with it in the same commit.
+
+The matrix names guardrails G1 to G13 and decisions as the ADR numbers
+them (§1 to §13), and store readings R1 to R14 as the store contract in
+`internal/service/non_human_identity_store.go` states them.
+
+## Scope
+
+In scope:
+
+- enrollment of a key;
+- the assertion an identity signs, its verification, and its replay store;
+- sign-in, renewal and self-rotation;
+- the session and access token a sign-in yields;
+- the controls over an identity: roles, networks, kill switches, transfer and
+  tenant membership;
+- the sweeps (dormancy, orphans, expired keys and sessions);
+- every human sign-in path, which must keep refusing a non-human identity.
+
+Out of scope:
+
+- the delegated path, where an identity acts for a human with that human's
+  consent (ADR-0016). It keeps its own model and tests.
+- An identity's runtime and how it guards its private key: identity never
+  holds that key.
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| An identity's enrolled public keys | They alone decide who signs in as the identity. A wrong key is a backdoor. |
+| The one-time ids (jti) of accepted assertions | They are what makes an assertion single-use. |
+| Sessions and access tokens of an identity | They are bearer authority within the project. |
+| An identity's role, tenant roles and memberships | They are what the identity may do once signed in. |
+| An identity's status, owner and state (networks, unowned-since, last activity, last rotation) | They decide whether it may sign in at all. |
+| The project boundary | No identity, key, session or state crosses it. |
+| Audit records | They must show every refusal and success, and hold no secret material. |
+
+## Actors
+
+| Actor | Holds | Wants |
+|---|---|---|
+| Outsider | Nothing but the network. May know identity ids and key ids, which are not secret. | To sign in as an identity, to deny it service, or to learn which ids exist. |
+| Compromised identity key | One private key of one identity. | Persistence beyond the key's revocation, more keys, a wider role, or another identity. |
+| Malicious owner | A human session with authority over the identity they own. | Roles above their own, a key nobody controls, or control of identities they do not own. |
+| Malicious tenant admin | Owner or admin of one tenant. | Control of identities outside the tenant, or project-level controls. |
+| Other project | Full control of another project on the same deployment. | To read or act on this project's identities. |
+| Replayer | A copy of an assertion or token seen in transit or in a log. | To use it again, or a variant of it. |
+| Network attacker | A position between the identity and identity, or a forged client address. | To get round `allowed_networks` or the rate limits. |
+
+## Entry points
+
+| Entry point | Authentication | Notes |
+|---|---|---|
+| `SignInNonHumanIdentity` | The assertion alone (no Bearer token) | Unauthenticated by design. Rate-limited per identity and per address. |
+| `RenewNonHumanIdentitySession` | The assertion alone, naming `sid` | As for sign-in. |
+| `RotateNonHumanIdentityKey` | A rotation assertion alone | As for sign-in. |
+| `AddNonHumanIdentityKey` | Bearer: owner, project admin; or operator | The one human approval (§4). |
+| Key, session, role, network, suspend and tenant RPCs | Bearer | Through one authorization chokepoint (§8). |
+| Operator `Admin*` RPCs on `ControlPlaneAdminService` | Operator credential | The operator's path. |
+| Human sign-in paths | Varied | Each must refuse a non-human identity. |
+| The sweeper | None (internal) | Suspends dormant and orphaned identities, and deletes expired rows. |
+
+## Attack matrix
+
+Status: **holds** means the tests pass today. **finding** means a test
+failed and the defect was reported; the row holds once that test passes.
+**Fixed upstream** means the fix has landed but the suite that proves it
+has not run yet. **Was a finding** means the fix has landed and its tests
+pass.
+**awaiting** means the tests are written against a surface still being
+built; they skip or fail with the missing piece named.
+
+The tests live in these files:
+
+- `pkg/jwt/non_human_identity_assertion_security_test.go`;
+- `pkg/jwt/non_human_identity_key_security_test.go`;
+- `internal/repo/conformance/non_human_identity_security.go`: store cases,
+  named `NonHumanIdentitySecurity_*` under `TestConformance/<driver>/`;
+- `internal/service/non_human_identity_human_paths_security_test.go`;
+- `internal/middleware/non_human_identity_auth_security_test.go`;
+- `tests/integration/non_human_identity_security_test.go`.
+
+### A. Forging an assertion (outsider, compromised key)
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| A1 | Random or another key's signature | Signature by the enrolled key only | `TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused` | holds |
+| A2 | `alg: none` in any case, signed or not | Only ES256 and EdDSA | `TestNonHumanIdentityAssertion_OnlyTheKeysAlgorithmIsAccepted/*alg_none*` | holds |
+| A3 | HS256/384/512 keyed with the public key (DER, PEM, raw point) | No HMAC algorithm exists in the verifier | `…OnlyTheKeysAlgorithmIsAccepted/*HS*_keyed_with_the_public_key_*` | holds |
+| A4 | RS256, PS256, ES384, ES512, ES256K, Ed25519, Ed448, case or padding variants | Exact algorithm names | `…OnlyTheKeysAlgorithmIsAccepted/alg_*` | holds |
+| A5 | `alg` names the other algorithm than the enrolled key's | The algorithm comes from the stored key, never the header | `…OnlyTheKeysAlgorithmIsAccepted/alg_names_the_other_algorithm_*`, `TestNonHumanIdentitySignIn_AlgorithmComesFromTheStoredKey` | holds (pkg/jwt); awaiting (service) |
+| A6 | Key injection through `jwk`, `jku`, `x5u`, `x5c`, `x5t#S256` | Only `alg`, `kid` and `typ` are read; any other header is refused | `TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment` | holds |
+| A7 | `crit`, `b64: false`, `zip`, `cty` | Refused | `TestNonHumanIdentityAssertion_CriticalExtensionsAreRefused`, `…TypeIsExplicitAndExact/nested_jwt_content_type` | holds |
+| A8 | ES256 signature in DER, wrong length, r = s = 0, r = n, s + n | Raw 64-byte R‖S in range | `…ForgedSignaturesAreRefused/der_encoded_signature`, `/zero_r_and_s`, `/r_equal_to_the_order`, `/s_plus_order_overflowing_32_bytes`, `/signature_*_by_one_byte` | holds |
+| A9 | High-S ECDSA twin of a used assertion | Accepted as the same signature; the jti makes it a replay | `TestNonHumanIdentityAssertion_HighSTwinIsTheSameAssertion`, `TestNonHumanIdentitySignIn_MalleatedSignatureIsAReplay` | holds (pkg/jwt); awaiting (service) |
+| A10 | Non-canonical Ed25519 signature (S + L, flipped R) | Canonical S and R only | `…ForgedSignaturesAreRefused/non_canonical_*` | holds |
+| A11 | Claims or header swapped after signing | The signature covers both segments | `…ForgedSignaturesAreRefused/claims_swapped_after_signing`, `/header_swapped_after_signing` | holds |
+| A12 | The kid of identity B's key in an assertion whose `sub` is A, signed by B | The key must belong to `sub` | `NonHumanIdentitySecurity_KeySignsOnlyForItsIdentity`, `TestNonHumanIdentitySignIn_KeyOfAnotherIdentityIsRefused` | awaiting (store run, service) |
+| A13 | Unverified fields (from reading the assertion before verifying it) trusted beyond choosing the key | Nothing but `sub` and `kid` is read before verification. A forged assertion spends no jti and touches no state. | `TestNonHumanIdentitySignIn_ForgeryChangesNothing` | awaiting |
+
+### B. Token confusion and typing
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| B1 | A rotation assertion used to sign in, or the reverse | Each `typ` verifies only as itself | `…TypeIsExplicitAndExact/rotation_used_to_sign_in`, `/sign_in_used_to_rotate` | holds |
+| B2 | `typ` missing, `JWT`, `at+jwt`, abbreviated, or not a string | Exact `typ` | `TestNonHumanIdentityAssertion_TypeIsExplicitAndExact` | holds |
+| B3 | A human access token presented as an assertion | RS256, server key, wrong type | `TestNonHumanIdentityAssertion_HumanAccessTokenIsNotAnAssertion`, `TestNonHumanIdentitySignIn_HumanAccessTokenIsNotAnAssertion` | holds; awaiting (service) |
+| B4 | An identity-signed token presented as an access token, naming the server's kid | The access verifier uses only server keys | `TestAccessTokenVerifier_RefusesWhatAnIdentityKeySigns` | holds |
+| B5 | A sign-in assertion carrying `sid` or `new_key`; a renewal naming a tenant; a rotation without `new_key` | Shape by kind | `TestNonHumanIdentitySignIn_AssertionShapeMatchesTheCall` | awaiting |
+
+### C. Claims, audience and time
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| C1 | `iss` ≠ `sub`, either missing, empty, not a string, or differing in case | `iss` = `sub`, both strings | `TestNonHumanIdentityAssertion_IssuerAndSubjectAreTheKeysIdentity` | holds |
+| C2 | `aud` of another project or issuer, the issuer alone, a prefix, a trailing slash, case, empty, null, a number, absent | One exact audience | `TestNonHumanIdentityAssertion_AudienceIsExactlyThisProject` | holds |
+| C3 | `aud` array holding the right value plus others, or twice | An array of exactly one | `…AudienceIsExactlyThisProject/array_*` | holds |
+| C4 | `exp` more than 60 s after `iat`, `exp` ≤ `iat`, missing, fractional, a string, an exponent, beyond int64, zero or negative | 0 < exp − iat ≤ 60, whole seconds | `TestNonHumanIdentityAssertion_LifetimeIsAtMostAMinuteInWholeSeconds` | holds |
+| C5 | `nbf` at or after `exp`, zero, or a string | `nbf` before `exp`, whole seconds | `…LifetimeIsAtMostAMinuteInWholeSeconds/nbf_*` | holds |
+| C6 | `iat` an hour ahead, past the 10 s lead, or expired (seconds or a day ago) | The window is judged on the store's clock | `NonHumanIdentitySecurity_WindowIsJudgedOnTheStoreClock`, `TestNonHumanIdentitySignIn_WindowIsTheServersClock` | awaiting |
+| C7 | A use refused for its window spends its jti | A refused use records nothing | `NonHumanIdentitySecurity_WindowIsJudgedOnTheStoreClock`, `NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns` | awaiting |
+| C8 | A jti missing, empty, shorter than 22 or longer than 128 characters, outside the alphabet, or not a string | `^[A-Za-z0-9_-]{22,128}$` | `TestNonHumanIdentityAssertion_JTIHoldsEnoughEntropy` | holds |
+
+### D. Replay (replayer)
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| D1 | The same assertion twice | The jti is single-use per identity, on the store | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity`, `TestNonHumanIdentitySignIn_ReplayIsRefused` | awaiting |
+| D2 | The same jti signed by the identity's other key | Keyed per identity, not per key | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity` | awaiting |
+| D3 | One identity spends another identity's jti | A use is per identity | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity` | awaiting |
+| D4 | Concurrent uses of one jti | Exactly one winner | `NonHumanIdentitySecurity_ConcurrentReplaysHaveOneWinner` | awaiting |
+| D5 | A rotation refused by its limits, then its jti reused | A refused rotation records nothing | `NonHumanIdentitySecurity_RefusedRotationLeavesItsJTIUnused` | awaiting |
+
+### E. Parsing and encoding
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| E1 | Oversize assertion; deeply nested JSON | 8 KiB limit before parsing | `…OnlyStrictCompactSerializationParses/oversize_claims`, `/deeply_nested_claim` | holds |
+| E2 | Duplicate JSON names (`alg`, `typ`, `sub`, `aud`) | Duplicates refused | `…OnlyStrictCompactSerializationParses/duplicate_*` | holds (was a finding) |
+| E3 | Names in another case (`Sub`, `TYP`, `ALG` beside `alg`) | Exact-case names | `…/claim_name_in_other_case_*`, `/header_name_in_other_case_typ`, `/duplicate_alg_header_other_case` | holds (was a finding) |
+| E4 | CR or LF inside a segment; a trailing newline | Only the base64url alphabet and dots | `…/newline_inside_the_signature`, `/carriage_return_inside_the_signature`, `/trailing_newline` | holds (was a finding) |
+| E5 | Trailing data, a second object, a BOM, not JSON, an array, a string, null, a huge number, invalid UTF-8 | One JSON object per segment | `…OnlyStrictCompactSerializationParses/*` | holds |
+| E6 | Padding, the standard alphabet, malformed base64, an impossible length | Strict unpadded base64url | `…/padded_base64`, `/standard_base64_alphabet`, `/malformed_base64_in_claims`, `/impossible_base64_length` | holds |
+| E7 | JSON serialization, four or five segments, a trailing dot, whitespace, a `Bearer` prefix | Compact serialization, exactly three segments | `…OnlyStrictCompactSerializationParses/*` | holds |
+
+### F. Enrolled keys (malicious owner, compromised key rotating)
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| F1 | An Ed25519 key of small order, which admits forged signatures under RFC 8032's cofactorless check | Small-order points refused at enrollment, at rotation and at verification | `TestEnrolledPublicKey_SmallOrderEd25519KeysAreRefused`, `TestNonHumanIdentityAssertion_SmallOrderKeyAdmitsNoForgery`, `TestEd25519_IdentityKeyAcceptsAForgeryForAnyMessage`, `TestNonHumanIdentityEnrollment_SmallOrderEd25519KeyIsRefused` | holds (was a finding); awaiting (service) |
+| F2 | Ed25519 with a non-canonical y, or the identity with its sign bit set | Canonical point encoding | `TestEnrolledPublicKey_InvalidEd25519KeysAreRefused/non_canonical_*`, `/identity_with_the_sign_bit_set` | holds (was a finding) |
+| F3 | P-256 point off the curve, at infinity, all zero, coordinate = p, compressed, hybrid | A valid uncompressed point | `TestEnrolledPublicKey_InvalidP256KeysAreRefused` | holds |
+| F4 | Another curve (secp256k1, P-384, P-521), an RSA key, a key of the other algorithm, curve parameters missing | The key's algorithm exactly | `TestEnrolledPublicKey_InvalidP256KeysAreRefused`, `TestEnrolledPublicKey_InvalidEd25519KeysAreRefused` | holds |
+| F5 | Ed25519 of 31 or 33 bytes, empty, with parameters, X25519 | RFC 8410 exactly | `TestEnrolledPublicKey_InvalidEd25519KeysAreRefused` | holds |
+| F6 | Non-canonical DER (long-form or indefinite length, a trailing byte), PEM, JWK, garbage | One canonical DER encoding, so uniqueness holds | `TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused` | holds |
+| F7 | A private key pasted as the public key | Refused; never stored (G1) | `TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused/pkcs8_private_key` | holds |
+| F8 | The same public key enrolled for a second identity, or again after it was revoked | A public key is unique in the project for good | `NonHumanIdentitySecurity_PublicKeyIsEnrolledOnceForGood` | awaiting |
+| F9 | A third key, by sequential or concurrent adds | Two keys at most, counted in one step with the insert | `NonHumanIdentitySecurity_ConcurrentAddsCannotPassTheKeyLimit`, `…PublicKeyIsEnrolledOnceForGood` | awaiting |
+| F10 | Empty ids or a non-positive lifetime | `ErrInvalidArgument` | `NonHumanIdentitySecurity_AddRefusesWhatIsNotAKey` | awaiting |
+
+### G. Rotation (compromised key)
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| G1 | A rotation that adds a key to another identity | Next.IdentityID = Next.CreatedBy = the signer | `NonHumanIdentitySecurity_RotationAddsAKeyOnlyToTheSigner` | awaiting |
+| G2 | Repeated rotation to multiply keys | Once in 24 h; never past two keys | `NonHumanIdentitySecurity_RotationIsRateLimited`, `…ConcurrentRotationsHaveOneWinner` | awaiting |
+| G3 | Rotation signed with a revoked or expired key, or while `self_rotation` is off | The signing key must work; the setting is checked | `TestNonHumanIdentityRotation_StoppedKeyOrSettingOffIsRefused` | awaiting |
+
+### H. Sessions and renewal
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| H1 | Renewing through a human refresh token | No refresh token; the human refresh path refuses a non-human identity | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew`, `TestNonHumanIdentitySignIn_IssuesNoRefreshToken` | finding; awaiting |
+| H2 | Renewing another identity's sid | A session belongs to its identity | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
+| H3 | Renewing past the idle or absolute limit; a renewal moving the absolute deadline | Limits stored at creation; renewal never moves `ExpiresAtMs` | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
+| H4 | Renewing after the session was revoked as a human's is | Revoked `SessionRecord` ends it | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
+| H5 | Sessions outliving their key: the key revoked, expired, or revoked twice | Revoking a key ends its sessions whether or not it had stopped (R2) | `NonHumanIdentitySecurity_RevokingAStoppedKeyStillEndsItsSessions` | finding (fixed upstream) |
+
+### I. Controls and escalation (malicious owner, tenant admin, other project)
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| I1 | Any method given an identity, key or sid of another project | ErrNotFound; nothing in the other project moves (R14) | `NonHumanIdentitySecurity_ForeignProjectIdentityIsNotFoundAnywhere` | finding (fixed upstream) |
+| I2 | A kill switch reaching identities outside its scope, or the owner | Scoped by owner; the owner is untouched | `NonHumanIdentitySecurity_SuspensionEndsSessionsAndUseByOwner` | awaiting |
+| I3 | A suspended or inactive identity signing in or renewing | Only an active non-human identity signs | `NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns`, `…SuspensionEndsSessionsAndUseByOwner` | awaiting |
+| I4 | A key on a human's account | Signs nothing | `NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns` | awaiting |
+| I5 | An owner raising a role above their own; admin roles while `allow_admin_roles` is off; a non-human identity creating, owning or accepting identities; a tenant admin outside their tenant | One chokepoint (§8, G6) | Phase 2: `TestNonHumanIdentityControls_*` | awaiting |
+
+### J. Lifecycle sweeps
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| J1 | Keeping a dormant identity alive by writing to its account (a rename) | Dormancy counts activity only (R9) | `NonHumanIdentitySecurity_DormancyCountsActivityNotWrites` | finding (fixed upstream) |
+| J2 | Reactivating an orphan to escape suspension | The orphan rule applies again; reactivation restarts dormancy only (R9) | `NonHumanIdentitySecurity_ReactivationRestartsDormancyNotOrphanhood` | awaiting |
+| J3 | A transfer leaving the orphan mark behind | A change of owner clears it (R8) | `NonHumanIdentitySecurity_TransferEndsOrphanhood` | awaiting |
+| J4 | One sweep suspending more than its limit | One limit across orphans and dormancy (R5) | `NonHumanIdentitySecurity_OneLimitBoundsASweep` | finding (fixed upstream) |
+| J5 | Results in an order a caller cannot rely on | Ids and sids ascending (R6, R7) | `NonHumanIdentitySecurity_IdsAndSidsComeBackAscending` | finding (fixed upstream) |
+
+### K. Human sign-in paths
+
+Every human path refuses an account of kind `non_human`, even a corrupt row
+that holds a human credential.
+
+| # | Path | Tests | Status |
+|---|---|---|---|
+| K1 | Password, username and password | `TestAgentSignIn_Password`, `TestAgentSignIn_UsernamePassword` | holds |
+| K2 | Social: OAuth, native OAuth, hosted OAuth | `TestAgentSignIn_OAuth`, `TestAgentSignIn_NativeOAuth`, `TestAgentSignIn_HostedOAuth` | holds |
+| K3 | Email code, magic link | `TestAgentSignIn_EmailCode`, `TestAgentSignIn_MagicLink` | holds |
+| K4 | Passkey, TOTP, QR, invitation | `TestAgentSignIn_Passkey`, `TestAgentSignIn_Totp`, `TestAgentSignIn_QR`, `TestAgentSignIn_Invitation` | holds |
+| K5 | Recovery email | `TestNonHumanIdentity_RecoveryEmailDoesNotSignIn` | holds |
+| K6 | A human refresh token | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew` | finding |
+| K7 | A password reset that would set a password | `TestNonHumanIdentity_PasswordResetSetsNoPassword` | finding |
+| K8 | Attaching a passkey, social link, phone, TOTP or identity verification | `TestAgentCredentialAttach_Refused` | holds |
+| K9 | SCIM: addressing or deprovisioning by id; the directory lookup | `TestRepoSCIMStore_AgentsHiddenAndCutOff`, `TestDirectory_NeverReturnsAgents` | holds |
+| K10 | SAML | Identity serves SAML IdP metadata only and has no SAML sign-in, so nothing can sign in this way. | n/a |
+
+### L. Abuse, network and disclosure
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| L1 | Calling a control RPC with no Bearer token | Only `SignInNonHumanIdentity`, `RenewNonHumanIdentitySession` and `RotateNonHumanIdentityKey` are exempt | `TestNonHumanIdentityRPCs_OnlySignInRenewAndRotateSkipTheBearer`, `TestNonHumanIdentityRPCs_RefuseAMissingBearerBeforeTheHandler` | awaiting (A4) |
+| L2 | Telling an unknown identity from a bad signature, revoked key, suspended identity, replay or wrong audience by the response | One code and one message for every refusal | `TestNonHumanIdentitySignIn_RefusalsAreUniform` | awaiting |
+| L3 | Brute force or flooding per identity and per address | Rate limits (G3, G13) | Phase 2: `TestNonHumanIdentitySignIn_RateLimited*` | awaiting |
+| L4 | Signing in from outside `allowed_networks`, or spoofing `X-Forwarded-For` through an untrusted proxy | Trusted client-IP resolution (G12) | Phase 2: `TestNonHumanIdentitySignIn_AllowedNetworks*` | awaiting |
+| L5 | Assertions, signatures or key material in audit records or logs | Only reasons and ids are recorded (G11) | Phase 2: `TestNonHumanIdentityAudit_*` | awaiting |
+
+## Residual risks
+
+- **A stolen key can rotate once.** Its holder can add one key before the
+  owner acts. The owner is emailed, the overlap window bounds the old key,
+  and revoking either key ends the sessions that key opened. This is
+  accepted in ADR-0025 §5.
+- **Identity ids and key ids are not secrets.** Sign-in refusals are
+  uniform (L2), so knowing an id gives an attacker nothing to probe with.
+- **A high-S twin of an assertion verifies.** It cannot be used, because
+  the jti is spent (A9).
+- **Sessions survive a change of the session policy.** They keep the limits
+  they opened under (ADR-0025 §7). The kill switch ends them when that
+  matters.
