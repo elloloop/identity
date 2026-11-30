@@ -28,7 +28,11 @@
 --     not reach.
 --   - non_human_identity_states: what is kept about an identity beside its
 --     account: the networks it may sign in from, when it lost its owner,
---     when it was last active and when it last rotated a key.
+--     when it was last active, when it last rotated a key and the authority
+--     that suspended it (suspended_authority: 0 none, 1 sweep, 2 owner, 3
+--     tenant admin, 4 project admin, 5 operator; set in the statement that
+--     deactivates the account, and back to 0 when the account is active
+--     again). A suspension is lifted only by an authority at least as high.
 --
 --   The states of the accounts that exist now are written here, because
 --   nothing else will: v5 kept none of this. Each agent (kind 'agent' at this
@@ -53,7 +57,7 @@
 --   - A change of an account's owner clears the stamp.
 --   - An account that has an owner (a non-human identity) set back to active
 --     gets last_active_at_ms now, so a reactivated identity has the whole
---     dormancy period again.
+--     dormancy period again, and its suspended_authority is cleared.
 -- Each sets app.current_project_id for its statement and restores it, as the
 -- control-plane triggers of 0041 do.
 --
@@ -162,6 +166,7 @@ CREATE TABLE non_human_identity_states (
  unowned_since_ms BIGINT NOT NULL DEFAULT 0,
  last_active_at_ms BIGINT NOT NULL DEFAULT 0,
  last_rotated_at_ms BIGINT NOT NULL DEFAULT 0,
+ suspended_authority SMALLINT NOT NULL DEFAULT 0 CONSTRAINT non_human_identity_states_suspended_authority_check CHECK (suspended_authority BETWEEN 0 AND 5),
  PRIMARY KEY (project_id, identity_id),
  FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE
 );
@@ -221,7 +226,7 @@ BEGIN
  PERFORM set_config('app.current_project_id', NEW.project_id, true);
  INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
   VALUES (NEW.project_id, NEW.id, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT)
- ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = GREATEST(non_human_identity_states.last_active_at_ms, EXCLUDED.last_active_at_ms);
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = GREATEST(non_human_identity_states.last_active_at_ms, EXCLUDED.last_active_at_ms), suspended_authority = 0;
  PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
  RETURN NULL;
 END; $$;

@@ -21,7 +21,7 @@ func TestFakeRepositoryMergeMovesNonHumanIdentityOwnershipAndOffers(t *testing.T
 	} {
 		r.users[u.ID] = u
 	}
-	require.NoError(t, r.ApplyAccountMerge(context.Background(), service.AccountMerge{SurvivorID: "survivor", OtherID: "retired", AtMs: 1234}))
+	require.NoError(t, r.ApplyAccountMerge(context.Background(), service.AccountMerge{SurvivorID: "survivor", OtherID: "retired", NonHumanIdentitiesMax: 5, AtMs: 1234}))
 	for _, tc := range []struct{ id, owner, pending string }{
 		{"owned", "survivor", ""},
 		{"self-offer", "survivor", ""},

@@ -563,12 +563,19 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 		return err
 	}
 
+	// The write holds only while the account is still as it was read: another
+	// writer may have changed its status (a deletion scheduled, a consent
+	// withdrawn) or merged it since, and reactivating then would undo that.
 	now := nowMs()
 	op := graph.Operation{
 		Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: targetUserID,
-		Patch: map[string]any{ufStatus: "active", ufDeactivatedAt: int64(0), ufUpdatedAt: now},
+		Patch:  map[string]any{ufStatus: "active", ufDeactivatedAt: int64(0), ufUpdatedAt: now},
+		Expect: map[string]any{ufStatus: pstr(node.Payload, ufStatus), ufMergedInto: ""},
 	}
 	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
+		if errors.Is(err, graph.ErrPreconditionFailed) {
+			return fmt.Errorf("%w: the account changed while it was being reactivated; read it again and retry", ErrAccountNotDeactivated)
+		}
 		return fmt.Errorf("reactivate user: %w", err)
 	}
 

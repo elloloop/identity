@@ -18,3 +18,33 @@ func (r *fakeRepo) InvalidateCallerNonHumanIdentityCreations(_ context.Context, 
 	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, callerID)
 	return nil
 }
+
+// SuspendNonHumanIdentity records the authority a suspended identity was
+// suspended with, the one fact ReactivateNonHumanIdentity reads: the handler
+// tests drive only the owner's own lifecycle calls.
+func (r *fakeRepo) SuspendNonHumanIdentity(_ context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[identityID]
+	if u == nil || !u.IsActiveNonHumanIdentity() {
+		return false, nil
+	}
+	u.Status = service.StatusDeactivated
+	if r.suspendedBy == nil {
+		r.suspendedBy = make(map[string]service.NonHumanIdentityAuthority)
+	}
+	r.suspendedBy[identityID] = by
+	return true, nil
+}
+
+func (r *fakeRepo) ReactivateNonHumanIdentity(_ context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[identityID]
+	if u == nil || !u.IsNonHumanIdentity() || u.Status != service.StatusDeactivated || r.suspendedBy[identityID].Outranks(by) {
+		return false, nil
+	}
+	u.Status = service.StatusActive
+	delete(r.suspendedBy, identityID)
+	return true, nil
+}

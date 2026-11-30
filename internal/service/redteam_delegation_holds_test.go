@@ -87,7 +87,7 @@ func TestRedTeamDelegation_GrantNeverOutlivesNorRevives(t *testing.T) {
 			t.Run("kill switch then reactivation, unused in between", func(t *testing.T) {
 				d := newDelegationOn(t, open(t))
 				_, tokens, _ := d.redeemed(t)
-				ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, "")
+				ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
 				require.NoError(t, err)
 				require.Contains(t, ids, d.identity.ID)
 				require.NoError(t, d.store.UpdateUser(d.ctx, d.identity.ID, map[string]any{"status": service.StatusActive}))

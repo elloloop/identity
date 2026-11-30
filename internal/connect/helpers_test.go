@@ -120,6 +120,7 @@ type fakeRepo struct {
 	guardianDeletions   map[[2]string]int64
 	sessions            map[string]*service.SessionRecord
 	auditEvents         []*service.AuditEvent
+	suspendedBy         map[string]service.NonHumanIdentityAuthority
 
 	// Optional error injections for specific calls.
 	errFindUser   error
@@ -1914,6 +1915,14 @@ func (f *fakeDB) ExecuteAtomic(_ context.Context, _, _ string, ops []graph.Opera
 	if f.err != nil {
 		return nil, f.err
 	}
+	if err := graph.CheckExpectations(ops, func(typeID int, id string) *graph.Node {
+		if n := f.nodes[id]; n != nil && n.TypeID == typeID {
+			return n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	var created []string
 	for _, op := range ops {
 		switch op.Type {
@@ -2476,7 +2485,7 @@ func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)

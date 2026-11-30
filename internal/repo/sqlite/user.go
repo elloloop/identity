@@ -967,6 +967,21 @@ func (r *sqliteRepository) checkMergeRecoveryEmails(ctx context.Context, t *tx, 
 	return nil
 }
 
+// checkMergeNonHumanIdentities refuses a merge that would leave the survivor
+// owning more non-human identities than m.NonHumanIdentitiesMax. The write
+// lock the transaction holds is the one CreateNonHumanIdentity counts under,
+// so a creation cannot slip past the cap between this count and the commit.
+func (r *sqliteRepository) checkMergeNonHumanIdentities(ctx context.Context, t *tx, m service.AccountMerge) error {
+	var survivorOwned, otherOwned int
+	if err := t.QueryRow(ctx, `
+		SELECT count(CASE WHEN owner_user_id = $2 THEN 1 END), count(CASE WHEN owner_user_id = $3 THEN 1 END)
+		  FROM users WHERE project_id = $1 AND kind = 'non_human' AND owner_user_id IN ($2, $3)`,
+		r.projectID, m.SurvivorID, m.OtherID).Scan(&survivorOwned, &otherOwned); err != nil {
+		return wrapErr("ApplyAccountMerge(non-human identity cap)", err)
+	}
+	return m.NonHumanIdentityRefusal(survivorOwned, otherOwned)
+}
+
 // moveMergePhoneClaim gives the retired account's phone claim to the
 // survivor when m moves the number, and releases it otherwise.
 func (r *sqliteRepository) moveMergePhoneClaim(ctx context.Context, t *tx, m service.AccountMerge) error {
@@ -1006,6 +1021,9 @@ func (r *sqliteRepository) ApplyAccountMerge(ctx context.Context, m service.Acco
 		return err
 	}
 	if err := r.checkMergeRecoveryEmails(ctx, tx, m); err != nil {
+		return err
+	}
+	if err := r.checkMergeNonHumanIdentities(ctx, tx, m); err != nil {
 		return err
 	}
 

@@ -398,10 +398,16 @@ func (r *fakeRepo) RevokeNonHumanIdentitySessions(_ context.Context, identityID,
 	return []string{"s1"}, nil
 }
 
-func (r *fakeRepo) SuspendNonHumanIdentities(context.Context, string) ([]string, error) {
+func (r *fakeRepo) SuspendNonHumanIdentities(context.Context, string, service.NonHumanIdentityAuthority) ([]string, error) {
 	r.inFlight()
 	r.revokeUser("u1", 200)
 	return []string{"u1"}, nil
+}
+
+func (r *fakeRepo) SuspendNonHumanIdentity(context.Context, string, service.NonHumanIdentityAuthority) (bool, error) {
+	r.inFlight()
+	r.revokeUser("u1", 200)
+	return true, nil
 }
 
 func (r *fakeRepo) SweepNonHumanIdentities(context.Context, service.NonHumanIdentitySweepPolicy, int) (service.NonHumanIdentitySweep, error) {
@@ -452,7 +458,11 @@ func TestRevokingSessionRepository_EveryWriteThatEndsSessionsInvalidates(t *test
 			return err
 		},
 		"SuspendNonHumanIdentities": func(ctx context.Context, r service.Repository) error {
-			_, err := r.SuspendNonHumanIdentities(ctx, "")
+			_, err := r.SuspendNonHumanIdentities(ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
+			return err
+		},
+		"SuspendNonHumanIdentity": func(ctx context.Context, r service.Repository) error {
+			_, err := r.SuspendNonHumanIdentity(ctx, "u1", service.NonHumanIdentityAuthorityOwner)
 			return err
 		},
 		"SweepNonHumanIdentities": func(ctx context.Context, r service.Repository) error {

@@ -1035,6 +1035,22 @@ func (r *pgRepository) checkMergeRecoveryEmails(ctx context.Context, tx pgx.Tx, 
 	return nil
 }
 
+// checkMergeNonHumanIdentities refuses a merge that would leave the survivor
+// owning more non-human identities than m.NonHumanIdentitiesMax. It runs once
+// the survivor's row is locked, the lock CreateNonHumanIdentity takes on its
+// owner before it counts, so a creation cannot slip past the cap between this
+// count and the commit.
+func (r *pgRepository) checkMergeNonHumanIdentities(ctx context.Context, tx pgx.Tx, m service.AccountMerge) error {
+	var survivorOwned, otherOwned int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE owner_user_id = $2), count(*) FILTER (WHERE owner_user_id = $3)
+		  FROM users WHERE project_id = $1 AND kind = 'non_human' AND owner_user_id IN ($2, $3)`,
+		r.projectID, m.SurvivorID, m.OtherID).Scan(&survivorOwned, &otherOwned); err != nil {
+		return wrapPgErr("ApplyAccountMerge(non-human identity cap)", err)
+	}
+	return m.NonHumanIdentityRefusal(survivorOwned, otherOwned)
+}
+
 // moveMergePhoneClaim gives the retired account's phone claim to the
 // survivor when m moves the number, and releases it otherwise.
 func (r *pgRepository) moveMergePhoneClaim(ctx context.Context, tx pgx.Tx, m service.AccountMerge) error {
@@ -1075,6 +1091,9 @@ func (r *pgRepository) ApplyAccountMerge(ctx context.Context, m service.AccountM
 		return err
 	}
 	if err := r.checkMergeRecoveryEmails(ctx, tx, m); err != nil {
+		return err
+	}
+	if err := r.checkMergeNonHumanIdentities(ctx, tx, m); err != nil {
 		return err
 	}
 

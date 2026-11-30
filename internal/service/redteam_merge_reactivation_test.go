@@ -74,7 +74,8 @@ func TestRedteamMerge_ManagedOwnerUndoesItsTenantsKillSwitch(t *testing.T) {
 
 	err = f.svc.ReactivateNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID)
 	assert.Error(t, err, "a managed owner must not undo its tenant's kill switch")
-	assert.Zero(t, f.writer.countByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, f.identity.ID))
+	assert.Zero(t, f.writer.countOutcomeByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, f.identity.ID, true))
+	assert.Equal(t, 1, f.writer.countOutcomeByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, f.identity.ID, false), "the refusal is audited")
 }
 
 // A project admin's own DeactivateNonHumanIdentity of one identity is undone

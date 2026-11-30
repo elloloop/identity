@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -772,6 +773,10 @@ type MemRepo struct {
 	guardianDeletions         map[[2]string]int64
 	sessions                  map[string]*service.SessionRecord
 	auditEvents               []*service.AuditEvent
+
+	// suspendedBy is the authority each suspended non-human identity was
+	// suspended with, as the stores record it beside the status.
+	suspendedBy map[string]service.NonHumanIdentityAuthority
 }
 
 // WithProject returns the repo itself: it is one store, so every project
@@ -784,6 +789,7 @@ func NewMemRepo() *MemRepo {
 		oauthClients:              make(map[string]*service.OAuthClient),
 		users:                     make(map[string]*service.User),
 		nonHumanIdentityCreations: make(map[[2]string]service.NonHumanIdentityCreationReceipt),
+		suspendedBy:               make(map[string]service.NonHumanIdentityAuthority),
 		refreshTokens:             make(map[string]*service.RefreshTokenRecord),
 		passkeyCreds:              make(map[string]*service.PasskeyCredRecord),
 		passkeyChallenges:         make(map[string]*service.PasskeyChallengeRecord),
@@ -3127,13 +3133,90 @@ func (r *MemRepo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdenti
 	return changed, nil
 }
 
+// suspendLocked is the suspension rule of the real stores: an active
+// non-human identity is deactivated and records by; a deactivated one keeps
+// its status and takes by only when that outranks the authority it was
+// suspended with.
+func (r *MemRepo) suspendLocked(id string, by service.NonHumanIdentityAuthority) bool {
+	u := r.users[id]
+	before := *u
+	switch {
+	case u.IsActiveNonHumanIdentity():
+		u.Status = service.StatusDeactivated
+	case !strings.EqualFold(u.Status, service.StatusDeactivated) || r.suspendedBy[id] == service.NonHumanIdentityAuthorityNone || !by.Outranks(r.suspendedBy[id]):
+		return false
+	}
+	r.suspendedBy[id] = by
+	r.invalidateCreationsIfAuthorityLost(&before, u)
+	return true
+}
+
+// SuspendNonHumanIdentities suspends every non-human identity of the owner
+// (of all owners when empty) with authority by.
+func (r *MemRepo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
+	if !by.Acts() {
+		return nil, fmt.Errorf("SuspendNonHumanIdentities: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var changed []string
+	for id, u := range r.users {
+		if u.IsNonHumanIdentity() && (ownerUserID == "" || u.OwnerUserID == ownerUserID) && r.suspendLocked(id, by) {
+			changed = append(changed, id)
+		}
+	}
+	sort.Strings(changed)
+	return changed, nil
+}
+
+// SuspendNonHumanIdentity suspends one non-human identity with authority by.
+func (r *MemRepo) SuspendNonHumanIdentity(_ context.Context, id string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("SuspendNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if u := r.users[id]; u == nil || !u.IsNonHumanIdentity() {
+		return false, nil
+	}
+	return r.suspendLocked(id, by), nil
+}
+
+// ReactivateNonHumanIdentity reactivates a deactivated non-human identity
+// unless it was suspended with an authority above by.
+func (r *MemRepo) ReactivateNonHumanIdentity(_ context.Context, id string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("ReactivateNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[id]
+	if u == nil || !u.IsNonHumanIdentity() || !strings.EqualFold(u.Status, service.StatusDeactivated) || r.suspendedBy[id].Outranks(by) {
+		return false, nil
+	}
+	before := *u
+	u.Status = service.StatusActive
+	delete(r.suspendedBy, id)
+	r.invalidateCreationsIfAuthorityLost(&before, u)
+	return true, nil
+}
+
+// invalidateCreationsIfAuthorityLost drops the owner's creation receipts when
+// the write took away the identity's authority to have created them, as every
+// write of a non-human identity's status does.
+func (r *MemRepo) invalidateCreationsIfAuthorityLost(before, after *service.User) {
+	if service.NonHumanIdentityCreationAuthorityLost(before, after) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, after.ID)
+	}
+}
+
 // ApplyAccountMerge is the merge under the store's lock: the records change
 // through AccountMerge.ApplyToUsers, then the side tables follow.
 func (r *MemRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)

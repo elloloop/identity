@@ -534,7 +534,7 @@ func (r *sqliteRepository) GetNonHumanIdentityStates(ctx context.Context, identi
 	if err != nil {
 		return nil, err
 	}
-	rs, err := r.db.Query(ctx, `SELECT identity_id,allowed_networks,unowned_since_ms,last_active_at_ms,last_rotated_at_ms FROM non_human_identity_states WHERE project_id=$1 AND identity_id IN (SELECT value FROM json_each($2))`, r.projectID, ids)
+	rs, err := r.db.Query(ctx, `SELECT identity_id,allowed_networks,unowned_since_ms,last_active_at_ms,last_rotated_at_ms,suspended_authority FROM non_human_identity_states WHERE project_id=$1 AND identity_id IN (SELECT value FROM json_each($2))`, r.projectID, ids)
 	if err != nil {
 		return nil, wrapErr(op, err)
 	}
@@ -542,7 +542,7 @@ func (r *sqliteRepository) GetNonHumanIdentityStates(ctx context.Context, identi
 	for rs.Next() {
 		var state service.NonHumanIdentityState
 		var networks string
-		if err = rs.Scan(&state.IdentityID, &networks, &state.UnownedSinceMs, &state.LastActiveAtMs, &state.LastRotatedAtMs); err != nil {
+		if err = rs.Scan(&state.IdentityID, &networks, &state.UnownedSinceMs, &state.LastActiveAtMs, &state.LastRotatedAtMs, &state.SuspendedBy); err != nil {
 			return nil, wrapErr(op, err)
 		}
 		if err = json.Unmarshal([]byte(networks), &state.AllowedNetworks); err != nil {
@@ -572,9 +572,11 @@ func (r *sqliteRepository) SetNonHumanIdentityAllowedNetworks(ctx context.Contex
 }
 
 // suspendNonHumanIdentities deactivates, at nowMs, the accounts ids names,
-// which the caller read as active non-human identities in t, and revokes
-// their sessions that are not revoked yet.
-func (r *sqliteRepository) suspendNonHumanIdentities(ctx context.Context, t *tx, nowMs int64, ids []string) error {
+// which the caller read in t as active non-human identities or as suspended
+// by an authority below by, records by as the authority each was suspended
+// with, and revokes their sessions that are not revoked yet. An account that
+// is already deactivated keeps the time it was.
+func (r *sqliteRepository) suspendNonHumanIdentities(ctx context.Context, t *tx, nowMs int64, ids []string, by service.NonHumanIdentityAuthority) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -582,7 +584,11 @@ func (r *sqliteRepository) suspendNonHumanIdentities(ctx context.Context, t *tx,
 	if err != nil {
 		return err
 	}
-	if _, err = t.Exec(ctx, `UPDATE users SET status=$4,deactivated_at_ms=$3,updated_at_ms=$3 WHERE project_id=$1 AND id IN (SELECT value FROM json_each($2))`, r.projectID, list, nowMs, service.StatusDeactivated); err != nil {
+	if _, err = t.Exec(ctx, `UPDATE users SET deactivated_at_ms=CASE WHEN lower(status)=$4 THEN deactivated_at_ms ELSE $3 END,status=$4,updated_at_ms=$3 WHERE project_id=$1 AND id IN (SELECT value FROM json_each($2))`, r.projectID, list, nowMs, service.StatusDeactivated); err != nil {
+		return err
+	}
+	if _, err = t.Exec(ctx, `INSERT INTO non_human_identity_states(project_id,identity_id,suspended_authority) SELECT $1,value,$3 FROM json_each($2) WHERE true
+ ON CONFLICT (project_id,identity_id) DO UPDATE SET suspended_authority=excluded.suspended_authority`, r.projectID, list, int(by)); err != nil {
 		return err
 	}
 	_, err = t.Exec(ctx, `UPDATE sessions SET revoked_at_ms=MAX(1,$3) WHERE project_id=$1 AND revoked_at_ms=0 AND user_id IN (SELECT value FROM json_each($2))`, r.projectID, list, nowMs)
@@ -603,14 +609,23 @@ func scanIDs(rs rows) ([]string, error) {
 	return ids, rs.Err()
 }
 
-func (r *sqliteRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string) ([]string, error) {
-	const op = "SuspendNonHumanIdentities"
+// suspendWhere suspends with authority by, in one transaction, every
+// non-human identity of the project that is active or suspended by a lower
+// authority and that the condition which holds for, on the users row aliased
+// u with $2 as arg, and returns their ids ascending.
+func (r *sqliteRepository) suspendWhere(ctx context.Context, op, which string, arg any, by service.NonHumanIdentityAuthority) ([]string, error) {
+	if !by.Acts() {
+		return nil, fmt.Errorf("sqlite: %s: authority %d: %w", op, by, service.ErrInvalidArgument)
+	}
 	t, nowMs, err := r.beginNonHumanIdentityWrite(ctx)
 	if err != nil {
 		return nil, wrapErr(op, err)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
-	rs, err := t.Query(ctx, `SELECT u.id FROM users u WHERE u.project_id=$1 AND `+nonHumanIdentityActive+` AND ($2='' OR u.owner_user_id=$2) ORDER BY u.id`, r.projectID, ownerUserID)
+	rs, err := t.Query(ctx, `SELECT u.id FROM users u LEFT JOIN non_human_identity_states t ON t.project_id=u.project_id AND t.identity_id=u.id
+ WHERE u.project_id=$1 AND u.kind='`+service.UserKindNonHuman+`' AND (`+which+`)
+  AND (lower(u.status) IN ('', '`+service.StatusActive+`') OR (lower(u.status)='`+service.StatusDeactivated+`' AND t.suspended_authority>0 AND t.suspended_authority<$3))
+ ORDER BY u.id`, r.projectID, arg, int(by))
 	if err != nil {
 		return nil, wrapErr(op, err)
 	}
@@ -618,10 +633,38 @@ func (r *sqliteRepository) SuspendNonHumanIdentities(ctx context.Context, ownerU
 	if err != nil {
 		return nil, wrapErr(op, err)
 	}
-	if err = r.suspendNonHumanIdentities(ctx, t, nowMs, ids); err != nil {
+	if err = r.suspendNonHumanIdentities(ctx, t, nowMs, ids, by); err != nil {
 		return nil, wrapErr(op, err)
 	}
 	return ids, wrapErr(op, t.Commit(ctx))
+}
+
+func (r *sqliteRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
+	return r.suspendWhere(ctx, "SuspendNonHumanIdentities", `$2='' OR u.owner_user_id=$2`, ownerUserID, by)
+}
+
+func (r *sqliteRepository) SuspendNonHumanIdentity(ctx context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	ids, err := r.suspendWhere(ctx, "SuspendNonHumanIdentity", `u.id=$2`, identityID, by)
+	return len(ids) > 0, err
+}
+
+func (r *sqliteRepository) ReactivateNonHumanIdentity(ctx context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	const op = "ReactivateNonHumanIdentity"
+	if !by.Acts() {
+		return false, fmt.Errorf("sqlite: %s: authority %d: %w", op, by, service.ErrInvalidArgument)
+	}
+	t, nowMs, err := r.beginNonHumanIdentityWrite(ctx)
+	if err != nil {
+		return false, wrapErr(op, err)
+	}
+	defer func() { _ = t.Rollback(ctx) }()
+	tag, err := t.Exec(ctx, `UPDATE users SET status=$4,updated_at_ms=$3 WHERE project_id=$1 AND id=$2 AND kind='`+service.UserKindNonHuman+`' AND lower(status)='`+service.StatusDeactivated+`'
+  AND COALESCE((SELECT t.suspended_authority FROM non_human_identity_states t WHERE t.project_id=users.project_id AND t.identity_id=users.id),0)<=$5`,
+		r.projectID, identityID, nowMs, service.StatusActive, int(by))
+	if err != nil {
+		return false, wrapErr(op, err)
+	}
+	return tag.RowsAffected() > 0, wrapErr(op, t.Commit(ctx))
 }
 
 // SweepNonHumanIdentities is one transaction that holds the write lock from
@@ -717,7 +760,7 @@ func (r *sqliteRepository) sweepNonHumanIdentityAccounts(ctx context.Context, t 
 	if err = rs.Err(); err != nil {
 		return out, err
 	}
-	return out, r.suspendNonHumanIdentities(ctx, t, nowMs, ids)
+	return out, r.suspendNonHumanIdentities(ctx, t, nowMs, ids, service.NonHumanIdentityAuthoritySweep)
 }
 
 var _ service.NonHumanIdentityRepository = (*sqliteRepository)(nil)

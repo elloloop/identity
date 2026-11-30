@@ -76,7 +76,7 @@ func closedStoreCalls(repo *sqliteRepository) map[string]func(ctx context.Contex
 			return repo.SetNonHumanIdentityAllowedNetworks(ctx, "identity-1", []string{"203.0.113.0/24"})
 		},
 		"SuspendNonHumanIdentities": func(ctx context.Context) error {
-			_, err := repo.SuspendNonHumanIdentities(ctx, "owner-1")
+			_, err := repo.SuspendNonHumanIdentities(ctx, "owner-1", service.NonHumanIdentityAuthorityProjectAdmin)
 			return err
 		},
 		"SweepNonHumanIdentities": func(ctx context.Context) error {

@@ -217,7 +217,7 @@ WHEN NEW.owner_user_id <> '' AND lower(NEW.status) IN ('', 'active') AND lower(O
 BEGIN
  INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
   SELECT NEW.project_id, NEW.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) WHERE true
- ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = excluded.last_active_at_ms;
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = excluded.last_active_at_ms, suspended_authority = 0;
 END;
 
 COMMIT;

@@ -146,7 +146,7 @@ func TestRedTeamDelegation_PostgresGrantNeverOutlivesNorRevives(t *testing.T) {
 	t.Run("kill switch then reactivation, unused in between", func(t *testing.T) {
 		d := newRedTeamDelegation(t, dsn)
 		tokens, _ := d.redeemed(t)
-		ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, "")
+		ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
 		require.NoError(t, err)
 		require.Contains(t, ids, d.identity)
 		require.NoError(t, d.store.UpdateUser(d.ctx, d.identity, map[string]any{"status": service.StatusActive}))
@@ -155,7 +155,7 @@ func TestRedTeamDelegation_PostgresGrantNeverOutlivesNorRevives(t *testing.T) {
 	t.Run("owner-scoped kill switch then reactivation", func(t *testing.T) {
 		d := newRedTeamDelegation(t, dsn)
 		tokens, _ := d.redeemed(t)
-		ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, d.owner)
+		ids, err := d.store.(service.NonHumanIdentityRepository).SuspendNonHumanIdentities(d.ctx, d.owner, service.NonHumanIdentityAuthorityProjectAdmin)
 		require.NoError(t, err)
 		require.Contains(t, ids, d.identity)
 		require.NoError(t, d.store.UpdateUser(d.ctx, d.identity, map[string]any{"status": service.StatusActive}))

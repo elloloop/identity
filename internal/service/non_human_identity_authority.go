@@ -158,6 +158,19 @@ type nonHumanIdentityAuthority struct {
 	admin bool
 }
 
+// standing is the authority the caller suspends and reactivates with: the
+// operator's, a project admin's (a console member answers for the project as
+// one), or else the owner's.
+func (a nonHumanIdentityAuthority) standing() NonHumanIdentityAuthority {
+	switch {
+	case a.isOperator():
+		return NonHumanIdentityAuthorityOperator
+	case a.admin:
+		return NonHumanIdentityAuthorityProjectAdmin
+	}
+	return NonHumanIdentityAuthorityOwner
+}
+
 // errReachAboveCaller refuses a caller who would widen what an identity whose
 // role is above their own may do.
 var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least the identity's may widen what it can do", ErrPermissionDenied)

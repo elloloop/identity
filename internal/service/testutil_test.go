@@ -85,6 +85,21 @@ func (w *recordingAuditWriter) countByEventTypeActorTarget(eventType, actor, tar
 	return n
 }
 
+// countOutcomeByEventTypeActorTarget counts recorded events of eventType with
+// exactly the given actor and target user ids that succeeded or, when success
+// is false, were refused.
+func (w *recordingAuditWriter) countOutcomeByEventTypeActorTarget(eventType, actor, target string, success bool) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for i, et := range w.events {
+		if et == eventType && w.actors[i] == actor && w.targets[i] == target && w.successes[i] == success {
+			n++
+		}
+	}
+	return n
+}
+
 // clientsOf returns the client IP and user agent of each recorded event of
 // eventType, in order.
 func (w *recordingAuditWriter) clientsOf(eventType string) [][2]string {
@@ -182,6 +197,10 @@ func nextNodeID() string {
 type fakeRepo struct {
 	nonHumanIdentityCreations map[[2]string]NonHumanIdentityCreationReceipt
 	mu                        sync.Mutex
+
+	// nhiBeforeReactivate, when set, runs at the start of
+	// ReactivateNonHumanIdentity, outside the lock.
+	nhiBeforeReactivate func()
 
 	// incrementErrCount, when > 0, causes the next N
 	// IncrementFailedLoginCount calls to return an error. Set this
@@ -2591,7 +2610,7 @@ func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m AccountMerge) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)

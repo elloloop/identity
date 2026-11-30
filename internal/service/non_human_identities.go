@@ -658,51 +658,63 @@ func (s *AuthService) ListIncomingNonHumanIdentityTransfers(ctx context.Context,
 	return listNonHumanIdentities(ctx, s.repo(ctx), UserListFilter{PendingOwnerUserID: authority.account.ID})
 }
 
+// errSuspendedByHigherAuthority refuses a caller who would lift a suspension
+// that someone above them made.
+var errSuspendedByHigherAuthority = fmt.Errorf("%w: a higher authority suspended this non-human identity", ErrPermissionDenied)
+
 // DeactivateNonHumanIdentity suspends a non-human identity and ends its
-// sessions at once. It is reversible with ReactivateNonHumanIdentity.
-// Deactivating a deactivated non-human identity re-runs the session cut (the
-// status write and the cut are separate statements, so an earlier attempt may
-// have stored one and not the other).
+// sessions at once, recording the caller's authority with the status
+// (NonHumanIdentityAuthority). It is reversible with
+// ReactivateNonHumanIdentity, by a caller whose authority is at least that.
+// Deactivating a deactivated non-human identity re-runs the session cut, and
+// raises the recorded authority when the caller's is above it, so an admin's
+// deactivation is not left for the owner who had deactivated it first to undo.
 func (s *AuthService) DeactivateNonHumanIdentity(ctx context.Context, c NonHumanIdentityCaller, nonHumanIdentityID, reason string) error {
-	_, nonHumanIdentity, err := s.authorizeNonHumanIdentity(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentityID)
+	authority, nonHumanIdentity, err := s.authorizeNonHumanIdentity(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentityID)
 	if err != nil {
 		return err
 	}
 	repo := s.repo(ctx)
 	now := s.nowMs()
 	status := strings.ToLower(nonHumanIdentity.Status)
-	switch {
-	case status == StatusDeactivated:
-		if err := revokeAllUserSessions(ctx, repo, nonHumanIdentity.ID, now); err != nil {
-			return fmt.Errorf("deactivate non-human identity: %w", err)
-		}
-		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentity.ID, true, map[string]any{"reason": reason, "unchanged": true})
-		return nil
-	case !isActiveStatus(status):
+	wasActive := isActiveStatus(status)
+	if !wasActive && status != StatusDeactivated {
 		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentity.ID, false, map[string]any{"step": "non_human_identity_status", "status": nonHumanIdentity.Status})
 		return fmt.Errorf("%w: non-human identity is %s", ErrAccountNotActive, nonHumanIdentity.Status)
 	}
-	if err := repo.UpdateUser(ctx, nonHumanIdentity.ID, map[string]any{
-		"status":     StatusDeactivated,
-		"updated_at": now,
-	}); err != nil {
+	by := authority.standing()
+	changed, err := repo.SuspendNonHumanIdentity(ctx, nonHumanIdentity.ID, by)
+	if err != nil {
 		return fmt.Errorf("deactivate non-human identity: %w", err)
 	}
 	if err := revokeAllUserSessions(ctx, repo, nonHumanIdentity.ID, now); err != nil {
 		return fmt.Errorf("deactivate non-human identity: %w", err)
 	}
-	nonHumanIdentity.Status, nonHumanIdentity.UpdatedAt = StatusDeactivated, time.UnixMilli(now)
-	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentity.ID, true, map[string]any{"reason": reason})
-	s.emitNonHumanIdentityEvent(ctx, events.EventUserDeactivated, nonHumanIdentity)
+	details := map[string]any{"reason": reason, "authority": by.String()}
+	if !changed {
+		details["unchanged"] = true
+	}
+	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpDeactivate, c, nonHumanIdentity.ID, true, details)
+	if wasActive && changed {
+		nonHumanIdentity.Status, nonHumanIdentity.UpdatedAt = StatusDeactivated, time.UnixMilli(now)
+		s.emitNonHumanIdentityEvent(ctx, events.EventUserDeactivated, nonHumanIdentity)
+	}
 	return nil
 }
 
 // ReactivateNonHumanIdentity returns a deactivated non-human identity to
-// active. An active one is refused with ErrAccountNotDeactivated, as
-// ReactivateUser refuses an active user, and nothing is written. Its owner's standing
-// does not matter: the owner answers for the identity and does not run it. The
-// store starts the identity's dormancy period anew; an orphan reactivated
-// without a transfer is suspended again once its grace has run.
+// active, when the caller's authority is at least that of whoever suspended
+// it: the operator's lifts any suspension, a project admin's all but the
+// operator's, and the owner's the owner's own and the sweep's. A caller below
+// it is refused with ErrPermissionDenied, audited. An active one is refused
+// with ErrAccountNotDeactivated, as ReactivateUser refuses an active user,
+// and nothing is written. The write is conditional on the status and the
+// recorded authority, so an identity that was reactivated, or suspended
+// again by someone higher, since it was read is refused, not overwritten.
+// Its owner's standing does not matter: the owner answers for the identity and
+// does not run it. The store starts the identity's dormancy period anew; an
+// orphan reactivated without a transfer is suspended again once its grace has
+// run.
 func (s *AuthService) ReactivateNonHumanIdentity(ctx context.Context, c NonHumanIdentityCaller, nonHumanIdentityID string) error {
 	authority, nonHumanIdentity, err := s.authorizeNonHumanIdentity(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentityID)
 	if err != nil {
@@ -711,25 +723,44 @@ func (s *AuthService) ReactivateNonHumanIdentity(ctx context.Context, c NonHuman
 	if err := s.requireReach(ctx, nonHumanIdentityOpReactivate, authority, nonHumanIdentity); err != nil {
 		return err
 	}
-	status := strings.ToLower(nonHumanIdentity.Status)
+	now := s.nowMs()
+	by := authority.standing()
+	reactivated, err := s.repo(ctx).ReactivateNonHumanIdentity(ctx, nonHumanIdentity.ID, by)
+	if err != nil {
+		return fmt.Errorf("reactivate non-human identity: %w", err)
+	}
+	if !reactivated {
+		return s.refuseReactivation(ctx, c, nonHumanIdentity.ID)
+	}
+	nonHumanIdentity.Status, nonHumanIdentity.UpdatedAt = StatusActive, time.UnixMilli(now)
+	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentity.ID, true, map[string]any{"authority": by.String()})
+	s.emitNonHumanIdentityEvent(ctx, events.EventUserUpdated, nonHumanIdentity)
+	return nil
+}
+
+// refuseReactivation says why the store did not reactivate identityID,
+// reading it again: it is active, or in a status that has its own way back,
+// or the authority that suspended it is above the caller's.
+func (s *AuthService) refuseReactivation(ctx context.Context, c NonHumanIdentityCaller, identityID string) error {
+	current, err := s.repo(ctx).GetUser(ctx, identityID)
+	if err != nil {
+		return fmt.Errorf("fetch non-human identity: %w", err)
+	}
+	status := strings.ToLower(current.Status)
 	switch {
 	case isActiveStatus(status):
 		return fmt.Errorf("%w: the non-human identity is already active", ErrAccountNotDeactivated)
 	case status != StatusDeactivated:
-		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentity.ID, false, map[string]any{"step": "non_human_identity_status", "status": nonHumanIdentity.Status})
-		return fmt.Errorf("%w: non-human identity is %s", ErrAccountNotActive, nonHumanIdentity.Status)
+		s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, identityID, false, map[string]any{"step": "non_human_identity_status", "status": current.Status})
+		return fmt.Errorf("%w: non-human identity is %s", ErrAccountNotActive, current.Status)
 	}
-	now := s.nowMs()
-	if err := s.repo(ctx).UpdateUser(ctx, nonHumanIdentity.ID, map[string]any{
-		"status":     StatusActive,
-		"updated_at": now,
-	}); err != nil {
-		return fmt.Errorf("reactivate non-human identity: %w", err)
+	states, err := s.repo(ctx).GetNonHumanIdentityStates(ctx, []string{identityID})
+	if err != nil {
+		return fmt.Errorf("read identity state: %w", err)
 	}
-	nonHumanIdentity.Status, nonHumanIdentity.UpdatedAt = StatusActive, time.UnixMilli(now)
-	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, nonHumanIdentity.ID, true, nil)
-	s.emitNonHumanIdentityEvent(ctx, events.EventUserUpdated, nonHumanIdentity)
-	return nil
+	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpReactivate, c, identityID, false,
+		map[string]any{"step": "suspended_by_higher_authority", "suspended_by": states[identityID].SuspendedBy.String()})
+	return errSuspendedByHigherAuthority
 }
 
 // DeleteNonHumanIdentity erases a non-human identity through the same

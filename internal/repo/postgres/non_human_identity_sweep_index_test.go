@@ -56,8 +56,7 @@ func TestPostgres_NonHumanIdentitySweepReadsTheNonHumanIndexUnderRLS(t *testing.
 
 	policy := service.NonHumanIdentitySweepPolicy{Dormant: 90 * 24 * time.Hour, OrphanGrace: 7 * 24 * time.Hour}
 	s := sweepSuspension(policy, service.MaxNonHumanIdentitySweepLimit)
-	args := append([]any{projectID}, s.args...)
-	rows, err := app.Query(ctx, `EXPLAIN (COSTS OFF) `+suspensionSQL(s), args...)
+	rows, err := app.Query(ctx, `EXPLAIN (COSTS OFF) `+suspensionSQL(s), suspensionArgs(projectID, s)...)
 	require.NoError(t, err)
 	plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

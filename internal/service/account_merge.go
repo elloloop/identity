@@ -37,6 +37,12 @@ type AccountMerge struct {
 	// account's have moved to it: when together they hold more, the merge is
 	// ErrRecoveryEmailLimit and changes nothing.
 	RecoveryEmailsMax int
+	// NonHumanIdentitiesMax caps the survivor's non-human identities once
+	// the retired account's have moved to it (the project's
+	// non_human_identities.max_per_owner, which creation holds an owner to):
+	// when together they hold more, the merge is
+	// ErrNonHumanIdentityLimitReached and changes nothing.
+	NonHumanIdentitiesMax int
 	// RecoveryHold is the project's recovery hold. While one is in force on
 	// either account at AtMs the merge is a RecoveryHoldError (HoldRefusal)
 	// and changes nothing. It is read under the merge's lock, so a recovery
@@ -55,19 +61,45 @@ func (m AccountMerge) HoldRefusal(latestHoldStartedAtMs int64) error {
 	return nil
 }
 
+// OwnedNonHumanIdentities counts, by owner id, the non-human identities in
+// users, whatever their status: what creation counts against the per-owner cap.
+func OwnedNonHumanIdentities(users map[string]*User) map[string]int {
+	owned := make(map[string]int)
+	for _, u := range users {
+		if u.IsNonHumanIdentity() && u.OwnerUserID != "" {
+			owned[u.OwnerUserID]++
+		}
+	}
+	return owned
+}
+
+// NonHumanIdentityRefusal is ErrNonHumanIdentityLimitReached when the merge
+// would leave the survivor owning more than NonHumanIdentitiesMax identities,
+// given how many each account owns now (of any status, as creation counts
+// them), or nil. A merge that moves none is never refused: a survivor already
+// over a cap lowered since keeps what it has.
+func (m AccountMerge) NonHumanIdentityRefusal(survivorOwned, otherOwned int) error {
+	if otherOwned > 0 && survivorOwned+otherOwned > m.NonHumanIdentitiesMax {
+		return ErrNonHumanIdentityLimitReached
+	}
+	return nil
+}
+
 // ApplyToUsers is the merge's change to the two account records and to the
 // recovery-email table (by account id), for a store that holds them in memory
-// (the memory driver and the test stores): the guards the SQL drivers apply in
+// (the memory driver and the test stores), given how many non-human identities
+// each account owns (OwnedNonHumanIdentities): the guards the SQL drivers apply in
 // their transaction, then the moves. It changes nothing and returns
 // ErrMergeConflict when either account is no longer active, unmerged people,
 // or a move would overwrite a field the survivor has filled, HoldRefusal's
 // RecoveryHoldError while a recovery hold is in force on either, and
 // ErrRecoveryEmailLimit when the survivor could not take the other account's
-// recovery emails. The caller re-points the other account's linked providers,
+// recovery emails, and ErrNonHumanIdentityLimitReached (NonHumanIdentityRefusal)
+// when it could not take the identities the other account owns. The caller re-points the other account's linked providers,
 // moves or releases its phone claim (MovePhone), applies
 // ApplyToNonHumanIdentity to its users, and ends its sessions, under the same
 // lock.
-func (m AccountMerge) ApplyToUsers(survivor, other *User, recoveryEmails map[string][]*RecoveryEmail) error {
+func (m AccountMerge) ApplyToUsers(survivor, other *User, recoveryEmails map[string][]*RecoveryEmail, owned map[string]int) error {
 	mergeable := func(u *User) bool {
 		return u.Status == StatusActive && u.MergedIntoUserID == "" && !u.IsNonHumanIdentity()
 	}
@@ -77,6 +109,9 @@ func (m AccountMerge) ApplyToUsers(survivor, other *User, recoveryEmails map[str
 	if (m.MoveUsername && survivor.Username != "") || (m.MovePassword && survivor.PasswordHash != "") ||
 		(m.MoveEmail && survivor.Email != "") || (m.MovePhone && survivor.PhoneNumber != "") {
 		return ErrMergeConflict
+	}
+	if err := m.NonHumanIdentityRefusal(owned[m.SurvivorID], owned[m.OtherID]); err != nil {
+		return err
 	}
 	moving := recoveryEmails[m.OtherID]
 	var latestHold int64
@@ -389,23 +424,29 @@ func mergeAccounts(ctx context.Context, repo Repository, survivor, other *User, 
 	}
 	recoveryCfg := recoveryEmailsConfig(ProjectScopeFromContext(ctx))
 	recoveryMax := recoveryCfg.max()
+	nhiMax := nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).maxPerOwner()
 	err := repo.ApplyAccountMerge(ctx, AccountMerge{
 		SurvivorID:   survivor.ID,
 		OtherID:      other.ID,
 		MoveUsername: other.Username != "" && survivor.Username == "",
 		// A password a second factor protected does not move: on the
 		// survivor it would sign in without one.
-		MovePassword:      other.PasswordHash != "" && survivor.PasswordHash == "" && !other.TotpRequired,
-		MoveEmail:         other.Email != "" && survivor.Email == "",
-		SwapAddress:       takeAddress && other.AccountAddress != "",
-		MovePhone:         other.PhoneNumber != "" && survivor.PhoneNumber == "",
-		RecoveryEmailsMax: recoveryMax,
-		RecoveryHold:      recoveryCfg.hold(),
-		AtMs:              now,
+		MovePassword:          other.PasswordHash != "" && survivor.PasswordHash == "" && !other.TotpRequired,
+		MoveEmail:             other.Email != "" && survivor.Email == "",
+		SwapAddress:           takeAddress && other.AccountAddress != "",
+		MovePhone:             other.PhoneNumber != "" && survivor.PhoneNumber == "",
+		RecoveryEmailsMax:     recoveryMax,
+		NonHumanIdentitiesMax: nhiMax,
+		RecoveryHold:          recoveryCfg.hold(),
+		AtMs:                  now,
 	})
 	if errors.Is(err, ErrRecoveryEmailLimit) {
 		return nil, nil, fmt.Errorf("%w: together the two accounts hold more than the %d recovery emails one account may keep; remove some from either first",
 			ErrMergeRefused, recoveryMax)
+	}
+	if errors.Is(err, ErrNonHumanIdentityLimitReached) {
+		return nil, nil, fmt.Errorf("%w: together the two accounts own more than the %d non-human identities one account may own; delete some from either first",
+			ErrMergeRefused, nhiMax)
 	}
 	if err != nil {
 		return nil, nil, err

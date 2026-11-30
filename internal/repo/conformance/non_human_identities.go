@@ -317,7 +317,7 @@ func runNonHumanIdentitiesConformance(t *testing.T, driver Driver) {
 				t.Fatalf("a refused merge changed the non-human identity: %#v", got)
 			}
 
-			if err := r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: other, MoveUsername: true, AtMs: 2000}); err != nil {
+			if err := r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: other, MoveUsername: true, NonHumanIdentitiesMax: mergeNonHumanIdentityCap, AtMs: 2000}); err != nil {
 				t.Fatalf("ApplyAccountMerge: %v", err)
 			}
 			got, err := r.ListUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: survivor})

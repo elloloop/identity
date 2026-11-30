@@ -80,7 +80,8 @@ func (r *Repo) clearUnownedLocked(identityID string) {
 // again, as a sign-in does.
 func (r *Repo) markReactivatedLocked(before *service.User, after *service.User) {
 	if after != nil && after.IsActiveNonHumanIdentity() && !before.IsActiveNonHumanIdentity() {
-		r.stateLocked(after.ID).LastActiveAtMs = r.nowMs()
+		state := r.stateLocked(after.ID)
+		state.LastActiveAtMs, state.SuspendedBy = r.nowMs(), service.NonHumanIdentityAuthorityNone
 	}
 }
 
@@ -460,33 +461,77 @@ func (r *Repo) SetNonHumanIdentityAllowedNetworks(_ context.Context, identityID 
 
 // ── Suspension and sweeps ─────────────────────────────────────────
 
-// suspendLocked deactivates the active non-human identity id at nowMs and
-// revokes its sessions that are not revoked yet.
-func (r *Repo) suspendLocked(id string, nowMs int64) {
+// suspendLocked suspends the non-human identity id at nowMs with authority by,
+// and revokes its sessions that are not revoked yet. An identity that is
+// already suspended keeps its status, and takes by only when that is above the
+// authority it was suspended with (one suspended with none recorded keeps it). It reports whether it changed the identity.
+func (r *Repo) suspendLocked(id string, nowMs int64, by service.NonHumanIdentityAuthority) bool {
 	u := r.users[id]
-	u.Status, u.UpdatedAt = service.StatusDeactivated, time.UnixMilli(nowMs)
+	state := r.stateLocked(id)
+	switch {
+	case u.IsActiveNonHumanIdentity():
+		u.Status = service.StatusDeactivated
+	case !strings.EqualFold(u.Status, service.StatusDeactivated) || state.SuspendedBy == service.NonHumanIdentityAuthorityNone || !by.Outranks(state.SuspendedBy):
+		return false
+	}
+	u.UpdatedAt, state.SuspendedBy = time.UnixMilli(nowMs), by
 	for _, record := range r.sessions {
 		if record.UserID == id && record.RevokedAtMs == 0 {
 			r.revokeSessionLocked(record.SID, nowMs)
 		}
 	}
+	return true
 }
 
-func (r *Repo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string) ([]string, error) {
+func (r *Repo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
+	if !by.Acts() {
+		return nil, fmt.Errorf("memory: SuspendNonHumanIdentities: authority %d: %w", by, service.ErrInvalidArgument)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	nowMs := r.nowMs()
 	ids := make([]string, 0)
 	for id, u := range r.users {
-		if u.IsActiveNonHumanIdentity() && (ownerUserID == "" || u.OwnerUserID == ownerUserID) {
+		if u.IsNonHumanIdentity() && (ownerUserID == "" || u.OwnerUserID == ownerUserID) {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
+	changed := ids[:0]
 	for _, id := range ids {
-		r.suspendLocked(id, nowMs)
+		if r.suspendLocked(id, nowMs, by) {
+			changed = append(changed, id)
+		}
 	}
-	return ids, nil
+	return changed, nil
+}
+
+func (r *Repo) SuspendNonHumanIdentity(_ context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("memory: SuspendNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if u := r.users[identityID]; u == nil || !u.IsNonHumanIdentity() {
+		return false, nil
+	}
+	return r.suspendLocked(identityID, r.nowMs(), by), nil
+}
+
+func (r *Repo) ReactivateNonHumanIdentity(_ context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("memory: ReactivateNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[identityID]
+	if u == nil || !u.IsNonHumanIdentity() || !strings.EqualFold(u.Status, service.StatusDeactivated) || r.stateLocked(identityID).SuspendedBy.Outranks(by) {
+		return false, nil
+	}
+	before := *u
+	u.Status, u.UpdatedAt = service.StatusActive, time.UnixMilli(r.nowMs())
+	r.markReactivatedLocked(&before, u)
+	return true, nil
 }
 
 func (r *Repo) SweepNonHumanIdentities(_ context.Context, policy service.NonHumanIdentitySweepPolicy, limit int) (service.NonHumanIdentitySweep, error) {
@@ -524,7 +569,7 @@ func (r *Repo) SweepNonHumanIdentities(_ context.Context, policy service.NonHuma
 	}
 	slices.Sort(ids)
 	for _, id := range ids[:min(limit, len(ids))] {
-		r.suspendLocked(id, nowMs)
+		r.suspendLocked(id, nowMs, service.NonHumanIdentityAuthoritySweep)
 		if candidates[id] {
 			out.Orphaned = append(out.Orphaned, id)
 		} else {

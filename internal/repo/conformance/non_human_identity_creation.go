@@ -161,7 +161,7 @@ func runNonHumanIdentityCreationConformance(t *testing.T, driver Driver) {
 			done := make(chan error, 1)
 			go func() { <-start; _, _, err := repo.CreateNonHumanIdentity(ctx, request); done <- err }()
 			close(start)
-			require.NoError(t, repo.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: owner, AtMs: 1}))
+			require.NoError(t, repo.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: owner, NonHumanIdentitiesMax: mergeNonHumanIdentityCap, AtMs: 1}))
 			if replayErr := <-done; replayErr != nil {
 				require.ErrorIs(t, replayErr, service.ErrPermissionDenied)
 			}
@@ -215,7 +215,7 @@ func runNonHumanIdentityCreationConformance(t *testing.T, driver Driver) {
 			"MergedOwner": func(t *testing.T, r service.Repository, q service.NonHumanIdentityCreation, id, owner string) {
 				t.Helper()
 				survivor := human(t, r, "Survivor")
-				require.NoError(t, r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: owner, AtMs: 3}))
+				require.NoError(t, r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: owner, NonHumanIdentitiesMax: mergeNonHumanIdentityCap, AtMs: 3}))
 			},
 		}
 		for name, change := range changes {
