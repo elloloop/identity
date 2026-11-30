@@ -94,6 +94,19 @@ type Driver struct {
 	// control plane (memory) just return base.WithProject(projectID).
 	// When nil, the cross-project isolation subtest skips for this driver.
 	BindProject func(t *testing.T, base service.Repository, projectID string) service.Repository
+
+	// Now reads the clock the store under test judges by, in epoch
+	// milliseconds: the database's, or the fake one a memory store was
+	// built with. The non-human identity store takes no time from its caller
+	// (R11), so the suite reads it here and asks Elapse to move it.
+	// Required by RunNonHumanIdentityConformance.
+	Now func(t *testing.T, repo service.Repository) int64
+
+	// Elapse makes d pass on that clock, for every project of the backing
+	// store. A fake clock is advanced; a database's cannot be, so the hook
+	// moves every stored time back by d instead, which no reading of the
+	// store can tell apart. Required by RunNonHumanIdentityConformance.
+	Elapse func(t *testing.T, repo service.Repository, d time.Duration)
 }
 
 // runSweepCase exercises one DeleteExpired* method. The caller
