@@ -133,8 +133,8 @@ func notAnAccount(op, identityID string) error {
 
 func (r *Repo) AddNonHumanIdentityKey(_ context.Context, key *service.NonHumanIdentityKey, lifetime time.Duration) (*service.NonHumanIdentityKey, error) {
 	const op = "AddNonHumanIdentityKey"
-	if key == nil || key.ID == "" || key.IdentityID == "" || lifetime <= 0 {
-		return nil, invalidNonHumanIdentityArgument(op)
+	if err := key.CheckNew(lifetime); err != nil {
+		return nil, fmt.Errorf("memory: %s: %w", op, err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -284,8 +284,8 @@ func (r *Repo) UseNonHumanIdentityAssertion(_ context.Context, use service.NonHu
 func (r *Repo) RotateNonHumanIdentityKey(_ context.Context, rotation service.NonHumanIdentityKeyRotation) (*service.NonHumanIdentityKeyRotated, service.NonHumanIdentityRefusal, error) {
 	const op = "RotateNonHumanIdentityKey"
 	use, next := rotation.Use, rotation.Next
-	if next == nil || next.ID == "" || next.IdentityID != use.IdentityID || rotation.Lifetime <= 0 {
-		return nil, "", invalidNonHumanIdentityArgument(op)
+	if err := rotation.Check(); err != nil {
+		return nil, "", fmt.Errorf("memory: %s: %w", op, err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -325,8 +325,8 @@ func withExpiries(session *service.NonHumanIdentitySession, nowMs int64) (*servi
 
 func (r *Repo) CreateNonHumanIdentitySession(_ context.Context, session *service.NonHumanIdentitySession, limits service.NonHumanIdentitySessionLimits) (*service.NonHumanIdentitySession, error) {
 	const op = "CreateNonHumanIdentitySession"
-	if session == nil || session.SID == "" || session.IdentityID == "" {
-		return nil, invalidNonHumanIdentityArgument(op)
+	if err := session.CheckNew(limits); err != nil {
+		return nil, fmt.Errorf("memory: %s: %w", op, err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -488,8 +488,8 @@ func (r *Repo) SweepNonHumanIdentities(_ context.Context, policy service.NonHuma
 		}
 		state := r.nonHumanIdentityStates[id]
 		lastActive := u.CreatedAt.UnixMilli()
-		if state != nil {
-			lastActive = max(lastActive, state.LastActiveAtMs)
+		if state != nil && state.LastActiveAtMs != 0 {
+			lastActive = state.LastActiveAtMs
 		}
 		switch {
 		case state != nil && state.UnownedSinceMs != 0 && nowMs-state.UnownedSinceMs >= policy.OrphanGrace.Milliseconds():

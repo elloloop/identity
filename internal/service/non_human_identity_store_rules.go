@@ -37,17 +37,19 @@ func (k *NonHumanIdentityKey) CheckNew(lifetime time.Duration) error {
 }
 
 // Check returns ErrInvalidArgument when a store must not rotate by r: a next
-// key that CheckNew refuses or that is not the signing identity's, or an
-// overlap shorter than a millisecond, which would end the signing key when it
-// is rotated.
+// key that CheckNew refuses, one that is not the signing identity's own
+// (IdentityID and CreatedBy are both the identity that signed), so that a key
+// of one identity can never add a key to another, or a negative overlap.
 func (r NonHumanIdentityKeyRotation) Check() error {
 	if err := r.Next.CheckNew(r.Lifetime); err != nil {
 		return err
 	}
-	if r.Next.IdentityID != r.Use.IdentityID {
+	switch {
+	case r.Next.IdentityID != r.Use.IdentityID:
 		return fmt.Errorf("%w: next key is for identity %q, not %q", ErrInvalidArgument, r.Next.IdentityID, r.Use.IdentityID)
-	}
-	if r.Overlap.Milliseconds() < 1 {
+	case r.Next.CreatedBy != r.Use.IdentityID:
+		return fmt.Errorf("%w: next key was created by %q, not by identity %q", ErrInvalidArgument, r.Next.CreatedBy, r.Use.IdentityID)
+	case r.Overlap < 0:
 		return fmt.Errorf("%w: key overlap %s", ErrInvalidArgument, r.Overlap)
 	}
 	return nil
@@ -67,6 +69,8 @@ func (s *NonHumanIdentitySession) CheckNew(limits NonHumanIdentitySessionLimits)
 		return fmt.Errorf("%w: session without a key", ErrInvalidArgument)
 	case limits.Idle < 0 || limits.Absolute < 0:
 		return fmt.Errorf("%w: negative session limit", ErrInvalidArgument)
+	case limits.Idle > 0 && limits.Idle.Milliseconds() < 1, limits.Absolute > 0 && limits.Absolute.Milliseconds() < 1:
+		return fmt.Errorf("%w: session limit shorter than a millisecond", ErrInvalidArgument)
 	}
 	return nil
 }

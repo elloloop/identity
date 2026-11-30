@@ -84,12 +84,14 @@ CREATE TABLE non_human_identity_sessions (
  created_at_ms INTEGER NOT NULL,
  renewed_at_ms INTEGER NOT NULL,
  expires_at_ms INTEGER NOT NULL DEFAULT 0,
- idle_timeout_ms INTEGER NOT NULL DEFAULT 0,
- PRIMARY KEY (project_id, sid)
+ idle_timeout_ms INTEGER NOT NULL DEFAULT 0 CONSTRAINT non_human_identity_sessions_idle_timeout_ms_check CHECK (idle_timeout_ms >= 0),
+ PRIMARY KEY (project_id, sid),
+ CONSTRAINT non_human_identity_sessions_expires_check CHECK (expires_at_ms = 0 OR expires_at_ms > created_at_ms)
 );
 CREATE INDEX non_human_identity_sessions_identity_idx ON non_human_identity_sessions (project_id, identity_id, created_at_ms DESC, sid DESC);
 CREATE INDEX non_human_identity_sessions_key_idx ON non_human_identity_sessions (project_id, key_id);
-CREATE INDEX non_human_identity_sessions_renewed_idx ON non_human_identity_sessions (project_id, renewed_at_ms, sid);
+CREATE INDEX non_human_identity_sessions_expires_idx ON non_human_identity_sessions (project_id, expires_at_ms, sid) WHERE expires_at_ms <> 0;
+CREATE INDEX non_human_identity_sessions_idle_idx ON non_human_identity_sessions (project_id, (renewed_at_ms + idle_timeout_ms), sid) WHERE idle_timeout_ms <> 0;
 
 CREATE TABLE non_human_identity_states (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -119,7 +121,7 @@ BEGIN
 END;
 
 CREATE TRIGGER non_human_identity_reactivated AFTER UPDATE OF status ON users
-WHEN NEW.kind = 'agent' AND NEW.status = 'active' AND OLD.status IS NOT NEW.status
+WHEN NEW.owner_user_id <> '' AND lower(NEW.status) IN ('', 'active') AND lower(OLD.status) NOT IN ('', 'active')
 BEGIN
  INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
   SELECT NEW.project_id, NEW.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) WHERE true
