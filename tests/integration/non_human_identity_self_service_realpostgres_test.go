@@ -57,6 +57,24 @@ var roleGatedRPCs = map[string]bool{
 	"ListMyTenants": true,
 }
 
+// nonHumanIdentityCredentialRefusal is the message of the refusal a human's
+// own call gives a non-human identity (service.ErrAgentCredential), which
+// is a FAILED_PRECONDITION.
+const nonHumanIdentityCredentialRefusal = "hold no sign-in credentials"
+
+// refusesNonHumanIdentity reports whether a call refused the caller for
+// what it is, rather than for what it asked: a permission or
+// authentication refusal, or the credential refusal.
+func refusesNonHumanIdentity(got rawResult) bool {
+	switch got.code {
+	case "permission_denied", "unauthenticated":
+		return true
+	case "failed_precondition":
+		return strings.Contains(got.body, nonHumanIdentityCredentialRefusal)
+	}
+	return false
+}
+
 func identityServiceMethods(t *testing.T) []string {
 	t.Helper()
 	service := identitypb.File_identity_v1_identity_proto.Services().ByName("IdentityService")
@@ -87,7 +105,7 @@ func TestNonHumanIdentityToken_RefusedOnHumanSelfService(t *testing.T) {
 			if roleGatedRPCs[name] {
 				return
 			}
-			require.Contains(t, []string{"permission_denied", "unauthenticated"}, got.code,
+			require.True(t, refusesNonHumanIdentity(got),
 				"human self-service must refuse a non-human identity before reading the request; got %d %s", got.status, got.body)
 		})
 	}
