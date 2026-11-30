@@ -615,6 +615,9 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 		// Removing a membership that does not exist is a no-op.
 		return err
 	}
+	if err := s.endNonHumanIdentityTenantSessions(ctx, projectID, tenantID, targetUserID); err != nil {
+		return err
+	}
 	s.auditMemberChange(ctx, audit.EventTenantMemberRemoved, callerID, removed, ip, userAgent)
 	return nil
 }
@@ -665,6 +668,9 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 	}
 	m, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, targetUserID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.endNonHumanIdentityTenantSessions(ctx, projectID, tenantID, targetUserID); err != nil {
 		return nil, err
 	}
 	if changed {

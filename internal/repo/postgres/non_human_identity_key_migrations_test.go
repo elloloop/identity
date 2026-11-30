@@ -345,5 +345,4 @@ func TestNonHumanIdentityKeyMigration0078Renames(t *testing.T) {
 	require.ErrorContains(t, err, "non_human_identity_keys_labels_check", "labels are an object")
 	_, err = raw.Exec(ctx, `INSERT INTO project_credentials (id, project_id, kind, public_id, created_at_ms) VALUES ('cred-old','one','teammate_key_manager','tk_old',0)`)
 	require.ErrorContains(t, err, "project_credentials_kind_check", "the old kind is no longer a kind")
-
 }
