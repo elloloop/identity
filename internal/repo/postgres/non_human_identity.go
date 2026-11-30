@@ -392,8 +392,21 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = r.requireProjectAccount(ctx, tx, session.IdentityID); err != nil {
+	// The identity's row is read FOR SHARE before anything else the insert
+	// locks (then the tenant, then the membership, in the insert's trigger):
+	// a kill switch or sweep that suspended it and committed first is seen,
+	// and one that comes later waits for this transaction and then ends the
+	// session it opened. Nothing that suspends an identity, or deletes or
+	// changes a tenant or a membership, takes those rows the other way round.
+	var active bool
+	err = tx.QueryRow(ctx, `SELECT `+nonHumanIdentityActive+` FROM users u WHERE u.project_id=$1 AND u.id=$2 FOR SHARE`, r.projectID, session.IdentityID).Scan(&active)
+	switch {
+	case noRows(err):
+		return nil, service.ErrNotFound
+	case err != nil:
 		return nil, wrapPgErr(op, err)
+	case !active:
+		return nil, service.ErrNonHumanIdentityNotActive
 	}
 	stored := *session
 	stored.IdleTimeoutMs = limits.Idle.Milliseconds()

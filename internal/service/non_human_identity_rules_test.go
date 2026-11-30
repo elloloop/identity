@@ -41,6 +41,8 @@ func TestNonHumanIdentitySignIn_MembershipEndedBeforeTheSessionIsStored(t *testi
 	for stored, reason := range map[error]string{
 		ErrNonHumanIdentityTenantRefused:  nonHumanIdentityRefusedTenant,
 		ErrNonHumanIdentityTenantChanging: nonHumanIdentityRefusedTenantChanging,
+		// Suspended between the sign-in's read and the session's insert.
+		ErrNonHumanIdentityNotActive: nonHumanIdentityRefusedNotActive,
 	} {
 		t.Run(reason, func(t *testing.T) {
 			f := newNHIFixture(t)

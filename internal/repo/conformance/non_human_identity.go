@@ -229,10 +229,20 @@ func (e *nonHumanEnv) wantRefusal(want service.NonHumanIdentityRefusal, use serv
 	}
 }
 
+// tenant is the id of the tenant name stands for, identityID an active
+// member of it where the store keeps memberships (Driver.AdmitToTenant).
+func (e *nonHumanEnv) tenant(name, identityID string) string {
+	e.t.Helper()
+	if e.driver.AdmitToTenant == nil {
+		return name
+	}
+	return e.driver.AdmitToTenant(e.t, e.repo, name, identityID)
+}
+
 func (e *nonHumanEnv) createSession(identityID, keyID, sid string, limits service.NonHumanIdentitySessionLimits) *service.NonHumanIdentitySession {
 	e.t.Helper()
 	session, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{
-		SID: sid, IdentityID: identityID, KeyID: keyID, TenantID: "tenant-1", IPAddress: "192.0.2.7", UserAgent: "agent/1",
+		SID: sid, IdentityID: identityID, KeyID: keyID, TenantID: e.tenant("tenant-1", identityID), IPAddress: "192.0.2.7", UserAgent: "agent/1",
 	}, limits)
 	if err != nil {
 		e.t.Fatalf("CreateNonHumanIdentitySession(%q): %v", sid, err)
@@ -985,13 +995,40 @@ func runNonHumanRotation(t *testing.T, driver Driver) {
 func runNonHumanSessions(t *testing.T, driver Driver) {
 	limits := service.NonHumanIdentitySessionLimits{Idle: 20 * time.Minute, Absolute: 30 * time.Minute}
 
+	// A session opens only for an active non-human identity, judged in the
+	// same step as the insert: a deactivated one is refused, with nothing
+	// stored, and the same identity reactivated opens one again.
+	t.Run("CreateRefusesAnIdentityThatIsNotActive", func(t *testing.T) {
+		e := newNonHumanEnv(t, driver)
+		id := e.identity()
+		key := e.addKey(id, time.Hour)
+		e.deactivate(id)
+		_, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-held", IdentityID: id, KeyID: key.ID}, limits)
+		wantErr(t, "a session for a deactivated identity", err, service.ErrNonHumanIdentityNotActive)
+		if e.sessionRecord("sid-held") != nil {
+			t.Fatal("a refused session left its session record")
+		}
+		if listed, err := e.store.ListNonHumanIdentitySessions(e.ctx, id); err != nil || len(listed) != 0 {
+			t.Fatalf("ListNonHumanIdentitySessions = (%v, %v), want none", listed, err)
+		}
+
+		person := e.person()
+		_, err = e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-person", IdentityID: person, KeyID: key.ID}, limits)
+		wantErr(t, "a session for a person", err, service.ErrNonHumanIdentityNotActive)
+
+		e.reactivate(id)
+		if session := e.createSession(id, key.ID, "sid-again", limits); session.SID != "sid-again" {
+			t.Fatalf("session after reactivation = %+v", session)
+		}
+	})
+
 	t.Run("CreateStoresLimitsAndTheSessionRecord", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
 		key := e.addKey(id, time.Hour)
 		now := e.now()
 		session := e.createSession(id, key.ID, "sid-1", limits)
-		if session.SID != "sid-1" || session.IdentityID != id || session.KeyID != key.ID || session.TenantID != "tenant-1" ||
+		if session.SID != "sid-1" || session.IdentityID != id || session.KeyID != key.ID || session.TenantID != e.tenant("tenant-1", id) ||
 			session.IPAddress != "192.0.2.7" || session.UserAgent != "agent/1" {
 			t.Fatalf("session = %+v, want what was given", session)
 		}
@@ -1230,17 +1267,18 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 		e.wantSessionRevoked("sid-other", false)
 	})
 
-	// A tenant is only an attribute of a session here: the store holds no
-	// tenant state to read, so every driver treats a session of a tenant, of
-	// another tenant and of none alike. (Ending a tenant's sessions with its
-	// membership or with the tenant is Postgres's own, in its triggers, and is
-	// tested there: only Postgres has tenants.)
-	t.Run("ATenantIsNoStateASessionDependsOn", func(t *testing.T) {
+	// Each session keeps the tenant it opened in, and a session of a tenant,
+	// of another tenant and of none are listed, renewed and revoked alike.
+	// (Refusing a session in a tenant the identity is not an active member
+	// of, and ending a tenant's sessions with its membership or with the
+	// tenant, are Postgres's own, in its triggers, and are tested there: only
+	// Postgres keeps memberships.)
+	t.Run("ASessionKeepsItsTenant", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
 		key := e.addKey(id, time.Hour)
 		idle := service.NonHumanIdentitySessionLimits{Idle: 10 * time.Minute}
-		tenants := map[string]string{"sid-a": "tenant-a", "sid-b": "tenant-b", "sid-none": ""}
+		tenants := map[string]string{"sid-a": e.tenant("tenant-a", id), "sid-b": e.tenant("tenant-b", id), "sid-none": ""}
 		for _, sid := range []string{"sid-a", "sid-b", "sid-none"} { // listed newest first, so in the reverse order
 			tenant := tenants[sid]
 			if _, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: id, KeyID: key.ID, TenantID: tenant}, idle); err != nil {
@@ -2053,10 +2091,15 @@ func runNonHumanConcurrency(t *testing.T, driver Driver) {
 			})
 			run("session", func(i int) error {
 				sid := fmt.Sprintf("sid-%s-%d", a.id, i)
-				if _, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: a.id, KeyID: a.key}, service.NonHumanIdentitySessionLimits{Absolute: time.Hour}); err != nil {
+				_, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: a.id, KeyID: a.key}, service.NonHumanIdentitySessionLimits{Absolute: time.Hour})
+				if errors.Is(err, service.ErrNonHumanIdentityNotActive) {
+					// The kill switch ran first: refused, as it must be.
+					return nil
+				}
+				if err != nil {
 					return err
 				}
-				_, err := e.store.RevokeNonHumanIdentitySessions(e.ctx, a.id, sid)
+				_, err = e.store.RevokeNonHumanIdentitySessions(e.ctx, a.id, sid)
 				return err
 			})
 		}

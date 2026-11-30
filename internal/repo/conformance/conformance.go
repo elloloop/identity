@@ -107,6 +107,14 @@ type Driver struct {
 	// moves every stored time back by d instead, which no reading of the
 	// store can tell apart. Required by RunNonHumanIdentityConformance.
 	Elapse func(t *testing.T, repo service.Repository, d time.Duration)
+
+	// AdmitToTenant makes userID an active member of the tenant name stands
+	// for in repo's project, a tenant that may act, creating it if need be,
+	// and returns that tenant's id. A store that keeps tenant memberships
+	// opens a non-human identity's session in a tenant only for such a
+	// member; nil for a store that keeps none, whose tenant ids are the
+	// names themselves.
+	AdmitToTenant func(t *testing.T, repo service.Repository, name, userID string) string
 }
 
 // runSweepCase exercises one DeleteExpired* method. The caller

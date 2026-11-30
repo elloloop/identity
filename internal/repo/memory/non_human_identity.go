@@ -330,8 +330,12 @@ func (r *Repo) CreateNonHumanIdentitySession(_ context.Context, session *service
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.accountLocked(session.IdentityID) == nil {
+	identity := r.accountLocked(session.IdentityID)
+	if identity == nil {
 		return nil, notAnAccount(op, session.IdentityID)
+	}
+	if !identity.IsActiveNonHumanIdentity() {
+		return nil, fmt.Errorf("memory: %s: %w", op, service.ErrNonHumanIdentityNotActive)
 	}
 	// R2 ends a key's sessions by key id, so a session recorded under a key
 	// that is not its identity's would outlive the revocation of the key that

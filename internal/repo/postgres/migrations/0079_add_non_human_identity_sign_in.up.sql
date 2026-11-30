@@ -211,10 +211,14 @@ CREATE FUNCTION end_non_human_identity_tenant_sessions(project TEXT, tenant TEXT
 DECLARE prior_project TEXT := current_setting('app.current_project_id', true);
 BEGIN
  PERFORM set_config('app.current_project_id', project, true);
+ -- In sid order, as every other revocation of these sessions locks them, so
+ -- that two never wait on each other in a cycle.
+ WITH ending AS (
+  SELECT s.sid FROM sessions s JOIN non_human_identity_sessions n ON n.project_id = s.project_id AND n.sid = s.sid
+   WHERE s.project_id = project AND s.revoked_at_ms = 0 AND n.tenant_id = tenant AND (member IS NULL OR n.identity_id = member)
+   ORDER BY s.sid FOR UPDATE OF s)
  UPDATE sessions SET revoked_at_ms = GREATEST(1, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT)
-  WHERE project_id = project AND revoked_at_ms = 0 AND sid IN (
-   SELECT n.sid FROM non_human_identity_sessions n
-    WHERE n.project_id = project AND n.tenant_id = tenant AND (member IS NULL OR n.identity_id = member));
+  FROM ending WHERE sessions.project_id = project AND sessions.sid = ending.sid;
  PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
 END; $$;
 

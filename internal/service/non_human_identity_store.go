@@ -279,6 +279,11 @@ var (
 	// the store could not judge it (a deadlock or serialization failure on
 	// those rows). Nothing is stored; a later sign-in is judged afresh.
 	ErrNonHumanIdentityTenantChanging = errors.New("non-human identity's tenant was changing")
+	// ErrNonHumanIdentityNotActive refuses a session for an account of the
+	// project that is not an active non-human identity, judged where the
+	// session is stored. Distinct from ErrNotFound, which says the account
+	// is not one of the project's.
+	ErrNonHumanIdentityNotActive = errors.New("non-human identity is not active")
 )
 
 // NonHumanIdentityRepository stores what a non-human identity signs in
@@ -382,7 +387,11 @@ var (
 // revoking a key ends the sessions that name it: an identity that is not an
 // account of the project, and a KeyID the project does not hold (another
 // project's key included), are ErrNotFound; a key of another identity of the
-// project is ErrInvalidArgument. A SID the project already holds is
+// project is ErrInvalidArgument. An account of the project that is not an
+// active non-human identity (IsActiveNonHumanIdentity) is
+// ErrNonHumanIdentityNotActive, judged in the same step as the insert, so
+// that a suspension that committed first is seen and one that commits after
+// ends the session it opened. A SID the project already holds is
 // ErrAlreadyExists. A store that keeps tenant memberships opens a session
 // whose TenantID is set only while, in the same step, the identity is an
 // active member of that tenant and the tenant may act, and refuses it

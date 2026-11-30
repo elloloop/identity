@@ -164,6 +164,37 @@ func TestNonHumanIdentityTenantSessions_SignInRacingATenantDeletion(t *testing.T
 	}
 }
 
+// A sign-in racing the kill switch either opens its session before the
+// suspension, which then ends it, or is refused after it: once both commit
+// no live session remains, so no token can be minted on one. The session's
+// insert reads the identity's row FOR SHARE before anything else.
+func TestNonHumanIdentitySessions_SignInRacingTheKillSwitch(t *testing.T) {
+	const rounds = 25
+	f := newTenantSessionFixture(t)
+	for round := range rounds {
+		sid := fmt.Sprintf("%s-kill-%d", f.project, round)
+		start := make(chan struct{})
+		signInErr, suspendErr := make(chan error, 1), make(chan error, 1)
+		go func() {
+			<-start
+			_, err := f.repo.CreateNonHumanIdentitySession(f.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: f.identity, KeyID: "key-1"}, service.NonHumanIdentitySessionLimits{Idle: time.Hour})
+			signInErr <- err
+		}()
+		go func() {
+			<-start
+			_, err := f.repo.SuspendNonHumanIdentities(f.ctx, f.human)
+			suspendErr <- err
+		}()
+		close(start)
+		require.NoError(t, <-suspendErr, "round %d: the kill switch", round)
+		if err := <-signInErr; err != nil {
+			require.ErrorIsf(t, err, service.ErrNonHumanIdentityNotActive, "round %d: the sign-in failed with something other than a refusal", round)
+		}
+		require.Equal(t, []bool{false}, f.live(t, sid), "round %d: a live session after the kill switch", round)
+		f.exec(t, `UPDATE users SET status='active' WHERE project_id=$1 AND id=$2`, f.project, f.identity)
+	}
+}
+
 // A session in a tenant opens only while, in the same transaction, the
 // identity is an active member of a tenant that may act; refused, nothing
 // is stored. A session in no tenant, or in another tenant, is not affected.

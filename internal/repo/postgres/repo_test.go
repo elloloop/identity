@@ -87,6 +87,21 @@ func TestConformance(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		AdmitToTenant: func(t *testing.T, base service.Repository, name, userID string) string {
+			t.Helper()
+			scoped := base.(*pgRepository)
+			ctx := context.Background()
+			// Tenant ids are unique across projects; the project's own prefix
+			// keeps each test's tenants apart.
+			tenantID := scoped.projectID + "-" + name
+			_, err := scoped.pool.Exec(ctx, `INSERT INTO tenants (id, project_id, name, status, created_at_ms, updated_at_ms)
+ VALUES ($1, $2, $1, 'claimed', 1, 1) ON CONFLICT (id) DO NOTHING`, tenantID, scoped.projectID)
+			require.NoError(t, err)
+			_, err = scoped.pool.Exec(ctx, `INSERT INTO tenant_memberships (id, project_id, tenant_id, user_id, source, role, status, created_at_ms, updated_at_ms)
+ VALUES ($1, $2, $3, $4, 'added', 'member', 'active', 1, 1) ON CONFLICT (id) DO NOTHING`, tenantID+"-"+userID, scoped.projectID, tenantID, userID)
+			require.NoError(t, err)
+			return tenantID
+		},
 		Reopen: func(t *testing.T, base service.Repository) service.Repository {
 			t.Helper()
 			old := base.(*pgRepository)

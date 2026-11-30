@@ -387,12 +387,17 @@ func (r *sqliteRepository) CreateNonHumanIdentitySession(ctx context.Context, se
 		return nil, wrapErr(op, err)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
-	account, err := r.isAccount(ctx, t, session.IdentityID)
-	if err != nil {
-		return nil, wrapErr(op, err)
-	}
-	if !account {
+	// The write lock taken at begin serialises this read with the insert, so
+	// a suspension either committed before it or comes after the session.
+	var active bool
+	err = t.QueryRow(ctx, `SELECT `+nonHumanIdentityActive+` FROM users u WHERE u.project_id=$1 AND u.id=$2`, r.projectID, session.IdentityID).Scan(&active)
+	switch {
+	case noRows(err):
 		return nil, notAccountOfProject(op, session.IdentityID)
+	case err != nil:
+		return nil, wrapErr(op, err)
+	case !active:
+		return nil, fmt.Errorf("sqlite: %s: %w", op, service.ErrNonHumanIdentityNotActive)
 	}
 	// R2 ends a key's sessions by key id, so a session recorded under a key
 	// that is not its identity's would outlive the revocation of the key that
