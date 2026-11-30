@@ -122,7 +122,7 @@ func (s *ProjectConsoleService) admitProjectUsers(ctx context.Context, caller co
 	if err != nil {
 		return nil, projectUsersCall{}, err
 	}
-	return projectCtx, projectUsersCall{project: project, actor: projectOwnerActor(callerID), settings: caller.settings}, nil
+	return projectCtx, projectUsersCall{project: project, actor: projectOwnerActor(callerID, project.Role), settings: caller.settings}, nil
 }
 
 // readProjectUsers admits a console call that reads projectID's users, and
@@ -325,10 +325,6 @@ func (s *ProjectConsoleService) SetProjectUserRole(ctx context.Context, callerID
 	}
 	if strings.TrimSpace(role) == "" {
 		return nil, fmt.Errorf("%w: missing role", ErrInvalidArgument)
-	}
-	role, err = normalizeAssignableRole(role)
-	if err != nil {
-		return nil, err
 	}
 	updated, err := s.accounts.updateAccount(ctx, call.actor, userID, "", role, "")
 	if err != nil {

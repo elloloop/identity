@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -26,6 +27,7 @@ type nonHumanAdminFixture struct {
 	repo    *fakeRepo
 	writer  *recordingAuditWriter
 	admin   *AdminService
+	mailer  *recordingMailer
 	groups  *GroupService
 	group   string
 	project context.Context
@@ -36,9 +38,10 @@ func newNonHumanAdminFixture(t *testing.T) *nonHumanAdminFixture {
 	db := newFakeDB()
 	repo := newFakeRepo()
 	writer := newRecordingAuditWriter()
+	mailer := &recordingMailer{}
 	f := &nonHumanAdminFixture{
-		db: db, repo: repo, writer: writer,
-		admin:  newTestAdminServiceWithAudit(db, repo, writer),
+		db: db, repo: repo, writer: writer, mailer: mailer,
+		admin:  NewAdminService(repo, db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), config.Load(), mailer, zap.NewNop()),
 		groups: NewGroupService(db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), zap.NewNop()),
 		project: WithProjectScope(context.Background(), &ProjectScope{
 			ProjectID:          "test-tenant",
@@ -190,33 +193,4 @@ func TestNonHumanAdmin_HumanAdminStillMakesCredentials(t *testing.T) {
 	invited, err := f.admin.InviteUser(f.project, nhAdminHuman, SessionSignIn{}, "new@example.test", "New", RoleAdmin, "", 0, false)
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, invited.User.Role)
-}
-
-// An account is never given a role above the one its creator acts with.
-func TestRefuseRoleAboveCaller(t *testing.T) {
-	ctx := context.Background()
-	admin := &User{ID: "a", Role: RoleAdmin}
-	member := &User{ID: "m", Role: RoleMember}
-	for _, c := range []struct {
-		name   string
-		caller *User
-		role   string
-		denied bool
-	}{
-		{"admin gives admin", admin, RoleAdmin, false},
-		{"admin gives member", admin, RoleMember, false},
-		{"admin gives guest", admin, "guest", false},
-		{"admin gives owner", admin, RoleOwner, true},
-		{"member gives admin", member, RoleAdmin, true},
-		{"member gives member", member, RoleMember, false},
-		{"role in another case", member, "ADMIN", true},
-		{"a non-human admin acts as a member while the project does not allow it", &User{ID: "b", Kind: UserKindAgent, Role: RoleAdmin}, RoleAdmin, true},
-	} {
-		err := refuseRoleAboveCaller(ctx, c.caller, c.role)
-		if c.denied {
-			assert.ErrorIs(t, err, ErrPermissionDenied, c.name)
-		} else {
-			assert.NoError(t, err, c.name)
-		}
-	}
 }

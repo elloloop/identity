@@ -144,7 +144,7 @@ func TestCreateUsernameUser(t *testing.T) {
 	_, err = svc.CreateUsernameUser(ctx, "admin-1", SessionSignIn{}, "bob-at-mail.example", "", "")
 	require.ErrorIs(t, err, ErrInvalidArgument)
 	_, err = svc.CreateUsernameUser(ctx, "admin-1", SessionSignIn{}, "carol", "", "owner")
-	require.ErrorIs(t, err, ErrInvalidArgument)
+	require.ErrorIs(t, err, ErrPermissionDenied, "no owner is given, as by every other call")
 }
 
 func TestUsernameSignup(t *testing.T) {

@@ -233,7 +233,7 @@ func (s *GroupService) refuseNonHumanActorOnNonHuman(ctx context.Context, admin 
 	if node == nil {
 		return nil
 	}
-	return refuseNonHumanTarget(ctx, s.audit, projectAdminActor(admin), userFromNode(node), action, humansMayAct)
+	return refuseNonHumanTarget(ctx, s.audit, projectAdminActor(ctx, admin), userFromNode(node), action, humansMayAct)
 }
 
 // RemoveGroupMember deletes the MEMBER_OF edge from user to group.
