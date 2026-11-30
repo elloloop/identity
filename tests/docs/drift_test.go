@@ -86,6 +86,13 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_AGENT_MACHINE_ENABLED":          "removed in v6.0 with agent machines (docs/UPGRADE.md)",
 	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "removed in v6.0 with agent machines (docs/UPGRADE.md)",
 
+	// Removed in v6.0 with non-human identities' own keys (ADR-0025): the
+	// upgrade guide and the identities page name the cap's old variable so
+	// operators know what replaces it, ADR-0014 is the record of the decision
+	// that added it, and the v5 switch is named where its entries are history.
+	"GATEWAY_AGENTS_MAX_PER_OWNER":            "removed in v6.0; the project setting non_human_identities.max_per_owner (docs/UPGRADE.md)",
+	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED": "removed in v6.0 with the v5 key-provisioning service (docs/UPGRADE.md)",
+
 	// Never released: ADR-0022 records the console's creation settings as
 	// first decided, before ADR-0023 moved them into the developer project's
 	// config_json (the console section).
