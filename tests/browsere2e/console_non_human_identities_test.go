@@ -82,7 +82,13 @@ func publicKeyPEM(t *testing.T) (pemText, fingerprint string) {
 // suspend the identity, and reactivate it. Adding a key is the step the
 // second factor gates, which is why the account has one.
 func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
-	s := startConsoleServerWith(t, func(cfg *config.Config) { cfg.NonHumanIdentitiesEnabled = true })
+	// Non-human identities need session revocation and an issuer for their
+	// assertions' audience, as config validation requires.
+	s := startConsoleServerWith(t, func(cfg *config.Config) {
+		cfg.NonHumanIdentitiesEnabled = true
+		cfg.RevocationMode = config.RevocationModeSession
+		cfg.JWTIssuer = "https://identity.example.test"
+	})
 	member := uniqueEmail("console-member")
 	ownerEmail := uniqueEmail("console-human")
 	s.account(t, s.developerProject, member)
