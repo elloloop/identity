@@ -10,7 +10,9 @@ its own sessions, status, project role and tenant and group memberships, under
 the same controls as a human, with guardrails of its own. A person approves it
 once, when its key is added. Nothing it holds is derived from its owner's
 sign-in. The design is recorded in
-<a href="https://github.com/elloloop/identity/blob/main/docs/adr/0025-non-human-identities.md">ADR-0025</a>.</p>
+<a href="https://github.com/elloloop/identity/blob/main/docs/adr/0025-non-human-identities.md">ADR-0025</a>,
+and the threats it answers, each mapped to its tests, in the
+<a href="https://github.com/elloloop/identity/blob/main/docs/security/non-human-identities-threat-model.md">threat model</a>.</p>
 <p>This page covers an identity that acts <em>as itself</em>. An identity that acts
 <em>for a person</em>, with that person's consent, is
 <a href="/identity/docs/auth/agent-delegation">delegated access</a>. The account
@@ -235,14 +237,35 @@ the three an assertion alone authenticates (<code>SignInNonHumanIdentity</code>,
 membership service holds to what a non-human identity may do in a tenant (above);</li>
 <li>a project admin's user and group calls, only while the token's <code>role</code>
 is <code>admin</code>, which it is only while <code>allow_admin_roles</code> is
-on.</li>
+on. None of them hands it a credential for another account: inviting a user,
+creating one with a temporary password and resetting a password stay a human's,
+and the service refuses them to a non-human caller as well. Nor does any of them
+reach another non-human identity: a non-human caller never acts on a non-human
+target.</li>
 </ul>
+<p>The gate decides by the <code>kind</code> the verified token carries, never by
+anything else the request says. A human's kind, or none (a human's token from
+before tokens carried one), passes; a non-human identity's is held to the list; any
+other kind is refused. Over native gRPC the kind and role are read from the
+caller's account. Each refusal is answered <code>PERMISSION_DENIED</code> and
+recorded as <code>non_human_identity_call_refused</code>, with the identity and
+the call and nothing of the request.</p>
+<p>A human admin's generic user calls (<code>DeactivateUser</code>,
+<code>ReactivateUser</code>, <code>DeleteUser</code>, <code>UpdateUser</code>,
+<code>SetUserQuota</code>) on a non-human identity answer
+<code>FAILED_PRECONDITION</code> and point to the identity's own controls
+(<code>DeactivateAgent</code>, <code>ReactivateAgent</code>, <code>DeleteAgent</code>,
+<code>UpdateAgent</code>, <code>SetNonHumanIdentityRole</code>), so every change to
+an identity goes through the reach rule, its audit events and its owner's
+notice.</p>
 <p>So a person's own calls that would attach a sign-in method or an address to it, or
 change or end the account, such as <code>ChangePassword</code>,
 <code>RequestEmailChange</code>, passkey registration, phone verification,
 <code>DeleteMyAccount</code>, <code>UpdateProfile</code>, <code>LinkIdentity</code>,
 <code>BeginReauthentication</code>, <code>CreateManagedChildAccount</code> and
-<code>SendEmailVerification</code>, are refused (<code>FAILED_PRECONDITION</code>). A
+<code>SendEmailVerification</code>, are refused at the gate
+(<code>PERMISSION_DENIED</code>), and again by the service should one ever be
+reached. A
 password reset sends nothing to one. Its owner, a project admin or the operator
 change it through the calls above.</p>
 
@@ -326,7 +349,8 @@ call surface) and <code>GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY</code
 and <code>tenant_admin_refused</code>.</p>
 
 <h2 id="guardrails">Guardrails</h2>
-<p>ADR-0025 lists thirteen guardrails. Each has a test.</p>
+<p>ADR-0025 lists thirteen guardrails. Each has a test; the
+<a href="https://github.com/elloloop/identity/blob/main/docs/security/non-human-identities-threat-model.md">threat model</a> maps each threat to the tests that cover it.</p>
 <ol>
 <li><strong>G1.</strong> Keys only, ES256 and EdDSA; only public keys stored.</li>
 <li><strong>G2.</strong> Enrollment needs a person with authority, a recent sign-in, a
