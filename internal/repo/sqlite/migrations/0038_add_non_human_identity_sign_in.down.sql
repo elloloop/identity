@@ -8,5 +8,6 @@ DROP TABLE non_human_identity_states;
 DROP TABLE non_human_identity_sessions;
 DROP TABLE non_human_identity_assertions;
 DROP TABLE non_human_identity_keys;
+DROP INDEX users_project_id_id_key;
 
 COMMIT;

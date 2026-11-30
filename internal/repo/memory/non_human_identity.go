@@ -333,6 +333,15 @@ func (r *Repo) CreateNonHumanIdentitySession(_ context.Context, session *service
 	if r.accountLocked(session.IdentityID) == nil {
 		return nil, notAnAccount(op, session.IdentityID)
 	}
+	// R2 ends a key's sessions by key id, so a session recorded under a key
+	// that is not its identity's would outlive the revocation of the key that
+	// signed it in.
+	switch key := r.nonHumanIdentityKeys[session.KeyID]; {
+	case key == nil:
+		return nil, fmt.Errorf("memory: %s: key %q is not a key of this project: %w", op, session.KeyID, service.ErrNotFound)
+	case key.IdentityID != session.IdentityID:
+		return nil, fmt.Errorf("memory: %s: key %q is not a key of identity %q: %w", op, session.KeyID, session.IdentityID, service.ErrInvalidArgument)
+	}
 	if _, taken := r.nonHumanIdentitySessions[session.SID]; taken || r.sessionRecordLocked(session.SID) != nil {
 		return nil, fmt.Errorf("memory: %s: sid %q: %w", op, session.SID, service.ErrAlreadyExists)
 	}
