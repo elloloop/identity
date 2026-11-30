@@ -77,7 +77,10 @@ func TestDelegatedGrantsEndWithTheirHumansAuthority(t *testing.T) {
 		t.Helper()
 		request := &service.NonHumanIdentityAuthorization{ID: id, ClientID: client.ID, ClientRevision: 1, RedirectURI: client.Registration.RedirectURIs[0], Resource: "urn:example:files", Product: "files", Scopes: []string{"read"}, Challenge: strings.Repeat("a", 43), Decision: service.NonHumanIdentityAuthorizationPending, Revision: 1, CreatedAtMs: 1, ExpiresAtMs: now.Add(time.Hour).UnixMilli()}
 		require.NoError(t, repo.CreateNonHumanIdentityAuthorization(ctx, request))
-		_, err := raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET owner_id=$2,non_human_identity_id=$3 WHERE project_id=$1 AND id=$4`, project, human, identity, id)
+		// Owned as the store writes a grant: the record and the columns it is
+		// found by name the same human and identity.
+		_, err := raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET owner_id=$2,non_human_identity_id=$3,
+			data_json=jsonb_set(jsonb_set(data_json,'{OwnerID}',to_jsonb($2::TEXT)),'{NonHumanIdentityID}',to_jsonb($3::TEXT)) WHERE project_id=$1 AND id=$4`, project, human, identity, id)
 		require.NoError(t, err)
 	}
 	revoked := func(t *testing.T, id string) bool {

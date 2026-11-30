@@ -10,16 +10,23 @@ import (
 
 var _ service.NonHumanIdentityDelegationRepository = (*pgRepository)(nil)
 
-const nonHumanIdentityAuthorizationColumns = "data_json,revision,revoked_at_ms"
+// nonHumanIdentityAuthorizationColumns are a grant's record and the keys
+// stored beside it, which scanNonHumanIdentityAuthorization holds the record
+// to (MatchesStoredKeys).
+const nonHumanIdentityAuthorizationColumns = "data_json,revision,revoked_at_ms,owner_id,non_human_identity_id,human_sid"
 
 func scanNonHumanIdentityAuthorization(row pgx.Row) (*service.NonHumanIdentityAuthorization, error) {
 	var encoded []byte
 	var revision, revoked int64
-	if err := row.Scan(&encoded, &revision, &revoked); err != nil {
+	var ownerID, nonHumanIdentityID, humanSID string
+	if err := row.Scan(&encoded, &revision, &revoked, &ownerID, &nonHumanIdentityID, &humanSID); err != nil {
 		return nil, err
 	}
 	var out service.NonHumanIdentityAuthorization
 	if err := json.Unmarshal(encoded, &out); err != nil {
+		return nil, err
+	}
+	if err := out.MatchesStoredKeys(ownerID, nonHumanIdentityID, humanSID); err != nil {
 		return nil, err
 	}
 	out.Revision = revision
@@ -75,7 +82,7 @@ func (r *pgRepository) FindNonHumanIdentityAuthorizationByCode(ctx context.Conte
 }
 
 func (r *pgRepository) FindNonHumanIdentityAuthorizationByRefresh(ctx context.Context, hash string) (*service.NonHumanIdentityAuthorization, error) {
-	out, err := scanNonHumanIdentityAuthorization(r.pool.QueryRow(ctx, `SELECT a.data_json,a.revision,a.revoked_at_ms FROM non_human_identity_authorizations a JOIN non_human_identity_delegation_refresh_tokens t ON t.project_id=a.project_id AND t.authorization_id=a.id WHERE a.project_id=$1 AND t.token_hash=$2`, r.projectID, hash))
+	out, err := scanNonHumanIdentityAuthorization(r.pool.QueryRow(ctx, `SELECT a.data_json,a.revision,a.revoked_at_ms,a.owner_id,a.non_human_identity_id,a.human_sid FROM non_human_identity_authorizations a JOIN non_human_identity_delegation_refresh_tokens t ON t.project_id=a.project_id AND t.authorization_id=a.id WHERE a.project_id=$1 AND t.token_hash=$2`, r.projectID, hash))
 	if noRows(err) {
 		return nil, nil
 	}

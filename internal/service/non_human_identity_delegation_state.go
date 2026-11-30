@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -145,6 +146,19 @@ type NonHumanIdentityDelegationRepository interface {
 	MutateNonHumanIdentityAuthorization(context.Context, string, NonHumanIdentityDelegationMutation) (*NonHumanIdentityAuthorization, error)
 	ListNonHumanIdentityAuthorizations(context.Context, string, string, int) ([]*NonHumanIdentityAuthorization, error)
 	DeleteExpiredNonHumanIdentityAuthorizations(context.Context, int64, int) error
+}
+
+// MatchesStoredKeys reports, as ErrPermissionDenied, a stored grant whose
+// record names another human, identity or human session than the columns the
+// store keeps beside it. The revocation triggers find a grant by those
+// columns, so a grant whose record disagrees with them would escape the
+// revocation of the one it names; it is refused wherever it is read, however
+// it came to be stored.
+func (r *NonHumanIdentityAuthorization) MatchesStoredKeys(ownerID, nonHumanIdentityID, humanSID string) error {
+	if r.OwnerID != ownerID || r.NonHumanIdentityID != nonHumanIdentityID || r.HumanSID != humanSID {
+		return fmt.Errorf("%w: the stored grant %q does not match the keys it is stored under", ErrPermissionDenied, r.ID)
+	}
+	return nil
 }
 
 func ValidateNonHumanIdentityAuthorization(r *NonHumanIdentityAuthorization) error {

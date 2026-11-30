@@ -72,7 +72,9 @@ func TestNonHumanIdentityDelegationRowLevelSecurityAndControlPlaneRevocation(t *
 		require.NoError(t, repo.CreateNonHumanIdentityAuthorization(ctx, grant))
 		_, err := raw.Exec(ctx, `SELECT set_config('app.current_project_id',$1,false)`, projectA)
 		require.NoError(t, err)
-		_, err = raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET owner_id=$2 WHERE project_id=$1 AND id=$3`, projectA, governed, id)
+		// The record and the column it is found by name the same owner, as
+		// the store writes them; a grant whose two disagree is refused.
+		_, err = raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET owner_id=$2, data_json=jsonb_set(data_json,'{OwnerID}',to_jsonb($2::TEXT)) WHERE project_id=$1 AND id=$3`, projectA, governed, id)
 		require.NoError(t, err)
 		_, err = raw.Exec(ctx, `SELECT set_config('app.current_project_id','',false)`)
 		require.NoError(t, err)
@@ -219,7 +221,8 @@ func TestNonHumanIdentityDelegationMigrationRoundTrip(t *testing.T) {
 	defer func() { _ = raw.Close(ctx) }()
 	for _, version := range []uint{41, previous, 41} {
 		migrateToVersion(t, scratch, version)
-		for _, table := range []string{"non_human_identity_authorizations", "non_human_identity_delegation_refresh_tokens"} {
+		// The tables as 0041 named them; 0082 renames them.
+		for _, table := range []string{"agent_authorizations", "agent_oauth_refresh_tokens"} {
 			var exists bool
 			require.NoError(t, raw.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists))
 			require.Equal(t, version == 41, exists)
@@ -255,19 +258,19 @@ func TestProjectNonHumanIdentityRevocationMigrationRoundTrip(t *testing.T) {
 		t.Helper()
 		grant++
 		id := fmt.Sprintf("grant-%d", grant)
-		_, err := raw.Exec(ctx, `INSERT INTO non_human_identity_authorizations(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
+		_, err := raw.Exec(ctx, `INSERT INTO agent_authorizations(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
 		require.NoError(t, err)
 		_, err = raw.Exec(ctx, `UPDATE projects SET config_json=$1::jsonb WHERE id='round-trip'`, config)
 		require.NoError(t, err)
 		var revokedAt int64
-		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM non_human_identity_authorizations WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
+		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM agent_authorizations WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
 		return revokedAt != 0
 	}
 	require.False(t, revokes(`{"branding":{"product_name":"Acme"}}`))
 	require.True(t, revokes(`{"branding":{"product_name":"Acme"},"access":{"mode":"open"}}`))
 	migrateToVersion(t, scratch, 70)
 	require.True(t, revokes(`{"branding":{"product_name":"Acme Two"},"access":{"mode":"open"}}`))
-	for _, function := range []string{"non_human_identity_delegation_authority_settings", "non_human_identity_delegation_authority_changes"} {
+	for _, function := range []string{"agent_authority_settings", "agent_authority_changes"} {
 		var exists bool
 		require.NoError(t, raw.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE proname=$1)`, function).Scan(&exists))
 		require.False(t, exists, function)
@@ -301,12 +304,12 @@ func TestConsoleSettingsNonHumanIdentityRevocationMigrationRoundTrip(t *testing.
 		t.Helper()
 		grant++
 		id := fmt.Sprintf("grant-%d", grant)
-		_, err := raw.Exec(ctx, `INSERT INTO non_human_identity_authorizations(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
+		_, err := raw.Exec(ctx, `INSERT INTO agent_authorizations(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
 		require.NoError(t, err)
 		_, err = raw.Exec(ctx, `UPDATE projects SET config_json=$1::jsonb WHERE id='round-trip'`, config)
 		require.NoError(t, err)
 		var revokedAt int64
-		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM non_human_identity_authorizations WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
+		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM agent_authorizations WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
 		return revokedAt != 0
 	}
 	require.False(t, revokes(`{"console":{"self_service_projects":true}}`))
