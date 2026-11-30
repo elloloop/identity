@@ -398,6 +398,12 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 		}
 		return nil, err
 	}
+	// No invitation gives ownership; one sent as owner before that rule is
+	// refused rather than honoured. Ownership moves only by transfer.
+	if inv.Role == RoleOwner {
+		s.logAcceptRefused(ctx, projectID, callerID, inv, "owner_invitation")
+		return nil, fmt.Errorf("%w: an invitation cannot give ownership; ask an owner to transfer it", ErrPermissionDenied)
+	}
 
 	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
 		ProjectID: projectID,

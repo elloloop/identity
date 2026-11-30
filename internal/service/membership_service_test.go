@@ -780,6 +780,24 @@ func TestAcceptTenantInvitation_MatchingEmailBecomesMember(t *testing.T) {
 	require.NotZero(t, invs[0].AcceptedAtMs)
 }
 
+// An invitation sent as owner before no invitation could give ownership is
+// refused when accepted, and grants nothing: ownership moves only by
+// transfer.
+func TestAcceptTenantInvitation_OwnerInvitationIsRefused(t *testing.T) {
+	f := newMembershipFixtureNoMail()
+	rawToken := f.seedInvite(t)
+	for _, inv := range f.invitations.byID {
+		inv.Role = RoleOwner
+	}
+	f.users.put(mTestProject, mInviteeID, mInvitee)
+
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	require.ErrorContains(t, err, "cannot give ownership")
+	stored, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
+	require.Nil(t, stored, "no membership was granted")
+}
+
 func TestAcceptTenantInvitation_WrongEmailDenied(t *testing.T) {
 	f := newMembershipFixtureNoMail()
 	rawToken := f.seedInvite(t)

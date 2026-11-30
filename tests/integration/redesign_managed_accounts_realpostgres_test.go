@@ -324,8 +324,11 @@ func TestRedesign_ManagedAccounts_CreateRefusals(t *testing.T) {
 		t.Fatalf("the person's account changed: %+v", a)
 	}
 
-	if _, err := createManaged(mt.admin, "dave", mt.domain, "Dave", delivery, service.RoleOwner); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("an admin creating an owner = %v, want PermissionDenied", err)
+	// No set-up gives ownership, whoever asks: it moves only by transfer.
+	for _, caller := range []*ownerCaller{&mt.admin, &mt.owner} {
+		if _, err := createManaged(*caller, "dave", mt.domain, "Dave", delivery, service.RoleOwner); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("creating an owner = %v, want InvalidArgument", err)
+		}
 	}
 	if accountAt(t, h, "dave@"+mt.domain) != nil {
 		t.Fatal("an admin created an owner's account")
