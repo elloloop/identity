@@ -192,7 +192,7 @@ func TestRedTeamIdentityOrphanedBeforeUpgradeMeetsTheOrphanRule(t *testing.T) {
 // upgrade, as 0083's header says a hand-edited table does.
 //
 // It fails today. 0082 marks a row non-human only where
-// owner_user_id <> '' AND kind = 'agent', and every other row takes the new
+// owner_user_id <> ” AND kind = 'agent', and every other row takes the new
 // column's default, 'human'. It trusts users_agent_owner_check for that, a
 // check 0038 added NOT VALID and no migration ever validated, so the
 // database never proved it of the rows it holds. An agent with no owner
