@@ -213,7 +213,7 @@ func TestConfigureStaff(t *testing.T) {
 		MembershipStore:    &stubMembershipStore{},
 		PlatformAdminStore: stubPlatformAdminStore{},
 	}
-	svc := buildControlPlaneAdminService(deps, &stubUserDirectory{}, nil, logger)
+	svc := buildControlPlaneAdminService(deps, &stubUserDirectory{}, nil, logger, nil)
 	if svc == nil {
 		t.Fatal("want an admin service")
 	}
@@ -228,7 +228,7 @@ func TestConfigureStaff(t *testing.T) {
 	// Without a staff project, or without a service, it does nothing.
 	unset := deps
 	unset.Config = &config.Config{AdminAPISecret: "operator-secret"}
-	plain := buildControlPlaneAdminService(unset, &stubUserDirectory{}, nil, logger)
+	plain := buildControlPlaneAdminService(unset, &stubUserDirectory{}, nil, logger, nil)
 	configureStaff(plain, unset, memory.New(), logger)
 	configureStaff(nil, deps, memory.New(), logger)
 	if _, err := plain.AdminListPlatformAdmins(context.Background(), secret); !errors.Is(err, service.ErrStaffProjectNotConfigured) {

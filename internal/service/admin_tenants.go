@@ -112,6 +112,7 @@ func (s *ControlPlaneAdminService) AdminSuspendTenant(ctx context.Context, calle
 	return s.moveTenant(ctx, caller, tenantMove{
 		projectID: projectID, tenantID: tenantID, reason: reason, ip: ip, ua: ua,
 		from: TenantStatusClaimed, to: TenantStatusSuspended, event: audit.EventTenantSuspended,
+		dropsSessions: true,
 	})
 }
 
@@ -131,12 +132,22 @@ func (s *ControlPlaneAdminService) AdminRestoreTenant(ctx context.Context, calle
 // tenantMove is one operator change of a tenant's status: the tenant, why,
 // who asked from where, the move, and the event that records it. admit, when
 // set, may refuse a tenant in from before it is moved, given the operator who
-// moves it.
+// moves it. dropsSessions says the move ends sessions that chose the tenant,
+// so the session cache is emptied once it lands.
 type tenantMove struct {
 	projectID, tenantID, reason, ip, ua string
 	from, to                            string
 	event                               audit.EventType
 	admit                               func(context.Context, operatorPrincipal, *Tenant) error
+	dropsSessions                       bool
+}
+
+// WithSessionInvalidator gives the service the session cache a tenant's
+// suspension empties, and returns the service for chaining. Without one the
+// suspension drops no cached session.
+func (s *ControlPlaneAdminService) WithSessionInvalidator(sessions SessionInvalidator) *ControlPlaneAdminService {
+	s.sessions = sessions
+	return s
 }
 
 // moveTenant moves a tenant from one status to another for an operator and
@@ -174,6 +185,11 @@ func (s *ControlPlaneAdminService) moveTenant(ctx context.Context, caller Operat
 	moved, err := s.tenants.SetTenantStatus(ctx, projectID, tenantID, m.from, m.to)
 	if err != nil {
 		return nil, err
+	}
+	if moved && m.dropsSessions && s.sessions != nil {
+		// The sessions that chose the tenant are not named, so every cached
+		// entry goes; a replica holding one would otherwise keep serving it.
+		s.sessions.InvalidateAll()
 	}
 	if moved {
 		s.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: projectID}), m.event,
