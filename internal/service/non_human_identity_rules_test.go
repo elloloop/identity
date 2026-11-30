@@ -32,6 +32,10 @@ func (memberTenants) ListActiveTenantsForUser(context.Context, string, string, s
 	return nil, nil
 }
 
+func (memberTenants) ListTenantRolesForUser(context.Context, string, string) ([]*TenantRole, error) {
+	return nil, nil
+}
+
 func (memberTenants) GetActiveTenantForUser(_ context.Context, _, tenantID, _, _ string) (*UserTenant, error) {
 	return &UserTenant{TenantID: tenantID, Role: RoleMember}, nil
 }

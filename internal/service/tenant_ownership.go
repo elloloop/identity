@@ -253,11 +253,12 @@ func (s *ControlPlaneAdminService) AdminRecoverTenantOwnership(ctx context.Conte
 		return nil, err
 	}
 	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  tenantID,
-		UserID:    userID,
-		Source:    MembershipSourceAdded,
-		Role:      RoleOwner,
+		ProjectID:     projectID,
+		TenantID:      tenantID,
+		UserID:        userID,
+		Source:        MembershipSourceAdded,
+		Role:          RoleOwner,
+		RoleGrantedBy: OperatorActorID,
 	})
 	if err != nil {
 		return nil, err

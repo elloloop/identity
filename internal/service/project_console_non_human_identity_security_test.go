@@ -208,6 +208,14 @@ func (r tenantRoles) ListActiveTenantsForUser(_ context.Context, _, userID, _ st
 	return out, nil
 }
 
+func (r tenantRoles) ListTenantRolesForUser(_ context.Context, _, userID string) ([]*TenantRole, error) {
+	var out []*TenantRole
+	for tenantID, role := range r[userID] {
+		out = append(out, &TenantRole{TenantID: tenantID, Role: role})
+	}
+	return out, nil
+}
+
 func (r tenantRoles) GetActiveTenantForUser(_ context.Context, _, tenantID, userID, _ string) (*UserTenant, error) {
 	role, ok := r[userID][tenantID]
 	if !ok {
@@ -224,7 +232,7 @@ func (r tenantRoles) GetActiveTenantForUser(_ context.Context, _, tenantID, user
 func TestConsoleNonHumanIdentityReach_StopsAtATenantAdminIdentity(t *testing.T) {
 	f := newNonHumanIdentityConsoleFixture(t)
 	f.projects.byID[testUsersProject].NonHumanIdentities = ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
-	f.auth.WithTenantSelection(tenantRoles{f.identity.ID: {"tenant-customer": RoleOwner}})
+	f.auth.WithTenantReach(tenantRoles{f.identity.ID: {"tenant-customer": RoleOwner}})
 	f.openConsoleSession(true)
 
 	_, err := f.svc.AddProjectNonHumanIdentityKey(consoleCtx(), f.call(), NonHumanIdentityKeyRequest{

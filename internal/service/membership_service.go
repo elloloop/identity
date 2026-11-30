@@ -136,6 +136,10 @@ type MembershipService struct {
 	// notices sends a reset's notices off the request path
 	// (WithNoticeDispatch); nil sends them inline.
 	notices noticeDispatcher
+	// reach is the authority over a non-human identity that adding it to a
+	// tenant or raising its role there also needs (WithNonHumanIdentityReach);
+	// nil refuses both with ErrServiceUnavailable.
+	reach   NonHumanIdentityReach
 	nowFunc func() time.Time
 }
 
@@ -406,12 +410,13 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 	}
 
 	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  inv.TenantID,
-		UserID:    callerID,
-		Source:    MembershipSourceInvited,
-		Role:      inv.Role,
-		Status:    MembershipStatusActive,
+		ProjectID:     projectID,
+		TenantID:      inv.TenantID,
+		UserID:        callerID,
+		Source:        MembershipSourceInvited,
+		Role:          inv.Role,
+		RoleGrantedBy: inv.InvitedBy,
+		Status:        MembershipStatusActive,
 	})
 	if err != nil {
 		if errors.Is(err, ErrMemberSuspended) {

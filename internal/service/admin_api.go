@@ -761,12 +761,13 @@ func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, call
 		return nil, err
 	}
 	m := &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  tenantID,
-		UserID:    userID,
-		Source:    MembershipSourceAdded,
-		Role:      role,
-		Status:    MembershipStatusActive,
+		ProjectID:     projectID,
+		TenantID:      tenantID,
+		UserID:        userID,
+		Source:        MembershipSourceAdded,
+		Role:          role,
+		RoleGrantedBy: OperatorActorID,
+		Status:        MembershipStatusActive,
 	}
 	id, err := s.memberships.UpsertMembership(ctx, m)
 	if err != nil {

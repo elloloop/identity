@@ -189,10 +189,10 @@ func (s *AutoFormStore) upsertDerivedMembership(ctx context.Context, projectID, 
 	_, err := s.pool.Exec(
 		ctx, `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
 		)
-		SELECT $1, $2, $3, $4, 'domain', 'member', 'active', $5, $5
+		SELECT $1, $2, $3, $4, 'domain', 'member', $4, 'active', $5, $5
 		WHERE NOT EXISTS (
 			SELECT 1 FROM tenant_member_removals
 			WHERE project_id = $2 AND tenant_id = $3 AND user_id = $4)

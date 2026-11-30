@@ -19,10 +19,12 @@ const NonHumanIdentitySuspendedByTenant = "tenant"
 var errNotATenantNonHumanIdentity = fmt.Errorf("%w: the account is not an active non-human identity of the project", ErrIneligibleTenantMember)
 
 // authorizeTenantNonHumanIdentities admits a caller to act on the non-human
-// identities in tenantID: the operator, a project admin, or an owner or
-// admin of the tenant who is a human (a non-human identity has authority
-// over no other), each from a session no recovery hold binds. The tenant must
-// be one that may be governed.
+// identities in tenantID: the operator, or an active owner or admin of the
+// tenant who is a human (a non-human identity has authority over no other),
+// from a session no recovery hold binds. A project admin who is no governor of
+// the tenant is not admitted: the tenant's members are the tenant's to cut or
+// to take in, as a human's are, and the project's own kill switch is the
+// project admin's. The tenant must be one that may be governed.
 func (s *MembershipService) authorizeTenantNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, projectID, tenantID string) error {
 	if !s.cfg.NonHumanIdentitiesEnabled {
 		return ErrNonHumanIdentitiesDisabled
@@ -51,9 +53,6 @@ func (s *MembershipService) authorizeTenantNonHumanIdentities(ctx context.Contex
 	if err := s.refuseHeldSession(ctx, projectID, c.UserID, c.SignIn); err != nil {
 		return refuse("recovery_hold", err)
 	}
-	if strings.EqualFold(caller.Role, RoleAdmin) {
-		return requireGovernableTenant(ctx, s.tenants, projectID, tenantID)
-	}
 	if _, err = s.requireTenantAdmin(ctx, projectID, tenantID, c.UserID, c.SignIn); err != nil {
 		return refuse("not_tenant_admin", err)
 	}
@@ -78,6 +77,15 @@ func (s *MembershipService) tenantRef(ctx context.Context, tenantID string) (str
 // invitation: it has no mailbox to accept one from. An identity the tenant
 // suspended or removed is ErrMemberRefusedByTenant, as for a human; one that
 // is already an active member keeps its membership.
+//
+// It takes both sides: an active owner or admin of the tenant
+// (authorizeTenantNonHumanIdentities), who is also someone with authority over
+// the identity that widening its reach asks for (NonHumanIdentityReach), the
+// operator excepted. A caller with the first and not the second, an admin of
+// a tenant who is no one to the identity, is refused: the tenant's governors
+// do not by that take an identity out of its owner's reach. The authority is
+// read after the tenant's, and refuses alike an id that names an identity, a
+// human or nothing.
 func (s *MembershipService) AddNonHumanIdentityTenantMember(ctx context.Context, c NonHumanIdentityCaller, tenantID, identityID string) (*TenantMembership, error) {
 	projectID, tenantID, err := s.tenantRef(ctx, tenantID)
 	if err != nil {
@@ -90,11 +98,14 @@ func (s *MembershipService) AddNonHumanIdentityTenantMember(ctx context.Context,
 	if err := s.authorizeTenantNonHumanIdentities(ctx, c, projectID, tenantID); err != nil {
 		return nil, err
 	}
-	identity, err := s.users.GetUserInProject(ctx, projectID, identityID)
+	if s.reach == nil {
+		return nil, ErrServiceUnavailable
+	}
+	identity, err := s.reach.AuthorizeTenantMemberAdd(ctx, c, identityID)
 	if err != nil {
 		return nil, err
 	}
-	if !identity.IsNonHumanIdentity() || !isActiveStatus(identity.Status) {
+	if !isActiveStatus(identity.Status) {
 		if s.audit != nil {
 			s.audit.Log(ctx, audit.EventTenantMemberAdded,
 				audit.WithActor(c.actorID()), audit.WithTarget(identityID), audit.WithSuccess(false),
@@ -102,7 +113,7 @@ func (s *MembershipService) AddNonHumanIdentityTenantMember(ctx context.Context,
 		}
 		return nil, errNotATenantNonHumanIdentity
 	}
-	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, identity.ID)
+	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, identity.ID, c.roleGrantor())
 	switch {
 	case errors.Is(err, ErrMemberSuspended), errors.Is(err, ErrRemovedFromTenant):
 		return nil, ErrMemberRefusedByTenant

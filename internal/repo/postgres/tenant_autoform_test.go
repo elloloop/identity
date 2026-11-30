@@ -234,6 +234,7 @@ func runAutoFormSmoke(t *testing.T, dsn string) {
 	require.NotNil(t, mem)
 	require.Equal(t, service.MembershipSourceDomain, mem.Source)
 	require.Equal(t, service.MembershipStatusActive, mem.Status)
+	require.Equal(t, user1, mem.RoleGrantedBy, "a derived membership is the member's own doing")
 
 	// A second signer on the SAME domain (different case) joins the SAME
 	// tenant — no second tenant, no second domain.

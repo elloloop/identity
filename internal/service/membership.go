@@ -47,15 +47,22 @@ const (
 // TenantMembership is a user's materialized relationship to a Tenant within
 // a Project. At most one row per (project, tenant, user).
 type TenantMembership struct {
-	ID          string
-	ProjectID   string
-	TenantID    string
-	UserID      string
-	Source      string
-	Role        string
-	Status      string
-	CreatedAtMs int64
-	UpdatedAtMs int64
+	ID        string
+	ProjectID string
+	TenantID  string
+	UserID    string
+	Source    string
+	Role      string
+	// RoleGrantedBy is who gave the membership the role it holds now: the
+	// granting account's id, OperatorActorID for the operator, the member's
+	// own id for a membership they made themselves, and "" where nobody
+	// recorded it (a membership from before the column existed). The reach
+	// rule reads it (AuthService.mayExtendReach); a store writes it with every
+	// write that sets a role and keeps it when a role is kept.
+	RoleGrantedBy string
+	Status        string
+	CreatedAtMs   int64
+	UpdatedAtMs   int64
 	// AccountKind is AccountKindManaged when the tenant manages the member's
 	// account and AccountKindPersonal otherwise. Only ListTenantMembers sets
 	// it; it is "" elsewhere.
@@ -113,7 +120,18 @@ type UserTenant struct {
 	Source   string
 }
 
-// UserTenantReader reads the tenants a user may act in. Both methods apply
+// TenantRole is a role a user holds in a tenant, whatever the status of the
+// membership or of the tenant: a suspended, pending or ended membership, and
+// a tenant that is suspended or latent, still hold it, and a restore, a
+// verified domain or the tenant's return brings it back.
+type TenantRole struct {
+	TenantID string
+	Role     string
+	// RoleGrantedBy is TenantMembership.RoleGrantedBy.
+	RoleGrantedBy string
+}
+
+// UserTenantReader reads the tenants a user may act in. The first two methods apply
 // the same rule, so the tenant a refresh may select is exactly one
 // ListMyTenants shows: an active membership in a claimed tenant of the
 // project, where one that came from the email's domain
@@ -128,6 +146,12 @@ type UserTenantReader interface {
 	// GetActiveTenantForUser returns one of them, or (nil, nil) when the
 	// tenant is not one the user may act in.
 	GetActiveTenantForUser(ctx context.Context, projectID, tenantID, userID, emailDomain string) (*UserTenant, error)
+	// ListTenantRolesForUser returns every role the user holds in a tenant of
+	// the project, ordered by tenant id: one per membership, whatever its
+	// status or its tenant's, and a domain membership whether or not its
+	// domain is verified. It answers what the user could hold again, where the
+	// two methods above answer what they may act on now.
+	ListTenantRolesForUser(ctx context.Context, projectID, userID string) ([]*TenantRole, error)
 }
 
 // Restorer is who lifts a suspension through
@@ -205,12 +229,14 @@ type MembershipStore interface {
 	// updates source/role/status in place (keeping id + created_at_ms). A
 	// source other than MembershipSourceDomain also deletes the user's
 	// removal record (see RemoveMembership). It writes m.Status whatever the
-	// row held, so it lifts a suspension. Returns the surviving row id.
+	// row held, so it lifts a suspension, and m.RoleGrantedBy with the role.
+	// Returns the surviving row id.
 	UpsertMembership(ctx context.Context, m *TenantMembership) (string, error)
 	// GrantMembership makes m.UserID an active member of m.TenantID at
 	// m.Role, unless they already hold an active membership there at m.Role
 	// or a higher one (owner, then admin, then member), whose role is then
-	// kept. It never lowers a role, so it cannot demote an owner. A kept
+	// kept with the provenance it had; a role it writes takes m.RoleGrantedBy.
+	// It never lowers a role, so it cannot demote an owner. A kept
 	// membership whose source is MembershipSourceDomain takes m.Source, so a
 	// grant, an accepted invitation say, lifts the verified-email rule that
 	// source carries; any other source is left unchanged. Returns the
@@ -245,7 +271,8 @@ type MembershipStore interface {
 	RemoveMembership(ctx context.Context, projectID, tenantID, userID string) (*TenantMembership, error)
 	// JoinByDomain makes userID an active member of the tenant through
 	// their email's domain, the verified domain domainID: role member,
-	// source MembershipSourceDomain, never lowering a role held. It writes
+	// source MembershipSourceDomain, never lowering a role held, the role
+	// granted by userID themselves. It writes
 	// only while that domain is verified on the tenant and allows joining,
 	// the tenant is claimed, and the user has no removal record there, all
 	// decided where the write is, so a concurrent SetDomainAllowJoin, status
@@ -257,7 +284,8 @@ type MembershipStore interface {
 	// ErrMemberSuspended.
 	JoinByDomain(ctx context.Context, projectID, tenantID, userID, domainID string) (joined *TenantMembership, changed bool, err error)
 	// AddMember makes userID an active member of the tenant, role member and
-	// source MembershipSourceAdded: an operator's addition. A user who holds
+	// source MembershipSourceAdded, the role granted by grantedBy
+	// (TenantMembership.RoleGrantedBy). A user who holds
 	// an active membership already, of any role and source, keeps it
 	// unchanged, so the addition never lowers a role or changes a source; a
 	// membership that has ended (inactive or pending) becomes an active
@@ -267,7 +295,7 @@ type MembershipStore interface {
 	// where the write is, so a concurrent removal or suspension is ordered
 	// against it. Returns the membership as it stands, and whether this call
 	// wrote it.
-	AddMember(ctx context.Context, projectID, tenantID, userID string) (m *TenantMembership, added bool, err error)
+	AddMember(ctx context.Context, projectID, tenantID, userID, grantedBy string) (m *TenantMembership, added bool, err error)
 	// IsRemoved reports whether userID has a removal record in the tenant:
 	// an owner or admin removed them, and no membership from another source
 	// has let them back in since.
@@ -279,7 +307,8 @@ type MembershipStore interface {
 	// and with ErrNotFound when toUserID is not an active member. A
 	// membership toUserID holds through the email's domain takes source
 	// MembershipSourceAdded, as GrantMembership gives it, so the ownership
-	// does not end when the email leaves the domain. Returns both memberships
+	// does not end when the email leaves the domain. Both roles are recorded
+	// as granted by fromUserID. Returns both memberships
 	// as they now stand.
 	TransferOwnership(ctx context.Context, projectID, tenantID, fromUserID, toUserID string) (from, to *TenantMembership, err error)
 	// SuspendMembership sets the active membership for (project, tenant,
@@ -314,7 +343,8 @@ type MembershipStore interface {
 	// promotion needs change.MayBeAdmin (ErrIneligibleTenantAdmin); and the
 	// tenant keeps an active owner or admin (ErrLastTenantGovernor). A
 	// membership through the email's domain made an admin takes source
-	// MembershipSourceAdded, as TransferOwnership gives an owner. Returns the
+	// MembershipSourceAdded, as TransferOwnership gives an owner. A role it
+	// changes is recorded as granted by change.By. Returns the
 	// membership as it now stands and the role it held before, which is
 	// m.Role when nothing changed.
 	SetMemberRole(ctx context.Context, change MemberRoleChange) (m *TenantMembership, previousRole string, err error)

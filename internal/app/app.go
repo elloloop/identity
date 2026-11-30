@@ -910,6 +910,8 @@ func New(deps Deps) (*Built, error) {
 		// A nil reader refuses every tenant selection: the switch is off,
 		// or the driver has no governance stores (memory, SQLite).
 		WithTenantSelection(tenantGov.selection).
+		// The reach rule reads tenant roles whether or not selection is on.
+		WithTenantReach(tenantReachReader(deps)).
 		WithOpenInvitations(deps.InvitationStore).
 		WithManagedAccounts(deps.ManagedSetups, deps.TenantStore).
 		WithManagedMemberships(managedMembershipReader(deps), managedTenantStatusReader(deps)).
@@ -994,7 +996,7 @@ func New(deps Deps) (*Built, error) {
 	sessions := sessionInvalidator(sessionCache)
 	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessions)
 	if membershipSvc != nil {
-		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc)
+		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
@@ -1465,6 +1467,18 @@ func domainJoinServed(deps Deps) bool {
 // nil otherwise. A nil interface, never a typed nil, so the service refuses.
 func tenantSelectionReader(deps Deps) service.UserTenantReader {
 	if !deps.Config.TenantSelectionEnabled || !tenantSelectionServed(deps) {
+		return nil
+	}
+	return deps.MembershipStore
+}
+
+// tenantReachReader is what the reach rule reads a non-human identity's
+// tenant roles through: the membership store wherever there is one, whatever
+// GATEWAY_TENANT_SELECTION_ENABLED says, since the rule holds on a project that
+// selects no tenant. A nil interface, never a typed nil, in a build with no
+// tenants.
+func tenantReachReader(deps Deps) service.UserTenantReader {
+	if deps.MembershipStore == nil {
 		return nil
 	}
 	return deps.MembershipStore

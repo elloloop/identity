@@ -290,23 +290,24 @@ func (s *TenantStore) CreateOwnedTenant(ctx context.Context, req service.OwnedTe
 	}
 
 	m := &service.TenantMembership{
-		ID:          newID(),
-		ProjectID:   req.ProjectID,
-		TenantID:    t.ID,
-		UserID:      req.OwnerID,
-		Source:      service.MembershipSourceCreated,
-		Role:        service.RoleOwner,
-		Status:      service.MembershipStatusActive,
-		CreatedAtMs: now,
-		UpdatedAtMs: now,
+		ID:            newID(),
+		ProjectID:     req.ProjectID,
+		TenantID:      t.ID,
+		UserID:        req.OwnerID,
+		Source:        service.MembershipSourceCreated,
+		Role:          service.RoleOwner,
+		RoleGrantedBy: req.OwnerID,
+		Status:        service.MembershipStatusActive,
+		CreatedAtMs:   now,
+		UpdatedAtMs:   now,
 	}
 	if _, err := tx.Exec(
 		ctx, `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
-		m.ID, m.ProjectID, m.TenantID, m.UserID, m.Source, m.Role, m.Status, now,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
+		m.ID, m.ProjectID, m.TenantID, m.UserID, m.Source, m.Role, m.RoleGrantedBy, m.Status, now,
 	); err != nil {
 		return nil, nil, wrapPgErr("CreateOwnedTenant(membership)", err)
 	}

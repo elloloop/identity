@@ -1589,6 +1589,12 @@ type AuthService struct {
 	// tenant a refresh selects (WithTenantSelection). nil refuses every
 	// selection.
 	tenantSelection UserTenantReader
+	// tenantReach is what the reach rule reads a non-human identity's tenant
+	// roles and its caller's through (WithTenantReach). It is wired whenever
+	// the build has tenants, whether or not tenant selection is on, since the
+	// rule must hold on a project that selects no tenant. nil in a build with
+	// no tenants (memory, SQLite), where no identity holds a tenant role.
+	tenantReach UserTenantReader
 	// mailDelivers reports whether the mailer hands email to a mail provider
 	// (WithMailDelivery). When it does not, CreateTenantInvitation gives the
 	// inviter the invitation's token, so the token proves no address and
@@ -1809,6 +1815,15 @@ func (s *AuthService) WithTenantAutoFormer(af TenantAutoFormStore) *AuthService 
 // ErrTenantSelectionDisabled, inside a TenantSelectionRefusedError.
 func (s *AuthService) WithTenantSelection(r UserTenantReader) *AuthService {
 	s.tenantSelection = r
+	return s
+}
+
+// WithTenantReach wires the reader the reach rule judges an identity's tenant
+// roles through (mayExtendReach), and returns the service for chaining.
+// Unlike WithTenantSelection it does not depend on a switch: the rule holds
+// wherever tenants exist.
+func (s *AuthService) WithTenantReach(r UserTenantReader) *AuthService {
+	s.tenantReach = r
 	return s
 }
 

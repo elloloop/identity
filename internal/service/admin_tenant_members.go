@@ -60,7 +60,7 @@ func (s *ControlPlaneAdminService) AdminAddTenantMember(ctx context.Context, cal
 	if err := requireEligibleTenantMember(user); err != nil {
 		return nil, err
 	}
-	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, userID)
+	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, userID, OperatorActorID)
 	switch {
 	case errors.Is(err, ErrMemberSuspended), errors.Is(err, ErrRemovedFromTenant):
 		return nil, ErrMemberRefusedByTenant

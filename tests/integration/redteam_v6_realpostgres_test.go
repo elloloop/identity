@@ -50,11 +50,12 @@ func TestRedTeam_ExpiredAssertionReplayLocksTheIdentityOut(t *testing.T) {
 	require.NoError(t, err, "replays of an expired assertion locked the identity out of signing in")
 }
 
-// A tenant's admin may add any active non-human identity of the project to
-// its tenant by id, and make it the tenant's admin. The reach rule then
-// stops the identity's own owner (and any project admin who is not a member
-// of that tenant) from adding it a key, reactivating it or transferring it:
-// a stranger to the identity takes control of it away from its owner.
+// A tenant's owner or admin cannot take an identity out of its owner's reach
+// by putting it in a tenant and making it the tenant's admin. Adding an
+// identity to a tenant takes authority over the identity as well as over the
+// tenant, so an unrelated member who owns a tenant of its own is refused,
+// with the same answer whether the id names another's identity, a human or
+// nothing, and the owner can still manage the identity.
 func TestRedTeam_TenantAdminTakesAnIdentityOutOfItsOwnersReach(t *testing.T) {
 	s := startNonHumanIdentityStack(t)
 	ctx := context.Background()
@@ -67,11 +68,24 @@ func TestRedTeam_TenantAdminTakesAnIdentityOutOfItsOwnersReach(t *testing.T) {
 	// An unrelated member of the project owns a tenant of its own.
 	stranger := s.human(t, "stranger", "member", true)
 	tenant := tenantOf(t, stranger, "acme-elsewhere")
-	addToTenant(t, stranger, tenant, identity)
-	_, err := stranger.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: tenant, UserId: identity, Role: "admin"}))
-	require.NoError(t, err)
+	add := func(id string) error {
+		_, err := stranger.client.AddNonHumanIdentityTenantMember(ctx, connect.NewRequest(&identitypb.AddNonHumanIdentityTenantMemberRequest{TenantId: tenant, NonHumanIdentityId: id}))
+		return err
+	}
+	var refusals []string
+	for _, id := range []string{identity, owner.id, "no-such-account"} {
+		err := add(id)
+		requireRefusedAs(t, "adding "+id+" to a tenant of one's own", err, connect.CodePermissionDenied)
+		refusals = append(refusals, err.Error())
+	}
+	require.Equal(t, []string{refusals[0], refusals[0], refusals[0]}, refusals, "the refusal tells an identity from a human from nothing no more than any other")
 
-	// The owner must still be able to manage the identity it owns.
+	// Nothing of the identity is in the tenant, so its role there is not the
+	// stranger's to set either.
+	_, err := stranger.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: tenant, UserId: identity, Role: "admin"}))
+	requireRefusedAs(t, "raising an identity that is no member", err, connect.CodeNotFound, connect.CodePermissionDenied)
+
+	// The owner is still the one who manages the identity it owns.
 	require.NoError(t, addKey(owner, addKeyRequest(identity, newKey(t))), "a stranger's tenant took the identity out of its owner's reach")
 }
 
