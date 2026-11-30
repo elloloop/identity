@@ -16,7 +16,8 @@ import (
 
 // SetUserQuota updates the storage quota for a user.
 func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID string, quotaBytes int64) error {
-	if _, err := s.requireAdmin(ctx, actorID); err != nil {
+	admin, err := s.requireAdmin(ctx, actorID)
+	if err != nil {
 		return err
 	}
 	if targetUserID == "" {
@@ -33,6 +34,9 @@ func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID s
 	if node == nil {
 		return errors.New("user not found")
 	}
+	if err := refuseNonHumanTarget(ctx, s.audit, projectAdminActor(admin), userFromNode(node), "admin_set_user_quota", humansUseIdentityControls); err != nil {
+		return err
+	}
 
 	op := graph.Operation{
 		Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: targetUserID,
@@ -45,22 +49,22 @@ func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID s
 }
 
 // ListUsers returns a paginated list of users, optionally filtered by
-// status and/or search substring. Agent accounts are left out unless
-// includeAgents is set.
+// status and/or search substring. kinds picks people, non-human identities
+// or both; the zero value is people only.
 func (s *AdminService) ListUsers(
-	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, kinds UserKinds,
 ) ([]*User, string, int, error) {
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, "", 0, err
 	}
-	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeAgents)
+	return s.listAccounts(ctx, statusFilter, search, cursor, limit, kinds)
 }
 
 // listAccounts is one page of the request's project's accounts, filtered by
 // status and by a substring of the email, name or username, with the cursor
 // of the next page and the number of accounts that match.
 func (s *AdminService) listAccounts(
-	ctx context.Context, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, statusFilter, search, cursor string, limit int, kinds UserKinds,
 ) ([]*User, string, int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -84,7 +88,7 @@ func (s *AdminService) listAccounts(
 	var filtered []*graph.Node
 	for _, n := range nodes {
 		u := userFromNode(n)
-		if u.IsAgent() && !includeAgents {
+		if !kinds.Admits(u) {
 			continue
 		}
 		if statusFilter != "" && !strings.EqualFold(u.Status, statusFilter) {
@@ -154,13 +158,14 @@ func (s *AdminService) getAccount(ctx context.Context, userID string) (*User, er
 // natural expiry. The cascade itself is purgeUser, shared with the
 // self-service account-deletion sweeper.
 func (s *AdminService) DeleteUser(ctx context.Context, actorID, targetUserID string) error {
-	if _, err := s.requireAdmin(ctx, actorID); err != nil {
+	admin, err := s.requireAdmin(ctx, actorID)
+	if err != nil {
 		return err
 	}
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: delete your own account with DeleteMyAccount", ErrAdminOwnAccount)
 	}
-	return s.deleteAccount(ctx, projectAdminActor(actorID), targetUserID)
+	return s.deleteAccount(ctx, projectAdminActor(admin), targetUserID)
 }
 
 // deleteAccount removes targetUserID, an account of the request's project,
@@ -175,6 +180,9 @@ func (s *AdminService) deleteAccount(ctx context.Context, by accountActor, targe
 	}
 	if u == nil {
 		return fmt.Errorf("%w: user not found", ErrNotFound)
+	}
+	if err := refuseNonHumanTarget(ctx, s.audit, by, u, "admin_delete_user", humansUseIdentityControls); err != nil {
+		return err
 	}
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), u, "admin_delete_user"); err != nil {
 		return err
@@ -215,10 +223,11 @@ func (s *AdminService) deleteGroupMembershipsForUser(ctx context.Context, userID
 
 // UpdateUser patches name, role, and/or avatar_url for a user.
 func (s *AdminService) UpdateUser(ctx context.Context, actorID string, signIn SessionSignIn, userID, name, role, avatarURL string) (*User, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
 		return nil, err
 	}
-	return s.updateAccount(ctx, projectAdminActor(actorID), userID, name, role, avatarURL)
+	return s.updateAccount(ctx, projectAdminActor(admin), userID, name, role, avatarURL)
 }
 
 // updateAccount patches the name, role and avatar of userID, an account of
@@ -229,17 +238,17 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		return nil, errors.New("user_id is required")
 	}
 
-	// An agent is edited through UpdateAgent, which validates its profile,
-	// audits and announces the change; its role is fixed at member, since
-	// what an agent may do is its owner's application's to decide.
+	// A non-human identity is edited through the identity RPCs, which
+	// validate its profile, audit and announce the change; what it may do is
+	// its owner's application's to decide.
 	target, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return nil, fmt.Errorf("fetch user: %w", err)
 	}
-	if target != nil && userFromNode(target).IsAgent() {
-		return nil, fmt.Errorf("%w: an agent account is edited with UpdateAgent", ErrInvalidArgument)
-	}
 	if target != nil {
+		if err := refuseNonHumanTarget(ctx, s.audit, by, userFromNode(target), "admin_update_user", humansUseIdentityControls); err != nil {
+			return nil, err
+		}
 		if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(target), "admin_update_user"); err != nil {
 			return nil, err
 		}

@@ -144,6 +144,19 @@ func userStatusToProto(s string) identitypb.UserStatus {
 	}
 }
 
+// protoToUserKinds is the kinds a ListUsers request asks for; unspecified is
+// people only, the listing's default.
+func protoToUserKinds(k identitypb.UserKindFilter) service.UserKinds {
+	switch k {
+	case identitypb.UserKindFilter_USER_KIND_FILTER_NON_HUMAN:
+		return service.UserKindsNonHuman
+	case identitypb.UserKindFilter_USER_KIND_FILTER_ALL:
+		return service.UserKindsAll
+	default:
+		return service.UserKindsHuman
+	}
+}
+
 func protoToUserStatusString(s identitypb.UserStatus) string {
 	switch s {
 	case identitypb.UserStatus_USER_STATUS_ACTIVE:

@@ -994,11 +994,12 @@ func New(deps Deps) (*Built, error) {
 
 	domainSvc := buildDomainService(deps, repo, auditLog, logger)
 	users := service.RepositoryUserDirectory(repo)
-	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessionInvalidator(sessionCache))
+	sessions := sessionInvalidator(sessionCache)
+	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessions)
 	if membershipSvc != nil {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc)
 	}
-	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger)
+	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	if controlAdminSvc != nil && deps.ProjectScopes != nil {
 		controlAdminSvc.WithNonHumanIdentities(authSvc, membershipSvc, deps.ProjectScopes)
@@ -1590,7 +1591,7 @@ func configureStaff(svc *service.ControlPlaneAdminService, deps Deps, repo servi
 		zap.Duration("reauth_max_age", deps.Config.StaffReauthMaxAge()))
 }
 
-func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger) *service.ControlPlaneAdminService {
+func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger, sessions service.SessionInvalidator) *service.ControlPlaneAdminService {
 	if deps.ControlPlaneStore == nil || deps.TenantStore == nil || deps.MembershipStore == nil || users == nil {
 		return nil
 	}
@@ -1613,7 +1614,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config)
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions)
 }
 
 // consoleAccounts is the account-side wiring the project console is built

@@ -77,7 +77,7 @@ func runAgentCreationConformance(t *testing.T, driver Driver) {
 				}
 			}
 			require.Equal(t, 1, createdCount)
-			users, err := repo.ListUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: request.Agent.OwnerUserID})
+			users, err := repo.ListUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: request.Agent.OwnerUserID})
 			require.NoError(t, err)
 			require.Len(t, users, 1)
 		})
@@ -148,7 +148,7 @@ func runAgentCreationConformance(t *testing.T, driver Driver) {
 					require.ErrorIs(t, err, service.ErrAgentLimitReached)
 				}
 			}
-			count, err := repo.CountUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: request.Agent.OwnerUserID})
+			count, err := repo.CountUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: request.Agent.OwnerUserID})
 			require.NoError(t, err)
 			require.Equal(t, 1, count)
 		})
@@ -257,7 +257,7 @@ func runAgentCreationConformance(t *testing.T, driver Driver) {
 			require.NoError(t, repo.UpdateUser(ctx, request.CallerID, map[string]any{"role": service.RoleMember}))
 			_, _, err := repo.CreateAgent(ctx, request)
 			require.ErrorIs(t, err, service.ErrPermissionDenied)
-			agents, err := repo.ListUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: owner})
+			agents, err := repo.ListUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: owner})
 			require.NoError(t, err)
 			require.Empty(t, agents)
 		})

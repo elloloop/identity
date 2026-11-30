@@ -268,6 +268,10 @@ type ControlPlaneAdminService struct {
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess
+	// sessions is the session cache a tenant's suspension drops every entry
+	// of (WithSessionInvalidator), so a session that chose the tenant stops
+	// at once on this replica; nil drops none.
+	sessions SessionInvalidator
 	// resolver is the DNS TXT-lookup boundary VerifyProjectAuthDomain uses to
 	// confirm a custom domain's ownership challenge. Injected so tests drive
 	// the present/absent paths without real DNS.

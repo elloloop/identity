@@ -90,12 +90,8 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if err != nil {
 		return refuse("invalid_argument", err)
 	}
-	caller, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn)
-	if err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role}); err != nil {
 		return refuse("not_permitted", err)
-	}
-	if role == RoleOwner && caller.Role != RoleOwner {
-		return refuse("not_permitted", fmt.Errorf("%w: only an owner may create an owner's account", ErrPermissionDenied))
 	}
 	scope := ProjectScopeFromContext(ctx)
 	if err := requireManagedAccountsAdmitted(ctx, s.cfg, s.tenants, scope, tenantID); err != nil {

@@ -18,8 +18,7 @@ import (
 // users, sessions, refresh tokens and the credential tables are under
 // row-level security and these stores' pool is bound to the server's own
 // project. Every one takes its locks in the order service documents: the
-// membership's advisory lock, the account's users row (then its agents'
-// rows), the domain row and then the tenants row FOR SHARE where read, the
+// membership's advisory lock, the account's users row, the domain row and then the tenants row FOR SHARE where read, the
 // tenant's memberships in one ordered pass, then the tenant_invitations
 // rows.
 
@@ -86,19 +85,6 @@ func lockUserRow(ctx context.Context, tx pgx.Tx, projectID, userID string) (*ser
 	return u, err
 }
 
-// lockAgentRows holds the rows of ownerID's agent accounts FOR UPDATE, in id
-// order, and returns their ids.
-func lockAgentRows(ctx context.Context, tx pgx.Tx, projectID, ownerID string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT id FROM users
-		WHERE project_id = $1 AND owner_user_id <> '' AND owner_user_id = $2 AND kind = $3
-		ORDER BY id
-		FOR UPDATE`, projectID, ownerID, service.UserKindAgent)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
 // domainVerifiedFor reports whether domain is verified for tenantID, holding
 // the domain's row FOR SHARE until tx ends so it cannot change before tx
 // commits.
@@ -151,26 +137,6 @@ func signOutEverywhere(ctx context.Context, tx pgx.Tx, projectID string, userIDs
 	}
 	slices.Sort(sids)
 	return sids, nil
-}
-
-// deactivateAgents deactivates the agent accounts agentIDs that are not
-// deactivated yet and returns those it changed.
-func deactivateAgents(ctx context.Context, tx pgx.Tx, projectID string, agentIDs []string, nowMs int64) ([]string, error) {
-	if len(agentIDs) == 0 {
-		return nil, nil
-	}
-	rows, err := tx.Query(ctx, `UPDATE users SET status = $3, deactivated_at_ms = $4, updated_at_ms = $4
-		WHERE project_id = $1 AND id = ANY($2) AND status <> $3
-		RETURNING id`, projectID, agentIDs, service.StatusDeactivated, nowMs)
-	if err != nil {
-		return nil, err
-	}
-	changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	slices.Sort(changed)
-	return changed, nil
 }
 
 // revokePendingSetupLinks revokes every pending set-up link of userID.
@@ -839,47 +805,41 @@ func (s *InvitationStore) ManagedAddressHolders(ctx context.Context, projectID, 
 
 // lockedManagedMember takes a managed write's locks on userID, an account
 // tenantID manages, up to and including the membership pass: the
-// membership's lock, the account's row, its agents' rows, then the tenant's
-// governors with userID and by (lockGovernorsAnd). It refuses an account
-// tenantID does not manage with service.ErrNotFound and a by who is not an
-// active owner or admin with service.ErrPermissionDenied.
-func lockedManagedMember(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, by string) (account *service.User, agents []string, held map[string]*service.TenantMembership, err error) {
+// membership's lock, the account's row, then the tenant's governors with
+// userID and by (lockGovernorsAnd). It refuses an account tenantID does not
+// manage with service.ErrNotFound and a by who is not an active owner or
+// admin with service.ErrPermissionDenied.
+func lockedManagedMember(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, by string) (account *service.User, held map[string]*service.TenantMembership, err error) {
 	if err := bindProject(ctx, tx, projectID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(bind)", err)
+		return nil, nil, wrapPgErr(op+"(bind)", err)
 	}
 	if err := lockMembership(ctx, tx, op, projectID, tenantID, userID); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if account, err = lockUserRow(ctx, tx, projectID, userID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(account)", err)
+		return nil, nil, wrapPgErr(op+"(account)", err)
 	}
 	if account == nil || account.ManagedByTenantID != tenantID {
-		return nil, nil, nil, fmt.Errorf("%w: the account is not one the tenant manages", service.ErrNotFound)
-	}
-	if agents, err = lockAgentRows(ctx, tx, projectID, userID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(agents)", err)
+		return nil, nil, fmt.Errorf("%w: the account is not one the tenant manages", service.ErrNotFound)
 	}
 	if held, err = lockGovernorsAnd(ctx, tx, projectID, tenantID, userID, by); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(lock)", err)
+		return nil, nil, wrapPgErr(op+"(lock)", err)
 	}
 	if _, err := governorOf(held, by); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	return account, agents, held, nil
+	return account, held, nil
 }
 
-// signOutAccountAndAgents revokes the sessions and refresh tokens of the
-// account and its agents and deactivates the agents.
-func signOutAccountAndAgents(ctx context.Context, tx pgx.Tx, op, projectID, userID string, agents []string, now int64, change *service.ManagedMemberChange) error {
-	sids, err := signOutEverywhere(ctx, tx, projectID, append([]string{userID}, agents...), now)
+// signOutAccount revokes the account's sessions and refresh tokens. Its
+// non-human identities keep theirs: an identity's standing is its own, not
+// its owner's.
+func signOutAccount(ctx context.Context, tx pgx.Tx, op, projectID, userID string, now int64, change *service.ManagedMemberChange) error {
+	sids, err := signOutEverywhere(ctx, tx, projectID, []string{userID}, now)
 	if err != nil {
 		return wrapPgErr(op+"(sign out)", err)
 	}
-	deactivated, err := deactivateAgents(ctx, tx, projectID, agents, now)
-	if err != nil {
-		return wrapPgErr(op+"(agents)", err)
-	}
-	change.RevokedSessionIDs, change.DeactivatedAgentIDs = sids, deactivated
+	change.RevokedSessionIDs = sids
 	return nil
 }
 
@@ -894,7 +854,7 @@ func (s *MembershipStore) SuspendManaged(ctx context.Context, projectID, tenantI
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, agents, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
+	_, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
 	if err != nil {
 		return nil, err
 	}
@@ -918,7 +878,7 @@ func (s *MembershipStore) SuspendManaged(ctx context.Context, projectID, tenantI
 		RETURNING `+membershipColumns, projectID, tenantID, userID, now)); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
-	if err := signOutAccountAndAgents(ctx, tx, op, projectID, userID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, projectID, userID, now, change); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -938,7 +898,7 @@ func (s *MembershipStore) RemoveManaged(ctx context.Context, projectID, tenantID
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, agents, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
+	_, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
 	if err != nil {
 		return nil, err
 	}
@@ -966,7 +926,7 @@ func (s *MembershipStore) RemoveManaged(ctx context.Context, projectID, tenantID
 		return nil, wrapPgErr(op+"(deactivate)", err)
 	}
 	change := &service.ManagedMemberChange{Membership: target, Changed: true}
-	if err := signOutAccountAndAgents(ctx, tx, op, projectID, userID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, projectID, userID, now, change); err != nil {
 		return nil, err
 	}
 	if err := revokePendingSetupLinks(ctx, tx, projectID, userID); err != nil {
@@ -1052,7 +1012,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	account, agents, held, err := lockedManagedMember(ctx, tx, op, reset.ProjectID, reset.TenantID, reset.UserID, reset.By)
+	account, held, err := lockedManagedMember(ctx, tx, op, reset.ProjectID, reset.TenantID, reset.UserID, reset.By)
 	if err != nil {
 		return nil, err
 	}
@@ -1077,7 +1037,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 		return nil, wrapPgErr(op+"(notices)", err)
 	}
 	change := &service.ManagedMemberChange{}
-	if err := signOutAccountAndAgents(ctx, tx, op, reset.ProjectID, reset.UserID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, reset.ProjectID, reset.UserID, now, change); err != nil {
 		return nil, err
 	}
 	if err := clearCredentials(ctx, tx, reset.ProjectID, reset.UserID, notices, now); err != nil {
@@ -1111,7 +1071,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 	}
 	return &service.ManagedResetDone{
 		User: account, Invitation: issued, NoticeEmails: notices,
-		RevokedSessionIDs: change.RevokedSessionIDs, DeactivatedAgentIDs: change.DeactivatedAgentIDs,
+		RevokedSessionIDs: change.RevokedSessionIDs,
 	}, nil
 }
 

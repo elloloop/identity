@@ -153,12 +153,9 @@ type ManagedMemberChange struct {
 	// Changed reports whether this call changed anything; a suspension of a
 	// suspended membership changes nothing.
 	Changed bool
-	// RevokedSessionIDs are the sessions this call revoked, the account's
-	// and its agents', so the caller can drop them from any session cache
-	// after the commit.
+	// RevokedSessionIDs are the account's sessions this call revoked, so the
+	// caller can drop them from any session cache after the commit.
 	RevokedSessionIDs []string
-	// DeactivatedAgentIDs are the account's agents this call deactivated.
-	DeactivatedAgentIDs []string
 }
 
 // ManagedReset asks ManagedMemberStore.ResetManaged to take a managed account
@@ -192,9 +189,8 @@ type ManagedResetDone struct {
 	Invitation *TenantInvitation
 	// NoticeEmails are every address the account had before the reset, its
 	// email and its recovery emails, for the notice of the reset.
-	NoticeEmails        []string
-	RevokedSessionIDs   []string
-	DeactivatedAgentIDs []string
+	NoticeEmails      []string
+	RevokedSessionIDs []string
 }
 
 // ManagedSetupStore writes managed accounts' set-up links.
@@ -275,8 +271,8 @@ type ManagedMemberStore interface {
 	// manages the account, and records the removal, as RemoveMembership does
 	// (ErrLastOwner for the last active owner); in the same transaction it
 	// deactivates the account, keeping its id and address, revokes its
-	// sessions, refresh tokens and pending set-up links, and deactivates its
-	// agents. by must be an active owner or admin of tenantID
+	// sessions, refresh tokens and pending set-up links. Its non-human
+	// identities are untouched. by must be an active owner or admin of tenantID
 	// (ErrPermissionDenied). An account tenantID does not manage, or one with
 	// no membership there, is ErrNotFound.
 	RemoveManaged(ctx context.Context, projectID, tenantID, userID, by string) (*ManagedMemberChange, error)
@@ -285,8 +281,7 @@ type ManagedMemberStore interface {
 	// refresh tokens, consumes its outstanding password-reset, magic-link,
 	// email-code, email-verification, email-change and recovery-email codes,
 	// clears its password, passkeys, provider links, recovery emails, TOTP,
-	// backup codes and phone, resets its lockout, deactivates its agents,
-	// makes it StatusInvited with its membership unchanged, bumps its
+	// backup codes and phone, resets its lockout, makes it StatusInvited with its membership unchanged, bumps its
 	// setup_epoch, revokes its pending links and inserts a new one with the
 	// membership's current role. The account must be one tenantID manages
 	// with an active or suspended membership there (ErrNotFound); reset.By

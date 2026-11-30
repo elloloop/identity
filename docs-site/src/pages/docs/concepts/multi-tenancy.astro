@@ -184,9 +184,12 @@ docker run ... \\
     <code>tenant_ownership_transferred</code>. A transfer is not idempotent:
     once it succeeds the caller is an admin, so a retry is
     <code>PERMISSION_DENIED</code>; a client that lost the response reads
-    <code>ListTenantMembers</code> to see where ownership stands. An admin
-    can still invite an owner, themselves included, so being the owner does
-    not yet keep a tenant from its admins (tracked in
+    <code>ListTenantMembers</code> to see where ownership stands. No
+    invitation gives ownership, whoever sends it
+    (<code>INVALID_ARGUMENT</code>); it moves only by transfer. An invitation
+    gives at most the role its inviter holds, and a non-human identity invites
+    only as a member.
+    An admin can still remove an owner who is not the last (tracked in
     <a href="https://github.com/elloloop/identity/issues/657">issue #657,
     admins can make themselves owners</a>).
   </p>
@@ -324,8 +327,8 @@ RestoreTenantMember(tenant_id, user_id)
   <p>
     An account a tenant manages belongs to the tenant, so suspending or
     removing it acts on the account as well as the membership. Both end the
-    account's sessions and refresh tokens, and deactivate its agents, in the
-    same transaction, so its access tokens stop working on the next request
+    account's sessions and refresh tokens in the same transaction, so its
+    access tokens stop working on the next request
     (on another replica, within <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>).
     A removal also deactivates the account, keeping its id and address; a
     managed account cannot remove itself. When the account can no longer be
@@ -855,13 +858,15 @@ RestoreTenantMember(tenant_id, user_id)
     <code>GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS</code>, a minute by
     default and never longer, even with managed accounts switched off, so a service that verifies tokens itself stops honouring one
     within a minute of a suspension, removal or reset, and the refresh that
-    follows is refused. A managed account may own agents while it stands in its tenant (set
-    up, active, an active membership); an agent whose managed owner falls out of standing gets no delegated OAuth exchange, and a suspension, removal or reset deactivates its agents, which ends their sessions. A restore does not reactivate them:
-    <code>RestoreTenantMember</code> answers how many stay off
-    (<code>agents_left_deactivated</code>, counted at the restore: every
-    agent of the account then deactivated), and the owner reactivates each,
-    which <code>ReactivateAgent</code> allows only while the owner stands in
-    its tenant, for the owner and for an admin alike.
+    follows is refused. A managed account may own non-human identities while
+    it stands in its tenant (set up, active, an active membership). Its
+    suspension, removal or reset does not stop them: an identity signs in by
+    its own key, and an owner's standing does not decide its sessions. What
+    stops them is the owner-scoped kill switch,
+    <code>SuspendNonHumanIdentities</code>, which the owner may run and so
+    may an active owner or admin of the tenant that manages the account.
+    Delegated access an identity holds for its owner (agent OAuth) still
+    holds the owner to its standing.
   </p>
   <p>
     Switching <code>GATEWAY_MANAGED_ACCOUNTS_ENABLED</code> off stops new
@@ -1107,8 +1112,8 @@ All three:
     recovery's rules: the tenant is claimed or suspended, the account is a
     person who could own a tenant, and nobody who can govern the tenant
     remains. It never overrides or lowers an owner or admin who can act;
-    further owners and admins come from the governor it appointed, by
-    invitation (an admin it appoints invites the owner). It adds members
+    further admins come from the governor it appointed, by invitation, and
+    ownership only by <code>TransferTenantOwnership</code>. It adds members
     itself, and unlike the appointment, an addition works on a tenant that
     already has its own owners and admins, without their invitation.
     <code>AdminAddTenantMember</code> returns a membership already active

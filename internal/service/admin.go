@@ -48,12 +48,15 @@ type accountActor struct {
 	id string
 	// graph is the actor the project's store runs the write as.
 	graph string
+	// nonHuman is whether the actor is a non-human identity, which has no
+	// authority over another (refuseNonHumanTarget).
+	nonHuman bool
 }
 
 // projectAdminActor is an admin of the request's project acting as their own
 // account.
-func projectAdminActor(userID string) accountActor {
-	return accountActor{id: userID, graph: actorStr(userID)}
+func projectAdminActor(admin *User) accountActor {
+	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsAgent()}
 }
 
 // projectOwnerActor is a console account acting on a project it is a member
@@ -175,12 +178,11 @@ func (s *AdminService) requireAdmin(ctx context.Context, actorID string) (*User,
 // reactivates an account, sets a role or sets another account's password:
 // each outlasts the session, so a session a recovery hold binds, or whose
 // recovery email is gone, is refused (refuseHeldSession).
-func (s *AdminService) requireAdminChange(ctx context.Context, actorID string, signIn SessionSignIn) error {
+func (s *AdminService) requireAdminChange(ctx context.Context, actorID string, signIn SessionSignIn) (*User, error) {
 	if err := refuseHeldSession(ctx, s.repo(ctx), s.logger, actorID, signIn, nowMs()); err != nil {
-		return err
+		return nil, err
 	}
-	_, err := s.requireAdmin(ctx, actorID)
-	return err
+	return s.requireAdmin(ctx, actorID)
 }
 
 // ErrAdminOwnAccount is returned when an admin asks an admin RPC to delete or
@@ -200,10 +202,17 @@ func (s *AdminService) InviteUser(
 	actorID string, signIn SessionSignIn, email, name, role, recoveryEmail string,
 	quotaBytes int64, createImmediately bool,
 ) (*InviteResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
 		return nil, err
 	}
-	return s.inviteAccount(ctx, projectAdminActor(actorID), accountInvite{
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "invite_user"); err != nil {
+		return nil, err
+	}
+	if err := refuseRoleAboveCaller(ctx, admin, role); err != nil {
+		return nil, err
+	}
+	return s.inviteAccount(ctx, projectAdminActor(admin), accountInvite{
 		Email: email, Name: name, Role: role, RecoveryEmail: recoveryEmail,
 		QuotaBytes: quotaBytes, CreateImmediately: createImmediately,
 	})
@@ -424,13 +433,14 @@ func (s *AdminService) issueInvitation(ctx context.Context, user *User, invitedB
 // takes effect immediately rather than at the next token's natural
 // expiry. The user row is retained (reversible via ReactivateUser).
 func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID, reason string) error {
-	if _, err := s.requireAdmin(ctx, actorID); err != nil {
+	admin, err := s.requireAdmin(ctx, actorID)
+	if err != nil {
 		return err
 	}
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: admins cannot deactivate themselves", ErrAdminOwnAccount)
 	}
-	return s.deactivateAccount(ctx, projectAdminActor(actorID), targetUserID, reason)
+	return s.deactivateAccount(ctx, projectAdminActor(admin), targetUserID, reason)
 }
 
 // deactivateAccount deactivates targetUserID, an account of the request's
@@ -446,6 +456,9 @@ func (s *AdminService) deactivateAccount(ctx context.Context, by accountActor, t
 	}
 	if node == nil {
 		return errors.New("user not found")
+	}
+	if err := refuseNonHumanTarget(ctx, s.audit, by, userFromNode(node), "admin_deactivate_user", humansUseIdentityControls); err != nil {
+		return err
 	}
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(node), "admin_deactivate_user"); err != nil {
 		return err
@@ -483,10 +496,11 @@ func (s *AdminService) deactivateAccount(ctx context.Context, by accountActor, t
 // ReactivateUser sets a deactivated user back to active. It gives back a
 // way in, so a session a recovery hold binds is refused (requireAdminChange).
 func (s *AdminService) ReactivateUser(ctx context.Context, actorID string, signIn SessionSignIn, targetUserID string) error {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
 		return err
 	}
-	return s.reactivateAccount(ctx, projectAdminActor(actorID), targetUserID)
+	return s.reactivateAccount(ctx, projectAdminActor(admin), targetUserID)
 }
 
 // reactivateAccount sets targetUserID, a deactivated account of the request's
@@ -502,6 +516,9 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 	}
 	if node == nil {
 		return errors.New("user not found")
+	}
+	if err := refuseNonHumanTarget(ctx, s.audit, by, userFromNode(node), "admin_reactivate_user", humansUseIdentityControls); err != nil {
+		return err
 	}
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(node), "admin_reactivate_user"); err != nil {
 		return err
@@ -541,7 +558,11 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 func (s *AdminService) ResetUserPassword(
 	ctx context.Context, actorID string, signIn SessionSignIn, targetUserID string, generateTemp bool,
 ) (*ResetPasswordResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "reset_user_password"); err != nil {
 		return nil, err
 	}
 	if targetUserID == "" {

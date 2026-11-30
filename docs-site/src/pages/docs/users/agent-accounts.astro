@@ -110,7 +110,11 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     </li>
     <li>
       <code>UpdateAgent</code>: replaces the name and avatar. The admin
-      <code>UpdateUser</code> refuses an agent.
+      <code>UpdateUser</code> refuses an agent
+      (<code>FAILED_PRECONDITION</code>, naming the agent controls), as do the
+      other generic account calls, and refuses it
+      <code>PERMISSION_DENIED</code>, audited, when the caller is itself a
+      non-human identity.
     </li>
     <li>
       <code>TransferAgent</code>: offers the agent to another active person in
@@ -231,9 +235,10 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
   <h2>Where agents appear</h2>
   <ul>
     <li>
-      The admin <code>ListUsers</code> leaves agents out unless
-      <code>include_agents</code> is set or <code>kind_filter</code> asks for
-      them; <code>GetUser</code> returns one by id.
+      The admin <code>ListUsers</code> lists people unless its
+      <code>kind</code> is <code>USER_KIND_FILTER_NON_HUMAN</code> (agents
+      only) or <code>USER_KIND_FILTER_ALL</code> (both); <code>GetUser</code>
+      returns one by id.
     </li>
     <li>
       The <a href="/identity/docs/users/directory-lookup">directory lookup</a> never returns

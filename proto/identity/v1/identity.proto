@@ -51,6 +51,18 @@ enum UserKind {
   USER_KIND_AGENT = 2;
 }
 
+// UserKindFilter says which kinds of account an admin listing returns.
+enum UserKindFilter {
+  // UNSPECIFIED lists people only.
+  USER_KIND_FILTER_UNSPECIFIED = 0;
+  // HUMAN lists people only, as UNSPECIFIED does.
+  USER_KIND_FILTER_HUMAN = 1;
+  // NON_HUMAN lists non-human identities only.
+  USER_KIND_FILTER_NON_HUMAN = 2;
+  // ALL lists people and non-human identities together.
+  USER_KIND_FILTER_ALL = 3;
+}
+
 message User {
   string id = 1;
   string email = 2;
@@ -232,13 +244,11 @@ message ListUsersRequest {
   int32 limit = 3;
   UserStatus status_filter = 4; // USER_STATUS_UNSPECIFIED = no filter
   string search = 5; // optional substring match on email, name or username
-  // include_agents lists agent accounts too. Without it only people are
-  // listed.
-  bool include_agents = 6;
-  // kind_filter lists accounts of one kind only. USER_KIND_UNSPECIFIED is no
-  // filter; USER_KIND_AGENT lists non-human identities whatever
-  // include_agents says.
-  UserKind kind_filter = 7;
+  reserved 6, 7;
+  reserved "include_agents", "kind_filter";
+  // kind picks the kinds of account listed: people by default, non-human
+  // identities only, or both. The total count follows the same filter.
+  UserKindFilter kind = 8;
 }
 
 message ListUsersResponse {
@@ -2330,7 +2340,11 @@ message CreateTenantInvitationRequest {
   // invitation it is also the account that may accept it; with
   // account_username it is only where the set-up link goes.
   string email = 2;
-  string role = 3; // "member" (default) | "admin" | "owner"
+  // role is "member" (the default) or "admin", at most the inviter's own
+  // role in the tenant, and "member" from a non-human identity. "owner" is
+  // INVALID_ARGUMENT for anyone: ownership moves only by
+  // TransferTenantOwnership.
+  string role = 3;
   // account_username and account_domain, given together, ask for an account
   // the tenant manages, <account_username>@<account_domain>, on a domain
   // verified for tenant_id. A new account is created before its first
@@ -2610,12 +2624,8 @@ message RestoreTenantMemberResponse {
   // "active", or "inactive" for one through the email's domain whose email
   // is not on a domain the tenant has verified when it is restored.
   TenantMembership membership = 1;
-  // agents_left_deactivated is how many of the member's agents stay
-  // deactivated: suspending, removing or resetting an account the tenant
-  // manages deactivates its agents, and a restore does not bring them back,
-  // so their owner reactivates each (ReactivateAgent). 0 for an account the
-  // tenant does not manage.
-  int32 agents_left_deactivated = 2;
+  reserved 2;
+  reserved "agents_left_deactivated";
 }
 
 // TransferTenantOwnershipRequest names the member the caller, an owner of
@@ -5083,7 +5093,7 @@ service IdentityService {
   // longer trust: it signs the account out everywhere, ends its outstanding
   // reset, sign-in and verification links, clears its password, passkeys,
   // linked providers, recovery emails, two-step methods, backup codes and
-  // phone, deactivates its agents, and sends a new set-up link to
+  // phone, and sends a new set-up link to
   // delivery_address with the member's current role. The membership is
   // unchanged. Notices go to every address the account had. The caller must
   // be an active owner or admin of the managing tenant, a tenant that is not

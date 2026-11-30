@@ -61,7 +61,8 @@ func toConnectError(err error) *connect.Error {
 		return connect.NewError(connect.CodePermissionDenied, err)
 
 	case errors.Is(err, service.ErrNotAnonymous),
-		errors.Is(err, service.ErrAnonymousMustUpgrade):
+		errors.Is(err, service.ErrAnonymousMustUpgrade),
+		errors.Is(err, service.ErrUseNonHumanIdentityControls):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 
 	// Retryable. An assurance failure means the evidence could not be judged

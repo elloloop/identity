@@ -388,8 +388,8 @@ func TestManagedAddressHolders(t *testing.T) {
 	assert.Equal(t, service.ManagedAddressDomainUnverified, got["ann@acme.com"], "another tenant learns nothing about acme.com")
 }
 
-// TestSuspendManaged: a suspension ends the account's sessions, refresh
-// tokens and agents in the same write, and is refused for a caller who is
+// TestSuspendManaged: a suspension ends the account's sessions and refresh
+// tokens in the same write and leaves its non-human identities alone, and is refused for a caller who is
 // not an owner or admin and for a personal account.
 func TestSuspendManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
@@ -408,13 +408,11 @@ func TestSuspendManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, change.Changed)
 	assert.Equal(t, service.MembershipStatusSuspended, change.Membership.Status)
-	assert.ElementsMatch(t, []string{sid, agentSID}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.Equal(t, []string{sid}, change.RevokedSessionIDs)
 	assert.False(t, f.sessionLive(ctx, t, sid))
-	assert.False(t, f.sessionLive(ctx, t, agentSID))
+	assert.True(t, f.sessionLive(ctx, t, agentSID), "a non-human identity's session does not follow its owner")
 	assert.Zero(t, f.refreshTokens(ctx, t, ann))
-	assert.Zero(t, f.refreshTokens(ctx, t, agent))
-	assert.Equal(t, service.StatusDeactivated, f.readUser(ctx, t, agent).Status)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, agent).Status)
 	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, ann).Status)
 
 	again, err := f.ms.SuspendManaged(ctx, f.projectID, f.tenantID, ann, f.other)
@@ -438,7 +436,8 @@ func TestSuspendManaged_KeepsAnOwner(t *testing.T) {
 }
 
 // TestRemoveManaged: a removal deactivates the account, keeps its id and
-// address, records the removal and ends its sessions, agents and links.
+// address, records the removal and ends its sessions and links, and leaves
+// its non-human identities active.
 func TestRemoveManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
@@ -450,7 +449,7 @@ func TestRemoveManaged(t *testing.T) {
 	assert.True(t, change.Changed)
 	assert.Equal(t, ann, change.Membership.UserID)
 	assert.Equal(t, []string{sid}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, agent).Status)
 	assert.Nil(t, f.membership(ctx, t, ann))
 	removed, err := f.ms.IsRemoved(ctx, f.projectID, f.tenantID, ann)
 	require.NoError(t, err)
@@ -504,7 +503,7 @@ func TestResetManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"ann@acme.com", "ann.home@example.com"}, done.NoticeEmails)
 	assert.Equal(t, []string{sid}, done.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, done.DeactivatedAgentIDs)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, agent).Status, "a reset leaves the account's non-human identities active")
 
 	account := f.readUser(ctx, t, ann)
 	assert.Equal(t, service.StatusInvited, account.Status)

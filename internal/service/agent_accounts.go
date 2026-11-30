@@ -187,7 +187,7 @@ func normalizeAgentProfile(name, avatarURL string) (string, string, error) {
 // statements, so two racing requests can each pass it: the cap bounds an
 // owner's identities, and the per-caller rate limit bounds the race.
 func (s *AuthService) checkAgentCapacity(ctx context.Context, ownerID string) error {
-	n, err := s.repo(ctx).CountUsers(ctx, UserListFilter{IncludeAgents: true, IncludeAnonymous: true, OwnerUserID: ownerID})
+	n, err := s.repo(ctx).CountUsers(ctx, UserListFilter{Kinds: UserKindsNonHuman, IncludeAnonymous: true, OwnerUserID: ownerID})
 	if err != nil {
 		return fmt.Errorf("count owner's agents: %w", err)
 	}
@@ -755,7 +755,7 @@ func listOwnedAgents(ctx context.Context, repo Repository, ownerID string) ([]*U
 func listAgents(ctx context.Context, repo Repository, filter UserListFilter) ([]*User, error) {
 	// An agent is never anonymous; including anonymous accounts keeps the
 	// query to the owner indexes alone.
-	filter.IncludeAgents, filter.IncludeAnonymous, filter.Limit = true, true, MaxUserListLimit
+	filter.Kinds, filter.IncludeAnonymous, filter.Limit = UserKindsNonHuman, true, MaxUserListLimit
 	var out []*User
 	for {
 		filter.Offset = len(out)

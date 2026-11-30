@@ -171,7 +171,7 @@ func TestCreateAgent_Validation(t *testing.T) {
 			require.ErrorIs(t, err, ErrInvalidArgument)
 		})
 	}
-	n, err := f.repo.CountUsers(ctx, UserListFilter{IncludeAgents: true, OwnerUserID: f.owner.ID})
+	n, err := f.repo.CountUsers(ctx, UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: f.owner.ID})
 	require.NoError(t, err)
 	assert.Zero(t, n, "a refused create writes nothing")
 }
@@ -1222,19 +1222,24 @@ func addAgentNode(db *fakeDB, id, ownerID string) {
 	db.mu.Unlock()
 }
 
-func TestAdminListUsers_AgentsOnlyWhenAsked(t *testing.T) {
+func TestAdminListUsers_FiltersByKind(t *testing.T) {
 	db := newFakeDB()
 	db.addUser("admin-1", "admin@test.com", "Admin", "admin", "active")
 	db.addUser("user-1", "alice@test.com", "Alice", "member", "active")
 	addAgentNode(db, "agent-1", "user-1")
 	svc := newTestAdminService(db)
 
-	users, _, total, err := svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, false)
+	users, _, total, err := svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, UserKindsHuman)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.NotContains(t, idsOf(users), "agent-1")
 
-	users, _, total, err = svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, true)
+	users, _, total, err = svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, UserKindsNonHuman)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, []string{"agent-1"}, idsOf(users))
+
+	users, _, total, err = svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, UserKindsAll)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total)
 	require.Contains(t, idsOf(users), "agent-1")
@@ -1258,7 +1263,7 @@ func TestAdminUpdateUser_RefusesAgents(t *testing.T) {
 		{"", "", "http://example.com/a.png"},
 	} {
 		_, err := svc.UpdateUser(context.Background(), "admin-1", SessionSignIn{}, "agent-1", tc.name, tc.role, tc.avatar)
-		require.ErrorIs(t, err, ErrInvalidArgument)
+		require.ErrorIs(t, err, ErrUseNonHumanIdentityControls)
 	}
 	assert.Equal(t, "member", db.nodes["agent-1"].Payload[ufRole])
 	assert.Equal(t, "Helper", db.nodes["agent-1"].Payload[ufName])

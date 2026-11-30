@@ -67,7 +67,7 @@ func (h *IdentityHandler) ListUsers(
 		req.Msg.Search,
 		req.Msg.Cursor,
 		int(req.Msg.Limit),
-		req.Msg.IncludeAgents,
+		protoToUserKinds(req.Msg.GetKind()),
 	)
 	if err != nil {
 		return nil, toConnectError(err)

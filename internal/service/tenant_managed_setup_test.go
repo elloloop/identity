@@ -188,7 +188,8 @@ func TestCreateManagedSetupInvitation_Refusals(t *testing.T) {
 		"admin asks for an owner": {access: admitted(), mutate: func(f *membershipFixture, r *ManagedAccountRequest) {
 			f.seedMember(mTestProject, mTestTenant, mAdminID, RoleAdmin)
 			r.Role = RoleOwner
-		}, want: ErrPermissionDenied},
+		}, want: ErrInvalidArgument},
+		"owner asks for an owner": {access: admitted(), mutate: func(_ *membershipFixture, r *ManagedAccountRequest) { r.Role = RoleOwner }, want: ErrInvalidArgument},
 		"mailer does not deliver": {access: admitted(), noMail: true, want: ErrEmailDeliveryDisabled},
 		"missing tenant":          {access: admitted(), mutate: func(_ *membershipFixture, r *ManagedAccountRequest) { r.TenantID = " " }, want: ErrInvalidArgument},
 		"bad role":                {access: admitted(), mutate: func(_ *membershipFixture, r *ManagedAccountRequest) { r.Role = "boss" }, want: ErrInvalidArgument},

@@ -33,7 +33,7 @@ func TestAgentCreationReceiptFailureRollsBackSubject(t *testing.T) {
 	request := service.AgentCreation{CallerID: owner, RequestID: "lost-response", Fingerprint: strings.Repeat("a", 64), OwnerLimit: 1, Agent: &service.User{Kind: service.UserKindAgent, OwnerUserID: owner, Status: service.StatusActive, Role: service.RoleMember}}
 	_, _, err = repo.CreateAgent(ctx, request)
 	require.Error(t, err)
-	count, err := repo.CountUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: owner})
+	count, err := repo.CountUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: owner})
 	require.NoError(t, err)
 	require.Zero(t, count)
 	remove()
