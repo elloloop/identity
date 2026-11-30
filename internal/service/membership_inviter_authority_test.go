@@ -19,22 +19,13 @@ func TestAcceptTenantInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 		strip   func(t *testing.T, f *membershipFixture)
 		refused bool
 	}{
-		"inviter_unchanged_admin_invitation": {RoleAdmin, func(*testing.T, *membershipFixture) {}, false},
-		"demoted_inviter_admin_invitation":   {RoleAdmin, setInviterRole(inviterID, RoleMember), true},
-		"demoted_inviter_member_invitation":  {RoleMember, setInviterRole(inviterID, RoleMember), true},
-		"admin_inviter_member_invitation":    {RoleMember, func(*testing.T, *membershipFixture) {}, false},
-		"removed_inviter_admin_invitation": {RoleAdmin, func(t *testing.T, f *membershipFixture) {
-			_, err := f.memberships.RemoveMembership(context.Background(), mTestProject, mTestTenant, inviterID)
-			require.NoError(t, err)
-		}, true},
-		"removed_inviter_member_invitation": {RoleMember, func(t *testing.T, f *membershipFixture) {
-			_, err := f.memberships.RemoveMembership(context.Background(), mTestProject, mTestTenant, inviterID)
-			require.NoError(t, err)
-		}, true},
-		"suspended_inviter_admin_invitation": {RoleAdmin, func(t *testing.T, f *membershipFixture) {
-			_, _, err := f.memberships.SuspendMembership(context.Background(), mTestProject, mTestTenant, inviterID)
-			require.NoError(t, err)
-		}, true},
+		"inviter_unchanged_admin_invitation":               {RoleAdmin, func(*testing.T, *membershipFixture) {}, false},
+		"demoted_inviter_admin_invitation":                 {RoleAdmin, setInviterRole(inviterID, RoleMember), true},
+		"demoted_inviter_member_invitation":                {RoleMember, setInviterRole(inviterID, RoleMember), true},
+		"admin_inviter_member_invitation":                  {RoleMember, func(*testing.T, *membershipFixture) {}, false},
+		"removed_inviter_admin_invitation":                 {RoleAdmin, removeInviter(inviterID), true},
+		"removed_inviter_member_invitation":                {RoleMember, removeInviter(inviterID), true},
+		"suspended_inviter_admin_invitation":               {RoleAdmin, suspendInviter(inviterID), true},
 		"inviter_role_rewritten_as_admin_admin_invitation": {RoleAdmin, setInviterRole(inviterID, RoleAdmin), false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -81,5 +72,21 @@ func setInviterRole(inviterID, role string) func(*testing.T, *membershipFixture)
 	return func(t *testing.T, f *membershipFixture) {
 		t.Helper()
 		f.seedMember(mTestProject, mTestTenant, inviterID, role)
+	}
+}
+
+func removeInviter(inviterID string) func(*testing.T, *membershipFixture) {
+	return func(t *testing.T, f *membershipFixture) {
+		t.Helper()
+		_, err := f.memberships.RemoveMembership(context.Background(), mTestProject, mTestTenant, inviterID)
+		require.NoError(t, err)
+	}
+}
+
+func suspendInviter(inviterID string) func(*testing.T, *membershipFixture) {
+	return func(t *testing.T, f *membershipFixture) {
+		t.Helper()
+		_, _, err := f.memberships.SuspendMembership(context.Background(), mTestProject, mTestTenant, inviterID)
+		require.NoError(t, err)
 	}
 }
