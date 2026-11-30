@@ -222,7 +222,7 @@ func (s *NonHumanIdentitySession) Within(limits NonHumanIdentitySessionLimits, n
 // NonHumanIdentityState is what a store keeps about a non-human identity
 // beside its account. AllowedNetworks are the canonical CIDRs it may sign in
 // from, none meaning any. UnownedSinceMs is when its owner's account was
-// deleted, zero while it has an owner. LastActiveAtMs is its last accepted
+// deleted, zero while the account its OwnerUserID names exists. LastActiveAtMs is its last accepted
 // sign-in or renewal, and LastRotatedAtMs its last rotation, zero before
 // the first. An identity a store holds nothing about has the zero state.
 type NonHumanIdentityState struct {
@@ -235,13 +235,17 @@ type NonHumanIdentityState struct {
 
 // NonHumanIdentitySweepPolicy is what a project lets its non-human
 // identities be. An identity that has an owner no longer, for longer than
-// OrphanGrace, is suspended; so is one that has not signed in or renewed for
-// Dormant, counted from its creation when it never has. Zero Dormant
-// suspends none for dormancy. A zero OrphanGrace suspends an unowned
-// identity at the next sweep.
+// OrphanGrace, is suspended; so is one that has been idle for Dormant,
+// counted from the later of its LastActiveAtMs and the last write to its
+// account (User.UpdatedAt, or its creation), so that one never signed in is
+// counted from its creation and one that was reactivated gets the whole
+// period again. Zero Dormant suspends none for dormancy. A zero OrphanGrace suspends an unowned
+// identity at the next sweep. Sessions are the limits its sessions live
+// under: one beyond them can never be renewed, and is deleted.
 type NonHumanIdentitySweepPolicy struct {
 	Dormant     time.Duration
 	OrphanGrace time.Duration
+	Sessions    NonHumanIdentitySessionLimits
 }
 
 // NonHumanIdentitySweep is what one sweep suspended: the identities it found
@@ -353,13 +357,13 @@ var (
 // under its id. SetNonHumanIdentityAllowedNetworks replaces an identity's
 // allowed networks, which the caller has validated.
 //
-// A store keeps UnownedSinceMs itself. Deleting the account of a human who
-// owns non-human identities (DeleteUser) does not delete them: in the same
-// step it clears each one's OwnerUserID and PendingOwnerUserID and sets its
-// UnownedSinceMs to now. SetAgentOwnership and SettleAgentTransfer clear
-// UnownedSinceMs when they give an identity an owner, and SetAgentOwnership
-// takes an empty expectedOwnerID for an identity that has none: it then
-// writes only while the identity is still unowned. Deleting a non-human
+// A store keeps UnownedSinceMs itself. Deleting the account of a human
+// (DeleteUser) leaves the non-human identities they own as they are, their
+// OwnerUserID still naming the account that is gone, which is what makes one
+// an orphan (isOrphanAgent); in the same step it sets the UnownedSinceMs of
+// each to now. Every write that changes an identity's OwnerUserID
+// (SetAgentOwnership, SettleAgentTransfer, ApplyAccountMerge) sets its
+// UnownedSinceMs back to zero in the same step. Deleting a non-human
 // identity's own account deletes its keys, the uses of its assertions, its
 // sessions and its state.
 //
@@ -370,8 +374,9 @@ var (
 //
 // SweepNonHumanIdentities does, each for up to limit rows: deletes the uses
 // of assertions that have expired; deletes the keys that stopped more than
-// NonHumanIdentityKeyRetention ago; deletes the sessions whose SessionRecord
-// is revoked or gone; and suspends, as SuspendNonHumanIdentities does one
+// NonHumanIdentityKeyRetention ago; deletes, each with its SessionRecord,
+// the sessions whose SessionRecord is revoked or gone and the ones beyond
+// policy.Sessions now; and suspends, as SuspendNonHumanIdentities does one
 // identity, each active non-human identity that policy finds unowned past
 // its grace or dormant. It returns the ids it suspended. It never waits on
 // a row another transaction holds: it skips the row, or takes rows in one

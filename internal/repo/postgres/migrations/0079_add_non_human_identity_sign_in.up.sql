@@ -1,0 +1,156 @@
+-- 0079_add_non_human_identity_sign_in.up.sql
+--
+-- A non-human identity signs in by itself, with a key of its own (ADR-0025).
+--
+-- Removed: the keys a provisioning service registered (ADR-0024). Their four
+-- tables are dropped with every row, which revokes all of them at once, and
+-- the non_human_identity_key_provisioner credentials, which authorize nothing
+-- any more, are deleted so that the kind can leave the CHECK. The accounts
+-- survive, without keys: each enrolls one after the upgrade
+-- (AddNonHumanIdentityKey).
+--
+-- Added, each under forced row-level security like every data-plane table:
+--   - non_human_identity_keys: the public keys an identity signs with. A
+--     public key is unique in its project for good, so a revoked key cannot
+--     be enrolled again. A key is never stored as revoked at or after its
+--     expiry (the _stops check), so "when it stops" is one expression, and
+--     the stops index is on it.
+--   - non_human_identity_assertions: the one-time ids of the assertions an
+--     identity has signed in, renewed or rotated with, kept until each
+--     assertion expires.
+--   - non_human_identity_sessions: the session a sign-in opens. Whether it
+--     was revoked is in the sessions row of the same sid, which is what an
+--     access token is checked against.
+--   - non_human_identity_states: what is kept about an identity beside its
+--     account: the networks it may sign in from, when it lost its owner,
+--     when it was last active and when it last rotated a key.
+--
+-- Two triggers on users keep unowned_since_ms. Deleting an account that owns
+-- none (owner_user_id = '', a human's) stamps each account it owned, whose
+-- owner_user_id goes on naming it; a change of an account's owner clears the
+-- stamp. They are triggers so that every writer of users is covered. Both
+-- set app.current_project_id for their statement and restore it, as the
+-- control-plane triggers of 0041 do.
+--
+-- Clock: clock_timestamp(), the database's, here and in every statement of
+-- the store.
+--
+-- Locks: DROP TABLE takes ACCESS EXCLUSIVE on each dropped table, and the
+-- CHECK swap on project_credentials, for as long as it takes to validate
+-- that small table. CREATE TRIGGER takes SHARE ROW EXCLUSIVE on users,
+-- which blocks writes to it, not reads, for a catalog change. lock_timeout
+-- bounds the wait to acquire each. On a timeout, or any failure, the file
+-- rolls back and version 79 is left dirty: `identity migrate force 78`, then
+-- `identity migrate` again.
+SET LOCAL lock_timeout = '10s';
+
+DROP TABLE non_human_identity_key_challenges;
+DROP TABLE non_human_identity_key_approvals;
+DROP TABLE non_human_identity_key_revoked_external_ids;
+DROP TABLE non_human_identity_keys;
+
+DELETE FROM project_credentials WHERE kind = 'non_human_identity_key_provisioner';
+ALTER TABLE project_credentials DROP CONSTRAINT project_credentials_kind_check;
+ALTER TABLE project_credentials ADD CONSTRAINT project_credentials_kind_check
+    CHECK (kind IN ('publishable','secret','mtls','directory_reader','tenant_operator','managed_child_reader','account_classifier'));
+
+CREATE TABLE non_human_identity_keys (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ id TEXT COLLATE "C" NOT NULL,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ algorithm TEXT NOT NULL CONSTRAINT non_human_identity_keys_algorithm_check CHECK (algorithm IN ('es256','eddsa')),
+ public_key BYTEA NOT NULL,
+ created_by TEXT NOT NULL,
+ created_at_ms BIGINT NOT NULL CONSTRAINT non_human_identity_keys_created_at_ms_check CHECK (created_at_ms > 0),
+ expires_at_ms BIGINT NOT NULL,
+ last_used_at_ms BIGINT NOT NULL DEFAULT 0,
+ revoked_at_ms BIGINT NOT NULL DEFAULT 0,
+ revocation_reason TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY (project_id, id),
+ CONSTRAINT non_human_identity_keys_public_key_key UNIQUE (project_id, public_key),
+ CONSTRAINT non_human_identity_keys_expires_check CHECK (expires_at_ms > created_at_ms),
+ CONSTRAINT non_human_identity_keys_stops_check CHECK (revoked_at_ms < expires_at_ms),
+ CONSTRAINT non_human_identity_keys_reason_check CHECK ((revoked_at_ms = 0) = (revocation_reason = ''))
+);
+CREATE INDEX non_human_identity_keys_identity_idx ON non_human_identity_keys (project_id, identity_id, created_at_ms DESC, id DESC);
+CREATE INDEX non_human_identity_keys_stops_idx
+    ON non_human_identity_keys (project_id, (CASE WHEN revoked_at_ms <> 0 THEN revoked_at_ms ELSE expires_at_ms END), id);
+ALTER TABLE non_human_identity_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE non_human_identity_keys FORCE ROW LEVEL SECURITY;
+CREATE POLICY non_human_identity_keys_project_isolation ON non_human_identity_keys
+    USING (project_id = current_setting('app.current_project_id', true));
+
+CREATE TABLE non_human_identity_assertions (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ jti TEXT COLLATE "C" NOT NULL,
+ expires_at_ms BIGINT NOT NULL,
+ PRIMARY KEY (project_id, identity_id, jti)
+);
+CREATE INDEX non_human_identity_assertions_sweep_idx ON non_human_identity_assertions (project_id, expires_at_ms, identity_id, jti);
+ALTER TABLE non_human_identity_assertions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE non_human_identity_assertions FORCE ROW LEVEL SECURITY;
+CREATE POLICY non_human_identity_assertions_project_isolation ON non_human_identity_assertions
+    USING (project_id = current_setting('app.current_project_id', true));
+
+CREATE TABLE non_human_identity_sessions (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ sid TEXT COLLATE "C" NOT NULL,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ key_id TEXT COLLATE "C" NOT NULL,
+ tenant_id TEXT NOT NULL DEFAULT '',
+ ip_address TEXT NOT NULL DEFAULT '',
+ user_agent TEXT NOT NULL DEFAULT '',
+ created_at_ms BIGINT NOT NULL,
+ renewed_at_ms BIGINT NOT NULL,
+ PRIMARY KEY (project_id, sid)
+);
+CREATE INDEX non_human_identity_sessions_identity_idx ON non_human_identity_sessions (project_id, identity_id, created_at_ms DESC, sid DESC);
+CREATE INDEX non_human_identity_sessions_key_idx ON non_human_identity_sessions (project_id, key_id);
+CREATE INDEX non_human_identity_sessions_renewed_idx ON non_human_identity_sessions (project_id, renewed_at_ms, sid);
+ALTER TABLE non_human_identity_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE non_human_identity_sessions FORCE ROW LEVEL SECURITY;
+CREATE POLICY non_human_identity_sessions_project_isolation ON non_human_identity_sessions
+    USING (project_id = current_setting('app.current_project_id', true));
+
+CREATE TABLE non_human_identity_states (
+ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ allowed_networks JSONB NOT NULL DEFAULT '[]' CONSTRAINT non_human_identity_states_allowed_networks_check CHECK (jsonb_typeof(allowed_networks) = 'array'),
+ unowned_since_ms BIGINT NOT NULL DEFAULT 0,
+ last_active_at_ms BIGINT NOT NULL DEFAULT 0,
+ last_rotated_at_ms BIGINT NOT NULL DEFAULT 0,
+ PRIMARY KEY (project_id, identity_id)
+);
+CREATE INDEX non_human_identity_states_unowned_idx ON non_human_identity_states (project_id, unowned_since_ms, identity_id) WHERE unowned_since_ms <> 0;
+ALTER TABLE non_human_identity_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE non_human_identity_states FORCE ROW LEVEL SECURITY;
+CREATE POLICY non_human_identity_states_project_isolation ON non_human_identity_states
+    USING (project_id = current_setting('app.current_project_id', true));
+
+CREATE FUNCTION mark_non_human_identities_unowned() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE prior_project TEXT := current_setting('app.current_project_id', true);
+BEGIN
+ PERFORM set_config('app.current_project_id', OLD.project_id, true);
+ INSERT INTO non_human_identity_states (project_id, identity_id, unowned_since_ms)
+  SELECT u.project_id, u.id, GREATEST(1, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT) FROM users u
+   WHERE u.project_id = OLD.project_id AND u.owner_user_id <> '' AND u.owner_user_id = OLD.id
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET unowned_since_ms = EXCLUDED.unowned_since_ms;
+ PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
+ RETURN NULL;
+END; $$;
+CREATE TRIGGER non_human_identity_owner_delete AFTER DELETE ON users FOR EACH ROW
+ WHEN (OLD.owner_user_id = '') EXECUTE FUNCTION mark_non_human_identities_unowned();
+
+CREATE FUNCTION mark_non_human_identity_owned() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE prior_project TEXT := current_setting('app.current_project_id', true);
+BEGIN
+ PERFORM set_config('app.current_project_id', NEW.project_id, true);
+ UPDATE non_human_identity_states SET unowned_since_ms = 0
+  WHERE project_id = NEW.project_id AND identity_id = NEW.id AND unowned_since_ms <> 0;
+ PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
+ RETURN NULL;
+END; $$;
+CREATE TRIGGER non_human_identity_owner_update AFTER UPDATE OF owner_user_id ON users FOR EACH ROW
+ WHEN (OLD.owner_user_id IS DISTINCT FROM NEW.owner_user_id) EXECUTE FUNCTION mark_non_human_identity_owned();
