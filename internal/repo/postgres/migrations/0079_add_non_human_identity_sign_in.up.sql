@@ -30,6 +30,17 @@
 --     account: the networks it may sign in from, when it lost its owner,
 --     when it was last active and when it last rotated a key.
 --
+--   The states of the accounts that exist now are written here, because
+--   nothing else will: v5 kept none of this. Each agent (kind 'agent' at this
+--   file; 0082 relabels it) gets last_active_at_ms = now, so that the first
+--   sweep after the upgrade measures dormancy from the upgrade and not from
+--   the account's creation, which would suspend, and so revoke the
+--   delegated grants of, every identity older than the dormancy period. An
+--   agent whose owner's account no longer exists, which v5 left naming it,
+--   also gets unowned_since_ms = now, because the trigger below only sees a
+--   deletion that happens after it exists: the orphan grace starts at the
+--   upgrade.
+--
 --   A session stores its absolute deadline (expires_at_ms) and its idle
 --   timeout when it opens, from the session policy then in force, so a
 --   renewal, a listing and the sweep judge it without that policy.
@@ -159,6 +170,24 @@ ALTER TABLE non_human_identity_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE non_human_identity_states FORCE ROW LEVEL SECURITY;
 CREATE POLICY non_human_identity_states_project_isolation ON non_human_identity_states
     USING (project_id = current_setting('app.current_project_id', true));
+
+-- Each project in turn, as the tables are under FORCE ROW LEVEL SECURITY,
+-- with app.current_project_id set for the transaction as 0082 does.
+DO $$
+DECLARE
+    project TEXT;
+    now_ms BIGINT := GREATEST(1, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT);
+BEGIN
+    FOR project IN SELECT id FROM projects LOOP
+        PERFORM set_config('app.current_project_id', project, true);
+        INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms, unowned_since_ms)
+         SELECT u.project_id, u.id, now_ms,
+                CASE WHEN EXISTS (SELECT 1 FROM users o WHERE o.project_id = u.project_id AND o.id = u.owner_user_id) THEN 0 ELSE now_ms END
+           FROM users u
+          WHERE u.project_id = project AND u.kind = 'agent';
+    END LOOP;
+    PERFORM set_config('app.current_project_id', '', true);
+END $$;
 
 CREATE FUNCTION mark_non_human_identities_unowned() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE prior_project TEXT := current_setting('app.current_project_id', true);

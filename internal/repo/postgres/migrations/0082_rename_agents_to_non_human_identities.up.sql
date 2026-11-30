@@ -8,9 +8,9 @@
 --   - users.kind: 'person' becomes 'human' and 'agent' becomes 'non_human'.
 --     The column is replaced, not updated: a new column whose default is
 --     'human' is a catalog change that writes no row, and only the
---     non-human rows are written, found through users_project_owner_idx.
---     An in-place UPDATE would rewrite every row of the table, and every
---     index entry with it, for a five-byte change.
+--     non-human rows (every row whose kind is 'agent') are written. An
+--     in-place UPDATE would rewrite every row of the table, and every index
+--     entry with it, for a five-byte change.
 --   - the tables, columns, constraints, indexes and policies of delegated
 --     access and of creation receipts;
 --   - the functions and triggers that revoke a delegated grant when its
@@ -35,6 +35,19 @@
 -- account can change kind without changing owner_user_id, which both
 -- triggers still watch.
 --
+-- A row v5's rules do not hold for is refused, not relabelled. 0038 added
+-- the three checks on kind NOT VALID and no migration ever validated them,
+-- so the database never proved them of the rows it holds, and a row edited
+-- by hand or restored from elsewhere may break them. The first statement of
+-- this file counts, per project, the accounts whose kind is neither 'person'
+-- nor 'agent', an agent with no owner, a person with an owner, and a person
+-- with a pending owner. If there are any it stops, before any lock is taken,
+-- and names the projects, the counts, the query that finds the rows and what
+-- to do about them: a relabel that took the column's default for such a row
+-- would turn an agent into a human, outside every control of a non-human
+-- identity. The repair is the operator's to choose (give the agent its
+-- owner, or make it a person), so nothing is guessed.
+--
 -- Re-created for the new column, all NOT VALID as 0038 left them (0083
 -- validates them): users_kind_check, users_non_human_identity_owner_check
 -- and users_non_human_identity_pending_owner_check. The partial index
@@ -58,6 +71,34 @@
 -- each. On a timeout, or any failure, the file rolls back and version 82 is
 -- left dirty: `identity migrate force 81`, then `identity migrate` again.
 SET LOCAL lock_timeout = '10s';
+
+-- Refuse a row the kind rules of v5 do not hold for, one project at a time as
+-- users is under FORCE ROW LEVEL SECURITY.
+DO $$
+DECLARE
+    broken CONSTANT TEXT := $broken$kind NOT IN ('person', 'agent')
+        OR (kind = 'agent') <> (owner_user_id <> '')
+        OR (pending_owner_user_id <> '' AND kind <> 'agent')$broken$;
+    project TEXT;
+    n BIGINT;
+    total BIGINT := 0;
+    found TEXT := '';
+BEGIN
+    FOR project IN SELECT id FROM projects ORDER BY id LOOP
+        PERFORM set_config('app.current_project_id', project, true);
+        EXECUTE format('SELECT count(*) FROM users WHERE project_id = %L AND (%s)', project, broken) INTO n;
+        IF n > 0 THEN
+            total := total + n;
+            found := found || format(E'\n  project %L: %s account(s)', project, n);
+        END IF;
+    END LOOP;
+    PERFORM set_config('app.current_project_id', '', true);
+    IF total > 0 THEN
+        RAISE EXCEPTION E'% account(s) break the rules of the v5 account kinds (an agent has an owner, a person has none, and no other kind exists), so the upgrade will not relabel them:%\nFind the rows of a project with\n  SELECT set_config(''app.current_project_id'', ''<project>'', false);\n  SELECT project_id, id, kind, owner_user_id, pending_owner_user_id FROM users WHERE project_id = ''<project>'' AND (%);\nGive each agent its owner (UPDATE users SET owner_user_id = ''<owner id>'' ...) or make it a person (UPDATE users SET kind = ''person'', owner_user_id = '''', pending_owner_user_id = '''' ...), as you intend. Then run `identity migrate force 81` and `identity migrate` again.',
+            total, found, broken
+        USING ERRCODE = 'check_violation';
+    END IF;
+END $$;
 
 -- Tables, then the columns, constraints, indexes and policies on them.
 ALTER TABLE agent_authorizations RENAME TO non_human_identity_authorizations;
@@ -318,9 +359,8 @@ DROP INDEX users_project_created_id_person_idx;
 ALTER TABLE users ADD COLUMN kind_next TEXT NOT NULL DEFAULT 'human';
 
 -- Each project in turn, as users and the grants are under FORCE ROW LEVEL
--- SECURITY. A non-human identity always has an owner (the CHECK dropped
--- above), so owner_user_id <> '' finds the rows through
--- users_project_owner_idx, and kind = 'agent' is what proves it.
+-- SECURITY. Every agent is relabelled, by its kind alone: the check at the top
+-- of this file has shown that each has an owner.
 DO $$
 DECLARE
     project TEXT;
@@ -328,7 +368,7 @@ BEGIN
     FOR project IN SELECT id FROM projects LOOP
         PERFORM set_config('app.current_project_id', project, true);
         UPDATE users SET kind_next = 'non_human'
-         WHERE project_id = project AND owner_user_id <> '' AND kind = 'agent';
+         WHERE project_id = project AND kind = 'agent';
         UPDATE non_human_identity_authorizations
            SET data_json = (data_json - 'AgentID') || jsonb_build_object('NonHumanIdentityID', data_json->'AgentID')
          WHERE project_id = project AND data_json ? 'AgentID';

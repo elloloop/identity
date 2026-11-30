@@ -49,6 +49,17 @@
 --     back to active starts its dormancy clock again, as a sign-in does (R9).
 --     users.kind is not rewritten.
 --
+-- The states of the accounts that exist now are written here, because
+-- nothing else will: v5 kept none of this. Each agent (kind 'agent' at this
+-- file; 0040 relabels it) gets last_active_at_ms = now, so that the first
+-- sweep after the upgrade measures dormancy from the upgrade and not from the
+-- account's creation, which would suspend, and so revoke the delegated grants
+-- of, every identity older than the dormancy period. An agent whose owner's
+-- account no longer exists, which v5 left naming it, also gets
+-- unowned_since_ms = now, because the owner_delete trigger only sees a
+-- deletion that happens after it exists: the orphan grace starts at the
+-- upgrade.
+--
 -- Clock: the database's, here and in every statement of the store, in
 -- milliseconds.
 BEGIN;
@@ -121,6 +132,12 @@ CREATE TABLE non_human_identity_states (
  FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE
 );
 CREATE INDEX non_human_identity_states_unowned_idx ON non_human_identity_states (project_id, unowned_since_ms, identity_id) WHERE unowned_since_ms <> 0;
+
+INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms, unowned_since_ms)
+ SELECT u.project_id, u.id, MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)),
+        CASE WHEN EXISTS (SELECT 1 FROM users o WHERE o.project_id = u.project_id AND o.id = u.owner_user_id)
+             THEN 0 ELSE MAX(1, CAST(ROUND(unixepoch('subsec')*1000) AS INTEGER)) END
+   FROM users u WHERE u.kind = 'agent';
 
 CREATE TRIGGER non_human_identity_owner_delete AFTER DELETE ON users
 WHEN OLD.owner_user_id = ''

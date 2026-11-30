@@ -60,7 +60,7 @@ BEGIN
     FOR project IN SELECT id FROM projects LOOP
         PERFORM set_config('app.current_project_id', project, true);
         UPDATE users SET kind_prev = 'agent'
-         WHERE project_id = project AND owner_user_id <> '' AND kind = 'non_human';
+         WHERE project_id = project AND kind = 'non_human';
         UPDATE non_human_identity_authorizations
            SET data_json = (data_json - 'NonHumanIdentityID') || jsonb_build_object('AgentID', data_json->'NonHumanIdentityID')
          WHERE project_id = project AND data_json ? 'NonHumanIdentityID';

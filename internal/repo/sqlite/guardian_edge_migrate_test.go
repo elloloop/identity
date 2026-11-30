@@ -17,6 +17,21 @@ import (
 // the migration under test.
 func migrateTo(t *testing.T, pool *sql.DB, version uint) {
 	t.Helper()
+	if err := migrateToErr(t, pool, version); err != nil {
+		t.Fatalf("migrate to %d: %v", version, err)
+	}
+}
+
+// migrateToErr is migrateTo that returns the migration's error, so a test can
+// see one refuse.
+func migrateToErr(t *testing.T, pool *sql.DB, version uint) error {
+	t.Helper()
+	return withMigrator(t, pool, func(m *migrate.Migrate) error { return m.Migrate(version) })
+}
+
+// withMigrator runs do with a migrator over pool and the embedded migrations.
+func withMigrator(t *testing.T, pool *sql.DB, do func(*migrate.Migrate) error) error {
+	t.Helper()
 	src, err := iofs.New(migrationFS, "migrations")
 	if err != nil {
 		t.Fatalf("open migrations source: %v", err)
@@ -29,9 +44,7 @@ func migrateTo(t *testing.T, pool *sql.DB, version uint) {
 	if err != nil {
 		t.Fatalf("init migrate: %v", err)
 	}
-	if err := m.Migrate(version); err != nil {
-		t.Fatalf("migrate to %d: %v", version, err)
-	}
+	return do(m)
 }
 
 // TestMigration0016_GuardianEdgeBackfill proves the 0016 up migration derives

@@ -23,6 +23,7 @@ DROP TRIGGER non_human_identity_owner_delete;
 DROP TRIGGER non_human_identity_owner_update;
 DROP TRIGGER non_human_identity_reactivated;
 
+DROP INDEX users_project_non_human_idx;
 DROP INDEX users_project_owner_idx;
 DROP INDEX users_project_pending_owner_idx;
 
