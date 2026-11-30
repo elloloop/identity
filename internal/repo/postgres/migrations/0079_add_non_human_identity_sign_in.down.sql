@@ -15,6 +15,8 @@ CREATE OR REPLACE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB 
  END
 $$;
 
+DROP TRIGGER non_human_identity_session_tenant ON non_human_identity_sessions;
+DROP FUNCTION require_non_human_identity_tenant_member();
 DROP TRIGGER non_human_identity_tenant_deleted ON tenants;
 DROP TRIGGER non_human_identity_tenant_stopped ON tenants;
 DROP TRIGGER non_human_identity_membership_removed ON tenant_memberships;

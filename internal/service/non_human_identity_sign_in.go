@@ -199,6 +199,9 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 		SID: generateSessionID(), IdentityID: a.identity.ID, KeyID: a.key.ID, TenantID: a.claims.Tenant,
 		IPAddress: ip, UserAgent: truncate(userAgent, maxStoredUserAgentBytes),
 	}, limits)
+	if errors.Is(err, ErrNonHumanIdentityTenantRefused) {
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("open session: %w", err)
 	}

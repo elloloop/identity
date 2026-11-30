@@ -16,6 +16,16 @@ import (
 // the surface area grows.
 const pgErrCodeUniqueViolation = "23505"
 
+// pgErrCodeTenantRefused is the SQLSTATE migration 0079's trigger raises for
+// a non-human identity's session in a tenant it may not sign in to.
+const pgErrCodeTenantRefused = "NHI01"
+
+// isPgError reports whether err carries the SQLSTATE code.
+func isPgError(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
 // wrapPgErr inspects a pgx error and maps recognised SQLSTATEs to the
 // service-layer sentinel errors. Unrecognised errors are returned
 // unchanged so callers can wrap them with their own context.

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,46 @@ func TestNonHumanIdentitySignIn_TenantFailsClosedWithoutMemberships(t *testing.T
 	_, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
 	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedTenant))
+}
+
+// memberTenants answers every membership read with an active membership.
+type memberTenants struct{}
+
+func (memberTenants) ListActiveTenantsForUser(context.Context, string, string, string) ([]*UserTenant, error) {
+	return nil, nil
+}
+
+func (memberTenants) GetActiveTenantForUser(_ context.Context, _, tenantID, _, _ string) (*UserTenant, error) {
+	return &UserTenant{TenantID: tenantID, Role: RoleMember}, nil
+}
+
+// A membership that ended after the sign-in read it, and before its session
+// was stored, refuses the sign-in where the session is stored: no session,
+// no token, and the refusal recorded as for a non-member.
+func TestNonHumanIdentitySignIn_MembershipEndedBeforeTheSessionIsStored(t *testing.T) {
+	f := newNHIFixture(t)
+	f.svc.tenantSelection = memberTenants{}
+	f.repo.nhiTenantRefused = map[string]bool{"tenant-1": true}
+	k := newNHIKey(t, false)
+	f.enroll(t, k)
+	token, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
+	assert.Nil(t, token)
+	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedTenant))
+	assert.Empty(t, f.repo.nhiSessions)
+}
+
+// A call refused to a non-human identity's token is recorded with the
+// identity, the call and why, and nothing of the request.
+func TestNonHumanIdentity_RefusedCallIsRecorded(t *testing.T) {
+	f := newNHIFixture(t)
+	const procedure = "/identity.v1.IdentityService/ChangePassword"
+	f.svc.RecordRefusedNonHumanIdentityCall(f.ctx, f.identity.ID, procedure, "203.0.113.7", "runner/1")
+	event := string(audit.EventNonHumanIdentityCallRefused)
+	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(event, f.identity.ID, f.identity.ID))
+	details := f.writer.detailsOf(event)
+	require.Len(t, details, 1)
+	assert.Equal(t, map[string]any{"procedure": procedure, "reason": "call_not_allowed"}, details[0])
 }
 
 // An admin role takes effect only while the project allows it: off, the
