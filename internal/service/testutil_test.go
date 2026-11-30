@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -516,6 +517,19 @@ func (r *fakeRepo) CreateUser(_ context.Context, u *User) (string, error) {
 func (r *fakeRepo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+func (r *fakeRepo) UpdateUserIfStatus(_ context.Context, userID, expectStatus string, fields map[string]any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[userID]
+	if !ok {
+		return fmt.Errorf("user %s: %w", userID, ErrNotFound)
+	}
+	if !strings.EqualFold(u.Status, expectStatus) || u.MergedIntoUserID != "" {
+		return fmt.Errorf("user %s: %w", userID, ErrAccountChanged)
+	}
 	return r.updateUserLocked(userID, fields)
 }
 

@@ -372,6 +372,15 @@ type Repository interface {
 	GetUser(ctx context.Context, userID string) (*User, error)
 	CreateUser(ctx context.Context, u *User) (string, error) // returns node ID
 	UpdateUser(ctx context.Context, userID string, fields map[string]any) error
+	// UpdateUserIfStatus is UpdateUser that applies fields only while the
+	// stored user still holds expectStatus (compared case-insensitively; ""
+	// matches a user with no status) and has not been merged away, which
+	// retires an account for good. It lets a writer that read a status and
+	// decided from it keep another writer's later change: a deletion
+	// scheduled, a consent hold, a merge, a deactivation. A user that is gone
+	// is ErrNotFound; one that no longer holds the expectation is
+	// ErrAccountChanged, with nothing written.
+	UpdateUserIfStatus(ctx context.Context, userID, expectStatus string, fields map[string]any) error
 	// DeleteUser physically removes the user and every user_id-keyed
 	// record, synchronously, on every driver. This covers the durable
 	// identity/auth material — sessions, refresh tokens, oauth identities,
@@ -1349,6 +1358,10 @@ var (
 	ErrPermissionDenied = errors.New("permission denied")
 	ErrInvalidArgument  = errors.New("invalid argument")
 	ErrNotFound         = errors.New("not found")
+	// ErrAccountChanged is a conditional write to an account that no longer
+	// holds the status the writer read, or was merged away since. Nothing was
+	// written; the caller reads the account again.
+	ErrAccountChanged = errors.New("the account changed since it was read")
 	// ErrUnavailable is a transient failure of the store that a step the
 	// request cannot skip depends on, so it fails rather than proceeding
 	// without that step. Maps to CodeUnavailable: the caller may try again.

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -448,6 +449,19 @@ func (r *Repo) CreateUser(_ context.Context, u *service.User) (string, error) {
 func (r *Repo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+func (r *Repo) UpdateUserIfStatus(_ context.Context, userID, expectStatus string, fields map[string]any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[userID]
+	if !ok {
+		return fmt.Errorf("user %s: %w", userID, service.ErrNotFound)
+	}
+	if !strings.EqualFold(u.Status, expectStatus) || u.MergedIntoUserID != "" {
+		return fmt.Errorf("user %s: %w", userID, service.ErrAccountChanged)
+	}
 	return r.updateUserLocked(userID, fields)
 }
 

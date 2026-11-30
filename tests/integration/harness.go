@@ -1019,6 +1019,19 @@ func (r *MemRepo) UpdateUser(_ context.Context, userID string, fields map[string
 	return r.updateUserLocked(userID, fields)
 }
 
+func (r *MemRepo) UpdateUserIfStatus(_ context.Context, userID, expectStatus string, fields map[string]any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[userID]
+	if !ok {
+		return fmt.Errorf("user %s: %w", userID, service.ErrNotFound)
+	}
+	if !strings.EqualFold(u.Status, expectStatus) || u.MergedIntoUserID != "" {
+		return fmt.Errorf("user %s: %w", userID, service.ErrAccountChanged)
+	}
+	return r.updateUserLocked(userID, fields)
+}
+
 // updateUserLocked is UpdateUser with r.mu held.
 func (r *MemRepo) updateUserLocked(userID string, fields map[string]any) error {
 	u, ok := r.users[userID]

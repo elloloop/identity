@@ -439,8 +439,10 @@ var userFieldColumns = map[string]struct {
 
 // userUpdateStatement is the UPDATE that writes fields on userID of
 // projectID and its arguments, or "" when none of fields maps to a column.
-// UpdateUser runs it alone and AcceptInvitation inside its transaction.
-func userUpdateStatement(projectID, userID string, fields map[string]any) (string, []any) {
+// UpdateUser runs it alone and AcceptInvitation inside its transaction. A
+// non-nil expectStatus adds the guard of UpdateUserIfStatus: the row must
+// still hold that status (case-insensitively) and not be merged away.
+func userUpdateStatement(projectID, userID string, expectStatus *string, fields map[string]any) (string, []any) {
 	sets := make([]string, 0, len(fields))
 	args := make([]any, 0, len(fields)+2)
 	idx := 1
@@ -481,10 +483,12 @@ func userUpdateStatement(projectID, userID string, fields map[string]any) (strin
 		return "", nil
 	}
 	args = append(args, projectID, userID)
-	return fmt.Sprintf(
-		`UPDATE users SET %s WHERE project_id = $%d AND id = $%d`,
-		strings.Join(sets, ", "), idx, idx+1,
-	), args
+	where := fmt.Sprintf("project_id = $%d AND id = $%d", idx, idx+1)
+	if expectStatus != nil {
+		where += fmt.Sprintf(" AND lower(status) = lower($%d) AND merged_into_user_id = ''", idx+2)
+		args = append(args, *expectStatus)
+	}
+	return fmt.Sprintf(`UPDATE users SET %s WHERE %s`, strings.Join(sets, ", "), where), args
 }
 
 func (r *pgRepository) UpdateUser(ctx context.Context, userID string, fields map[string]any) error {
@@ -494,13 +498,42 @@ func (r *pgRepository) UpdateUser(ctx context.Context, userID string, fields map
 	if len(fields) == 0 {
 		return nil
 	}
-	q, args := userUpdateStatement(r.projectID, userID, fields)
+	q, args := userUpdateStatement(r.projectID, userID, nil, fields)
 	if q == "" {
 		return nil
 	}
 	email, _ := fields["email"].(string)
 	_, err := r.execHoldingAddress(ctx, "UpdateUser", email, q, args...)
 	return err
+}
+
+func (r *pgRepository) UpdateUserIfStatus(ctx context.Context, userID, expectStatus string, fields map[string]any) error {
+	if userID == "" {
+		return errors.New("postgres: UpdateUserIfStatus: missing user id")
+	}
+	q, args := userUpdateStatement(r.projectID, userID, &expectStatus, fields)
+	if q == "" {
+		return errors.New("postgres: UpdateUserIfStatus: no writable fields")
+	}
+	email, _ := fields["email"].(string)
+	tag, err := r.execHoldingAddress(ctx, "UpdateUserIfStatus", email, q, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// No row matched: the user is gone, or no longer holds the expectation.
+	var exists bool
+	if err := r.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE project_id = $1 AND id = $2)`, r.projectID, userID,
+	).Scan(&exists); err != nil {
+		return wrapPgErr("UpdateUserIfStatus", err)
+	}
+	if !exists {
+		return fmt.Errorf("postgres: UpdateUserIfStatus: user %s: %w", userID, service.ErrNotFound)
+	}
+	return fmt.Errorf("postgres: UpdateUserIfStatus: user %s: %w", userID, service.ErrAccountChanged)
 }
 
 // userDeleteNonFKTables lists the user-keyed tables whose user_id column

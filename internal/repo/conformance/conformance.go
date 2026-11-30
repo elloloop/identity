@@ -2931,6 +2931,7 @@ func RunConformance(t *testing.T, driver Driver) {
 	runEmailFoldConformance(t, driver)
 	runAccountAddressConformance(t, driver)
 	runMergedIntoConformance(t, driver)
+	runConditionalUpdateConformance(t, driver)
 	runRecoveryEmailConformance(t, driver)
 	runPhoneClaimConformance(t, driver)
 	runPasswordChangeRequiredConformance(t, driver)

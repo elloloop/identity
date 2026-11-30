@@ -42,7 +42,7 @@ func (r *sqliteRepository) AcceptInvitation(ctx context.Context, a service.Invit
 	if err := r.requireInviterAdmitted(ctx, tx, a); err != nil {
 		return err
 	}
-	if q, args := userUpdateStatement(r.projectID, a.UserID, a.Activation); q != "" {
+	if q, args := userUpdateStatement(r.projectID, a.UserID, nil, a.Activation); q != "" {
 		if _, err := tx.Exec(ctx, q, args...); err != nil {
 			return wrapErr(op+"(user)", err)
 		}

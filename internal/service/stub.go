@@ -59,6 +59,10 @@ func (StubRepository) UpdateUser(context.Context, string, map[string]any) error 
 	return ErrServiceUnavailable
 }
 
+func (StubRepository) UpdateUserIfStatus(context.Context, string, string, map[string]any) error {
+	return ErrServiceUnavailable
+}
+
 func (StubRepository) DeleteUser(context.Context, string) error {
 	return ErrServiceUnavailable
 }
