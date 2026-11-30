@@ -109,9 +109,9 @@ func TestRedTeamRoles_NonHumanTenantAdminIssuesAManagedAccountSetUpLink(t *testi
 	mt := newManagedTenant(t, s.RedesignHarness, "rt-setup")
 	identityOwner := s.human(t, "identity-owner", "member", true)
 	identity := s.identity(t, identityOwner)
-	_, err := mt.owner.client.AddNonHumanIdentityTenantMember(ctx, connect.NewRequest(&identitypb.AddNonHumanIdentityTenantMemberRequest{TenantId: mt.tenantID, NonHumanIdentityId: identity}))
-	require.NoError(t, err)
-	_, err = mt.owner.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: mt.tenantID, UserId: identity, Role: "admin"}))
+	// The operator makes the identity the tenant's admin: a tenant owner with
+	// no authority over the identity may not (ADR-0025 §8).
+	_, err := s.adminClient(harnessAdminSecret).AdminAddTenantAdmin(ctx, connect.NewRequest(&identitypb.AdminAddTenantAdminRequest{ProjectId: s.ProjectID, TenantId: mt.tenantID, UserId: identity, Role: "admin"}))
 	require.NoError(t, err)
 	c := s.AuthedClient(s.signInToTenant(t, identity, s.enroll(t, identity, newKey(t)), mt.tenantID).GetAccessToken())
 
@@ -150,9 +150,9 @@ func TestRedTeamRoles_NonHumanTenantAdminRedirectsAPendingSetUpLink(t *testing.T
 	mt := newManagedTenant(t, s.RedesignHarness, "rt-redirect")
 	identityOwner := s.human(t, "identity-owner", "member", true)
 	identity := s.identity(t, identityOwner)
-	_, err := mt.owner.client.AddNonHumanIdentityTenantMember(ctx, connect.NewRequest(&identitypb.AddNonHumanIdentityTenantMemberRequest{TenantId: mt.tenantID, NonHumanIdentityId: identity}))
-	require.NoError(t, err)
-	_, err = mt.owner.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: mt.tenantID, UserId: identity, Role: "admin"}))
+	// The operator makes the identity the tenant's admin: a tenant owner with
+	// no authority over the identity may not (ADR-0025 §8).
+	_, err := s.adminClient(harnessAdminSecret).AdminAddTenantAdmin(ctx, connect.NewRequest(&identitypb.AdminAddTenantAdminRequest{ProjectId: s.ProjectID, TenantId: mt.tenantID, UserId: identity, Role: "admin"}))
 	require.NoError(t, err)
 	c := s.AuthedClient(s.signInToTenant(t, identity, s.enroll(t, identity, newKey(t)), mt.tenantID).GetAccessToken())
 
@@ -249,19 +249,20 @@ func TestRedTeamRoles_AStrangersTenantLocksAnIdentityFromItsOwner(t *testing.T) 
 
 	stranger := s.human(t, "stranger", "member", false)
 	tenant := tenantOf(t, stranger, "acme-trap")
-	addToTenant(t, stranger, tenant, identity)
-	_, err := stranger.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: tenant, UserId: identity, Role: "admin"}))
-	require.NoError(t, err)
+	// Adding an identity to a tenant takes authority over the identity as well
+	// as over the tenant (ADR-0025 §8): the stranger has the one, not the other.
+	_, err := stranger.client.AddNonHumanIdentityTenantMember(ctx, connect.NewRequest(&identitypb.AddNonHumanIdentityTenantMemberRequest{TenantId: tenant, NonHumanIdentityId: identity}))
+	requireRefusedAs(t, "a stranger adding another's identity to their tenant", err, connect.CodePermissionDenied)
 
 	assert.NoError(t, addKey(victim, addKeyRequest(identity, newKey(t))), "the owner can no longer add a key to its own identity")
 	_, err = victim.client.DeactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	require.NoError(t, err)
 	_, err = victim.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	assert.NoError(t, err, "the owner can no longer reactivate its own identity")
+	_, err = victim.client.DeactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
+	require.NoError(t, err)
 	_, err = projectAdmin.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	assert.NoError(t, err, "a project admin can no longer reactivate the identity")
-	_, err = victim.client.RemoveTenantMember(ctx, connect.NewRequest(&identitypb.RemoveTenantMemberRequest{TenantId: tenant, UserId: identity}))
-	assert.NoError(t, err, "the owner cannot take its identity out of the stranger's tenant")
 }
 
 // The project's own invitations have the same gap ("in the tenant and in the
