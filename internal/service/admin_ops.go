@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -73,12 +72,6 @@ func (s *AdminService) listAccounts(
 	if limit > 500 {
 		limit = 500
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeUser, nil)
 	if err != nil {
@@ -104,25 +97,16 @@ func (s *AdminService) listAccounts(
 		filtered = append(filtered, n)
 	}
 
-	totalCount := len(filtered)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = filtered[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(filtered, cursor, limit)
+	if err != nil {
+		return nil, "", 0, err
 	}
 
 	users := make([]*User, 0, len(page))
 	for _, n := range page {
 		users = append(users, userFromNode(n))
 	}
-	return users, nextCursor, totalCount, nil
+	return users, nextCursor, len(filtered), nil
 }
 
 // GetUser returns a single user by ID.

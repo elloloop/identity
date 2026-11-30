@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -158,30 +157,15 @@ func (s *GroupService) ListGroups(ctx context.Context, actorID, cursor string, l
 	if limit <= 0 {
 		limit = 20
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeWorkingGroup, nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("list groups: %w", err)
 	}
 
-	totalCount := len(nodes)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = nodes[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(nodes, cursor, limit)
+	if err != nil {
+		return nil, "", err
 	}
 
 	groups := make([]*Group, 0, len(page))
