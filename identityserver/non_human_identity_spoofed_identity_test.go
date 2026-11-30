@@ -196,7 +196,7 @@ func TestSpoofedIdentityHeaders_DoNotRaiseAHumansRole(t *testing.T) {
 // is neither a human's nor a non-human identity's is refused.
 func TestTokenOfAnUnknownKind_IsRefused(t *testing.T) {
 	s := startSpoofStack(t)
-	for _, kind := range []string{"robot", "service", "Human", "AGENT", " "} {
+	for _, kind := range []string{"agent", "person", "robot", "service", "Human", "NON_HUMAN", " "} {
 		status, code := s.call(t, "GetCurrentUser", map[string]string{"Authorization": "Bearer " + s.token(t, s.member, kind, service.RoleMember)})
 		if status == http.StatusOK || code != "permission_denied" {
 			t.Errorf("a token of kind %q was served: %d %s", kind, status, code)
