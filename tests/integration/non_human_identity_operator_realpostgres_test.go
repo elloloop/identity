@@ -116,7 +116,7 @@ func TestNonHumanIdentityOperator_StaysInTheProjectItNames(t *testing.T) {
 	s := startOperatorStack(t)
 	ctx := context.Background()
 	operator := s.adminClient(harnessAdminSecret)
-	created, err := operator.AdminCreateProject(ctx, connect.NewRequest(&identitypb.AdminCreateProjectRequest{Name: "other"}))
+	created, err := operator.AdminCreateProject(ctx, connect.NewRequest(&identitypb.AdminCreateProjectRequest{Name: "other", StorageScopeId: "operator-other-" + s.ProjectID}))
 	require.NoError(t, err)
 	other := created.Msg.GetProjectId()
 
@@ -182,8 +182,10 @@ func TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant(t *testing.T) {
 	require.NoError(t, err)
 	identity := created.Msg.GetNonHumanIdentity().GetId()
 	key := newKey(t)
-	_, err = s.adminClient(harnessAdminSecret).AdminAddNonHumanIdentityKey(ctx, connect.NewRequest(&identitypb.AdminAddNonHumanIdentityKeyRequest{ProjectId: s.ProjectID, Request: addKeyRequest(identity, key)}))
+	added, err := s.adminClient(harnessAdminSecret).AdminAddNonHumanIdentityKey(ctx, connect.NewRequest(&identitypb.AdminAddNonHumanIdentityKeyRequest{ProjectId: s.ProjectID, Request: addKeyRequest(identity, key)}))
 	require.NoError(t, err)
+	// The server names the key; its assertions carry that id.
+	key.ID = added.Msg.GetKey().GetKeyId()
 	s.mustSignIn(t, identity, key)
 
 	// An Ed25519 key of small order admits forged signatures: the operator

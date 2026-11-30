@@ -102,7 +102,9 @@ challenge, so an unauthenticated caller can use up nothing the identity needs.</
 <tr><td><code>aud</code></td><td>one value: the issuer of Identity's tokens, then <code>/projects/</code>, then the project id</td></tr>
 <tr><td><code>iat</code>, <code>exp</code></td><td>whole seconds; <code>exp</code> at most <strong>60 seconds</strong> after <code>iat</code></td></tr>
 <tr><td><code>jti</code></td><td>22 to 128 characters of the URL-safe alphabet (at least 128 bits); <strong>single use</strong></td></tr>
-<tr><td><code>tenant</code></td><td>optional: a tenant to sign in to</td></tr>
+<tr><td><code>tenant</code></td><td>optional: a tenant to sign in to, which needs
+<code>GATEWAY_TENANT_SELECTION_ENABLED</code>, as a human's tenant selection does;
+without it a sign-in that names a tenant is refused</td></tr>
 </tbody>
 </table>
 <p>The store judges the assertion in one step and on its own clock: the key is the

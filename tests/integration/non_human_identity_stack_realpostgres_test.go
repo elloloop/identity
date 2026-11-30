@@ -54,6 +54,9 @@ func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *n
 	t.Helper()
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
 		enableNonHumanIdentities(c)
+		// A session in a tenant, a human's or an identity's, needs tenant
+		// selection: without it no token may name a tenant.
+		c.TenantSelectionEnabled = true
 		c.SessionCacheTTLSeconds = 0
 		for _, m := range mutate {
 			m(c)
@@ -63,24 +66,27 @@ func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *n
 	if !ok {
 		t.Fatalf("%T does not implement service.NonHumanIdentityRepository", h.Stores.users)
 	}
-	return &nonHumanIdentityStack{RedesignHarness: h, Client: brandedClient(h, ""), store: store, users: h.Stores.users}
+	s := &nonHumanIdentityStack{RedesignHarness: h, Client: brandedClient(h, ""), store: store, users: h.Stores.users}
+	s.projectConfig(t, nil)
+	return s
 }
 
-// settings replaces the project's non_human_identities section, keeping its
-// access open.
+// settings replaces the project's non_human_identities section, keeping the
+// stack's baseline (projectConfig).
 func (s *nonHumanIdentityStack) settings(t *testing.T, section map[string]any) {
 	t.Helper()
 	s.projectConfig(t, map[string]any{"non_human_identities": section})
 }
 
-// projectConfig replaces the project's config with sections, keeping its
-// access open.
+// projectConfig replaces the project's config with sections over the
+// stack's baseline: access open, and humans may create tenants, as the
+// tenant cases do.
 func (s *nonHumanIdentityStack) projectConfig(t *testing.T, sections map[string]any) {
 	t.Helper()
 	ctx := context.Background()
 	_, version, err := s.Stores.controlPlane.GetProjectConfig(ctx, s.ProjectID)
 	require.NoError(t, err)
-	config := map[string]any{"access": map[string]any{"mode": "open"}}
+	config := map[string]any{"access": map[string]any{"mode": "open"}, "tenants": map[string]any{"self_service": true}}
 	for k, v := range sections {
 		config[k] = v
 	}
@@ -97,7 +103,13 @@ func (s *nonHumanIdentityStack) audience() string {
 // stackHuman is a human of the stack's project signed in over the wire.
 type stackHuman struct {
 	id, email, token string
-	client           identityconnectgen.IdentityServiceClient
+	// refresh is the refresh token of the human's session: Logout ends the
+	// session it names.
+	refresh string
+	// recoveryCodes are the one-time codes of the human's second factor,
+	// when it has one: each completes one TOTP challenge.
+	recoveryCodes []string
+	client        identityconnectgen.IdentityServiceClient
 }
 
 // human makes a verified human of role in the project and signs it in, with
@@ -116,14 +128,18 @@ func (s *nonHumanIdentityStack) human(t *testing.T, label, role string, secondFa
 	require.NoError(t, err)
 	login, err := s.Client.PasswordLogin(ctx, connect.NewRequest(&identitypb.PasswordLoginRequest{Email: email, Password: nonHumanIdentityStackPassword}))
 	require.NoError(t, err)
-	token := login.Msg.GetAccessToken()
+	token, refresh := login.Msg.GetAccessToken(), login.Msg.GetRefreshToken()
+	var recoveryCodes []string
 	if secondFactor {
-		token = s.withSecondFactor(t, email, token)
+		token, refresh, recoveryCodes = s.withSecondFactor(t, email, token)
 	}
-	return &stackHuman{id: id, email: email, token: token, client: s.AuthedClient(token)}
+	return &stackHuman{id: id, email: email, token: token, refresh: refresh, recoveryCodes: recoveryCodes, client: s.AuthedClient(token)}
 }
 
-func (s *nonHumanIdentityStack) withSecondFactor(t *testing.T, email, token string) string {
+// withSecondFactor sets a TOTP second factor up for the human and signs in
+// again proving it, returning the new session's access and refresh tokens and
+// the factor's recovery codes.
+func (s *nonHumanIdentityStack) withSecondFactor(t *testing.T, email, token string) (string, string, []string) {
 	t.Helper()
 	ctx := context.Background()
 	client := s.AuthedClient(token)
@@ -139,7 +155,7 @@ func (s *nonHumanIdentityStack) withSecondFactor(t *testing.T, email, token stri
 		Code:             generateTotpCodeAt(t, setup.Msg.GetSecret(), time.Now().Add(30*time.Second)),
 	}))
 	require.NoError(t, err)
-	return signedIn.Msg.GetAccessToken()
+	return signedIn.Msg.GetAccessToken(), signedIn.Msg.GetRefreshToken(), setup.Msg.GetRecoveryCodes()
 }
 
 // identity creates a non-human identity owner owns, over the wire.

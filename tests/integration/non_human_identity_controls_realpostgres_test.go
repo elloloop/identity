@@ -62,7 +62,8 @@ func TestNonHumanIdentityEnrollment_RequiresAuthorityAndAFreshSecondFactorSessio
 	requireRefusedAs(t, "an identity adding a key to itself", addKey(self, addKeyRequest(identity, newKey(t))), connect.CodePermissionDenied)
 	requireRefusedAs(t, "an identity adding a key to another", addKey(self, addKeyRequest(itsIdentity, newKey(t))), connect.CodePermissionDenied)
 
-	_, err := owner.client.Logout(ctx, connect.NewRequest(&identitypb.LogoutRequest{}))
+	// A human's Logout ends the session its refresh token names.
+	_, err := owner.client.Logout(ctx, connect.NewRequest(&identitypb.LogoutRequest{RefreshToken: owner.refresh}))
 	require.NoError(t, err)
 	requireRefusedAs(t, "a session that ended", addKey(owner, addKeyRequest(identity, newKey(t))), connect.CodeUnauthenticated, connect.CodeFailedPrecondition)
 
@@ -463,7 +464,7 @@ func TestNonHumanIdentityControls_KillSwitchScopes(t *testing.T) {
 	for _, e := range events.Msg.GetEvents() {
 		var details map[string]any
 		_ = json.Unmarshal([]byte(e.GetDetails()), &details)
-		if _, counted := details["count"]; counted && e.GetSuccess() {
+		if _, counted := details["suspended"]; counted && e.GetEventType() == "non_human_identity_kill_switch" && e.GetSuccess() {
 			invocations++
 		}
 	}
@@ -507,7 +508,15 @@ func TestNonHumanIdentityControls_RecoveryHoldRefusesStateChanges(t *testing.T) 
 	require.NoError(t, err)
 	held, err := s.Client.VerifyEmailLoginCode(ctx, connect.NewRequest(&identitypb.VerifyEmailLoginCodeRequest{Email: spare, Code: s.codeMailedTo(t, spare)}))
 	require.NoError(t, err)
-	c := s.AuthedClient(held.Msg.GetAccessToken())
+	// The owner has TOTP: the code proved the recovery address, and the
+	// second factor completes the sign-in, into a session the hold binds.
+	require.True(t, held.Msg.GetTotpRequired())
+	signedIn, err := s.Client.VerifyTotp(ctx, connect.NewRequest(&identitypb.VerifyTotpRequest{
+		LoginChallengeId: held.Msg.GetLoginChallengeId(),
+		Code:             owner.recoveryCodes[0],
+	}))
+	require.NoError(t, err)
+	c := s.AuthedClient(signedIn.Msg.GetAccessToken())
 
 	_, err = c.ListNonHumanIdentityKeys(ctx, connect.NewRequest(&identitypb.ListNonHumanIdentityKeysRequest{NonHumanIdentityId: identity}))
 	require.NoError(t, err, "a held session may read")
