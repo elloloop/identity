@@ -439,7 +439,7 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 		fields["status"] = status
 	}
 	unverified := unverifyOnEmailChange(fields, existing, email)
-	if err := s.writeUser(ctx, existing, fields, changesStatus); err != nil {
+	if err := s.writeUser(ctx, existing, fields); err != nil {
 		return scim.User{}, err
 	}
 	if unverified {
@@ -467,18 +467,18 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 	return toSCIMUser(updated), nil
 }
 
-// writeUser stores fields on existing, the account as the write read it. A
-// write that changes the account's status holds only while the account still
-// has the status the write decided from: another writer may have scheduled its
-// deletion, put it behind a parental-consent hold, merged it away or
-// deactivated it since, and a status written over that undoes it. A lost race
-// is scim.ErrChanged with nothing written, the same refusal the admin
-// reactivation gives. A write that leaves the status alone cannot undo a
-// status change, so it needs no such hold.
-func (s *repoSCIMStore) writeUser(ctx context.Context, existing *service.User, fields map[string]any, changesStatus bool) error {
-	if !changesStatus {
-		return mapStoreErr(s.repo.UpdateUser(ctx, existing.ID, fields))
-	}
+// writeUser stores fields on existing, the account as the write read it. Every
+// write holds only while the account still has the status it was read with
+// and is not merged away: the write was judged on that read (whether it may
+// change the status, whether the account is SCIM's to change at all), and
+// another writer may have scheduled its deletion, put it behind a
+// parental-consent hold, merged it away or deactivated it since. A status
+// written over that would undo it, and a profile written to a merged-away
+// account would land on an account SCIM no longer addresses. A lost race is
+// scim.ErrChanged with nothing written, the same refusal the admin
+// reactivation gives; an identity provider reads the account again and
+// retries.
+func (s *repoSCIMStore) writeUser(ctx context.Context, existing *service.User, fields map[string]any) error {
 	err := s.repo.UpdateUserIfStatus(ctx, existing.ID, existing.Status, fields)
 	if errors.Is(err, service.ErrAccountChanged) {
 		return fmt.Errorf("%w: the account changed while it was being updated; read it again and retry", scim.ErrChanged)
@@ -599,7 +599,7 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 	// Stamp updated_at so meta.lastModified reflects the change.
 	fields["updated_at"] = time.Now().UnixMilli()
 
-	if err := s.writeUser(ctx, existing, fields, changesStatus); err != nil {
+	if err := s.writeUser(ctx, existing, fields); err != nil {
 		return scim.User{}, err
 	}
 	if unverified {

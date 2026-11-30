@@ -68,10 +68,10 @@ var scimStatusWrites = map[string]func(s *repoSCIMStore, id, email string, activ
 	},
 }
 
-// A write that sets a status holds only to the status SCIM read, so another
-// writer's change in between survives. A write that leaves the status alone
-// does not: it cannot undo that change.
-func TestRepoSCIMStore_StatusWriteHoldsToTheStatusItRead(t *testing.T) {
+// Every SCIM write holds to the status SCIM read, so another writer's change
+// in between survives, and a write judged on the read lands only on the
+// account as it was read.
+func TestRepoSCIMStore_WriteHoldsToTheStatusItRead(t *testing.T) {
 	for path, write := range scimStatusWrites {
 		for _, tc := range []struct {
 			name   string
@@ -82,7 +82,7 @@ func TestRepoSCIMStore_StatusWriteHoldsToTheStatusItRead(t *testing.T) {
 			{"deactivate", service.StatusActive, false, ptr(service.StatusActive)},
 			{"deactivate a pending account", service.StatusPendingDeletion, false, ptr(service.StatusPendingDeletion)},
 			{"reactivate", service.StatusDeactivated, true, ptr(service.StatusDeactivated)},
-			{"profile only", service.StatusActive, true, nil},
+			{"profile only", service.StatusActive, true, ptr(service.StatusActive)},
 		} {
 			t.Run(path+"/"+tc.name, func(t *testing.T) {
 				fr := &scimFakeRepo{user: &service.User{ID: "u1", Email: "ann@example.test", Status: tc.read}}
