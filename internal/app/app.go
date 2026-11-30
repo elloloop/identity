@@ -328,6 +328,13 @@ func rateLimitWindow(cfg *config.Config) time.Duration {
 	return window
 }
 
+// nonHumanIdentityLimiter is the budget of signed attempts per non-human
+// identity, over the same window as every per-address limit: a window left
+// unset is the default minute, never one that renews on every attempt.
+func nonHumanIdentityLimiter(cfg *config.Config) *middleware.FixedWindowLimiter {
+	return middleware.NewFixedWindowLimiter(rateLimitWindow(cfg), cfg.RateLimitNonHumanIdentityPerIdentity, 0)
+}
+
 // buildRateLimits maps the unauthenticated, abuse-prone RPC paths to
 // per-IP fixed-window limiters from config. Extracted from New so the
 // wiring (which path gets which quota) is unit-testable without standing up
@@ -926,8 +933,7 @@ func New(deps Deps) (*Built, error) {
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
 		WithReturnAllowlist(returnAllow).
-		WithNonHumanIdentityLimiter(middleware.NewFixedWindowLimiter(
-			time.Duration(deps.Config.RateLimitWindowSeconds)*time.Second, deps.Config.RateLimitNonHumanIdentityPerIdentity, 0))
+		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
 	// Dispatch credential emails asynchronously in the served deployment so SMTP
 	// latency cannot time the gated send/no-send decision. Tests that read the
 	// mailer synchronously opt out via Deps.SynchronousEmailSend.
@@ -1002,9 +1008,7 @@ func New(deps Deps) (*Built, error) {
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
-	if controlAdminSvc != nil && deps.ProjectScopes != nil {
-		controlAdminSvc.WithNonHumanIdentities(authSvc, membershipSvc, deps.ProjectScopes)
-	}
+	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))

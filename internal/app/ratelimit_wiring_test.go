@@ -849,3 +849,17 @@ func TestBuildRateLimits_AdminHelpLimitedWithManagedAccounts(t *testing.T) {
 	assert.True(t, limit.Allow("9.9.9.9", now))
 	assert.False(t, limit.Allow("9.9.9.9", now), "the third request in the window is over the budget")
 }
+
+// The per-identity sign-in budget counts over the same window as every
+// per-address limit: a window left at zero is the default minute, not one
+// that renews on every attempt and so never limits.
+func TestNonHumanIdentityLimiter_ZeroWindowIsTheDefaultMinute(t *testing.T) {
+	for _, window := range []int{0, -5, 60} {
+		limiter := nonHumanIdentityLimiter(&config.Config{RateLimitWindowSeconds: window, RateLimitNonHumanIdentityPerIdentity: 2})
+		now := time.Now()
+		assert.True(t, limiter.Allow("acme\x00identity", now), "window %d: first", window)
+		assert.True(t, limiter.Allow("acme\x00identity", now.Add(time.Second)), "window %d: second", window)
+		assert.False(t, limiter.Allow("acme\x00identity", now.Add(2*time.Second)), "window %d: a third within the minute", window)
+		assert.True(t, limiter.Allow("acme\x00identity", now.Add(time.Minute+time.Second)), "window %d: the next window", window)
+	}
+}
