@@ -60,6 +60,8 @@ func TestNonHumanIdentityGate_DefaultDeny(t *testing.T) {
 		{"a call added later", "/identity.v1.IdentityService/SomethingAddedLater", service.UserKindAgent, service.RoleAdmin, true},
 		{"admin call as a member", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindAgent, service.RoleMember, true},
 		{"admin call as an admin", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindAgent, service.RoleAdmin, false},
+		{"a password reset for another account, even as admin", identityv1connect.IdentityServiceResetUserPasswordProcedure, service.UserKindAgent, service.RoleAdmin, true},
+		{"an invitation, even as admin", identityv1connect.IdentityServiceInviteUserProcedure, service.UserKindAgent, service.RoleAdmin, true},
 		{"a human's password change", identityv1connect.IdentityServiceChangePasswordProcedure, service.UserKindPerson, service.RoleMember, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -78,20 +80,46 @@ func TestNonHumanIdentityGate_DefaultDeny(t *testing.T) {
 	}
 }
 
-// A client cannot claim a kind or a role: the auth middleware deletes the
-// headers it arrives with, so a human's token never reads as another kind.
-func TestNonHumanIdentityGate_IgnoresClientSentHeaders(t *testing.T) {
-	keyRing, _ := newTestKeyRing(t)
+// Nothing a client sends decides the caller's kind: the gate reads it only
+// from the context the auth middleware sets. A non-human identity's token
+// with headers claiming a human is refused, on exempt and guarded calls.
+func TestNonHumanIdentityGate_ForgedHeadersHaveNoEffect(t *testing.T) {
+	for _, procedure := range []string{identityv1connect.IdentityServiceChangePasswordProcedure, identityv1connect.IdentityServicePasswordLoginProcedure} {
+		keyRing, _ := newTestKeyRing(t)
+		token, err := keyRing.SignAccessToken(context.Background(), jwtpkg.Claims{Sub: "id-1", Tenant: "tenant-1", Role: service.RoleMember, Kind: service.UserKindAgent}, 5*time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reached := false
+		handler := AuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false)(
+			NonHumanIdentityGate(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
+		req := httptest.NewRequest(http.MethodPost, procedure, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Authenticated-Kind", service.UserKindPerson)
+		req.Header.Set("X-Authenticated-Role", service.RoleAdmin)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || reached {
+			t.Fatalf("%s: status %d, reached %v; want 403", procedure, rec.Code, reached)
+		}
+	}
+}
+
+// A kind the server does not know is refused, and a guarded call that
+// reaches the gate with no verified caller fails closed.
+func TestNonHumanIdentityGate_UnknownKindAndMissingCallerAreRefused(t *testing.T) {
+	refusals := &recordedRefusals{}
+	if code, reached := gateRequest(t, identityv1connect.IdentityServiceListMySessionsProcedure, "robot", service.RoleMember, refusals); code != http.StatusForbidden || reached {
+		t.Fatalf("unknown kind: status %d, reached %v", code, reached)
+	}
+	if code, reached := gateRequest(t, identityv1connect.IdentityServiceListMySessionsProcedure, "", service.RoleMember, nil); code == http.StatusForbidden || !reached {
+		t.Fatalf("a human token minted before kinds: status %d, reached %v", code, reached)
+	}
 	reached := false
-	handler := AuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false)(
-		NonHumanIdentityGate(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			reached = r.Header.Get(AuthenticatedKindHeader) == ""
-		})))
-	req := httptest.NewRequest(http.MethodPost, identityv1connect.IdentityServicePasswordLoginProcedure, nil)
-	req.Header.Set(AuthenticatedKindHeader, service.UserKindAgent)
-	req.Header.Set(AuthenticatedRoleHeader, service.RoleAdmin)
-	handler.ServeHTTP(httptest.NewRecorder(), req)
-	if !reached {
-		t.Fatal("a client-sent kind reached the gate or the handler")
+	handler := NonHumanIdentityGate(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, identityv1connect.IdentityServiceChangePasswordProcedure, nil))
+	if rec.Code != http.StatusForbidden || reached {
+		t.Fatalf("guarded call without a verified caller: status %d, reached %v", rec.Code, reached)
 	}
 }

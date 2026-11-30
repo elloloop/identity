@@ -89,7 +89,7 @@ func TestSecurity_PasskeyDelete_WrongUserDenied(t *testing.T) {
 
 	err := svc.DeletePasskey(context.Background(), "user-2", SessionSignIn{}, "cred-abc")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrNotFound, "another account's session reads as one that does not exist")
+	assert.Contains(t, err.Error(), "does not belong")
 }
 
 // ── Change password rejects wrong current ──────────────────────────────

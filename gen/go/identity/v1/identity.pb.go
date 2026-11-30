@@ -156,9 +156,10 @@ const (
 	// that predates them leaves the field unset. Treat it as PERSON.
 	UserKind_USER_KIND_UNSPECIFIED UserKind = 0
 	UserKind_USER_KIND_PERSON      UserKind = 1
-	// AGENT has no sign-in method of any kind and is usable only while its
-	// owner is an active person. A token issued to an agent carries the claim
-	// kind="agent".
+	// AGENT is a non-human identity: it signs in only with a key of its own
+	// (SignInNonHumanIdentity), never with a password, passkey, provider, code
+	// or refresh token. Its standing is its own: its owner's account does not
+	// decide whether it may act. A token issued to it carries kind="agent".
 	UserKind_USER_KIND_AGENT UserKind = 2
 )
 

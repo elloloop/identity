@@ -411,9 +411,11 @@ type IdentityServiceClient interface {
 	// authorized for the agent's owner or a project admin, and answering a
 	// transfer for its recipient alone; any other caller gets the same
 	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent never signs in. Deactivating or deleting its owner makes it
-	// unusable at once (its sessions end), and every token issued to an agent
-	// checks the owner again. Off unless GATEWAY_AGENTS_ENABLED is set.
+	// offer the recipient accepts or declines. An agent signs in only with its
+	// own key. Its owner's standing does not decide its own: deleting the owner
+	// leaves it unowned, and the project suspends it once
+	// non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_AGENTS_ENABLED is set.
 	CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
 	ListAgents(ctx context.Context, in *ListAgentsRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error)
 	UpdateAgent(ctx context.Context, in *UpdateAgentRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error)
@@ -3909,9 +3911,11 @@ type IdentityServiceServer interface {
 	// authorized for the agent's owner or a project admin, and answering a
 	// transfer for its recipient alone; any other caller gets the same
 	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent never signs in. Deactivating or deleting its owner makes it
-	// unusable at once (its sessions end), and every token issued to an agent
-	// checks the owner again. Off unless GATEWAY_AGENTS_ENABLED is set.
+	// offer the recipient accepts or declines. An agent signs in only with its
+	// own key. Its owner's standing does not decide its own: deleting the owner
+	// leaves it unowned, and the project suspends it once
+	// non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_AGENTS_ENABLED is set.
 	CreateAgent(context.Context, *CreateAgentRequest) (*CreateAgentResponse, error)
 	ListAgents(context.Context, *ListAgentsRequest) (*ListAgentsResponse, error)
 	UpdateAgent(context.Context, *UpdateAgentRequest) (*UpdateAgentResponse, error)
