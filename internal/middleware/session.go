@@ -488,6 +488,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 							state, lookupErr := cache.Lookup(r.Context(), claims.SID)
 							if lookupErr == nil && state == SessionStateActive {
 								setAuthHeaders(r, claims)
+								r = withVerifiedCaller(r, claims)
 							}
 							// On lookup error / revoked / missing: do
 							// NOT set the user-id header; the handler
@@ -497,6 +498,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 							// for unauthenticated callers).
 						} else {
 							setAuthHeaders(r, claims)
+							r = withVerifiedCaller(r, claims)
 						}
 					}
 				}
@@ -531,6 +533,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 				}
 			}
 			setAuthHeaders(r, claims)
+			r = withVerifiedCaller(r, claims)
 			next.ServeHTTP(w, r)
 		})
 	}

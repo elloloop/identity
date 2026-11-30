@@ -7,6 +7,7 @@ import (
 
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/service"
+	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
 
 // A non-human identity's access token reaches only the calls listed here;
@@ -32,10 +33,10 @@ var nonHumanIdentityOwnProcedures = []string{
 }
 
 // nonHumanIdentityAdminProcedures are a project admin's calls, open to a
-// non-human identity whose token's role is admin.
+// non-human identity whose token's role is admin. None issues or returns a
+// credential, a link or a token for another account (an invitation, a
+// temporary password, a reset): those stay a human's.
 var nonHumanIdentityAdminProcedures = []string{
-	identityv1connect.IdentityServiceInviteUserProcedure,
-	identityv1connect.IdentityServiceCreateUserProcedure,
 	identityv1connect.IdentityServiceListUsersProcedure,
 	identityv1connect.IdentityServiceGetUserProcedure,
 	identityv1connect.IdentityServiceUpdateUserProcedure,
@@ -43,7 +44,6 @@ var nonHumanIdentityAdminProcedures = []string{
 	identityv1connect.IdentityServiceReactivateUserProcedure,
 	identityv1connect.IdentityServiceDeleteUserProcedure,
 	identityv1connect.IdentityServiceSetUserQuotaProcedure,
-	identityv1connect.IdentityServiceResetUserPasswordProcedure,
 	identityv1connect.IdentityServiceCreateGroupProcedure,
 	identityv1connect.IdentityServiceUpdateGroupProcedure,
 	identityv1connect.IdentityServiceDeleteGroupProcedure,
@@ -83,6 +83,21 @@ func procedureSet(lists ...[]string) map[string]bool {
 	return set
 }
 
+// CallerMayCall reports whether a caller of kind and role may make the call
+// procedure names. It decides by kind, default-deny: a human's kind, or
+// none (a human's token minted before tokens carried a kind), passes; a
+// non-human identity's is held to NonHumanIdentityMayCall; any other kind,
+// one this server does not know, is refused.
+func CallerMayCall(kind, role, procedure string) bool {
+	switch kind {
+	case service.UserKindPerson, "":
+		return true
+	case service.UserKindAgent:
+		return NonHumanIdentityMayCall(procedure, role)
+	}
+	return false
+}
+
 // NonHumanIdentityMayCall reports whether a non-human identity whose role is
 // role may make the call procedure names. Every transport asks it: the HTTP
 // middleware from the verified token, the native gRPC bridge from the
@@ -100,24 +115,64 @@ type NonHumanIdentityRefusals interface {
 	RecordRefusedNonHumanIdentityCall(ctx context.Context, identityID, procedure, ip, userAgent string)
 }
 
+// verifiedCallerKey is the context key of the caller a verified token names.
+// Unexported, so nothing but this package sets it: unlike a header, no
+// client can send it.
+type verifiedCallerKey struct{}
+
+// VerifiedCaller is the kind and role a verified access token says its
+// subject has.
+type VerifiedCaller struct {
+	Kind string
+	Role string
+}
+
+// WithVerifiedCaller returns ctx carrying the caller a verified credential
+// named. The auth middleware sets it from the token; the native gRPC bridge,
+// whose host verifies the token, sets it from the account.
+func WithVerifiedCaller(ctx context.Context, caller VerifiedCaller) context.Context {
+	return context.WithValue(ctx, verifiedCallerKey{}, caller)
+}
+
+// VerifiedCallerFrom returns the caller a verified credential named, and
+// whether the request carries one.
+func VerifiedCallerFrom(ctx context.Context) (VerifiedCaller, bool) {
+	caller, ok := ctx.Value(verifiedCallerKey{}).(VerifiedCaller)
+	return caller, ok
+}
+
+// withVerifiedCaller is r with claims' caller in its context.
+func withVerifiedCaller(r *http.Request, claims *jwtpkg.Claims) *http.Request {
+	return r.WithContext(WithVerifiedCaller(r.Context(), VerifiedCaller{Kind: claims.Kind, Role: claims.Role}))
+}
+
 // NonHumanIdentityGate refuses, with 403 and an audit record, a request
 // whose verified token is a non-human identity's on a call it may not make
-// (NonHumanIdentityMayCall), before the handler reads anything of it. It runs
-// inside the auth middleware, which sets the verified kind and role; a
-// request with no verified token, or a human's, passes.
+// (NonHumanIdentityMayCall), before the handler reads anything of it. It
+// reads the caller only from the context the auth middleware sets, never
+// from a header. A call that needs a token and reaches the gate without a
+// verified caller is refused: the auth middleware did not run before it.
 func NonHumanIdentityGate(refusals NonHumanIdentityRefusals) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get(AuthenticatedKindHeader) == service.UserKindAgent &&
-				!NonHumanIdentityMayCall(r.URL.Path, r.Header.Get(AuthenticatedRoleHeader)) {
+			caller, verified := VerifiedCallerFrom(r.Context())
+			switch {
+			case !verified && !isAuthExempt(r.URL.Path):
+				refuseCall(w)
+				return
+			case verified && !CallerMayCall(caller.Kind, caller.Role, r.URL.Path):
 				if refusals != nil {
 					refusals.RecordRefusedNonHumanIdentityCall(r.Context(), r.Header.Get(AuthenticatedUserIDHeader), r.URL.Path, r.Header.Get(ClientIPHeader), r.UserAgent())
 				}
-				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `{"code":"permission_denied","message":"A non-human identity may not make this call"}`, http.StatusForbidden)
+				refuseCall(w)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func refuseCall(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	http.Error(w, `{"code":"permission_denied","message":"This caller may not make this call"}`, http.StatusForbidden)
 }

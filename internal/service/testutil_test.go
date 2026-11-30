@@ -292,6 +292,10 @@ type fakeRepo struct {
 	nhiSessions map[string]*NonHumanIdentitySession
 	nhiStates   map[string]*NonHumanIdentityState
 	nhiNow      func() int64
+	// nhiTenantRefused is the tenants whose sessions the store refuses at
+	// insert, as Postgres does for a membership that ended after the
+	// sign-in read it.
+	nhiTenantRefused map[string]bool
 }
 
 // WithProject returns the fake itself: it is one store, so every project

@@ -266,9 +266,15 @@ type NonHumanIdentitySweep struct {
 	Orphaned []string
 }
 
-// ErrNonHumanIdentityKeyLimit refuses a key for an identity that already has
-// MaxActiveNonHumanIdentityKeys keys that work.
-var ErrNonHumanIdentityKeyLimit = errors.New("non-human identity already has the keys it may have")
+var (
+	// ErrNonHumanIdentityKeyLimit refuses a key for an identity that already
+	// has MaxActiveNonHumanIdentityKeys keys that work.
+	ErrNonHumanIdentityKeyLimit = errors.New("non-human identity already has the keys it may have")
+	// ErrNonHumanIdentityTenantRefused refuses a session in a tenant the
+	// identity is not an active member of, or that may not act, judged where
+	// the session is stored.
+	ErrNonHumanIdentityTenantRefused = errors.New("non-human identity is not an active member of a tenant that may act")
+)
 
 // NonHumanIdentityRepository stores what a non-human identity signs in
 // with and what its signing in leaves: its keys, the one-time ids its
@@ -372,7 +378,11 @@ var ErrNonHumanIdentityKeyLimit = errors.New("non-human identity already has the
 // account of the project, and a KeyID the project does not hold (another
 // project's key included), are ErrNotFound; a key of another identity of the
 // project is ErrInvalidArgument. A SID the project already holds is
-// ErrAlreadyExists. On any refusal nothing is stored, SessionRecord
+// ErrAlreadyExists. A store that keeps tenant memberships opens a session
+// whose TenantID is set only while, in the same step, the identity is an
+// active member of that tenant and the tenant may act, and refuses it
+// otherwise with ErrNonHumanIdentityTenantRefused; one that keeps none
+// stores it as it is (the service refuses such a sign-in first). On any refusal nothing is stored, SessionRecord
 // included.
 //
 // For every method below, a session whose SessionRecord is revoked or gone

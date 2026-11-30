@@ -44,9 +44,10 @@ enum UserKind {
   // that predates them leaves the field unset. Treat it as PERSON.
   USER_KIND_UNSPECIFIED = 0;
   USER_KIND_PERSON = 1;
-  // AGENT has no sign-in method of any kind and is usable only while its
-  // owner is an active person. A token issued to an agent carries the claim
-  // kind="agent".
+  // AGENT is a non-human identity: it signs in only with a key of its own
+  // (SignInNonHumanIdentity), never with a password, passkey, provider, code
+  // or refresh token. Its standing is its own: its owner's account does not
+  // decide whether it may act. A token issued to it carries kind="agent".
   USER_KIND_AGENT = 2;
 }
 
@@ -1322,18 +1323,19 @@ message RevokeParentalConsentResponse {
 }
 
 // ─── Agent accounts ─────────────────────────────────────────────────
-// An agent is a non-human account owned by a person: an assistant that acts
-// alongside people in an application. It has a name, an avatar, a project and
-// a status like any account, but no sign-in method of any kind — no password,
-// passkey, linked provider, email, phone or username. Every RPC here is
-// authorized for the agent's owner or a project admin, except answering a
-// transfer, which only its recipient may do: the caller is always the session
-// user, and only an admin may name another owner. An agent's role is always
-// member, and it is admitted to a project exactly as its owner is: an agent
-// can never do more than its owner. The surface is
-// off unless the server enables it (GATEWAY_AGENTS_ENABLED); while off, every
-// RPC answers FAILED_PRECONDITION. What an agent may do is the application's
-// decision, not Identity's.
+// An agent is a non-human identity a person owns: a service, a job or an
+// assistant that acts in an application as itself. It has a name, an avatar,
+// a project and a status like any account. It signs in only with a key of its
+// own (see "Non-human identities" below) and has no password, passkey, linked
+// provider, email, phone or username. Its owner answers for it but does not
+// run it: the owner's own standing never decides the identity's. Every RPC
+// here is authorized for the agent's owner, a project admin or the operator,
+// except answering a transfer, which only its recipient may do; only an admin
+// may name another owner. Its role is member unless the project's
+// non_human_identities.allow_admin_roles lets it act as an admin. The surface
+// is off unless the server enables it (GATEWAY_AGENTS_ENABLED); while off,
+// every RPC answers FAILED_PRECONDITION. What an agent may do in the
+// application is the application's decision, not Identity's.
 
 message CreateAgentRequest {
   // name is the agent's display name. Required.
@@ -4636,9 +4638,11 @@ service IdentityService {
   // authorized for the agent's owner or a project admin, and answering a
   // transfer for its recipient alone; any other caller gets the same
   // PERMISSION_DENIED whether or not the agent exists. A transfer is an
-  // offer the recipient accepts or declines. An agent never signs in. Deactivating or deleting its owner makes it
-  // unusable at once (its sessions end), and every token issued to an agent
-  // checks the owner again. Off unless GATEWAY_AGENTS_ENABLED is set.
+  // offer the recipient accepts or declines. An agent signs in only with its
+  // own key. Its owner's standing does not decide its own: deleting the owner
+  // leaves it unowned, and the project suspends it once
+  // non_human_identities.orphan_grace_days pass. Off unless
+  // GATEWAY_AGENTS_ENABLED is set.
   rpc CreateAgent(CreateAgentRequest) returns (CreateAgentResponse);
   rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
   rpc UpdateAgent(UpdateAgentRequest) returns (UpdateAgentResponse);
@@ -4653,7 +4657,7 @@ service IdentityService {
 
   // ── Non-human identities: keys, sign-in and controls ──
   //
-  // Served only while GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is on. "Someone
+  // Served only while GATEWAY_AGENTS_ENABLED is on. "Someone
   // with authority over the identity" is its owner, a project admin, or the
   // operator (the admin secret, or a platform admin); every such call is
   // refused alike, PERMISSION_DENIED, for anyone else, whether the id names a

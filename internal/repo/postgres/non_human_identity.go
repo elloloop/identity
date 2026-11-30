@@ -418,6 +418,9 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 		// The key was deleted since it was read.
 		return nil, service.ErrNotFound
 	}
+	if isPgError(err, pgErrCodeTenantRefused) {
+		return nil, service.ErrNonHumanIdentityTenantRefused
+	}
 	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}

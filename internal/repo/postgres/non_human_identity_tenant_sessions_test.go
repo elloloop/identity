@@ -127,3 +127,27 @@ func TestNonHumanIdentityTenantSessions_RestoreRevivesNothing(t *testing.T) {
 	f.exec(t, `UPDATE tenant_memberships SET status='active' WHERE tenant_id=$1 AND user_id=$2`, f.tenantA, f.identity)
 	require.Equal(t, []bool{false, true}, f.live(t, f.inA, f.inB))
 }
+
+// A session in a tenant opens only while, in the same transaction, the
+// identity is an active member of a tenant that may act; refused, nothing
+// is stored. A session in no tenant, or in another tenant, is not affected.
+func TestNonHumanIdentityTenantSessions_OpenOnlyForAnActiveMember(t *testing.T) {
+	for name, end := range map[string]string{
+		"membership suspended": `UPDATE tenant_memberships SET status='suspended' WHERE tenant_id=$1 AND user_id=$2`,
+		"member removed":       `DELETE FROM tenant_memberships WHERE tenant_id=$1 AND user_id=$2`,
+		"tenant suspended":     `UPDATE tenants SET status='suspended' WHERE id=$1 AND $2::TEXT <> ''`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newTenantSessionFixture(t)
+			f.exec(t, end, f.tenantA, f.identity)
+			open := func(sid, tenant string) error {
+				_, err := f.repo.CreateNonHumanIdentitySession(f.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: f.identity, KeyID: "key-1", TenantID: tenant}, service.NonHumanIdentitySessionLimits{Idle: time.Hour})
+				return err
+			}
+			require.ErrorIs(t, open(f.project+"-refused", f.tenantA), service.ErrNonHumanIdentityTenantRefused)
+			require.Equal(t, []bool{false}, f.live(t, f.project+"-refused"))
+			require.NoError(t, open(f.project+"-other", f.tenantB))
+			require.NoError(t, open(f.project+"-untenanted", ""))
+		})
+	}
+}
