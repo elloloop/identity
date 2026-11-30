@@ -115,7 +115,7 @@ func (s *ProfileService) ListAuditEvents(
 	if node == nil {
 		return nil, "", errors.New("actor user not found")
 	}
-	if strings.ToLower(pstr(node.Payload, ufRole)) != "admin" {
+	if !strings.EqualFold(effectiveRole(ctx, userFromNode(node)), RoleAdmin) {
 		return nil, "", errors.New("admin role required")
 	}
 

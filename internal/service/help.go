@@ -279,15 +279,6 @@ func (s *HelpService) ResolveHelpRequest(
 
 // requireAdmin checks that the actor is an admin.
 func (s *HelpService) requireAdmin(ctx context.Context, actorID string) error {
-	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(actorID), typeUser, actorID)
-	if err != nil {
-		return fmt.Errorf("fetch actor: %w", err)
-	}
-	if node == nil {
-		return errors.New("actor user not found")
-	}
-	if strings.ToLower(pstr(node.Payload, ufRole)) != "admin" {
-		return errors.New("admin role required")
-	}
-	return nil
+	_, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID)
+	return err
 }

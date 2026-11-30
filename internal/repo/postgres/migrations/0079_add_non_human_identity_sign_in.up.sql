@@ -199,3 +199,58 @@ END; $$;
 CREATE TRIGGER non_human_identity_reactivated AFTER UPDATE OF status ON users FOR EACH ROW
  WHEN (NEW.owner_user_id <> '' AND lower(NEW.status) IN ('', 'active') AND lower(OLD.status) NOT IN ('', 'active'))
  EXECUTE FUNCTION mark_non_human_identity_reactivated();
+
+-- A non-human identity's session in a tenant lasts only while its membership
+-- of that tenant is active and the tenant may act: whatever ends one (a
+-- suspension or removal of the member, the tenant's suspension or deletion)
+-- revokes, in the same transaction, the sessions it signed in to that tenant
+-- with. Triggers, so that no writer of memberships or tenants, present or
+-- later, can miss it. A human has no non_human_identity_sessions rows, so a
+-- human member's sessions are never touched.
+CREATE FUNCTION end_non_human_identity_tenant_sessions(project TEXT, tenant TEXT, member TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE prior_project TEXT := current_setting('app.current_project_id', true);
+BEGIN
+ PERFORM set_config('app.current_project_id', project, true);
+ UPDATE sessions SET revoked_at_ms = GREATEST(1, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT)
+  WHERE project_id = project AND revoked_at_ms = 0 AND sid IN (
+   SELECT n.sid FROM non_human_identity_sessions n
+    WHERE n.project_id = project AND n.tenant_id = tenant AND (member IS NULL OR n.identity_id = member));
+ PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
+END; $$;
+
+CREATE FUNCTION end_non_human_identity_membership_sessions() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+ PERFORM end_non_human_identity_tenant_sessions(OLD.project_id, OLD.tenant_id, OLD.user_id);
+ RETURN NULL;
+END; $$;
+CREATE TRIGGER non_human_identity_membership_ended AFTER UPDATE OF status ON tenant_memberships FOR EACH ROW
+ WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION end_non_human_identity_membership_sessions();
+CREATE TRIGGER non_human_identity_membership_removed AFTER DELETE ON tenant_memberships FOR EACH ROW
+ WHEN (OLD.status = 'active') EXECUTE FUNCTION end_non_human_identity_membership_sessions();
+
+CREATE FUNCTION end_non_human_identity_tenant_sessions_of_tenant() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+ PERFORM end_non_human_identity_tenant_sessions(OLD.project_id, OLD.id, NULL);
+ RETURN NULL;
+END; $$;
+CREATE TRIGGER non_human_identity_tenant_stopped AFTER UPDATE OF status ON tenants FOR EACH ROW
+ WHEN (OLD.status IN ('latent', 'claimed') AND NEW.status NOT IN ('latent', 'claimed'))
+ EXECUTE FUNCTION end_non_human_identity_tenant_sessions_of_tenant();
+CREATE TRIGGER non_human_identity_tenant_deleted AFTER DELETE ON tenants FOR EACH ROW
+ EXECUTE FUNCTION end_non_human_identity_tenant_sessions_of_tenant();
+
+-- config_json gains a non_human_identities section: the policy for a
+-- project's non-human identities' own keys, sign-in and lifecycle. No
+-- delegated grant depends on it (a delegated token carries the human's
+-- authority, not the identity's own role), so a change to it leaves the
+-- project's agent authorizations standing. agent_authority_settings is
+-- redefined from 0076 with non_human_identities among the settings delegated
+-- authority does not depend on; nothing else changes.
+CREATE OR REPLACE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
+ SELECT CASE WHEN jsonb_typeof(config) <> 'object' THEN config ELSE
+  CASE WHEN jsonb_typeof(config->'products') = 'object' THEN jsonb_set(config, '{products}', COALESCE(
+   (SELECT jsonb_object_agg(key, CASE WHEN jsonb_typeof(value) = 'object' THEN value - 'branding' ELSE value END) FROM jsonb_each(config->'products')),
+   '{}'::jsonb)) ELSE config END
+  - ARRAY['accounts','anonymous','branding','console','cors','email_delivery','guardian','non_human_identities','phone','tenants']
+ END
+$$;

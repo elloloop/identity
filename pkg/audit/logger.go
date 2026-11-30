@@ -408,6 +408,14 @@ const (
 	EventNonHumanIdentityRoleSet            EventType = "non_human_identity_role_set"
 	EventNonHumanIdentityAllowedNetworksSet EventType = "non_human_identity_allowed_networks_set"
 	EventNonHumanIdentitiesSuspended        EventType = "non_human_identities_suspended"
+	// EventNonHumanIdentityKillSwitch is one record per kill switch thrown:
+	// its scope, the owner or tenant it named, and how many identities it
+	// suspended, written even when that is none.
+	EventNonHumanIdentityKillSwitch EventType = "non_human_identity_kill_switch"
+	// EventTenantAdminRefused records a tenant owner's or admin's call
+	// refused for what the caller is, not for its membership: a non-human
+	// identity acting where it has no authority. Its `reason` says which rule.
+	EventTenantAdminRefused EventType = "tenant_admin_refused"
 
 	// EventTenantCreated records a tenant being created, with the project and
 	// the new tenant's ids in the details. A person creating a tenant they own
@@ -720,6 +728,8 @@ var validEventTypes = map[EventType]struct{}{
 	EventNonHumanIdentityRoleSet:            {},
 	EventNonHumanIdentityAllowedNetworksSet: {},
 	EventNonHumanIdentitiesSuspended:        {},
+	EventNonHumanIdentityKillSwitch:         {},
+	EventTenantAdminRefused:                 {},
 	EventTenantCreated:                      {},
 	EventTenantAdminAdded:                   {},
 	EventTenantMemberAdded:                  {},
