@@ -42,14 +42,16 @@ type allowAll struct{}
 
 func (allowAll) Allow(string, time.Time) bool { return true }
 
-// knownProjects resolves the projects it holds and no other.
-type knownProjects map[string]bool
+// knownProjects resolves the projects it holds, each with its non-human
+// identity settings, and no other.
+type knownProjects map[string]service.ProjectNonHumanIdentitiesConfig
 
 func (k knownProjects) ResolveByID(_ context.Context, projectID string) (*service.ResolvedProject, error) {
-	if !k[projectID] {
+	settings, ok := k[projectID]
+	if !ok {
 		return nil, nil
 	}
-	return &service.ResolvedProject{ID: projectID}, nil
+	return &service.ResolvedProject{ID: projectID, NonHumanIdentities: settings}, nil
 }
 
 // repoPurger erases an account by deleting its record, standing in for the
@@ -126,6 +128,8 @@ type nonHumanIdentityRuntime struct {
 	admin *service.User
 	// delegation is the project's delegated-access service the handler uses.
 	delegation *service.NonHumanIdentityDelegationService
+	// projects are the projects the operator's calls can name.
+	projects knownProjects
 	// opened counts the sessions signIn has opened, so each has its own id.
 	opened int
 }
@@ -152,13 +156,15 @@ func newNonHumanIdentityRuntime(t *testing.T) *nonHumanIdentityRuntime {
 		audit.NewLogger(recorder, runtimeProject, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil).WithNonHumanIdentityLimiter(allowAll{}).WithAccountPurger(repoPurger{store: repo.WithProject(runtimeProject)})
+	projects := knownProjects{runtimeProject: {}}
 	operator := service.NewControlPlaneAdminService(runtimeOperator, false, nil, nil, nil, nil, nil, nil, nil, nil, nil, zap.NewNop()).
-		WithNonHumanIdentities(auth, nil, knownProjects{runtimeProject: true})
+		WithNonHumanIdentities(auth, nil, projects)
 	delegation, err := service.NewNonHumanIdentityDelegationService(auth, repo)
 	require.NoError(t, err)
 	r := &nonHumanIdentityRuntime{
 		h:          NewIdentityHandler(auth, nil, nil, nil, nil, nil, nil, nil, operator, nil, cfg).WithNonHumanIdentityDelegation(delegation),
 		auth:       auth,
+		projects:   projects,
 		delegation: delegation,
 		store:      repo.WithProject(runtimeProject),
 		audit:      recorder,

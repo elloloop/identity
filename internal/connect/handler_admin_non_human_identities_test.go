@@ -259,6 +259,36 @@ func TestAdminNonHumanIdentityRPCs_OperatorManagesAnIdentity(t *testing.T) {
 	assert.Len(t, r.audit.of(audit.EventNonHumanIdentityDeleted), 1)
 }
 
+// The operator is told the role an identity acts with in the project the
+// call names, not in the one the request itself resolved to.
+func TestAdminNonHumanIdentityRPCs_EffectiveRoleIsTheNamedProjects(t *testing.T) {
+	r := newNonHumanIdentityRuntime(t)
+	r.projects[runtimeProject] = service.ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
+	// The request resolved to a project that forbids admin roles.
+	ctx := service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: "other-project"})
+
+	created, err := r.h.AdminCreateNonHumanIdentity(ctx, byOperator(&identitypb.AdminCreateNonHumanIdentityRequest{
+		ProjectId: runtimeProject, Request: &identitypb.CreateNonHumanIdentityRequest{Name: "Builder", OwnerUserId: r.owner.ID},
+	}))
+	require.NoError(t, err)
+	id := created.Msg.GetNonHumanIdentity().GetId()
+	withRole, err := r.h.AdminSetNonHumanIdentityRole(ctx, byOperator(&identitypb.AdminSetNonHumanIdentityRoleRequest{
+		ProjectId: runtimeProject, Request: &identitypb.SetNonHumanIdentityRoleRequest{NonHumanIdentityId: id, Role: service.RoleAdmin},
+	}))
+	require.NoError(t, err)
+	got, err := r.h.AdminGetNonHumanIdentity(ctx, byOperator(&identitypb.AdminGetNonHumanIdentityRequest{ProjectId: runtimeProject, NonHumanIdentityId: id}))
+	require.NoError(t, err)
+	listed, err := r.h.AdminListNonHumanIdentities(ctx, byOperator(&identitypb.AdminListNonHumanIdentitiesRequest{
+		ProjectId: runtimeProject, Request: &identitypb.ListNonHumanIdentitiesRequest{OwnerUserId: r.owner.ID},
+	}))
+	require.NoError(t, err)
+	require.Len(t, listed.Msg.GetNonHumanIdentities(), 1)
+
+	assert.Equal(t, service.RoleAdmin, withRole.Msg.GetNonHumanIdentity().GetEffectiveRole())
+	assert.Equal(t, service.RoleAdmin, got.Msg.GetNonHumanIdentity().GetEffectiveRole())
+	assert.Equal(t, service.RoleAdmin, listed.Msg.GetNonHumanIdentities()[0].GetEffectiveRole())
+}
+
 // The operator enrolls a key without a session, lists and revokes it, and
 // ends the sessions the identity signed in to.
 func TestAdminNonHumanIdentityRPCs_OperatorManagesKeysAndSessions(t *testing.T) {

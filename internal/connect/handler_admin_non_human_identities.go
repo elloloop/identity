@@ -40,7 +40,7 @@ func (h *IdentityHandler) AdminCreateNonHumanIdentity(ctx context.Context, req *
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminCreateNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminCreateNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminListNonHumanIdentities(ctx context.Context, req *connect.Request[identitypb.AdminListNonHumanIdentitiesRequest]) (*connect.Response[identitypb.AdminListNonHumanIdentitiesResponse], error) {
@@ -51,7 +51,7 @@ func (h *IdentityHandler) AdminListNonHumanIdentities(ctx context.Context, req *
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminListNonHumanIdentitiesResponse{NonHumanIdentities: usersToProtoIn(ctx, identities)}), nil
+	return connect.NewResponse(&identitypb.AdminListNonHumanIdentitiesResponse{NonHumanIdentities: usersToProto(identities)}), nil
 }
 
 func (h *IdentityHandler) AdminGetNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminGetNonHumanIdentityRequest]) (*connect.Response[identitypb.AdminGetNonHumanIdentityResponse], error) {
@@ -62,7 +62,7 @@ func (h *IdentityHandler) AdminGetNonHumanIdentity(ctx context.Context, req *con
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminGetNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminGetNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminUpdateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[identitypb.AdminUpdateNonHumanIdentityResponse], error) {
@@ -74,7 +74,7 @@ func (h *IdentityHandler) AdminUpdateNonHumanIdentity(ctx context.Context, req *
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminUpdateNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminUpdateNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminDeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[identitypb.AdminDeactivateNonHumanIdentityResponse], error) {
@@ -117,7 +117,7 @@ func (h *IdentityHandler) AdminTransferNonHumanIdentity(ctx context.Context, req
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminTransferNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminTransferNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminAddNonHumanIdentityKey(ctx context.Context, req *connect.Request[identitypb.AdminAddNonHumanIdentityKeyRequest]) (*connect.Response[identitypb.AdminAddNonHumanIdentityKeyResponse], error) {
@@ -190,7 +190,7 @@ func (h *IdentityHandler) AdminSetNonHumanIdentityRole(ctx context.Context, req 
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminSetNonHumanIdentityRoleResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminSetNonHumanIdentityRoleResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, req *connect.Request[identitypb.AdminSetNonHumanIdentityAllowedNetworksRequest]) (*connect.Response[identitypb.AdminSetNonHumanIdentityAllowedNetworksResponse], error) {
@@ -202,7 +202,7 @@ func (h *IdentityHandler) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Co
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AdminSetNonHumanIdentityAllowedNetworksResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.AdminSetNonHumanIdentityAllowedNetworksResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AdminSuspendNonHumanIdentities(ctx context.Context, req *connect.Request[identitypb.AdminSuspendNonHumanIdentitiesRequest]) (*connect.Response[identitypb.AdminSuspendNonHumanIdentitiesResponse], error) {

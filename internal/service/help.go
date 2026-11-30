@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -168,12 +167,6 @@ func (s *HelpService) ListHelpRequests(
 	if limit > 500 {
 		limit = 500
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	// Fetch help requests with optional status filter.
 	filter := map[string]any{}
@@ -185,18 +178,9 @@ func (s *HelpService) ListHelpRequests(
 		return nil, "", 0, fmt.Errorf("list help requests: %w", err)
 	}
 
-	totalCount := len(nodes)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = nodes[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(nodes, cursor, limit)
+	if err != nil {
+		return nil, "", 0, err
 	}
 
 	requests := make([]*HelpRequest, 0, len(page))

@@ -124,6 +124,76 @@ func TestAdminNonHumanIdentities_OperatorManagesAnIdentity(t *testing.T) {
 	}
 }
 
+// The effective role an operator call reports is the one the identity acts
+// with in the project the call names, whichever project the request itself
+// resolved to.
+func TestAdminNonHumanIdentities_EffectiveRoleIsTheNamedProjects(t *testing.T) {
+	describers := map[string]func(f *operatorIdentityFixture, ctx context.Context) (*User, error){
+		"get": func(f *operatorIdentityFixture, ctx context.Context) (*User, error) {
+			return f.admin.AdminGetNonHumanIdentity(ctx, f.call(), f.identity.ID)
+		},
+		"list": func(f *operatorIdentityFixture, ctx context.Context) (*User, error) {
+			listed, err := f.admin.AdminListNonHumanIdentities(ctx, f.call(), testIdentityOwner)
+			if err != nil {
+				return nil, err
+			}
+			if len(listed) != 1 {
+				t.Fatalf("listed %d identities, want 1", len(listed))
+			}
+			return listed[0], nil
+		},
+		"update": func(f *operatorIdentityFixture, ctx context.Context) (*User, error) {
+			return f.admin.AdminUpdateNonHumanIdentity(ctx, f.call(), f.identity.ID, "Renamed", "")
+		},
+		"transfer": func(f *operatorIdentityFixture, ctx context.Context) (*User, error) {
+			return f.admin.AdminTransferNonHumanIdentity(ctx, f.call(), f.identity.ID, testIdentityPeer)
+		},
+		"set allowed networks": func(f *operatorIdentityFixture, ctx context.Context) (*User, error) {
+			return f.admin.AdminSetNonHumanIdentityAllowedNetworks(ctx, f.call(), f.identity.ID, []string{"203.0.113.0/24"})
+		},
+	}
+	allowing := ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
+	cases := []struct {
+		name          string
+		named, others ProjectNonHumanIdentitiesConfig
+		want          string
+	}{
+		{"named project forbids admin roles, the request's allows", ProjectNonHumanIdentitiesConfig{}, allowing, RoleMember},
+		{"named project allows admin roles, the request's forbids", allowing, ProjectNonHumanIdentitiesConfig{}, RoleAdmin},
+	}
+	for op, describe := range describers {
+		for _, tc := range cases {
+			t.Run(op+"/"+tc.name, func(t *testing.T) {
+				f := newOperatorIdentityFixture(t)
+				f.target.mu.Lock()
+				f.target.users[f.identity.ID].Role = RoleAdmin
+				f.target.mu.Unlock()
+				f.projects.byID[testUsersProject].NonHumanIdentities = tc.named
+				requestCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject, NonHumanIdentities: tc.others})
+
+				got, err := describe(f, requestCtx)
+
+				require.NoError(t, err)
+				assert.Equal(t, RoleAdmin, got.Role, "the stored role is untouched")
+				assert.Equal(t, tc.want, got.EffectiveRole)
+			})
+		}
+	}
+}
+
+// An admin role given by the operator is reported as the named project acts on
+// it, even when the project the request resolved to forbids admin roles.
+func TestAdminNonHumanIdentities_SetRoleReportsTheNamedProjectsEffectiveRole(t *testing.T) {
+	f := newOperatorIdentityFixture(t)
+	f.projects.byID[testUsersProject].NonHumanIdentities = ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
+	requestCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject})
+
+	got, err := f.admin.AdminSetNonHumanIdentityRole(requestCtx, f.call(), f.identity.ID, RoleAdmin)
+
+	require.NoError(t, err)
+	assert.Equal(t, RoleAdmin, got.EffectiveRole)
+}
+
 // A call is refused before it reaches a project when it is not the operator's,
 // and the project it names must exist.
 func TestAdminNonHumanIdentities_Admission(t *testing.T) {

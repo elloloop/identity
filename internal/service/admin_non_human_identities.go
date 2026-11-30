@@ -11,7 +11,9 @@ import (
 // platform admin's token), and then runs the very method the project's own
 // owners and admins call, through the same chokepoint, as an operator
 // caller: one implementation and one audit trail, with the platform admin,
-// or "operator" for the secret, as each record's actor.
+// or "operator" for the secret, as each record's actor. An identity a call
+// answers with is described in the project the call names, never the one the
+// request resolved to, so its effective role is the one it acts with there.
 
 // nonHumanIdentityOperator is what the operator surface needs to reach a
 // project's non-human identities.
@@ -74,7 +76,7 @@ func (s *ControlPlaneAdminService) AdminCreateNonHumanIdentity(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.CreateNonHumanIdentity(ctx, c, name, avatarURL, ownerUserID, clientRequestID)
+	return describedIn(ctx)(s.nonHumanIdentities.auth.CreateNonHumanIdentity(ctx, c, name, avatarURL, ownerUserID, clientRequestID))
 }
 
 // AdminListNonHumanIdentities lists the non-human identities ownerUserID
@@ -88,7 +90,11 @@ func (s *ControlPlaneAdminService) AdminListNonHumanIdentities(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return identities, s.nonHumanIdentities.auth.withNonHumanIdentityState(ctx, identities...)
+	if err := s.nonHumanIdentities.auth.withNonHumanIdentityState(ctx, identities...); err != nil {
+		return nil, err
+	}
+	DescribeUsers(ctx, identities...)
+	return identities, nil
 }
 
 // AdminGetNonHumanIdentity returns one non-human identity of the call's
@@ -102,7 +108,11 @@ func (s *ControlPlaneAdminService) AdminGetNonHumanIdentity(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return identity, s.nonHumanIdentities.auth.withNonHumanIdentityState(ctx, identity)
+	if err := s.nonHumanIdentities.auth.withNonHumanIdentityState(ctx, identity); err != nil {
+		return nil, err
+	}
+	DescribeUsers(ctx, identity)
+	return identity, nil
 }
 
 // AdminUpdateNonHumanIdentity replaces an identity's name and avatar.
@@ -111,7 +121,7 @@ func (s *ControlPlaneAdminService) AdminUpdateNonHumanIdentity(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.UpdateNonHumanIdentity(ctx, c, identityID, name, avatarURL)
+	return describedIn(ctx)(s.nonHumanIdentities.auth.UpdateNonHumanIdentity(ctx, c, identityID, name, avatarURL))
 }
 
 // AdminDeactivateNonHumanIdentity suspends one identity and ends its
@@ -149,7 +159,7 @@ func (s *ControlPlaneAdminService) AdminTransferNonHumanIdentity(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.TransferNonHumanIdentity(ctx, c, identityID, newOwnerUserID)
+	return describedIn(ctx)(s.nonHumanIdentities.auth.TransferNonHumanIdentity(ctx, c, identityID, newOwnerUserID))
 }
 
 // AdminAddNonHumanIdentityKey enrolls a key for an identity
@@ -206,7 +216,7 @@ func (s *ControlPlaneAdminService) AdminSetNonHumanIdentityRole(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.SetNonHumanIdentityRole(ctx, c, identityID, role)
+	return describedIn(ctx)(s.nonHumanIdentities.auth.SetNonHumanIdentityRole(ctx, c, identityID, role))
 }
 
 // AdminSetNonHumanIdentityAllowedNetworks confines the networks an identity
@@ -216,7 +226,7 @@ func (s *ControlPlaneAdminService) AdminSetNonHumanIdentityAllowedNetworks(ctx c
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.SetNonHumanIdentityAllowedNetworks(ctx, c, identityID, networks)
+	return describedIn(ctx)(s.nonHumanIdentities.auth.SetNonHumanIdentityAllowedNetworks(ctx, c, identityID, networks))
 }
 
 // NonHumanIdentitySuspension is the scope of a kill switch: the whole

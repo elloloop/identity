@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -133,12 +132,6 @@ func (s *ProfileService) ListAuditEvents(
 	if limit > 500 {
 		limit = 500
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	// Build filter from parameters.
 	filter := map[string]any{}
@@ -170,18 +163,9 @@ func (s *ProfileService) ListAuditEvents(
 		filtered = append(filtered, n)
 	}
 
-	totalCount := len(filtered)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = filtered[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(filtered, cursor, limit)
+	if err != nil {
+		return nil, "", err
 	}
 
 	events := make([]*AuditEvent, 0, len(page))
