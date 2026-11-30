@@ -625,6 +625,16 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.enabled":                          jsonNull,
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 
+		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
+		"non_human_identities.max_per_owner":                     strconv.Itoa(ProjectNonHumanIdentitiesConfig{}.maxPerOwner()),
+		"non_human_identities.key_max_lifetime_days":             strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.keyMaxLifetime()/(24*time.Hour)), 10),
+		"non_human_identities.self_rotation":                     strconv.FormatBool(ProjectNonHumanIdentitiesConfig{}.selfRotation()),
+		"non_human_identities.rotation_overlap_hours":            strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.rotationOverlap()/time.Hour), 10),
+		"non_human_identities.enrollment_reauth_max_age_seconds": seconds(ProjectNonHumanIdentitiesConfig{}.enrollmentReauthMaxAge()),
+		"non_human_identities.access_token_seconds":              seconds(ProjectNonHumanIdentitiesConfig{}.accessTokenLifetime()),
+		"non_human_identities.dormant_suspend_days":              strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().Dormant/(24*time.Hour)), 10),
+		"non_human_identities.orphan_grace_days":                 strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().OrphanGrace/(24*time.Hour)), 10),
+
 		"console.max_projects_per_account":         strconv.Itoa(ProjectConsoleConfig{}.maxProjectsPerAccount()),
 		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
 		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),

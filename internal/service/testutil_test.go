@@ -284,6 +284,14 @@ type fakeRepo struct {
 	guardianDeletions   map[[2]string]int64
 	sessions            map[string]*SessionRecord
 	auditEvents         []*AuditEvent
+
+	// The non-human identity store (non_human_identity_fake_test.go), on
+	// its own clock, nhiNow; nil reads the wall clock.
+	nhiKeys     map[string]*NonHumanIdentityKey
+	nhiUses     map[[2]string]int64
+	nhiSessions map[string]*NonHumanIdentitySession
+	nhiStates   map[string]*NonHumanIdentityState
+	nhiNow      func() int64
 }
 
 // WithProject returns the fake itself: it is one store, so every project

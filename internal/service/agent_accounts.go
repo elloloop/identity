@@ -13,40 +13,36 @@ import (
 	"github.com/elloloop/identity/pkg/events"
 )
 
-// ── Agent accounts ──────────────────────────────────────────────────────
+// ── Non-human identities: the accounts ──────────────────────────────────
 //
-// An agent account is a non-human account (an assistant, a bot, an
-// automation) that a person owns. It is a user row like any other — it has
-// a stable id other records can name, a display name and an avatar — with
-// two differences that everything below follows from:
+// A non-human identity (an agent account) is an account that is not a
+// human's: a service, a job, an automation. It is a user row like any other,
+// with a stable id, a display name, an avatar, a status, a role and
+// memberships, and an owner: a human of the same project who answers for it
+// (ADR-0025).
 //
-//  1. It has no sign-in method. No password, passkey, provider identity,
-//     email, phone, TOTP or username is ever attached to it, and every
-//     interactive sign-in into it is refused at issueSignInTokens, the one
-//     chokepoint every sign-in reaches, whatever credential a corrupt row
-//     might hold.
-//  2. Its standing is DERIVED from its owner's. An agent is usable only
-//     while it is active AND its owner is an active person in the same
-//     project. Suspending, scheduling for deletion or deleting the owner
-//     makes every agent they own unusable at once, without a write to the
-//     agents: the check runs wherever a token pair is issued, refresh
-//     included, so it cannot be skipped by a path added later. A token an
-//     agent gets outside a session (a delegated grant, a machine's exchange,
-//     a non-human identity key's) is issued under admitAgentOwner, which
-//     holds the owner to the same standing and to their whole admission.
+// Its only credentials are keys (non_human_identity_keys.go). Every sign-in
+// method a human has refuses it at issueSignInTokens, the one chokepoint
+// every human sign-in reaches, whatever credential a corrupt row might hold,
+// and no refresh-token session is ever issued to it
+// (issueTokensWithSessionStart).
 //
-// Who may act on an agent is the owner or a project admin — nothing else.
-// Identity holds no notion of what an agent may do inside an application:
-// that is the application's to decide.
+// The owner is accountability, not runtime: the owner's sign-in state,
+// standing and admission do not reach the identity's own sessions. They
+// stay on the delegated path alone (agent_oauth.go), where the identity
+// borrows a human's authority and the human must still have it.
+//
+// Who may act on an identity is decided at one chokepoint,
+// authorizeNonHumanIdentity: its owner, a project admin, or the operator.
 
 const (
 	// UserKindPerson is the kind of every account a human signs in to.
 	UserKindPerson = "person"
-	// UserKindAgent is the kind of a non-human account a person owns.
+	// UserKindAgent is the kind of a non-human identity.
 	UserKindAgent = "agent"
 )
 
-// IsAgent reports whether u is an agent account.
+// IsAgent reports whether u is a non-human identity.
 func (u *User) IsAgent() bool { return u != nil && u.Kind == UserKindAgent }
 
 const (
@@ -59,25 +55,26 @@ const (
 )
 
 var (
-	// ErrAgentsDisabled is returned by every agent management operation when
-	// the deployment has not turned agent accounts on
+	// ErrAgentsDisabled is returned by every operation on non-human
+	// identities when the deployment has not turned them on
 	// (GATEWAY_AGENTS_ENABLED). Mapped to CodeFailedPrecondition.
 	ErrAgentsDisabled = errors.New("agent accounts are not enabled on this server")
-	// ErrAgentSignIn is returned when an interactive sign-in resolves to an
-	// agent account. Mapped to CodePermissionDenied.
+	// ErrAgentSignIn is returned when a human's sign-in, or a refresh-token
+	// session, resolves to a non-human identity. Mapped to
+	// CodePermissionDenied.
 	ErrAgentSignIn = errors.New("agent accounts cannot sign in")
 	// ErrAgentCredential is returned when a sign-in credential would be
 	// attached to an agent account. Mapped to CodeFailedPrecondition.
 	ErrAgentCredential = errors.New("agent accounts hold no sign-in credentials")
 	// ErrAgentLimitReached is returned when an owner already holds the
-	// configured maximum number of agents (GATEWAY_AGENTS_MAX_PER_OWNER).
-	// Mapped to CodeResourceExhausted.
+	// project's non_human_identities.max_per_owner. Mapped to
+	// CodeResourceExhausted.
 	ErrAgentLimitReached = errors.New("the owner already holds the maximum number of agent accounts")
 	// errAgentOwnerNotEligible is the one message every refused owner
 	// carries, so the answer does not say which check failed.
 	errAgentOwnerNotEligible = fmt.Errorf("%w: the owner must be an active person account in this project", ErrInvalidArgument)
-	// errAgentOwnerNotActive is the standing refusal for an agent whose
-	// owner may not hold a session.
+	// errAgentOwnerNotActive is the refusal of an owner who may not stand
+	// behind an agent: not an active permanent person.
 	errAgentOwnerNotActive = fmt.Errorf("%w: the agent's owner is not active", ErrAccountNotActive)
 )
 
@@ -106,14 +103,15 @@ var (
 	agentOpList            = agentOperation{audit.EventAgentsListed}
 )
 
-// auditAgentAction records one agent management operation. Refusals carry
-// the failing step, so probing someone else's agent shows in the trail.
+// auditAgentAction records one operation on a non-human identity, with the
+// caller as actor. Refusals carry the failing step, so probing someone
+// else's identity shows in the trail.
 func (s *AuthService) auditAgentAction(
-	ctx context.Context, op agentOperation, callerID, agentID string, ok bool, ip, userAgent string, details map[string]any,
+	ctx context.Context, op agentOperation, c NonHumanIdentityCaller, targetID string, ok bool, details map[string]any,
 ) {
 	opts := []audit.Option{
-		audit.WithActor(callerID), audit.WithTarget(agentID),
-		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(ok),
+		audit.WithActor(c.actorID()), audit.WithTarget(targetID),
+		audit.WithIP(c.IP), audit.WithUserAgent(c.UserAgent), audit.WithSuccess(ok),
 	}
 	if len(details) > 0 {
 		opts = append(opts, audit.WithDetails(details))
@@ -134,61 +132,14 @@ func isActivePerson(u *User) bool {
 	return isPermanentPerson(u) && isActiveStatus(u.Status)
 }
 
-// isEligibleAgentOwner reports whether u may own an agent: an active
-// permanent person. The same rule backs creation, transfer, an offer's
-// acceptance, an orphan's reassignment, agent OAuth and machine validity, and
-// the standing check, so an agent can never be handed to an account it would
-// be unusable under; an account a tenant manages must also stand in its
-// tenant (agentOwnerStanding), and its suspension, removal or reset
-// deactivates its agents.
+// isEligibleAgentOwner reports whether u may own a non-human identity: an
+// active permanent person. The same rule backs creation, transfer, an
+// offer's acceptance, an orphan's reassignment and delegated access, so an
+// identity is never handed to an account that may not answer for it; an
+// account a tenant manages must also stand in its tenant
+// (agentOwnerStanding).
 func isEligibleAgentOwner(u *User) bool {
 	return isActivePerson(u)
-}
-
-// checkAgentStanding returns nil when the agent may hold a session now. It
-// refuses (ErrAccountNotActive) when the agent itself is not active or its
-// owner is missing, not active, merged away, anonymous or not a person.
-//
-// An agent can never do more than its owner, so it is ADMITTED as its owner
-// is: the project's access mode and deny layer judge the owner, and where
-// the deployment requires identity verification the owner's verification
-// is the one that counts (an agent cannot verify anyone). It is evaluated on
-// every token issue, so a change to the owner's standing or admission takes
-// effect at the agent's next refresh at the latest.
-func (s *AuthService) checkAgentStanding(ctx context.Context, agent *User) error {
-	if !isActiveStatus(agent.Status) {
-		return ErrAccountNotActive
-	}
-	owner, err := s.agentOwner(ctx, agent)
-	if err != nil {
-		return err
-	}
-	if s.needsEmailVerification(owner) {
-		return ErrEmailVerificationRequired
-	}
-	if err := s.enforceAccountAccessLogin(ctx, owner); err != nil {
-		return err
-	}
-	if s.cfg != nil && s.cfg.IDVRequired && !owner.IDVVerified {
-		return fmt.Errorf("%w: the agent's owner has not completed identity verification", ErrIDVRequired)
-	}
-	return nil
-}
-
-// agentOwner returns the agent's owner when that owner may stand behind a
-// session now (agentOwnerStanding), and its refusal otherwise.
-func (s *AuthService) agentOwner(ctx context.Context, agent *User) (*User, error) {
-	if agent.OwnerUserID == "" {
-		return nil, errAgentOwnerNotActive
-	}
-	owner, err := s.repo(ctx).GetUser(ctx, agent.OwnerUserID)
-	if err != nil {
-		return nil, fmt.Errorf("fetch agent owner: %w", err)
-	}
-	if err := s.agentOwnerStanding(ctx, owner); err != nil {
-		return nil, err
-	}
-	return owner, nil
 }
 
 // refuseAgentSignIn is the interactive sign-in refusal, run at the sign-in
@@ -201,68 +152,6 @@ func (s *AuthService) refuseAgentSignIn(ctx context.Context, user *User, ip, use
 		audit.WithActor(user.ID), audit.WithTarget(user.ID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false))
 	return ErrAgentSignIn
-}
-
-// agentCaller resolves the authenticated caller of an agent operation, and
-// is where every operation is refused while agent accounts are off. Only an
-// active permanent person may manage agents.
-func (s *AuthService) agentCaller(ctx context.Context, op agentOperation, callerID, agentID, ip, userAgent string) (*User, bool, error) {
-	if !s.cfg.AgentsEnabled {
-		return nil, false, ErrAgentsDisabled
-	}
-	if callerID == "" {
-		return nil, false, ErrUnauthenticated
-	}
-	caller, err := s.repo(ctx).GetUser(ctx, callerID)
-	if err != nil {
-		return nil, false, fmt.Errorf("fetch caller: %w", err)
-	}
-	if !isPermanentPerson(caller) {
-		s.auditAgentAction(ctx, op, callerID, agentID, false, ip, userAgent,
-			map[string]any{"step": "caller_kind"})
-		return nil, false, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
-	}
-	if !isActiveStatus(caller.Status) {
-		s.auditAgentAction(ctx, op, callerID, agentID, false, ip, userAgent,
-			map[string]any{"step": "caller_inactive"})
-		return nil, false, ErrAccountNotActive
-	}
-	return caller, strings.EqualFold(caller.Role, RoleAdmin), nil
-}
-
-// authorizeAgentAction is the single chokepoint every operation on an
-// existing agent passes through. It admits the agent's owner and a project
-// admin. Every other caller gets the identical ErrPermissionDenied whether
-// the id names an agent, a person, or nothing, so the surface is not an
-// enumeration oracle.
-func (s *AuthService) authorizeAgentAction(
-	ctx context.Context, op agentOperation, callerID, agentID, ip, userAgent string,
-) (*User, error) {
-	agentID = strings.TrimSpace(agentID)
-	caller, _, err := s.agentCaller(ctx, op, callerID, agentID, ip, userAgent)
-	if err != nil {
-		return nil, err
-	}
-	if agentID == "" {
-		return nil, fmt.Errorf("%w: agent_user_id is required", ErrInvalidArgument)
-	}
-	agent, err := s.repo(ctx).GetUser(ctx, agentID)
-	if err != nil {
-		return nil, fmt.Errorf("fetch agent: %w", err)
-	}
-	if !mayActOnAgent(caller, agent) {
-		s.auditAgentAction(ctx, op, callerID, agentID, false, ip, userAgent,
-			map[string]any{"step": "not_permitted"})
-		return nil, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
-	}
-	return agent, nil
-}
-
-// mayActOnAgent is who may act on an agent: the person who owns it, or a
-// project admin. Whatever else a caller must be (active, signed in) is for
-// the path that asks.
-func mayActOnAgent(person, agent *User) bool {
-	return agent.IsAgent() && (agent.OwnerUserID == person.ID || strings.EqualFold(person.Role, RoleAdmin))
 }
 
 // normalizeAgentProfile trims and validates an agent's name and avatar URL.
@@ -290,16 +179,16 @@ func normalizeAgentProfile(name, avatarURL string) (string, string, error) {
 	return name, avatarURL, nil
 }
 
-// checkAgentCapacity refuses when owner already holds the per-owner cap.
-// The count and the write that follows are separate statements, so two
-// racing requests can each pass it: the cap bounds an owner's agents, and
-// the per-caller rate limit bounds the race.
+// checkAgentCapacity refuses when owner already holds the project's
+// per-owner cap. The count and the write that follows are separate
+// statements, so two racing requests can each pass it: the cap bounds an
+// owner's identities, and the per-caller rate limit bounds the race.
 func (s *AuthService) checkAgentCapacity(ctx context.Context, ownerID string) error {
 	n, err := s.repo(ctx).CountUsers(ctx, UserListFilter{IncludeAgents: true, IncludeAnonymous: true, OwnerUserID: ownerID})
 	if err != nil {
 		return fmt.Errorf("count owner's agents: %w", err)
 	}
-	if n >= s.cfg.AgentsPerOwnerLimit() {
+	if n >= nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).maxPerOwner() {
 		return ErrAgentLimitReached
 	}
 	return nil
@@ -310,60 +199,55 @@ func (s *AuthService) emitAgentEvent(ctx context.Context, t events.EventType, ag
 	EmitUserEvent(ctx, s.publisher, s.logger, s.projectID(ctx), s.tenantID(ctx), t, agent)
 }
 
-// CreateAgent creates an agent account owned by ownerUserID, which defaults
-// to the caller. Naming another owner requires a project admin, and that
-// owner must be an active person in this project. An account a tenant
-// manages may own agents while it stands in its tenant (agentOwnerStanding);
-// one creating its own agent must also
-// ask from a session that has not ended (fenceManagedSession), so a token
-// outliving a reset, suspension or removal makes none.
-func (s *AuthService) CreateAgent(
-	ctx context.Context, callerID string, signIn SessionSignIn, name, avatarURL, ownerUserID, ip, userAgent, clientRequestID string,
-) (*User, error) {
-	caller, isAdmin, err := s.agentCaller(ctx, agentOpCreate, callerID, "", ip, userAgent)
+// CreateAgent creates a non-human identity owned by ownerUserID, which
+// defaults to a human caller. Naming another owner takes a project admin or
+// the operator, who must name one; the owner must be an active person of
+// the project. Where the project's who_may_create is admins, only a project
+// admin or the operator creates one. An account a tenant manages may own
+// identities while it stands in its tenant (agentOwnerStanding); one
+// creating its own must also ask from a session that has not ended
+// (fenceManagedSession), so a token outliving a reset, suspension or removal
+// makes none.
+func (s *AuthService) CreateAgent(ctx context.Context, c NonHumanIdentityCaller, name, avatarURL, ownerUserID, clientRequestID string) (*User, error) {
+	authority, err := s.admitNonHumanIdentityCaller(ctx, agentOpCreate, c, "")
 	if err != nil {
 		return nil, err
 	}
-	if err := fenceManagedSession(ctx, s.repo(ctx), s.logger, caller, signIn, "create_agent"); err != nil {
-		s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-			map[string]any{"step": "managed_session_fenced"})
+	refuse := func(step string, err error, details map[string]any) (*User, error) {
+		if details == nil {
+			details = map[string]any{}
+		}
+		details["step"] = step
+		s.auditAgentAction(ctx, agentOpCreate, c, "", false, details)
 		return nil, err
+	}
+	if !authority.admin && nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).whoMayCreate() == NonHumanIdentityCreatorsAdmins {
+		return refuse("admins_only", errNonHumanIdentityRefused, nil)
+	}
+	if authority.account != nil {
+		if err := fenceManagedSession(ctx, s.repo(ctx), s.logger, authority.account, c.SignIn, "create_agent"); err != nil {
+			return refuse("managed_session_fenced", err, nil)
+		}
 	}
 	name, avatarURL, err = normalizeAgentProfile(name, avatarURL)
 	if err != nil {
 		return nil, err
 	}
-	repo := s.repo(ctx)
-	owner := caller
-	if id := strings.TrimSpace(ownerUserID); id != "" && id != caller.ID {
-		if !isAdmin {
-			s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-				map[string]any{"step": "not_permitted"})
-			return nil, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+	owner, err := s.creationOwner(ctx, authority, strings.TrimSpace(ownerUserID))
+	if err != nil {
+		if errors.Is(err, errNonHumanIdentityRefused) {
+			return refuse("not_permitted", err, nil)
 		}
-		if owner, err = repo.GetUser(ctx, id); err != nil {
-			return nil, fmt.Errorf("fetch owner: %w", err)
-		}
-	}
-	if owner != caller {
-		if err := s.agentOwnerStanding(ctx, owner); err != nil {
-			if isManagedStandingUnread(err) {
-				s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-					map[string]any{"step": "owner_standing_unread", "owner_user_id": strings.TrimSpace(ownerUserID)})
-				return nil, err
-			}
-			s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-				map[string]any{"step": "owner_not_eligible", "owner_user_id": strings.TrimSpace(ownerUserID)})
-			return nil, errAgentOwnerNotEligible
-		}
-	} else if err := s.agentOwnerStanding(ctx, owner); err != nil {
-		step := "owner_not_eligible"
-		if isManagedStandingUnread(err) {
-			step = "owner_standing_unread"
-		}
-		s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-			map[string]any{"step": step})
 		return nil, err
+	}
+	if err := s.agentOwnerStanding(ctx, owner); err != nil {
+		step, refusal := "owner_not_eligible", error(errAgentOwnerNotEligible)
+		if isManagedStandingUnread(err) {
+			step, refusal = "owner_standing_unread", err
+		} else if authority.account != nil && owner.ID == authority.account.ID {
+			refusal = err
+		}
+		return refuse(step, refusal, map[string]any{"owner_user_id": owner.ID})
 	}
 	if err := validateAgentCreationKey(clientRequestID); err != nil {
 		return nil, err
@@ -379,11 +263,14 @@ func (s *AuthService) CreateAgent(
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-
-	agent, created, err := repo.CreateAgent(ctx, AgentCreation{
-		CallerID: caller.ID, RequestID: clientRequestID,
+	creatorID := OperatorActorID
+	if authority.account != nil {
+		creatorID = authority.account.ID
+	}
+	agent, created, err := s.repo(ctx).CreateAgent(ctx, AgentCreation{
+		CallerID: creatorID, RequestID: clientRequestID,
 		Fingerprint: agentCreationFingerprint(name, avatarURL, owner.ID),
-		Agent:       agent, OwnerLimit: s.cfg.AgentsPerOwnerLimit(),
+		Agent:       agent, OwnerLimit: nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).maxPerOwner(),
 	})
 	if err != nil {
 		step := "storage_failed"
@@ -395,47 +282,74 @@ func (s *AuthService) CreateAgent(
 		case errors.Is(err, ErrAlreadyExists):
 			step = "request_id_conflict"
 		}
-		s.auditAgentAction(ctx, agentOpCreate, callerID, "", false, ip, userAgent,
-			map[string]any{"step": step, "owner_user_id": owner.ID, "has_request_id": clientRequestID != ""})
-		return nil, fmt.Errorf("create agent: %w", err)
+		return refuse(step, fmt.Errorf("create agent: %w", err), map[string]any{"owner_user_id": owner.ID, "has_request_id": clientRequestID != ""})
 	}
-
-	s.auditAgentAction(ctx, agentOpCreate, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"owner_user_id": owner.ID, "replayed": !created})
+	s.auditAgentAction(ctx, agentOpCreate, c, agent.ID, true, map[string]any{"owner_user_id": owner.ID, "replayed": !created})
 	if created {
 		s.emitAgentEvent(ctx, events.EventUserCreated, agent)
 	}
 	return agent, nil
 }
 
-// ListAgents returns the agents ownerUserID owns, which defaults to the
-// caller. Listing another owner's agents requires a project admin; the owner
-// need not exist, so an admin can find the agents a deleted owner left.
-func (s *AuthService) ListAgents(ctx context.Context, callerID, ownerUserID string) ([]*User, error) {
-	caller, isAdmin, err := s.agentCaller(ctx, agentOpList, callerID, "", "", "")
+// creationOwner is the owner a creation names: the human caller when it
+// names none or itself, else an account only a project admin or the operator
+// may name. The operator, who is nobody's account, must name one.
+func (s *AuthService) creationOwner(ctx context.Context, authority nonHumanIdentityAuthority, ownerID string) (*User, error) {
+	if authority.account != nil && (ownerID == "" || ownerID == authority.account.ID) {
+		return authority.account, nil
+	}
+	if ownerID == "" {
+		return nil, fmt.Errorf("%w: owner_user_id is required", ErrInvalidArgument)
+	}
+	if !authority.admin {
+		return nil, errNonHumanIdentityRefused
+	}
+	owner, err := s.repo(ctx).GetUser(ctx, ownerID)
+	if errors.Is(err, ErrNotFound) || (err == nil && owner == nil) {
+		return nil, errAgentOwnerNotEligible
+	}
+	if err != nil {
+		return nil, fmt.Errorf("fetch owner: %w", err)
+	}
+	return owner, nil
+}
+
+// ListAgents returns the identities ownerUserID owns, which defaults to a
+// human caller. Listing another owner's takes a project admin or the
+// operator, who must name one; the owner need not exist, so an admin can
+// find the identities a deleted owner left.
+func (s *AuthService) ListAgents(ctx context.Context, c NonHumanIdentityCaller, ownerUserID string) ([]*User, error) {
+	authority, err := s.admitNonHumanIdentityCaller(ctx, agentOpList, c, "")
 	if err != nil {
 		return nil, err
 	}
 	ownerID := strings.TrimSpace(ownerUserID)
 	if ownerID == "" {
-		ownerID = caller.ID
-	}
-	if ownerID != caller.ID {
-		if !isAdmin {
-			s.auditAgentAction(ctx, agentOpList, callerID, ownerID, false, "", "",
-				map[string]any{"step": "not_permitted"})
-			return nil, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+		if authority.account == nil {
+			return nil, fmt.Errorf("%w: owner_user_id is required", ErrInvalidArgument)
 		}
-		s.auditAgentAction(ctx, agentOpList, callerID, ownerID, true, "", "", nil)
+		ownerID = authority.account.ID
+	}
+	if authority.account == nil || ownerID != authority.account.ID {
+		if !authority.admin {
+			s.auditAgentAction(ctx, agentOpList, c, ownerID, false, map[string]any{"step": "not_permitted"})
+			return nil, errNonHumanIdentityRefused
+		}
+		s.auditAgentAction(ctx, agentOpList, c, ownerID, true, nil)
 	}
 	return listOwnedAgents(ctx, s.repo(ctx), ownerID)
 }
 
+// GetAgent returns a non-human identity, for its owner, a project admin or
+// the operator.
+func (s *AuthService) GetAgent(ctx context.Context, c NonHumanIdentityCaller, agentID string) (*User, error) {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpList, c, agentID)
+	return agent, err
+}
+
 // UpdateAgent replaces an agent's display name and avatar URL.
-func (s *AuthService) UpdateAgent(
-	ctx context.Context, callerID, agentID, name, avatarURL, ip, userAgent string,
-) (*User, error) {
-	agent, err := s.authorizeAgentAction(ctx, agentOpUpdate, callerID, agentID, ip, userAgent)
+func (s *AuthService) UpdateAgent(ctx context.Context, c NonHumanIdentityCaller, agentID, name, avatarURL string) (*User, error) {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpUpdate, c, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -452,36 +366,37 @@ func (s *AuthService) UpdateAgent(
 		return nil, fmt.Errorf("update agent: %w", err)
 	}
 	agent.Name, agent.AvatarURL, agent.UpdatedAt = name, avatarURL, time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpUpdate, callerID, agent.ID, true, ip, userAgent, nil)
+	s.auditAgentAction(ctx, agentOpUpdate, c, agent.ID, true, nil)
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
 
 // TransferAgent offers an agent to another owner: an active person in this
 // project. Ownership does not change here. The offer is recorded as the
-// agent's pending owner, and the agent stays with its current owner, usable
-// under their standing, until the recipient accepts it (AcceptAgentTransfer)
-// or declines it, or the owner or a project admin cancels it. A new offer
-// replaces an earlier one. The per-owner cap is checked when the recipient
-// accepts, not here, because the recipient's count can change in between.
+// agent's pending owner, and the agent stays with its current owner until
+// the recipient accepts it (AcceptAgentTransfer) or declines it, or the
+// owner, a project admin or the operator cancels it. A new offer replaces an
+// earlier one. The per-owner cap is checked when the recipient accepts, not
+// here, because the recipient's count can change in between.
 //
 // The one exception is an orphan: an agent whose owner no longer exists.
 // Nobody is left to make or take part in the handover, so a project admin's
-// transfer of an orphan takes effect at once, under the recipient's cap.
+// or the operator's transfer of an orphan takes effect at once, under the
+// recipient's cap.
 //
 // Transferring to the current owner is a no-op and leaves any pending offer
 // as it is.
 //
-// The recipient keeps the agent, and whatever it may do, for good, so a
-// session a recovery hold binds, or whose recovery email is gone, may offer
-// none (refuseHeldSession).
-func (s *AuthService) TransferAgent(
-	ctx context.Context, callerID string, signIn SessionSignIn, agentID, newOwnerID, ip, userAgent string,
-) (*User, error) {
-	if err := s.refuseHeldSession(ctx, callerID, signIn); err != nil {
-		return nil, err
+// The recipient answers for the agent for good, so a human's session a
+// recovery hold binds, or whose recovery email is gone, may offer none
+// (refuseHeldSession).
+func (s *AuthService) TransferAgent(ctx context.Context, c NonHumanIdentityCaller, agentID, newOwnerID string) (*User, error) {
+	if !c.isOperator() {
+		if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
+			return nil, err
+		}
 	}
-	agent, err := s.authorizeAgentAction(ctx, agentOpTransfer, callerID, agentID, ip, userAgent)
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpTransfer, c, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -490,8 +405,7 @@ func (s *AuthService) TransferAgent(
 		return nil, fmt.Errorf("%w: new_owner_user_id is required", ErrInvalidArgument)
 	}
 	if newOwnerID == agent.OwnerUserID {
-		s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, true, ip, userAgent,
-			map[string]any{"owner_user_id": newOwnerID, "unchanged": true})
+		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, true, map[string]any{"owner_user_id": newOwnerID, "unchanged": true})
 		return agent, nil
 	}
 	repo := s.repo(ctx)
@@ -501,25 +415,24 @@ func (s *AuthService) TransferAgent(
 	}
 	if err := s.agentOwnerStanding(ctx, newOwner); err != nil {
 		if isManagedStandingUnread(err) {
-			s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-				map[string]any{"step": "owner_standing_unread", "owner_user_id": newOwner.ID})
+			s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "owner_standing_unread", "owner_user_id": newOwner.ID})
 			return nil, err
 		}
-		s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "owner_not_eligible"})
+		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "owner_not_eligible"})
 		return nil, errAgentOwnerNotEligible
 	}
 	orphan, err := s.isOrphanAgent(ctx, agent)
 	if err != nil {
 		return nil, err
 	}
-	// authorizeAgentAction admitted the caller as the owner or an admin; an
-	// orphan has no owner, so only an admin reaches this branch.
+	// authorizeNonHumanIdentity admitted the caller as the owner, an admin
+	// or the operator; an orphan has no owner, so only the last two reach
+	// this branch.
 	if orphan {
-		return s.reassignOrphanAgent(ctx, callerID, agent, newOwner.ID, ip, userAgent)
+		return s.reassignOrphanAgent(ctx, c, agent, newOwner.ID)
 	}
 	now := s.nowMs()
-	if err := s.setAgentOwnership(ctx, agentOpTransferRequest, callerID, agent, agent.OwnerUserID, newOwner.ID, now, ip, userAgent); err != nil {
+	if err := s.setAgentOwnership(ctx, agentOpTransferRequest, c, agent, agent.OwnerUserID, newOwner.ID, now); err != nil {
 		return nil, err
 	}
 	replaced := agent.PendingOwnerUserID
@@ -528,7 +441,7 @@ func (s *AuthService) TransferAgent(
 	if replaced != "" && replaced != newOwner.ID {
 		details["replaced_pending_owner_user_id"] = replaced
 	}
-	s.auditAgentAction(ctx, agentOpTransferRequest, callerID, agent.ID, true, ip, userAgent, details)
+	s.auditAgentAction(ctx, agentOpTransferRequest, c, agent.ID, true, details)
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
@@ -541,6 +454,9 @@ func (s *AuthService) isOrphanAgent(ctx context.Context, agent *User) (bool, err
 		return true, nil
 	}
 	owner, err := s.repo(ctx).GetUser(ctx, agent.OwnerUserID)
+	if errors.Is(err, ErrNotFound) {
+		return true, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("fetch agent owner: %w", err)
 	}
@@ -548,19 +464,16 @@ func (s *AuthService) isOrphanAgent(ctx context.Context, agent *User) (bool, err
 }
 
 // reassignOrphanAgent gives an orphaned agent to newOwnerID at once. It
-// clears any pending offer and ends the agent's sessions, so nothing set up
-// before the reassignment acts under the new owner's standing.
-func (s *AuthService) reassignOrphanAgent(
-	ctx context.Context, callerID string, agent *User, newOwnerID, ip, userAgent string,
-) (*User, error) {
+// clears any pending offer and ends the agent's sessions, so the identity
+// starts anew under the owner who now answers for it.
+func (s *AuthService) reassignOrphanAgent(ctx context.Context, c NonHumanIdentityCaller, agent *User, newOwnerID string) (*User, error) {
 	if err := s.checkAgentCapacity(ctx, newOwnerID); err != nil {
-		s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "limit_reached", "owner_user_id": newOwnerID})
+		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "limit_reached", "owner_user_id": newOwnerID})
 		return nil, err
 	}
 	repo := s.repo(ctx)
 	now := s.nowMs()
-	if err := s.setAgentOwnership(ctx, agentOpTransfer, callerID, agent, newOwnerID, "", now, ip, userAgent); err != nil {
+	if err := s.setAgentOwnership(ctx, agentOpTransfer, c, agent, newOwnerID, "", now); err != nil {
 		return nil, err
 	}
 	if err := revokeAllUserSessions(ctx, repo, agent.ID, now); err != nil {
@@ -568,8 +481,7 @@ func (s *AuthService) reassignOrphanAgent(
 	}
 	previous := agent.OwnerUserID
 	agent.OwnerUserID, agent.PendingOwnerUserID, agent.UpdatedAt = newOwnerID, "", time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"previous_owner_user_id": previous, "owner_user_id": newOwnerID, "orphan": true})
+	s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, true, map[string]any{"previous_owner_user_id": previous, "owner_user_id": newOwnerID, "orphan": true})
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
@@ -579,93 +491,84 @@ func (s *AuthService) reassignOrphanAgent(
 // When the owner changed in between (an offer accepted concurrently), the
 // write is refused with the uniform refusal: the caller's authority came
 // from an owner the agent no longer has.
-func (s *AuthService) setAgentOwnership(
-	ctx context.Context, op agentOperation, callerID string, agent *User, ownerID, pendingOwnerID string, now int64, ip, userAgent string,
-) error {
+func (s *AuthService) setAgentOwnership(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, agent *User, ownerID, pendingOwnerID string, now int64) error {
 	ok, err := s.repo(ctx).SetAgentOwnership(ctx, agent.ID, agent.OwnerUserID, ownerID, pendingOwnerID, now)
 	if err != nil {
 		return fmt.Errorf("write agent owner: %w", err)
 	}
 	if !ok {
-		s.auditAgentAction(ctx, op, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "owner_changed"})
-		return fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+		s.auditAgentAction(ctx, op, c, agent.ID, false, map[string]any{"step": "owner_changed"})
+		return errNonHumanIdentityRefused
 	}
 	return nil
 }
 
 // pendingTransferTo resolves an agent offered to the caller. Every other
 // case (no such agent, not an agent, no offer, an offer to someone else)
-// gets the identical ErrPermissionDenied, so the recipient operations are
-// not an enumeration oracle either. A project admin cannot answer an offer
-// on someone else's behalf: consent is the recipient's.
-func (s *AuthService) pendingTransferTo(
-	ctx context.Context, op agentOperation, callerID, agentID, ip, userAgent string,
-) (*User, *User, error) {
+// gets the identical refusal, so the recipient operations are not an
+// enumeration oracle either. Neither a project admin nor the operator can
+// answer an offer on someone else's behalf: consent is the recipient's.
+func (s *AuthService) pendingTransferTo(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, agentID string) (*User, *User, error) {
 	agentID = strings.TrimSpace(agentID)
-	caller, _, err := s.agentCaller(ctx, op, callerID, agentID, ip, userAgent)
+	authority, err := s.admitNonHumanIdentityCaller(ctx, op, c, agentID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if authority.account == nil {
+		return nil, nil, errNonHumanIdentityRefused
 	}
 	if agentID == "" {
 		return nil, nil, fmt.Errorf("%w: agent_user_id is required", ErrInvalidArgument)
 	}
 	agent, err := s.repo(ctx).GetUser(ctx, agentID)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, nil, fmt.Errorf("fetch agent: %w", err)
 	}
-	if !agent.IsAgent() || agent.PendingOwnerUserID == "" || agent.PendingOwnerUserID != caller.ID {
-		s.auditAgentAction(ctx, op, callerID, agentID, false, ip, userAgent,
-			map[string]any{"step": "not_permitted"})
-		return nil, nil, fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+	if !agent.IsAgent() || agent.PendingOwnerUserID == "" || agent.PendingOwnerUserID != authority.account.ID {
+		s.auditAgentAction(ctx, op, c, agentID, false, map[string]any{"step": "not_permitted"})
+		return nil, nil, errNonHumanIdentityRefused
 	}
-	return caller, agent, nil
+	return authority.account, agent, nil
 }
 
 // settleAgentTransfer applies the recipient's or the sender's answer to an
 // offer as one conditional write. It fails with the uniform refusal when
 // the offer changed since it was read (cancelled, replaced or answered by a
 // concurrent request), so an answer never lands on an offer it did not see.
-func (s *AuthService) settleAgentTransfer(
-	ctx context.Context, op agentOperation, callerID string, agent *User, accept bool, now int64, ip, userAgent string,
-) error {
+func (s *AuthService) settleAgentTransfer(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, agent *User, accept bool, now int64) error {
 	ok, err := s.repo(ctx).SettleAgentTransfer(ctx, agent.ID, agent.PendingOwnerUserID, accept, now)
 	if err != nil {
 		return fmt.Errorf("settle agent transfer: %w", err)
 	}
 	if !ok {
-		s.auditAgentAction(ctx, op, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "offer_changed"})
-		return fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+		s.auditAgentAction(ctx, op, c, agent.ID, false, map[string]any{"step": "offer_changed"})
+		return errNonHumanIdentityRefused
 	}
 	return nil
 }
 
 // AcceptAgentTransfer takes ownership of an agent offered to the caller,
-// under the caller's per-owner cap. The agent's sessions end, so nothing
-// the previous owner set up keeps acting under the new owner's standing.
-func (s *AuthService) AcceptAgentTransfer(ctx context.Context, callerID, agentID, ip, userAgent string) (*User, error) {
-	caller, agent, err := s.pendingTransferTo(ctx, agentOpTransfer, callerID, agentID, ip, userAgent)
+// under the caller's per-owner cap. The agent's sessions end, so the
+// identity starts anew under the owner who now answers for it.
+func (s *AuthService) AcceptAgentTransfer(ctx context.Context, c NonHumanIdentityCaller, agentID string) (*User, error) {
+	caller, agent, err := s.pendingTransferTo(ctx, agentOpTransfer, c, agentID)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.agentOwnerStanding(ctx, caller); err != nil {
 		if isManagedStandingUnread(err) {
-			s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-				map[string]any{"step": "owner_standing_unread", "owner_user_id": caller.ID})
+			s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "owner_standing_unread", "owner_user_id": caller.ID})
 			return nil, err
 		}
-		s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "owner_not_eligible", "owner_user_id": caller.ID})
+		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "owner_not_eligible", "owner_user_id": caller.ID})
 		return nil, errAgentOwnerNotEligible
 	}
 	if err := s.checkAgentCapacity(ctx, caller.ID); err != nil {
-		s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "limit_reached", "owner_user_id": caller.ID})
+		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "limit_reached", "owner_user_id": caller.ID})
 		return nil, err
 	}
 	now := s.nowMs()
-	if err := s.settleAgentTransfer(ctx, agentOpTransfer, callerID, agent, true, now, ip, userAgent); err != nil {
+	if err := s.settleAgentTransfer(ctx, agentOpTransfer, c, agent, true, now); err != nil {
 		return nil, err
 	}
 	if err := revokeAllUserSessions(ctx, s.repo(ctx), agent.ID, now); err != nil {
@@ -673,51 +576,48 @@ func (s *AuthService) AcceptAgentTransfer(ctx context.Context, callerID, agentID
 	}
 	previous := agent.OwnerUserID
 	agent.OwnerUserID, agent.PendingOwnerUserID, agent.UpdatedAt = caller.ID, "", time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpTransfer, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"previous_owner_user_id": previous, "owner_user_id": caller.ID})
+	s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, true, map[string]any{"previous_owner_user_id": previous, "owner_user_id": caller.ID})
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
 
 // DeclineAgentTransfer refuses an agent offered to the caller. The agent
 // stays with its owner.
-func (s *AuthService) DeclineAgentTransfer(ctx context.Context, callerID, agentID, ip, userAgent string) (*User, error) {
-	_, agent, err := s.pendingTransferTo(ctx, agentOpTransferDecline, callerID, agentID, ip, userAgent)
+func (s *AuthService) DeclineAgentTransfer(ctx context.Context, c NonHumanIdentityCaller, agentID string) (*User, error) {
+	_, agent, err := s.pendingTransferTo(ctx, agentOpTransferDecline, c, agentID)
 	if err != nil {
 		return nil, err
 	}
 	now := s.nowMs()
-	if err := s.settleAgentTransfer(ctx, agentOpTransferDecline, callerID, agent, false, now, ip, userAgent); err != nil {
+	if err := s.settleAgentTransfer(ctx, agentOpTransferDecline, c, agent, false, now); err != nil {
 		return nil, err
 	}
 	declined := agent.PendingOwnerUserID
 	agent.PendingOwnerUserID, agent.UpdatedAt = "", time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpTransferDecline, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"owner_user_id": agent.OwnerUserID, "pending_owner_user_id": declined})
+	s.auditAgentAction(ctx, agentOpTransferDecline, c, agent.ID, true, map[string]any{"owner_user_id": agent.OwnerUserID, "pending_owner_user_id": declined})
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
 
-// CancelAgentTransfer withdraws an agent's pending offer. The owner and a
-// project admin may cancel; an agent with no offer is returned as it is.
-func (s *AuthService) CancelAgentTransfer(ctx context.Context, callerID, agentID, ip, userAgent string) (*User, error) {
-	agent, err := s.authorizeAgentAction(ctx, agentOpTransferCancel, callerID, agentID, ip, userAgent)
+// CancelAgentTransfer withdraws an agent's pending offer. The owner, a
+// project admin and the operator may cancel; an agent with no offer is
+// returned as it is.
+func (s *AuthService) CancelAgentTransfer(ctx context.Context, c NonHumanIdentityCaller, agentID string) (*User, error) {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpTransferCancel, c, agentID)
 	if err != nil {
 		return nil, err
 	}
 	if agent.PendingOwnerUserID == "" {
-		s.auditAgentAction(ctx, agentOpTransferCancel, callerID, agent.ID, true, ip, userAgent,
-			map[string]any{"unchanged": true})
+		s.auditAgentAction(ctx, agentOpTransferCancel, c, agent.ID, true, map[string]any{"unchanged": true})
 		return agent, nil
 	}
 	now := s.nowMs()
-	if err := s.settleAgentTransfer(ctx, agentOpTransferCancel, callerID, agent, false, now, ip, userAgent); err != nil {
+	if err := s.settleAgentTransfer(ctx, agentOpTransferCancel, c, agent, false, now); err != nil {
 		return nil, err
 	}
 	cancelled := agent.PendingOwnerUserID
 	agent.PendingOwnerUserID, agent.UpdatedAt = "", time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpTransferCancel, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"owner_user_id": agent.OwnerUserID, "pending_owner_user_id": cancelled})
+	s.auditAgentAction(ctx, agentOpTransferCancel, c, agent.ID, true, map[string]any{"owner_user_id": agent.OwnerUserID, "pending_owner_user_id": cancelled})
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return agent, nil
 }
@@ -725,20 +625,23 @@ func (s *AuthService) CancelAgentTransfer(ctx context.Context, callerID, agentID
 // ListIncomingAgentTransfers returns the agents offered to the caller and
 // not yet answered. It lists only the caller's own offers, so it is not
 // logged, like an owner listing their own agents.
-func (s *AuthService) ListIncomingAgentTransfers(ctx context.Context, callerID string) ([]*User, error) {
-	caller, _, err := s.agentCaller(ctx, agentOpList, callerID, "", "", "")
+func (s *AuthService) ListIncomingAgentTransfers(ctx context.Context, c NonHumanIdentityCaller) ([]*User, error) {
+	authority, err := s.admitNonHumanIdentityCaller(ctx, agentOpList, c, "")
 	if err != nil {
 		return nil, err
 	}
-	return listAgents(ctx, s.repo(ctx), UserListFilter{PendingOwnerUserID: caller.ID})
+	if authority.account == nil {
+		return nil, errNonHumanIdentityRefused
+	}
+	return listAgents(ctx, s.repo(ctx), UserListFilter{PendingOwnerUserID: authority.account.ID})
 }
 
 // DeactivateAgent suspends an agent and ends its sessions at once. It is
 // reversible with ReactivateAgent. Deactivating a deactivated agent re-runs
 // the session cut (the status write and the cut are separate statements, so
 // an earlier attempt may have stored one and not the other).
-func (s *AuthService) DeactivateAgent(ctx context.Context, callerID, agentID, reason, ip, userAgent string) error {
-	agent, err := s.authorizeAgentAction(ctx, agentOpDeactivate, callerID, agentID, ip, userAgent)
+func (s *AuthService) DeactivateAgent(ctx context.Context, c NonHumanIdentityCaller, agentID, reason string) error {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpDeactivate, c, agentID)
 	if err != nil {
 		return err
 	}
@@ -750,12 +653,10 @@ func (s *AuthService) DeactivateAgent(ctx context.Context, callerID, agentID, re
 		if err := revokeAllUserSessions(ctx, repo, agent.ID, now); err != nil {
 			return fmt.Errorf("deactivate agent: %w", err)
 		}
-		s.auditAgentAction(ctx, agentOpDeactivate, callerID, agent.ID, true, ip, userAgent,
-			map[string]any{"reason": reason, "unchanged": true})
+		s.auditAgentAction(ctx, agentOpDeactivate, c, agent.ID, true, map[string]any{"reason": reason, "unchanged": true})
 		return nil
 	case !isActiveStatus(status):
-		s.auditAgentAction(ctx, agentOpDeactivate, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "agent_status", "status": agent.Status})
+		s.auditAgentAction(ctx, agentOpDeactivate, c, agent.ID, false, map[string]any{"step": "agent_status", "status": agent.Status})
 		return fmt.Errorf("%w: agent is %s", ErrAccountNotActive, agent.Status)
 	}
 	if err := repo.UpdateUser(ctx, agent.ID, map[string]any{
@@ -768,33 +669,29 @@ func (s *AuthService) DeactivateAgent(ctx context.Context, callerID, agentID, re
 		return fmt.Errorf("deactivate agent: %w", err)
 	}
 	agent.Status, agent.UpdatedAt = StatusDeactivated, time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpDeactivate, callerID, agent.ID, true, ip, userAgent,
-		map[string]any{"reason": reason})
+	s.auditAgentAction(ctx, agentOpDeactivate, c, agent.ID, true, map[string]any{"reason": reason})
 	s.emitAgentEvent(ctx, events.EventUserDeactivated, agent)
 	return nil
 }
 
 // ReactivateAgent returns a deactivated agent to active. An active agent is
-// left as it is. It does not make the agent usable on its own: an agent
-// whose owner is not active stays unusable until the owner is.
-func (s *AuthService) ReactivateAgent(ctx context.Context, callerID, agentID, ip, userAgent string) error {
-	agent, err := s.authorizeAgentAction(ctx, agentOpReactivate, callerID, agentID, ip, userAgent)
+// left as it is. Its owner's standing does not matter: the owner answers for
+// the identity and does not run it. The store starts the identity's
+// dormancy period anew; an orphan reactivated without a transfer is
+// suspended again once its grace has run.
+func (s *AuthService) ReactivateAgent(ctx context.Context, c NonHumanIdentityCaller, agentID string) error {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpReactivate, c, agentID)
 	if err != nil {
 		return err
 	}
 	status := strings.ToLower(agent.Status)
 	switch {
 	case isActiveStatus(status):
-		s.auditAgentAction(ctx, agentOpReactivate, callerID, agent.ID, true, ip, userAgent,
-			map[string]any{"unchanged": true})
+		s.auditAgentAction(ctx, agentOpReactivate, c, agent.ID, true, map[string]any{"unchanged": true})
 		return nil
 	case status != StatusDeactivated:
-		s.auditAgentAction(ctx, agentOpReactivate, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "agent_status", "status": agent.Status})
+		s.auditAgentAction(ctx, agentOpReactivate, c, agent.ID, false, map[string]any{"step": "agent_status", "status": agent.Status})
 		return fmt.Errorf("%w: agent is %s", ErrAccountNotActive, agent.Status)
-	}
-	if err := s.reactivationOwnerStands(ctx, callerID, agent, ip, userAgent); err != nil {
-		return err
 	}
 	now := s.nowMs()
 	if err := s.repo(ctx).UpdateUser(ctx, agent.ID, map[string]any{
@@ -804,86 +701,39 @@ func (s *AuthService) ReactivateAgent(ctx context.Context, callerID, agentID, ip
 		return fmt.Errorf("reactivate agent: %w", err)
 	}
 	agent.Status, agent.UpdatedAt = StatusActive, time.UnixMilli(now)
-	s.auditAgentAction(ctx, agentOpReactivate, callerID, agent.ID, true, ip, userAgent, nil)
+	s.auditAgentAction(ctx, agentOpReactivate, c, agent.ID, true, nil)
 	s.emitAgentEvent(ctx, events.EventUserUpdated, agent)
 	return nil
-}
-
-// reactivationOwnerStands refuses to reactivate an agent whose owner does
-// not stand behind it (agentOwnerStanding): a managed owner that is
-// suspended, removed or unset-up, or an owner that is not active, gets no
-// agent back. An orphan, whose owner is gone, is left to the admin, as it
-// holds no session either way. A standing that cannot be read is refused
-// with that error, so the caller may retry.
-func (s *AuthService) reactivationOwnerStands(ctx context.Context, callerID string, agent *User, ip, userAgent string) error {
-	if agent.OwnerUserID == "" {
-		return nil
-	}
-	owner, err := s.repo(ctx).GetUser(ctx, agent.OwnerUserID)
-	if errors.Is(err, ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("fetch agent owner: %w", err)
-	}
-	if !isPermanentPerson(owner) {
-		return nil
-	}
-	err = s.agentOwnerStanding(ctx, owner)
-	if err == nil {
-		return nil
-	}
-	if isManagedStandingUnread(err) {
-		s.auditAgentAction(ctx, agentOpReactivate, callerID, agent.ID, false, ip, userAgent,
-			map[string]any{"step": "owner_standing_unread", "owner_user_id": owner.ID})
-		return err
-	}
-	s.auditAgentAction(ctx, agentOpReactivate, callerID, agent.ID, false, ip, userAgent,
-		map[string]any{"step": "owner_not_eligible", "owner_user_id": owner.ID})
-	return errAgentOwnerNotActive
 }
 
 // DeleteAgent erases an agent through the same hard-delete cascade the
 // admin DeleteUser RPC runs (the injected AccountPurger), which ends its
 // sessions first and emits user.deactivated and user.deleted.
-func (s *AuthService) DeleteAgent(ctx context.Context, callerID, agentID, ip, userAgent string) error {
-	agent, err := s.authorizeAgentAction(ctx, agentOpDelete, callerID, agentID, ip, userAgent)
+func (s *AuthService) DeleteAgent(ctx context.Context, c NonHumanIdentityCaller, agentID string) error {
+	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpDelete, c, agentID)
 	if err != nil {
 		return err
 	}
 	if s.purger == nil {
 		return fmt.Errorf("%w: account erasure is not wired on this deployment", ErrServiceUnavailable)
 	}
-	if err := s.purger.PurgeAccount(ctx, callerID, agent); err != nil {
+	if err := s.purger.PurgeAccount(ctx, c.actorID(), agent); err != nil {
 		return fmt.Errorf("delete agent: %w", err)
 	}
-	s.auditAgentAction(ctx, agentOpDelete, callerID, agent.ID, true, ip, userAgent, nil)
+	s.auditAgentAction(ctx, agentOpDelete, c, agent.ID, true, nil)
 	return nil
 }
 
-// RevokeUserAccess ends a user's access at once: it revokes their sessions
-// and refresh tokens and those of every agent they own, so a change to the
-// user's standing (deactivation, a scheduled or completed deletion) takes
-// effect for the agents too, rather than at their next refresh. A credential
-// change, which leaves the owner's standing intact, uses
-// revokeAllUserSessions and leaves the agents alone.
+// RevokeUserAccess ends a user's access at once: their sessions and refresh
+// tokens, and with them the delegated grants their sessions back. The
+// non-human identities they own keep their own sessions: an owner answers
+// for an identity and does not run it (ADR-0025). Deleting the owner starts
+// the identities' orphan grace instead.
 //
 // Exported so the inbound SCIM server deprovisions through the same
 // implementation as the admin and self-service paths.
 func RevokeUserAccess(ctx context.Context, repo Repository, userID string, nowMs int64) error {
-	if err := revokeAllUserSessions(ctx, repo, userID, nowMs); err != nil {
-		return err
-	}
-	agents, err := listOwnedAgents(ctx, repo, userID)
-	if err != nil {
-		return err
-	}
-	for _, a := range agents {
-		if err := revokeAllUserSessions(ctx, repo, a.ID, nowMs); err != nil {
-			return fmt.Errorf("revoke owned agent: %w", err)
-		}
-	}
-	return nil
+	return revokeAllUserSessions(ctx, repo, userID, nowMs)
 }
 
 // listOwnedAgents returns every agent ownerID owns.

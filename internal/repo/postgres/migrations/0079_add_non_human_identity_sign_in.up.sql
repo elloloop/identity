@@ -20,7 +20,12 @@
 --     assertion expires.
 --   - non_human_identity_sessions: the session a sign-in opens. Whether it
 --     was revoked is in the sessions row of the same sid, which is what an
---     access token is checked against.
+--     access token is checked against. The store opens one only on a key of
+--     its own identity, since revoking a key ends the sessions that name it.
+--     That is checked where the row is written rather than by a foreign key
+--     to the keys: the sweep deletes a key a year after it stopped, and the
+--     session's revocation lives in its sessions row, which a cascade would
+--     not reach.
 --   - non_human_identity_states: what is kept about an identity beside its
 --     account: the networks it may sign in from, when it lost its owner,
 --     when it was last active and when it last rotated a key.

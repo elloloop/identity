@@ -122,6 +122,11 @@ type ProjectConfig struct {
 	// A control-plane project only. See ProjectPhoneConfig.
 	Phone ProjectPhoneConfig `json:"phone"`
 
+	// NonHumanIdentities holds the project's policy for its non-human
+	// identities: who creates them, their keys, their tokens and when they
+	// are suspended. See ProjectNonHumanIdentitiesConfig.
+	NonHumanIdentities ProjectNonHumanIdentitiesConfig `json:"non_human_identities"`
+
 	// Console holds what the project console lets project owners do: create
 	// projects, be appointed owner, act on their projects' users, and which
 	// settings they edit. It takes effect only in the developer project's
@@ -434,6 +439,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.Phone.validate(); err != nil {
+		return err
+	}
+	if err := c.NonHumanIdentities.validate(); err != nil {
 		return err
 	}
 	return c.Console.validate()

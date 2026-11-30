@@ -223,7 +223,7 @@ func TestEnrolledPublicKey_SmallOrderEd25519KeysAreRefused(t *testing.T) {
 	for name, encoded := range ed25519SmallOrderKeys {
 		vectors = append(vectors, keyVector{
 			name: name, alg: jwttest.AssertionAlgEdDSA,
-			der:  func(t *testing.T) []byte { return edSPKI(t, oidEd25519, mustHex(t, encoded), nil) },
+			der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, mustHex(t, encoded), nil) },
 			sanity: func(t *testing.T, _ []byte) {
 				message, forged := forgeWithSmallOrderKey(mustHex(t, encoded))
 				if !forged {

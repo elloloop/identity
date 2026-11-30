@@ -94,7 +94,7 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 	if user == nil {
 		return refuse("not_found", fmt.Errorf("%w: the user is not a member of the tenant", ErrNotFound))
 	}
-	adminRefusal := requireEligibleTenantAdmin(user)
+	adminRefusal := eligibleTenantAdmin(ctx, user)
 	m, from, err := s.memberships.SetMemberRole(ctx, MemberRoleChange{
 		ProjectID:   projectID,
 		TenantID:    tenantID,

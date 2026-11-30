@@ -270,6 +270,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AddProjectAuthDomainResponse'
+  /identity.v1.IdentityService/AdminAddNonHumanIdentityKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminAddNonHumanIdentityKey
+      operationId: identity.v1.IdentityService.AdminAddNonHumanIdentityKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminAddNonHumanIdentityKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyResponse'
+  /identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminAddNonHumanIdentityTenantMember
+      operationId: identity.v1.IdentityService.AdminAddNonHumanIdentityTenantMember
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminAddNonHumanIdentityTenantMemberRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityTenantMemberResponse'
   /identity.v1.IdentityService/AdminAddProjectAuthDomain:
     post:
       tags:
@@ -481,6 +551,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminAppointProjectOwnerResponse'
+  /identity.v1.IdentityService/AdminCreateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: '── Non-human identities: the operator''s calls ──'
+      description: |-
+        Operator-only, authorized like the other Admin* calls: the admin secret,
+         or a platform admin's access token (ADR-0023), whose writes need a recent
+         sign-in. Each names its project and runs the same rules as the project's
+         own call it wraps, with the operator in place of the owner or project
+         admin; each record names the platform admin, or "operator" for the
+         secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
+         needs a sign-in within the project's enrollment_reauth_max_age_seconds.
+         An id that names no non-human identity of the project is NOT_FOUND.
+      operationId: identity.v1.IdentityService.AdminCreateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminCreateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.CreateAgentResponse'
   /identity.v1.IdentityService/AdminCreateProject:
     post:
       tags:
@@ -602,6 +716,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminCreateTenantResponse'
+  /identity.v1.IdentityService/AdminDeactivateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminDeactivateNonHumanIdentity
+      operationId: identity.v1.IdentityService.AdminDeactivateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminDeactivateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeactivateAgentResponse'
+  /identity.v1.IdentityService/AdminDeleteNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminDeleteNonHumanIdentity
+      operationId: identity.v1.IdentityService.AdminDeleteNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminDeleteNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeleteAgentResponse'
   /identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient:
     post:
       tags:
@@ -730,6 +914,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminDescribeProjectSettingsResponse'
+  /identity.v1.IdentityService/AdminGetNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminGetNonHumanIdentity
+      operationId: identity.v1.IdentityService.AdminGetNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminGetNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminGetNonHumanIdentityResponse'
   /identity.v1.IdentityService/AdminGetProjectAssurance:
     post:
       tags:
@@ -937,6 +1156,111 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminGrantPlatformAdminResponse'
+  /identity.v1.IdentityService/AdminListNonHumanIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListNonHumanIdentities
+      operationId: identity.v1.IdentityService.AdminListNonHumanIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListAgentsResponse'
+  /identity.v1.IdentityService/AdminListNonHumanIdentityKeys:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListNonHumanIdentityKeys
+      operationId: identity.v1.IdentityService.AdminListNonHumanIdentityKeys
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentityKeysRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysResponse'
+  /identity.v1.IdentityService/AdminListNonHumanIdentitySessions:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListNonHumanIdentitySessions
+      operationId: identity.v1.IdentityService.AdminListNonHumanIdentitySessions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentitySessionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/AdminListPlatformAdmins:
     post:
       tags:
@@ -1136,6 +1460,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListTenantsResponse'
+  /identity.v1.IdentityService/AdminReactivateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminReactivateNonHumanIdentity
+      operationId: identity.v1.IdentityService.AdminReactivateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminReactivateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ReactivateAgentResponse'
   /identity.v1.IdentityService/AdminRecoverTenantOwnership:
     post:
       tags:
@@ -1291,6 +1650,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRestoreTenantResponse'
+  /identity.v1.IdentityService/AdminRevokeNonHumanIdentityKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRevokeNonHumanIdentityKey
+      operationId: identity.v1.IdentityService.AdminRevokeNonHumanIdentityKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRevokeNonHumanIdentityKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyResponse'
+  /identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRevokeNonHumanIdentitySessions
+      operationId: identity.v1.IdentityService.AdminRevokeNonHumanIdentitySessions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRevokeNonHumanIdentitySessionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/AdminRevokePlatformAdmin:
     post:
       tags:
@@ -1370,6 +1799,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRevokeProjectCredentialResponse'
+  /identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminSetNonHumanIdentityAllowedNetworks
+      operationId: identity.v1.IdentityService.AdminSetNonHumanIdentityAllowedNetworks
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksResponse'
+  /identity.v1.IdentityService/AdminSetNonHumanIdentityRole:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminSetNonHumanIdentityRole
+      operationId: identity.v1.IdentityService.AdminSetNonHumanIdentityRole
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminSetNonHumanIdentityRoleRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleResponse'
   /identity.v1.IdentityService/AdminSetProjectAssurance:
     post:
       tags:
@@ -1498,6 +1997,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminSetProjectOAuthProviderResponse'
+  /identity.v1.IdentityService/AdminSuspendNonHumanIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminSuspendNonHumanIdentities
+      operationId: identity.v1.IdentityService.AdminSuspendNonHumanIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminSuspendNonHumanIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesResponse'
   /identity.v1.IdentityService/AdminSuspendTenant:
     post:
       tags:
@@ -1555,6 +2089,79 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminSuspendTenantResponse'
+  /identity.v1.IdentityService/AdminTransferNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminTransferNonHumanIdentity
+      description: |-
+        Offers the identity to another owner, or, for an identity whose owner
+         was deleted, gives it to them at once.
+      operationId: identity.v1.IdentityService.AdminTransferNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminTransferNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.TransferAgentResponse'
+  /identity.v1.IdentityService/AdminUpdateNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminUpdateNonHumanIdentity
+      operationId: identity.v1.IdentityService.AdminUpdateNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminUpdateNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.UpdateAgentResponse'
   /identity.v1.IdentityService/ApproveQrLogin:
     post:
       tags:
@@ -9193,6 +9800,28 @@ components:
              per (project, hostname), so re-issuing returns the same challenge.
       title: AddProjectAuthDomainResponse
       additionalProperties: false
+    identity.v1.AdminAddNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyRequest'
+      title: AdminAddNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.AdminAddNonHumanIdentityTenantMemberRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityTenantMemberRequest'
+      title: AdminAddNonHumanIdentityTenantMemberRequest
+      additionalProperties: false
     identity.v1.AdminAddProjectAuthDomainRequest:
       type: object
       properties:
@@ -9310,6 +9939,18 @@ components:
              mailer. When false the link reached nobody: appoint the address again.
       title: AdminAppointProjectOwnerResponse
       additionalProperties: false
+    identity.v1.AdminCreateNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          description: 'request.owner_user_id is required: the operator owns nothing.'
+          $ref: '#/components/schemas/identity.v1.CreateAgentRequest'
+      title: AdminCreateNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.AdminCreateProjectCredentialRequest:
       type: object
       properties:
@@ -9402,6 +10043,28 @@ components:
           title: tenant_id
       title: AdminCreateTenantResponse
       additionalProperties: false
+    identity.v1.AdminDeactivateNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.DeactivateAgentRequest'
+      title: AdminDeactivateNonHumanIdentityRequest
+      additionalProperties: false
+    identity.v1.AdminDeleteNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.DeleteAgentRequest'
+      title: AdminDeleteNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.AdminDeleteProjectOAuthHostClientRequest:
       type: object
       properties:
@@ -9469,6 +10132,25 @@ components:
              section in the order of sections. A key that is not listed here is one
              this server does not read.
       title: AdminDescribeProjectSettingsResponse
+      additionalProperties: false
+    identity.v1.AdminGetNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+      title: AdminGetNonHumanIdentityRequest
+      additionalProperties: false
+    identity.v1.AdminGetNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: AdminGetNonHumanIdentityResponse
       additionalProperties: false
     identity.v1.AdminGetProjectAssuranceRequest:
       type: object
@@ -9574,6 +10256,40 @@ components:
           title: created_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: AdminHelpRequest
+      additionalProperties: false
+    identity.v1.AdminListNonHumanIdentitiesRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          description: request.owner_user_id is required.
+          $ref: '#/components/schemas/identity.v1.ListAgentsRequest'
+      title: AdminListNonHumanIdentitiesRequest
+      additionalProperties: false
+    identity.v1.AdminListNonHumanIdentityKeysRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysRequest'
+      title: AdminListNonHumanIdentityKeysRequest
+      additionalProperties: false
+    identity.v1.AdminListNonHumanIdentitySessionsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsRequest'
+      title: AdminListNonHumanIdentitySessionsRequest
       additionalProperties: false
     identity.v1.AdminListPlatformAdminsRequest:
       type: object
@@ -9764,6 +10480,17 @@ components:
       description: |-
         AdminProjectSummary is a project as the operator's listing shows it: its
          own record, without its config, credentials or people.
+    identity.v1.AdminReactivateNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ReactivateAgentRequest'
+      title: AdminReactivateNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.AdminRecoverTenantOwnershipRequest:
       type: object
       properties:
@@ -9851,6 +10578,28 @@ components:
           $ref: '#/components/schemas/identity.v1.Tenant'
       title: AdminRestoreTenantResponse
       additionalProperties: false
+    identity.v1.AdminRevokeNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyRequest'
+      title: AdminRevokeNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.AdminRevokeNonHumanIdentitySessionsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsRequest'
+      title: AdminRevokeNonHumanIdentitySessionsRequest
+      additionalProperties: false
     identity.v1.AdminRevokePlatformAdminRequest:
       type: object
       properties:
@@ -9889,6 +10638,28 @@ components:
     identity.v1.AdminRevokeProjectCredentialResponse:
       type: object
       title: AdminRevokeProjectCredentialResponse
+      additionalProperties: false
+    identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksRequest'
+      title: AdminSetNonHumanIdentityAllowedNetworksRequest
+      additionalProperties: false
+    identity.v1.AdminSetNonHumanIdentityRoleRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleRequest'
+      title: AdminSetNonHumanIdentityRoleRequest
       additionalProperties: false
     identity.v1.AdminSetProjectAssuranceRequest:
       type: object
@@ -9975,6 +10746,17 @@ components:
           $ref: '#/components/schemas/identity.v1.ProjectOAuthProviderConfig'
       title: AdminSetProjectOAuthProviderResponse
       additionalProperties: false
+    identity.v1.AdminSuspendNonHumanIdentitiesRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesRequest'
+      title: AdminSuspendNonHumanIdentitiesRequest
+      additionalProperties: false
     identity.v1.AdminSuspendTenantRequest:
       type: object
       properties:
@@ -10005,6 +10787,28 @@ components:
           description: tenant is the tenant as it now stands.
           $ref: '#/components/schemas/identity.v1.Tenant'
       title: AdminSuspendTenantResponse
+      additionalProperties: false
+    identity.v1.AdminTransferNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.TransferAgentRequest'
+      title: AdminTransferNonHumanIdentityRequest
+      additionalProperties: false
+    identity.v1.AdminUpdateNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.UpdateAgentRequest'
+      title: AdminUpdateNonHumanIdentityRequest
       additionalProperties: false
     identity.v1.AgeBand:
       type: string

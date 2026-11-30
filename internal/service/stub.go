@@ -10,6 +10,7 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/elloloop/identity/internal/graph"
 )
@@ -628,4 +629,62 @@ func (StubRepository) ListOAuthClients(context.Context, string, int) ([]*OAuthCl
 
 func (StubRepository) ConsumeReauthenticationChallenge(context.Context, string, string, string, string, int64) (bool, error) {
 	return false, ErrServiceUnavailable
+}
+
+// ── NonHumanIdentityRepository ───────────────────────────────────────
+
+func (StubRepository) AddNonHumanIdentityKey(context.Context, *NonHumanIdentityKey, time.Duration) (*NonHumanIdentityKey, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) GetNonHumanIdentityKey(context.Context, string) (*NonHumanIdentityKey, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) ListNonHumanIdentityKeys(context.Context, string) ([]*NonHumanIdentityKey, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) RevokeNonHumanIdentityKey(context.Context, string, string, string) (NonHumanIdentityKeyRevocation, error) {
+	return NonHumanIdentityKeyRevocation{}, ErrServiceUnavailable
+}
+
+func (StubRepository) RotateNonHumanIdentityKey(context.Context, NonHumanIdentityKeyRotation) (*NonHumanIdentityKeyRotated, NonHumanIdentityRefusal, error) {
+	return nil, "", ErrServiceUnavailable
+}
+
+func (StubRepository) UseNonHumanIdentityAssertion(context.Context, NonHumanIdentityAssertionUse) (NonHumanIdentityRefusal, error) {
+	return "", ErrServiceUnavailable
+}
+
+func (StubRepository) CreateNonHumanIdentitySession(context.Context, *NonHumanIdentitySession, NonHumanIdentitySessionLimits) (*NonHumanIdentitySession, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) RenewNonHumanIdentitySession(context.Context, string, string) (*NonHumanIdentitySession, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) ListNonHumanIdentitySessions(context.Context, string) ([]*NonHumanIdentitySession, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) RevokeNonHumanIdentitySessions(context.Context, string, string) ([]string, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) GetNonHumanIdentityStates(context.Context, []string) (map[string]*NonHumanIdentityState, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) SetNonHumanIdentityAllowedNetworks(context.Context, string, []string) error {
+	return ErrServiceUnavailable
+}
+
+func (StubRepository) SuspendNonHumanIdentities(context.Context, string) ([]string, error) {
+	return nil, ErrServiceUnavailable
+}
+
+func (StubRepository) SweepNonHumanIdentities(context.Context, NonHumanIdentitySweepPolicy, int) (NonHumanIdentitySweep, error) {
+	return NonHumanIdentitySweep{}, ErrServiceUnavailable
 }

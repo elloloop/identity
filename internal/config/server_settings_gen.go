@@ -77,14 +77,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Agent accounts",
 	},
 	{
-		Name:        "GATEWAY_AGENTS_MAX_PER_OWNER",
-		Value:       func(c *Config) any { return c.AgentsMaxPerOwner },
-		Type:        SettingTypeInteger,
-		Default:     "25",
-		Description: "caps how many agent accounts one person may own, from 0 to 500 (0 selects the default, 25); creating or transferring an agent past it is refused.",
-		Category:    "Agent accounts",
-	},
-	{
 		Name:        "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
 		Value:       func(c *Config) any { return c.AgentMachineChallengePerIP },
 		Type:        SettingTypeInteger,
@@ -770,6 +762,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_JWT_ISSUER",
 		Value:       func(c *Config) any { return c.JWTIssuer },
 		Type:        SettingTypeString,
+		Required:    true,
 		Description: "when non-empty, is stamped on every minted token as the \"iss\" claim, so a verifier can pin the issuer.",
 		Category:    "JWT & tokens",
 	},
@@ -1480,6 +1473,22 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Rate limiting",
 	},
 	{
+		Name:        "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY",
+		Value:       func(c *Config) any { return c.RateLimitNonHumanIdentityPerIdentity },
+		Type:        SettingTypeInteger,
+		Default:     "30",
+		Description: "is the cap per window on one non-human identity's sign-ins, renewals and rotations, counted once its signature verifies, so nobody without its key can spend it.",
+		Category:    "Rate limiting",
+	},
+	{
+		Name:        "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP",
+		Value:       func(c *Config) any { return c.RateLimitNonHumanIdentityPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "120",
+		Description: "is the per-IP cap per window on each call of the non-human identity surface, across the HTTP and native gRPC surfaces.",
+		Category:    "Rate limiting",
+	},
+	{
 		Name:        "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP",
 		Value:       func(c *Config) any { return c.RateLimitPasswordlessPerIP },
 		Type:        SettingTypeInteger,
@@ -2136,7 +2145,6 @@ const (
 	EnvAgegateEnabled                                = "GATEWAY_AGEGATE_ENABLED"
 	EnvAgegateRequireDob                             = "GATEWAY_AGEGATE_REQUIRE_DOB"
 	EnvAgentsEnabled                                 = "GATEWAY_AGENTS_ENABLED"
-	EnvAgentsMaxPerOwner                             = "GATEWAY_AGENTS_MAX_PER_OWNER"
 	EnvAgentMachineChallengePerIp                    = "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP"
 	EnvAgentMachineEnabled                           = "GATEWAY_AGENT_MACHINE_ENABLED"
 	EnvAgentOauthAccessSeconds                       = "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS"
@@ -2318,6 +2326,8 @@ const (
 	EnvRateLimitLoginPerIp                           = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"
 	EnvRateLimitManagedAddressCheckPerTenant         = "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT"
 	EnvRateLimitManagedChildAuthPerIp                = "GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP"
+	EnvRateLimitNonHumanIdentityPerIdentity          = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY"
+	EnvRateLimitNonHumanIdentityPerIp                = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP"
 	EnvRateLimitPasswordlessPerIp                    = "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP"
 	EnvRateLimitPhoneMatchPerTenant                  = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
 	EnvRateLimitPhonePerIp                           = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"

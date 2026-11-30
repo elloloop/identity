@@ -262,6 +262,9 @@ type ControlPlaneAdminService struct {
 	// project (WithProjectConsole). nil unless the console is served, which
 	// makes the project-member admin RPCs return ErrUnimplemented.
 	console *ProjectConsoleService
+	// nonHumanIdentities runs the operator's calls on a project's non-human
+	// identities (WithNonHumanIdentities); zero makes them ErrUnimplemented.
+	nonHumanIdentities nonHumanIdentityOperator
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

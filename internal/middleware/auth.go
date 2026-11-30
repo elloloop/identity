@@ -97,6 +97,13 @@ var AuthExemptPaths = map[string]bool{
 	// ConfirmEmailChange is consumed by clicking a link in the new
 	// email's inbox — the user may not be currently signed in.
 	"/identity.v1.IdentityService/ConfirmEmailChange": true,
+	// A non-human identity signs in, renews a session and rotates a key on
+	// an assertion its own key signed, which the service verifies; that is
+	// the whole of what the caller presents. A Bearer token such a request
+	// carries is ignored: no identity reaches these handlers from a header.
+	"/identity.v1.IdentityService/SignInNonHumanIdentity":       true,
+	"/identity.v1.IdentityService/RenewNonHumanIdentitySession": true,
+	"/identity.v1.IdentityService/RotateNonHumanIdentityKey":    true,
 	// Control-plane admin RPCs are PLATFORM-operator operations. They are
 	// exempt from JWT enforcement, but they are NOT unauthenticated: the
 	// admin service authenticates each call, by constant-time-comparing the
@@ -147,6 +154,25 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminGrantPlatformAdmin":           true,
 	"/identity.v1.IdentityService/AdminRevokePlatformAdmin":          true,
 	"/identity.v1.IdentityService/AdminListPlatformAdmins":           true,
+	// The operator's calls on a project's non-human identities, admitted
+	// like every Admin* call above.
+	"/identity.v1.IdentityService/AdminCreateNonHumanIdentity":             true,
+	"/identity.v1.IdentityService/AdminListNonHumanIdentities":             true,
+	"/identity.v1.IdentityService/AdminGetNonHumanIdentity":                true,
+	"/identity.v1.IdentityService/AdminUpdateNonHumanIdentity":             true,
+	"/identity.v1.IdentityService/AdminDeactivateNonHumanIdentity":         true,
+	"/identity.v1.IdentityService/AdminReactivateNonHumanIdentity":         true,
+	"/identity.v1.IdentityService/AdminDeleteNonHumanIdentity":             true,
+	"/identity.v1.IdentityService/AdminTransferNonHumanIdentity":           true,
+	"/identity.v1.IdentityService/AdminAddNonHumanIdentityKey":             true,
+	"/identity.v1.IdentityService/AdminListNonHumanIdentityKeys":           true,
+	"/identity.v1.IdentityService/AdminRevokeNonHumanIdentityKey":          true,
+	"/identity.v1.IdentityService/AdminListNonHumanIdentitySessions":       true,
+	"/identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions":     true,
+	"/identity.v1.IdentityService/AdminSetNonHumanIdentityRole":            true,
+	"/identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks": true,
+	"/identity.v1.IdentityService/AdminSuspendNonHumanIdentities":          true,
+	"/identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember":    true,
 	// CreateFirstPlatformAdmin makes the first platform admin, before any
 	// account that could hold a token exists, so it is JWT-exempt. It always
 	// requires the admin secret, which the admin service checks.

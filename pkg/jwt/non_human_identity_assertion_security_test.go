@@ -159,7 +159,9 @@ func TestNonHumanIdentityAssertion_WellFormedIsAccepted(t *testing.T) {
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["exp"] = f.now.Add(60 * time.Second).Unix() })
 		}},
 		{name: "jti_of_22_characters", token: func(t *testing.T, f *assertionFixture) string {
-			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["jti"] = strings.Repeat("A", jwttest.NonHumanIdentityJTIMinLength) })
+			return f.signed(t, func(a *jwttest.Assertion) {
+				a.Claims["jti"] = strings.Repeat("A", jwttest.NonHumanIdentityJTIMinLength)
+			})
 		}},
 		{name: "jti_of_128_characters", token: func(t *testing.T, f *assertionFixture) string {
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["jti"] = strings.Repeat("a-_9", 32) })
@@ -406,7 +408,9 @@ func TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment(t *testing.T) {
 		{name: "kid_not_a_string", token: func(t *testing.T, f *assertionFixture) string {
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["kid"] = 1 })
 		}},
-		inject("jwk_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) { a.Header["jwk"] = publicJWK(t, f.attacker) }),
+		inject("jwk_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
+			a.Header["jwk"] = publicJWK(t, f.attacker)
+		}),
 		inject("jku_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
 			a.Header["jku"] = "https://attacker.example.test/jwks.json"
 		}),

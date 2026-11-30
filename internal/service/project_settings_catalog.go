@@ -381,24 +381,25 @@ type projectSettingKeyMeta struct {
 // #nosec G101 -- config section names ("passkey" among them) and prose about
 // them, not credentials.
 var projectSectionDescriptions = map[string]string{
-	"guardian":        "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
-	"age_gate":        "Whether accounts must give a date of birth.",
-	"email_delivery":  "Whether the project sends email at all.",
-	"cors":            "The browser origins that may call the project's API.",
-	"branding":        "How the project's emails are branded and where their links lead.",
-	"passkey":         "The WebAuthn relying party the project's passkeys are registered under.",
-	"login":           "The sign-in methods open to users no tenant's login policy governs.",
-	"oauth":           "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
-	"access":          "Who may sign up and sign in. A project with no access mode admits no one.",
-	"products":        "Per-product age limits and email branding, for the products that share the project's accounts.",
-	"assurance":       "The mobile apps whose hardware attestations the project accepts.",
-	"anonymous":       "Whether the project gives out anonymous sessions.",
-	"jurisdictions":   "The ages at which an account counts as a child, a teen or an adult, per market.",
-	"accounts":        "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
-	"tenants":         "Whether users may create tenants of their own.",
-	"recovery_emails": "The extra email addresses an account may keep for recovery.",
-	"phone":           "How the project verifies phone numbers.",
-	"console":         "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
+	"guardian":             "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
+	"age_gate":             "Whether accounts must give a date of birth.",
+	"email_delivery":       "Whether the project sends email at all.",
+	"cors":                 "The browser origins that may call the project's API.",
+	"branding":             "How the project's emails are branded and where their links lead.",
+	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
+	"login":                "The sign-in methods open to users no tenant's login policy governs.",
+	"oauth":                "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
+	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
+	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
+	"assurance":            "The mobile apps whose hardware attestations the project accepts.",
+	"anonymous":            "Whether the project gives out anonymous sessions.",
+	"jurisdictions":        "The ages at which an account counts as a child, a teen or an adult, per market.",
+	"accounts":             "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
+	"tenants":              "Whether users may create tenants of their own.",
+	"recovery_emails":      "The extra email addresses an account may keep for recovery.",
+	"phone":                "How the project verifies phone numbers.",
+	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
+	"console":              "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
 // projectSettingKeyMetadata describes each object whose keys a project
@@ -694,6 +695,61 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			minimum:     bound(0),
 			maximum:     bound(maxRecoveryHoldSeconds),
 			defaultJSON: strconv.Itoa(defaultRecoveryHoldSeconds),
+		},
+
+		"non_human_identities.who_may_create": {
+			description:   "Who may create a non-human identity: members (any active human of the project, for itself) or admins (a project admin, or the operator). Empty is members.",
+			allowedValues: nonHumanIdentityCreators,
+			defaultJSON:   strconv.Quote(NonHumanIdentityCreatorsMembers),
+		},
+		"non_human_identities.max_per_owner": {
+			description: "How many non-human identities one human may own. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentitiesMaxPerOwner),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentitiesMaxPerOwner),
+		},
+		"non_human_identities.key_max_lifetime_days": {
+			description: "The longest, in days, a non-human identity's key may live. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityKeyMaxLifetimeDays),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityKeyMaxLifetimeDays),
+		},
+		"non_human_identities.self_rotation": {
+			description: "Lets a non-human identity add its next key, once a day, on the word of a key it holds. Absent is true.",
+			defaultJSON: "true",
+		},
+		"non_human_identities.rotation_overlap_hours": {
+			description: "How long, in hours, a key keeps working after it signed a rotation. 0 selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityRotationOverlapHours),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityRotationOverlapHours),
+		},
+		"non_human_identities.enrollment_reauth_max_age_seconds": {
+			description: "How recently, in seconds, a human must have signed in, with a second factor, to add a key to a non-human identity. 0 selects the default; otherwise at least 60.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityEnrollmentReauthSeconds),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityEnrollmentReauthSeconds),
+		},
+		"non_human_identities.access_token_seconds": {
+			description: "How long, in seconds, a non-human identity's access token lasts. It has no refresh token: it renews its session with a new signature. 0 selects the default; otherwise at least 60.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityAccessTokenSeconds),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityAccessTokenSeconds),
+		},
+		"non_human_identities.dormant_suspend_days": {
+			description: "Suspends a non-human identity that has not signed in, renewed or been reactivated for this many days. 0 turns it off; otherwise at least 7. Absent selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityDormantSuspendDays),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityDormantSuspendDays),
+		},
+		"non_human_identities.orphan_grace_days": {
+			description: "How many days a non-human identity whose owner's account was deleted keeps working before it is suspended, unless it is transferred first. Absent selects the default.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityOrphanGraceDays),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityOrphanGraceDays),
+		},
+		"non_human_identities.allow_admin_roles": {
+			description: "Lets a non-human identity hold the project's admin role or a tenant's admin role. Off, nobody may give it one; on, only a caller who holds that role there may.",
 		},
 
 		"phone.enabled": {

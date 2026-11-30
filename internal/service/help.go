@@ -122,7 +122,7 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 		hfEmail:           email,
 		hfReason:          reason,
 		hfSourceIP:        sourceIP,
-		hfUserAgent:       truncate(userAgent, 512),
+		hfUserAgent:       truncate(userAgent, maxStoredUserAgentBytes),
 		hfStatus:          "pending",
 		hfResolvedBy:      "",
 		hfResolutionNotes: "",

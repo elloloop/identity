@@ -392,6 +392,28 @@ const (
 	EventAgentTransferDeclined  EventType = "agent_transfer_declined"
 	EventAgentTransferCancelled EventType = "agent_transfer_cancelled"
 
+	// Non-human identities' keys, sign-in and controls (ADR-0025). The
+	// target is the identity. A key added, revoked or listed and a session,
+	// role, network or kill-switch change name the caller as actor: a human
+	// of the project, a platform admin, or "operator" for the admin secret.
+	// A rotation, a sign-in and a renewal name the identity itself. A refusal
+	// is logged with success=false and a `reason` (assertions) or `step`
+	// (controls) detail; the caller is told only that it was refused.
+	// EventNonHumanIdentitiesSuspended is one record per identity the kill
+	// switch or the sweep suspended, its `scope` detail saying which.
+	EventNonHumanIdentityKeyAdded           EventType = "non_human_identity_key_added"
+	EventNonHumanIdentityKeyRevoked         EventType = "non_human_identity_key_revoked"
+	EventNonHumanIdentityKeyRotated         EventType = "non_human_identity_key_rotated"
+	EventNonHumanIdentityKeysListed         EventType = "non_human_identity_keys_listed"
+	EventNonHumanIdentitySignedIn           EventType = "non_human_identity_signed_in"
+	EventNonHumanIdentitySignInRefused      EventType = "non_human_identity_sign_in_refused"
+	EventNonHumanIdentitySessionRenewed     EventType = "non_human_identity_session_renewed"
+	EventNonHumanIdentitySessionsListed     EventType = "non_human_identity_sessions_listed"
+	EventNonHumanIdentitySessionsRevoked    EventType = "non_human_identity_sessions_revoked"
+	EventNonHumanIdentityRoleSet            EventType = "non_human_identity_role_set"
+	EventNonHumanIdentityAllowedNetworksSet EventType = "non_human_identity_allowed_networks_set"
+	EventNonHumanIdentitiesSuspended        EventType = "non_human_identities_suspended"
+
 	// EventTenantCreated records a tenant being created, with the project and
 	// the new tenant's ids in the details. A person creating a tenant they own
 	// (CreateTenant) is actor and target; a refused attempt over the creation
@@ -695,6 +717,18 @@ var validEventTypes = map[EventType]struct{}{
 	EventAgentTransferRequested:            {},
 	EventAgentTransferDeclined:             {},
 	EventAgentTransferCancelled:            {},
+	EventNonHumanIdentityKeyAdded:           {},
+	EventNonHumanIdentityKeyRevoked:         {},
+	EventNonHumanIdentityKeyRotated:         {},
+	EventNonHumanIdentityKeysListed:         {},
+	EventNonHumanIdentitySignedIn:           {},
+	EventNonHumanIdentitySignInRefused:      {},
+	EventNonHumanIdentitySessionRenewed:     {},
+	EventNonHumanIdentitySessionsListed:     {},
+	EventNonHumanIdentitySessionsRevoked:    {},
+	EventNonHumanIdentityRoleSet:            {},
+	EventNonHumanIdentityAllowedNetworksSet: {},
+	EventNonHumanIdentitiesSuspended:        {},
 	EventTenantCreated:                     {},
 	EventTenantAdminAdded:                  {},
 	EventTenantMemberAdded:                 {},

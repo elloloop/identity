@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,9 @@ type grpcBridge struct {
 	directoryLimits       map[string]middleware.PathLimit
 	machineLimits         map[string]middleware.PathLimit
 	operatorLimits        map[string]middleware.PathLimit
+	// nonHumanIdentityLimits holds the per-IP limit of each call of the
+	// non-human identity surface, by procedure.
+	nonHumanIdentityLimits map[string]middleware.PathLimit
 	emailPolicyLimit      middleware.PathLimit
 	invitationReadLimit   middleware.PathLimit
 	invitationSignupLimit middleware.PathLimit
@@ -102,6 +106,17 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		}
 		operatorLimits[procedure] = limit
 	}
+	nonHumanIdentityLimits := make(map[string]middleware.PathLimit)
+	for _, procedure := range append(slices.Clone(app.NonHumanIdentityAssertionProcedures), app.NonHumanIdentityControlProcedures...) {
+		limit, found := middleware.MatchPathLimit(built.RateLimits, procedure)
+		if !found {
+			// app.Build always configures these; reaching here means the
+			// wiring drifted and the call runs unthrottled on gRPC.
+			logger.Error("non_human_identity_grpc_unthrottled", zap.String("procedure", procedure))
+			continue
+		}
+		nonHumanIdentityLimits[procedure] = limit
+	}
 	emailPolicyLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetProjectEmailDeliveryProcedure)
 	invitationReadLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetTenantInvitationProcedure)
 	invitationSignupLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceSignUpWithTenantInvitationProcedure)
@@ -114,6 +129,7 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 	}
 	return &grpcBridge{
 		machineLimits:          machineLimits,
+		nonHumanIdentityLimits: nonHumanIdentityLimits,
 		operatorLimits:         operatorLimits,
 		emailPolicyLimit:       emailPolicyLimit,
 		invitationReadLimit:    invitationReadLimit,

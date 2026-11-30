@@ -123,6 +123,18 @@ const (
 	// unthrottled.
 	DefaultRateLimitDirectoryPerIP = 120
 
+	// DefaultRateLimitNonHumanIdentityPerIP is the per-IP cap per window on
+	// each call of the non-human identity surface when none is configured
+	// or the configured value is zero: the sign-in, renewal and rotation an
+	// assertion authenticates, and the controls.
+	DefaultRateLimitNonHumanIdentityPerIP = 120
+
+	// DefaultRateLimitNonHumanIdentityPerIdentity is how many sign-ins,
+	// renewals and rotations one non-human identity may make per window
+	// when none is configured or the configured value is zero. A renewal
+	// every few minutes needs a handful; the rest bounds a stolen key.
+	DefaultRateLimitNonHumanIdentityPerIdentity = 30
+
 	// DefaultRateLimitManagedChildAuthPerIP budgets per-operation checks from
 	// shared backend egress separately from account-directory enumeration.
 	DefaultRateLimitManagedChildAuthPerIP = 1200
@@ -171,14 +183,6 @@ const DefaultPostgresConnTimeoutMs = 5000
 // it mirrors service.DefaultExportMaxAuditEvents (the service-side safety
 // clamp) so the boundary default matches the service's own fallback.
 const DefaultExportMaxAuditEvents = 1000
-
-// DefaultAgentsMaxPerOwner is the default cap on how many agent accounts one
-// person may own when GATEWAY_AGENTS_MAX_PER_OWNER is unset or 0.
-const DefaultAgentsMaxPerOwner = 25
-
-// MaxAgentsMaxPerOwner is the largest GATEWAY_AGENTS_MAX_PER_OWNER accepted:
-// one listing page, so ListAgents always returns every agent an owner has.
-const MaxAgentsMaxPerOwner = 500
 
 // DefaultSelfServiceTenantsMaxPerUser is how many tenants one user may create
 // through CreateTenant in each window when
@@ -1477,6 +1481,19 @@ type Config struct {
 	// authorization uses its independent RateLimitManagedChildAuthPerIP
 	// budget.
 	RateLimitDirectoryPerIP int
+	// RateLimitNonHumanIdentityPerIP is the per-IP cap per window on each
+	// call of the non-human identity surface, across the HTTP and native gRPC
+	// surfaces. It cannot be switched off: zero selects
+	// DefaultRateLimitNonHumanIdentityPerIP and a negative value is refused
+	// at boot. Driven by GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP.
+	RateLimitNonHumanIdentityPerIP int
+	// RateLimitNonHumanIdentityPerIdentity is the cap per window on one
+	// non-human identity's sign-ins, renewals and rotations, counted once its
+	// signature verifies, so nobody without its key can spend it. Zero
+	// selects DefaultRateLimitNonHumanIdentityPerIdentity; negative is
+	// refused at boot. Driven by
+	// GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY.
+	RateLimitNonHumanIdentityPerIdentity int
 	// RateLimitManagedChildAuthPerIP is the per-IP cap per window for live
 	// guardian-child authorization checks across HTTP and native gRPC.
 	// Zero selects DefaultRateLimitManagedChildAuthPerIP; negative is invalid.
@@ -1626,10 +1643,6 @@ type Config struct {
 	// AgentOAuthIntrospectionPerIP sets the authenticated resource
 	// budget. GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP defaults to 1200.
 	AgentOAuthIntrospectionPerIP int
-	// AgentsMaxPerOwner caps how many agent accounts one person may own, from
-	// 0 to 500 (0 selects the default, 25); creating or transferring an
-	// agent past it is refused. Driven by GATEWAY_AGENTS_MAX_PER_OWNER.
-	AgentsMaxPerOwner int
 
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
@@ -2078,6 +2091,8 @@ func loadFromEnv() *Config {
 		RateLimitIDVPerIP:                     envInt("GATEWAY_RATE_LIMIT_IDV_PER_IP", 5),
 		RateLimitBootstrapPerIP:               envInt("GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP", 5),
 		RateLimitDirectoryPerIP:               envInt("GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP", DefaultRateLimitDirectoryPerIP),
+		RateLimitNonHumanIdentityPerIP:        envInt("GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP", DefaultRateLimitNonHumanIdentityPerIP),
+		RateLimitNonHumanIdentityPerIdentity:  envInt("GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY", DefaultRateLimitNonHumanIdentityPerIdentity),
 		RateLimitPhoneMatchPerTenant:          envInt("GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT", DefaultRateLimitPhoneMatchPerTenant),
 		RateLimitManagedAddressCheckPerTenant: envInt("GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT", DefaultRateLimitManagedAddressCheckPerTenant),
 		RateLimitSCIMPerIP:                    envInt("GATEWAY_RATE_LIMIT_SCIM_PER_IP", DefaultRateLimitSCIMPerIP),
@@ -2118,7 +2133,6 @@ func loadFromEnv() *Config {
 		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
 		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
 		AgentOAuthResourceCredentialsJSON: envStr("GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON", ""),
-		AgentsMaxPerOwner:                 envInt("GATEWAY_AGENTS_MAX_PER_OWNER", DefaultAgentsMaxPerOwner),
 		SelfServiceTenantsEnabled:         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
 		SelfServiceTenantsMaxPerUser:      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
 		SelfServiceTenantsWindowSeconds:   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
@@ -2587,6 +2601,7 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
 	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {envAgentsEnabled, releaseV5},
 	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":   {envAgentsEnabled, releaseV6},
+	"GATEWAY_AGENTS_MAX_PER_OWNER":              {"the project setting non_human_identities.max_per_owner", releaseV6},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -2663,11 +2678,8 @@ func (c *Config) Validate() error {
 	if err := c.validateRateLimits(); err != nil {
 		return err
 	}
-	if c.AgentsMaxPerOwner < 0 || c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner {
-		return fmt.Errorf(
-			"config: GATEWAY_AGENTS_MAX_PER_OWNER=%d must be between 0 and %d (0 selects the default, %d)",
-			c.AgentsMaxPerOwner, MaxAgentsMaxPerOwner, DefaultAgentsMaxPerOwner,
-		)
+	if err := c.validateNonHumanIdentities(); err != nil {
+		return err
 	}
 	if err := c.validateTenantGovernance(); err != nil {
 		return err
@@ -3028,6 +3040,18 @@ func (c *Config) validateRateLimits() error {
 		c.RateLimitManagedChildAuthPerIP = DefaultRateLimitManagedChildAuthPerIP
 	case c.RateLimitManagedChildAuthPerIP < 0:
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitManagedChildAuthPerIP, DefaultRateLimitManagedChildAuthPerIP)
+	}
+	switch {
+	case c.RateLimitNonHumanIdentityPerIP == 0:
+		c.RateLimitNonHumanIdentityPerIP = DefaultRateLimitNonHumanIdentityPerIP
+	case c.RateLimitNonHumanIdentityPerIP < 0:
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitNonHumanIdentityPerIP, DefaultRateLimitNonHumanIdentityPerIP)
+	}
+	switch {
+	case c.RateLimitNonHumanIdentityPerIdentity == 0:
+		c.RateLimitNonHumanIdentityPerIdentity = DefaultRateLimitNonHumanIdentityPerIdentity
+	case c.RateLimitNonHumanIdentityPerIdentity < 0:
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitNonHumanIdentityPerIdentity, DefaultRateLimitNonHumanIdentityPerIdentity)
 	}
 	switch {
 	case c.RateLimitDirectoryPerIP == 0:
@@ -3425,21 +3449,6 @@ const DefaultAccountMergeReauthMaxAgeSeconds = 300
 // as recent as "recent" gets. Beyond it the check stops meaning anything.
 const MaxAccountMergeReauthMaxAgeSeconds = 3600
 
-// AgentsPerOwnerLimit is how many agent accounts one person may own: the
-// configured value, or the default when unset.
-func (c *Config) AgentsPerOwnerLimit() int {
-	switch {
-	case c.AgentsMaxPerOwner <= 0:
-		return DefaultAgentsMaxPerOwner
-	case c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner:
-		// Validate refuses this at boot; a Config built in code without it
-		// still never lists fewer agents than an owner holds.
-		return MaxAgentsMaxPerOwner
-	default:
-		return c.AgentsMaxPerOwner
-	}
-}
-
 // boundedSetting is a configured value as a getter answers it: def when the
 // value is unset (0 or below), ceiling when it is above ceiling. Validate
 // refuses an out-of-range value at boot; a Config built in code without it
@@ -3685,4 +3694,22 @@ func (c *Config) AccountMergeReauthMaxAge() time.Duration {
 	default:
 		return time.Duration(c.AccountMergeReauthMaxAgeSeconds) * time.Second
 	}
+}
+
+// validateNonHumanIdentities refuses a server that turns non-human identities
+// on without what their sign-in stands on: an issuer, which their
+// assertions' audience names, and session revocation, under which their
+// sessions, and the second factor of the human who enrolls a key, are read
+// from the store.
+func (c *Config) validateNonHumanIdentities() error {
+	if !c.AgentsEnabled {
+		return nil
+	}
+	if c.RevocationMode != RevocationModeSession {
+		return fmt.Errorf("config: %s requires GATEWAY_REVOCATION_MODE=%s", envAgentsEnabled, RevocationModeSession)
+	}
+	if strings.TrimSpace(c.JWTIssuer) == "" {
+		return fmt.Errorf("config: %s requires GATEWAY_JWT_ISSUER: a non-human identity's assertion names it as its audience", envAgentsEnabled)
+	}
+	return nil
 }

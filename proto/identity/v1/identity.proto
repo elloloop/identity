@@ -4869,6 +4869,44 @@ service IdentityService {
   // allow_admin_roles is on.
   rpc AddNonHumanIdentityTenantMember(AddNonHumanIdentityTenantMemberRequest) returns (AddNonHumanIdentityTenantMemberResponse);
 
+  // ── Non-human identities: the operator's calls ──
+  //
+  // Operator-only, authorized like the other Admin* calls: the admin secret,
+  // or a platform admin's access token (ADR-0023), whose writes need a recent
+  // sign-in. Each names its project and runs the same rules as the project's
+  // own call it wraps, with the operator in place of the owner or project
+  // admin; each record names the platform admin, or "operator" for the
+  // secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
+  // needs a sign-in within the project's enrollment_reauth_max_age_seconds.
+  // An id that names no non-human identity of the project is NOT_FOUND.
+  rpc AdminCreateNonHumanIdentity(AdminCreateNonHumanIdentityRequest) returns (CreateAgentResponse);
+  rpc AdminListNonHumanIdentities(AdminListNonHumanIdentitiesRequest) returns (ListAgentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminGetNonHumanIdentity(AdminGetNonHumanIdentityRequest) returns (AdminGetNonHumanIdentityResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminUpdateNonHumanIdentity(AdminUpdateNonHumanIdentityRequest) returns (UpdateAgentResponse);
+  rpc AdminDeactivateNonHumanIdentity(AdminDeactivateNonHumanIdentityRequest) returns (DeactivateAgentResponse);
+  rpc AdminReactivateNonHumanIdentity(AdminReactivateNonHumanIdentityRequest) returns (ReactivateAgentResponse);
+  rpc AdminDeleteNonHumanIdentity(AdminDeleteNonHumanIdentityRequest) returns (DeleteAgentResponse);
+  // Offers the identity to another owner, or, for an identity whose owner
+  // was deleted, gives it to them at once.
+  rpc AdminTransferNonHumanIdentity(AdminTransferNonHumanIdentityRequest) returns (TransferAgentResponse);
+  rpc AdminAddNonHumanIdentityKey(AdminAddNonHumanIdentityKeyRequest) returns (AddNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentityKeys(AdminListNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminRevokeNonHumanIdentityKey(AdminRevokeNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentitySessions(AdminListNonHumanIdentitySessionsRequest) returns (ListNonHumanIdentitySessionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminRevokeNonHumanIdentitySessions(AdminRevokeNonHumanIdentitySessionsRequest) returns (RevokeNonHumanIdentitySessionsResponse);
+  rpc AdminSetNonHumanIdentityRole(AdminSetNonHumanIdentityRoleRequest) returns (SetNonHumanIdentityRoleResponse);
+  rpc AdminSetNonHumanIdentityAllowedNetworks(AdminSetNonHumanIdentityAllowedNetworksRequest) returns (SetNonHumanIdentityAllowedNetworksResponse);
+  rpc AdminSuspendNonHumanIdentities(AdminSuspendNonHumanIdentitiesRequest) returns (SuspendNonHumanIdentitiesResponse);
+  rpc AdminAddNonHumanIdentityTenantMember(AdminAddNonHumanIdentityTenantMemberRequest) returns (AddNonHumanIdentityTenantMemberResponse);
+
   // Admin help (replaces self-serve ForgotPassword)
   rpc RequestAdminHelp(RequestAdminHelpRequest) returns (RequestAdminHelpResponse);
   rpc ListHelpRequests(ListHelpRequestsRequest) returns (ListHelpRequestsResponse);
@@ -6064,4 +6102,100 @@ message AddNonHumanIdentityTenantMemberRequest {
 
 message AddNonHumanIdentityTenantMemberResponse {
   TenantMembership membership = 1;
+}
+
+// ─── Non-human identities: the operator's calls ─────────────────────
+//
+// Each request names its project and carries the request of the project's
+// own call it wraps.
+
+message AdminCreateNonHumanIdentityRequest {
+  string project_id = 1;
+  // request.owner_user_id is required: the operator owns nothing.
+  CreateAgentRequest request = 2;
+}
+
+message AdminListNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // request.owner_user_id is required.
+  ListAgentsRequest request = 2;
+}
+
+message AdminGetNonHumanIdentityRequest {
+  string project_id = 1;
+  string non_human_identity_id = 2;
+}
+
+message AdminGetNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AdminUpdateNonHumanIdentityRequest {
+  string project_id = 1;
+  UpdateAgentRequest request = 2;
+}
+
+message AdminDeactivateNonHumanIdentityRequest {
+  string project_id = 1;
+  DeactivateAgentRequest request = 2;
+}
+
+message AdminReactivateNonHumanIdentityRequest {
+  string project_id = 1;
+  ReactivateAgentRequest request = 2;
+}
+
+message AdminDeleteNonHumanIdentityRequest {
+  string project_id = 1;
+  DeleteAgentRequest request = 2;
+}
+
+message AdminTransferNonHumanIdentityRequest {
+  string project_id = 1;
+  TransferAgentRequest request = 2;
+}
+
+message AdminAddNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  AddNonHumanIdentityKeyRequest request = 2;
+}
+
+message AdminListNonHumanIdentityKeysRequest {
+  string project_id = 1;
+  ListNonHumanIdentityKeysRequest request = 2;
+}
+
+message AdminRevokeNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentityKeyRequest request = 2;
+}
+
+message AdminListNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  ListNonHumanIdentitySessionsRequest request = 2;
+}
+
+message AdminRevokeNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentitySessionsRequest request = 2;
+}
+
+message AdminSetNonHumanIdentityRoleRequest {
+  string project_id = 1;
+  SetNonHumanIdentityRoleRequest request = 2;
+}
+
+message AdminSetNonHumanIdentityAllowedNetworksRequest {
+  string project_id = 1;
+  SetNonHumanIdentityAllowedNetworksRequest request = 2;
+}
+
+message AdminSuspendNonHumanIdentitiesRequest {
+  string project_id = 1;
+  SuspendNonHumanIdentitiesRequest request = 2;
+}
+
+message AdminAddNonHumanIdentityTenantMemberRequest {
+  string project_id = 1;
+  AddNonHumanIdentityTenantMemberRequest request = 2;
 }

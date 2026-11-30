@@ -87,6 +87,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrPhoneCodeInvalid),
 		errors.Is(err, service.ErrRecoveryEmailCodeInvalid),
 		errors.Is(err, service.ErrNativeTokenReplayed),
+		errors.Is(err, service.ErrNonHumanIdentityAssertionRefused),
 		errors.Is(err, service.ErrParentalConsentStepUpFailed):
 		return connect.NewError(connect.CodeUnauthenticated, err)
 
@@ -98,6 +99,7 @@ func toConnectError(err error) *connect.Error {
 	case errors.Is(err, service.ErrAccountLocked),
 		errors.Is(err, service.ErrSignupThrottled),
 		errors.Is(err, service.ErrAgentLimitReached),
+		errors.Is(err, service.ErrNonHumanIdentityRateLimited),
 		errors.Is(err, service.ErrAgentMachineChallengeLimit),
 		errors.Is(err, service.ErrTenantCreationLimited),
 		errors.Is(err, service.ErrProjectCreationLimited),
@@ -172,6 +174,11 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrDOBAlreadySet),
 		errors.Is(err, service.ErrMinorDataMinimized),
 		errors.Is(err, service.ErrAgentCredential),
+		errors.Is(err, service.ErrNonHumanIdentityKeyLimit),
+		errors.Is(err, service.ErrNonHumanIdentityReauthenticationRequired),
+		errors.Is(err, service.ErrNonHumanIdentitySecondFactorRequired),
+		errors.Is(err, service.ErrNonHumanIdentitySelfRotationOff),
+		errors.Is(err, service.ErrNonHumanIdentityRotatedRecently),
 		errors.Is(err, service.ErrManagedSetupNeedsMailer):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 
