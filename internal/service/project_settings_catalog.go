@@ -812,6 +812,11 @@ func addConsoleSettings(meta map[string]projectSettingMeta) {
 		allowedValues: ownerUserActions,
 		defaultJSON:   jsonList(defaultOwnerUserActions),
 	}
+	meta["console.owner_non_human_identity_actions"] = projectSettingMeta{
+		description:   "What an owner may do to their projects' non-human identities from the console: create, update, suspend, reactivate, delete and transfer them, add and revoke their public keys, revoke their sessions, cap their role and allowed networks, and suspend all of a project's identities at once. Reading them, their keys and their sessions needs none of these. Adding a key also needs a session with a second factor and a recent sign-in. delete cannot be undone and is left out by default. It is a list of its own so a host can let owners manage users and keep their hands off credentials, or the reverse." + unsetOrEmpty,
+		allowedValues: nonHumanIdentityActions,
+		defaultJSON:   jsonList(defaultNonHumanIdentityActions),
+	}
 	meta["console.owner_editable_settings"] = projectSettingMeta{
 		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth, assurance or console, and of accounts owners edit only email_signup and username_signup." + unsetOrEmpty,
 		allowedValues: ownerEditableChoices(),

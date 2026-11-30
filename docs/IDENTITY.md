@@ -976,6 +976,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
   | `max_projects_per_account` | `10` | 1 to 100. |
   | `owner_admission` | `["invitation", "existing_account"]` | How an operator may appoint an owner: `invitation`, `verified_email`, `existing_account`. |
   | `owner_user_actions` | all except `delete` | What an owner may do to a project's users: `invite`, `deactivate`, `reactivate`, `send_password_reset`, `set_role`, `delete`. |
+  | `owner_non_human_identity_actions` | all except `delete` | What an owner may do to a project's non-human identities: `create`, `update`, `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`, `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. A list of its own, so a host can allow users and refuse credentials, or the reverse. |
   | `owner_editable_settings` | the list below | Sections owners may edit. Never `oauth`, `assurance` or `console`. |
   | `reauthentication_max_age_seconds` | `900` | 60 to 3600. |
 

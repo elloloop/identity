@@ -176,6 +176,20 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
         </td>
       </tr>
       <tr>
+        <td><code>owner_non_human_identity_actions</code></td>
+        <td>all except <code>delete</code></td>
+        <td>
+          What an owner may do to their projects' non-human identities: any
+          of <code>create</code>, <code>update</code>,
+          <code>deactivate</code>, <code>reactivate</code>,
+          <code>delete</code>, <code>transfer</code>, <code>add_key</code>,
+          <code>revoke_key</code>, <code>revoke_sessions</code>,
+          <code>set_role</code>, <code>set_allowed_networks</code>,
+          <code>suspend_all</code>. It is a list of its own, so a host can
+          let owners manage users and keep their hands off credentials.
+        </td>
+      </tr>
+      <tr>
         <td><code>owner_editable_settings</code></td>
         <td>the list under <a href="#settings">What a member can change</a></td>
         <td>
