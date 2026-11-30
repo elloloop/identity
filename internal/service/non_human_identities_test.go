@@ -214,6 +214,27 @@ func TestCreateNonHumanIdentity_RefusedCallers(t *testing.T) {
 	require.ErrorIs(t, err, ErrAccountNotActive)
 }
 
+// A new identity is a member, and no account makes a role above its own: a
+// guest makes none, and the refusal is audited and leaves nothing behind.
+func TestCreateNonHumanIdentity_AGuestMakesNone(t *testing.T) {
+	f := newNonHumanIdentityFixture(t)
+	ctx := context.Background()
+	f.repo.mu.Lock()
+	f.stranger.Role = roleGuest
+	f.repo.mu.Unlock()
+
+	_, err := f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), "A", "", "", "")
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	assert.Equal(t, 1, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityCreated), "step", "below_member"))
+	owned, err := f.svc.ListNonHumanIdentities(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), "")
+	require.NoError(t, err)
+	assert.Empty(t, owned)
+
+	made, err := f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "A", "", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, RoleMember, made.Role, "a member makes a member identity")
+}
+
 func TestCreateNonHumanIdentity_PerOwnerCap(t *testing.T) {
 	f := newNonHumanIdentityFixture(t)
 	ctx := nonHumanIdentityCapContext(2)

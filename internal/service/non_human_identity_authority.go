@@ -256,8 +256,9 @@ func (a nonHumanIdentityAuthority) owns(identity *User) bool {
 }
 
 // roleRanks orders the roles a project or a tenant gives: a role outranks
-// those below it.
-var roleRanks = map[string]int{RoleMember: 0, RoleAdmin: 1, RoleOwner: 2}
+// those below it. A guest ranks below a member; a name it does not know
+// ranks as a member.
+var roleRanks = map[string]int{roleGuest: -1, RoleMember: 0, RoleAdmin: 1, RoleOwner: 2}
 
 func roleRank(role string) int { return roleRanks[strings.ToLower(role)] }
 

@@ -235,6 +235,10 @@ func (s *AuthService) CreateNonHumanIdentity(ctx context.Context, c NonHumanIden
 	if !authority.admin && nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).whoMayCreate() == NonHumanIdentityCreatorsAdmins {
 		return refuse("admins_only", errNonHumanIdentityRefused, nil)
 	}
+	// An identity is made a member, and no account makes a role above its own.
+	if authority.account != nil && roleRank(effectiveRole(ctx, authority.account)) < roleRank(RoleMember) {
+		return refuse("below_member", errNonHumanIdentityRefused, nil)
+	}
 	if authority.account != nil {
 		if err := fenceManagedSession(ctx, s.repo(ctx), s.logger, authority.account, c.SignIn, "create_non_human_identity"); err != nil {
 			return refuse("managed_session_fenced", err, nil)
