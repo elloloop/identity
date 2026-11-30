@@ -194,7 +194,7 @@ func (s *connectMembershipStore) JoinByDomain(ctx context.Context, projectID, te
 
 // AddMember adds userID as an active member, unless member stands for them,
 // which is returned unchanged; changeErr, when set, is what it returns.
-func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID string) (*service.TenantMembership, bool, error) {
+func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID, grantedBy string) (*service.TenantMembership, bool, error) {
 	if s.changeErr != nil {
 		return nil, false, s.changeErr
 	}
@@ -203,7 +203,7 @@ func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantI
 	}
 	m := &service.TenantMembership{
 		ID: "mem-" + userID, ProjectID: projectID, TenantID: tenantID, UserID: userID,
-		Source: service.MembershipSourceAdded, Role: service.RoleMember, Status: service.MembershipStatusActive,
+		Source: service.MembershipSourceAdded, Role: service.RoleMember, RoleGrantedBy: grantedBy, Status: service.MembershipStatusActive,
 	}
 	s.upserted = m
 	return m, true, nil
@@ -267,6 +267,10 @@ func (s *connectMembershipStore) TransferOwnership(_ context.Context, projectID,
 
 func (s *connectMembershipStore) ListActiveTenantsForUser(context.Context, string, string, string) ([]*service.UserTenant, error) {
 	return s.active, nil
+}
+
+func (s *connectMembershipStore) ListTenantRolesForUser(context.Context, string, string) ([]*service.TenantRole, error) {
+	return nil, nil
 }
 
 // MatchTenantMemberPhones returns phoneMatches for the tenant phoneTenant,

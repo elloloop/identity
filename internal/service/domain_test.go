@@ -446,7 +446,7 @@ func (f *fakeMembershipStore) GrantMembership(ctx context.Context, m *TenantMemb
 				out := *prior
 				return &out, false, nil
 			}
-			granted.Role = prior.Role
+			granted.Role, granted.RoleGrantedBy = prior.Role, prior.RoleGrantedBy
 		}
 		if prior.Source != MembershipSourceDomain {
 			granted.Source = prior.Source
@@ -508,7 +508,7 @@ func (f *fakeMembershipStore) JoinByDomain(ctx context.Context, projectID, tenan
 	}
 	return f.GrantMembership(ctx, &TenantMembership{
 		ProjectID: projectID, TenantID: tenantID, UserID: userID,
-		Source: MembershipSourceDomain, Role: RoleMember,
+		Source: MembershipSourceDomain, Role: RoleMember, RoleGrantedBy: userID,
 	})
 }
 
@@ -516,7 +516,7 @@ func (f *fakeMembershipStore) JoinByDomain(ctx context.Context, projectID, tenan
 // is, a suspended one is ErrMemberSuspended, a removal stands as
 // ErrRemovedFromTenant, and anything else becomes an active, added member
 // one.
-func (f *fakeMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID string) (*TenantMembership, bool, error) {
+func (f *fakeMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID, grantedBy string) (*TenantMembership, bool, error) {
 	if f.upsertErr != nil {
 		return nil, false, f.upsertErr
 	}
@@ -539,7 +539,7 @@ func (f *fakeMembershipStore) AddMember(_ context.Context, projectID, tenantID, 
 	}
 	added := &TenantMembership{
 		ID: id, ProjectID: projectID, TenantID: tenantID, UserID: userID,
-		Source: MembershipSourceAdded, Role: RoleMember, Status: MembershipStatusActive,
+		Source: MembershipSourceAdded, Role: RoleMember, RoleGrantedBy: grantedBy, Status: MembershipStatusActive,
 	}
 	stored := *added
 	f.byKey[k] = &stored
@@ -677,7 +677,7 @@ func (f *fakeMembershipStore) SetMemberRole(_ context.Context, c MemberRoleChang
 		return nil, "", ErrLastTenantGovernor
 	}
 	from := target.Role
-	target.Role = c.Role
+	target.Role, target.RoleGrantedBy = c.Role, c.By
 	if c.Role == RoleAdmin && target.Source == MembershipSourceDomain {
 		target.Source = MembershipSourceAdded
 	}
@@ -721,11 +721,11 @@ func (f *fakeMembershipStore) TransferOwnership(_ context.Context, projectID, te
 	if to == nil || to.Status != MembershipStatusActive {
 		return nil, nil, ErrNotFound
 	}
-	to.Role = RoleOwner
+	to.Role, to.RoleGrantedBy = RoleOwner, fromUserID
 	if to.Source == MembershipSourceDomain {
 		to.Source = MembershipSourceAdded
 	}
-	from.Role = RoleAdmin
+	from.Role, from.RoleGrantedBy = RoleAdmin, fromUserID
 	outFrom, outTo := *from, *to
 	return &outFrom, &outTo, nil
 }
@@ -749,6 +749,29 @@ func (f *fakeMembershipStore) ListActiveTenantsForUser(_ context.Context, projec
 		}
 		return out[i].TenantID < out[j].TenantID
 	})
+	return out, nil
+}
+
+// ListTenantRolesForUser mirrors the postgres join: every membership of the
+// user in a tenant of the project, whatever its status or the tenant's, by
+// tenant id.
+func (f *fakeMembershipStore) ListTenantRolesForUser(_ context.Context, projectID, userID string) ([]*TenantRole, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	var out []*TenantRole
+	for _, m := range f.byKey {
+		if m.ProjectID != projectID || m.UserID != userID {
+			continue
+		}
+		if f.tenants != nil {
+			if _, ok := f.tenants.byID[projectID+"/"+m.TenantID]; !ok {
+				continue
+			}
+		}
+		out = append(out, &TenantRole{TenantID: m.TenantID, Role: m.Role, RoleGrantedBy: m.RoleGrantedBy})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TenantID < out[j].TenantID })
 	return out, nil
 }
 

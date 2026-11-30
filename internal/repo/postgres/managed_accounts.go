@@ -534,14 +534,14 @@ func keepOrGrantMembership(ctx context.Context, tx pgx.Tx, op string, link *serv
 	if held != nil && (held.Status == service.MembershipStatusActive || held.Status == service.MembershipStatusSuspended) {
 		return held, nil
 	}
-	role := link.Role
+	role, grantedBy := link.Role, link.InvitedBy
 	if held != nil {
-		role = held.Role
+		role, grantedBy = held.Role, held.RoleGrantedBy
 	}
 	if err := clearRemoval(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited); err != nil {
 		return nil, err
 	}
-	granted, _, err := grantIn(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited, role)
+	granted, _, err := grantIn(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited, role, grantedBy)
 	return granted, err
 }
 

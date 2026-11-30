@@ -985,15 +985,17 @@ func TestMembershipStore_AddMember(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	added, changed, err := ms.AddMember(ctx, projectID, tenantID, user1)
+	added, changed, err := ms.AddMember(ctx, projectID, tenantID, user1, service.OperatorActorID)
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.Equal(t, service.RoleMember, added.Role)
+	require.Equal(t, service.OperatorActorID, added.RoleGrantedBy, "the addition records who made it")
 	require.Equal(t, service.MembershipSourceAdded, added.Source)
 	require.Equal(t, service.MembershipStatusActive, added.Status)
-	again, changed, err := ms.AddMember(ctx, projectID, tenantID, user1)
+	again, changed, err := ms.AddMember(ctx, projectID, tenantID, user1, user2)
 	require.NoError(t, err)
 	require.False(t, changed, "a retry writes nothing")
+	require.Equal(t, service.OperatorActorID, again.RoleGrantedBy, "and does not change who granted")
 	require.Equal(t, added.ID, again.ID)
 
 	owned := newTenant()
@@ -1003,7 +1005,7 @@ func TestMembershipStore_AddMember(t *testing.T) {
 		user1: {service.RoleOwner, service.MembershipSourceCreated},
 		user2: {service.RoleAdmin, service.MembershipSourceDomain},
 	} {
-		kept, changed, err := ms.AddMember(ctx, projectID, owned, user)
+		kept, changed, err := ms.AddMember(ctx, projectID, owned, user, service.OperatorActorID)
 		require.NoError(t, err)
 		require.False(t, changed)
 		require.Equal(t, want.role, kept.Role, "an active membership keeps its role")
@@ -1012,23 +1014,24 @@ func TestMembershipStore_AddMember(t *testing.T) {
 
 	ended := newTenant()
 	seed(ended, user1, service.MembershipSourceDomain, service.RoleAdmin, service.MembershipStatusInactive)
-	renewed, changed, err := ms.AddMember(ctx, projectID, ended, user1)
+	renewed, changed, err := ms.AddMember(ctx, projectID, ended, user1, user2)
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.Equal(t, service.RoleMember, renewed.Role, "an ended membership comes back as a member")
 	require.Equal(t, service.MembershipSourceAdded, renewed.Source)
+	require.Equal(t, user2, renewed.RoleGrantedBy, "a renewed membership records who renewed it")
 	require.Equal(t, service.MembershipStatusActive, renewed.Status)
 
 	shut := newTenant()
 	seed(shut, user1, service.MembershipSourceInvited, service.RoleMember, service.MembershipStatusSuspended)
 	seed(shut, user2, service.MembershipSourceInvited, service.RoleMember, service.MembershipStatusActive)
 	require.NoError(t, removeErr(ctx, ms, projectID, shut, user2))
-	_, _, err = ms.AddMember(ctx, projectID, shut, user1)
+	_, _, err = ms.AddMember(ctx, projectID, shut, user1, service.OperatorActorID)
 	require.ErrorIs(t, err, service.ErrMemberSuspended)
 	suspended, err := ms.GetMembership(ctx, projectID, shut, user1)
 	require.NoError(t, err)
 	require.Equal(t, service.MembershipStatusSuspended, suspended.Status)
-	_, _, err = ms.AddMember(ctx, projectID, shut, user2)
+	_, _, err = ms.AddMember(ctx, projectID, shut, user2, service.OperatorActorID)
 	require.ErrorIs(t, err, service.ErrRemovedFromTenant)
 	removed, err := ms.IsRemoved(ctx, projectID, shut, user2)
 	require.NoError(t, err)
@@ -1037,7 +1040,7 @@ func TestMembershipStore_AddMember(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, gone)
 
-	_, _, err = ms.AddMember(ctx, projectID, tenantID, "")
+	_, _, err = ms.AddMember(ctx, projectID, tenantID, "", service.OperatorActorID)
 	require.ErrorIs(t, err, service.ErrInvalidArgument)
 }
 

@@ -28,6 +28,7 @@ func newRoleFixture() *roleFixture {
 	f := newOwnershipFixture()
 	logger, logs := observedLogger()
 	f.svc.logger = logger
+	f.svc.WithNonHumanIdentityReach(newOwnerReach(f.users, ssProject))
 	return &roleFixture{selfServiceFixture: f, logs: logs}
 }
 
@@ -263,7 +264,11 @@ func TestSetTenantMemberRole_KeepsAnActiveOwnerOrAdmin(t *testing.T) {
 // admin who could not be made one now may still be made a member.
 func TestSetTenantMemberRole_PromotesOnlyAnAccountThatMayBeAnAdmin(t *testing.T) {
 	f := newRoleFixture()
-	for _, id := range ineligibleOwners(f.users, ssProject) {
+	ids := ineligibleOwners(f.users, ssProject)
+	// The tenant's owner owns the agent too, so the refusal tried is the
+	// project's own and not the missing authority over it.
+	f.users.set(ssProject, &User{ID: "agent", Kind: UserKindNonHuman, OwnerUserID: ssOwnerID, Status: StatusActive, EmailVerified: true})
+	for _, id := range ids {
 		f.seed(id, MembershipSourceAdded, RoleMember, MembershipStatusActive)
 		_, err := f.setRole(ssOwnerID, id, RoleAdmin)
 		require.ErrorIs(t, err, ErrIneligibleTenantAdmin, id)

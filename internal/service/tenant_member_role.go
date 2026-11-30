@@ -43,12 +43,15 @@ var (
 // promotion to admin needs an account that may own a tenant
 // (requireEligibleTenantAdmin), since an admin sends the tenant's invitations
 // too, and no change may leave the tenant without an active owner or admin
-// (ErrLastTenantGovernor). A suspended member keeps the suspension. Setting
-// the role the member has returns the membership unchanged and records
-// nothing; a change is audited as EventTenantMemberRoleChanged with the role
-// it replaced. Each call logs one line: tenant_member_role_changed,
-// tenant_member_role_unchanged, or tenant_member_role_change_refused with the
-// reason.
+// (ErrLastTenantGovernor). Raising a non-human identity above member also
+// needs the authority over it that widening its reach asks for
+// (NonHumanIdentityReach), which an admin of the tenant does not have by
+// being one, and the project's allow_admin_roles. A suspended member keeps
+// the suspension. Setting the role the member has returns the membership
+// unchanged and records nothing; a change is audited as
+// EventTenantMemberRoleChanged with the role it replaced. Each call logs one
+// line: tenant_member_role_changed, tenant_member_role_unchanged, or
+// tenant_member_role_change_refused with the reason.
 func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, role, ip, userAgent string) (*TenantMembership, error) {
 	tenantID, targetUserID = strings.TrimSpace(tenantID), strings.TrimSpace(targetUserID)
 	projectID, err := s.requireProject(ctx)
@@ -93,6 +96,14 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 	}
 	if user == nil {
 		return refuse("not_found", fmt.Errorf("%w: the user is not a member of the tenant", ErrNotFound))
+	}
+	if user.IsNonHumanIdentity() && roleRank(role) > roleRank(RoleMember) {
+		if s.reach == nil {
+			return refuse("reach_unavailable", ErrServiceUnavailable)
+		}
+		if _, err := s.reach.AuthorizeTenantRoleRaise(ctx, HumanCaller(callerID, signIn, ip, userAgent), targetUserID); err != nil {
+			return refuse("no_authority_over_identity", err)
+		}
 	}
 	adminRefusal := eligibleTenantAdmin(ctx, user)
 	m, from, err := s.memberships.SetMemberRole(ctx, MemberRoleChange{

@@ -326,7 +326,7 @@ func TestMembershipStore_RemovalRacingAnAddition(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, _, addErr = f.ms.AddMember(ctx, f.projectID, f.tenantID, f.user)
+			_, _, addErr = f.ms.AddMember(ctx, f.projectID, f.tenantID, f.user, service.OperatorActorID)
 		}()
 		go func() {
 			defer wg.Done()

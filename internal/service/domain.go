@@ -250,12 +250,13 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 	// A caller suspended since authorizeVerify passed keeps the suspension
 	// and gains no ownership; the domain they proved stays verified.
 	if _, _, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  t.ID,
-		UserID:    callerID,
-		Source:    MembershipSourceAdded,
-		Role:      RoleOwner,
-		Status:    MembershipStatusActive,
+		ProjectID:     projectID,
+		TenantID:      t.ID,
+		UserID:        callerID,
+		Source:        MembershipSourceAdded,
+		Role:          RoleOwner,
+		RoleGrantedBy: callerID,
+		Status:        MembershipStatusActive,
 	}); err != nil && !errors.Is(err, ErrMemberSuspended) {
 		return nil, err
 	}

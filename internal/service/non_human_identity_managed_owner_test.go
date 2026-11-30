@@ -20,6 +20,10 @@ func (r tenantRoleReader) ListActiveTenantsForUser(context.Context, string, stri
 	return nil, nil
 }
 
+func (r tenantRoleReader) ListTenantRolesForUser(context.Context, string, string) ([]*TenantRole, error) {
+	return nil, nil
+}
+
 func (r tenantRoleReader) GetActiveTenantForUser(_ context.Context, _, tenantID, userID, _ string) (*UserTenant, error) {
 	role, ok := r[[2]string{tenantID, userID}]
 	if !ok {

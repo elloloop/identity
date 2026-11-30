@@ -164,37 +164,62 @@ var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least t
 
 // mayExtendReach reports whether the caller may widen what identity can do:
 // add a key, hand it on, reactivate it, widen its networks or raise its role.
-// Nobody extends the reach of an identity whose effective role is above
-// their own, in the project or in any tenant where it holds an admin role.
-// Only the operator is exempt. A console member ranks in the project as its
-// membership role does, but holds no account in the project and so is a
-// member of none of its tenants: an identity that holds an admin role in a
-// tenant is beyond its reach, as it is beyond a project admin who is no
-// member of that tenant. A caller below the identity may still narrow it:
-// revoke a key, end a session, suspend it.
+// Nobody extends the reach of an identity whose role is above their own, in
+// the project or in any tenant where it holds an admin role. Only the
+// operator is exempt. A caller below the identity may still narrow it: revoke
+// a key, end a session, suspend it.
+//
+// The rule judges what the identity holds, not what it may use at the moment:
+// its stored project role, and every tenant role it holds whatever the status
+// of the membership or of the tenant. The project's allow_admin_roles decides
+// what an admin role lets the identity do (effectiveRole), never who may
+// extend it: a key added while the setting is off outlives the setting being
+// turned on, and a suspended membership comes back when it is restored, so
+// both rank with the role they will hold again.
+//
+// A console member ranks in the project as its membership role does, but
+// holds no account in the project and so is a member of none of its tenants:
+// an identity that holds an admin role in a tenant is beyond its reach, as it
+// is beyond a project admin who is no member of that tenant. Of the roles an
+// identity holds in tenants, the caller must hold an active role at least as
+// high in each.
+//
+// Against the identity's owner a tenant role counts only when it was granted
+// by someone the owner answers to (rolePlacedWithinReach): a tenant admin the
+// owner has no standing with could otherwise take the identity out of the
+// owner's reach by raising its role there.
 func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
 	if a.isOperator() {
 		return true, nil
 	}
-	if roleRank(a.projectRank(ctx)) < roleRank(effectiveRole(ctx, identity)) {
+	if roleRank(a.projectRank(ctx)) < roleRank(identity.Role) {
 		return false, nil
 	}
-	if !adminRolesAllowed(ctx) || s.tenantSelection == nil {
+	if s.tenantReach == nil {
 		return true, nil
 	}
 	projectID := s.projectID(ctx)
-	tenants, err := s.tenantSelection.ListActiveTenantsForUser(ctx, projectID, identity.ID, "")
+	held, err := s.tenantReach.ListTenantRolesForUser(ctx, projectID, identity.ID)
 	if err != nil {
-		return false, fmt.Errorf("read the identity's tenants: %w", err)
+		return false, fmt.Errorf("read the identity's tenant roles: %w", err)
 	}
-	for _, t := range tenants {
+	for _, t := range held {
 		if roleRank(t.Role) <= roleRank(RoleMember) {
 			continue
+		}
+		if a.owns(identity) {
+			counts, err := s.rolePlacedWithinReach(ctx, identity, t)
+			if err != nil {
+				return false, err
+			}
+			if !counts {
+				continue
+			}
 		}
 		if a.account == nil {
 			return false, nil
 		}
-		mine, err := s.tenantSelection.GetActiveTenantForUser(ctx, projectID, t.TenantID, a.account.ID, emailDomain(a.account.Email))
+		mine, err := s.tenantReach.GetActiveTenantForUser(ctx, projectID, t.TenantID, a.account.ID, emailDomain(a.account.Email))
 		if err != nil {
 			return false, fmt.Errorf("read the caller's tenant: %w", err)
 		}
@@ -203,6 +228,29 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		}
 	}
 	return true, nil
+}
+
+// rolePlacedWithinReach reports whether a tenant role of identity counts
+// against its owner: it was granted by the operator, by the owner itself, or
+// by an account that is a project admin when this is read. A role nobody is
+// recorded as having granted (one that predates the record), or whom the
+// project no longer lets grant, does not: it is not the owner's to be held
+// back by. It still counts against every other caller.
+func (s *AuthService) rolePlacedWithinReach(ctx context.Context, identity *User, t *TenantRole) (bool, error) {
+	switch t.RoleGrantedBy {
+	case "":
+		return false, nil
+	case OperatorActorID, identity.OwnerUserID:
+		return true, nil
+	}
+	granter, err := s.repo(ctx).GetUser(ctx, t.RoleGrantedBy)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("fetch who granted the identity's tenant role: %w", err)
+	}
+	return isActiveHuman(granter) && roleRank(granter.Role) >= roleRank(RoleAdmin), nil
 }
 
 // projectRank is the role the caller ranks with in the project: its account's
