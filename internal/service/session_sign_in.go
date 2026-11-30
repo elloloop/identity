@@ -52,7 +52,7 @@ func (s SessionSignIn) credentialEnrollment() credentialEnrollment {
 // amr claim, with the address's RecoveryEmail.ID in the recovery_email_id
 // claim, and its refresh token keeps that id across rotations, so the
 // session says how it was opened for as long as it lasts, and ends when the
-// address is removed. The address may be the weakest mailbox the person has,
+// address is removed. The address may be the weakest mailbox the human has,
 // so such a session makes no account security change, and grants no
 // authority that would outlast it, while a recovery hold is in force or once
 // its address is gone (refuseHeldSession), never approves another device's

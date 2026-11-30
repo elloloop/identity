@@ -39,7 +39,7 @@ func (f *nhiConsoleFixture) identitiesOwnedBy(ownerID string) int {
 	defer f.target.mu.Unlock()
 	n := 0
 	for _, u := range f.target.users {
-		if u.IsAgent() && u.OwnerUserID == ownerID {
+		if u.IsNonHumanIdentity() && u.OwnerUserID == ownerID {
 			n++
 		}
 	}

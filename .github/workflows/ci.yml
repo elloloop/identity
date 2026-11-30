@@ -510,18 +510,18 @@ jobs:
           docker logs "$cid"
           exit 1
 
-  agent-consent-browser:
+  non-human-identity-consent-browser:
     name: Delegated consent build and browser
     # Pinned, not latest: `playwright install --with-deps` only knows the
     # Ubuntu releases its version was built for, and GitHub moves
     # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
     # 2026-11-08). Move this with the Playwright pin in
-    # examples/agent-delegation/consent/package.json.
+    # examples/non-human-identity-delegation/consent/package.json.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: examples/agent-delegation/consent
+        working-directory: examples/non-human-identity-delegation/consent
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -539,7 +539,7 @@ jobs:
       - name: Verify embedded consent asset is reproducible
         run: |
           pnpm build
-          git diff --exit-code -- ../../../internal/app/ui/agent_assets
+          git diff --exit-code -- ../../../internal/app/ui/non_human_identity_assets
       - name: Install pinned headless browser
         run: pnpm exec playwright install --with-deps chromium
       - name: Exercise actual sign-in, explicit consent and native callback
@@ -551,7 +551,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, tidy, vuln, test-part, test, smoke, integration-sqlite, e2e, e2e-smoke, e2e-smoke-sqlite, fuzz, docs-drift, review-gate, arch, docker, agent-consent-browser]
+    needs: [lint, tidy, vuln, test-part, test, smoke, integration-sqlite, e2e, e2e-smoke, e2e-smoke-sqlite, fuzz, docs-drift, review-gate, arch, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded

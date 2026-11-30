@@ -168,16 +168,16 @@ func TestRefreshToken_ManagedStandingIsReadOnce(t *testing.T) {
 	require.Equal(t, before+1, reader.reads)
 }
 
-// An agent whose owner a tenant manages holds no session, whether or not the
-// owner stands in its tenant: an owner's standing does not reach its agent's
-// sessions (ADR-0025 §9). Its delegated access still follows the owner's
-// standing (delegatedOwnerStanding).
-func TestAgentSession_ManagedOwnerStandingIsNotConsulted(t *testing.T) {
-	f := newAgentFixture(t)
+// A non-human identity whose owner a tenant manages holds no session, whether
+// or not the owner stands in its tenant: an owner's standing does not reach
+// its non-human identity's sessions (ADR-0025 §9). Its delegated access still
+// follows the owner's standing (delegatedOwnerStanding).
+func TestNonHumanIdentitySession_ManagedOwnerStandingIsNotConsulted(t *testing.T) {
+	f := newNonHumanIdentityFixture(t)
 	f.svc.cfg.RevocationMode = config.RevocationModeSession
 	reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
 	f.svc.WithManagedMemberships(reader, tenantIn(TenantStatusClaimed))
-	agent := seedAgent(f.repo, f.owner.ID)
+	nonHumanIdentity := seedNonHumanIdentity(f.repo, f.owner.ID)
 	f.repo.mu.Lock()
 	f.owner.ManagedByTenantID, f.owner.SetUpAtMs = mTestTenant, 1
 	f.repo.mu.Unlock()
@@ -187,39 +187,39 @@ func TestAgentSession_ManagedOwnerStandingIsNotConsulted(t *testing.T) {
 		"owner suspended":   membershipIn(MembershipStatusSuspended),
 	} {
 		reader.get = membership
-		_, _, err := f.svc.issueTokensWithSessionStart(context.Background(), agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-		require.ErrorIs(t, err, ErrAgentSignIn, name)
-		raw, sid := plantAgentRefreshToken(t, f, agent, name)
+		_, _, err := f.svc.issueTokensWithSessionStart(context.Background(), nonHumanIdentity, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
+		require.ErrorIs(t, err, ErrNonHumanIdentitySignIn, name)
+		raw, sid := plantNonHumanIdentityRefreshToken(t, f, nonHumanIdentity, name)
 		_, _, _, err = f.svc.RefreshToken(context.Background(), raw, "", "", "")
-		require.ErrorIs(t, err, ErrAgentSignIn, name)
+		require.ErrorIs(t, err, ErrNonHumanIdentitySignIn, name)
 		require.True(t, sessionRevoked(t, f.repo, sid), name)
 	}
 }
 
-func TestIsEligibleAgentOwner_IsTheOneRule(t *testing.T) {
-	require.True(t, isEligibleAgentOwner(&User{ID: "p", Kind: UserKindPerson, Status: StatusActive}))
-	require.False(t, isEligibleAgentOwner(&User{ID: "a", Kind: UserKindAgent, Status: StatusActive}))
-	require.True(t, isEligibleAgentOwner(&User{ID: "m", Kind: UserKindPerson, Status: StatusActive, ManagedByTenantID: mTestTenant, SetUpAtMs: 1}),
-		"an account a tenant manages may own agents; agentOwnerStanding holds it to its standing")
-	require.False(t, isEligibleAgentOwner(nil))
-	require.True(t, isAgentOAuthAdmissionRefusal(ErrPermissionDenied))
+func TestIsEligibleNonHumanIdentityOwner_IsTheOneRule(t *testing.T) {
+	require.True(t, isEligibleNonHumanIdentityOwner(&User{ID: "p", Kind: UserKindHuman, Status: StatusActive}))
+	require.False(t, isEligibleNonHumanIdentityOwner(&User{ID: "a", Kind: UserKindNonHuman, Status: StatusActive}))
+	require.True(t, isEligibleNonHumanIdentityOwner(&User{ID: "m", Kind: UserKindHuman, Status: StatusActive, ManagedByTenantID: mTestTenant, SetUpAtMs: 1}),
+		"an account a tenant manages may own non-human identities; nonHumanIdentityOwnerStanding holds it to its standing")
+	require.False(t, isEligibleNonHumanIdentityOwner(nil))
+	require.True(t, isNonHumanIdentityDelegationAdmissionRefusal(ErrPermissionDenied))
 }
 
-func TestAgentOwnerStanding_IsTheOneRule(t *testing.T) {
+func TestNonHumanIdentityOwnerStanding_IsTheOneRule(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo()).WithManagedMemberships(&managedMembershipsMock{get: membershipIn(MembershipStatusActive)}, tenantIn(TenantStatusClaimed))
 	ctx := managedScope(admitted())
-	require.NoError(t, svc.agentOwnerStanding(ctx, &User{ID: "p", Kind: UserKindPerson, Status: StatusActive}))
-	require.ErrorIs(t, svc.agentOwnerStanding(ctx, &User{ID: "a", Kind: UserKindAgent, Status: StatusActive}), errAgentOwnerNotActive)
-	managed := &User{ID: "m", Kind: UserKindPerson, Status: StatusActive, ManagedByTenantID: mTestTenant, SetUpAtMs: 1}
-	require.NoError(t, svc.agentOwnerStanding(ctx, managed), "a managed owner in standing")
+	require.NoError(t, svc.nonHumanIdentityOwnerStanding(ctx, &User{ID: "p", Kind: UserKindHuman, Status: StatusActive}))
+	require.ErrorIs(t, svc.nonHumanIdentityOwnerStanding(ctx, &User{ID: "a", Kind: UserKindNonHuman, Status: StatusActive}), errNonHumanIdentityOwnerNotActive)
+	managed := &User{ID: "m", Kind: UserKindHuman, Status: StatusActive, ManagedByTenantID: mTestTenant, SetUpAtMs: 1}
+	require.NoError(t, svc.nonHumanIdentityOwnerStanding(ctx, managed), "a managed owner in standing")
 	notSetUp := *managed
 	notSetUp.SetUpAtMs = 0
-	require.ErrorIs(t, svc.agentOwnerStanding(ctx, &notSetUp), ErrAccountNotActive)
+	require.ErrorIs(t, svc.nonHumanIdentityOwnerStanding(ctx, &notSetUp), ErrAccountNotActive)
 
 	require.NoError(t, svc.delegatedOwnerStanding(ctx, managed))
 	require.ErrorIs(t, svc.delegatedOwnerStanding(ctx, &notSetUp), ErrAccountNotActive)
-	require.False(t, isAgentOAuthAdmissionRefusal(errManagedStandingUnread), "an unread standing does not end a grant")
-	require.True(t, isAgentOAuthAdmissionRefusal(ErrAccountNotActive))
+	require.False(t, isNonHumanIdentityDelegationAdmissionRefusal(errManagedStandingUnread), "an unread standing does not end a grant")
+	require.True(t, isNonHumanIdentityDelegationAdmissionRefusal(ErrAccountNotActive))
 }
 
 // standsErr is the error of a standingBehind call.

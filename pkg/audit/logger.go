@@ -241,7 +241,7 @@ const (
 	// EventProjectOwnerAdmissionPending / EventProjectOwnerAppointed /
 	// EventProjectMemberRemoved record how a project comes to have, and to
 	// lose, an owner it did not start with (ADR-0023). An operator's
-	// appointment that waits on the person, an invitation mailed or a claim
+	// appointment that waits on the human, an invitation mailed or a claim
 	// recorded for an address, is project_owner_admission_pending; an account
 	// that became an owner, appointed outright or by redeeming an invitation
 	// or a claim, is project_owner_appointed, with that account as target and
@@ -349,43 +349,47 @@ const (
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
-	// A project settings or login-policy change that ends an approved grant
-	// is recorded by the database itself under agent_oauth_revoked, with
-	// actor "system:agent_authority" and details cause ("project_settings",
-	// "login_policy"), owner_id and, for project settings, changed (the names
-	// of the settings that changed, with "status" when the project's status
-	// did).
-	EventAgentOAuthConsent  EventType = "agent_oauth_consent"
-	EventAgentOAuthIssued   EventType = "agent_oauth_issued"
-	EventAgentOAuthRevoked  EventType = "agent_oauth_revoked"
-	EventOAuthClientCreated EventType = "oauth_client_created"
-	EventOAuthClientUpdated EventType = "oauth_client_updated"
+	// A project settings or login-policy change that ends an approved grant is
+	// recorded by the database itself under
+	// non_human_identity_delegation_revoked, with actor
+	// "system:non_human_identity_delegation_authority" and details cause
+	// ("project_settings", "login_policy"), owner_id and, for project
+	// settings, changed (the names of the settings that changed, with "status"
+	// when the project's status did).
+	EventNonHumanIdentityDelegationConsent EventType = "non_human_identity_delegation_consent"
+	EventNonHumanIdentityDelegationIssued  EventType = "non_human_identity_delegation_issued"
+	EventNonHumanIdentityDelegationRevoked EventType = "non_human_identity_delegation_revoked"
+	EventOAuthClientCreated                EventType = "oauth_client_created"
+	EventOAuthClientUpdated                EventType = "oauth_client_updated"
 
-	// Agent accounts (non-human accounts owned by a person): one event type
-	// per management operation, actor the caller (the owner or a project
-	// admin) and target the agent. A refused attempt is logged with
-	// success=false and a `step` detail naming the failing check, so probing
-	// someone else's agent is as visible as managing one's own. A refused
-	// interactive sign-in into an agent account is EventAgentSignInRefused.
-	// EventAgentsListed records a refused listing and an admin listing
-	// another owner's agents; an owner listing their own is not logged.
-	// A transfer is an offer the recipient answers: the offer is
-	// EventAgentTransferRequested, its acceptance (or an admin reassigning
-	// an orphaned agent, which needs no answer) is EventAgentTransferred,
-	// and EventAgentTransferDeclined / EventAgentTransferCancelled close it
-	// without a change of owner.
-	EventAgentCreated       EventType = "agent_created"
-	EventAgentUpdated       EventType = "agent_updated"
-	EventAgentTransferred   EventType = "agent_transferred"
-	EventAgentDeactivated   EventType = "agent_deactivated"
-	EventAgentReactivated   EventType = "agent_reactivated"
-	EventAgentDeleted       EventType = "agent_deleted"
-	EventAgentSignInRefused EventType = "agent_sign_in_refused"
-	EventAgentsListed       EventType = "agents_listed"
+	// Non-human identities (non-human accounts owned by a human): one event
+	// type per management operation, actor the caller (the owner or a project
+	// admin) and target the non-human identity. A refused attempt is logged
+	// with success=false and a `step` detail naming the failing check, so
+	// probing someone else's non-human identity is as visible as managing
+	// one's own. A refused interactive sign-in into a non-human identity is
+	// EventNonHumanIdentityInteractiveSignInRefused. EventNonHumanIdentitiesListed
+	// records a refused listing and an admin listing another owner's non-human
+	// identities; an owner listing their own is not logged. A transfer is an
+	// offer the recipient answers: the offer is
+	// EventNonHumanIdentityTransferRequested, its acceptance (or an admin
+	// reassigning an orphaned non-human identity, which needs no answer) is
+	// EventNonHumanIdentityTransferred, and
+	// EventNonHumanIdentityTransferDeclined /
+	// EventNonHumanIdentityTransferCancelled close it without a change of
+	// owner.
+	EventNonHumanIdentityCreated                  EventType = "non_human_identity_created"
+	EventNonHumanIdentityUpdated                  EventType = "non_human_identity_updated"
+	EventNonHumanIdentityTransferred              EventType = "non_human_identity_transferred"
+	EventNonHumanIdentityDeactivated              EventType = "non_human_identity_deactivated"
+	EventNonHumanIdentityReactivated              EventType = "non_human_identity_reactivated"
+	EventNonHumanIdentityDeleted                  EventType = "non_human_identity_deleted"
+	EventNonHumanIdentityInteractiveSignInRefused EventType = "non_human_identity_interactive_sign_in_refused"
+	EventNonHumanIdentitiesListed                 EventType = "non_human_identities_listed"
 
-	EventAgentTransferRequested EventType = "agent_transfer_requested"
-	EventAgentTransferDeclined  EventType = "agent_transfer_declined"
-	EventAgentTransferCancelled EventType = "agent_transfer_cancelled"
+	EventNonHumanIdentityTransferRequested EventType = "non_human_identity_transfer_requested"
+	EventNonHumanIdentityTransferDeclined  EventType = "non_human_identity_transfer_declined"
+	EventNonHumanIdentityTransferCancelled EventType = "non_human_identity_transfer_cancelled"
 
 	// Non-human identities' keys, sign-in and controls (ADR-0025). The
 	// target is the identity. A key added, revoked or listed and a session,
@@ -425,7 +429,7 @@ const (
 	EventNonHumanIdentityCallRefused EventType = "non_human_identity_call_refused"
 
 	// EventTenantCreated records a tenant being created, with the project and
-	// the new tenant's ids in the details. A person creating a tenant they own
+	// the new tenant's ids in the details. A human creating a tenant they own
 	// (CreateTenant) is actor and target; a refused attempt over the creation
 	// limit is logged with success=false and a `reason` detail, so a burst of
 	// attempts is visible. An operator's AdminCreateTenant records the
@@ -446,12 +450,12 @@ const (
 	// already made records nothing.
 	EventTenantAdminAdded EventType = "tenant_admin_added"
 
-	// EventTenantMemberAdded records an operator making a person an active
+	// EventTenantMemberAdded records an operator making a human an active
 	// member of a tenant (AdminAddTenantMember): actor the tenant_operator
 	// credential ("credential:<id>") or none for the admin secret, target the
-	// person, the operator's IP address and user agent, and the project id,
+	// human, the operator's IP address and user agent, and the project id,
 	// the tenant id and the role, "member", in the details. Only a call that
-	// writes the membership records it: one that finds the person already an
+	// writes the membership records it: one that finds the human already an
 	// active member records nothing.
 	EventTenantMemberAdded EventType = "tenant_member_added"
 
@@ -510,26 +514,26 @@ const (
 	// the details. A call that leaves the setting as it was records nothing.
 	EventDomainJoinSet EventType = "domain_join_set"
 
-	// EventTenantJoinedByDomain records a person joining a tenant through
+	// EventTenantJoinedByDomain records a human joining a tenant through
 	// their verified email's domain (JoinTenantByDomain): actor and target
-	// the person, with the project and tenant ids and the domain in the
-	// details. Joining a tenant the person already belongs to records
+	// the human, with the project and tenant ids and the domain in the
+	// details. Joining a tenant the human already belongs to records
 	// nothing.
 	EventTenantJoinedByDomain EventType = "tenant_joined_by_domain"
 
 	// EventTenantMemberRemoved records a tenant owner or admin removing a
 	// member (RemoveTenantMember), themselves included: actor the caller and
-	// target the person removed, with the project and tenant ids and the
+	// target the human removed, with the project and tenant ids and the
 	// role, source and status the membership had in the details, so the
 	// removal of a suspended member shows as one. The removal also
-	// keeps the person from joining the tenant again by their email's
+	// keeps the human from joining the tenant again by their email's
 	// domain until a membership from another source lets them back in.
 	// Removing a membership that does not exist records nothing.
 	EventTenantMemberRemoved EventType = "tenant_member_removed"
 
 	// EventTenantMemberSuspended records a tenant owner or admin suspending
 	// a member (SuspendTenantMember): actor the caller and target the
-	// person suspended, with the project and tenant ids, the role and source
+	// human suspended, with the project and tenant ids, the role and source
 	// the membership keeps, and its status, "suspended", in the details.
 	// Suspending a suspended member records nothing.
 	EventTenantMemberSuspended EventType = "tenant_member_suspended"
@@ -541,7 +545,7 @@ const (
 	// with the operator's actor (the tenant_operator credential, or none for
 	// the admin secret), IP address and user agent and, for a recovery, the
 	// operator's reason in the details.
-	// The target is the person, and the details hold the project and tenant
+	// The target is the human, and the details hold the project and tenant
 	// ids, the role and source, and the status the restore gave the
 	// membership: "active", or "inactive" for a membership through the
 	// email's domain whose email is not on a domain the tenant has verified.
@@ -630,138 +634,138 @@ const (
 
 // validEventTypes is the canonical set of known event type strings.
 var validEventTypes = map[EventType]struct{}{
-	EventLoginSuccess:                       {},
-	EventLoginFailure:                       {},
-	EventLoginLocked:                        {},
-	EventAccountLocked:                      {},
-	EventLogout:                             {},
-	EventPasswordChanged:                    {},
-	EventPasswordReset:                      {},
-	EventTotpEnabled:                        {},
-	EventTotpDisabled:                       {},
-	EventTotpVerified:                       {},
-	EventPasskeyAdded:                       {},
-	EventPasskeyRemoved:                     {},
-	EventPasskeyUsed:                        {},
-	EventPasskeyEligibilityVerified:         {},
-	EventAssuranceAttested:                  {},
-	EventSessionRevoked:                     {},
-	EventUserInvited:                        {},
-	EventUserDeactivated:                    {},
-	EventUserReactivated:                    {},
-	EventUserDeleted:                        {},
-	EventAccountMerged:                      {},
-	EventEmailCanonicalized:                 {},
-	EventEmailUnverified:                    {},
-	EventAnonymousSignIn:                    {},
-	EventAnonymousUpgraded:                  {},
-	EventAccountDeletionRequested:           {},
-	EventAccountDeletionCancelled:           {},
-	EventAdminResetPassword:                 {},
-	EventOAuthLogin:                         {},
-	EventQrLoginApproved:                    {},
-	EventQrLoginRejected:                    {},
-	EventAdminHelpRequested:                 {},
-	EventAdminHelpResolved:                  {},
-	EventPhoneVerificationRequested:         {},
-	EventPhoneVerified:                      {},
-	EventPhoneRemoved:                       {},
-	EventRecoveryEmailAdded:                 {},
-	EventRecoveryEmailRemoved:               {},
-	EventRecoveryEmailSignIn:                {},
-	EventPlatformAdminBootstrapBlocked:      {},
-	EventIdentityLinked:                     {},
-	EventIdentityUnlinked:                   {},
-	EventUnprovenCredentialsVoided:          {},
-	EventLoginPolicyUpserted:                {},
-	EventLoginPolicyDeleted:                 {},
-	EventProjectConfigUpdated:               {},
-	EventProjectOAuthProviderSet:            {},
-	EventProjectOAuthProviderRemoved:        {},
-	EventProjectCredentialCreated:           {},
-	EventProjectCredentialRevoked:           {},
-	EventProjectCreated:                     {},
-	EventProjectSettingsUpdated:             {},
-	EventProjectOwnerAdmissionPending:       {},
-	EventProjectOwnerAppointed:              {},
-	EventProjectMemberRemoved:               {},
-	EventUserRoleChanged:                    {},
-	EventPlatformAdminRefused:               {},
-	EventPlatformAdminGranted:               {},
-	EventPlatformAdminRevoked:               {},
-	EventDirectoryLookup:                    {},
-	EventManagedChildAuthorization:          {},
-	EventAccountsClassified:                 {},
-	EventDirectoryPhoneMatch:                {},
-	EventSCIMAuthFailed:                     {},
-	EventParentalConsentGranted:             {},
-	EventParentalConsentRevoked:             {},
-	EventGuardianEdgeCreated:                {},
-	EventGuardianEdgeRemoved:                {},
-	EventAccountMarketChanged:               {},
-	EventManagedChildAccountCreated:         {},
-	EventGuardianChildProfileViewed:         {},
-	EventGuardianChildPasswordSet:           {},
-	EventGuardianChildUsernameChanged:       {},
-	EventGuardianChildSessionsRevoked:       {},
-	EventGuardianChildDeactivated:           {},
-	EventGuardianChildReactivated:           {},
-	EventGuardianChildDeleted:               {},
-	EventAgentOAuthConsent:                  {},
-	EventAgentOAuthIssued:                   {},
-	EventAgentOAuthRevoked:                  {},
-	EventOAuthClientCreated:                 {},
-	EventOAuthClientUpdated:                 {},
-	EventAgentCreated:                       {},
-	EventAgentUpdated:                       {},
-	EventAgentTransferred:                   {},
-	EventAgentDeactivated:                   {},
-	EventAgentReactivated:                   {},
-	EventAgentDeleted:                       {},
-	EventAgentSignInRefused:                 {},
-	EventAgentsListed:                       {},
-	EventAgentTransferRequested:             {},
-	EventAgentTransferDeclined:              {},
-	EventAgentTransferCancelled:             {},
-	EventNonHumanIdentityKeyAdded:           {},
-	EventNonHumanIdentityKeyRevoked:         {},
-	EventNonHumanIdentityKeyRotated:         {},
-	EventNonHumanIdentityKeysListed:         {},
-	EventNonHumanIdentitySignedIn:           {},
-	EventNonHumanIdentitySignInRefused:      {},
-	EventNonHumanIdentitySessionRenewed:     {},
-	EventNonHumanIdentitySessionsListed:     {},
-	EventNonHumanIdentitySessionsRevoked:    {},
-	EventNonHumanIdentityRoleSet:            {},
-	EventNonHumanIdentityAllowedNetworksSet: {},
-	EventNonHumanIdentitiesSuspended:        {},
-	EventNonHumanIdentityKillSwitch:         {},
-	EventTenantAdminRefused:                 {},
-	EventNonHumanIdentityCallRefused:        {},
-	EventTenantCreated:                      {},
-	EventTenantAdminAdded:                   {},
-	EventTenantMemberAdded:                  {},
-	EventSignupAdmittedByInvitation:         {},
-	EventSignupAdmittedByDomainJoin:         {},
-	EventTenantSuspended:                    {},
-	EventTenantRestored:                     {},
-	EventTenantOwnershipTransferred:         {},
-	EventTenantOwnershipRecovered:           {},
-	EventDomainJoinSet:                      {},
-	EventTenantJoinedByDomain:               {},
-	EventTenantMemberRemoved:                {},
-	EventTenantMemberSuspended:              {},
-	EventTenantMemberRestored:               {},
-	EventTenantMemberRoleChanged:            {},
-	EventManagedAccountReset:                {},
-	EventManagedAccountHelpRequested:        {},
-	EventManagedAccountResetOwnersNotified:  {},
-	EventTenantInvitationRevoked:            {},
-	EventManagedAccountCreated:              {},
-	EventManagedAccountSetupResent:          {},
-	EventManagedAccountSetUp:                {},
-	EventManagedAccountDeleted:              {},
-	EventTenantOperatorRefused:              {},
+	EventLoginSuccess:                             {},
+	EventLoginFailure:                             {},
+	EventLoginLocked:                              {},
+	EventAccountLocked:                            {},
+	EventLogout:                                   {},
+	EventPasswordChanged:                          {},
+	EventPasswordReset:                            {},
+	EventTotpEnabled:                              {},
+	EventTotpDisabled:                             {},
+	EventTotpVerified:                             {},
+	EventPasskeyAdded:                             {},
+	EventPasskeyRemoved:                           {},
+	EventPasskeyUsed:                              {},
+	EventPasskeyEligibilityVerified:               {},
+	EventAssuranceAttested:                        {},
+	EventSessionRevoked:                           {},
+	EventUserInvited:                              {},
+	EventUserDeactivated:                          {},
+	EventUserReactivated:                          {},
+	EventUserDeleted:                              {},
+	EventAccountMerged:                            {},
+	EventEmailCanonicalized:                       {},
+	EventEmailUnverified:                          {},
+	EventAnonymousSignIn:                          {},
+	EventAnonymousUpgraded:                        {},
+	EventAccountDeletionRequested:                 {},
+	EventAccountDeletionCancelled:                 {},
+	EventAdminResetPassword:                       {},
+	EventOAuthLogin:                               {},
+	EventQrLoginApproved:                          {},
+	EventQrLoginRejected:                          {},
+	EventAdminHelpRequested:                       {},
+	EventAdminHelpResolved:                        {},
+	EventPhoneVerificationRequested:               {},
+	EventPhoneVerified:                            {},
+	EventPhoneRemoved:                             {},
+	EventRecoveryEmailAdded:                       {},
+	EventRecoveryEmailRemoved:                     {},
+	EventRecoveryEmailSignIn:                      {},
+	EventPlatformAdminBootstrapBlocked:            {},
+	EventIdentityLinked:                           {},
+	EventIdentityUnlinked:                         {},
+	EventUnprovenCredentialsVoided:                {},
+	EventLoginPolicyUpserted:                      {},
+	EventLoginPolicyDeleted:                       {},
+	EventProjectConfigUpdated:                     {},
+	EventProjectOAuthProviderSet:                  {},
+	EventProjectOAuthProviderRemoved:              {},
+	EventProjectCredentialCreated:                 {},
+	EventProjectCredentialRevoked:                 {},
+	EventProjectCreated:                           {},
+	EventProjectSettingsUpdated:                   {},
+	EventProjectOwnerAdmissionPending:             {},
+	EventProjectOwnerAppointed:                    {},
+	EventProjectMemberRemoved:                     {},
+	EventUserRoleChanged:                          {},
+	EventPlatformAdminRefused:                     {},
+	EventPlatformAdminGranted:                     {},
+	EventPlatformAdminRevoked:                     {},
+	EventDirectoryLookup:                          {},
+	EventManagedChildAuthorization:                {},
+	EventAccountsClassified:                       {},
+	EventDirectoryPhoneMatch:                      {},
+	EventSCIMAuthFailed:                           {},
+	EventParentalConsentGranted:                   {},
+	EventParentalConsentRevoked:                   {},
+	EventGuardianEdgeCreated:                      {},
+	EventGuardianEdgeRemoved:                      {},
+	EventAccountMarketChanged:                     {},
+	EventManagedChildAccountCreated:               {},
+	EventGuardianChildProfileViewed:               {},
+	EventGuardianChildPasswordSet:                 {},
+	EventGuardianChildUsernameChanged:             {},
+	EventGuardianChildSessionsRevoked:             {},
+	EventGuardianChildDeactivated:                 {},
+	EventGuardianChildReactivated:                 {},
+	EventGuardianChildDeleted:                     {},
+	EventNonHumanIdentityDelegationConsent:        {},
+	EventNonHumanIdentityDelegationIssued:         {},
+	EventNonHumanIdentityDelegationRevoked:        {},
+	EventOAuthClientCreated:                       {},
+	EventOAuthClientUpdated:                       {},
+	EventNonHumanIdentityCreated:                  {},
+	EventNonHumanIdentityUpdated:                  {},
+	EventNonHumanIdentityTransferred:              {},
+	EventNonHumanIdentityDeactivated:              {},
+	EventNonHumanIdentityReactivated:              {},
+	EventNonHumanIdentityDeleted:                  {},
+	EventNonHumanIdentityInteractiveSignInRefused: {},
+	EventNonHumanIdentitiesListed:                 {},
+	EventNonHumanIdentityTransferRequested:        {},
+	EventNonHumanIdentityTransferDeclined:         {},
+	EventNonHumanIdentityTransferCancelled:        {},
+	EventNonHumanIdentityKeyAdded:                 {},
+	EventNonHumanIdentityKeyRevoked:               {},
+	EventNonHumanIdentityKeyRotated:               {},
+	EventNonHumanIdentityKeysListed:               {},
+	EventNonHumanIdentitySignedIn:                 {},
+	EventNonHumanIdentitySignInRefused:            {},
+	EventNonHumanIdentitySessionRenewed:           {},
+	EventNonHumanIdentitySessionsListed:           {},
+	EventNonHumanIdentitySessionsRevoked:          {},
+	EventNonHumanIdentityRoleSet:                  {},
+	EventNonHumanIdentityAllowedNetworksSet:       {},
+	EventNonHumanIdentitiesSuspended:              {},
+	EventNonHumanIdentityKillSwitch:               {},
+	EventTenantAdminRefused:                       {},
+	EventNonHumanIdentityCallRefused:              {},
+	EventTenantCreated:                            {},
+	EventTenantAdminAdded:                         {},
+	EventTenantMemberAdded:                        {},
+	EventSignupAdmittedByInvitation:               {},
+	EventSignupAdmittedByDomainJoin:               {},
+	EventTenantSuspended:                          {},
+	EventTenantRestored:                           {},
+	EventTenantOwnershipTransferred:               {},
+	EventTenantOwnershipRecovered:                 {},
+	EventDomainJoinSet:                            {},
+	EventTenantJoinedByDomain:                     {},
+	EventTenantMemberRemoved:                      {},
+	EventTenantMemberSuspended:                    {},
+	EventTenantMemberRestored:                     {},
+	EventTenantMemberRoleChanged:                  {},
+	EventManagedAccountReset:                      {},
+	EventManagedAccountHelpRequested:              {},
+	EventManagedAccountResetOwnersNotified:        {},
+	EventTenantInvitationRevoked:                  {},
+	EventManagedAccountCreated:                    {},
+	EventManagedAccountSetupResent:                {},
+	EventManagedAccountSetUp:                      {},
+	EventManagedAccountDeleted:                    {},
+	EventTenantOperatorRefused:                    {},
 }
 
 // eventConfig holds the optional parameters for a single audit log call.

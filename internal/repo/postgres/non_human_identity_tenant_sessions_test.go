@@ -43,9 +43,9 @@ func newTenantSessionFixture(t *testing.T) *tenantSessionFixture {
 	f.repo = repo
 
 	now := time.Now()
-	f.human, err = repo.CreateUser(ctx, &service.User{Email: "owner@example.test", Name: "Owner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindPerson, CreatedAt: now, UpdatedAt: now})
+	f.human, err = repo.CreateUser(ctx, &service.User{Email: "owner@example.test", Name: "Owner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindHuman, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
-	f.identity, err = repo.CreateUser(ctx, &service.User{Name: "Runner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: f.human, CreatedAt: now, UpdatedAt: now})
+	f.identity, err = repo.CreateUser(ctx, &service.User{Name: "Runner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: f.human, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
 
 	f.tenantA, f.tenantB = f.project+"-a", f.project+"-b"

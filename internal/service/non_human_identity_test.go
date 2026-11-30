@@ -67,20 +67,20 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 		scope:   &ProjectScope{ProjectID: nhiTestProject},
 	}
 	svc.mailer = f.mail
-	svc.cfg.AgentsEnabled = true
+	svc.cfg.NonHumanIdentitiesEnabled = true
 	svc.cfg.RevocationMode = config.RevocationModeSession
 	svc.cfg.JWTIssuer = nhiTestIssuer
 	svc.nowFunc = func() time.Time { return f.now }
 	repo.nhiNow = func() int64 { return f.now.UnixMilli() }
 	svc.WithNonHumanIdentityLimiter(f.limiter)
 	f.ctx = WithProjectScope(context.Background(), f.scope)
-	f.owner = seedPerson(repo, "owner@example.com")
-	f.admin = seedPerson(repo, "admin@example.com")
-	f.stranger = seedPerson(repo, "stranger@example.com")
+	f.owner = seedHuman(repo, "owner@example.com")
+	f.admin = seedHuman(repo, "admin@example.com")
+	f.stranger = seedHuman(repo, "stranger@example.com")
 	repo.mu.Lock()
 	f.admin.Role = RoleAdmin
 	repo.mu.Unlock()
-	f.identity = seedAgent(repo, f.owner.ID)
+	f.identity = seedNonHumanIdentity(repo, f.owner.ID)
 	f.session(t, nhiOwnerSID, f.owner.ID, true)
 	f.session(t, nhiAdminSID, f.admin.ID, true)
 	return f
@@ -91,7 +91,7 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 func (f *nhiFixture) identityDB() *errorDB {
 	db := newErrorDB()
 	db.addUserWithPassword(f.identity.ID, "", f.identity.Name, RoleMember, StatusActive, "")
-	db.nodes[f.identity.ID].Payload[ufKind] = UserKindAgent
+	db.nodes[f.identity.ID].Payload[ufKind] = UserKindNonHuman
 	return db
 }
 
@@ -275,7 +275,7 @@ func TestNonHumanIdentityKey_OperatorEnrollsWithoutASession(t *testing.T) {
 
 func TestNonHumanIdentityKey_StrangerAndIdentityAreRefusedAlike(t *testing.T) {
 	f := newNHIFixture(t)
-	other := seedAgent(f.repo, f.stranger.ID)
+	other := seedNonHumanIdentity(f.repo, f.stranger.ID)
 	for name, c := range map[string]NonHumanIdentityCaller{
 		"stranger":                  f.human(f.stranger, ""),
 		"another non-human account": HumanCaller(other.ID, SessionSignIn{}, "", ""),
@@ -300,7 +300,7 @@ func TestNonHumanIdentitySignIn_IssuesAKindedTokenAndASession(t *testing.T) {
 	claims, err := jwt.VerifyAccessToken(token.AccessToken, f.svc.signer, "", "", false)
 	require.NoError(t, err)
 	assert.Equal(t, f.identity.ID, claims.Sub)
-	assert.Equal(t, UserKindAgent, claims.Kind)
+	assert.Equal(t, UserKindNonHuman, claims.Kind)
 	assert.Equal(t, token.Session.SID, claims.SID)
 	assert.Equal(t, 5*time.Minute, token.ExpiresIn, "the project's access_token_seconds")
 	assert.Equal(t, int64(5*60), claims.ExpiresAt-claims.IssuedAt)
@@ -315,7 +315,7 @@ func TestNonHumanIdentitySignIn_RefusesEveryForgery(t *testing.T) {
 	f := newNHIFixture(t)
 	k := newNHIKey(t, false)
 	f.enroll(t, k)
-	other := seedAgent(f.repo, f.owner.ID)
+	other := seedNonHumanIdentity(f.repo, f.owner.ID)
 	otherKey := newNHIKey(t, true)
 	_, err := f.svc.AddNonHumanIdentityKey(f.ctx, f.human(f.owner, nhiOwnerSID), NonHumanIdentityKeyRequest{IdentityID: other.ID, Name: "o", Algorithm: otherKey.stored, PublicKey: otherKey.der})
 	require.NoError(t, err)
@@ -354,12 +354,12 @@ func TestNonHumanIdentitySignIn_InactiveIdentityAndRevokedKey(t *testing.T) {
 	f := newNHIFixture(t)
 	k := newNHIKey(t, false)
 	f.enroll(t, k)
-	require.NoError(t, f.svc.DeactivateAgent(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID, "test"))
+	require.NoError(t, f.svc.DeactivateNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID, "test"))
 	_, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil), "", "")
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
 	assert.Equal(t, 1, f.refusals(string(NonHumanIdentityRefusedIdentityInactive)))
 
-	require.NoError(t, f.svc.ReactivateAgent(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID))
+	require.NoError(t, f.svc.ReactivateNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID))
 	token := f.signIn(t, k)
 	_, err = f.svc.RevokeNonHumanIdentityKey(f.ctx, f.human(f.owner, nhiOwnerSID), f.identity.ID, k.id, NonHumanIdentityKeyCompromised)
 	require.NoError(t, err)
@@ -448,11 +448,11 @@ func TestNonHumanIdentityRotation_OffWhenTheProjectSaysSo(t *testing.T) {
 func TestNonHumanIdentity_NoEscalation(t *testing.T) {
 	f := newNHIFixture(t)
 	self := HumanCaller(f.identity.ID, SessionSignIn{}, "", "")
-	_, err := f.svc.CreateAgent(f.ctx, self, "child", "", "", "")
+	_, err := f.svc.CreateNonHumanIdentity(f.ctx, self, "child", "", "", "")
 	assert.ErrorIs(t, err, ErrPermissionDenied, "an identity creates none")
-	_, err = f.svc.CreateAgent(f.ctx, f.human(f.admin, nhiAdminSID), "owned", "", f.identity.ID, "")
+	_, err = f.svc.CreateNonHumanIdentity(f.ctx, f.human(f.admin, nhiAdminSID), "owned", "", f.identity.ID, "")
 	assert.ErrorIs(t, err, ErrInvalidArgument, "an identity owns none")
-	_, err = f.svc.TransferAgent(f.ctx, f.human(f.owner, nhiOwnerSID), seedAgent(f.repo, f.owner.ID).ID, f.identity.ID)
+	_, err = f.svc.TransferNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), seedNonHumanIdentity(f.repo, f.owner.ID).ID, f.identity.ID)
 	assert.ErrorIs(t, err, ErrInvalidArgument, "an identity accepts no transfer")
 
 	_, err = f.svc.SetNonHumanIdentityRole(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID, RoleAdmin)
@@ -471,7 +471,7 @@ func TestNonHumanIdentitySweep_SuspendsUnderTheProjectsPolicy(t *testing.T) {
 	f := newNHIFixture(t)
 	grace := 0
 	f.scope.NonHumanIdentities.OrphanGraceDays = &grace
-	dormant := seedAgent(f.repo, f.admin.ID)
+	dormant := seedNonHumanIdentity(f.repo, f.admin.ID)
 	f.repo.mu.Lock()
 	f.repo.nhiInit()
 	f.repo.nhiState(f.identity.ID).UnownedSinceMs = f.now.UnixMilli()
@@ -493,7 +493,7 @@ func TestNonHumanIdentitySuspend_ProjectAndOwnerScopes(t *testing.T) {
 	k := newNHIKey(t, false)
 	f.enroll(t, k)
 	token := f.signIn(t, k)
-	adminsIdentity := seedAgent(f.repo, f.admin.ID)
+	adminsIdentity := seedNonHumanIdentity(f.repo, f.admin.ID)
 
 	_, err := SuspendNonHumanIdentitiesIn(f.ctx, f.svc, nil, f.human(f.owner, nhiOwnerSID), NonHumanIdentitySuspension{Project: true})
 	assert.ErrorIs(t, err, ErrPermissionDenied, "the project's switch is an admin's")
@@ -559,17 +559,17 @@ func TestNonHumanIdentityNetworks_ConfineSignIn(t *testing.T) {
 func TestNonHumanIdentity_CreationCapAndWhoMayCreate(t *testing.T) {
 	f := newNHIFixture(t)
 	f.scope.NonHumanIdentities.MaxPerOwner = 1
-	_, err := f.svc.CreateAgent(f.ctx, f.human(f.owner, nhiOwnerSID), "second", "", "", "")
-	assert.ErrorIs(t, err, ErrAgentLimitReached, "the owner holds one already")
+	_, err := f.svc.CreateNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), "second", "", "", "")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityLimitReached, "the owner holds one already")
 
 	f.scope.NonHumanIdentities.MaxPerOwner = 5
 	f.scope.NonHumanIdentities.WhoMayCreate = NonHumanIdentityCreatorsAdmins
-	_, err = f.svc.CreateAgent(f.ctx, f.human(f.owner, nhiOwnerSID), "second", "", "", "")
+	_, err = f.svc.CreateNonHumanIdentity(f.ctx, f.human(f.owner, nhiOwnerSID), "second", "", "", "")
 	assert.ErrorIs(t, err, ErrPermissionDenied, "only admins create")
-	created, err := f.svc.CreateAgent(f.ctx, f.operator(), "by the operator", "", f.owner.ID, "")
+	created, err := f.svc.CreateNonHumanIdentity(f.ctx, f.operator(), "by the operator", "", f.owner.ID, "")
 	require.NoError(t, err)
 	assert.Equal(t, f.owner.ID, created.OwnerUserID)
-	_, err = f.svc.CreateAgent(f.ctx, f.operator(), "nobody's", "", "", "")
+	_, err = f.svc.CreateNonHumanIdentity(f.ctx, f.operator(), "nobody's", "", "", "")
 	assert.ErrorIs(t, err, ErrInvalidArgument, "the operator names an owner")
 }
 
@@ -619,25 +619,25 @@ func TestNonHumanIdentity_RefusedOnAHumansOwnCalls(t *testing.T) {
 	self := f.identity.ID
 	signIn := SessionSignIn{AuthTimeSec: f.now.Unix(), SessionID: "s"}
 	_, _, err := f.svc.BeginPasskeyRegistration(f.ctx, self, signIn, "device", false)
-	assert.ErrorIs(t, err, ErrAgentCredential, "passkey")
-	assert.ErrorIs(t, f.svc.RequestPhoneVerification(f.ctx, self, signIn, "+15555550100"), ErrAgentCredential, "phone")
-	assert.ErrorIs(t, f.svc.RequestEmailChange(f.ctx, self, signIn, "nhi@example.com", ""), ErrAgentCredential, "email change")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityCredential, "passkey")
+	assert.ErrorIs(t, f.svc.RequestPhoneVerification(f.ctx, self, signIn, "+15555550100"), ErrNonHumanIdentityCredential, "phone")
+	assert.ErrorIs(t, f.svc.RequestEmailChange(f.ctx, self, signIn, "nhi@example.com", ""), ErrNonHumanIdentityCredential, "email change")
 	_, err = f.svc.SetAccountMarket(f.ctx, self, "US")
-	assert.ErrorIs(t, err, ErrAgentCredential, "market")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityCredential, "market")
 	profile := NewProfileService(f.repo, f.identityDB(), "", f.svc.audit, zap.NewNop())
-	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "anything", "a-new-password-1"), ErrAgentCredential, "password")
+	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "anything", "a-new-password-1"), ErrNonHumanIdentityCredential, "password")
 	_, err = profile.DeleteMyAccount(f.ctx, self, signIn, "")
-	assert.ErrorIs(t, err, ErrAgentCredential, "self-deletion")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityCredential, "self-deletion")
 	_, err = profile.UpdateProfile(f.ctx, self, "renamed", "")
-	assert.ErrorIs(t, err, ErrAgentCredential, "profile")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityCredential, "profile")
 }
 
 // ── Kind on every token (G10) ────────────────────────────────────────────
 
 func TestAccessTokenClaims_CarryKind(t *testing.T) {
 	f := newNHIFixture(t)
-	assert.Equal(t, UserKindPerson, f.svc.accessTokenClaims(f.ctx, f.owner, 0).Kind)
-	assert.Equal(t, UserKindAgent, f.svc.accessTokenClaims(f.ctx, f.identity, 0).Kind)
+	assert.Equal(t, UserKindHuman, f.svc.accessTokenClaims(f.ctx, f.owner, 0).Kind)
+	assert.Equal(t, UserKindNonHuman, f.svc.accessTokenClaims(f.ctx, f.identity, 0).Kind)
 }
 
 // ── Settings (D10) ───────────────────────────────────────────────────────
@@ -647,7 +647,7 @@ func TestProjectNonHumanIdentitiesConfig_ValidatesFailClosed(t *testing.T) {
 	_ = sixtyNine
 	for _, ok := range []ProjectNonHumanIdentitiesConfig{
 		{},
-		{WhoMayCreate: NonHumanIdentityCreatorsAdmins, MaxPerOwner: 500, KeyMaxLifetimeDays: 365, RotationOverlapHours: 168, EnrollmentReauthMaxAgeSeconds: 60, AccessTokenSeconds: 900, DormantSuspendDays: &zero, OrphanGraceDays: &zero},
+		{WhoMayCreate: NonHumanIdentityCreatorsAdmins, MaxPerOwner: 500, KeyMaxLifetimeDays: 365, RotationOverlapHours: 168, EnrollmentReauthMaxAgeSeconds: 60, DelegationReauthMaxAgeSeconds: 900, AccessTokenSeconds: 900, DormantSuspendDays: &zero, OrphanGraceDays: &zero},
 		{DormantSuspendDays: &seven},
 	} {
 		assert.NoError(t, ok.validate(), "%+v", ok)
@@ -659,6 +659,8 @@ func TestProjectNonHumanIdentitiesConfig_ValidatesFailClosed(t *testing.T) {
 		"key_max_lifetime_days":    {KeyMaxLifetimeDays: 366},
 		"rotation_overlap_hours":   {RotationOverlapHours: 169},
 		"enrollment_reauth low":    {EnrollmentReauthMaxAgeSeconds: 59},
+		"delegation_reauth low":    {DelegationReauthMaxAgeSeconds: 59},
+		"delegation_reauth high":   {DelegationReauthMaxAgeSeconds: 901},
 		"access_token_seconds":     {AccessTokenSeconds: 901},
 		"dormant below seven":      {DormantSuspendDays: &six},
 		"orphan grace above":       {OrphanGraceDays: &ninetyOne},

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// How a person becomes the owner of a project they did not create
+// How a human becomes the owner of a project they did not create
 // (ProjectConsoleConfig.OwnerAdmission).
 const (
 	// OwnerAdmissionInvitation mails the address a single-use, expiring link

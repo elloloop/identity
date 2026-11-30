@@ -43,8 +43,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 	t.Run("NonHumanIdentitySecurity_ForeignProjectIdentityIsNotFoundAnywhere", func(t *testing.T) {
 		home := newNonHumanEnv(t, driver)
 		foreign := home.other("proj-nhi-foreign")
-		owner := foreign.foreignPerson(home)
-		victim := foreign.foreignTo(home, func() string { return foreign.agent(owner) })
+		owner := foreign.foreignHuman(home)
+		victim := foreign.foreignTo(home, func() string { return foreign.nonHumanIdentity(owner) })
 		key := foreign.addKey(victim, time.Hour)
 		session := foreign.createSession(victim, key.ID, "foreign-sid", sessionLimits)
 		if err := foreign.store.SetNonHumanIdentityAllowedNetworks(foreign.ctx, victim, []string{"192.0.2.0/24"}); err != nil {
@@ -108,8 +108,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_KeySignsOnlyForItsIdentity", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		victim, attacker := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		victim, attacker := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		attackerKey := e.addKey(attacker, time.Hour)
 		e.addKey(victim, time.Hour)
 
@@ -127,15 +127,15 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
+		owner := e.human()
 
 		// A key on a human's account, if a store takes it at all, signs nothing.
-		human := e.person()
+		human := e.human()
 		if key, err := e.store.AddNonHumanIdentityKey(e.ctx, e.newKey(human), time.Hour); err == nil {
 			e.wantRefusal(service.NonHumanIdentityRefusedIdentityInactive, e.freshUse(human, key.ID))
 		}
 
-		identity := e.agent(owner)
+		identity := e.nonHumanIdentity(owner)
 		key := e.addKey(identity, time.Hour)
 		for _, status := range []string{service.StatusDeactivated, "suspended", service.StatusPendingDeletion} {
 			if err := e.repo.UpdateUser(e.ctx, identity, map[string]any{"status": status}); err != nil {
@@ -190,8 +190,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		identity, other := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		identity, other := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		first, second := e.addKey(identity, time.Hour), e.addKey(identity, time.Hour)
 		otherKey := e.addKey(other, time.Hour)
 
@@ -252,8 +252,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_PublicKeyIsEnrolledOnceForGood", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		identity, other := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		identity, other := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		key := e.addKey(identity, time.Hour)
 
 		copied := e.newKey(other)
@@ -341,8 +341,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_RotationAddsAKeyOnlyToTheSigner", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		signer, victim := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		signer, victim := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		key := e.addKey(signer, time.Hour)
 
 		for _, tc := range []struct {
@@ -423,8 +423,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_IdsAndSidsComeBackAscending", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		identity := e.agent(owner)
+		owner := e.human()
+		identity := e.nonHumanIdentity(owner)
 		key := e.addKey(identity, time.Hour)
 		var want []string
 		for _, sid := range []string{"sid-m", "sid-c", "sid-x", "sid-a", "sid-q", "sid-f", "sid-z", "sid-b"} {
@@ -438,7 +438,7 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 		}
 		wantIDs(t, "RevokeNonHumanIdentityKey ended", revocation.EndedSessions, want)
 
-		other := e.agent(owner)
+		other := e.nonHumanIdentity(owner)
 		otherKey := e.addKey(other, time.Hour)
 		for _, sid := range []string{"sid-9", "sid-1", "sid-5", "sid-3", "sid-7"} {
 			e.createSession(other, otherKey.ID, sid, sessionLimits)
@@ -451,7 +451,7 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 		identities := []string{identity, other}
 		for range 10 {
-			identities = append(identities, e.agent(owner))
+			identities = append(identities, e.nonHumanIdentity(owner))
 		}
 		slices.Sort(identities)
 		suspended, err := e.store.SuspendNonHumanIdentities(e.ctx, owner)
@@ -463,8 +463,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_SuspensionEndsSessionsAndUseByOwner", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner, bystander := e.person(), e.person()
-		identity, untouched := e.agent(owner), e.agent(bystander)
+		owner, bystander := e.human(), e.human()
+		identity, untouched := e.nonHumanIdentity(owner), e.nonHumanIdentity(bystander)
 		key, untouchedKey := e.addKey(identity, time.Hour), e.addKey(untouched, time.Hour)
 		session := e.createSession(identity, key.ID, "sid-suspended", sessionLimits)
 		untouchedSession := e.createSession(untouched, untouchedKey.ID, "sid-untouched", sessionLimits)
@@ -488,8 +488,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		identity, other := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		identity, other := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		key, otherKey := e.addKey(identity, 24*time.Hour), e.addKey(other, time.Hour)
 		session := e.createSession(identity, key.ID, "sid-own", sessionLimits)
 
@@ -539,8 +539,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_DormancyCountsActivityNotWrites", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		renamed, active := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		renamed, active := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		activeKey := e.addKey(active, 90*day)
 		e.elapse(31 * day)
 
@@ -559,8 +559,8 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_ReactivationRestartsDormancyNotOrphanhood", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner, leaver := e.person(), e.person()
-		dormant, orphan := e.agent(owner), e.agent(leaver)
+		owner, leaver := e.human(), e.human()
+		dormant, orphan := e.nonHumanIdentity(owner), e.nonHumanIdentity(leaver)
 		e.elapse(31 * day)
 		if err := e.repo.DeleteUser(e.ctx, leaver); err != nil {
 			t.Fatalf("DeleteUser(owner): %v", err)
@@ -590,16 +590,16 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_TransferEndsOrphanhood", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		leaver, heir := e.person(), e.person()
-		identity := e.agent(leaver)
+		leaver, heir := e.human(), e.human()
+		identity := e.nonHumanIdentity(leaver)
 		if err := e.repo.DeleteUser(e.ctx, leaver); err != nil {
 			t.Fatalf("DeleteUser(owner): %v", err)
 		}
 		if e.state(identity).UnownedSinceMs == 0 {
 			t.Fatal("deleting the owner did not mark the identity unowned")
 		}
-		if ok, err := e.repo.SetAgentOwnership(e.ctx, identity, leaver, heir, "", e.now()); err != nil || !ok {
-			t.Fatalf("SetAgentOwnership = %v, %v", ok, err)
+		if ok, err := e.repo.SetNonHumanIdentityOwnership(e.ctx, identity, leaver, heir, "", e.now()); err != nil || !ok {
+			t.Fatalf("SetNonHumanIdentityOwnership = %v, %v", ok, err)
 		}
 		sweep := e.sweep(service.NonHumanIdentitySweepPolicy{OrphanGrace: 0}, service.MaxNonHumanIdentitySweepLimit)
 		if slices.Contains(sweep.Orphaned, identity) {
@@ -609,10 +609,10 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 
 	t.Run("NonHumanIdentitySecurity_OneLimitBoundsASweep", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner, leaver := e.person(), e.person()
+		owner, leaver := e.human(), e.human()
 		for range 3 {
-			e.agent(owner)
-			e.agent(leaver)
+			e.nonHumanIdentity(owner)
+			e.nonHumanIdentity(leaver)
 		}
 		e.elapse(31 * day)
 		if err := e.repo.DeleteUser(e.ctx, leaver); err != nil {

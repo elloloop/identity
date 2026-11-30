@@ -108,13 +108,13 @@ func (s *AuthService) keyLifetime(ctx context.Context, expiresAt time.Time) (tim
 // and is held here to the project's window too, the stricter of the two
 // applying. A console member's session is read by the console service
 // (requireConsoleEnrollment).
-func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanIdentityCaller, op agentOperation, identityID string) error {
+func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanIdentityCaller, op nonHumanIdentityOperation, identityID string) error {
 	if c.isOperator() && c.operator.staff == nil {
 		return nil
 	}
 	maxAge := nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).enrollmentReauthMaxAge()
 	refuse := func(step string, err error) error {
-		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": step})
+		s.auditNonHumanIdentityAction(ctx, op, c, identityID, false, map[string]any{"step": step})
 		return err
 	}
 	if c.isOperator() {
@@ -151,9 +151,9 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 // is live, it proved a second factor, and the sign-in is within the stricter
 // of the project's enrollment window and the console's own reauthentication
 // window. The recovery hold was checked by the console service as well.
-func (s *AuthService) requireConsoleEnrollment(ctx context.Context, c NonHumanIdentityCaller, op agentOperation, identityID string, projectWindow time.Duration) error {
+func (s *AuthService) requireConsoleEnrollment(ctx context.Context, c NonHumanIdentityCaller, op nonHumanIdentityOperation, identityID string, projectWindow time.Duration) error {
 	refuse := func(step string, err error) error {
-		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": step})
+		s.auditNonHumanIdentityAction(ctx, op, c, identityID, false, map[string]any{"step": step})
 		return err
 	}
 	console := c.console
@@ -170,7 +170,7 @@ func (s *AuthService) requireConsoleEnrollment(ctx context.Context, c NonHumanId
 	return nil
 }
 
-var nonHumanIdentityOpAddKey = agentOperation{event: audit.EventNonHumanIdentityKeyAdded}
+var nonHumanIdentityOpAddKey = nonHumanIdentityOperation{event: audit.EventNonHumanIdentityKeyAdded}
 
 // AddNonHumanIdentityKey adds a key a non-human identity will sign in with:
 // the one approval a human gives. Its owner, a project admin or the operator
@@ -190,7 +190,7 @@ func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIden
 		return nil, err
 	}
 	if !isActiveStatus(identity.Status) {
-		s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "identity_inactive"})
+		s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, false, map[string]any{"step": "identity_inactive"})
 		return nil, fmt.Errorf("%w: the non-human identity is %s", ErrAccountNotActive, identity.Status)
 	}
 	name, err := validateNonHumanIdentityKey(req.Name, req.Algorithm, req.PublicKey)
@@ -208,15 +208,15 @@ func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIden
 	}, lifetime)
 	switch {
 	case errors.Is(err, ErrNonHumanIdentityKeyLimit):
-		s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "key_limit"})
+		s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, false, map[string]any{"step": "key_limit"})
 		return nil, err
 	case errors.Is(err, ErrAlreadyExists):
-		s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "key_exists"})
+		s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, false, map[string]any{"step": "key_exists"})
 		return nil, fmt.Errorf("%w: the project already holds that public key", ErrAlreadyExists)
 	case err != nil:
 		return nil, fmt.Errorf("add key: %w", err)
 	}
-	s.auditAgentAction(ctx, op, c, identity.ID, true, map[string]any{
+	s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, map[string]any{
 		"key_id": key.ID, "algorithm": key.Algorithm, "fingerprint": key.Fingerprint(), "expires_at_ms": key.ExpiresAtMs,
 	})
 	if !authority.owns(identity) {
@@ -234,7 +234,7 @@ func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIden
 // ListNonHumanIdentityKeys returns an identity's keys, those that have
 // stopped included until the sweep deletes them, newest first.
 func (s *AuthService) ListNonHumanIdentityKeys(ctx context.Context, c NonHumanIdentityCaller, identityID string) ([]*NonHumanIdentityKey, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentityKeysListed, read: true}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentityKeysListed, read: true}
 	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return nil, err
@@ -245,7 +245,7 @@ func (s *AuthService) ListNonHumanIdentityKeys(ctx context.Context, c NonHumanId
 		return nil, fmt.Errorf("list keys: %w", err)
 	}
 	if !authority.owns(identity) {
-		s.auditAgentAction(ctx, op, c, identity.ID, true, nil)
+		s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, nil)
 	}
 	return keys, nil
 }
@@ -255,7 +255,7 @@ func (s *AuthService) ListNonHumanIdentityKeys(ctx context.Context, c NonHumanId
 // ends the sessions it opened. A key that has stopped keeps its time and
 // reason.
 func (s *AuthService) RevokeNonHumanIdentityKey(ctx context.Context, c NonHumanIdentityCaller, identityID, keyID, reason string) (*NonHumanIdentityKey, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentityKeyRevoked}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentityKeyRevoked}
 	if reason == "" {
 		reason = NonHumanIdentityKeyRevoked
 	}
@@ -274,7 +274,7 @@ func (s *AuthService) RevokeNonHumanIdentityKey(ctx context.Context, c NonHumanI
 	if err != nil {
 		return nil, fmt.Errorf("revoke key: %w", err)
 	}
-	s.auditAgentAction(ctx, op, c, identity.ID, true, map[string]any{
+	s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, map[string]any{
 		"key_id": revocation.Key.ID, "reason": reason, "unchanged": !revocation.Changed, "sessions_ended": len(revocation.EndedSessions),
 	})
 	return revocation.Key, nil
@@ -288,7 +288,7 @@ func (s *AuthService) notifyNonHumanIdentityOwner(ctx context.Context, identity 
 		return
 	}
 	owner, err := s.repo(ctx).GetUser(ctx, identity.OwnerUserID)
-	if err != nil || owner == nil || owner.IsAgent() {
+	if err != nil || owner == nil || owner.IsNonHumanIdentity() {
 		return
 	}
 	s.notifyAccountAddresses(ctx, owner, nil, "", notice)

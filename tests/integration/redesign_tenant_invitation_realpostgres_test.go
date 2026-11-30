@@ -153,7 +153,7 @@ func TestRedesign_TenantInvitation_RevokedLinkIsClosed(t *testing.T) {
 
 // TestRedesign_TenantInvitation_SignUpNeedsTheOptInAndAnOpenInvitation: a
 // project that has not opted in creates no account from an invitation, and
-// neither does an invitation from a tenant a person made through
+// neither does an invitation from a tenant a human made through
 // self-service CreateTenant, though the project has.
 func TestRedesign_TenantInvitation_SignUpNeedsTheOptInAndAnOpenInvitation(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) { c.SelfServiceTenantsEnabled = true })
@@ -168,7 +168,7 @@ func TestRedesign_TenantInvitation_SignUpNeedsTheOptInAndAnOpenInvitation(t *tes
 	requireNoAccount(t, h, invitee)
 
 	maker := signupVerifiedUser(t, h, fmt.Sprintf("maker-%d@example-corp.com", time.Now().UnixNano()))
-	made, err := maker.client.CreateTenant(ctx, connect.NewRequest(&identitypb.CreateTenantRequest{Name: "Made by a person"}))
+	made, err := maker.client.CreateTenant(ctx, connect.NewRequest(&identitypb.CreateTenantRequest{Name: "Made by a human"}))
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}

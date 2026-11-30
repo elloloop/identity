@@ -76,11 +76,11 @@ func validateUsernameFormat(username string) error {
 		return err
 	}
 	// A username is also the part before the '@' of the account's address on
-	// the project's domain, which an email account spells as "<local>-at-<host>".
-	// Keeping "-at-" out of usernames keeps the two kinds of address apart, so
-	// no username can take the address another person's email derives to. The
-	// address must also be valid as it stands: no dot at either end and no two
-	// in a row.
+	// the project's domain, which an email account spells as
+	// "<local>-at-<host>". Keeping "-at-" out of usernames keeps the two kinds
+	// of address apart, so no username can take the address another human's
+	// email derives to. The address must also be valid as it stands: no dot at
+	// either end and no two in a row.
 	if reservedLocalParts[username] {
 		return fmt.Errorf("%w: username %q is reserved", ErrInvalidArgument, username)
 	}

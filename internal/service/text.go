@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// normalizeText trims a line of text a person typed for others to read and
+// normalizeText trims a line of text a human typed for others to read and
 // refuses one that is blank, longer than maxRunes, not valid UTF-8, or
 // carrying control or invisible formatting characters, such as the
 // bidirectional overrides, which would let one text render as another, or

@@ -24,8 +24,8 @@ var errNotATenantNonHumanIdentity = fmt.Errorf("%w: the account is not an active
 // over no other), each from a session no recovery hold binds. The tenant must
 // be one that may be governed.
 func (s *MembershipService) authorizeTenantNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, projectID, tenantID string) error {
-	if !s.cfg.AgentsEnabled {
-		return ErrAgentsDisabled
+	if !s.cfg.NonHumanIdentitiesEnabled {
+		return ErrNonHumanIdentitiesDisabled
 	}
 	if c.isOperator() {
 		return requireGovernableTenant(ctx, s.tenants, projectID, tenantID)
@@ -45,7 +45,7 @@ func (s *MembershipService) authorizeTenantNonHumanIdentities(ctx context.Contex
 	if err != nil {
 		return err
 	}
-	if !isActivePerson(caller) {
+	if !isActiveHuman(caller) {
 		return refuse("caller_kind", errNonHumanIdentityRefused)
 	}
 	if err := s.refuseHeldSession(ctx, projectID, c.UserID, c.SignIn); err != nil {
@@ -94,7 +94,7 @@ func (s *MembershipService) AddNonHumanIdentityTenantMember(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	if !identity.IsAgent() || !isActiveStatus(identity.Status) {
+	if !identity.IsNonHumanIdentity() || !isActiveStatus(identity.Status) {
 		if s.audit != nil {
 			s.audit.Log(ctx, audit.EventTenantMemberAdded,
 				audit.WithActor(c.actorID()), audit.WithTarget(identityID), audit.WithSuccess(false),
@@ -148,7 +148,7 @@ func (s *MembershipService) SuspendNonHumanIdentityMemberships(ctx context.Conte
 		if err != nil {
 			return suspended, err
 		}
-		if !member.IsAgent() {
+		if !member.IsNonHumanIdentity() {
 			continue
 		}
 		_, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, m.UserID)
@@ -191,7 +191,7 @@ func (s *MembershipService) forgetNonHumanIdentityTenantSessions(ctx context.Con
 	if err != nil {
 		return err
 	}
-	if member.IsAgent() {
+	if member.IsNonHumanIdentity() {
 		s.sessions.InvalidateAll()
 	}
 	return nil
@@ -201,7 +201,7 @@ func (s *MembershipService) forgetNonHumanIdentityTenantSessions(ctx context.Con
 // project: a non-human identity may be a tenant's admin only while the
 // project's allow_admin_roles is on, and only while it is active.
 func eligibleTenantAdmin(ctx context.Context, u *User) error {
-	if !u.IsAgent() {
+	if !u.IsNonHumanIdentity() {
 		return requireEligibleTenantAdmin(u)
 	}
 	if !nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).AllowAdminRoles || !isActiveStatus(u.Status) {

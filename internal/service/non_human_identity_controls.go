@@ -31,7 +31,7 @@ const (
 func (s *AuthService) withNonHumanIdentityState(ctx context.Context, users ...*User) error {
 	var ids []string
 	for _, u := range users {
-		if u.IsAgent() {
+		if u.IsNonHumanIdentity() {
 			ids = append(ids, u.ID)
 		}
 	}
@@ -44,7 +44,7 @@ func (s *AuthService) withNonHumanIdentityState(ctx context.Context, users ...*U
 		return fmt.Errorf("read identity state: %w", err)
 	}
 	for _, u := range users {
-		if u.IsAgent() {
+		if u.IsNonHumanIdentity() {
 			u.NonHumanIdentityState = states[u.ID]
 		}
 	}
@@ -54,7 +54,7 @@ func (s *AuthService) withNonHumanIdentityState(ctx context.Context, users ...*U
 // ListNonHumanIdentitySessions returns an identity's live sessions, newest
 // first.
 func (s *AuthService) ListNonHumanIdentitySessions(ctx context.Context, c NonHumanIdentityCaller, identityID string) ([]*NonHumanIdentitySession, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentitySessionsListed, read: true}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentitySessionsListed, read: true}
 	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (s *AuthService) ListNonHumanIdentitySessions(ctx context.Context, c NonHum
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
 	if !authority.owns(identity) {
-		s.auditAgentAction(ctx, op, c, identity.ID, true, nil)
+		s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, nil)
 	}
 	return sessions, nil
 }
@@ -73,7 +73,7 @@ func (s *AuthService) ListNonHumanIdentitySessions(ctx context.Context, c NonHum
 // RevokeNonHumanIdentitySessions ends one of an identity's sessions, or all
 // of them when sid is empty, and returns how many it ended.
 func (s *AuthService) RevokeNonHumanIdentitySessions(ctx context.Context, c NonHumanIdentityCaller, identityID, sid string) (int, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentitySessionsRevoked}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentitySessionsRevoked}
 	_, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return 0, err
@@ -83,7 +83,7 @@ func (s *AuthService) RevokeNonHumanIdentitySessions(ctx context.Context, c NonH
 	if err != nil {
 		return 0, fmt.Errorf("revoke sessions: %w", err)
 	}
-	s.auditAgentAction(ctx, op, c, identity.ID, true, map[string]any{"session_ids": ended})
+	s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, map[string]any{"session_ids": ended})
 	return len(ended), nil
 }
 
@@ -91,7 +91,7 @@ func (s *AuthService) RevokeNonHumanIdentitySessions(ctx context.Context, c NonH
 // RoleAdmin. Nobody gives a role above their own: admin takes a project
 // admin or the operator, and the project's allow_admin_roles (ADR-0025, G6).
 func (s *AuthService) SetNonHumanIdentityRole(ctx context.Context, c NonHumanIdentityCaller, identityID, role string) (*User, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentityRoleSet}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentityRoleSet}
 	role = strings.ToLower(strings.TrimSpace(role))
 	if role != RoleMember && role != RoleAdmin {
 		return nil, fmt.Errorf("%w: role must be %q or %q", ErrInvalidArgument, RoleMember, RoleAdmin)
@@ -107,11 +107,11 @@ func (s *AuthService) SetNonHumanIdentityRole(ctx context.Context, c NonHumanIde
 	}
 	if role == RoleAdmin {
 		if !adminRolesAllowed(ctx) {
-			s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "admin_roles_off", "role": role})
+			s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, false, map[string]any{"step": "admin_roles_off", "role": role})
 			return nil, fmt.Errorf("%w: the project does not let a non-human identity be an admin", ErrPermissionDenied)
 		}
 		if !authority.admin {
-			s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "role_above_caller", "role": role})
+			s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, false, map[string]any{"step": "role_above_caller", "role": role})
 			return nil, fmt.Errorf("%w: only an admin may make an admin", ErrPermissionDenied)
 		}
 	}
@@ -122,9 +122,9 @@ func (s *AuthService) SetNonHumanIdentityRole(ctx context.Context, c NonHumanIde
 			return nil, fmt.Errorf("set role: %w", err)
 		}
 		identity.Role, identity.UpdatedAt = role, time.UnixMilli(now)
-		s.emitAgentEvent(ctx, events.EventUserUpdated, identity)
+		s.emitNonHumanIdentityEvent(ctx, events.EventUserUpdated, identity)
 	}
-	s.auditAgentAction(ctx, op, c, identity.ID, true, map[string]any{"role": role, "previous_role": previous})
+	s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, map[string]any{"role": role, "previous_role": previous})
 	return identity, s.withNonHumanIdentityState(ctx, identity)
 }
 
@@ -152,7 +152,7 @@ func canonicalNetworks(networks []string) ([]string, error) {
 // SetNonHumanIdentityAllowedNetworks confines the networks an identity may
 // sign in, renew and rotate from; none lets it call from anywhere.
 func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c NonHumanIdentityCaller, identityID string, networks []string) (*User, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentityAllowedNetworksSet}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentityAllowedNetworksSet}
 	networks, err := canonicalNetworks(networks)
 	if err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c 
 	if err := store.SetNonHumanIdentityAllowedNetworks(ctx, identity.ID, networks); err != nil {
 		return nil, fmt.Errorf("set allowed networks: %w", err)
 	}
-	s.auditAgentAction(ctx, op, c, identity.ID, true, map[string]any{"allowed_networks": networks})
+	s.auditNonHumanIdentityAction(ctx, op, c, identity.ID, true, map[string]any{"allowed_networks": networks})
 	return identity, s.withNonHumanIdentityState(ctx, identity)
 }
 
@@ -185,7 +185,7 @@ func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c 
 // tenant that manages that owner's account. It deactivates each and ends its
 // sessions, and returns their ids. Each is reactivated one by one.
 func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, ownerUserID, reason string) ([]string, error) {
-	op := agentOperation{event: audit.EventNonHumanIdentitiesSuspended}
+	op := nonHumanIdentityOperation{event: audit.EventNonHumanIdentitiesSuspended}
 	reason = strings.TrimSpace(reason)
 	if utf8.RuneCountInString(reason) > nonHumanIdentitySuspendReasonMaxRunes {
 		return nil, fmt.Errorf("%w: reason is longer than %d characters", ErrInvalidArgument, nonHumanIdentitySuspendReasonMaxRunes)
@@ -196,7 +196,7 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 		return nil, err
 	}
 	if !authority.admin && ownerUserID == "" {
-		s.auditAgentAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
+		s.auditNonHumanIdentityAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
 		return nil, errNonHumanIdentityRefused
 	}
 	if !authority.admin && authority.account.ID != ownerUserID {
@@ -205,7 +205,7 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 			return nil, err
 		}
 		if !governs {
-			s.auditAgentAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
+			s.auditNonHumanIdentityAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
 			return nil, errNonHumanIdentityRefused
 		}
 	}
@@ -219,9 +219,9 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 		scope = NonHumanIdentitySuspendedByOwner
 	}
 	for _, id := range suspended {
-		s.auditAgentAction(ctx, op, c, id, true, map[string]any{"scope": scope, "owner_user_id": ownerUserID, "reason": reason})
+		s.auditNonHumanIdentityAction(ctx, op, c, id, true, map[string]any{"scope": scope, "owner_user_id": ownerUserID, "reason": reason})
 	}
-	s.auditAgentAction(ctx, agentOperation{event: audit.EventNonHumanIdentityKillSwitch}, c, ownerUserID, true,
+	s.auditNonHumanIdentityAction(ctx, nonHumanIdentityOperation{event: audit.EventNonHumanIdentityKillSwitch}, c, ownerUserID, true,
 		map[string]any{"scope": scope, "owner_user_id": ownerUserID, "suspended": len(suspended), "reason": reason})
 	return suspended, nil
 }

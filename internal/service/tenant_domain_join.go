@@ -12,7 +12,7 @@ import (
 
 // Joining by domain: a tenant admin lets the people whose verified email is
 // on one of the tenant's verified domains join it themselves (SetDomainJoin);
-// such a person finds the tenant (ListJoinableTenants) and joins it
+// such a human finds the tenant (ListJoinableTenants) and joins it
 // (JoinTenantByDomain) without an invitation. It is off on every domain
 // until an admin turns it on. A signup on a verified domain still joins as
 // auto-formation always did (TenantAutoFormStore), except one an invite
@@ -24,12 +24,12 @@ import (
 // onto the domain after signup, and those whose domain membership ended
 // when their email left the domain, since moving back does not rejoin.
 //
-// A person an owner or admin removed (RemoveTenantMember) is not one of
+// A human an owner or admin removed (RemoveTenantMember) is not one of
 // them: the removal is recorded, and neither joining nor auto-formation
 // brings them back until a membership from another source does, such as
 // an invitation they accept.
 
-// ErrRemovedFromTenant is JoinTenantByDomain's answer to a person an owner
+// ErrRemovedFromTenant is JoinTenantByDomain's answer to a human an owner
 // or admin removed from the tenant (RemoveTenantMember): their domain no
 // longer lets them in, and an invitation they accept does. Mapped to
 // CodePermissionDenied.
@@ -58,7 +58,7 @@ func (s *MembershipService) WithDomains(d DomainStore) *MembershipService {
 }
 
 // SetDomainJoin turns joining by a domain on or off: while it is on and the
-// domain is verified, a person whose verified email is on it may join the
+// domain is verified, a human whose verified email is on it may join the
 // domain's tenant with JoinTenantByDomain. callerID must be an owner or admin
 // of the domain's tenant, and the tenant must not be suspended. The setting
 // may be made on a domain that is not verified yet, and takes effect once it
@@ -120,9 +120,10 @@ func (s *DomainService) SetDomainJoin(ctx context.Context, callerID string, sign
 // tenant that has verified that domain and lets it join. A project holds a
 // verified domain on one tenant at most, so the list has at most one entry
 // today. An account that could not join (an unverified email, a public
-// provider's domain, an anonymous, agent or inactive account) gets an empty
-// list, as does one already an active member, one removed from the
-// tenant (ErrRemovedFromTenant) and one suspended in it (ErrMemberSuspended).
+// provider's domain, an anonymous, non-human identity or inactive account)
+// gets an empty list, as does one already an active member, one removed from
+// the tenant (ErrRemovedFromTenant) and one suspended in it
+// (ErrMemberSuspended).
 func (s *MembershipService) ListJoinableTenants(ctx context.Context, callerID string) ([]*JoinableTenant, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
@@ -141,7 +142,7 @@ func (s *MembershipService) ListJoinableTenants(ctx context.Context, callerID st
 	if caller == nil {
 		return nil, fmt.Errorf("%w: caller", ErrNotFound)
 	}
-	if !isActivePerson(caller) {
+	if !isActiveHuman(caller) {
 		return []*JoinableTenant{}, nil
 	}
 	t, _, err := s.joinableTenant(ctx, projectID, caller)
@@ -175,8 +176,8 @@ func (s *MembershipService) ListJoinableTenants(ctx context.Context, callerID st
 // claimed tenant that has verified that domain and lets it join (see
 // SetDomainJoin); every other tenant, an unknown one included, is
 // ErrPermissionDenied, so the call reveals nothing about tenants the caller
-// cannot join. The caller must be an active, signed-up person, and an
-// unverified email is ErrEmailVerificationRequired. A person an owner or
+// cannot join. The caller must be an active, signed-up human, and an
+// unverified email is ErrEmailVerificationRequired. A human an owner or
 // admin removed from the tenant is ErrRemovedFromTenant until a membership
 // from another source, such as an accepted invitation, lets them back in,
 // and one suspended in it is ErrMemberSuspended until an owner or admin
@@ -217,8 +218,8 @@ func (s *MembershipService) JoinTenantByDomain(ctx context.Context, callerID, te
 	if err := refuseManagedAccountPath(ctx, s.logger, projectID, caller, "join_tenant_by_domain"); err != nil {
 		return nil, err
 	}
-	if !isActivePerson(caller) {
-		return nil, fmt.Errorf("%w: only an active, signed-up person may join a tenant", ErrPermissionDenied)
+	if !isActiveHuman(caller) {
+		return nil, fmt.Errorf("%w: only an active, signed-up human may join a tenant", ErrPermissionDenied)
 	}
 	held, err := s.heldMembership(ctx, projectID, tenantID, caller)
 	if err != nil {

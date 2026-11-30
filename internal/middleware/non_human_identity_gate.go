@@ -90,9 +90,9 @@ func procedureSet(lists ...[]string) map[string]bool {
 // one this server does not know, is refused.
 func CallerMayCall(kind, role, procedure string) bool {
 	switch kind {
-	case service.UserKindPerson, "":
+	case service.UserKindHuman, "":
 		return true
-	case service.UserKindAgent:
+	case service.UserKindNonHuman:
 		return NonHumanIdentityMayCall(procedure, role)
 	}
 	return false

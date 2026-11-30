@@ -12,8 +12,8 @@ import (
 func TestUserToProtoIn_EffectiveRole(t *testing.T) {
 	scope := &service.ProjectScope{ProjectID: "acme"}
 	ctx := service.WithProjectScope(context.Background(), scope)
-	identity := &service.User{ID: "nhi-1", Kind: service.UserKindAgent, Role: service.RoleAdmin}
-	human := &service.User{ID: "u-1", Kind: service.UserKindPerson, Role: service.RoleAdmin}
+	identity := &service.User{ID: "nhi-1", Kind: service.UserKindNonHuman, Role: service.RoleAdmin}
+	human := &service.User{ID: "u-1", Kind: service.UserKindHuman, Role: service.RoleAdmin}
 
 	if got := userToProtoIn(ctx, identity); got.GetRole() != service.RoleAdmin || got.GetEffectiveRole() != service.RoleMember {
 		t.Fatalf("admin roles off: role %q effective %q, want admin and member", got.GetRole(), got.GetEffectiveRole())

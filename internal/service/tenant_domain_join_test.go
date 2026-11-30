@@ -35,7 +35,7 @@ func TestSetDomainJoin_TurnsJoinOnAndOffAndAudits(t *testing.T) {
 	ctx := withProject(testProject)
 	event := string(audit.EventDomainJoinSet)
 
-	on, err := f.svc.SetDomainJoin(ctx, testCaller, SessionSignIn{}, " "+joinDomainID+" ", true, "203.0.113.7", "test-agent")
+	on, err := f.svc.SetDomainJoin(ctx, testCaller, SessionSignIn{}, " "+joinDomainID+" ", true, "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.True(t, on.AllowJoin)
 	assert.Equal(t, joinDomainID, on.ID)
@@ -181,7 +181,7 @@ const (
 
 // joinFixture is a self-service fixture holding a claimed tenant that
 // ssOwnerID owns and that has verified joinDomainName and lets it join, with
-// joinerID an active, verified person on that domain who is not a member.
+// joinerID an active, verified human on that domain who is not a member.
 // The membership store knows the domain is verified, so a domain membership
 // counts as ListMyTenants counts it.
 type joinFixture struct {
@@ -309,7 +309,7 @@ func TestJoinTenantByDomain_JoinsAsADomainMemberAndAudits(t *testing.T) {
 	ctx := withTenantsProject(false)
 	event := string(audit.EventTenantJoinedByDomain)
 
-	m, err := f.svc.JoinTenantByDomain(ctx, joinerID, " "+ownTenant+" ", "203.0.113.7", "test-agent")
+	m, err := f.svc.JoinTenantByDomain(ctx, joinerID, " "+ownTenant+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, ownTenant, m.TenantID)
 	assert.Equal(t, joinerID, m.UserID)
@@ -478,21 +478,21 @@ func TestJoinTenantByDomain_PropagatesStoreErrors(t *testing.T) {
 	}
 }
 
-// ── A person an owner or admin removed ──────────────────────────────────
+// ── A human an owner or admin removed ──────────────────────────────────
 
-// A person removed from the tenant cannot join it again by domain, and does
+// A human removed from the tenant cannot join it again by domain, and does
 // not see it as joinable, until a membership from another source, such as
 // an invitation they accept, lets them back in.
-func TestJoinTenantByDomain_RefusesAPersonRemovedFromTheTenant(t *testing.T) {
+func TestJoinTenantByDomain_RefusesAHumanRemovedFromTheTenant(t *testing.T) {
 	f := newJoinFixture()
 	ctx := withTenantsProject(false)
 	joined := string(audit.EventTenantJoinedByDomain)
 
 	_, err := f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
 	require.NoError(t, err)
-	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-non-human-identity"))
 
-	assert.Empty(t, f.joinable(t, joinerID), "a removed person has nothing to join")
+	assert.Empty(t, f.joinable(t, joinerID), "a removed human has nothing to join")
 	_, err = f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
 	require.ErrorIs(t, err, ErrRemovedFromTenant)
 	held, _ := f.members.GetMembership(context.Background(), ssProject, ownTenant, joinerID)
@@ -543,7 +543,7 @@ func TestRemoveTenantMember_IsAudited(t *testing.T) {
 	_, err := f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
 	require.NoError(t, err)
 
-	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "203.0.113.7", "test-non-human-identity"))
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(event, ssOwnerID, joinerID))
 	details := f.audit.detailsOf(event)
 	require.Len(t, details, 1)

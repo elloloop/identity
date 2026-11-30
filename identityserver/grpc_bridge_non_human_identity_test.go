@@ -22,7 +22,7 @@ func TestGRPCBridge_NonHumanIdentityKindIsNeverTakenFromTheClient(t *testing.T) 
 	client, repo, family := nativeChildFixture(t)
 	now := time.Now()
 	identity, err := repo.CreateUser(context.Background(), &service.User{
-		Name: "Runner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindAgent,
+		Name: "Runner", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindNonHuman,
 		OwnerUserID: family.GuardianUserId, CreatedAt: now, UpdatedAt: now,
 	})
 	require.NoError(t, err)
@@ -32,13 +32,13 @@ func TestGRPCBridge_NonHumanIdentityKindIsNeverTakenFromTheClient(t *testing.T) 
 			"x-authenticated-kind", kind, "x-authenticated-role", service.RoleAdmin))
 	}
 
-	_, err = client.ChangePassword(as(identity, service.UserKindPerson), &identitypb.ChangePasswordRequest{CurrentPassword: "a", NewPassword: "b"})
+	_, err = client.ChangePassword(as(identity, service.UserKindHuman), &identitypb.ChangePasswordRequest{CurrentPassword: "a", NewPassword: "b"})
 	requireBridgeRefusal(t, err, "a guarded call")
-	_, err = client.PasswordLogin(as(identity, service.UserKindPerson), &identitypb.PasswordLoginRequest{Email: "nobody@example.test", Password: "x"})
+	_, err = client.PasswordLogin(as(identity, service.UserKindHuman), &identitypb.PasswordLoginRequest{Email: "nobody@example.test", Password: "x"})
 	requireBridgeRefusal(t, err, "an exempt call")
-	_, err = client.ListUsers(as(identity, service.UserKindPerson), &identitypb.ListUsersRequest{})
+	_, err = client.ListUsers(as(identity, service.UserKindHuman), &identitypb.ListUsersRequest{})
 	requireBridgeRefusal(t, err, "an admin call, the claimed admin role ignored")
-	current, err := client.GetCurrentUser(as(family.GuardianUserId, service.UserKindAgent), &identitypb.GetCurrentUserRequest{})
+	current, err := client.GetCurrentUser(as(family.GuardianUserId, service.UserKindNonHuman), &identitypb.GetCurrentUserRequest{})
 	require.NoError(t, err, "a human's call, whatever kind it claims")
 	require.Equal(t, family.GuardianUserId, current.GetUser().GetId())
 }

@@ -223,7 +223,7 @@ func (s *GroupService) AddGroupMember(ctx context.Context, actorID, groupID, use
 // to another non-human identity's groups. A human admin may place an identity
 // in a group: the memberships touch nothing its own controls guard.
 func (s *GroupService) refuseNonHumanActorOnNonHuman(ctx context.Context, admin *User, userID, action string) error {
-	if !admin.IsAgent() {
+	if !admin.IsNonHumanIdentity() {
 		return nil
 	}
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeUser, userID)

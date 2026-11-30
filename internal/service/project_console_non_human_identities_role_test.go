@@ -16,7 +16,7 @@ func TestProjectNonHumanIdentities_ReportsTheRoleItActsWith(t *testing.T) {
 	const listedID = "identity-listed"
 	people := f.dbs.of(testUsersProject)
 	people.addUser(listedID, "", "Helper "+listedID, RoleAdmin, StatusActive)
-	people.nodes[listedID].Payload[ufKind] = UserKindAgent
+	people.nodes[listedID].Payload[ufKind] = UserKindNonHuman
 
 	actsAs := map[bool]string{false: RoleMember, true: RoleAdmin}
 	check := func(allowed bool, where string, got *User) {

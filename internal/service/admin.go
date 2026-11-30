@@ -59,7 +59,7 @@ type accountActor struct {
 // projectAdminActor is an admin of the request's project acting as their own
 // account, with the role it acts with there (effectiveRole).
 func projectAdminActor(ctx context.Context, admin *User) accountActor {
-	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsAgent(), role: effectiveRole(ctx, admin)}
+	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsNonHumanIdentity(), role: effectiveRole(ctx, admin)}
 }
 
 // projectOwnerActor is a console account acting on a project it is a member
@@ -673,7 +673,7 @@ func (s *AdminService) ResetUserPassword(
 
 // passwordResettableAccount returns targetUserID, an account of the request's
 // project, when its password may be reset by someone other than its holder:
-// a personal account of a person with a sign-in of their own.
+// a personal account of a human with a sign-in of their own.
 func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUserID string) (*User, error) {
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(targetUserID), typeUser, targetUserID)
 	if err != nil {
@@ -686,9 +686,9 @@ func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUser
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), target, "admin_reset_user_password"); err != nil {
 		return nil, err
 	}
-	// An agent account has no sign-in method, and a password would be one.
-	if target.IsAgent() {
-		return nil, ErrAgentCredential
+	// A non-human identity has no sign-in method, and a password would be one.
+	if target.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 	// The sixth door onto the same invariant: attaching a password here
 	// would leave is_anonymous set, so the account becomes password-loginable

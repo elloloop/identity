@@ -13,7 +13,7 @@ import (
 // assertion ids, stopped keys, ended sessions, and the identities their
 // project's policy suspends as orphaned or dormant.
 func configureNonHumanIdentitySweep(sweep *sweeper, deps Deps, auth *service.AuthService) {
-	if sweep == nil || !deps.Config.AgentsEnabled {
+	if sweep == nil || !deps.Config.NonHumanIdentitiesEnabled {
 		return
 	}
 	sweep.nonHumanIdentitySweep = func(ctx context.Context) error {

@@ -67,10 +67,10 @@ func TestToConnectError_SentinelMapping(t *testing.T) {
 		{"InvitationSignupUnavailable", service.ErrInvitationSignupUnavailable, connect.CodeFailedPrecondition},
 		{"QrLoginNotPending", service.ErrQrLoginNotPending, connect.CodeFailedPrecondition},
 		{"LocalAuthDisabled", service.ErrLocalAuthDisabled, connect.CodeUnavailable},
-		{"AgentSignIn", service.ErrAgentSignIn, connect.CodePermissionDenied},
-		{"AgentCredential", service.ErrAgentCredential, connect.CodeFailedPrecondition},
-		{"AgentLimitReached", service.ErrAgentLimitReached, connect.CodeResourceExhausted},
-		{"AgentsDisabled", service.ErrAgentsDisabled, connect.CodeFailedPrecondition},
+		{"NonHumanIdentitySignIn", service.ErrNonHumanIdentitySignIn, connect.CodePermissionDenied},
+		{"NonHumanIdentityCredential", service.ErrNonHumanIdentityCredential, connect.CodeFailedPrecondition},
+		{"NonHumanIdentityLimitReached", service.ErrNonHumanIdentityLimitReached, connect.CodeResourceExhausted},
+		{"NonHumanIdentitiesDisabled", service.ErrNonHumanIdentitiesDisabled, connect.CodeFailedPrecondition},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

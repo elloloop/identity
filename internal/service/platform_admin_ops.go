@@ -36,7 +36,7 @@ func (s *ControlPlaneAdminService) staffScope(ctx context.Context) context.Conte
 }
 
 // requireGrantable returns userID's account in the staff project when it may
-// hold a grant: an active person with a verified email, not one a tenant
+// hold a grant: an active human with a verified email, not one a tenant
 // manages.
 func (s *ControlPlaneAdminService) requireGrantable(ctx context.Context, userID string) (*User, error) {
 	userID = strings.TrimSpace(userID)
@@ -50,8 +50,8 @@ func (s *ControlPlaneAdminService) requireGrantable(ctx context.Context, userID 
 	if user == nil {
 		return nil, fmt.Errorf("%w: no account %q in the staff project", ErrNotFound, userID)
 	}
-	if !isActivePerson(user) || !user.EmailVerified || user.ManagedByTenantID != "" {
-		return nil, fmt.Errorf("%w: only an active person with a verified email may be a platform admin", ErrInvalidArgument)
+	if !isActiveHuman(user) || !user.EmailVerified || user.ManagedByTenantID != "" {
+		return nil, fmt.Errorf("%w: only an active human with a verified email may be a platform admin", ErrInvalidArgument)
 	}
 	return user, nil
 }

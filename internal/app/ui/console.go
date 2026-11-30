@@ -31,7 +31,7 @@ const consoleNonceBytes = 24
 const consoleAllowedMethods = http.MethodGet + ", " + http.MethodHead
 
 // The console's Content-Security-Policy, one directive each. The page is a
-// single document that signs a person in and holds their tokens in memory, so
+// single document that signs a human in and holds their tokens in memory, so
 // it runs nothing but its own inline style and script, each admitted by a
 // nonce minted for the response, and talks to nothing but this server.
 const (
@@ -57,7 +57,7 @@ type ConsoleOptions struct {
 	// SettingsApplyWithinSeconds is how long a saved change can take to govern
 	// sign-ins: the lifetime of the server's project-resolution cache, which
 	// goes on answering from the settings it read until then. 0 means a saved
-	// change applies immediately. The page tells the person, so that a setting
+	// change applies immediately. The page tells the human, so that a setting
 	// they just saved and do not yet see enforced is not taken for a failure.
 	SettingsApplyWithinSeconds int `json:"settingsApplyWithinSeconds"`
 	// SignUp is where the page lets a new developer get an account: one of
@@ -69,7 +69,7 @@ type ConsoleOptions struct {
 }
 
 // Where the console lets a new developer get an account. The page itself
-// signs people up, except where the server asks for a check that a person is
+// signs people up, except where the server asks for a check that a human is
 // human at sign-up: the page cannot show one, so it links to the server's own
 // sign-in page, which can. Where the developer project lets nobody sign up,
 // the page offers no way to.
@@ -94,13 +94,13 @@ func ConsoleSignUp(cfg *config.Config, open bool) string {
 
 // ConsolePasswordReset reports whether the console offers a reset link for a
 // forgotten password: the server mails them, and asks first for no check that
-// a person is human, which the page could not show.
+// a human is human, which the page could not show.
 func ConsolePasswordReset(cfg *config.Config) bool {
 	return cfg.PasswordResetEnabled && !humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordReset)
 }
 
 // humanCheckDemanded reports whether the server asks for a check that a
-// person is human on an endpoint whose enforcement flag is enforced.
+// human is human on an endpoint whose enforcement flag is enforced.
 func humanCheckDemanded(cfg *config.Config, enforced bool) bool {
 	return cfg.AssuranceEnabled && enforced
 }

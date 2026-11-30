@@ -50,7 +50,7 @@ func scanMembership(row pgx.Row) (*service.TenantMembership, error) {
 // UpsertMembership inserts or, on a (project, tenant, user) conflict,
 // updates source/role/status in place (keeping id + created_at_ms) and
 // stamps updated_at_ms. A membership from any source but the email's
-// domain is a decision about the person, so it also deletes their removal
+// domain is a decision about the human, so it also deletes their removal
 // record (clearRemoval). Returns the surviving row id.
 func (s *MembershipStore) UpsertMembership(ctx context.Context, m *service.TenantMembership) (string, error) {
 	if m == nil {
@@ -130,7 +130,7 @@ var grantHoldsRole = `tenant_memberships.status = 'active' AND ` +
 // grantMembershipQuery is GrantMembership's statement. A held role is kept;
 // a membership that came only from the email's domain takes the grant's
 // source, since such a membership counts only while that email is verified
-// and on the tenant's domain, and a grant is a decision about this person;
+// and on the tenant's domain, and a grant is a decision about this human;
 // any other source is left alone, whether the grant raises the role,
 // reactivates the membership or changes nothing. A suspended membership is
 // not written: only RestoreMembership, or an operator's UpsertMembership,
@@ -521,7 +521,7 @@ var matchTenantMemberPhonesQuery = `
 	JOIN users u ON u.project_id = m.project_id AND u.id = m.user_id
 	WHERE m.project_id = $1 AND m.tenant_id = $2 AND m.status = 'active'
 	  AND (m.source <> 'domain' OR (u.email_verified AND ` + onVerifiedDomain("m", "u.email_domain") + `))
-	  AND lower(u.status) IN ('', 'active') AND u.kind <> 'agent' AND NOT u.is_anonymous
+	  AND lower(u.status) IN ('', 'active') AND u.kind <> 'non_human' AND NOT u.is_anonymous
 	  AND u.phone_verified AND u.phone_number <> ''
 	  AND sha256(convert_to(u.phone_number, 'UTF8')) IN (SELECT unnest($3::bytea[]))
 	ORDER BY m.user_id`
@@ -1007,7 +1007,7 @@ func (s *MembershipStore) SetMemberRole(ctx context.Context, change service.Memb
 	case target.Role == change.Role:
 		return target, target.Role, nil
 	case change.Role == service.RoleAdmin && !change.MayBeAdmin:
-		return nil, "", fmt.Errorf("%w: the account is not an active person's with a verified email", service.ErrIneligibleTenantAdmin)
+		return nil, "", fmt.Errorf("%w: the account is not an active human's with a verified email", service.ErrIneligibleTenantAdmin)
 	}
 	if err := keepAGovernor(ctx, tx, target); err != nil {
 		return nil, "", err
@@ -1298,7 +1298,7 @@ const openInvitationQuery = `SELECT i.id, i.project_id, i.tenant_id, i.token_has
 		  AND m.user_id = i.invited_by AND m.status = 'active' AND m.role IN ('owner', 'admin')
 		JOIN users u ON u.project_id = i.project_id AND u.id = i.invited_by
 		  AND lower(u.status) IN ('', 'active', 'pending_deletion')
-		  AND u.kind <> 'agent' AND NOT u.is_anonymous AND u.merged_into_user_id = ''
+		  AND u.kind <> 'non_human' AND NOT u.is_anonymous AND u.merged_into_user_id = ''
 		WHERE i.project_id = $1 AND i.user_id = ''
 		  AND i.status = 'pending' AND (i.expires_at_ms = 0 OR i.expires_at_ms >= $3)
 		  AND t.status IN ('claimed', 'latent') AND t.created_by = ''`

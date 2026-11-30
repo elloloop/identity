@@ -968,12 +968,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         {
           key: 'admit_tenant_invitations', kind: KIND.toggle, applies: modeIs(MODE.invite),
           label: 'Let invited people create their account',
-          help: 'A person with a pending invitation to an organization (tenant) can create the account it names, once they prove the address is theirs.',
+          help: 'A human with a pending invitation to an organization (tenant) can create the account it names, once they prove the address is theirs.',
         },
         {
           key: 'admit_domain_join', kind: KIND.toggle, applies: modeIs(MODE.invite),
           label: 'Let people on a joinable domain create their account',
-          help: 'A person whose email domain lets its people join an organization (tenant) can create an account, once they prove the address is theirs. They join nothing until they choose to.',
+          help: 'A human whose email domain lets its people join an organization (tenant) can create an account, once they prove the address is theirs. They join nothing until they choose to.',
         },
         {
           kind: KIND.heading, applies: modeAdmitsSomeone, label: 'Turned away regardless',
@@ -1068,7 +1068,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     },
     recovery_emails: {
       title: 'Recovery emails',
-      summary: 'Extra addresses a person proves they control and keeps on their account.',
+      summary: 'Extra addresses a human proves they control and keeps on their account.',
       fields: [
         {
           key: 'enabled', kind: KIND.toggle, label: 'Let people add recovery emails',
@@ -1081,7 +1081,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         {
           key: 'reauth_max_age_seconds', kind: KIND.number, seconds: true, max: 3600, fallback: 900,
           label: 'Recent sign-in needed to change the list',
-          help: 'How long ago a person may have signed in and still add or remove an address. This check cannot be turned off.',
+          help: 'How long ago a human may have signed in and still add or remove an address. This check cannot be turned off.',
         },
         {
           key: 'sign_in', kind: KIND.toggle, label: 'Let a recovery email sign in',
@@ -1114,7 +1114,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
         {
           key: 'require_adult_profile', kind: KIND.toggle, label: 'Guardians must be known adults',
-          help: 'Only an active person whose date of birth puts them in the adult age band can act as a guardian.',
+          help: 'Only an active human whose date of birth puts them in the adult age band can act as a guardian.',
         },
       ],
     },
@@ -1215,7 +1215,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   // A section as the form shows it: what the server stores, with the
-  // person's unsaved edits over it. Fields the form does not draw ride along
+  // human's unsaved edits over it. Fields the form does not draw ride along
   // untouched.
   function draftSection(record, name) {
     return Object.assign({}, storedSection(record, name), record.edits[name]);
@@ -1315,7 +1315,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // ── Form controls ────────────────────────────────────────────────────
   //
   // A control draws one field and reports edits through its access object. Its sync
-  // re-reads the value from state; sync(true) also drops whatever the person
+  // re-reads the value from state; sync(true) also drops whatever the human
   // had half typed.
 
   function helpLine(field, id) {
@@ -1390,7 +1390,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         commit();
       },
       // Text left in the box would otherwise be dropped without a word when
-      // the person goes on to Save.
+      // the human goes on to Save.
       blur: () => { if (input.value.trim()) commit(); },
       input: () => { if (!input.value.trim()) fail(''); },
     });
@@ -1474,7 +1474,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         const text = input.value.trim();
         const count = Number(text);
         // A browser reports text that is not a number as empty; badInput is
-        // what tells that from a box the person cleared.
+        // what tells that from a box the human cleared.
         const bad = input.validity.badInput || !Number.isInteger(count) || count < 0 || count > field.max;
         showProblem(problem, input, bad ? 'Enter a whole number from 0 to ' + field.max + ', or leave it empty.' : '');
         access.setProblem(bad ? problem.textContent : '');
@@ -1586,7 +1586,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       input, problem);
     return {
       node,
-      // The person's own text is kept, layout and all, for as long as it
+      // The human's own text is kept, layout and all, for as long as it
       // still says what the state holds.
       sync: (reset) => {
         const typed = read(input.value);
@@ -1813,9 +1813,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   // Why a save failed, as the card's outcome; null when the session ended.
-  // A conflict loads what the server holds now and leaves the person's edits
+  // A conflict loads what the server holds now and leaves the human's edits
   // over it: an edit names only the fields they changed, so the other
-  // person's changes show through everywhere else.
+  // human's changes show through everywhere else.
   async function saveFailure(record, projectId, err) {
     if (err.code !== Code.aborted) return { kind: OUTCOME.failed, problem: saveProblem(err) };
     try {
@@ -2022,7 +2022,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (err.code === Code.permissionDenied || err.code === Code.failedPrecondition) {
       return statePage({
         icon: 'lock', title: 'This account cannot use the console',
-        text: 'The console is for a person who signed up on this server with their own account.',
+        text: 'The console is for a human who signed up on this server with their own account.',
         detail: said(err), actions: [again],
       });
     }
@@ -2299,7 +2299,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       click: () => actOnUsers(project.projectId, method, Object.assign({ userId: user.userId }, message), done),
     }, label);
     const roleNames = USER_ROLES.map((role) => role.value);
-    const rolePicker = can(USER_ACTION.role) && !user.agent && h('select', {
+    const rolePicker = can(USER_ACTION.role) && !user.nonHumanIdentity && h('select', {
       class: 'input', 'aria-label': 'Role of ' + name, disabled: users.busy,
       change: (event) => actOnUsers(project.projectId, 'SetProjectUserRole', { userId: user.userId, role: event.target.value },
         () => name + ' is now ' + event.target.value + '.'),
@@ -2322,7 +2322,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         h('span', { class: 'project-name', text: name }),
         h('span', { class: 'project-id', text: [user.email, user.username].filter((part) => part && part !== name).join(' · ') || user.userId })),
       user.child && h('span', { class: 'pill', text: 'Child account' }),
-      user.agent && h('span', { class: 'pill', text: 'Agent' }),
+      user.nonHumanIdentity && h('span', { class: 'pill', text: 'Agent' }),
       h('span', { class: 'pill', text: USER_STATUS[user.status] || 'Unknown' }),
       !rolePicker && h('span', { class: 'pill', text: user.role || 'member' }),
       h('span', { class: 'actions' },
@@ -2331,7 +2331,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           act('Send invitation again', 'InviteProjectUser', { email: user.email }, () => 'A new invitation was sent to ' + user.email + '.'),
         !deactivated && can(USER_ACTION.deactivate) && act('Deactivate', 'DeactivateProjectUser', {}, () => name + ' was deactivated and signed out.'),
         deactivated && can(USER_ACTION.reactivate) && act('Reactivate', 'ReactivateProjectUser', {}, () => name + ' can sign in again.'),
-        user.email && !user.agent && can(USER_ACTION.reset) &&
+        user.email && !user.nonHumanIdentity && can(USER_ACTION.reset) &&
           act('Send reset link', 'SendProjectUserPasswordReset', {}, () => 'A password reset link is on its way to ' + user.email + '.'),
         remove));
   }
@@ -2415,8 +2415,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Non-human identities ─────────────────────────────────────────────
   //
-  // The service credentials of a project: an agent or another identity that
-  // signs in with a key and never a password. A person adds the one key it
+  // The service credentials of a project: a non-human identity or another identity that
+  // signs in with a key and never a password. A human adds the one key it
   // signs in with, here, once; the key is generated where the identity runs
   // and only its public half comes to this page.
 
@@ -2431,7 +2431,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     transfer: 'transfer', add_key: 'add keys', revoke_key: 'revoke keys', revoke_sessions: 'end sessions',
     set_role: 'set the role', set_allowed_networks: 'confine networks', suspend_all: 'suspend all',
   });
-  const IDENTITY_KIND = Object.freeze({ USER_KIND_AGENT: 'Agent' });
+  const IDENTITY_KIND = Object.freeze({ USER_KIND_NON_HUMAN: 'Agent' });
   const IDENTITY_KIND_OTHER = 'Non-human';
   const IDENTITY_ROLES = Object.freeze([{ value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }]);
   const STATUS_ACTIVE = 'USER_STATUS_ACTIVE';
@@ -2456,7 +2456,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const MS_PER_DAY = 24 * 60 * 60 * 1000;
   const REVOKED_AS_COMPROMISED = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED';
   const REVOKED_AS_EXPIRED = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED';
-  const REVOKED_BY_PERSON = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED';
+  const REVOKED_BY_HUMAN = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED';
   const KEY_NOTE = 'Generate the key where the identity runs and paste only the public half here. The private half never comes to this page and is never asked for.';
 
   function bytesOfBase64(text) {
@@ -2642,7 +2642,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const suspended = item.status === STATUS_DEACTIVATED;
     const act = (label, method, request, done) => h('button', {
       class: 'btn btn-small', type: 'button', disabled: identities.busy,
-      click: () => actOnIdentities(project.projectId, method, { request: Object.assign({ agentUserId: item.id }, request) }, done),
+      click: () => actOnIdentities(project.projectId, method, { request: Object.assign({ nonHumanIdentityId: item.id }, request) }, done),
     }, label);
     return h('li', { class: 'identity' },
       h('div', { class: 'user-row' },
@@ -2714,7 +2714,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         ? 'Works until ' + (formatDate(key.expiresAt) || 'it is revoked') + (key.lastUsedAt ? ' · used ' + formatDate(key.lastUsedAt) : ' · never used')
         : 'Stopped ' + formatDate(key.revokedAt) }),
       working && can(IDENTITY_ACTION.revokeKey) && h('span', { class: 'actions' },
-        revoke(REVOKED_BY_PERSON, 'Revoke'),
+        revoke(REVOKED_BY_HUMAN, 'Revoke'),
         revoke(REVOKED_AS_COMPROMISED, 'Revoke as compromised')));
   }
 
@@ -2831,7 +2831,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         item.pendingOwnerUserId && identityFact('Offered to', item.pendingOwnerUserId),
         identityFact('Last active', formatDate(item.lastActiveAt) || 'Never')),
       can(IDENTITY_ACTION.update) && form(
-        () => act('UpdateProjectNonHumanIdentity', { agentUserId: item.id, name: rename.value.trim(), avatarUrl: item.avatarUrl || '' }, () => 'The identity was renamed.'),
+        () => act('UpdateProjectNonHumanIdentity', { nonHumanIdentityId: item.id, name: rename.value.trim(), avatarUrl: item.avatarUrl || '' }, () => 'The identity was renamed.'),
         [field('identity-name', 'Name', rename), h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Rename')]),
       can(IDENTITY_ACTION.role) && form(
         () => act('SetProjectNonHumanIdentityRole', { nonHumanIdentityId: item.id, role: role.value }, () => name + ' is now ' + role.value + '.'),
@@ -2847,9 +2847,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       can(IDENTITY_ACTION.transfer) && form(
         () => {
           const target = owner.value.trim();
-          if (target) act('TransferProjectNonHumanIdentity', { agentUserId: item.id, newOwnerUserId: target }, () => name + ' was offered to ' + target + '. It changes owner when they accept.');
+          if (target) act('TransferProjectNonHumanIdentity', { nonHumanIdentityId: item.id, newOwnerUserId: target }, () => name + ' was offered to ' + target + '. It changes owner when they accept.');
         },
-        [field('identity-new-owner', 'Offer to another person of this project (their user id)', owner),
+        [field('identity-new-owner', 'Offer to another human of this project (their user id)', owner),
           h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Transfer')]),
       h('div', { class: 'actions' },
         can(IDENTITY_ACTION.suspendAll) && item.ownerUserId && h('button', {
@@ -2857,7 +2857,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           click: async () => {
             const sure = await confirm({
               title: 'Suspend everything ' + item.ownerUserId + ' owns?',
-              text: 'Every non-human identity this person owns is suspended and signed out at once.',
+              text: 'Every non-human identity this human owns is suspended and signed out at once.',
               accept: 'Suspend them all',
             });
             if (sure) {
@@ -2876,7 +2876,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
             });
             if (sure) {
               identities.openId = '';
-              act('DeleteProjectNonHumanIdentity', { agentUserId: item.id }, () => name + ' was deleted.');
+              act('DeleteProjectNonHumanIdentity', { nonHumanIdentityId: item.id }, () => name + ' was deleted.');
             }
           },
         }, 'Delete')));
@@ -2896,13 +2896,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       submit: (event) => {
         event.preventDefault();
         if (!name.value.trim() || !owner.value.trim()) {
-          showIn(message, 'error', { text: 'Give the identity a name and the user id of the person of this project it acts for.' });
+          showIn(message, 'error', { text: 'Give the identity a name and the user id of the human of this project it acts for.' });
           return;
         }
         actOnIdentities(project.projectId, 'CreateProjectNonHumanIdentity',
           { request: { name: name.value.trim(), ownerUserId: owner.value.trim() } },
           (answer) => {
-            const made = isRecord(answer.agent) ? answer.agent : {};
+            const made = isRecord(answer.nonHumanIdentity) ? answer.nonHumanIdentity : {};
             if (made.id) {
               identities.openId = made.id;
               identities.detail = { status: LOAD.idle, keys: [], sessions: [], failure: null };
@@ -2912,7 +2912,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       },
     },
     h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identity-create-name', text: 'Name' }), name),
-    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identity-create-owner', text: 'Acts for (user id of a person of this project)' }), owner),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identity-create-owner', text: 'Acts for (user id of a human of this project)' }), owner),
     h('button', { class: 'btn btn-primary', type: 'submit', disabled: identities.busy }, 'Create identity'),
     message);
   }
@@ -2962,7 +2962,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       : h('section', { class: 'card empty' },
         h('span', { class: 'empty-mark' }, icon('lock')),
         h('h2', { text: identities.search ? 'Nothing matches' : 'No non-human identities yet' }),
-        h('p', { text: identities.search ? 'No identity in this project matches that search.' : 'Agents and other service credentials appear here once someone creates them.' }));
+        h('p', { text: identities.search ? 'No identity in this project matches that search.' : 'Non-human identities and other service credentials appear here once someone creates them.' }));
     const allowedWords = identities.allowed.map((action) => IDENTITY_ACTION_WORDS[action]).filter(Boolean);
     return [
       head,
@@ -3034,7 +3034,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     } catch (err) {
       if (err.code !== Code.sessionEnded) showIn(projectDialog.message, 'error', createProblem(err));
       // Creating has no retry key, so a request whose answer was lost may
-      // have made the project: show the person the list as it now is.
+      // have made the project: show the human the list as it now is.
       if (err.code === Code.network || err.code === Code.unreadable) refreshProjects(session);
     }
     projectDialog.busy = false;
@@ -3082,7 +3082,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const CHECK_EMAIL = 'Check your email';
 
   // Where the server lets a new developer get an account: on this page, or on
-  // the server's own sign-in page, which can show a check that the person is
+  // the server's own sign-in page, which can show a check that the human is
   // human where the server asks for one at sign-up. Anything else: nowhere.
   const SIGN_UP = Object.freeze({ here: 'console', hosted: 'hosted' });
   const signUpOffered = serverOptions.signUp === SIGN_UP.here || serverOptions.signUp === SIGN_UP.hosted;

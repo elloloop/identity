@@ -129,7 +129,7 @@ func TestMergeUsers_AdminOnlyNoPassword(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
-// Everything that lets the person back in moves with a merge: the other
+// Everything that lets the human back in moves with a merge: the other
 // account's recovery emails, and its phone where the survivor has none.
 func TestMergeAccounts_MovesRecoveryEmailsAndThePhone(t *testing.T) {
 	svc, repo, survivor, native, ctx := mergeFixture(t)
@@ -402,7 +402,7 @@ func TestMergeAccounts_RequiresARecentSignIn(t *testing.T) {
 }
 
 // auth_time is the sign-in's time, and every refresh carries that same time,
-// not the refresh's: the claim says when the person authenticated the session,
+// not the refresh's: the claim says when the human authenticated the session,
 // so a check that needs a recent sign-in ages it as it should and refuses a
 // refreshed token once the sign-in behind it is too old.
 func TestTokens_AuthTimeIsTheSignIn(t *testing.T) {
@@ -464,7 +464,7 @@ func TestMergeAccounts_AcceptsATokenRefreshedFromARecentSignIn(t *testing.T) {
 	require.NoError(t, err, "the sign-in behind the refreshed token is recent")
 }
 
-// Two spellings of one Gmail mailbox reach one inbox, so the person gets one
+// Two spellings of one Gmail mailbox reach one inbox, so the human gets one
 // notice, not two.
 func TestMergeAccounts_OneNoticeForTwoSpellingsOfOneMailbox(t *testing.T) {
 	svc, repo, rec := newAuthSvcWithMailer(t)

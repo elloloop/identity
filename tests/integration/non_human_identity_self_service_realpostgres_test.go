@@ -60,8 +60,8 @@ var roleGatedRPCs = map[string]bool{
 }
 
 // nonHumanIdentityCredentialRefusal is the message of the refusal a human's
-// own call gives a non-human identity (service.ErrAgentCredential), which
-// is a FAILED_PRECONDITION.
+// own call gives a non-human identity (service.ErrNonHumanIdentityCredential),
+// which is a FAILED_PRECONDITION.
 const nonHumanIdentityCredentialRefusal = "hold no sign-in credentials"
 
 // refusesNonHumanIdentity reports whether a call refused the caller for

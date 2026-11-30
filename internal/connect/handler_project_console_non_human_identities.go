@@ -59,7 +59,7 @@ func (h *IdentityHandler) GetProjectNonHumanIdentity(ctx context.Context, req *c
 	return connect.NewResponse(&identitypb.GetProjectNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
-func (h *IdentityHandler) CreateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.CreateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.CreateAgentResponse], error) {
+func (h *IdentityHandler) CreateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.CreateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.CreateNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
@@ -69,67 +69,67 @@ func (h *IdentityHandler) CreateProjectNonHumanIdentity(ctx context.Context, req
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.CreateAgentResponse{Agent: userToProto(identity)}), nil
+	return connect.NewResponse(&identitypb.CreateNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
-func (h *IdentityHandler) UpdateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.UpdateAgentResponse], error) {
+func (h *IdentityHandler) UpdateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.UpdateNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
 	r := req.Msg.GetRequest()
-	identity, err := h.console.UpdateProjectNonHumanIdentity(ctx, call, r.GetAgentUserId(), r.GetName(), r.GetAvatarUrl())
+	identity, err := h.console.UpdateProjectNonHumanIdentity(ctx, call, r.GetNonHumanIdentityId(), r.GetName(), r.GetAvatarUrl())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.UpdateAgentResponse{Agent: userToProto(identity)}), nil
+	return connect.NewResponse(&identitypb.UpdateNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
-func (h *IdentityHandler) DeactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.DeactivateAgentResponse], error) {
+func (h *IdentityHandler) DeactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.DeactivateNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
 	r := req.Msg.GetRequest()
-	if err := h.console.DeactivateProjectNonHumanIdentity(ctx, call, r.GetAgentUserId(), r.GetReason()); err != nil {
+	if err := h.console.DeactivateProjectNonHumanIdentity(ctx, call, r.GetNonHumanIdentityId(), r.GetReason()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.DeactivateAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.DeactivateNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) ReactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.ReactivateAgentResponse], error) {
+func (h *IdentityHandler) ReactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.ReactivateNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
-	if err := h.console.ReactivateProjectNonHumanIdentity(ctx, call, req.Msg.GetRequest().GetAgentUserId()); err != nil {
+	if err := h.console.ReactivateProjectNonHumanIdentity(ctx, call, req.Msg.GetRequest().GetNonHumanIdentityId()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.ReactivateAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.ReactivateNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) DeleteProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.DeleteAgentResponse], error) {
+func (h *IdentityHandler) DeleteProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.DeleteNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
-	if err := h.console.DeleteProjectNonHumanIdentity(ctx, call, req.Msg.GetRequest().GetAgentUserId()); err != nil {
+	if err := h.console.DeleteProjectNonHumanIdentity(ctx, call, req.Msg.GetRequest().GetNonHumanIdentityId()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.DeleteAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.DeleteNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) TransferProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.TransferProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.TransferAgentResponse], error) {
+func (h *IdentityHandler) TransferProjectNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.TransferProjectNonHumanIdentityRequest]) (*connect.Response[identitypb.TransferNonHumanIdentityResponse], error) {
 	call, err := h.consoleCall(req.Header(), req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
 	r := req.Msg.GetRequest()
-	identity, err := h.console.TransferProjectNonHumanIdentity(ctx, call, r.GetAgentUserId(), r.GetNewOwnerUserId())
+	identity, err := h.console.TransferProjectNonHumanIdentity(ctx, call, r.GetNonHumanIdentityId(), r.GetNewOwnerUserId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.TransferAgentResponse{Agent: userToProto(identity)}), nil
+	return connect.NewResponse(&identitypb.TransferNonHumanIdentityResponse{NonHumanIdentity: userToProto(identity)}), nil
 }
 
 func (h *IdentityHandler) AddProjectNonHumanIdentityKey(ctx context.Context, req *connect.Request[identitypb.AddProjectNonHumanIdentityKeyRequest]) (*connect.Response[identitypb.AddNonHumanIdentityKeyResponse], error) {

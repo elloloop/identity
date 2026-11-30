@@ -258,14 +258,14 @@ func (s *AuthService) oauthClientAdmin(ctx context.Context, caller string) error
 	if err != nil {
 		return err
 	}
-	if !isEligibleAgentOwner(u) || u.Role != RoleAdmin {
+	if !isEligibleNonHumanIdentityOwner(u) || u.Role != RoleAdmin {
 		return ErrPermissionDenied
 	}
 	return nil
 }
 
-// oauthClientWriter is oauthClientAdmin for a call that registers or changes
-// a client: the agents and delegations a client admits outlast the
+// oauthClientWriter is oauthClientAdmin for a call that registers or changes a
+// client: the non-human identities and delegations a client admits outlast the
 // session, so one a recovery hold binds, or whose recovery email is gone, is
 // refused (refuseHeldSession).
 func (s *AuthService) oauthClientWriter(ctx context.Context, caller string, signIn SessionSignIn) error {

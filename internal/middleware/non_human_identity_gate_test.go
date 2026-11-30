@@ -47,23 +47,23 @@ func TestNonHumanIdentityGate_DefaultDeny(t *testing.T) {
 		name, procedure, kind, role string
 		refused                     bool
 	}{
-		{"own sessions", identityv1connect.IdentityServiceListMySessionsProcedure, service.UserKindAgent, service.RoleMember, false},
-		{"logout, an exempt call", identityv1connect.IdentityServiceLogoutProcedure, service.UserKindAgent, service.RoleMember, false},
-		{"renewal with a token beside it", identityv1connect.IdentityServiceRenewNonHumanIdentitySessionProcedure, service.UserKindAgent, service.RoleMember, false},
-		{"tenant admin call, judged again by the service", identityv1connect.IdentityServiceSuspendTenantMemberProcedure, service.UserKindAgent, service.RoleMember, false},
-		{"password change", identityv1connect.IdentityServiceChangePasswordProcedure, service.UserKindAgent, service.RoleMember, true},
-		{"password login, an exempt call", identityv1connect.IdentityServicePasswordLoginProcedure, service.UserKindAgent, service.RoleMember, true},
-		{"passkey registration", identityv1connect.IdentityServiceBeginPasskeyRegistrationProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"merge", identityv1connect.IdentityServiceMergeAccountsProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"a merge of two accounts by an admin", identityv1connect.IdentityServiceMergeUsersProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"a control over identities", identityv1connect.IdentityServiceAddNonHumanIdentityKeyProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"ownership transfer", identityv1connect.IdentityServiceTransferTenantOwnershipProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"a call added later", "/identity.v1.IdentityService/SomethingAddedLater", service.UserKindAgent, service.RoleAdmin, true},
-		{"admin call as a member", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindAgent, service.RoleMember, true},
-		{"admin call as an admin", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindAgent, service.RoleAdmin, false},
-		{"a password reset for another account, even as admin", identityv1connect.IdentityServiceResetUserPasswordProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"an invitation, even as admin", identityv1connect.IdentityServiceInviteUserProcedure, service.UserKindAgent, service.RoleAdmin, true},
-		{"a human's password change", identityv1connect.IdentityServiceChangePasswordProcedure, service.UserKindPerson, service.RoleMember, false},
+		{"own sessions", identityv1connect.IdentityServiceListMySessionsProcedure, service.UserKindNonHuman, service.RoleMember, false},
+		{"logout, an exempt call", identityv1connect.IdentityServiceLogoutProcedure, service.UserKindNonHuman, service.RoleMember, false},
+		{"renewal with a token beside it", identityv1connect.IdentityServiceRenewNonHumanIdentitySessionProcedure, service.UserKindNonHuman, service.RoleMember, false},
+		{"tenant admin call, judged again by the service", identityv1connect.IdentityServiceSuspendTenantMemberProcedure, service.UserKindNonHuman, service.RoleMember, false},
+		{"password change", identityv1connect.IdentityServiceChangePasswordProcedure, service.UserKindNonHuman, service.RoleMember, true},
+		{"password login, an exempt call", identityv1connect.IdentityServicePasswordLoginProcedure, service.UserKindNonHuman, service.RoleMember, true},
+		{"passkey registration", identityv1connect.IdentityServiceBeginPasskeyRegistrationProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"merge", identityv1connect.IdentityServiceMergeAccountsProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"a merge of two accounts by an admin", identityv1connect.IdentityServiceMergeUsersProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"a control over identities", identityv1connect.IdentityServiceAddNonHumanIdentityKeyProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"ownership transfer", identityv1connect.IdentityServiceTransferTenantOwnershipProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"a call added later", "/identity.v1.IdentityService/SomethingAddedLater", service.UserKindNonHuman, service.RoleAdmin, true},
+		{"admin call as a member", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindNonHuman, service.RoleMember, true},
+		{"admin call as an admin", identityv1connect.IdentityServiceListUsersProcedure, service.UserKindNonHuman, service.RoleAdmin, false},
+		{"a password reset for another account, even as admin", identityv1connect.IdentityServiceResetUserPasswordProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"an invitation, even as admin", identityv1connect.IdentityServiceInviteUserProcedure, service.UserKindNonHuman, service.RoleAdmin, true},
+		{"a human's password change", identityv1connect.IdentityServiceChangePasswordProcedure, service.UserKindHuman, service.RoleMember, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			refusals := &recordedRefusals{}
@@ -87,7 +87,7 @@ func TestNonHumanIdentityGate_DefaultDeny(t *testing.T) {
 func TestNonHumanIdentityGate_ForgedHeadersHaveNoEffect(t *testing.T) {
 	for _, procedure := range []string{identityv1connect.IdentityServiceChangePasswordProcedure, identityv1connect.IdentityServicePasswordLoginProcedure} {
 		keyRing, _ := newTestKeyRing(t)
-		token, err := keyRing.SignAccessToken(context.Background(), jwtpkg.Claims{Sub: "id-1", Tenant: "tenant-1", Role: service.RoleMember, Kind: service.UserKindAgent}, 5*time.Minute)
+		token, err := keyRing.SignAccessToken(context.Background(), jwtpkg.Claims{Sub: "id-1", Tenant: "tenant-1", Role: service.RoleMember, Kind: service.UserKindNonHuman}, 5*time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestNonHumanIdentityGate_ForgedHeadersHaveNoEffect(t *testing.T) {
 			NonHumanIdentityGate(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
 		req := httptest.NewRequest(http.MethodPost, procedure, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("X-Authenticated-Kind", service.UserKindPerson)
+		req.Header.Set("X-Authenticated-Kind", service.UserKindHuman)
 		req.Header.Set("X-Authenticated-Role", service.RoleAdmin)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)

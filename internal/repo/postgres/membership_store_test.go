@@ -891,7 +891,7 @@ func TestMembershipStore_ConcurrentRemovalsKeepAnOwner(t *testing.T) {
 }
 
 // TestInvitationStore_InviterAndRecipientLimits: the per-inviter cap counts
-// one person's invitations from every tenant, the per-recipient cap one
+// one human's invitations from every tenant, the per-recipient cap one
 // tenant's invitations to one address, and a zero cap is off.
 func TestInvitationStore_InviterAndRecipientLimits(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
@@ -1061,14 +1061,14 @@ func TestInvitationStore_OpenInvitationForEmail(t *testing.T) {
 	people, err := New(ctx, Config{DSN: dsn, MaxConns: 2, ConnTimeout: 5 * time.Second, ProjectID: projectID})
 	require.NoError(t, err)
 	t.Cleanup(people.Close)
-	person := func(addr string) string {
+	human := func(addr string) string {
 		t.Helper()
 		created := time.Now()
 		id, err := people.CreateUser(ctx, &service.User{Email: addr, Status: service.StatusActive, CreatedAt: created, UpdatedAt: created})
 		require.NoError(t, err)
 		return id
 	}
-	owner, other := person("owner@acme.com"), person("other@acme.com")
+	owner, other := human("owner@acme.com"), human("other@acme.com")
 
 	member := func(tenant, user, role, status string) {
 		t.Helper()
@@ -1183,13 +1183,13 @@ func TestInvitationStore_OpenInvitationForEmail(t *testing.T) {
 	require.Nil(t, openToken(projectID, "open-no-inviter"))
 
 	for name, change := range map[string]string{
-		"deactivated":   `UPDATE users SET status = 'deactivated' WHERE id = $1`,
-		"merged away":   `UPDATE users SET status = 'deactivated', merged_into_user_id = 'survivor' WHERE id = $1`,
-		"an agent":      `UPDATE users SET kind = 'agent', owner_user_id = 'some-person' WHERE id = $1`,
-		"anonymous":     `UPDATE users SET is_anonymous = TRUE WHERE id = $1`,
-		"pending purge": `UPDATE users SET status = 'pending_deletion' WHERE id = $1`,
+		"deactivated":          `UPDATE users SET status = 'deactivated' WHERE id = $1`,
+		"merged away":          `UPDATE users SET status = 'deactivated', merged_into_user_id = 'survivor' WHERE id = $1`,
+		"a non-human identity": `UPDATE users SET kind = 'non_human', owner_user_id = 'some-human' WHERE id = $1`,
+		"anonymous":            `UPDATE users SET is_anonymous = TRUE WHERE id = $1`,
+		"pending purge":        `UPDATE users SET status = 'pending_deletion' WHERE id = $1`,
 	} {
-		admin := person(fmt.Sprintf("admin-%d@acme.com", time.Now().UnixNano()))
+		admin := human(fmt.Sprintf("admin-%d@acme.com", time.Now().UnixNano()))
 		member(tenantID, admin, service.RoleAdmin, service.MembershipStatusActive)
 		addr := fmt.Sprintf("invitee-%d@acme.com", time.Now().UnixNano())
 		inviteAs(admin, tenantID, addr, "open-"+addr, now+86_400_000)

@@ -119,7 +119,7 @@ func TestSuspendTenantMember_ManagedAccountSignsOutEverywhere(t *testing.T) {
 		return managedChange(MembershipStatusSuspended), nil
 	}
 
-	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent")
+	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, MembershipStatusSuspended, got.Status)
@@ -153,7 +153,7 @@ func TestRemoveTenantMember_ManagedAccountIsDeactivatedAndSignedOut(t *testing.T
 		return managedChange(MembershipStatusActive), nil
 	}
 
-	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity"))
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, []string{"sid-1", "sid-2"}, f.sessions.sids)
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(string(audit.EventTenantMemberRemoved), ssOwnerID, managedMemberID))
@@ -267,7 +267,7 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	var asked ManagedReset
 	f.programReset(t, &asked)
 
-	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-agent")
+	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	cfg := f.svc.config()
@@ -303,7 +303,7 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 		"delivery_email": redactEmail(managedDelivery), "sessions_ended": float64(1),
 		"review": managedResetReviewNote, "owners_notice_due": false,
 	}}, f.audit.detailsOf(string(audit.EventManagedAccountReset)))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
 }
 
 func TestResetManagedAccount_AFailedLinkSendDoesNotFailTheReset(t *testing.T) {

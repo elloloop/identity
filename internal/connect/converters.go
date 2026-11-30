@@ -84,7 +84,7 @@ func userToProto(u *service.User) *identitypb.User {
 	// A human always acts with its role; a non-human identity's effective
 	// role depends on its project and is set where it is described
 	// (userToProtoIn).
-	if pb.EffectiveRole == "" && !u.IsAgent() {
+	if pb.EffectiveRole == "" && !u.IsNonHumanIdentity() {
 		pb.EffectiveRole = u.Role
 	}
 	if state := u.NonHumanIdentityState; state != nil {
@@ -116,13 +116,13 @@ func optionalTimestamp(ms int64) *timestamppb.Timestamp {
 	return timestamppb.New(time.UnixMilli(ms))
 }
 
-// userKindToProto reports an account's kind. Every account that is not an
-// agent is a person, including a row written before kinds existed.
+// userKindToProto reports an account's kind. Every account that is not a
+// non-human identity is a human, including a row written before kinds existed.
 func userKindToProto(u *service.User) identitypb.UserKind {
-	if u.IsAgent() {
-		return identitypb.UserKind_USER_KIND_AGENT
+	if u.IsNonHumanIdentity() {
+		return identitypb.UserKind_USER_KIND_NON_HUMAN
 	}
-	return identitypb.UserKind_USER_KIND_PERSON
+	return identitypb.UserKind_USER_KIND_HUMAN
 }
 
 func userStatusToProto(s string) identitypb.UserStatus {

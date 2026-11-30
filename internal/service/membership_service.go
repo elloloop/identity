@@ -19,7 +19,7 @@ import (
 
 // MembershipService implements the redesign's tenant-membership and
 // invitation RPCs: a tenant owner/admin invites people by email, an invited
-// person redeems a token to become a member, and admins list/manage
+// human redeems a token to become a member, and admins list/manage
 // invitations and members.
 //
 // Like DomainService it is project-scoped governance: every operation
@@ -58,7 +58,7 @@ var (
 	// window (GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT). Mapped to
 	// CodeResourceExhausted.
 	ErrInvitationRecipientLimited = errors.New("this address has been invited too often recently; try again later")
-	// ErrMemberSuspended refuses a person whose membership of the tenant an
+	// ErrMemberSuspended refuses a human whose membership of the tenant an
 	// owner or admin suspended (SuspendTenantMember) the ways back in that
 	// would lift it: accepting an invitation to the tenant and joining it
 	// by domain. Only RestoreTenantMember, or an operator's grant, lifts a
@@ -1089,7 +1089,7 @@ func invitationGreeting(emailAddr string) string {
 // tenant's ownership, and it has authority over no other non-human
 // identity. On human members it acts as a human admin does.
 func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID, tenantID string, caller *User) error {
-	if !caller.IsAgent() {
+	if !caller.IsNonHumanIdentity() {
 		return nil
 	}
 	refuse := func(reason string) error {
@@ -1114,7 +1114,7 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 	if err != nil {
 		return err
 	}
-	if target.IsAgent() {
+	if target.IsNonHumanIdentity() {
 		return refuse("non_human_target")
 	}
 	return nil

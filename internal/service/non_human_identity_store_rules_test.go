@@ -116,10 +116,10 @@ func TestUserIsActiveNonHumanIdentity(t *testing.T) {
 		user User
 		want bool
 	}{
-		{"active agent", User{Kind: UserKindAgent, Status: StatusActive}, true},
-		{"agent with no status", User{Kind: UserKindAgent}, true},
-		{"deactivated agent", User{Kind: UserKindAgent, Status: StatusDeactivated}, false},
-		{"active person", User{Kind: UserKindPerson, Status: StatusActive}, false},
+		{"active non-human identity", User{Kind: UserKindNonHuman, Status: StatusActive}, true},
+		{"non-human identity with no status", User{Kind: UserKindNonHuman}, true},
+		{"deactivated non-human identity", User{Kind: UserKindNonHuman, Status: StatusDeactivated}, false},
+		{"active human", User{Kind: UserKindHuman, Status: StatusActive}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

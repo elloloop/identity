@@ -36,7 +36,7 @@ func newInvitationRoleFixture(t *testing.T) *invitationRoleFixture {
 	f.seedMember(mTestProject, mTestTenant, invBotID, RoleAdmin)
 	f.users.set(mTestProject, &User{ID: invOwnerID, Email: "owner@acme.com", Status: StatusActive})
 	f.users.set(mTestProject, &User{ID: mAdminID, Email: "admin@acme.com", Status: StatusActive})
-	f.users.set(mTestProject, &User{ID: invBotID, Kind: UserKindAgent, OwnerUserID: invOwnerID, Role: RoleAdmin, Status: StatusActive})
+	f.users.set(mTestProject, &User{ID: invBotID, Kind: UserKindNonHuman, OwnerUserID: invOwnerID, Role: RoleAdmin, Status: StatusActive})
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
 		ProjectID:          mTestProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},

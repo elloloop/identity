@@ -192,7 +192,7 @@ const DefaultSelfServiceTenantsMaxPerUser = 10
 // MaxSelfServiceTenantsMaxPerUser is the largest
 // GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER accepted. Each tenant is a row
 // set an operator may have to clean up, so the cap stays far below anything
-// a person creates by hand.
+// a human creates by hand.
 const MaxSelfServiceTenantsMaxPerUser = 1000
 
 // DefaultSelfServiceTenantsWindowSeconds is the window the per-user creation
@@ -997,7 +997,7 @@ type Config struct {
 	// sign-in a tenant invitation admits, still work).
 	PasswordSignupEnabled bool
 
-	// AccountMergeEnabled turns on self-service MergeAccounts: a person
+	// AccountMergeEnabled turns on self-service MergeAccounts: a human
 	// merging another of their accounts into the one they are signed in to.
 	// A merge retires an account for good and announces it to applications
 	// only through the user.merged webhook, so it is OFF by default; turn it
@@ -1422,7 +1422,7 @@ type Config struct {
 	// account-creating RPCs. PasswordSignup, UsernameSignup and
 	// SignUpWithTenantInvitation share one budget; SignInAnonymously,
 	// UpgradeAnonymousAccount, CreateManagedChildAccount, BeginPasskeySignup
-	// and CreateAgent each get their own budget of the same size.
+	// and CreateNonHumanIdentity each get their own budget of the same size.
 	RateLimitSignupPerIP int
 	// RateLimitUsernameTakenPerIP caps how many "that username is taken"
 	// answers UsernameSignup gives one client IP per rate-limit window
@@ -1604,36 +1604,48 @@ type Config struct {
 	// a non-positive value falls back to the safe default.
 	ExportMaxAuditEvents int
 
-	// AgentsEnabled turns on agent accounts: non-human accounts a person
-	// owns, managed by their owner or a project admin through CreateAgent
-	// and the other agent RPCs. Off, those RPCs answer FAILED_PRECONDITION;
-	// agents created while it was on stay as they are and still cannot sign
-	// in. Driven by GATEWAY_AGENTS_ENABLED (default false).
-	AgentsEnabled bool
-	// AgentOAuthEnabled enables native OAuth-only delegated agent access.
-	// Requires agents, session revocation, HTTPS issuer and authenticated
-	// resource credentials. GATEWAY_AGENT_OAUTH_ENABLED defaults to false.
-	AgentOAuthEnabled bool
-	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
-	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
-	AgentOAuthAccessSeconds int
-	// AgentOAuthConsentSeconds bounds an explicit grant's lifetime, also
-	// capped by its original human session. GATEWAY_AGENT_OAUTH_CONSENT_SECONDS
-	// defaults to 86400 and cannot exceed thirty days.
-	AgentOAuthConsentSeconds int
-	// AgentOAuthRefreshIdleSeconds bounds a refresh credential's idle lifetime.
-	// GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS defaults to 3600.
-	AgentOAuthRefreshIdleSeconds int
-	// AgentOAuthResourceCredentialsJSON is a bounded JSON array of project,
-	// resource audience, credential ID and SHA-256 secret digest bindings.
-	// GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON contains no plaintext secret.
-	AgentOAuthResourceCredentialsJSON string
-	// AgentOAuthProtocolPerIP sets the protocol budget per configured rate-limit window.
-	// GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP defaults to 30; zero selects default.
-	AgentOAuthProtocolPerIP int
-	// AgentOAuthIntrospectionPerIP sets the authenticated resource
-	// budget. GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP defaults to 1200.
-	AgentOAuthIntrospectionPerIP int
+	// NonHumanIdentitiesEnabled turns on non-human identities: non-human
+	// accounts a human owns, managed by their owner or a project admin through
+	// CreateNonHumanIdentity and the other non-human identity RPCs. Off, those
+	// RPCs answer FAILED_PRECONDITION; non-human identities created while it
+	// was on stay as they are and still cannot sign in. Driven by
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (default false).
+	NonHumanIdentitiesEnabled bool
+	// NonHumanIdentityDelegationEnabled enables native OAuth-only delegated
+	// non-human identity access. Requires non-human identities, session
+	// revocation, HTTPS issuer and authenticated resource credentials.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED defaults to false.
+	NonHumanIdentityDelegationEnabled bool
+	// NonHumanIdentityDelegationAccessSeconds bounds delegated access JWTs to
+	// 1–900 seconds. GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS
+	// defaults to 300.
+	NonHumanIdentityDelegationAccessSeconds int
+	// NonHumanIdentityDelegationConsentSeconds bounds an explicit grant's
+	// lifetime, also capped by its original human session.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS defaults to 86400
+	// and cannot exceed thirty days.
+	NonHumanIdentityDelegationConsentSeconds int
+	// NonHumanIdentityDelegationRefreshIdleSeconds bounds a refresh
+	// credential's idle lifetime.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS defaults to
+	// 3600.
+	NonHumanIdentityDelegationRefreshIdleSeconds int
+	// NonHumanIdentityDelegationResourceCredentialsJSON is a bounded JSON
+	// array of project, resource audience, credential ID and SHA-256 secret
+	// digest bindings.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON contains
+	// no plaintext secret.
+	NonHumanIdentityDelegationResourceCredentialsJSON string
+	// NonHumanIdentityDelegationProtocolPerIP sets the protocol budget per
+	// configured rate-limit window.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP defaults to 30;
+	// zero selects default.
+	NonHumanIdentityDelegationProtocolPerIP int
+	// NonHumanIdentityDelegationIntrospectionPerIP sets the authenticated
+	// resource budget.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP defaults to
+	// 1200.
+	NonHumanIdentityDelegationIntrospectionPerIP int
 
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
@@ -2112,28 +2124,28 @@ func loadFromEnv() *Config {
 		SweeperBatchSize:       envInt("GATEWAY_SWEEPER_BATCH_SIZE", 500),
 		SweeperGraceSeconds:    envInt("GATEWAY_SWEEPER_GRACE_SECONDS", 60),
 
-		AccountDeletionGraceDays:          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
-		ExportMaxAuditEvents:              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
-		AgentsEnabled:                     envBool("GATEWAY_AGENTS_ENABLED", false),
-		AgentOAuthProtocolPerIP:           envInt("GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP", DefaultAgentOAuthProtocolPerIP),
-		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
-		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
-		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
-		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
-		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
-		AgentOAuthResourceCredentialsJSON: envStr("GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON", ""),
-		SelfServiceTenantsEnabled:         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
-		SelfServiceTenantsMaxPerUser:      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
-		SelfServiceTenantsWindowSeconds:   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
-		ConsoleEnabled:                    envBool("GATEWAY_CONSOLE_ENABLED", false),
-		DeveloperProjectID:                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
-		TenantSelectionEnabled:            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
-		ManagedAccountsEnabled:            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
-		ManagedAccessTokenExpirySeconds:   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
-		ManagedHelpMaxPerTenant:           envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
-		ManagedHelpMaxPerSource:           envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
-		TenantStatusCacheTTLSeconds:       envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
-		AuditRetentionDays:                envInt("GATEWAY_AUDIT_RETENTION_DAYS", DefaultAuditRetentionDays),
+		AccountDeletionGraceDays:                          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
+		ExportMaxAuditEvents:                              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
+		NonHumanIdentitiesEnabled:                         envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
+		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
+		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
+		NonHumanIdentityDelegationEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", false),
+		NonHumanIdentityDelegationAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", DefaultNonHumanIdentityDelegationAccessSeconds),
+		NonHumanIdentityDelegationConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", DefaultNonHumanIdentityDelegationConsentSeconds),
+		NonHumanIdentityDelegationRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityDelegationRefreshIdleSeconds),
+		NonHumanIdentityDelegationResourceCredentialsJSON: envStr("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", ""),
+		SelfServiceTenantsEnabled:                         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
+		SelfServiceTenantsMaxPerUser:                      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
+		SelfServiceTenantsWindowSeconds:                   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
+		ConsoleEnabled:                                    envBool("GATEWAY_CONSOLE_ENABLED", false),
+		DeveloperProjectID:                                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
+		TenantSelectionEnabled:                            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
+		ManagedAccountsEnabled:                            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
+		ManagedAccessTokenExpirySeconds:                   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
+		ManagedHelpMaxPerTenant:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
+		ManagedHelpMaxPerSource:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
+		TenantStatusCacheTTLSeconds:                       envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
+		AuditRetentionDays:                                envInt("GATEWAY_AUDIT_RETENTION_DAYS", DefaultAuditRetentionDays),
 
 		WebhooksEnabled:               envBool("GATEWAY_WEBHOOKS_ENABLED", false),
 		WebhooksMaxAttempts:           envInt("GATEWAY_WEBHOOKS_MAX_ATTEMPTS", 6),
@@ -2555,9 +2567,9 @@ const (
 	releaseV6 = "v6.0.0"
 )
 
-// envAgentsEnabled is the switch of the accounts that are not a human's and
-// of everything they do, their sign-in included.
-const envAgentsEnabled = "GATEWAY_AGENTS_ENABLED"
+// envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
+// human's and of everything they do, their sign-in included.
+const envNonHumanIdentitiesEnabled = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -2574,26 +2586,38 @@ type removedEnvVar struct {
 // loses anti-automation on six auth endpoints with no signal at all. The two
 // switches of the key-provisioning feature that v5.0.0 renamed and v6.0.0
 // removed name the switch that now covers a key of an identity's own, and so
-// do the two settings of agent machines, which v6.0.0 removed for an identity
-// that signs in by itself. Validate fails boot instead.
+// do the two settings of machine registration, which v6.0.0 removed for an
+// identity that signs in by itself. v6.0.0 also renamed the switch of the
+// accounts that are not a human's and of their delegated access: the eight
+// variables of the two carry their v5 names here, each pointing to the
+// variable that replaces it, and the per-owner cap, which became a project
+// setting, to that setting. Validate fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
-	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
-	"GATEWAY_CAPTCHA_PROVIDER":                  {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":          {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":        {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":          {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD": {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":   {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
-	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {envAgentsEnabled, releaseV5},
-	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":   {envAgentsEnabled, releaseV6},
-	"GATEWAY_AGENTS_MAX_PER_OWNER":              {"the project setting non_human_identities.max_per_owner", releaseV6},
-	"GATEWAY_AGENT_MACHINE_ENABLED":             {envAgentsEnabled, releaseV6},
-	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":    {envAgentsEnabled, releaseV6},
+	"GATEWAY_CAPTCHA_ENABLED":                       {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
+	"GATEWAY_CAPTCHA_PROVIDER":                      {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":              {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":            {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":              {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD":     {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":       {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":      {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":            {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":        {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
+	"GATEWAY_TEAMMATE_KEYS_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV5},
+	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":       {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_ENABLED":                        {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_MAX_PER_OWNER":                  {"the project setting non_human_identities.max_per_owner", releaseV6},
+	"GATEWAY_AGENT_OAUTH_ENABLED":                   {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", releaseV6},
+	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":            {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", releaseV6},
+	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", releaseV6},
+	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", releaseV6},
+	"GATEWAY_AGENT_MACHINE_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":        {envNonHumanIdentitiesEnabled, releaseV6},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -2628,7 +2652,7 @@ func detectRemovedEnvVars() error {
 }
 
 func (c *Config) Validate() error {
-	if err := c.ValidateAgentOAuth(); err != nil {
+	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {
@@ -3694,14 +3718,14 @@ func (c *Config) AccountMergeReauthMaxAge() time.Duration {
 // sessions, and the second factor of the human who enrolls a key, are read
 // from the store.
 func (c *Config) validateNonHumanIdentities() error {
-	if !c.AgentsEnabled {
+	if !c.NonHumanIdentitiesEnabled {
 		return nil
 	}
 	if c.RevocationMode != RevocationModeSession {
-		return fmt.Errorf("config: %s requires GATEWAY_REVOCATION_MODE=%s", envAgentsEnabled, RevocationModeSession)
+		return fmt.Errorf("config: %s requires GATEWAY_REVOCATION_MODE=%s", envNonHumanIdentitiesEnabled, RevocationModeSession)
 	}
 	if strings.TrimSpace(c.JWTIssuer) == "" {
-		return fmt.Errorf("config: %s requires GATEWAY_JWT_ISSUER: a non-human identity's assertion names it as its audience", envAgentsEnabled)
+		return fmt.Errorf("config: %s requires GATEWAY_JWT_ISSUER: a non-human identity's assertion names it as its audience", envNonHumanIdentitiesEnabled)
 	}
 	return nil
 }

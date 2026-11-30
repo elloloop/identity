@@ -21,7 +21,7 @@ const (
 
 // nonHumanAdminFixture is the admin and group services over one store holding
 // a human admin, a non-human identity that holds the admin role (the project
-// allows it), a second non-human identity and a person.
+// allows it), a second non-human identity and a human.
 type nonHumanAdminFixture struct {
 	db      *fakeDB
 	repo    *fakeRepo
@@ -51,8 +51,8 @@ func newNonHumanAdminFixture(t *testing.T) *nonHumanAdminFixture {
 	}
 	db.addUser(nhAdminHuman, "admin@example.test", "Admin", RoleAdmin, StatusActive)
 	db.addUser(nhAdminAlice, "alice@example.test", "Alice", RoleMember, StatusActive)
-	addAgentNode(db, nhAdminIdent, nhAdminHuman)
-	addAgentNode(db, nhAdminBot, nhAdminHuman)
+	addNonHumanIdentityNode(db, nhAdminIdent, nhAdminHuman)
+	addNonHumanIdentityNode(db, nhAdminBot, nhAdminHuman)
 	db.mu.Lock()
 	db.nodes[nhAdminBot].Payload[ufRole] = RoleAdmin
 	db.mu.Unlock()
@@ -62,8 +62,8 @@ func newNonHumanAdminFixture(t *testing.T) *nonHumanAdminFixture {
 	repo.mu.Lock()
 	repo.users[nhAdminHuman] = &User{ID: nhAdminHuman, Email: "admin@example.test", Role: RoleAdmin, Status: StatusActive}
 	repo.users[nhAdminAlice] = &User{ID: nhAdminAlice, Email: "alice@example.test", Role: RoleMember, Status: StatusActive}
-	repo.users[nhAdminIdent] = &User{ID: nhAdminIdent, Kind: UserKindAgent, OwnerUserID: nhAdminHuman, Role: RoleMember, Status: StatusActive}
-	repo.users[nhAdminBot] = &User{ID: nhAdminBot, Kind: UserKindAgent, OwnerUserID: nhAdminHuman, Role: RoleAdmin, Status: StatusActive}
+	repo.users[nhAdminIdent] = &User{ID: nhAdminIdent, Kind: UserKindNonHuman, OwnerUserID: nhAdminHuman, Role: RoleMember, Status: StatusActive}
+	repo.users[nhAdminBot] = &User{ID: nhAdminBot, Kind: UserKindNonHuman, OwnerUserID: nhAdminHuman, Role: RoleAdmin, Status: StatusActive}
 	repo.mu.Unlock()
 	return f
 }
@@ -139,7 +139,7 @@ func TestNonHumanAdmin_HumanAdminIsPointedToTheIdentityControls(t *testing.T) {
 }
 
 // A human target is unaffected by either rule: a human admin and a
-// non-human admin act on a person as they did.
+// non-human admin act on a human as they did.
 func TestNonHumanAdmin_HumanTargetsAreUnaffected(t *testing.T) {
 	f := newNonHumanAdminFixture(t)
 	require.NoError(t, f.admin.DeactivateUser(f.project, nhAdminHuman, nhAdminAlice, "drill"))

@@ -19,9 +19,9 @@ func TestAccountActor_AssignableRole(t *testing.T) {
 	member := projectAdminActor(ctx, &User{ID: "m", Role: RoleMember})
 	owner := projectOwnerActor("console-1", ProjectRoleOwner)
 	staff := projectOwnerActor("console-2", ProjectRoleAdmin)
-	identity := projectAdminActor(ctx, &User{ID: "b", Kind: UserKindAgent, Role: RoleAdmin})
+	identity := projectAdminActor(ctx, &User{ID: "b", Kind: UserKindNonHuman, Role: RoleAdmin})
 	allowing := WithProjectScope(ctx, &ProjectScope{NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}})
-	trusted := projectAdminActor(allowing, &User{ID: "b", Kind: UserKindAgent, Role: RoleAdmin})
+	trusted := projectAdminActor(allowing, &User{ID: "b", Kind: UserKindNonHuman, Role: RoleAdmin})
 
 	for _, c := range []struct {
 		name  string
@@ -80,7 +80,7 @@ func TestNonHumanAdmin_UpdateUserRoleIsValidated(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, updated.Role, "stored in lower case")
 	updated, err = update(nhAdminBot, roleGuest)
-	require.NoError(t, err, "an identity that acts as an admin sets a person's role like any admin")
+	require.NoError(t, err, "an identity that acts as an admin sets a human's role like any admin")
 	assert.Equal(t, roleGuest, updated.Role)
 	assert.Equal(t, 2, f.writer.countByEventType(string(audit.EventUserRoleChanged)))
 

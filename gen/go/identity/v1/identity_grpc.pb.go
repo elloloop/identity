@@ -19,10 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_GetAgentAuthorization_FullMethodName                     = "/identity.v1.IdentityService/GetAgentAuthorization"
-	IdentityService_DecideAgentAuthorization_FullMethodName                  = "/identity.v1.IdentityService/DecideAgentAuthorization"
-	IdentityService_ListAgentDelegations_FullMethodName                      = "/identity.v1.IdentityService/ListAgentDelegations"
-	IdentityService_RevokeAgentDelegation_FullMethodName                     = "/identity.v1.IdentityService/RevokeAgentDelegation"
+	IdentityService_GetNonHumanIdentityAuthorization_FullMethodName          = "/identity.v1.IdentityService/GetNonHumanIdentityAuthorization"
+	IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName       = "/identity.v1.IdentityService/DecideNonHumanIdentityAuthorization"
+	IdentityService_ListNonHumanIdentityDelegations_FullMethodName           = "/identity.v1.IdentityService/ListNonHumanIdentityDelegations"
+	IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName          = "/identity.v1.IdentityService/RevokeNonHumanIdentityDelegation"
 	IdentityService_CreateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/CreateOAuthClient"
 	IdentityService_GetOAuthClient_FullMethodName                            = "/identity.v1.IdentityService/GetOAuthClient"
 	IdentityService_UpdateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/UpdateOAuthClient"
@@ -80,17 +80,17 @@ const (
 	IdentityService_DeactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/DeactivateManagedChildAccount"
 	IdentityService_ReactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/ReactivateManagedChildAccount"
 	IdentityService_DeleteManagedChildAccount_FullMethodName                 = "/identity.v1.IdentityService/DeleteManagedChildAccount"
-	IdentityService_CreateAgent_FullMethodName                               = "/identity.v1.IdentityService/CreateAgent"
-	IdentityService_ListAgents_FullMethodName                                = "/identity.v1.IdentityService/ListAgents"
-	IdentityService_UpdateAgent_FullMethodName                               = "/identity.v1.IdentityService/UpdateAgent"
-	IdentityService_TransferAgent_FullMethodName                             = "/identity.v1.IdentityService/TransferAgent"
-	IdentityService_AcceptAgentTransfer_FullMethodName                       = "/identity.v1.IdentityService/AcceptAgentTransfer"
-	IdentityService_DeclineAgentTransfer_FullMethodName                      = "/identity.v1.IdentityService/DeclineAgentTransfer"
-	IdentityService_CancelAgentTransfer_FullMethodName                       = "/identity.v1.IdentityService/CancelAgentTransfer"
-	IdentityService_ListIncomingAgentTransfers_FullMethodName                = "/identity.v1.IdentityService/ListIncomingAgentTransfers"
-	IdentityService_DeactivateAgent_FullMethodName                           = "/identity.v1.IdentityService/DeactivateAgent"
-	IdentityService_ReactivateAgent_FullMethodName                           = "/identity.v1.IdentityService/ReactivateAgent"
-	IdentityService_DeleteAgent_FullMethodName                               = "/identity.v1.IdentityService/DeleteAgent"
+	IdentityService_CreateNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/CreateNonHumanIdentity"
+	IdentityService_ListNonHumanIdentities_FullMethodName                    = "/identity.v1.IdentityService/ListNonHumanIdentities"
+	IdentityService_UpdateNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/UpdateNonHumanIdentity"
+	IdentityService_TransferNonHumanIdentity_FullMethodName                  = "/identity.v1.IdentityService/TransferNonHumanIdentity"
+	IdentityService_AcceptNonHumanIdentityTransfer_FullMethodName            = "/identity.v1.IdentityService/AcceptNonHumanIdentityTransfer"
+	IdentityService_DeclineNonHumanIdentityTransfer_FullMethodName           = "/identity.v1.IdentityService/DeclineNonHumanIdentityTransfer"
+	IdentityService_CancelNonHumanIdentityTransfer_FullMethodName            = "/identity.v1.IdentityService/CancelNonHumanIdentityTransfer"
+	IdentityService_ListIncomingNonHumanIdentityTransfers_FullMethodName     = "/identity.v1.IdentityService/ListIncomingNonHumanIdentityTransfers"
+	IdentityService_DeactivateNonHumanIdentity_FullMethodName                = "/identity.v1.IdentityService/DeactivateNonHumanIdentity"
+	IdentityService_ReactivateNonHumanIdentity_FullMethodName                = "/identity.v1.IdentityService/ReactivateNonHumanIdentity"
+	IdentityService_DeleteNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/DeleteNonHumanIdentity"
 	IdentityService_AddNonHumanIdentityKey_FullMethodName                    = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
 	IdentityService_ListNonHumanIdentityKeys_FullMethodName                  = "/identity.v1.IdentityService/ListNonHumanIdentityKeys"
 	IdentityService_RevokeNonHumanIdentityKey_FullMethodName                 = "/identity.v1.IdentityService/RevokeNonHumanIdentityKey"
@@ -274,10 +274,10 @@ const (
 type IdentityServiceClient interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
 	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetAgentAuthorization(ctx context.Context, in *GetAgentAuthorizationRequest, opts ...grpc.CallOption) (*GetAgentAuthorizationResponse, error)
-	DecideAgentAuthorization(ctx context.Context, in *DecideAgentAuthorizationRequest, opts ...grpc.CallOption) (*DecideAgentAuthorizationResponse, error)
-	ListAgentDelegations(ctx context.Context, in *ListAgentDelegationsRequest, opts ...grpc.CallOption) (*ListAgentDelegationsResponse, error)
-	RevokeAgentDelegation(ctx context.Context, in *RevokeAgentDelegationRequest, opts ...grpc.CallOption) (*RevokeAgentDelegationResponse, error)
+	GetNonHumanIdentityAuthorization(ctx context.Context, in *GetNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*GetNonHumanIdentityAuthorizationResponse, error)
+	DecideNonHumanIdentityAuthorization(ctx context.Context, in *DecideNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*DecideNonHumanIdentityAuthorizationResponse, error)
+	ListNonHumanIdentityDelegations(ctx context.Context, in *ListNonHumanIdentityDelegationsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityDelegationsResponse, error)
+	RevokeNonHumanIdentityDelegation(ctx context.Context, in *RevokeNonHumanIdentityDelegationRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityDelegationResponse, error)
 	// Same-project active human administrator required. No dynamic registration.
 	CreateOAuthClient(ctx context.Context, in *CreateOAuthClientRequest, opts ...grpc.CallOption) (*CreateOAuthClientResponse, error)
 	GetOAuthClient(ctx context.Context, in *GetOAuthClientRequest, opts ...grpc.CallOption) (*GetOAuthClientResponse, error)
@@ -423,26 +423,26 @@ type IdentityServiceClient interface {
 	DeactivateManagedChildAccount(ctx context.Context, in *DeactivateManagedChildAccountRequest, opts ...grpc.CallOption) (*DeactivateManagedChildAccountResponse, error)
 	ReactivateManagedChildAccount(ctx context.Context, in *ReactivateManagedChildAccountRequest, opts ...grpc.CallOption) (*ReactivateManagedChildAccountResponse, error)
 	DeleteManagedChildAccount(ctx context.Context, in *DeleteManagedChildAccountRequest, opts ...grpc.CallOption) (*DeleteManagedChildAccountResponse, error)
-	// Agent accounts — non-human accounts a person owns. Each RPC is
-	// authorized for the agent's owner or a project admin, and answering a
-	// transfer for its recipient alone; any other caller gets the same
-	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent signs in only with its
-	// own key. Its owner's standing does not decide its own: deleting the owner
-	// leaves it unowned, and the project suspends it once
-	// non_human_identities.orphan_grace_days pass. Off unless
-	// GATEWAY_AGENTS_ENABLED is set.
-	CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
-	ListAgents(ctx context.Context, in *ListAgentsRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error)
-	UpdateAgent(ctx context.Context, in *UpdateAgentRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error)
-	TransferAgent(ctx context.Context, in *TransferAgentRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error)
-	AcceptAgentTransfer(ctx context.Context, in *AcceptAgentTransferRequest, opts ...grpc.CallOption) (*AcceptAgentTransferResponse, error)
-	DeclineAgentTransfer(ctx context.Context, in *DeclineAgentTransferRequest, opts ...grpc.CallOption) (*DeclineAgentTransferResponse, error)
-	CancelAgentTransfer(ctx context.Context, in *CancelAgentTransferRequest, opts ...grpc.CallOption) (*CancelAgentTransferResponse, error)
-	ListIncomingAgentTransfers(ctx context.Context, in *ListIncomingAgentTransfersRequest, opts ...grpc.CallOption) (*ListIncomingAgentTransfersResponse, error)
-	DeactivateAgent(ctx context.Context, in *DeactivateAgentRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error)
-	ReactivateAgent(ctx context.Context, in *ReactivateAgentRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error)
-	DeleteAgent(ctx context.Context, in *DeleteAgentRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error)
+	// Non-human identities — non-human accounts a human owns. Each RPC is
+	// authorized for the non-human identity's owner or a project admin, and
+	// answering a transfer for its recipient alone; any other caller gets the
+	// same PERMISSION_DENIED whether or not the non-human identity exists. A
+	// transfer is an offer the recipient accepts or declines. A non-human
+	// identity signs in only with its own key. Its owner's standing does not
+	// decide its own: deleting the owner leaves it unowned, and the project
+	// suspends it once non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+	CreateNonHumanIdentity(ctx context.Context, in *CreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
+	ListNonHumanIdentities(ctx context.Context, in *ListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error)
+	UpdateNonHumanIdentity(ctx context.Context, in *UpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
+	TransferNonHumanIdentity(ctx context.Context, in *TransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
+	AcceptNonHumanIdentityTransfer(ctx context.Context, in *AcceptNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*AcceptNonHumanIdentityTransferResponse, error)
+	DeclineNonHumanIdentityTransfer(ctx context.Context, in *DeclineNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*DeclineNonHumanIdentityTransferResponse, error)
+	CancelNonHumanIdentityTransfer(ctx context.Context, in *CancelNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*CancelNonHumanIdentityTransferResponse, error)
+	ListIncomingNonHumanIdentityTransfers(ctx context.Context, in *ListIncomingNonHumanIdentityTransfersRequest, opts ...grpc.CallOption) (*ListIncomingNonHumanIdentityTransfersResponse, error)
+	DeactivateNonHumanIdentity(ctx context.Context, in *DeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error)
+	ReactivateNonHumanIdentity(ctx context.Context, in *ReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error)
+	DeleteNonHumanIdentity(ctx context.Context, in *DeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
 	// needs what registering any lasting authority needs, and more: a sign-in
@@ -528,16 +528,16 @@ type IdentityServiceClient interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
-	AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error)
+	AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
+	AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error)
 	AdminGetNonHumanIdentity(ctx context.Context, in *AdminGetNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminGetNonHumanIdentityResponse, error)
-	AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error)
-	AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error)
-	AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error)
-	AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error)
+	AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
+	AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error)
+	AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error)
+	AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error)
+	AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
 	AdminAddNonHumanIdentityKey(ctx context.Context, in *AdminAddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
 	AdminListNonHumanIdentityKeys(ctx context.Context, in *AdminListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
 	AdminRevokeNonHumanIdentityKey(ctx context.Context, in *AdminRevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
@@ -619,7 +619,7 @@ type IdentityServiceClient interface {
 	VerifyDomain(ctx context.Context, in *VerifyDomainRequest, opts ...grpc.CallOption) (*VerifyDomainResponse, error)
 	ListTenantDomains(ctx context.Context, in *ListTenantDomainsRequest, opts ...grpc.CallOption) (*ListTenantDomainsResponse, error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a person
+	// (Domain.allow_join): while it is on and the domain is verified, a human
 	// whose verified email is on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
@@ -737,7 +737,7 @@ type IdentityServiceClient interface {
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the person
+	// not a member is a no-op. A removal is audited and recorded: the human
 	// cannot join the tenant again by their email's domain (JoinTenantByDomain
 	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
 	// membership from another source lets them back in, such as an invitation
@@ -769,7 +769,7 @@ type IdentityServiceClient interface {
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
 	// membership through the email's domain whose email is not on a domain
 	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the person comes back as any former member does, through
+	// "inactive"); the human comes back as any former member does, through
 	// an invitation or, once their email is on a domain that lets people
 	// join, JoinTenantByDomain. Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
@@ -786,7 +786,7 @@ type IdentityServiceClient interface {
 	// anyone while the tenant is suspended). A user_id that is not an active
 	// member of the tenant is NOT_FOUND, as is a member only through their
 	// email's domain once the tenant no longer verifies it; one whose account
-	// is not an active, signed-up person's with a verified email is
+	// is not an active, signed-up human's with a verified email is
 	// FAILED_PRECONDITION, as an owner sends the tenant's invitations. The
 	// transfer is audited. It is not idempotent: once it succeeds the caller
 	// is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to
@@ -805,7 +805,7 @@ type IdentityServiceClient interface {
 	// member only through their email's domain once the tenant no longer
 	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
 	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up person's with a verified email, as an admin sends the
+	// active, signed-up human's with a verified email, as an admin sends the
 	// tenant's invitations; and for a change that would leave the tenant with
 	// no active owner or admin, such as the last admin of a tenant with no
 	// owner stepping down. Naming the caller is allowed, so an admin can step
@@ -853,11 +853,11 @@ type IdentityServiceClient interface {
 	// control-plane driver; the memory and SQLite drivers return
 	// Unimplemented.
 	ResetManagedAccount(ctx context.Context, in *ResetManagedAccountRequest, opts ...grpc.CallOption) (*ResetManagedAccountResponse, error)
-	// Self-service tenants. Authenticated and project-scoped. CreateTenant
-	// makes a claimed tenant with the caller as its owner, in one transaction;
-	// it is FAILED_PRECONDITION unless the project's config sets
-	// tenants.self_service, and until the caller has verified their email,
-	// PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+	// a claimed tenant with the caller as its owner, in one transaction; it is
+	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+	// and until the caller has verified their email, PERMISSION_DENIED for an
+	// anonymous, non-human identity, merged or inactive account,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -868,11 +868,11 @@ type IdentityServiceClient interface {
 	// the native gRPC registration does not apply it. It carries no idempotency
 	// key: a retry after a lost response creates a second tenant, so reconcile
 	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse).
-	// RefreshToken's tenant_id selects one of them for the access token when
-	// the server has tenant selection on and the tenant's login policy admits
-	// the session. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
+	// tenant_id selects one of them for the access token when the server has
+	// tenant selection on and the tenant's login policy admits the session.
+	// Available only on the postgres control-plane driver; the memory and SQLite
+	// drivers return Unimplemented.
 	CreateTenant(ctx context.Context, in *CreateTenantRequest, opts ...grpc.CallOption) (*CreateTenantResponse, error)
 	ListMyTenants(ctx context.Context, in *ListMyTenantsRequest, opts ...grpc.CallOption) (*ListMyTenantsResponse, error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
@@ -902,15 +902,14 @@ type IdentityServiceClient interface {
 	// PERMISSION_DENIED, with a message saying so, until an owner or admin
 	// restores them.
 	//
-	// Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-	// account, for a caller removed from or suspended in the tenant, and for
-	// every tenant the domain does not let the caller join (one that has not
-	// verified it, has joining off, or is suspended or latent), an unknown
+	// Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+	// inactive account, for a caller removed from or suspended in the tenant,
+	// and for every tenant the domain does not let the caller join (one that has
+	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
 	// FAILED_PRECONDITION until the caller has verified their email;
 	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// control-plane driver; the memory and SQLite drivers return Unimplemented.
 	JoinTenantByDomain(ctx context.Context, in *JoinTenantByDomainRequest, opts ...grpc.CallOption) (*JoinTenantByDomainResponse, error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
@@ -975,8 +974,8 @@ type IdentityServiceClient interface {
 	// tenant. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
-	// active, signed-up person with a verified email), and while any owner or
-	// admin who is a person can sign in and holds an active membership. When
+	// active, signed-up human with a verified email), and while any owner or
+	// admin who is a human can sign in and holds an active membership. When
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
@@ -985,14 +984,14 @@ type IdentityServiceClient interface {
 	// "member", source "added"), whether or not the tenant has owners and
 	// admins of its own. user_id must be an account of project_id (else
 	// NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for
-	// a latent tenant). A person who already holds an active membership of the
+	// a latent tenant). A human who already holds an active membership of the
 	// tenant, of any role and source, keeps it unchanged: it is returned and
 	// nothing is recorded, before the account is judged, so the call never
 	// lowers a role and a retry gets the first answer; one through the email's
 	// domain stays bound to the domain. Anyone else must be an active,
-	// signed-up person with a verified email (else FAILED_PRECONDITION). A
+	// signed-up human with a verified email (else FAILED_PRECONDITION). A
 	// membership that has ended becomes an active member one.
-	// FAILED_PRECONDITION for a person whose membership the tenant suspended,
+	// FAILED_PRECONDITION for a human whose membership the tenant suspended,
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
@@ -1048,7 +1047,7 @@ type IdentityServiceClient interface {
 	// each replica's cached status expires; a host that verifies tokens
 	// itself sees the suspension only when the token expires, unless it
 	// checks the tenant's status too. Its admins can no longer administer
-	// it, and the agent grants of its members, in any
+	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
 	// invitations are kept. Its login policy keeps governing the sign-ins
@@ -1069,7 +1068,7 @@ type IdentityServiceClient interface {
 	// identity's HTTP chain accepts the tokens that chose it within
 	// GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
 	// policy governed it throughout. Like any change of a tenant's status, a
-	// restore revokes again the agent grants of the same members
+	// restore revokes again the non-human identity grants of the same members
 	// and accounts, including any connected while it was suspended, and brings
 	// back none the suspension revoked.
 	//
@@ -1087,7 +1086,7 @@ type IdentityServiceClient interface {
 	// credential's holder answers for the tenants it makes.
 	AdminRestoreTenant(ctx context.Context, in *AdminRestoreTenantRequest, opts ...grpc.CallOption) (*AdminRestoreTenantResponse, error)
 	// AdminRecoverTenantOwnership appoints an owner to a tenant nobody can
-	// govern: no owner or admin of it is a person who both can sign in and
+	// govern: no owner or admin of it is a human who both can sign in and
 	// holds an active membership. An account deleted, deactivated or merged
 	// away cannot sign in, and a suspended membership is not active. While
 	// such an owner or admin remains it is FAILED_PRECONDITION: an owner
@@ -1097,7 +1096,7 @@ type IdentityServiceClient interface {
 	// with an active membership, it returns that membership unchanged and
 	// records nothing, before judging the account, so a retry gets the first
 	// answer. Otherwise user_id must be an account of the project (else
-	// NOT_FOUND) that is an active, signed-up person's with a verified email
+	// NOT_FOUND) that is an active, signed-up human's with a verified email
 	// (else FAILED_PRECONDITION); a membership it holds, a suspended one
 	// included, becomes an active owner one and keeps a source other than the
 	// domain's, and lifting a suspension is audited as a restore when it
@@ -1120,7 +1119,7 @@ type IdentityServiceClient interface {
 	// admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active person with a verified email, not managed by
+	//   - the account is an active human with a verified email, not managed by
 	//     a tenant, and holds a grant;
 	//   - the token's session exists, is not revoked, and was opened by a
 	//     sign-in that proved a second factor (a TOTP or recovery code, or a
@@ -1140,7 +1139,7 @@ type IdentityServiceClient interface {
 	// login.allowed_methods that exclude every method their account has).
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active person with a verified email (NOT_FOUND for an account
+	// that is an active human with a verified email (NOT_FOUND for an account
 	// of any other project, INVALID_ARGUMENT for one that is not eligible).
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
@@ -1219,23 +1218,22 @@ type IdentityServiceClient interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(ctx context.Context, in *AdminListProjectsRequest, opts ...grpc.CallOption) (*AdminListProjectsResponse, error)
-	// Project console (ADR-0022, ADR-0023). The people who own a project
-	// manage it with these RPCs. The caller is an account of the server's
-	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-	// header carries its access token, the request must resolve to that
-	// project (the console page sends its publishable key in X-Project-Key),
-	// and no admin secret is involved. Served only while
-	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-	// driver: UNIMPLEMENTED otherwise. Every one of them answers
-	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-	// another project, for an account that is not an active person (an agent,
-	// an anonymous or managed account, one that is deactivated), and for a
-	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email. What the console
-	// allows beyond that is the console section of the developer project's
-	// config, read on every call. A caller whose verified email an operator
-	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
-	// its owner on their next call to any of them.
+	// Project console (ADR-0022, ADR-0023). The people who own a project manage
+	// it with these RPCs. The caller is an account of the server's developer
+	// project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+	// its access token, the request must resolve to that project (the console
+	// page sends its publishable key in X-Project-Key), and no admin secret is
+	// involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+	// postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+	// answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+	// of another project, for an account that is not an active human (a
+	// non-human identity, an anonymous or managed account, one that is
+	// deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+	// (email verification required) until the caller has verified their email.
+	// What the console allows beyond that is the console section of the
+	// developer project's config, read on every call. A caller whose verified
+	// email an operator left a project for (AdminAppointProjectOwner,
+	// "verified_email") becomes its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
@@ -1274,7 +1272,8 @@ type IdentityServiceClient interface {
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
 	//
-	// ListProjectUsers pages through the project's accounts, agents left out.
+	// ListProjectUsers pages through the project's accounts, non-human
+	// identities left out.
 	ListProjectUsers(ctx context.Context, in *ListProjectUsersRequest, opts ...grpc.CallOption) (*ListProjectUsersResponse, error)
 	// GetProjectUser reads one account of the project.
 	GetProjectUser(ctx context.Context, in *GetProjectUserRequest, opts ...grpc.CallOption) (*GetProjectUserResponse, error)
@@ -1296,16 +1295,16 @@ type IdentityServiceClient interface {
 	// DeleteProjectUser removes an account and everything it owns, for good
 	// (action "delete", which a server lists only by choice; user_deleted).
 	DeleteProjectUser(ctx context.Context, in *DeleteProjectUserRequest, opts ...grpc.CallOption) (*DeleteProjectUserResponse, error)
-	// SendProjectUserPasswordReset has the server mail the account its
-	// password reset link, as the account's own request for one would (action
-	// "send_password_reset"; admin_reset_password). The caller sets no
-	// password and is handed no token. FAILED_PRECONDITION for an account
-	// with no email address or with no sign-in of its own (an agent, an
-	// anonymous account), and when the server or the project sends no mail.
+	// SendProjectUserPasswordReset has the server mail the account its password
+	// reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no password
+	// and is handed no token. FAILED_PRECONDITION for an account with no email
+	// address or with no sign-in of its own (a non-human identity, an anonymous
+	// account), and when the server or the project sends no mail.
 	SendProjectUserPasswordReset(ctx context.Context, in *SendProjectUserPasswordResetRequest, opts ...grpc.CallOption) (*SendProjectUserPasswordResetResponse, error)
 	// SetProjectUserRole sets the role an account holds in the project (action
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-	// admin, member or guest, and for an agent account.
+	// admin, member or guest, and for a non-human identity.
 	SetProjectUserRole(ctx context.Context, in *SetProjectUserRoleRequest, opts ...grpc.CallOption) (*SetProjectUserRoleResponse, error)
 	// A project's members manage its non-human identities with the sixteen
 	// RPCs below, through the same service methods, and the same
@@ -1332,22 +1331,22 @@ type IdentityServiceClient interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
+	CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error)
+	UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error)
+	DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error)
+	ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error)
+	DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error)
+	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -1390,7 +1389,7 @@ type IdentityServiceClient interface {
 	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
 	// not.
 	//   - "existing_account" makes a developer account an owner at once
-	//     (project_owner_appointed). The account must be an active person with
+	//     (project_owner_appointed). The account must be an active human with
 	//     a verified email that no tenant manages: FAILED_PRECONDITION
 	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
 	//     account.
@@ -1415,7 +1414,7 @@ type IdentityServiceClient interface {
 	// that was waiting.
 	AdminAppointProjectOwner(ctx context.Context, in *AdminAppointProjectOwnerRequest, opts ...grpc.CallOption) (*AdminAppointProjectOwnerResponse, error)
 	// AdminListProjectMembers lists a project's console members and the
-	// appointments still waiting on a person.
+	// appointments still waiting on a human.
 	AdminListProjectMembers(ctx context.Context, in *AdminListProjectMembersRequest, opts ...grpc.CallOption) (*AdminListProjectMembersResponse, error)
 	// AdminRemoveProjectMember ends a membership, or withdraws a pending
 	// appointment, whose invitation link then stops working
@@ -1491,7 +1490,7 @@ type IdentityServiceClient interface {
 	// "retry-after" response metadata.
 	LookupUsers(ctx context.Context, in *LookupUsersRequest, opts ...grpc.CallOption) (*LookupUsersResponse, error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
-	// person's contacts, say) against the members of one tenant and returns
+	// human's contacts, say) against the members of one tenant and returns
 	// the members whose verified number is among them. Like LookupUsers it is
 	// called by a service, never an end user: a user's access token does not
 	// authorize it, only a directory_reader project credential in the
@@ -1532,40 +1531,40 @@ func NewIdentityServiceClient(cc grpc.ClientConnInterface) IdentityServiceClient
 	return &identityServiceClient{cc}
 }
 
-func (c *identityServiceClient) GetAgentAuthorization(ctx context.Context, in *GetAgentAuthorizationRequest, opts ...grpc.CallOption) (*GetAgentAuthorizationResponse, error) {
+func (c *identityServiceClient) GetNonHumanIdentityAuthorization(ctx context.Context, in *GetNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*GetNonHumanIdentityAuthorizationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetAgentAuthorizationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_GetAgentAuthorization_FullMethodName, in, out, cOpts...)
+	out := new(GetNonHumanIdentityAuthorizationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetNonHumanIdentityAuthorization_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) DecideAgentAuthorization(ctx context.Context, in *DecideAgentAuthorizationRequest, opts ...grpc.CallOption) (*DecideAgentAuthorizationResponse, error) {
+func (c *identityServiceClient) DecideNonHumanIdentityAuthorization(ctx context.Context, in *DecideNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*DecideNonHumanIdentityAuthorizationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DecideAgentAuthorizationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DecideAgentAuthorization_FullMethodName, in, out, cOpts...)
+	out := new(DecideNonHumanIdentityAuthorizationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) ListAgentDelegations(ctx context.Context, in *ListAgentDelegationsRequest, opts ...grpc.CallOption) (*ListAgentDelegationsResponse, error) {
+func (c *identityServiceClient) ListNonHumanIdentityDelegations(ctx context.Context, in *ListNonHumanIdentityDelegationsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityDelegationsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListAgentDelegationsResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ListAgentDelegations_FullMethodName, in, out, cOpts...)
+	out := new(ListNonHumanIdentityDelegationsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListNonHumanIdentityDelegations_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) RevokeAgentDelegation(ctx context.Context, in *RevokeAgentDelegationRequest, opts ...grpc.CallOption) (*RevokeAgentDelegationResponse, error) {
+func (c *identityServiceClient) RevokeNonHumanIdentityDelegation(ctx context.Context, in *RevokeNonHumanIdentityDelegationRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityDelegationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeAgentDelegationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_RevokeAgentDelegation_FullMethodName, in, out, cOpts...)
+	out := new(RevokeNonHumanIdentityDelegationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2142,110 +2141,110 @@ func (c *identityServiceClient) DeleteManagedChildAccount(ctx context.Context, i
 	return out, nil
 }
 
-func (c *identityServiceClient) CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error) {
+func (c *identityServiceClient) CreateNonHumanIdentity(ctx context.Context, in *CreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_CreateAgent_FullMethodName, in, out, cOpts...)
+	out := new(CreateNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) ListAgents(ctx context.Context, in *ListAgentsRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error) {
+func (c *identityServiceClient) ListNonHumanIdentities(ctx context.Context, in *ListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListAgentsResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ListAgents_FullMethodName, in, out, cOpts...)
+	out := new(ListNonHumanIdentitiesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListNonHumanIdentities_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) UpdateAgent(ctx context.Context, in *UpdateAgentRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error) {
+func (c *identityServiceClient) UpdateNonHumanIdentity(ctx context.Context, in *UpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_UpdateAgent_FullMethodName, in, out, cOpts...)
+	out := new(UpdateNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_UpdateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) TransferAgent(ctx context.Context, in *TransferAgentRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error) {
+func (c *identityServiceClient) TransferNonHumanIdentity(ctx context.Context, in *TransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TransferAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_TransferAgent_FullMethodName, in, out, cOpts...)
+	out := new(TransferNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_TransferNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) AcceptAgentTransfer(ctx context.Context, in *AcceptAgentTransferRequest, opts ...grpc.CallOption) (*AcceptAgentTransferResponse, error) {
+func (c *identityServiceClient) AcceptNonHumanIdentityTransfer(ctx context.Context, in *AcceptNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*AcceptNonHumanIdentityTransferResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AcceptAgentTransferResponse)
-	err := c.cc.Invoke(ctx, IdentityService_AcceptAgentTransfer_FullMethodName, in, out, cOpts...)
+	out := new(AcceptNonHumanIdentityTransferResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AcceptNonHumanIdentityTransfer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) DeclineAgentTransfer(ctx context.Context, in *DeclineAgentTransferRequest, opts ...grpc.CallOption) (*DeclineAgentTransferResponse, error) {
+func (c *identityServiceClient) DeclineNonHumanIdentityTransfer(ctx context.Context, in *DeclineNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*DeclineNonHumanIdentityTransferResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeclineAgentTransferResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DeclineAgentTransfer_FullMethodName, in, out, cOpts...)
+	out := new(DeclineNonHumanIdentityTransferResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeclineNonHumanIdentityTransfer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) CancelAgentTransfer(ctx context.Context, in *CancelAgentTransferRequest, opts ...grpc.CallOption) (*CancelAgentTransferResponse, error) {
+func (c *identityServiceClient) CancelNonHumanIdentityTransfer(ctx context.Context, in *CancelNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*CancelNonHumanIdentityTransferResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CancelAgentTransferResponse)
-	err := c.cc.Invoke(ctx, IdentityService_CancelAgentTransfer_FullMethodName, in, out, cOpts...)
+	out := new(CancelNonHumanIdentityTransferResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CancelNonHumanIdentityTransfer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) ListIncomingAgentTransfers(ctx context.Context, in *ListIncomingAgentTransfersRequest, opts ...grpc.CallOption) (*ListIncomingAgentTransfersResponse, error) {
+func (c *identityServiceClient) ListIncomingNonHumanIdentityTransfers(ctx context.Context, in *ListIncomingNonHumanIdentityTransfersRequest, opts ...grpc.CallOption) (*ListIncomingNonHumanIdentityTransfersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListIncomingAgentTransfersResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ListIncomingAgentTransfers_FullMethodName, in, out, cOpts...)
+	out := new(ListIncomingNonHumanIdentityTransfersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListIncomingNonHumanIdentityTransfers_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) DeactivateAgent(ctx context.Context, in *DeactivateAgentRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error) {
+func (c *identityServiceClient) DeactivateNonHumanIdentity(ctx context.Context, in *DeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeactivateAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DeactivateAgent_FullMethodName, in, out, cOpts...)
+	out := new(DeactivateNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) ReactivateAgent(ctx context.Context, in *ReactivateAgentRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error) {
+func (c *identityServiceClient) ReactivateNonHumanIdentity(ctx context.Context, in *ReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReactivateAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ReactivateAgent_FullMethodName, in, out, cOpts...)
+	out := new(ReactivateNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ReactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *identityServiceClient) DeleteAgent(ctx context.Context, in *DeleteAgentRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error) {
+func (c *identityServiceClient) DeleteNonHumanIdentity(ctx context.Context, in *DeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteAgentResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DeleteAgent_FullMethodName, in, out, cOpts...)
+	out := new(DeleteNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeleteNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2372,9 +2371,9 @@ func (c *identityServiceClient) AddNonHumanIdentityTenantMember(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error) {
+func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateAgentResponse)
+	out := new(CreateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminCreateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2382,9 +2381,9 @@ func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error) {
+func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListAgentsResponse)
+	out := new(ListNonHumanIdentitiesResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminListNonHumanIdentities_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2402,9 +2401,9 @@ func (c *identityServiceClient) AdminGetNonHumanIdentity(ctx context.Context, in
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error) {
+func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, in *AdminUpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateAgentResponse)
+	out := new(UpdateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminUpdateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2412,9 +2411,9 @@ func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error) {
+func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, in *AdminDeactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeactivateAgentResponse)
+	out := new(DeactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminDeactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2422,9 +2421,9 @@ func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error) {
+func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, in *AdminReactivateNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReactivateAgentResponse)
+	out := new(ReactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminReactivateNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2432,9 +2431,9 @@ func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Cont
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error) {
+func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, in *AdminDeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteAgentResponse)
+	out := new(DeleteNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminDeleteNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -2442,9 +2441,9 @@ func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context,
 	return out, nil
 }
 
-func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error) {
+func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, in *AdminTransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TransferAgentResponse)
+	out := new(TransferNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_AdminTransferNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3652,9 +3651,9 @@ func (c *identityServiceClient) GetProjectNonHumanIdentity(ctx context.Context, 
 	return out, nil
 }
 
-func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error) {
+func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateAgentResponse)
+	out := new(CreateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_CreateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3662,9 +3661,9 @@ func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error) {
+func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateAgentResponse)
+	out := new(UpdateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_UpdateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3672,9 +3671,9 @@ func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error) {
+func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeactivateAgentResponse)
+	out := new(DeactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_DeactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3682,9 +3681,9 @@ func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Co
 	return out, nil
 }
 
-func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error) {
+func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReactivateAgentResponse)
+	out := new(ReactivateNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_ReactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3692,9 +3691,9 @@ func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Co
 	return out, nil
 }
 
-func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error) {
+func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteAgentResponse)
+	out := new(DeleteNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -3702,9 +3701,9 @@ func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Contex
 	return out, nil
 }
 
-func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error) {
+func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(TransferAgentResponse)
+	out := new(TransferNonHumanIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_TransferProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -4008,10 +4007,10 @@ func (c *identityServiceClient) GetProjectEmailDelivery(ctx context.Context, in 
 type IdentityServiceServer interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
 	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetAgentAuthorization(context.Context, *GetAgentAuthorizationRequest) (*GetAgentAuthorizationResponse, error)
-	DecideAgentAuthorization(context.Context, *DecideAgentAuthorizationRequest) (*DecideAgentAuthorizationResponse, error)
-	ListAgentDelegations(context.Context, *ListAgentDelegationsRequest) (*ListAgentDelegationsResponse, error)
-	RevokeAgentDelegation(context.Context, *RevokeAgentDelegationRequest) (*RevokeAgentDelegationResponse, error)
+	GetNonHumanIdentityAuthorization(context.Context, *GetNonHumanIdentityAuthorizationRequest) (*GetNonHumanIdentityAuthorizationResponse, error)
+	DecideNonHumanIdentityAuthorization(context.Context, *DecideNonHumanIdentityAuthorizationRequest) (*DecideNonHumanIdentityAuthorizationResponse, error)
+	ListNonHumanIdentityDelegations(context.Context, *ListNonHumanIdentityDelegationsRequest) (*ListNonHumanIdentityDelegationsResponse, error)
+	RevokeNonHumanIdentityDelegation(context.Context, *RevokeNonHumanIdentityDelegationRequest) (*RevokeNonHumanIdentityDelegationResponse, error)
 	// Same-project active human administrator required. No dynamic registration.
 	CreateOAuthClient(context.Context, *CreateOAuthClientRequest) (*CreateOAuthClientResponse, error)
 	GetOAuthClient(context.Context, *GetOAuthClientRequest) (*GetOAuthClientResponse, error)
@@ -4157,26 +4156,26 @@ type IdentityServiceServer interface {
 	DeactivateManagedChildAccount(context.Context, *DeactivateManagedChildAccountRequest) (*DeactivateManagedChildAccountResponse, error)
 	ReactivateManagedChildAccount(context.Context, *ReactivateManagedChildAccountRequest) (*ReactivateManagedChildAccountResponse, error)
 	DeleteManagedChildAccount(context.Context, *DeleteManagedChildAccountRequest) (*DeleteManagedChildAccountResponse, error)
-	// Agent accounts — non-human accounts a person owns. Each RPC is
-	// authorized for the agent's owner or a project admin, and answering a
-	// transfer for its recipient alone; any other caller gets the same
-	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent signs in only with its
-	// own key. Its owner's standing does not decide its own: deleting the owner
-	// leaves it unowned, and the project suspends it once
-	// non_human_identities.orphan_grace_days pass. Off unless
-	// GATEWAY_AGENTS_ENABLED is set.
-	CreateAgent(context.Context, *CreateAgentRequest) (*CreateAgentResponse, error)
-	ListAgents(context.Context, *ListAgentsRequest) (*ListAgentsResponse, error)
-	UpdateAgent(context.Context, *UpdateAgentRequest) (*UpdateAgentResponse, error)
-	TransferAgent(context.Context, *TransferAgentRequest) (*TransferAgentResponse, error)
-	AcceptAgentTransfer(context.Context, *AcceptAgentTransferRequest) (*AcceptAgentTransferResponse, error)
-	DeclineAgentTransfer(context.Context, *DeclineAgentTransferRequest) (*DeclineAgentTransferResponse, error)
-	CancelAgentTransfer(context.Context, *CancelAgentTransferRequest) (*CancelAgentTransferResponse, error)
-	ListIncomingAgentTransfers(context.Context, *ListIncomingAgentTransfersRequest) (*ListIncomingAgentTransfersResponse, error)
-	DeactivateAgent(context.Context, *DeactivateAgentRequest) (*DeactivateAgentResponse, error)
-	ReactivateAgent(context.Context, *ReactivateAgentRequest) (*ReactivateAgentResponse, error)
-	DeleteAgent(context.Context, *DeleteAgentRequest) (*DeleteAgentResponse, error)
+	// Non-human identities — non-human accounts a human owns. Each RPC is
+	// authorized for the non-human identity's owner or a project admin, and
+	// answering a transfer for its recipient alone; any other caller gets the
+	// same PERMISSION_DENIED whether or not the non-human identity exists. A
+	// transfer is an offer the recipient accepts or declines. A non-human
+	// identity signs in only with its own key. Its owner's standing does not
+	// decide its own: deleting the owner leaves it unowned, and the project
+	// suspends it once non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+	CreateNonHumanIdentity(context.Context, *CreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
+	ListNonHumanIdentities(context.Context, *ListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error)
+	UpdateNonHumanIdentity(context.Context, *UpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
+	TransferNonHumanIdentity(context.Context, *TransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
+	AcceptNonHumanIdentityTransfer(context.Context, *AcceptNonHumanIdentityTransferRequest) (*AcceptNonHumanIdentityTransferResponse, error)
+	DeclineNonHumanIdentityTransfer(context.Context, *DeclineNonHumanIdentityTransferRequest) (*DeclineNonHumanIdentityTransferResponse, error)
+	CancelNonHumanIdentityTransfer(context.Context, *CancelNonHumanIdentityTransferRequest) (*CancelNonHumanIdentityTransferResponse, error)
+	ListIncomingNonHumanIdentityTransfers(context.Context, *ListIncomingNonHumanIdentityTransfersRequest) (*ListIncomingNonHumanIdentityTransfersResponse, error)
+	DeactivateNonHumanIdentity(context.Context, *DeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error)
+	ReactivateNonHumanIdentity(context.Context, *ReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error)
+	DeleteNonHumanIdentity(context.Context, *DeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
 	// needs what registering any lasting authority needs, and more: a sign-in
@@ -4262,16 +4261,16 @@ type IdentityServiceServer interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateAgentResponse, error)
-	AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListAgentsResponse, error)
+	AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
+	AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error)
 	AdminGetNonHumanIdentity(context.Context, *AdminGetNonHumanIdentityRequest) (*AdminGetNonHumanIdentityResponse, error)
-	AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateAgentResponse, error)
-	AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateAgentResponse, error)
-	AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateAgentResponse, error)
-	AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteAgentResponse, error)
+	AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
+	AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error)
+	AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error)
+	AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferAgentResponse, error)
+	AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
 	AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
 	AdminListNonHumanIdentityKeys(context.Context, *AdminListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
 	AdminRevokeNonHumanIdentityKey(context.Context, *AdminRevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
@@ -4353,7 +4352,7 @@ type IdentityServiceServer interface {
 	VerifyDomain(context.Context, *VerifyDomainRequest) (*VerifyDomainResponse, error)
 	ListTenantDomains(context.Context, *ListTenantDomainsRequest) (*ListTenantDomainsResponse, error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a person
+	// (Domain.allow_join): while it is on and the domain is verified, a human
 	// whose verified email is on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
@@ -4471,7 +4470,7 @@ type IdentityServiceServer interface {
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the person
+	// not a member is a no-op. A removal is audited and recorded: the human
 	// cannot join the tenant again by their email's domain (JoinTenantByDomain
 	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
 	// membership from another source lets them back in, such as an invitation
@@ -4503,7 +4502,7 @@ type IdentityServiceServer interface {
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
 	// membership through the email's domain whose email is not on a domain
 	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the person comes back as any former member does, through
+	// "inactive"); the human comes back as any former member does, through
 	// an invitation or, once their email is on a domain that lets people
 	// join, JoinTenantByDomain. Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
@@ -4520,7 +4519,7 @@ type IdentityServiceServer interface {
 	// anyone while the tenant is suspended). A user_id that is not an active
 	// member of the tenant is NOT_FOUND, as is a member only through their
 	// email's domain once the tenant no longer verifies it; one whose account
-	// is not an active, signed-up person's with a verified email is
+	// is not an active, signed-up human's with a verified email is
 	// FAILED_PRECONDITION, as an owner sends the tenant's invitations. The
 	// transfer is audited. It is not idempotent: once it succeeds the caller
 	// is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to
@@ -4539,7 +4538,7 @@ type IdentityServiceServer interface {
 	// member only through their email's domain once the tenant no longer
 	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
 	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up person's with a verified email, as an admin sends the
+	// active, signed-up human's with a verified email, as an admin sends the
 	// tenant's invitations; and for a change that would leave the tenant with
 	// no active owner or admin, such as the last admin of a tenant with no
 	// owner stepping down. Naming the caller is allowed, so an admin can step
@@ -4587,11 +4586,11 @@ type IdentityServiceServer interface {
 	// control-plane driver; the memory and SQLite drivers return
 	// Unimplemented.
 	ResetManagedAccount(context.Context, *ResetManagedAccountRequest) (*ResetManagedAccountResponse, error)
-	// Self-service tenants. Authenticated and project-scoped. CreateTenant
-	// makes a claimed tenant with the caller as its owner, in one transaction;
-	// it is FAILED_PRECONDITION unless the project's config sets
-	// tenants.self_service, and until the caller has verified their email,
-	// PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+	// a claimed tenant with the caller as its owner, in one transaction; it is
+	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+	// and until the caller has verified their email, PERMISSION_DENIED for an
+	// anonymous, non-human identity, merged or inactive account,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -4602,11 +4601,11 @@ type IdentityServiceServer interface {
 	// the native gRPC registration does not apply it. It carries no idempotency
 	// key: a retry after a lost response creates a second tenant, so reconcile
 	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse).
-	// RefreshToken's tenant_id selects one of them for the access token when
-	// the server has tenant selection on and the tenant's login policy admits
-	// the session. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
+	// tenant_id selects one of them for the access token when the server has
+	// tenant selection on and the tenant's login policy admits the session.
+	// Available only on the postgres control-plane driver; the memory and SQLite
+	// drivers return Unimplemented.
 	CreateTenant(context.Context, *CreateTenantRequest) (*CreateTenantResponse, error)
 	ListMyTenants(context.Context, *ListMyTenantsRequest) (*ListMyTenantsResponse, error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
@@ -4636,15 +4635,14 @@ type IdentityServiceServer interface {
 	// PERMISSION_DENIED, with a message saying so, until an owner or admin
 	// restores them.
 	//
-	// Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-	// account, for a caller removed from or suspended in the tenant, and for
-	// every tenant the domain does not let the caller join (one that has not
-	// verified it, has joining off, or is suspended or latent), an unknown
+	// Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+	// inactive account, for a caller removed from or suspended in the tenant,
+	// and for every tenant the domain does not let the caller join (one that has
+	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
 	// FAILED_PRECONDITION until the caller has verified their email;
 	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// control-plane driver; the memory and SQLite drivers return Unimplemented.
 	JoinTenantByDomain(context.Context, *JoinTenantByDomainRequest) (*JoinTenantByDomainResponse, error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
@@ -4709,8 +4707,8 @@ type IdentityServiceServer interface {
 	// tenant. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
-	// active, signed-up person with a verified email), and while any owner or
-	// admin who is a person can sign in and holds an active membership. When
+	// active, signed-up human with a verified email), and while any owner or
+	// admin who is a human can sign in and holds an active membership. When
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
@@ -4719,14 +4717,14 @@ type IdentityServiceServer interface {
 	// "member", source "added"), whether or not the tenant has owners and
 	// admins of its own. user_id must be an account of project_id (else
 	// NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for
-	// a latent tenant). A person who already holds an active membership of the
+	// a latent tenant). A human who already holds an active membership of the
 	// tenant, of any role and source, keeps it unchanged: it is returned and
 	// nothing is recorded, before the account is judged, so the call never
 	// lowers a role and a retry gets the first answer; one through the email's
 	// domain stays bound to the domain. Anyone else must be an active,
-	// signed-up person with a verified email (else FAILED_PRECONDITION). A
+	// signed-up human with a verified email (else FAILED_PRECONDITION). A
 	// membership that has ended becomes an active member one.
-	// FAILED_PRECONDITION for a person whose membership the tenant suspended,
+	// FAILED_PRECONDITION for a human whose membership the tenant suspended,
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
@@ -4782,7 +4780,7 @@ type IdentityServiceServer interface {
 	// each replica's cached status expires; a host that verifies tokens
 	// itself sees the suspension only when the token expires, unless it
 	// checks the tenant's status too. Its admins can no longer administer
-	// it, and the agent grants of its members, in any
+	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
 	// invitations are kept. Its login policy keeps governing the sign-ins
@@ -4803,7 +4801,7 @@ type IdentityServiceServer interface {
 	// identity's HTTP chain accepts the tokens that chose it within
 	// GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
 	// policy governed it throughout. Like any change of a tenant's status, a
-	// restore revokes again the agent grants of the same members
+	// restore revokes again the non-human identity grants of the same members
 	// and accounts, including any connected while it was suspended, and brings
 	// back none the suspension revoked.
 	//
@@ -4821,7 +4819,7 @@ type IdentityServiceServer interface {
 	// credential's holder answers for the tenants it makes.
 	AdminRestoreTenant(context.Context, *AdminRestoreTenantRequest) (*AdminRestoreTenantResponse, error)
 	// AdminRecoverTenantOwnership appoints an owner to a tenant nobody can
-	// govern: no owner or admin of it is a person who both can sign in and
+	// govern: no owner or admin of it is a human who both can sign in and
 	// holds an active membership. An account deleted, deactivated or merged
 	// away cannot sign in, and a suspended membership is not active. While
 	// such an owner or admin remains it is FAILED_PRECONDITION: an owner
@@ -4831,7 +4829,7 @@ type IdentityServiceServer interface {
 	// with an active membership, it returns that membership unchanged and
 	// records nothing, before judging the account, so a retry gets the first
 	// answer. Otherwise user_id must be an account of the project (else
-	// NOT_FOUND) that is an active, signed-up person's with a verified email
+	// NOT_FOUND) that is an active, signed-up human's with a verified email
 	// (else FAILED_PRECONDITION); a membership it holds, a suspended one
 	// included, becomes an active owner one and keeps a source other than the
 	// domain's, and lifting a suspension is audited as a restore when it
@@ -4854,7 +4852,7 @@ type IdentityServiceServer interface {
 	// admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active person with a verified email, not managed by
+	//   - the account is an active human with a verified email, not managed by
 	//     a tenant, and holds a grant;
 	//   - the token's session exists, is not revoked, and was opened by a
 	//     sign-in that proved a second factor (a TOTP or recovery code, or a
@@ -4874,7 +4872,7 @@ type IdentityServiceServer interface {
 	// login.allowed_methods that exclude every method their account has).
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active person with a verified email (NOT_FOUND for an account
+	// that is an active human with a verified email (NOT_FOUND for an account
 	// of any other project, INVALID_ARGUMENT for one that is not eligible).
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
@@ -4953,23 +4951,22 @@ type IdentityServiceServer interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(context.Context, *AdminListProjectsRequest) (*AdminListProjectsResponse, error)
-	// Project console (ADR-0022, ADR-0023). The people who own a project
-	// manage it with these RPCs. The caller is an account of the server's
-	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-	// header carries its access token, the request must resolve to that
-	// project (the console page sends its publishable key in X-Project-Key),
-	// and no admin secret is involved. Served only while
-	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-	// driver: UNIMPLEMENTED otherwise. Every one of them answers
-	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-	// another project, for an account that is not an active person (an agent,
-	// an anonymous or managed account, one that is deactivated), and for a
-	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email. What the console
-	// allows beyond that is the console section of the developer project's
-	// config, read on every call. A caller whose verified email an operator
-	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
-	// its owner on their next call to any of them.
+	// Project console (ADR-0022, ADR-0023). The people who own a project manage
+	// it with these RPCs. The caller is an account of the server's developer
+	// project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+	// its access token, the request must resolve to that project (the console
+	// page sends its publishable key in X-Project-Key), and no admin secret is
+	// involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+	// postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+	// answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+	// of another project, for an account that is not an active human (a
+	// non-human identity, an anonymous or managed account, one that is
+	// deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+	// (email verification required) until the caller has verified their email.
+	// What the console allows beyond that is the console section of the
+	// developer project's config, read on every call. A caller whose verified
+	// email an operator left a project for (AdminAppointProjectOwner,
+	// "verified_email") becomes its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
@@ -5008,7 +5005,8 @@ type IdentityServiceServer interface {
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
 	//
-	// ListProjectUsers pages through the project's accounts, agents left out.
+	// ListProjectUsers pages through the project's accounts, non-human
+	// identities left out.
 	ListProjectUsers(context.Context, *ListProjectUsersRequest) (*ListProjectUsersResponse, error)
 	// GetProjectUser reads one account of the project.
 	GetProjectUser(context.Context, *GetProjectUserRequest) (*GetProjectUserResponse, error)
@@ -5030,16 +5028,16 @@ type IdentityServiceServer interface {
 	// DeleteProjectUser removes an account and everything it owns, for good
 	// (action "delete", which a server lists only by choice; user_deleted).
 	DeleteProjectUser(context.Context, *DeleteProjectUserRequest) (*DeleteProjectUserResponse, error)
-	// SendProjectUserPasswordReset has the server mail the account its
-	// password reset link, as the account's own request for one would (action
-	// "send_password_reset"; admin_reset_password). The caller sets no
-	// password and is handed no token. FAILED_PRECONDITION for an account
-	// with no email address or with no sign-in of its own (an agent, an
-	// anonymous account), and when the server or the project sends no mail.
+	// SendProjectUserPasswordReset has the server mail the account its password
+	// reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no password
+	// and is handed no token. FAILED_PRECONDITION for an account with no email
+	// address or with no sign-in of its own (a non-human identity, an anonymous
+	// account), and when the server or the project sends no mail.
 	SendProjectUserPasswordReset(context.Context, *SendProjectUserPasswordResetRequest) (*SendProjectUserPasswordResetResponse, error)
 	// SetProjectUserRole sets the role an account holds in the project (action
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-	// admin, member or guest, and for an agent account.
+	// admin, member or guest, and for a non-human identity.
 	SetProjectUserRole(context.Context, *SetProjectUserRoleRequest) (*SetProjectUserRoleResponse, error)
 	// A project's members manage its non-human identities with the sixteen
 	// RPCs below, through the same service methods, and the same
@@ -5066,22 +5064,22 @@ type IdentityServiceServer interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateAgentResponse, error)
+	CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateAgentResponse, error)
+	UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateAgentResponse, error)
+	DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateAgentResponse, error)
+	ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteAgentResponse, error)
+	DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferAgentResponse, error)
+	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -5124,7 +5122,7 @@ type IdentityServiceServer interface {
 	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
 	// not.
 	//   - "existing_account" makes a developer account an owner at once
-	//     (project_owner_appointed). The account must be an active person with
+	//     (project_owner_appointed). The account must be an active human with
 	//     a verified email that no tenant manages: FAILED_PRECONDITION
 	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
 	//     account.
@@ -5149,7 +5147,7 @@ type IdentityServiceServer interface {
 	// that was waiting.
 	AdminAppointProjectOwner(context.Context, *AdminAppointProjectOwnerRequest) (*AdminAppointProjectOwnerResponse, error)
 	// AdminListProjectMembers lists a project's console members and the
-	// appointments still waiting on a person.
+	// appointments still waiting on a human.
 	AdminListProjectMembers(context.Context, *AdminListProjectMembersRequest) (*AdminListProjectMembersResponse, error)
 	// AdminRemoveProjectMember ends a membership, or withdraws a pending
 	// appointment, whose invitation link then stops working
@@ -5225,7 +5223,7 @@ type IdentityServiceServer interface {
 	// "retry-after" response metadata.
 	LookupUsers(context.Context, *LookupUsersRequest) (*LookupUsersResponse, error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
-	// person's contacts, say) against the members of one tenant and returns
+	// human's contacts, say) against the members of one tenant and returns
 	// the members whose verified number is among them. Like LookupUsers it is
 	// called by a service, never an end user: a user's access token does not
 	// authorize it, only a directory_reader project credential in the
@@ -5266,17 +5264,17 @@ type IdentityServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedIdentityServiceServer struct{}
 
-func (UnimplementedIdentityServiceServer) GetAgentAuthorization(context.Context, *GetAgentAuthorizationRequest) (*GetAgentAuthorizationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetAgentAuthorization not implemented")
+func (UnimplementedIdentityServiceServer) GetNonHumanIdentityAuthorization(context.Context, *GetNonHumanIdentityAuthorizationRequest) (*GetNonHumanIdentityAuthorizationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNonHumanIdentityAuthorization not implemented")
 }
-func (UnimplementedIdentityServiceServer) DecideAgentAuthorization(context.Context, *DecideAgentAuthorizationRequest) (*DecideAgentAuthorizationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DecideAgentAuthorization not implemented")
+func (UnimplementedIdentityServiceServer) DecideNonHumanIdentityAuthorization(context.Context, *DecideNonHumanIdentityAuthorizationRequest) (*DecideNonHumanIdentityAuthorizationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DecideNonHumanIdentityAuthorization not implemented")
 }
-func (UnimplementedIdentityServiceServer) ListAgentDelegations(context.Context, *ListAgentDelegationsRequest) (*ListAgentDelegationsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListAgentDelegations not implemented")
+func (UnimplementedIdentityServiceServer) ListNonHumanIdentityDelegations(context.Context, *ListNonHumanIdentityDelegationsRequest) (*ListNonHumanIdentityDelegationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentityDelegations not implemented")
 }
-func (UnimplementedIdentityServiceServer) RevokeAgentDelegation(context.Context, *RevokeAgentDelegationRequest) (*RevokeAgentDelegationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RevokeAgentDelegation not implemented")
+func (UnimplementedIdentityServiceServer) RevokeNonHumanIdentityDelegation(context.Context, *RevokeNonHumanIdentityDelegationRequest) (*RevokeNonHumanIdentityDelegationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentityDelegation not implemented")
 }
 func (UnimplementedIdentityServiceServer) CreateOAuthClient(context.Context, *CreateOAuthClientRequest) (*CreateOAuthClientResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateOAuthClient not implemented")
@@ -5449,38 +5447,38 @@ func (UnimplementedIdentityServiceServer) ReactivateManagedChildAccount(context.
 func (UnimplementedIdentityServiceServer) DeleteManagedChildAccount(context.Context, *DeleteManagedChildAccountRequest) (*DeleteManagedChildAccountResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteManagedChildAccount not implemented")
 }
-func (UnimplementedIdentityServiceServer) CreateAgent(context.Context, *CreateAgentRequest) (*CreateAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateAgent not implemented")
+func (UnimplementedIdentityServiceServer) CreateNonHumanIdentity(context.Context, *CreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) ListAgents(context.Context, *ListAgentsRequest) (*ListAgentsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListAgents not implemented")
+func (UnimplementedIdentityServiceServer) ListNonHumanIdentities(context.Context, *ListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentities not implemented")
 }
-func (UnimplementedIdentityServiceServer) UpdateAgent(context.Context, *UpdateAgentRequest) (*UpdateAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateAgent not implemented")
+func (UnimplementedIdentityServiceServer) UpdateNonHumanIdentity(context.Context, *UpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) TransferAgent(context.Context, *TransferAgentRequest) (*TransferAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TransferAgent not implemented")
+func (UnimplementedIdentityServiceServer) TransferNonHumanIdentity(context.Context, *TransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TransferNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AcceptAgentTransfer(context.Context, *AcceptAgentTransferRequest) (*AcceptAgentTransferResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AcceptAgentTransfer not implemented")
+func (UnimplementedIdentityServiceServer) AcceptNonHumanIdentityTransfer(context.Context, *AcceptNonHumanIdentityTransferRequest) (*AcceptNonHumanIdentityTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AcceptNonHumanIdentityTransfer not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeclineAgentTransfer(context.Context, *DeclineAgentTransferRequest) (*DeclineAgentTransferResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeclineAgentTransfer not implemented")
+func (UnimplementedIdentityServiceServer) DeclineNonHumanIdentityTransfer(context.Context, *DeclineNonHumanIdentityTransferRequest) (*DeclineNonHumanIdentityTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeclineNonHumanIdentityTransfer not implemented")
 }
-func (UnimplementedIdentityServiceServer) CancelAgentTransfer(context.Context, *CancelAgentTransferRequest) (*CancelAgentTransferResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CancelAgentTransfer not implemented")
+func (UnimplementedIdentityServiceServer) CancelNonHumanIdentityTransfer(context.Context, *CancelNonHumanIdentityTransferRequest) (*CancelNonHumanIdentityTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelNonHumanIdentityTransfer not implemented")
 }
-func (UnimplementedIdentityServiceServer) ListIncomingAgentTransfers(context.Context, *ListIncomingAgentTransfersRequest) (*ListIncomingAgentTransfersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListIncomingAgentTransfers not implemented")
+func (UnimplementedIdentityServiceServer) ListIncomingNonHumanIdentityTransfers(context.Context, *ListIncomingNonHumanIdentityTransfersRequest) (*ListIncomingNonHumanIdentityTransfersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListIncomingNonHumanIdentityTransfers not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeactivateAgent(context.Context, *DeactivateAgentRequest) (*DeactivateAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeactivateAgent not implemented")
+func (UnimplementedIdentityServiceServer) DeactivateNonHumanIdentity(context.Context, *DeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) ReactivateAgent(context.Context, *ReactivateAgentRequest) (*ReactivateAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ReactivateAgent not implemented")
+func (UnimplementedIdentityServiceServer) ReactivateNonHumanIdentity(context.Context, *ReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeleteAgent(context.Context, *DeleteAgentRequest) (*DeleteAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeleteAgent not implemented")
+func (UnimplementedIdentityServiceServer) DeleteNonHumanIdentity(context.Context, *DeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteNonHumanIdentity not implemented")
 }
 func (UnimplementedIdentityServiceServer) AddNonHumanIdentityKey(context.Context, *AddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddNonHumanIdentityKey not implemented")
@@ -5518,28 +5516,28 @@ func (UnimplementedIdentityServiceServer) SuspendNonHumanIdentities(context.Cont
 func (UnimplementedIdentityServiceServer) AddNonHumanIdentityTenantMember(context.Context, *AddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddNonHumanIdentityTenantMember not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListAgentsResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminListNonHumanIdentities not implemented")
 }
 func (UnimplementedIdentityServiceServer) AdminGetNonHumanIdentity(context.Context, *AdminGetNonHumanIdentityRequest) (*AdminGetNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminGetNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminUpdateNonHumanIdentity(context.Context, *AdminUpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminDeactivateNonHumanIdentity(context.Context, *AdminDeactivateNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminDeactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminReactivateNonHumanIdentity(context.Context, *AdminReactivateNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminReactivateNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminDeleteNonHumanIdentity(context.Context, *AdminDeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) AdminTransferNonHumanIdentity(context.Context, *AdminTransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminTransferNonHumanIdentity not implemented")
 }
 func (UnimplementedIdentityServiceServer) AdminAddNonHumanIdentityKey(context.Context, *AdminAddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
@@ -5902,22 +5900,22 @@ func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentities(context.
 func (UnimplementedIdentityServiceServer) GetProjectNonHumanIdentity(context.Context, *GetProjectNonHumanIdentityRequest) (*GetProjectNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeactivateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReactivateProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectNonHumanIdentity not implemented")
 }
-func (UnimplementedIdentityServiceServer) TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferAgentResponse, error) {
+func (UnimplementedIdentityServiceServer) TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferProjectNonHumanIdentity not implemented")
 }
 func (UnimplementedIdentityServiceServer) AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
@@ -6028,74 +6026,74 @@ func RegisterIdentityServiceServer(s grpc.ServiceRegistrar, srv IdentityServiceS
 	s.RegisterService(&IdentityService_ServiceDesc, srv)
 }
 
-func _IdentityService_GetAgentAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetAgentAuthorizationRequest)
+func _IdentityService_GetNonHumanIdentityAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNonHumanIdentityAuthorizationRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).GetAgentAuthorization(ctx, in)
+		return srv.(IdentityServiceServer).GetNonHumanIdentityAuthorization(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_GetAgentAuthorization_FullMethodName,
+		FullMethod: IdentityService_GetNonHumanIdentityAuthorization_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).GetAgentAuthorization(ctx, req.(*GetAgentAuthorizationRequest))
+		return srv.(IdentityServiceServer).GetNonHumanIdentityAuthorization(ctx, req.(*GetNonHumanIdentityAuthorizationRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_DecideAgentAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DecideAgentAuthorizationRequest)
+func _IdentityService_DecideNonHumanIdentityAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideNonHumanIdentityAuthorizationRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).DecideAgentAuthorization(ctx, in)
+		return srv.(IdentityServiceServer).DecideNonHumanIdentityAuthorization(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_DecideAgentAuthorization_FullMethodName,
+		FullMethod: IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DecideAgentAuthorization(ctx, req.(*DecideAgentAuthorizationRequest))
+		return srv.(IdentityServiceServer).DecideNonHumanIdentityAuthorization(ctx, req.(*DecideNonHumanIdentityAuthorizationRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_ListAgentDelegations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListAgentDelegationsRequest)
+func _IdentityService_ListNonHumanIdentityDelegations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNonHumanIdentityDelegationsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).ListAgentDelegations(ctx, in)
+		return srv.(IdentityServiceServer).ListNonHumanIdentityDelegations(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_ListAgentDelegations_FullMethodName,
+		FullMethod: IdentityService_ListNonHumanIdentityDelegations_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ListAgentDelegations(ctx, req.(*ListAgentDelegationsRequest))
+		return srv.(IdentityServiceServer).ListNonHumanIdentityDelegations(ctx, req.(*ListNonHumanIdentityDelegationsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_RevokeAgentDelegation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevokeAgentDelegationRequest)
+func _IdentityService_RevokeNonHumanIdentityDelegation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeNonHumanIdentityDelegationRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).RevokeAgentDelegation(ctx, in)
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentityDelegation(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_RevokeAgentDelegation_FullMethodName,
+		FullMethod: IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).RevokeAgentDelegation(ctx, req.(*RevokeAgentDelegationRequest))
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentityDelegation(ctx, req.(*RevokeNonHumanIdentityDelegationRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7126,200 +7124,200 @@ func _IdentityService_DeleteManagedChildAccount_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_CreateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateAgentRequest)
+func _IdentityService_CreateNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).CreateAgent(ctx, in)
+		return srv.(IdentityServiceServer).CreateNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_CreateAgent_FullMethodName,
+		FullMethod: IdentityService_CreateNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).CreateAgent(ctx, req.(*CreateAgentRequest))
+		return srv.(IdentityServiceServer).CreateNonHumanIdentity(ctx, req.(*CreateNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_ListAgents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListAgentsRequest)
+func _IdentityService_ListNonHumanIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNonHumanIdentitiesRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).ListAgents(ctx, in)
+		return srv.(IdentityServiceServer).ListNonHumanIdentities(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_ListAgents_FullMethodName,
+		FullMethod: IdentityService_ListNonHumanIdentities_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ListAgents(ctx, req.(*ListAgentsRequest))
+		return srv.(IdentityServiceServer).ListNonHumanIdentities(ctx, req.(*ListNonHumanIdentitiesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_UpdateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateAgentRequest)
+func _IdentityService_UpdateNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).UpdateAgent(ctx, in)
+		return srv.(IdentityServiceServer).UpdateNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_UpdateAgent_FullMethodName,
+		FullMethod: IdentityService_UpdateNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).UpdateAgent(ctx, req.(*UpdateAgentRequest))
+		return srv.(IdentityServiceServer).UpdateNonHumanIdentity(ctx, req.(*UpdateNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_TransferAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(TransferAgentRequest)
+func _IdentityService_TransferNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).TransferAgent(ctx, in)
+		return srv.(IdentityServiceServer).TransferNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_TransferAgent_FullMethodName,
+		FullMethod: IdentityService_TransferNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).TransferAgent(ctx, req.(*TransferAgentRequest))
+		return srv.(IdentityServiceServer).TransferNonHumanIdentity(ctx, req.(*TransferNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_AcceptAgentTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AcceptAgentTransferRequest)
+func _IdentityService_AcceptNonHumanIdentityTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptNonHumanIdentityTransferRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).AcceptAgentTransfer(ctx, in)
+		return srv.(IdentityServiceServer).AcceptNonHumanIdentityTransfer(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_AcceptAgentTransfer_FullMethodName,
+		FullMethod: IdentityService_AcceptNonHumanIdentityTransfer_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).AcceptAgentTransfer(ctx, req.(*AcceptAgentTransferRequest))
+		return srv.(IdentityServiceServer).AcceptNonHumanIdentityTransfer(ctx, req.(*AcceptNonHumanIdentityTransferRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_DeclineAgentTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeclineAgentTransferRequest)
+func _IdentityService_DeclineNonHumanIdentityTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeclineNonHumanIdentityTransferRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).DeclineAgentTransfer(ctx, in)
+		return srv.(IdentityServiceServer).DeclineNonHumanIdentityTransfer(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_DeclineAgentTransfer_FullMethodName,
+		FullMethod: IdentityService_DeclineNonHumanIdentityTransfer_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DeclineAgentTransfer(ctx, req.(*DeclineAgentTransferRequest))
+		return srv.(IdentityServiceServer).DeclineNonHumanIdentityTransfer(ctx, req.(*DeclineNonHumanIdentityTransferRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_CancelAgentTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CancelAgentTransferRequest)
+func _IdentityService_CancelNonHumanIdentityTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelNonHumanIdentityTransferRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).CancelAgentTransfer(ctx, in)
+		return srv.(IdentityServiceServer).CancelNonHumanIdentityTransfer(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_CancelAgentTransfer_FullMethodName,
+		FullMethod: IdentityService_CancelNonHumanIdentityTransfer_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).CancelAgentTransfer(ctx, req.(*CancelAgentTransferRequest))
+		return srv.(IdentityServiceServer).CancelNonHumanIdentityTransfer(ctx, req.(*CancelNonHumanIdentityTransferRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_ListIncomingAgentTransfers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListIncomingAgentTransfersRequest)
+func _IdentityService_ListIncomingNonHumanIdentityTransfers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListIncomingNonHumanIdentityTransfersRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).ListIncomingAgentTransfers(ctx, in)
+		return srv.(IdentityServiceServer).ListIncomingNonHumanIdentityTransfers(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_ListIncomingAgentTransfers_FullMethodName,
+		FullMethod: IdentityService_ListIncomingNonHumanIdentityTransfers_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ListIncomingAgentTransfers(ctx, req.(*ListIncomingAgentTransfersRequest))
+		return srv.(IdentityServiceServer).ListIncomingNonHumanIdentityTransfers(ctx, req.(*ListIncomingNonHumanIdentityTransfersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_DeactivateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeactivateAgentRequest)
+func _IdentityService_DeactivateNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeactivateNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).DeactivateAgent(ctx, in)
+		return srv.(IdentityServiceServer).DeactivateNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_DeactivateAgent_FullMethodName,
+		FullMethod: IdentityService_DeactivateNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DeactivateAgent(ctx, req.(*DeactivateAgentRequest))
+		return srv.(IdentityServiceServer).DeactivateNonHumanIdentity(ctx, req.(*DeactivateNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_ReactivateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReactivateAgentRequest)
+func _IdentityService_ReactivateNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReactivateNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).ReactivateAgent(ctx, in)
+		return srv.(IdentityServiceServer).ReactivateNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_ReactivateAgent_FullMethodName,
+		FullMethod: IdentityService_ReactivateNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ReactivateAgent(ctx, req.(*ReactivateAgentRequest))
+		return srv.(IdentityServiceServer).ReactivateNonHumanIdentity(ctx, req.(*ReactivateNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IdentityService_DeleteAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteAgentRequest)
+func _IdentityService_DeleteNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteNonHumanIdentityRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(IdentityServiceServer).DeleteAgent(ctx, in)
+		return srv.(IdentityServiceServer).DeleteNonHumanIdentity(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: IdentityService_DeleteAgent_FullMethodName,
+		FullMethod: IdentityService_DeleteNonHumanIdentity_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DeleteAgent(ctx, req.(*DeleteAgentRequest))
+		return srv.(IdentityServiceServer).DeleteNonHumanIdentity(ctx, req.(*DeleteNonHumanIdentityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10482,20 +10480,20 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*IdentityServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "GetAgentAuthorization",
-			Handler:    _IdentityService_GetAgentAuthorization_Handler,
+			MethodName: "GetNonHumanIdentityAuthorization",
+			Handler:    _IdentityService_GetNonHumanIdentityAuthorization_Handler,
 		},
 		{
-			MethodName: "DecideAgentAuthorization",
-			Handler:    _IdentityService_DecideAgentAuthorization_Handler,
+			MethodName: "DecideNonHumanIdentityAuthorization",
+			Handler:    _IdentityService_DecideNonHumanIdentityAuthorization_Handler,
 		},
 		{
-			MethodName: "ListAgentDelegations",
-			Handler:    _IdentityService_ListAgentDelegations_Handler,
+			MethodName: "ListNonHumanIdentityDelegations",
+			Handler:    _IdentityService_ListNonHumanIdentityDelegations_Handler,
 		},
 		{
-			MethodName: "RevokeAgentDelegation",
-			Handler:    _IdentityService_RevokeAgentDelegation_Handler,
+			MethodName: "RevokeNonHumanIdentityDelegation",
+			Handler:    _IdentityService_RevokeNonHumanIdentityDelegation_Handler,
 		},
 		{
 			MethodName: "CreateOAuthClient",
@@ -10726,48 +10724,48 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IdentityService_DeleteManagedChildAccount_Handler,
 		},
 		{
-			MethodName: "CreateAgent",
-			Handler:    _IdentityService_CreateAgent_Handler,
+			MethodName: "CreateNonHumanIdentity",
+			Handler:    _IdentityService_CreateNonHumanIdentity_Handler,
 		},
 		{
-			MethodName: "ListAgents",
-			Handler:    _IdentityService_ListAgents_Handler,
+			MethodName: "ListNonHumanIdentities",
+			Handler:    _IdentityService_ListNonHumanIdentities_Handler,
 		},
 		{
-			MethodName: "UpdateAgent",
-			Handler:    _IdentityService_UpdateAgent_Handler,
+			MethodName: "UpdateNonHumanIdentity",
+			Handler:    _IdentityService_UpdateNonHumanIdentity_Handler,
 		},
 		{
-			MethodName: "TransferAgent",
-			Handler:    _IdentityService_TransferAgent_Handler,
+			MethodName: "TransferNonHumanIdentity",
+			Handler:    _IdentityService_TransferNonHumanIdentity_Handler,
 		},
 		{
-			MethodName: "AcceptAgentTransfer",
-			Handler:    _IdentityService_AcceptAgentTransfer_Handler,
+			MethodName: "AcceptNonHumanIdentityTransfer",
+			Handler:    _IdentityService_AcceptNonHumanIdentityTransfer_Handler,
 		},
 		{
-			MethodName: "DeclineAgentTransfer",
-			Handler:    _IdentityService_DeclineAgentTransfer_Handler,
+			MethodName: "DeclineNonHumanIdentityTransfer",
+			Handler:    _IdentityService_DeclineNonHumanIdentityTransfer_Handler,
 		},
 		{
-			MethodName: "CancelAgentTransfer",
-			Handler:    _IdentityService_CancelAgentTransfer_Handler,
+			MethodName: "CancelNonHumanIdentityTransfer",
+			Handler:    _IdentityService_CancelNonHumanIdentityTransfer_Handler,
 		},
 		{
-			MethodName: "ListIncomingAgentTransfers",
-			Handler:    _IdentityService_ListIncomingAgentTransfers_Handler,
+			MethodName: "ListIncomingNonHumanIdentityTransfers",
+			Handler:    _IdentityService_ListIncomingNonHumanIdentityTransfers_Handler,
 		},
 		{
-			MethodName: "DeactivateAgent",
-			Handler:    _IdentityService_DeactivateAgent_Handler,
+			MethodName: "DeactivateNonHumanIdentity",
+			Handler:    _IdentityService_DeactivateNonHumanIdentity_Handler,
 		},
 		{
-			MethodName: "ReactivateAgent",
-			Handler:    _IdentityService_ReactivateAgent_Handler,
+			MethodName: "ReactivateNonHumanIdentity",
+			Handler:    _IdentityService_ReactivateNonHumanIdentity_Handler,
 		},
 		{
-			MethodName: "DeleteAgent",
-			Handler:    _IdentityService_DeleteAgent_Handler,
+			MethodName: "DeleteNonHumanIdentity",
+			Handler:    _IdentityService_DeleteNonHumanIdentity_Handler,
 		},
 		{
 			MethodName: "AddNonHumanIdentityKey",

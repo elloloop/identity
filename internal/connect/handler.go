@@ -53,8 +53,8 @@ type IdentityHandler struct {
 	// which a signed-in account of the default project calls. nil unless
 	// GATEWAY_CONSOLE_ENABLED is on and the build has a control plane, which
 	// disables them (CodeUnimplemented).
-	console    *service.ProjectConsoleService
-	agentOAuth *service.AgentOAuthService
+	console                    *service.ProjectConsoleService
+	nonHumanIdentityDelegation *service.NonHumanIdentityDelegationService
 	// directory backs LookupUsers and MatchTenantMemberPhones, authenticated
 	// by a directory_reader project credential rather than a user JWT. nil
 	// when the build has no control plane (memory, sqlite), which disables
@@ -204,7 +204,7 @@ func clientUserAgent(headers headerReader) string {
 	return headers.Get("User-Agent")
 }
 
-func (h *IdentityHandler) WithAgentOAuth(oauth *service.AgentOAuthService) *IdentityHandler {
-	h.agentOAuth = oauth
+func (h *IdentityHandler) WithNonHumanIdentityDelegation(oauth *service.NonHumanIdentityDelegationService) *IdentityHandler {
+	h.nonHumanIdentityDelegation = oauth
 	return h
 }

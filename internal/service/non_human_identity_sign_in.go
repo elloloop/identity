@@ -101,8 +101,8 @@ func (s *AuthService) refuseAssertion(ctx context.Context, step audit.EventType,
 // signature verifies, the attempt counts against the identity's limit, and
 // the identity must be allowed to call from ip.
 func (s *AuthService) verifyAssertion(ctx context.Context, op audit.EventType, compact, typ, ip, userAgent string) (acceptedAssertion, error) {
-	if !s.cfg.AgentsEnabled {
-		return acceptedAssertion{}, ErrAgentsDisabled
+	if !s.cfg.NonHumanIdentitiesEnabled {
+		return acceptedAssertion{}, ErrNonHumanIdentitiesDisabled
 	}
 	store := s.repo(ctx)
 	unverified, err := jwt.ReadNonHumanIdentityAssertion(compact)
@@ -130,7 +130,7 @@ func (s *AuthService) verifyAssertion(ctx context.Context, op audit.EventType, c
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return acceptedAssertion{}, fmt.Errorf("read identity: %w", err)
 	}
-	if !identity.IsAgent() {
+	if !identity.IsNonHumanIdentity() {
 		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedKeyUnknown), ip, userAgent)
 	}
 	states, err := store.GetNonHumanIdentityStates(ctx, []string{identity.ID})

@@ -59,7 +59,7 @@ func withTenantsProject(selfService bool) context.Context {
 func TestCreateTenant_CreatesClaimedTenantOwnedByCaller(t *testing.T) {
 	f := newSelfServiceFixture(&config.Config{})
 
-	out, err := f.svc.CreateTenant(withTenantsProject(true), ssOwnerID, "  Acme Robotics  ", "203.0.113.7", "test-agent")
+	out, err := f.svc.CreateTenant(withTenantsProject(true), ssOwnerID, "  Acme Robotics  ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	require.NotNil(t, out.Tenant)
@@ -142,7 +142,7 @@ func TestCreateTenant_RejectsBadNames(t *testing.T) {
 }
 
 // Each account that may not own a tenant is refused: one that is not an
-// active person as not permitted, and one whose email is unverified as
+// active human as not permitted, and one whose email is unverified as
 // needing that verification.
 func TestCreateTenant_RefusesAccountsThatCannotOwn(t *testing.T) {
 	f := newSelfServiceFixture(&config.Config{})

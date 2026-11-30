@@ -138,13 +138,14 @@ func TestRedesign_InviteOnly_InvitedAddressSignsUpAndAccepts(t *testing.T) {
 }
 
 // TestRedesign_InviteOnly_SelfServiceTenantInvitationAdmitsNobody: with
-// self-service tenants on, a person who makes a tenant and invites someone does
-// not let them into an invite-only project, even with admit_tenant_invitations.
+// self-service tenants on, a human who makes a tenant and invites someone does
+// not let them into an invite-only project, even with
+// admit_tenant_invitations.
 func TestRedesign_InviteOnly_SelfServiceTenantInvitationAdmitsNobody(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) { c.SelfServiceTenantsEnabled = true })
 	ctx := context.Background()
 	maker := signupVerifiedUser(t, h, fmt.Sprintf("maker-%d@example-corp.com", time.Now().UnixNano()))
-	made, err := maker.client.CreateTenant(ctx, connect.NewRequest(&identitypb.CreateTenantRequest{Name: "Made by a person"}))
+	made, err := maker.client.CreateTenant(ctx, connect.NewRequest(&identitypb.CreateTenantRequest{Name: "Made by a human"}))
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}

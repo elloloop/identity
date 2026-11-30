@@ -239,7 +239,7 @@ func TestProjectUserRPCs_MemberManagesUsers(t *testing.T) {
 	assert.Equal(t, "guest", invited.Msg.GetUser().GetRole())
 
 	// The message an owner is sent has no field for a credential or for a
-	// person's age or guardian: every field it has is named here, so one
+	// human's age or guardian: every field it has is named here, so one
 	// added later is a decision somebody made.
 	fields := (&identitypb.ProjectUser{}).ProtoReflect().Descriptor().Fields()
 	var names []string
@@ -248,7 +248,7 @@ func TestProjectUserRPCs_MemberManagesUsers(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"user_id", "email", "username", "name", "role", "status", "email_verified",
-		"agent", "child", "created_at", "last_login_at",
+		"non_human_identity", "child", "created_at", "last_login_at",
 	}, names)
 	for _, response := range []fmt.Stringer{invited.Msg, updated.Msg, read.Msg} {
 		assert.NotContains(t, response.String(), "token")

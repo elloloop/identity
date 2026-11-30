@@ -40,7 +40,7 @@ func TestGetCurrentUser_PersistedAgeProfileBothCodecs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Seed the backing store so a fresh request cannot reuse a signup's derived fields.
-			id, err := h.Repo.CreateUser(ctx, &service.User{Email: tc.name + "@example.test", Kind: service.UserKindPerson, Status: service.StatusActive, Role: "member", DateOfBirthMs: tc.dob})
+			id, err := h.Repo.CreateUser(ctx, &service.User{Email: tc.name + "@example.test", Kind: service.UserKindHuman, Status: service.StatusActive, Role: "member", DateOfBirthMs: tc.dob})
 			require.NoError(t, err)
 			token, err := h.Signer.SignAccessToken(ctx, jwt.Claims{Sub: id, Tenant: h.TenantID, Project: projectID, Role: "member"}, time.Minute)
 			require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestGetCurrentUser_PersistedAgeProfileBothCodecs(t *testing.T) {
 					require.NoError(t, err)
 					user := response.Msg.GetUser()
 					require.Equal(t, id, user.GetId())
-					require.Equal(t, identitypb.UserKind_USER_KIND_PERSON, user.GetKind())
+					require.Equal(t, identitypb.UserKind_USER_KIND_HUMAN, user.GetKind())
 					require.Equal(t, identitypb.UserStatus_USER_STATUS_ACTIVE, user.GetStatus())
 					require.Equal(t, tc.band, user.GetAgeBand())
 					require.Equal(t, tc.minor, user.GetIsMinor())

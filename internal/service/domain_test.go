@@ -780,7 +780,7 @@ func (f *fakeMembershipStore) activeTenant(m *TenantMembership, projectID, userI
 // MatchTenantMemberPhones mirrors the postgres store: ErrNotFound for a
 // tenant the project does not hold, nobody for one that is not claimed, and
 // otherwise every member the active-tenant reads admit (a domain one by its
-// account's verified email) whose account is an active person's with a
+// account's verified email) whose account is an active human's with a
 // verified number hashing to one of phoneHashes, in id order.
 func (f *fakeMembershipStore) MatchTenantMemberPhones(_ context.Context, projectID, tenantID string, phoneHashes [][]byte) ([]string, error) {
 	if f.listErr != nil {
@@ -802,7 +802,7 @@ func (f *fakeMembershipStore) MatchTenantMemberPhones(_ context.Context, project
 			continue
 		}
 		u := f.accounts.byID[f.accounts.key(projectID, m.UserID)]
-		if u == nil || u.IsAnonymous || u.IsAgent() || !isActiveStatus(u.Status) || !u.PhoneVerified || u.PhoneNumber == "" {
+		if u == nil || u.IsAnonymous || u.IsNonHumanIdentity() || !isActiveStatus(u.Status) || !u.PhoneVerified || u.PhoneNumber == "" {
 			continue
 		}
 		if f.activeTenant(m, projectID, m.UserID, verifiedEmailDomain(u)) == nil {

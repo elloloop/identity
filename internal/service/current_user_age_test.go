@@ -31,7 +31,7 @@ func TestGetCurrentUser_DerivesAgeFromStoredDOB(t *testing.T) {
 			repo := newFakeRepo()
 			svc := newTestAuthService(t, repo)
 			enableAgeGate(t, svc, false)
-			id, err := repo.CreateUser(ctx, &User{Email: "profile@example.test", Kind: UserKindPerson, Status: StatusActive, DateOfBirthMs: tc.dob})
+			id, err := repo.CreateUser(ctx, &User{Email: "profile@example.test", Kind: UserKindHuman, Status: StatusActive, DateOfBirthMs: tc.dob})
 			require.NoError(t, err)
 			got, err := svc.GetCurrentUser(ctx, id)
 			require.NoError(t, err)
@@ -58,7 +58,7 @@ func TestGetCurrentUser_UsesLiveProjectAgePolicy(t *testing.T) {
 	require.NoError(t, err)
 	project := &AdminProject{ID: svc.cfg.DefaultProjectID, Jurisdictions: policy.Jurisdictions}
 	svc.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{project.ID: project}})
-	id, err := repo.CreateUser(ctx, &User{Email: "profile@example.test", Kind: UserKindPerson, Status: StatusActive, DateOfBirthMs: new(dobAgeMs(16)), Market: "IN"})
+	id, err := repo.CreateUser(ctx, &User{Email: "profile@example.test", Kind: UserKindHuman, Status: StatusActive, DateOfBirthMs: new(dobAgeMs(16)), Market: "IN"})
 	require.NoError(t, err)
 	got, err := svc.GetCurrentUser(ctx, id)
 	require.NoError(t, err)

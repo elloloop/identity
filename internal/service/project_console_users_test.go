@@ -144,7 +144,7 @@ func TestProjectUsers_ListIsBounded(t *testing.T) {
 func TestProjectUsers_ViewLeavesOutSecretsAndChildDetails(t *testing.T) {
 	allowed := map[string]bool{
 		"ID": true, "Email": true, "Username": true, "Name": true, "Role": true, "Status": true,
-		"EmailVerified": true, "Agent": true, "Child": true, "CreatedAt": true, "LastLoginAtMs": true,
+		"EmailVerified": true, "NonHumanIdentity": true, "Child": true, "CreatedAt": true, "LastLoginAtMs": true,
 	}
 	view := reflect.TypeFor[ProjectUser]()
 	for i := range view.NumField() {
@@ -375,11 +375,11 @@ func TestProjectUsers_ActOnlyOnTheProjectsOwnAccounts(t *testing.T) {
 
 func TestProjectUsers_Invite(t *testing.T) {
 	f := newUsersFixture(t)
-	invited, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, " New.Person@Example.com ", "", "guest")
+	invited, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, " New.Human@Example.com ", "", "guest")
 	if err != nil {
 		t.Fatalf("InviteProjectUser: %v", err)
 	}
-	if !sent || invited.Email != "new.person@example.com" || invited.Status != StatusInvited || invited.Role != "guest" {
+	if !sent || invited.Email != "new.human@example.com" || invited.Status != StatusInvited || invited.Role != "guest" {
 		t.Errorf("invited = %+v sent = %v, want a guest waiting for its invitation", invited, sent)
 	}
 	if f.status(testUsersProject, invited.ID) != StatusInvited {
@@ -388,7 +388,7 @@ func TestProjectUsers_Invite(t *testing.T) {
 	if nodes, _ := f.dbs.of(testConsoleProject).QueryNodes(context.Background(), "", "", typeUser, nil); len(nodes) != 0 {
 		t.Error("the account was created in the developer project")
 	}
-	if len(f.mail.sent) != 1 || f.mail.sent[0].To != "new.person@example.com" || !strings.Contains(f.mail.sent[0].Text, appAuthPathPrefix+emailLinkPageAcceptInvitation+"?token=") {
+	if len(f.mail.sent) != 1 || f.mail.sent[0].To != "new.human@example.com" || !strings.Contains(f.mail.sent[0].Text, appAuthPathPrefix+emailLinkPageAcceptInvitation+"?token=") {
 		t.Fatalf("mail = %+v, want the project's invitation link sent to the address", f.mail.sent)
 	}
 	events := f.auditOf(audit.EventUserInvited)
@@ -397,7 +397,7 @@ func TestProjectUsers_Invite(t *testing.T) {
 	}
 
 	// The address still waits: inviting it again sends a new link.
-	again, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.person@example.com", "", "admin")
+	again, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.human@example.com", "", "admin")
 	if err != nil || !sent || again.ID != invited.ID || again.Role != "guest" || len(f.mail.sent) != 2 {
 		t.Fatalf("a second invitation: %+v sent %v err %v (%d mails), want the same account, its role kept, mailed again", again, sent, err, len(f.mail.sent))
 	}

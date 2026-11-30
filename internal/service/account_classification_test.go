@@ -20,9 +20,9 @@ func TestAccountClassificationLiveStandingOnly(t *testing.T) {
 	svc := NewAccountClassificationService(f.store, auth)
 	key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
-	adult := seedPerson(repo, "adult@example.test")
+	adult := seedHuman(repo, "adult@example.test")
 	adult.DateOfBirthMs = new(dobAgeMs(35))
-	child := seedPerson(repo, "minor@example.test")
+	child := seedHuman(repo, "minor@example.test")
 	child.DateOfBirthMs = new(dobAgeMs(8))
 	check := func(id string, want AccountClassification) {
 		t.Helper()
@@ -46,13 +46,13 @@ func TestAccountClassificationLiveStandingOnly(t *testing.T) {
 	child.IsAnonymous = true
 	check(child.ID, AccountClassificationDenied)
 	child.IsAnonymous = false
-	child.Kind = UserKindAgent
+	child.Kind = UserKindNonHuman
 	check(child.ID, AccountClassificationDenied)
 	child.Kind = ""
 	check(child.ID, AccountClassificationDenied)
 	child.Kind = "unknown_kind"
 	check(child.ID, AccountClassificationDenied)
-	child.Kind = UserKindPerson
+	child.Kind = UserKindHuman
 	child.MergedIntoUserID = adult.ID
 	check(child.ID, AccountClassificationDenied)
 	child.MergedIntoUserID = ""
@@ -80,7 +80,7 @@ func TestAccountClassificationCredentialsIsolationAndOutages(t *testing.T) {
 	svc := NewAccountClassificationService(f.store, auth)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
 	key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
-	adult := seedPerson(repo, "adult@example.test")
+	adult := seedHuman(repo, "adult@example.test")
 	adult.DateOfBirthMs = new(dobAgeMs(35))
 	for _, kind := range []string{CredentialKindDirectoryReader, CredentialKindManagedChildReader, CredentialKindSecret, CredentialKindPublishable, CredentialKindTenantOperator} {
 		other := f.mint(t, dirTestProjectA, kind)
@@ -136,7 +136,7 @@ func TestAccountClassificationCredentialsIsolationAndOutages(t *testing.T) {
 }
 
 func TestAccountClassificationExactIDBounds(t *testing.T) {
-	for _, ids := range [][]string{nil, {}, {""}, {"a", "b", "c"}, {"a", "a"}, {" person"}, {"person "}, {"a\nb"}, {"a\x00b"}, {"person@example.test"}, {strings.Repeat("x", maxAccountClassificationIDBytes+1)}} {
+	for _, ids := range [][]string{nil, {}, {""}, {"a", "b", "c"}, {"a", "a"}, {" human"}, {"human "}, {"a\nb"}, {"a\x00b"}, {"human@example.test"}, {strings.Repeat("x", maxAccountClassificationIDBytes+1)}} {
 		require.True(t, errors.Is(validateAccountClassificationIDs(ids), ErrInvalidArgument), "input must be refused")
 	}
 	require.NoError(t, validateAccountClassificationIDs([]string{"user-1", "user-2"}))
@@ -169,7 +169,7 @@ func TestAccountClassificationRequiresEnabledKnownAge(t *testing.T) {
 			auth := newTestAuthService(t, repo)
 			auth.defaultRepo = f.repos
 			auth.ageGate = tc.gate
-			user := seedPerson(repo, "adult@example.test")
+			user := seedHuman(repo, "adult@example.test")
 			user.DateOfBirthMs = new(dobAgeMs(35))
 			key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
 			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
@@ -190,7 +190,7 @@ func TestAccountClassificationRefreshesProjectJurisdiction(t *testing.T) {
 		Default: "EX", Thresholds: map[string]JurisdictionThresholds{"EX": {ChildMaxAge: 12, AdultAge: 21}},
 	}}
 	auth.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{project.ID: project}})
-	user := seedPerson(repo, "profile@example.test")
+	user := seedHuman(repo, "profile@example.test")
 	user.DateOfBirthMs = new(dobAgeMs(19))
 	key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})

@@ -190,14 +190,14 @@ func TestNonHumanIdentityControls_LowerRoleCannotExtendReach(t *testing.T) {
 	require.NoError(t, networks(admin, "192.0.2.0/24"))
 
 	requireRefusedAs(t, "a member adding a key to an admin identity", addKey(owner, addKeyRequest(identity, newKey(t))), connect.CodePermissionDenied)
-	_, err := owner.client.TransferAgent(ctx, connect.NewRequest(&identitypb.TransferAgentRequest{AgentUserId: identity, NewOwnerUserId: recipient.id}))
+	_, err := owner.client.TransferNonHumanIdentity(ctx, connect.NewRequest(&identitypb.TransferNonHumanIdentityRequest{NonHumanIdentityId: identity, NewOwnerUserId: recipient.id}))
 	requireRefusedAs(t, "a member transferring an admin identity", err, connect.CodePermissionDenied)
 	requireRefusedAs(t, "a member widening an admin identity's networks", networks(owner, "192.0.2.0/24", "198.51.100.0/24"), connect.CodePermissionDenied)
 	requireRefusedAs(t, "a member removing an admin identity's networks", networks(owner), connect.CodePermissionDenied)
 
-	_, err = admin.client.TransferAgent(ctx, connect.NewRequest(&identitypb.TransferAgentRequest{AgentUserId: identity, NewOwnerUserId: recipient.id}))
+	_, err = admin.client.TransferNonHumanIdentity(ctx, connect.NewRequest(&identitypb.TransferNonHumanIdentityRequest{NonHumanIdentityId: identity, NewOwnerUserId: recipient.id}))
 	require.NoError(t, err)
-	_, err = recipient.client.AcceptAgentTransfer(ctx, connect.NewRequest(&identitypb.AcceptAgentTransferRequest{AgentUserId: identity}))
+	_, err = recipient.client.AcceptNonHumanIdentityTransfer(ctx, connect.NewRequest(&identitypb.AcceptNonHumanIdentityTransferRequest{NonHumanIdentityId: identity}))
 	requireRefusedAs(t, "a member accepting an admin identity", err, connect.CodePermissionDenied)
 
 	// Reducing its power is allowed.
@@ -206,11 +206,11 @@ func TestNonHumanIdentityControls_LowerRoleCannotExtendReach(t *testing.T) {
 	require.NoError(t, err)
 	_, err = owner.client.RevokeNonHumanIdentityKey(ctx, connect.NewRequest(&identitypb.RevokeNonHumanIdentityKeyRequest{NonHumanIdentityId: identity, KeyId: key.ID}))
 	require.NoError(t, err)
-	_, err = owner.client.DeactivateAgent(ctx, connect.NewRequest(&identitypb.DeactivateAgentRequest{AgentUserId: identity}))
+	_, err = owner.client.DeactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	require.NoError(t, err)
-	_, err = owner.client.ReactivateAgent(ctx, connect.NewRequest(&identitypb.ReactivateAgentRequest{AgentUserId: identity}))
+	_, err = owner.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	requireRefusedAs(t, "a member reactivating an admin identity", err, connect.CodePermissionDenied)
-	_, err = admin.client.ReactivateAgent(ctx, connect.NewRequest(&identitypb.ReactivateAgentRequest{AgentUserId: identity}))
+	_, err = admin.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 	require.NoError(t, err)
 }
 
@@ -226,8 +226,8 @@ func TestNonHumanIdentityControls_NoAuthorityOverOtherIdentities(t *testing.T) {
 	c := s.AuthedClient(s.mustSignIn(t, actor, key).GetAccessToken())
 
 	for name, call := range map[string]func() error{
-		"CreateAgent": func() error {
-			_, err := c.CreateAgent(ctx, connect.NewRequest(&identitypb.CreateAgentRequest{Name: "spawn"}))
+		"CreateNonHumanIdentity": func() error {
+			_, err := c.CreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.CreateNonHumanIdentityRequest{Name: "spawn"}))
 			return err
 		},
 		"ListNonHumanIdentityKeys": func() error {
@@ -250,18 +250,18 @@ func TestNonHumanIdentityControls_NoAuthorityOverOtherIdentities(t *testing.T) {
 			_, err := c.SuspendNonHumanIdentities(ctx, connect.NewRequest(&identitypb.SuspendNonHumanIdentitiesRequest{Scope: &identitypb.SuspendNonHumanIdentitiesRequest_Project{Project: true}}))
 			return err
 		},
-		"DeactivateAgent": func() error {
-			_, err := c.DeactivateAgent(ctx, connect.NewRequest(&identitypb.DeactivateAgentRequest{AgentUserId: target}))
+		"DeactivateNonHumanIdentity": func() error {
+			_, err := c.DeactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: target}))
 			return err
 		},
-		"DeleteAgent": func() error {
-			_, err := c.DeleteAgent(ctx, connect.NewRequest(&identitypb.DeleteAgentRequest{AgentUserId: target}))
+		"DeleteNonHumanIdentity": func() error {
+			_, err := c.DeleteNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeleteNonHumanIdentityRequest{NonHumanIdentityId: target}))
 			return err
 		},
 	} {
 		requireRefusedAs(t, name, call(), connect.CodePermissionDenied)
 	}
-	_, err := owner.client.TransferAgent(ctx, connect.NewRequest(&identitypb.TransferAgentRequest{AgentUserId: target, NewOwnerUserId: actor}))
+	_, err := owner.client.TransferNonHumanIdentity(ctx, connect.NewRequest(&identitypb.TransferNonHumanIdentityRequest{NonHumanIdentityId: target, NewOwnerUserId: actor}))
 	requireRefusedAs(t, "offering an identity to a non-human identity", err, connect.CodeInvalidArgument, connect.CodePermissionDenied, connect.CodeFailedPrecondition)
 	s.mustSignIn(t, target, targetKey)
 }
@@ -532,12 +532,12 @@ func TestNonHumanIdentityControls_RecoveryHoldRefusesStateChanges(t *testing.T) 
 			_, err := c.SuspendNonHumanIdentities(ctx, connect.NewRequest(&identitypb.SuspendNonHumanIdentitiesRequest{Scope: &identitypb.SuspendNonHumanIdentitiesRequest_OwnerUserId{OwnerUserId: owner.id}}))
 			return err
 		},
-		"DeactivateAgent": func() error {
-			_, err := c.DeactivateAgent(ctx, connect.NewRequest(&identitypb.DeactivateAgentRequest{AgentUserId: identity}))
+		"DeactivateNonHumanIdentity": func() error {
+			_, err := c.DeactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 			return err
 		},
-		"DeleteAgent": func() error {
-			_, err := c.DeleteAgent(ctx, connect.NewRequest(&identitypb.DeleteAgentRequest{AgentUserId: identity}))
+		"DeleteNonHumanIdentity": func() error {
+			_, err := c.DeleteNonHumanIdentity(ctx, connect.NewRequest(&identitypb.DeleteNonHumanIdentityRequest{NonHumanIdentityId: identity}))
 			return err
 		},
 	} {
@@ -599,7 +599,7 @@ func TestNonHumanIdentityAdmin_GenericUserAdminCannotReachOtherIdentities(t *tes
 	killed, other := s.identity(t, owner), s.identity(t, owner)
 	_, err := owner.client.SuspendNonHumanIdentities(ctx, connect.NewRequest(&identitypb.SuspendNonHumanIdentitiesRequest{Scope: &identitypb.SuspendNonHumanIdentitiesRequest_OwnerUserId{OwnerUserId: owner.id}}))
 	require.NoError(t, err)
-	_, err = admin.client.ReactivateAgent(ctx, connect.NewRequest(&identitypb.ReactivateAgentRequest{AgentUserId: other}))
+	_, err = admin.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: other}))
 	require.NoError(t, err)
 
 	_, err = c.ReactivateUser(ctx, connect.NewRequest(&identitypb.ReactivateUserRequest{UserId: killed}))

@@ -57,9 +57,9 @@ type Claims struct {
 	// says what the account was when the token was minted; the account's
 	// record, not the claim, decides what it may do.
 	Managed bool `json:"managed,omitempty"`
-	// Kind is "agent" on a token whose subject is an agent account (a
-	// non-human account a person owns) and absent otherwise: an absent kind
-	// means a person.
+	// Kind is "non_human" on a token whose subject is a non-human identity (a
+	// non-human account a human owns) and absent otherwise: an absent kind
+	// means a human.
 	// Downstream services MUST read it before granting anything that assumes
 	// a human at the keyboard.
 	Kind     string   `json:"kind,omitempty"`

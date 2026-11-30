@@ -263,9 +263,9 @@ func (s *AuthService) touchAnonymousActivity(ctx context.Context, u *User) {
 // A lookup failure refuses too: guessing "probably not anonymous" is the
 // direction that loses data.
 //
-// An agent account is refused too, with ErrAgentCredential: it has no
-// sign-in method by construction, and a credential attached to it would be
-// one.
+// A non-human identity is refused too, with ErrNonHumanIdentityCredential: it
+// has no sign-in method by construction, and a credential attached to it would
+// be one.
 //
 // BeginIdentityVerification enforces the same refusal inside its own service
 // (it cannot reach this helper): not a credential, but a paid provider call
@@ -276,8 +276,8 @@ func (s *AuthService) refuseCredentialAttach(ctx context.Context, userID string)
 	if err != nil {
 		return err
 	}
-	if u.IsAgent() {
-		return ErrAgentCredential
+	if u.IsNonHumanIdentity() {
+		return ErrNonHumanIdentityCredential
 	}
 	if u != nil && u.IsAnonymous {
 		return fmt.Errorf(

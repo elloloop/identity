@@ -92,7 +92,7 @@ func servedConsole(t *testing.T) consoleMarkup {
 	return parseConsole(t, rec.Body.String())
 }
 
-// The page signs a person in and holds their tokens, so every answer carries
+// The page signs a human in and holds their tokens, so every answer carries
 // its protections and a policy that admits nothing but the page's own style
 // and script.
 func TestConsoleServesThePageWithItsProtections(t *testing.T) {
@@ -189,7 +189,7 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 	}
 }
 
-// An option the page is given and never reads tells the person nothing: the
+// An option the page is given and never reads tells the human nothing: the
 // script decides what to offer and what to say from each of them.
 func TestConsoleScriptReadsEveryOption(t *testing.T) {
 	script := servedConsole(t).script
@@ -388,7 +388,7 @@ func TestConsoleScriptKeepsTokensOutOfStorage(t *testing.T) {
 }
 
 // The page signs people up itself, except where the server asks for a check
-// that a person is human at sign-up, which only the server's own sign-in page
+// that a human is human at sign-up, which only the server's own sign-in page
 // can show; where the developer project lets nobody sign up, it offers no way.
 func TestConsoleSignUp(t *testing.T) {
 	for _, tc := range []struct {

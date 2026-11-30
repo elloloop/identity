@@ -89,12 +89,12 @@ func (r *Repo) markReactivatedLocked(before *service.User, after *service.User) 
 // unowned from now.
 func (r *Repo) markOrphansLocked(userID string) {
 	owner := r.users[userID]
-	if owner == nil || owner.IsAgent() {
+	if owner == nil || owner.IsNonHumanIdentity() {
 		return
 	}
 	nowMs := r.nowMs()
 	for _, u := range r.users {
-		if u.IsAgent() && u.OwnerUserID == userID {
+		if u.IsNonHumanIdentity() && u.OwnerUserID == userID {
 			r.stateLocked(u.ID).UnownedSinceMs = nowMs
 		}
 	}

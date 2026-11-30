@@ -16,12 +16,12 @@ import (
 // carries, the gate decides as it would without them.
 func TestNonHumanIdentityGate_IgnoresIdentityHeaders(t *testing.T) {
 	spoofs := map[string]map[string]string{
-		"claims_a_human_admin":        {"X-Authenticated-Kind": service.UserKindPerson, "X-Authenticated-Role": service.RoleAdmin},
-		"claims_a_non_human_identity": {"X-Authenticated-Kind": service.UserKindAgent, "X-Authenticated-Role": service.RoleMember},
+		"claims_a_human_admin":        {"X-Authenticated-Kind": service.UserKindHuman, "X-Authenticated-Role": service.RoleAdmin},
+		"claims_a_non_human_identity": {"X-Authenticated-Kind": service.UserKindNonHuman, "X-Authenticated-Role": service.RoleMember},
 		"claims_an_unknown_kind":      {"X-Authenticated-Kind": "robot"},
 	}
-	human := &VerifiedCaller{Kind: service.UserKindPerson, Role: service.RoleMember}
-	identity := &VerifiedCaller{Kind: service.UserKindAgent, Role: service.RoleMember}
+	human := &VerifiedCaller{Kind: service.UserKindHuman, Role: service.RoleMember}
+	identity := &VerifiedCaller{Kind: service.UserKindNonHuman, Role: service.RoleMember}
 	for _, tc := range []struct {
 		name   string
 		path   string

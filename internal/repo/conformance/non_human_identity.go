@@ -103,31 +103,31 @@ func (e *nonHumanEnv) near(what string, got, want int64) {
 	}
 }
 
-func (e *nonHumanEnv) person() string {
+func (e *nonHumanEnv) human() string {
 	e.t.Helper()
 	e.n++
 	id, err := e.repo.CreateUser(e.ctx, &service.User{Status: service.StatusActive, Role: "member", Email: fmt.Sprintf("owner-%d@example.com", e.n)})
 	if err != nil {
-		e.t.Fatalf("CreateUser(person): %v", err)
+		e.t.Fatalf("CreateUser(human): %v", err)
 	}
 	return id
 }
 
-func (e *nonHumanEnv) agent(ownerID string) string {
+func (e *nonHumanEnv) nonHumanIdentity(ownerID string) string {
 	e.t.Helper()
 	e.n++
 	id, err := e.repo.CreateUser(e.ctx, &service.User{
 		Status: service.StatusActive, Role: "member", Name: fmt.Sprintf("identity-%d", e.n),
-		Kind: service.UserKindAgent, OwnerUserID: ownerID,
+		Kind: service.UserKindNonHuman, OwnerUserID: ownerID,
 	})
 	if err != nil {
-		e.t.Fatalf("CreateUser(agent): %v", err)
+		e.t.Fatalf("CreateUser(non-human identity): %v", err)
 	}
 	return id
 }
 
 // identity is a new non-human identity with a new owner.
-func (e *nonHumanEnv) identity() string { return e.agent(e.person()) }
+func (e *nonHumanEnv) identity() string { return e.nonHumanIdentity(e.human()) }
 
 // isAccount reports whether id is an account of e's project.
 func (e *nonHumanEnv) isAccount(id string) bool {
@@ -164,14 +164,14 @@ func (e *nonHumanEnv) foreignTo(home *nonHumanEnv, create func() string) string 
 // of home's.
 func (e *nonHumanEnv) foreignIdentity(home *nonHumanEnv) string {
 	e.t.Helper()
-	owner := e.person()
-	return e.foreignTo(home, func() string { return e.agent(owner) })
+	owner := e.human()
+	return e.foreignTo(home, func() string { return e.nonHumanIdentity(owner) })
 }
 
-// foreignPerson is a person of e's project that is no account of home's.
-func (e *nonHumanEnv) foreignPerson(home *nonHumanEnv) string {
+// foreignHuman is a human of e's project that is no account of home's.
+func (e *nonHumanEnv) foreignHuman(home *nonHumanEnv) string {
 	e.t.Helper()
-	return e.foreignTo(home, e.person)
+	return e.foreignTo(home, e.human)
 }
 
 // mustNotHold fails the case unless id is no account of e's project.
@@ -242,7 +242,7 @@ func (e *nonHumanEnv) tenant(name, identityID string) string {
 func (e *nonHumanEnv) createSession(identityID, keyID, sid string, limits service.NonHumanIdentitySessionLimits) *service.NonHumanIdentitySession {
 	e.t.Helper()
 	session, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{
-		SID: sid, IdentityID: identityID, KeyID: keyID, TenantID: e.tenant("tenant-1", identityID), IPAddress: "192.0.2.7", UserAgent: "agent/1",
+		SID: sid, IdentityID: identityID, KeyID: keyID, TenantID: e.tenant("tenant-1", identityID), IPAddress: "192.0.2.7", UserAgent: "non-human-identity/1",
 	}, limits)
 	if err != nil {
 		e.t.Fatalf("CreateNonHumanIdentitySession(%q): %v", sid, err)
@@ -720,10 +720,11 @@ func runNonHumanAssertions(t *testing.T, driver Driver) {
 		e.reactivate(id)
 		e.mustUse(id, key.ID, "j-1")
 
-		// A person can hold a key, as any account can, and still never signs in by it.
-		person := e.person()
-		personKey := e.addKey(person, time.Hour)
-		e.wantRefusal(service.NonHumanIdentityRefusedIdentityInactive, e.assertion(person, personKey.ID, "j-2"))
+		// A human can hold a key, as any account can, and still never signs in
+		// by it.
+		human := e.human()
+		humanKey := e.addKey(human, time.Hour)
+		e.wantRefusal(service.NonHumanIdentityRefusedIdentityInactive, e.assertion(human, humanKey.ID, "j-2"))
 	})
 
 	t.Run("OneOfConcurrentUsesOfOneIdIsAccepted", func(t *testing.T) {
@@ -1012,9 +1013,9 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 			t.Fatalf("ListNonHumanIdentitySessions = (%v, %v), want none", listed, err)
 		}
 
-		person := e.person()
-		_, err = e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-person", IdentityID: person, KeyID: key.ID}, limits)
-		wantErr(t, "a session for a person", err, service.ErrNonHumanIdentityNotActive)
+		human := e.human()
+		_, err = e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-human", IdentityID: human, KeyID: key.ID}, limits)
+		wantErr(t, "a session for a human", err, service.ErrNonHumanIdentityNotActive)
 
 		e.reactivate(id)
 		if session := e.createSession(id, key.ID, "sid-again", limits); session.SID != "sid-again" {
@@ -1029,7 +1030,7 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 		now := e.now()
 		session := e.createSession(id, key.ID, "sid-1", limits)
 		if session.SID != "sid-1" || session.IdentityID != id || session.KeyID != key.ID || session.TenantID != e.tenant("tenant-1", id) ||
-			session.IPAddress != "192.0.2.7" || session.UserAgent != "agent/1" {
+			session.IPAddress != "192.0.2.7" || session.UserAgent != "non-human-identity/1" {
 			t.Fatalf("session = %+v, want what was given", session)
 		}
 		e.near("CreatedAtMs", session.CreatedAtMs, now)
@@ -1418,9 +1419,9 @@ func runNonHumanState(t *testing.T, driver Driver) {
 func runNonHumanOrphans(t *testing.T, driver Driver) {
 	t.Run("DeletingTheOwnerStampsTheIdentitiesAndLeavesThem", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner, bystander := e.person(), e.person()
-		first, second := e.agent(owner), e.agent(owner)
-		kept := e.agent(bystander)
+		owner, bystander := e.human(), e.human()
+		first, second := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
+		kept := e.nonHumanIdentity(bystander)
 		now := e.now()
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
@@ -1434,8 +1435,8 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 		if got := e.state(kept).UnownedSinceMs; got != 0 {
 			t.Fatalf("another owner's identity UnownedSinceMs = %d, want 0", got)
 		}
-		// Deleting a person who owns nothing, or an identity, stamps nobody.
-		if err := e.repo.DeleteUser(e.ctx, e.person()); err != nil {
+		// Deleting a human who owns nothing, or an identity, stamps nobody.
+		if err := e.repo.DeleteUser(e.ctx, e.human()); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
 		}
 		if err := e.repo.DeleteUser(e.ctx, kept); err != nil {
@@ -1448,8 +1449,8 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 
 	t.Run("AnOwnerChangeClearsTheStamp", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner, successor := e.person(), e.person()
-		reassigned, offered, declined := e.agent(owner), e.agent(owner), e.agent(owner)
+		owner, successor := e.human(), e.human()
+		reassigned, offered, declined := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
 		}
@@ -1459,20 +1460,20 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 			}
 		}
 		now := e.now()
-		if ok, err := e.repo.SetAgentOwnership(e.ctx, reassigned, owner, successor, "", now); err != nil || !ok {
-			t.Fatalf("SetAgentOwnership = (%v, %v)", ok, err)
+		if ok, err := e.repo.SetNonHumanIdentityOwnership(e.ctx, reassigned, owner, successor, "", now); err != nil || !ok {
+			t.Fatalf("SetNonHumanIdentityOwnership = (%v, %v)", ok, err)
 		}
 		if got := e.state(reassigned).UnownedSinceMs; got != 0 {
-			t.Fatalf("after SetAgentOwnership UnownedSinceMs = %d, want 0", got)
+			t.Fatalf("after SetNonHumanIdentityOwnership UnownedSinceMs = %d, want 0", got)
 		}
 
 		for _, id := range []string{offered, declined} {
-			if ok, err := e.repo.SetAgentOwnership(e.ctx, id, owner, owner, successor, now); err != nil || !ok {
-				t.Fatalf("SetAgentOwnership(offer) = (%v, %v)", ok, err)
+			if ok, err := e.repo.SetNonHumanIdentityOwnership(e.ctx, id, owner, owner, successor, now); err != nil || !ok {
+				t.Fatalf("SetNonHumanIdentityOwnership(offer) = (%v, %v)", ok, err)
 			}
 		}
-		if ok, err := e.repo.SettleAgentTransfer(e.ctx, declined, successor, false, now); err != nil || !ok {
-			t.Fatalf("SettleAgentTransfer(decline) = (%v, %v)", ok, err)
+		if ok, err := e.repo.SettleNonHumanIdentityTransfer(e.ctx, declined, successor, false, now); err != nil || !ok {
+			t.Fatalf("SettleNonHumanIdentityTransfer(decline) = (%v, %v)", ok, err)
 		}
 		if e.state(declined).UnownedSinceMs == 0 {
 			t.Fatal("declining a transfer cleared the stamp: the owner did not change")
@@ -1480,8 +1481,8 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 		if e.state(offered).UnownedSinceMs == 0 {
 			t.Fatal("an offer cleared the stamp: the owner did not change")
 		}
-		if ok, err := e.repo.SettleAgentTransfer(e.ctx, offered, successor, true, now); err != nil || !ok {
-			t.Fatalf("SettleAgentTransfer(accept) = (%v, %v)", ok, err)
+		if ok, err := e.repo.SettleNonHumanIdentityTransfer(e.ctx, offered, successor, true, now); err != nil || !ok {
+			t.Fatalf("SettleNonHumanIdentityTransfer(accept) = (%v, %v)", ok, err)
 		}
 		if got := e.state(offered).UnownedSinceMs; got != 0 {
 			t.Fatalf("after an accepted transfer UnownedSinceMs = %d, want 0", got)
@@ -1490,12 +1491,12 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 
 	t.Run("AMergeMovesAnIdentityWithoutStampingIt", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		survivor := e.person()
+		survivor := e.human()
 		retired, err := e.repo.CreateUser(e.ctx, &service.User{Status: service.StatusActive, Role: "member", Username: "retired-owner"})
 		if err != nil {
 			t.Fatalf("CreateUser: %v", err)
 		}
-		id := e.agent(retired)
+		id := e.nonHumanIdentity(retired)
 		key := e.addKey(id, time.Hour)
 		e.createSession(id, key.ID, "sid-merge", service.NonHumanIdentitySessionLimits{})
 		if err := e.repo.ApplyAccountMerge(e.ctx, service.AccountMerge{SurvivorID: survivor, OtherID: retired, AtMs: e.now()}); err != nil {
@@ -1612,8 +1613,8 @@ func runNonHumanReactivation(t *testing.T, driver Driver) {
 
 	t.Run("AnOrphanReactivatedWithoutATransferIsSuspendedAgain", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		id := e.agent(owner)
+		owner := e.human()
+		id := e.nonHumanIdentity(owner)
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
 		}
@@ -1634,15 +1635,15 @@ func runNonHumanReactivation(t *testing.T, driver Driver) {
 func runNonHumanSuspension(t *testing.T, driver Driver) {
 	t.Run("SuspendsTheActiveIdentitiesAndRevokesTheirSessions", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		ownerA, ownerB := e.person(), e.person()
-		a1, a2, a3 := e.agent(ownerA), e.agent(ownerA), e.agent(ownerA)
-		b1 := e.agent(ownerB)
-		gone := e.agent(ownerB)
+		ownerA, ownerB := e.human(), e.human()
+		a1, a2, a3 := e.nonHumanIdentity(ownerA), e.nonHumanIdentity(ownerA), e.nonHumanIdentity(ownerA)
+		b1 := e.nonHumanIdentity(ownerB)
+		gone := e.nonHumanIdentity(ownerB)
 		e.deactivate(gone)
-		person := e.person()
+		human := e.human()
 		key := e.addKey(a1, time.Hour)
 		e.createSession(a1, key.ID, "sid-nhi", service.NonHumanIdentitySessionLimits{})
-		for sid, user := range map[string]string{"sid-a2": a2, "sid-b1": b1, "sid-person": person, "sid-gone": gone} {
+		for sid, user := range map[string]string{"sid-a2": a2, "sid-b1": b1, "sid-human": human, "sid-gone": gone} {
 			if _, err := e.repo.CreateSession(e.ctx, &service.SessionRecord{SID: sid, UserID: user}); err != nil {
 				t.Fatalf("CreateSession: %v", err)
 			}
@@ -1675,8 +1676,8 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 			t.Fatalf("SuspendNonHumanIdentities: %v", err)
 		}
 		wantIDs(t, "suspended for the project", got, []string{b1})
-		e.wantStatus(person, service.StatusActive)
-		e.wantSessionRevoked("sid-person", false)
+		e.wantStatus(human, service.StatusActive)
+		e.wantSessionRevoked("sid-human", false)
 		e.wantSessionRevoked("sid-b1", true)
 		if u := e.user(gone); !u.UpdatedAt.Equal(goneUpdatedAt) {
 			t.Fatalf("an identity that was not active was written: UpdatedAt %v then %v", goneUpdatedAt, u.UpdatedAt)
@@ -1688,10 +1689,10 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 
 	t.Run("IdsAreAscending", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
+		owner := e.human()
 		var created []string
 		for range 6 {
-			created = append(created, e.agent(owner))
+			created = append(created, e.nonHumanIdentity(owner))
 		}
 		got, err := e.store.SuspendNonHumanIdentities(e.ctx, "")
 		if err != nil {
@@ -1704,8 +1705,8 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
 		b := e.other("project-b")
-		foreignOwner := b.foreignPerson(e)
-		b.agent(foreignOwner)
+		foreignOwner := b.foreignHuman(e)
+		b.nonHumanIdentity(foreignOwner)
 		got, err := e.store.SuspendNonHumanIdentities(e.ctx, foreignOwner)
 		if err != nil || len(got) != 0 {
 			t.Fatalf("SuspendNonHumanIdentities(another project's owner) = (%v, %v), want none", got, err)
@@ -1867,14 +1868,14 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 
 	t.Run("DormantOrphanedAndBoth", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		dormantID, bothID, orphanID, freshID := e.agent(owner), e.agent(owner), e.agent(owner), e.agent(e.person())
+		owner := e.human()
+		dormantID, bothID, orphanID, freshID := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner), e.nonHumanIdentity(owner), e.nonHumanIdentity(e.human())
 		key := e.addKey(dormantID, 365*day)
 		e.createSession(dormantID, key.ID, "sid-dormant", service.NonHumanIdentitySessionLimits{})
 		if _, err := e.repo.CreateSession(e.ctx, &service.SessionRecord{SID: "sid-plain", UserID: dormantID}); err != nil {
 			t.Fatalf("CreateSession: %v", err)
 		}
-		person := e.person()
+		human := e.human()
 		e.elapse(40 * day)
 		// Created 40 days ago: dormant after 30. The owner is deleted only now.
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
@@ -1896,7 +1897,7 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 			e.wantStatus(id, service.StatusDeactivated)
 		}
 		e.wantStatus(freshID, service.StatusActive)
-		e.wantStatus(person, service.StatusActive)
+		e.wantStatus(human, service.StatusActive)
 		e.wantSessionRevoked("sid-dormant", true)
 		e.wantSessionRevoked("sid-plain", true)
 		wantIDs(t, "a second sweep", append(e.sweep(policy, 100).Dormant, e.sweep(policy, 100).Orphaned...), nil)
@@ -1904,11 +1905,11 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 
 	t.Run("DormantAndOrphanedAreSeparateLists", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		stays := e.person()
-		dormantA, dormantB := e.agent(stays), e.agent(stays)
+		stays := e.human()
+		dormantA, dormantB := e.nonHumanIdentity(stays), e.nonHumanIdentity(stays)
 		e.elapse(40 * day)
-		owner := e.person()
-		orphanA, orphanB := e.agent(owner), e.agent(owner)
+		owner := e.human()
+		orphanA, orphanB := e.nonHumanIdentity(owner), e.nonHumanIdentity(owner)
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
 		}
@@ -1920,8 +1921,8 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 
 	t.Run("ZeroGraceSuspendsAnOrphanAtOnce", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		owner := e.person()
-		id := e.agent(owner)
+		owner := e.human()
+		id := e.nonHumanIdentity(owner)
 		kept := e.identity()
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)
@@ -1933,14 +1934,14 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 
 	t.Run("OneLimitCoversAllSuspensionsInIdOrder", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
-		stays := e.person()
+		stays := e.human()
 		var ids []string
 		for range 4 {
-			ids = append(ids, e.agent(stays))
+			ids = append(ids, e.nonHumanIdentity(stays))
 		}
-		owner := e.person()
+		owner := e.human()
 		for range 2 {
-			ids = append(ids, e.agent(owner))
+			ids = append(ids, e.nonHumanIdentity(owner))
 		}
 		if err := e.repo.DeleteUser(e.ctx, owner); err != nil {
 			t.Fatalf("DeleteUser: %v", err)

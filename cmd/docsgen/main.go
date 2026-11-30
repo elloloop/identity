@@ -649,7 +649,7 @@ var categoryRules = []categoryRule{
 	{"GATEWAY_TEMPLATEMSG_", "Phone / SMS verification"},
 	{"GATEWAY_ASSURANCE_", "Client assurance"},
 	{"GATEWAY_ANONYMOUS_", "Anonymous identity"},
-	{"GATEWAY_AGENTS_", "Agent accounts"},
+	{"GATEWAY_NON_HUMAN_IDENTITIES_", "Non-human identities"},
 	{"GATEWAY_AGEGATE_", "Age gating (COPPA)"},
 	{"GATEWAY_MINOR_", "Age gating (COPPA)"},
 	{"GATEWAY_GUARDIAN_", "Age gating (COPPA)"},

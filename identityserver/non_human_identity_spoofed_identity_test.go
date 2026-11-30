@@ -52,7 +52,7 @@ func startSpoofStack(t *testing.T) *spoofStack {
 	cfg.RepoDriver = "memory"
 	cfg.DefaultProjectID = "spoof-project"
 	cfg.DefaultProjectAccessMode = "open"
-	cfg.AgentsEnabled = true
+	cfg.NonHumanIdentitiesEnabled = true
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = "https://identity.example.test"
 	repo := memory.New()
@@ -70,11 +70,11 @@ func startSpoofStack(t *testing.T) *spoofStack {
 	}
 	scoped := repo.WithProject(cfg.DefaultProjectID)
 	ctx := context.Background()
-	member, err := scoped.CreateUser(ctx, &service.User{Email: "member@example.test", Status: service.StatusActive, Kind: service.UserKindPerson, Role: service.RoleMember, EmailVerified: true})
+	member, err := scoped.CreateUser(ctx, &service.User{Email: "member@example.test", Status: service.StatusActive, Kind: service.UserKindHuman, Role: service.RoleMember, EmailVerified: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, err := scoped.CreateUser(ctx, &service.User{Name: "Build runner", Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: member, Role: service.RoleMember})
+	identity, err := scoped.CreateUser(ctx, &service.User{Name: "Build runner", Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: member, Role: service.RoleMember})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func operatorNonHumanIdentityRPC(name string) bool {
 // operator call, and they leave the assertion calls as they were.
 func TestSpoofedIdentityHeaders_ChangeNothingForANonHumanIdentity(t *testing.T) {
 	s := startSpoofStack(t)
-	token := s.token(t, s.identity, service.UserKindAgent, service.RoleMember)
+	token := s.token(t, s.identity, service.UserKindNonHuman, service.RoleMember)
 	auth := map[string]string{"Authorization": "Bearer " + token}
 
 	for _, name := range append([]string{"ListUsers", "GetUser", "UpdateProfile", "ChangePassword", "CreateTenant", "DeleteMyAccount", "ExportMyData"},
@@ -186,7 +186,7 @@ func TestSpoofedIdentityHeaders_DoNotRaiseAHumansRole(t *testing.T) {
 	}
 	// And a header naming it a non-human identity does not take its own
 	// calls from it.
-	status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": auth["Authorization"], spoofedKindHeader: service.UserKindAgent})
+	status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": auth["Authorization"], spoofedKindHeader: service.UserKindNonHuman})
 	if status != http.StatusOK {
 		t.Errorf("a human's GetCurrentUser refused because of a header naming it non-human: %d", status)
 	}

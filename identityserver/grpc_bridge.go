@@ -520,48 +520,48 @@ func (b *grpcBridge) DeleteManagedChildAccount(ctx context.Context, in *identity
 	return invoke(ctx, b, in, b.h.DeleteManagedChildAccount)
 }
 
-func (b *grpcBridge) CreateAgent(ctx context.Context, in *identitypb.CreateAgentRequest) (*identitypb.CreateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.CreateAgent)
+func (b *grpcBridge) CreateNonHumanIdentity(ctx context.Context, in *identitypb.CreateNonHumanIdentityRequest) (*identitypb.CreateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.CreateNonHumanIdentity)
 }
 
-func (b *grpcBridge) ListAgents(ctx context.Context, in *identitypb.ListAgentsRequest) (*identitypb.ListAgentsResponse, error) {
-	return invoke(ctx, b, in, b.h.ListAgents)
+func (b *grpcBridge) ListNonHumanIdentities(ctx context.Context, in *identitypb.ListNonHumanIdentitiesRequest) (*identitypb.ListNonHumanIdentitiesResponse, error) {
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentities)
 }
 
-func (b *grpcBridge) UpdateAgent(ctx context.Context, in *identitypb.UpdateAgentRequest) (*identitypb.UpdateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.UpdateAgent)
+func (b *grpcBridge) UpdateNonHumanIdentity(ctx context.Context, in *identitypb.UpdateNonHumanIdentityRequest) (*identitypb.UpdateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.UpdateNonHumanIdentity)
 }
 
-func (b *grpcBridge) TransferAgent(ctx context.Context, in *identitypb.TransferAgentRequest) (*identitypb.TransferAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.TransferAgent)
+func (b *grpcBridge) TransferNonHumanIdentity(ctx context.Context, in *identitypb.TransferNonHumanIdentityRequest) (*identitypb.TransferNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.TransferNonHumanIdentity)
 }
 
-func (b *grpcBridge) AcceptAgentTransfer(ctx context.Context, in *identitypb.AcceptAgentTransferRequest) (*identitypb.AcceptAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.AcceptAgentTransfer)
+func (b *grpcBridge) AcceptNonHumanIdentityTransfer(ctx context.Context, in *identitypb.AcceptNonHumanIdentityTransferRequest) (*identitypb.AcceptNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.AcceptNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) DeclineAgentTransfer(ctx context.Context, in *identitypb.DeclineAgentTransferRequest) (*identitypb.DeclineAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.DeclineAgentTransfer)
+func (b *grpcBridge) DeclineNonHumanIdentityTransfer(ctx context.Context, in *identitypb.DeclineNonHumanIdentityTransferRequest) (*identitypb.DeclineNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.DeclineNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) CancelAgentTransfer(ctx context.Context, in *identitypb.CancelAgentTransferRequest) (*identitypb.CancelAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.CancelAgentTransfer)
+func (b *grpcBridge) CancelNonHumanIdentityTransfer(ctx context.Context, in *identitypb.CancelNonHumanIdentityTransferRequest) (*identitypb.CancelNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.CancelNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) ListIncomingAgentTransfers(ctx context.Context, in *identitypb.ListIncomingAgentTransfersRequest) (*identitypb.ListIncomingAgentTransfersResponse, error) {
-	return invoke(ctx, b, in, b.h.ListIncomingAgentTransfers)
+func (b *grpcBridge) ListIncomingNonHumanIdentityTransfers(ctx context.Context, in *identitypb.ListIncomingNonHumanIdentityTransfersRequest) (*identitypb.ListIncomingNonHumanIdentityTransfersResponse, error) {
+	return invoke(ctx, b, in, b.h.ListIncomingNonHumanIdentityTransfers)
 }
 
-func (b *grpcBridge) DeactivateAgent(ctx context.Context, in *identitypb.DeactivateAgentRequest) (*identitypb.DeactivateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.DeactivateAgent)
+func (b *grpcBridge) DeactivateNonHumanIdentity(ctx context.Context, in *identitypb.DeactivateNonHumanIdentityRequest) (*identitypb.DeactivateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.DeactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) ReactivateAgent(ctx context.Context, in *identitypb.ReactivateAgentRequest) (*identitypb.ReactivateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.ReactivateAgent)
+func (b *grpcBridge) ReactivateNonHumanIdentity(ctx context.Context, in *identitypb.ReactivateNonHumanIdentityRequest) (*identitypb.ReactivateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.ReactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) DeleteAgent(ctx context.Context, in *identitypb.DeleteAgentRequest) (*identitypb.DeleteAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.DeleteAgent)
+func (b *grpcBridge) DeleteNonHumanIdentity(ctx context.Context, in *identitypb.DeleteNonHumanIdentityRequest) (*identitypb.DeleteNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.DeleteNonHumanIdentity)
 }
 
 func (b *grpcBridge) ChangePassword(ctx context.Context, in *identitypb.ChangePasswordRequest) (*identitypb.ChangePasswordResponse, error) {
@@ -1209,20 +1209,20 @@ func (b *grpcBridge) ListOAuthClients(ctx context.Context, in *identitypb.ListOA
 	return invoke(ctx, b, in, b.h.ListOAuthClients)
 }
 
-func (b *grpcBridge) GetAgentAuthorization(ctx context.Context, in *identitypb.GetAgentAuthorizationRequest) (*identitypb.GetAgentAuthorizationResponse, error) {
-	return invoke(ctx, b, in, b.h.GetAgentAuthorization)
+func (b *grpcBridge) GetNonHumanIdentityAuthorization(ctx context.Context, in *identitypb.GetNonHumanIdentityAuthorizationRequest) (*identitypb.GetNonHumanIdentityAuthorizationResponse, error) {
+	return invoke(ctx, b, in, b.h.GetNonHumanIdentityAuthorization)
 }
 
-func (b *grpcBridge) DecideAgentAuthorization(ctx context.Context, in *identitypb.DecideAgentAuthorizationRequest) (*identitypb.DecideAgentAuthorizationResponse, error) {
-	return invoke(ctx, b, in, b.h.DecideAgentAuthorization)
+func (b *grpcBridge) DecideNonHumanIdentityAuthorization(ctx context.Context, in *identitypb.DecideNonHumanIdentityAuthorizationRequest) (*identitypb.DecideNonHumanIdentityAuthorizationResponse, error) {
+	return invoke(ctx, b, in, b.h.DecideNonHumanIdentityAuthorization)
 }
 
-func (b *grpcBridge) ListAgentDelegations(ctx context.Context, in *identitypb.ListAgentDelegationsRequest) (*identitypb.ListAgentDelegationsResponse, error) {
-	return invoke(ctx, b, in, b.h.ListAgentDelegations)
+func (b *grpcBridge) ListNonHumanIdentityDelegations(ctx context.Context, in *identitypb.ListNonHumanIdentityDelegationsRequest) (*identitypb.ListNonHumanIdentityDelegationsResponse, error) {
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentityDelegations)
 }
 
-func (b *grpcBridge) RevokeAgentDelegation(ctx context.Context, in *identitypb.RevokeAgentDelegationRequest) (*identitypb.RevokeAgentDelegationResponse, error) {
-	return invoke(ctx, b, in, b.h.RevokeAgentDelegation)
+func (b *grpcBridge) RevokeNonHumanIdentityDelegation(ctx context.Context, in *identitypb.RevokeNonHumanIdentityDelegationRequest) (*identitypb.RevokeNonHumanIdentityDelegationResponse, error) {
+	return invoke(ctx, b, in, b.h.RevokeNonHumanIdentityDelegation)
 }
 
 func (b *grpcBridge) ClassifyAccounts(ctx context.Context, in *identitypb.ClassifyAccountsRequest) (*identitypb.ClassifyAccountsResponse, error) {
@@ -1394,14 +1394,14 @@ func (b *grpcBridge) AddNonHumanIdentityTenantMember(ctx context.Context, in *id
 	return invoke(ctx, b, in, b.h.AddNonHumanIdentityTenantMember)
 }
 
-func (b *grpcBridge) AdminCreateNonHumanIdentity(ctx context.Context, in *identitypb.AdminCreateNonHumanIdentityRequest) (*identitypb.CreateAgentResponse, error) {
+func (b *grpcBridge) AdminCreateNonHumanIdentity(ctx context.Context, in *identitypb.AdminCreateNonHumanIdentityRequest) (*identitypb.CreateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminCreateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminCreateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminListNonHumanIdentities(ctx context.Context, in *identitypb.AdminListNonHumanIdentitiesRequest) (*identitypb.ListAgentsResponse, error) {
+func (b *grpcBridge) AdminListNonHumanIdentities(ctx context.Context, in *identitypb.AdminListNonHumanIdentitiesRequest) (*identitypb.ListNonHumanIdentitiesResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentitiesProcedure); err != nil {
 		return nil, err
 	}
@@ -1415,35 +1415,35 @@ func (b *grpcBridge) AdminGetNonHumanIdentity(ctx context.Context, in *identityp
 	return invoke(ctx, b, in, b.h.AdminGetNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminUpdateNonHumanIdentity(ctx context.Context, in *identitypb.AdminUpdateNonHumanIdentityRequest) (*identitypb.UpdateAgentResponse, error) {
+func (b *grpcBridge) AdminUpdateNonHumanIdentity(ctx context.Context, in *identitypb.AdminUpdateNonHumanIdentityRequest) (*identitypb.UpdateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminUpdateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminUpdateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminDeactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeactivateNonHumanIdentityRequest) (*identitypb.DeactivateAgentResponse, error) {
+func (b *grpcBridge) AdminDeactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeactivateNonHumanIdentityRequest) (*identitypb.DeactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeactivateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminDeactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminReactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminReactivateNonHumanIdentityRequest) (*identitypb.ReactivateAgentResponse, error) {
+func (b *grpcBridge) AdminReactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminReactivateNonHumanIdentityRequest) (*identitypb.ReactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminReactivateNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminReactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminDeleteNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeleteNonHumanIdentityRequest) (*identitypb.DeleteAgentResponse, error) {
+func (b *grpcBridge) AdminDeleteNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeleteNonHumanIdentityRequest) (*identitypb.DeleteNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeleteNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.AdminDeleteNonHumanIdentity)
 }
 
-func (b *grpcBridge) AdminTransferNonHumanIdentity(ctx context.Context, in *identitypb.AdminTransferNonHumanIdentityRequest) (*identitypb.TransferAgentResponse, error) {
+func (b *grpcBridge) AdminTransferNonHumanIdentity(ctx context.Context, in *identitypb.AdminTransferNonHumanIdentityRequest) (*identitypb.TransferNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminTransferNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}

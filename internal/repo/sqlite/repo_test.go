@@ -57,7 +57,7 @@ func TestConformance(t *testing.T) {
 		Elapse: conformanceElapse,
 	}
 	conformance.RunConformance(t, driver)
-	conformance.RunAgentOAuthConformance(t, driver)
+	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
@@ -127,7 +127,7 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 		Elapse: conformanceElapse,
 	}
 	conformance.RunConcurrencyConformance(t, driver)
-	conformance.RunAgentOAuthConformance(t, driver)
+	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
@@ -208,7 +208,7 @@ func TestSQLite_NonHumanIdentityRowsNameAnAccountOfTheirProject(t *testing.T) {
 	if err := home.EnsureDefaultProject(ctx, otherProject, otherProject); err != nil {
 		t.Fatalf("seed the other project: %v", err)
 	}
-	identityID, err := home.CreateUser(ctx, &service.User{Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: "owner"})
+	identityID, err := home.CreateUser(ctx, &service.User{Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: "owner"})
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}

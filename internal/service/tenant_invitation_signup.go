@@ -30,7 +30,7 @@ var (
 	errInvitedAddressHasAccount = fmt.Errorf("%w: an account already uses this email address; sign in instead", ErrAlreadyExists)
 )
 
-// accountNameMaxRunes bounds the name a person gives their account when they
+// accountNameMaxRunes bounds the name a human gives their account when they
 // sign up from an invitation.
 const accountNameMaxRunes = 100
 

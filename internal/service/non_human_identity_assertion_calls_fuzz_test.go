@@ -47,7 +47,7 @@ func FuzzNonHumanIdentityAssertionCalls(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bystander := seedAgent(fx.repo, fx.owner.ID)
+		bystander := seedNonHumanIdentity(fx.repo, fx.owner.ID)
 
 		fill := strings.NewReplacer(
 			"{kid}", k.id, "{sub}", fx.identity.ID,

@@ -106,9 +106,9 @@ func (c NonHumanIdentityCaller) actorID() string {
 }
 
 // creationCallerID is the CallerID of the creations the caller makes, which
-// keys their receipts: the caller's account id for a person, else the actor
-// in the namespace of its kind (AgentCreation.WithoutAccount). account is
-// the person's account, nil for a caller that has none.
+// keys their receipts: the caller's account id for a human, else the actor in
+// the namespace of its kind (NonHumanIdentityCreation.WithoutAccount). account
+// is the human's account, nil for a caller that has none.
 func (c NonHumanIdentityCaller) creationCallerID(account *User) string {
 	switch {
 	case c.console != nil:
@@ -134,10 +134,10 @@ func (c NonHumanIdentityCaller) creationStanding() func() error {
 // sessionPastLife reports a session older than a refresh token lives. A
 // session record carries no expiry and nothing revokes it when its refresh
 // chain lapses, so a store read that finds it unrevoked does not say it is
-// still held: the key enrollment, which a session's second factor approves
-// for good, holds it to the life a session's grants are held to
-// (AgentOAuthService.grantExpiry). A session whose start is unknown is not
-// judged by it.
+// still held: the key enrollment, which a session's second factor approves for
+// good, holds it to the life a session's grants are held to
+// (NonHumanIdentityDelegationService.grantExpiry). A session whose start is
+// unknown is not judged by it.
 func (s *AuthService) sessionPastLife(session *SessionRecord) bool {
 	return session.CreatedAtMs > 0 && s.nowMs() >= session.CreatedAtMs+s.cfg.RefreshExpiry().Milliseconds()
 }
@@ -145,7 +145,7 @@ func (s *AuthService) sessionPastLife(session *SessionRecord) bool {
 // EndConsoleCreations ends the replay of the creations a console account made
 // in the request's project, when its membership of the project ends.
 func (s *AuthService) EndConsoleCreations(ctx context.Context, accountID string) error {
-	return s.repo(ctx).InvalidateCallerAgentCreations(ctx, creationCallerConsole+accountID)
+	return s.repo(ctx).InvalidateCallerNonHumanIdentityCreations(ctx, creationCallerConsole+accountID)
 }
 
 // nonHumanIdentityAuthority is what a caller was admitted as.
@@ -215,13 +215,13 @@ func (a nonHumanIdentityAuthority) projectRank(ctx context.Context) string {
 }
 
 // requireReach refuses, audited, a caller who may not widen identity's reach.
-func (s *AuthService) requireReach(ctx context.Context, op agentOperation, a nonHumanIdentityAuthority, identity *User) error {
+func (s *AuthService) requireReach(ctx context.Context, op nonHumanIdentityOperation, a nonHumanIdentityAuthority, identity *User) error {
 	ok, err := s.mayExtendReach(ctx, a, identity)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		s.auditAgentAction(ctx, op, a.NonHumanIdentityCaller, identity.ID, false, map[string]any{"step": "reach_above_caller"})
+		s.auditNonHumanIdentityAction(ctx, op, a.NonHumanIdentityCaller, identity.ID, false, map[string]any{"step": "reach_above_caller"})
 		return errReachAboveCaller
 	}
 	return nil
@@ -274,7 +274,7 @@ func adminRolesAllowed(ctx context.Context) bool {
 // off. Every check of what a role permits, and the role claim of a token,
 // reads this.
 func effectiveRole(ctx context.Context, u *User) string {
-	if u.IsAgent() && roleRank(u.Role) > roleRank(RoleMember) && !adminRolesAllowed(ctx) {
+	if u.IsNonHumanIdentity() && roleRank(u.Role) > roleRank(RoleMember) && !adminRolesAllowed(ctx) {
 		return RoleMember
 	}
 	return u.Role
@@ -294,18 +294,18 @@ func (s *AuthService) RecordRefusedNonHumanIdentityCall(ctx context.Context, ide
 // the request's project, for a transport that judges a non-human identity's
 // call from the account rather than from a token's claims (the native gRPC
 // bridge, whose host verifies the token). An id that names no account is
-// answered as a person with no role.
+// answered as a human with no role.
 func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
 	u, err := s.repo(ctx).GetUser(ctx, userID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return "", "", fmt.Errorf("fetch caller: %w", err)
 	}
 	if u == nil {
-		return UserKindPerson, "", nil
+		return UserKindHuman, "", nil
 	}
-	kind = UserKindPerson
-	if u.IsAgent() {
-		kind = UserKindAgent
+	kind = UserKindHuman
+	if u.IsNonHumanIdentity() {
+		kind = UserKindNonHuman
 	}
 	return kind, effectiveRole(ctx, u), nil
 }
@@ -320,13 +320,13 @@ func DescribeUsers(ctx context.Context, users ...*User) {
 	}
 }
 
-// refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human
-// makes on their own account when the token that makes it is a non-human
+// refuseNonHumanIdentity refuses, with ErrNonHumanIdentityCredential, a call a
+// human makes on their own account when the token that makes it is a non-human
 // identity's: one that would attach a sign-in method or an address to it,
 // change who it is or answers for, or end it. A non-human identity holds an
 // ordinary access token, so every such call asks; its owner, a project admin
-// or the operator change it through the calls on non-human identities.
-// An id that names no account passes, for the call's own check to refuse.
+// or the operator change it through the calls on non-human identities. An id
+// that names no account passes, for the call's own check to refuse.
 func refuseNonHumanIdentity(ctx context.Context, repo Repository, userID string) error {
 	if userID == "" {
 		return nil
@@ -335,15 +335,15 @@ func refuseNonHumanIdentity(ctx context.Context, repo Repository, userID string)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("fetch caller: %w", err)
 	}
-	if u.IsAgent() {
-		return ErrAgentCredential
+	if u.IsNonHumanIdentity() {
+		return ErrNonHumanIdentityCredential
 	}
 	return nil
 }
 
 // errNonHumanIdentityRefused is the one refusal of a caller who may not act
 // on an identity, whether the id names one, a human or nothing.
-var errNonHumanIdentityRefused = fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+var errNonHumanIdentityRefused = fmt.Errorf("%w: %s", ErrPermissionDenied, nonHumanIdentityRefusalNotAllowed)
 
 // admitNonHumanIdentityCaller admits the caller of an operation on
 // non-human identities, and is where every one is refused while the
@@ -352,9 +352,9 @@ var errNonHumanIdentityRefused = fmt.Errorf("%w: %s", ErrPermissionDenied, agent
 // an account here to read. Anyone else must be an
 // active permanent human of the project: a non-human identity has authority
 // over none, and is refused as a stranger is.
-func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, targetID string) (nonHumanIdentityAuthority, error) {
-	if !s.cfg.AgentsEnabled {
-		return nonHumanIdentityAuthority{}, ErrAgentsDisabled
+func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op nonHumanIdentityOperation, c NonHumanIdentityCaller, targetID string) (nonHumanIdentityAuthority, error) {
+	if !s.cfg.NonHumanIdentitiesEnabled {
+		return nonHumanIdentityAuthority{}, ErrNonHumanIdentitiesDisabled
 	}
 	if !c.isHuman() {
 		return nonHumanIdentityAuthority{NonHumanIdentityCaller: c, admin: true}, nil
@@ -366,12 +366,12 @@ func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentO
 	if err != nil {
 		return nonHumanIdentityAuthority{}, fmt.Errorf("fetch caller: %w", err)
 	}
-	if !isPermanentPerson(account) {
-		s.auditAgentAction(ctx, op, c, targetID, false, map[string]any{"step": "caller_kind"})
+	if !isPermanentHuman(account) {
+		s.auditNonHumanIdentityAction(ctx, op, c, targetID, false, map[string]any{"step": "caller_kind"})
 		return nonHumanIdentityAuthority{}, errNonHumanIdentityRefused
 	}
 	if !isActiveStatus(account.Status) {
-		s.auditAgentAction(ctx, op, c, targetID, false, map[string]any{"step": "caller_inactive"})
+		s.auditNonHumanIdentityAction(ctx, op, c, targetID, false, map[string]any{"step": "caller_inactive"})
 		return nonHumanIdentityAuthority{}, ErrAccountNotActive
 	}
 	// What a change does to a non-human identity outlasts the session, so a
@@ -379,7 +379,7 @@ func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentO
 	// nothing; it may still read.
 	if !op.read {
 		if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
-			s.auditAgentAction(ctx, op, c, targetID, false, map[string]any{"step": "recovery_hold"})
+			s.auditNonHumanIdentityAction(ctx, op, c, targetID, false, map[string]any{"step": "recovery_hold"})
 			return nonHumanIdentityAuthority{}, err
 		}
 	}
@@ -393,7 +393,7 @@ func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentO
 // or nothing, so the surface is no enumeration oracle; the operator and a
 // console member, who may read every account of the project, are told
 // ErrNotFound.
-func (s *AuthService) authorizeNonHumanIdentity(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, identityID string) (nonHumanIdentityAuthority, *User, error) {
+func (s *AuthService) authorizeNonHumanIdentity(ctx context.Context, op nonHumanIdentityOperation, c NonHumanIdentityCaller, identityID string) (nonHumanIdentityAuthority, *User, error) {
 	identityID = strings.TrimSpace(identityID)
 	authority, err := s.admitNonHumanIdentityCaller(ctx, op, c, identityID)
 	if err != nil {
@@ -406,15 +406,15 @@ func (s *AuthService) authorizeNonHumanIdentity(ctx context.Context, op agentOpe
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nonHumanIdentityAuthority{}, nil, fmt.Errorf("fetch non-human identity: %w", err)
 	}
-	if identity == nil || !identity.IsAgent() {
+	if identity == nil || !identity.IsNonHumanIdentity() {
 		if !authority.isHuman() {
 			return nonHumanIdentityAuthority{}, nil, fmt.Errorf("%w: no non-human identity has that id", ErrNotFound)
 		}
-		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": "not_permitted"})
+		s.auditNonHumanIdentityAction(ctx, op, c, identityID, false, map[string]any{"step": "not_permitted"})
 		return nonHumanIdentityAuthority{}, nil, errNonHumanIdentityRefused
 	}
 	if !authority.admin && !authority.owns(identity) {
-		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": "not_permitted"})
+		s.auditNonHumanIdentityAction(ctx, op, c, identityID, false, map[string]any{"step": "not_permitted"})
 		return nonHumanIdentityAuthority{}, nil, errNonHumanIdentityRefused
 	}
 	return authority, identity, nil

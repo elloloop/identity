@@ -584,9 +584,9 @@ func TestClientIPFromRequest(t *testing.T) {
 func TestHostedHTTP_CancellationReturnsOnlyWithSignedBrowserBoundState(t *testing.T) {
 	for _, kind := range []string{"valid", "no-cookie", "tampered", "wrong-provider"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHostedTestHandler(t, "https://app.test/auth/agent-consent", hostedTestRegistry(&appTestStubProvider{}))
+			h := newHostedTestHandler(t, "https://app.test/auth/non-human-identity-consent", hostedTestRegistry(&appTestStubProvider{}))
 			start := httptest.NewRecorder()
-			h.ServeHTTP(start, httptest.NewRequest(http.MethodGet, "/oauth/start/google?return_to="+url.QueryEscape("https://app.test/auth/agent-consent?request_id=original&login_state=browser-bound"), nil))
+			h.ServeHTTP(start, httptest.NewRequest(http.MethodGet, "/oauth/start/google?return_to="+url.QueryEscape("https://app.test/auth/non-human-identity-consent?request_id=original&login_state=browser-bound"), nil))
 			location, err := url.Parse(start.Header().Get("Location"))
 			if err != nil || start.Code != 302 {
 				t.Fatal("start failed")
@@ -615,7 +615,7 @@ func TestHostedHTTP_CancellationReturnsOnlyWithSignedBrowserBoundState(t *testin
 			if err != nil || w.Code != 302 {
 				t.Fatal("valid cancellation failed")
 			}
-			if destination.Host != "app.test" || destination.Path != "/auth/agent-consent" || destination.Query().Get("request_id") != "original" || destination.Query().Get("error") != "access_denied" || destination.Query().Has("code") || strings.Contains(w.Header().Get("Location"), "private-provider-message") {
+			if destination.Host != "app.test" || destination.Path != "/auth/non-human-identity-consent" || destination.Query().Get("request_id") != "original" || destination.Query().Get("error") != "access_denied" || destination.Query().Has("code") || strings.Contains(w.Header().Get("Location"), "private-provider-message") {
 				t.Fatal("cancellation changed request, exposed provider data or granted code")
 			}
 			if len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge >= 0 {
@@ -783,7 +783,7 @@ func TestHostedHTTP_CodePageOnAnotherHostNeedsItsOwnEntry(t *testing.T) {
 
 // A sign-in may return to this server's code page only when an allowlist
 // entry names the page exactly, the app sent an S256 challenge, and any state
-// is one the page shows. Each refusal comes at /start, before the person signs
+// is one the page shows. Each refusal comes at /start, before the human signs
 // in, and an app's own page of the same path on another host is not affected.
 func TestHostedHTTP_StartChecksACodePageReturn(t *testing.T) {
 	const (

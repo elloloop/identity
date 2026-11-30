@@ -32,7 +32,7 @@ func newProjectNonHumanIdentitiesFixture(t *testing.T, console string) *consoleH
 	t.Helper()
 	f := newConsoleHandlerFixtureWith(console, func(repo *fakeRepo) *service.AuthService {
 		cfg := testConfig()
-		cfg.AgentsEnabled = true
+		cfg.NonHumanIdentitiesEnabled = true
 		passkeysSvc, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin})
 		require.NoError(t, err)
 		return service.NewAuthServiceWithOAuth(repo, cfg, testKeyRing(t), passkeysSvc,
@@ -60,37 +60,37 @@ func projectNonHumanIdentityCalls(ctx context.Context, h *IdentityHandler, proje
 	})
 	add("CreateProjectNonHumanIdentity", func() error {
 		_, err := h.CreateProjectNonHumanIdentity(ctx, usersRequest(&identitypb.CreateProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.CreateAgentRequest{Name: "Builder", OwnerUserId: identitiesTestOwner},
+			ProjectId: projectID, Request: &identitypb.CreateNonHumanIdentityRequest{Name: "Builder", OwnerUserId: identitiesTestOwner},
 		}))
 		return err
 	})
 	add("UpdateProjectNonHumanIdentity", func() error {
 		_, err := h.UpdateProjectNonHumanIdentity(ctx, usersRequest(&identitypb.UpdateProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.UpdateAgentRequest{AgentUserId: identitiesTestIdentity, Name: "Renamed"},
+			ProjectId: projectID, Request: &identitypb.UpdateNonHumanIdentityRequest{NonHumanIdentityId: identitiesTestIdentity, Name: "Renamed"},
 		}))
 		return err
 	})
 	add("DeactivateProjectNonHumanIdentity", func() error {
 		_, err := h.DeactivateProjectNonHumanIdentity(ctx, usersRequest(&identitypb.DeactivateProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.DeactivateAgentRequest{AgentUserId: identitiesTestIdentity},
+			ProjectId: projectID, Request: &identitypb.DeactivateNonHumanIdentityRequest{NonHumanIdentityId: identitiesTestIdentity},
 		}))
 		return err
 	})
 	add("ReactivateProjectNonHumanIdentity", func() error {
 		_, err := h.ReactivateProjectNonHumanIdentity(ctx, usersRequest(&identitypb.ReactivateProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.ReactivateAgentRequest{AgentUserId: identitiesTestIdentity},
+			ProjectId: projectID, Request: &identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: identitiesTestIdentity},
 		}))
 		return err
 	})
 	add("DeleteProjectNonHumanIdentity", func() error {
 		_, err := h.DeleteProjectNonHumanIdentity(ctx, usersRequest(&identitypb.DeleteProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.DeleteAgentRequest{AgentUserId: identitiesTestIdentity},
+			ProjectId: projectID, Request: &identitypb.DeleteNonHumanIdentityRequest{NonHumanIdentityId: identitiesTestIdentity},
 		}))
 		return err
 	})
 	add("TransferProjectNonHumanIdentity", func() error {
 		_, err := h.TransferProjectNonHumanIdentity(ctx, usersRequest(&identitypb.TransferProjectNonHumanIdentityRequest{
-			ProjectId: projectID, Request: &identitypb.TransferAgentRequest{AgentUserId: identitiesTestIdentity, NewOwnerUserId: identitiesTestOwner},
+			ProjectId: projectID, Request: &identitypb.TransferNonHumanIdentityRequest{NonHumanIdentityId: identitiesTestIdentity, NewOwnerUserId: identitiesTestOwner},
 		}))
 		return err
 	})

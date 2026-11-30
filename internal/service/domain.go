@@ -168,11 +168,12 @@ func (s *DomainService) CreateDomain(ctx context.Context, callerID string, signI
 // verification is open and the first verifier becomes its owner. A
 // suspended tenant verifies nothing: claiming it would lift the suspension.
 //
-// Every write here can move agent governance (migration 0046), so none is
-// made that changes nothing: a failed check marks only an unverified claim
-// failed — a verified domain whose record has lapsed stays verified until an
-// operator acts — and a claimed tenant is not claimed again. Each call that
-// reaches the DNS check counts against the tenant's domain-attempt cap.
+// Every write here can move non-human identity governance (migration 0046), so
+// none is made that changes nothing: a failed check marks only an unverified
+// claim failed — a verified domain whose record has lapsed stays verified
+// until an operator acts — and a claimed tenant is not claimed again. Each
+// call that reaches the DNS check counts against the tenant's domain-attempt
+// cap.
 //
 // Only the DNS-TXT method is implemented; the email method returns
 // ErrUnimplemented rather than faking success.

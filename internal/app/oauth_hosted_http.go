@@ -304,13 +304,13 @@ type codePageRefusal struct {
 // codePageReturnRefusal says why a sign-in may not return to this server's
 // code page, or nil when it may, or when returnTo names another page. The
 // code page is ui.CodePagePath on the hostname the request reached, on any
-// port. The page shows the code for a person to copy, so the sign-in must be
+// port. The page shows the code for a human to copy, so the sign-in must be
 // bound to the app with an S256 challenge, and any state must be one the
 // page shows. And only an allowlist entry naming the page exactly admits it:
 // an origin, path-prefix or wildcard entry that happens to cover it does not
-// opt a deployment into a page whose code a person is asked to hand over.
+// opt a deployment into a page whose code a human is asked to hand over.
 // The page enforces that last rule itself, on every host; refusing here
-// tells the app before the person signs in.
+// tells the app before the human signs in.
 func (h *hostedOAuthHandler) codePageReturnRefusal(r *http.Request, returnTo, appCodeChallenge string) *codePageRefusal {
 	u, err := url.Parse(returnTo)
 	if err != nil {

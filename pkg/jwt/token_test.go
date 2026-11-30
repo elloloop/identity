@@ -415,15 +415,15 @@ func TestCreateAndVerify_EmailVerifiedClaim(t *testing.T) {
 	}
 }
 
-// kind round-trips for an agent and is absent for a person, so a person's
-// token is unchanged by the claim's existence.
+// kind round-trips for a non-human identity and is absent for a human, so a
+// human's token is unchanged by the claim's existence.
 func TestClaims_KindRoundTrip(t *testing.T) {
 	s := newMemSigner(t, "test-kid")
-	tok, err := s.SignAccessToken(context.Background(), Claims{Sub: "a", Kind: "agent"}, time.Minute)
+	tok, err := s.SignAccessToken(context.Background(), Claims{Sub: "a", Kind: "non_human"}, time.Minute)
 	require.NoError(t, err)
 	claims, err := VerifyAccessToken(tok, s, "", "", false)
 	require.NoError(t, err)
-	assert.Equal(t, "agent", claims.Kind)
+	assert.Equal(t, "non_human", claims.Kind)
 
 	tok, err = s.SignAccessToken(context.Background(), Claims{Sub: "u"}, time.Minute)
 	require.NoError(t, err)

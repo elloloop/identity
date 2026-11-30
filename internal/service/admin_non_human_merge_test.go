@@ -9,10 +9,10 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 )
 
-// Reactivating a person flips its status and nothing else: it mails no link,
+// Reactivating a human flips its status and nothing else: it mails no link,
 // issues no token and sets no password, so a non-human identity that acts as
 // an admin may do it, and nothing anyone could sign in with comes of it.
-func TestNonHumanAdmin_ReactivatingAPersonHandsBackNoCredential(t *testing.T) {
+func TestNonHumanAdmin_ReactivatingAHumanHandsBackNoCredential(t *testing.T) {
 	f := newNonHumanAdminFixture(t)
 	before := len(f.db.nodes)
 	for _, caller := range []string{nhAdminHuman, nhAdminBot} {
@@ -27,9 +27,9 @@ func TestNonHumanAdmin_ReactivatingAPersonHandsBackNoCredential(t *testing.T) {
 	assert.Zero(t, f.writer.countByEventType(string(audit.EventAdminResetPassword)))
 }
 
-// Reactivating an identity takes its own controls (ReactivateAgent: the
-// reach rule, its audit and its owner's notice): the generic call leaves it
-// deactivated, whoever asks.
+// Reactivating an identity takes its own controls (ReactivateNonHumanIdentity:
+// the reach rule, its audit and its owner's notice): the generic call leaves
+// it deactivated, whoever asks.
 func TestNonHumanAdmin_ReactivatingAnIdentityGoesThroughItsControls(t *testing.T) {
 	f := newNonHumanAdminFixture(t)
 	f.db.mu.Lock()
@@ -70,14 +70,14 @@ func TestNonHumanAdmin_NoMergeInvolvesANonHumanIdentity(t *testing.T) {
 	for name, ids := range sides {
 		err := merge(nhAdminHuman, ids[0], ids[1])
 		require.ErrorIs(t, err, ErrMergeRefused, "human admin: "+name)
-		require.ErrorIs(t, err, errAgentMerge, "human admin: "+name)
+		require.ErrorIs(t, err, errNonHumanIdentityMerge, "human admin: "+name)
 	}
 	assert.Equal(t, len(sides), f.writer.countByEventTypeAndDetail(merged, "reason", refusalNonHumanMerge), "each refusal is audited")
 
 	f.repo.mu.Lock()
 	f.repo.users[nhAdminIdent].Status = StatusDeactivated
 	f.repo.mu.Unlock()
-	require.ErrorIs(t, merge(nhAdminHuman, bob.ID, nhAdminIdent), errAgentMerge, "a deactivated identity is refused as an identity")
+	require.ErrorIs(t, merge(nhAdminHuman, bob.ID, nhAdminIdent), errNonHumanIdentityMerge, "a deactivated identity is refused as an identity")
 
 	for name, ids := range map[string][2]string{
 		"two people":           {bob.ID, carol.ID},
@@ -100,16 +100,16 @@ func TestNonHumanAdmin_NoMergeInvolvesANonHumanIdentity(t *testing.T) {
 	assert.Equal(t, nhAdminHuman, f.repo.users[nhAdminIdent].OwnerUserID)
 }
 
-// Merging two people moves the retired person's identities to the survivor
+// Merging two people moves the retired human's identities to the survivor
 // and leaves them as they were: still active, their own sessions live. The
-// retired person's own sessions end.
+// retired human's own sessions end.
 func TestNonHumanAdmin_MergingAnOwnerMovesItsIdentitiesWithoutEndingThem(t *testing.T) {
 	f := newNonHumanAdminFixture(t)
 	survivor, retired := seedUser(f.repo, "bob@example.test", "", StatusActive), seedUser(f.repo, "carol@example.test", "", StatusActive)
 	f.repo.mu.Lock()
 	f.repo.users[nhAdminIdent].OwnerUserID = retired.ID
 	f.repo.mu.Unlock()
-	for sid, owner := range map[string]string{"identity-session": nhAdminIdent, "person-session": retired.ID} {
+	for sid, owner := range map[string]string{"identity-session": nhAdminIdent, "human-session": retired.ID} {
 		_, err := f.repo.CreateSession(f.project, &SessionRecord{SID: sid, UserID: owner, CreatedAtMs: 1})
 		require.NoError(t, err)
 	}
@@ -119,12 +119,12 @@ func TestNonHumanAdmin_MergingAnOwnerMovesItsIdentitiesWithoutEndingThem(t *test
 
 	identity, err := f.repo.GetUser(f.project, nhAdminIdent)
 	require.NoError(t, err)
-	assert.Equal(t, survivor.ID, identity.OwnerUserID, "the survivor owns what the retired person owned")
+	assert.Equal(t, survivor.ID, identity.OwnerUserID, "the survivor owns what the retired human owned")
 	assert.Equal(t, StatusActive, identity.Status)
 	session, err := f.repo.GetSessionBySid(f.project, "identity-session")
 	require.NoError(t, err)
 	assert.Zero(t, session.RevokedAtMs, "an owner's merge does not reach the identity's own sessions")
-	session, err = f.repo.GetSessionBySid(f.project, "person-session")
+	session, err = f.repo.GetSessionBySid(f.project, "human-session")
 	require.NoError(t, err)
-	assert.NotZero(t, session.RevokedAtMs, "the retired person's sessions end")
+	assert.NotZero(t, session.RevokedAtMs, "the retired human's sessions end")
 }

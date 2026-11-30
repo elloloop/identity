@@ -488,20 +488,21 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
-			// Agent creation is account creation by an authenticated person:
-			// each admitted call inserts a user row. The per-owner cap bounds
-			// how many an owner holds, not how fast rows churn through
-			// create and delete. Its own budget, the size of the signup
-			// budget, for the same reason as the parent-creates-child path.
-			PathPrefix: "/identity.v1.IdentityService/CreateAgent", Tag: "agent_create",
+			// Non-human identity creation is account creation by an
+			// authenticated human: each admitted call inserts a user row. The
+			// per-owner cap bounds how many an owner holds, not how fast rows
+			// churn through create and delete. Its own budget, the size of the
+			// signup budget, for the same reason as the parent-creates-child
+			// path.
+			PathPrefix: "/identity.v1.IdentityService/CreateNonHumanIdentity", Tag: "non_human_identity_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
-			// Tenant creation by an authenticated person: each admitted call
+			// Tenant creation by an authenticated human: each admitted call
 			// inserts a tenant and a membership row. The per-user limit
 			// bounds what one account makes; this bounds one address making
 			// accounts to get around it. The signup budget, for the same
-			// reason as agent creation.
+			// reason as non-human identity creation.
 			PathPrefix: "/identity.v1.IdentityService/CreateTenant", Tag: "tenant_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
@@ -524,7 +525,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		},
 		{
 			// A project member's reset link for a user is an email too: the
-			// budget of the reset a person asks for themselves.
+			// budget of the reset a human asks for themselves.
 			PathPrefix: identityconnectgen.IdentityServiceSendProjectUserPasswordResetProcedure, Tag: "project_user_reset",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitResetPerIP, 0),
 		},
@@ -682,12 +683,12 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		// on top of the tenant's and each source's daily caps.
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
-	if cfg.AgentOAuthEnabled {
-		protocol := middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)
-		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "agent_oauth_protocol", Limiter: protocol})
+	if cfg.NonHumanIdentityDelegationEnabled {
+		protocol := middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationProtocolPerIP, 0)
+		for _, path := range []string{nonHumanIdentityDelegationAuthorizePath, nonHumanIdentityDelegationTokenPath, nonHumanIdentityDelegationRevokePath, identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure, identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure} {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_delegation_protocol", Limiter: protocol})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
+		limits = append(limits, middleware.PathLimit{PathPrefix: nonHumanIdentityDelegationIntrospectPath, Tag: "non_human_identity_delegation_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationIntrospectionPerIP, 0)})
 	}
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
@@ -960,7 +961,7 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.AnonymousRetentionDays,
 		logger,
 	)
-	configureAgentOAuthSweep(sweep, deps)
+	configureNonHumanIdentityDelegationSweep(sweep, deps)
 	configureNonHumanIdentitySweep(sweep, deps, authSvc)
 	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
 	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
@@ -1133,7 +1134,7 @@ func New(deps Deps) (*Built, error) {
 		projectResolver,
 		logger,
 	)(chain)
-	chain = agentOAuthRequestBounds(deps.Config, chain)
+	chain = nonHumanIdentityDelegationRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)

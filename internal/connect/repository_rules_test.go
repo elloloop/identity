@@ -9,15 +9,15 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-func TestFakeRepositoryMergeMovesAgentOwnershipAndOffers(t *testing.T) {
+func TestFakeRepositoryMergeMovesNonHumanIdentityOwnershipAndOffers(t *testing.T) {
 	r := newFakeRepo()
 	r.users["survivor"] = &service.User{ID: "survivor", Status: service.StatusActive}
 	r.users["retired"] = &service.User{ID: "retired", Status: service.StatusActive}
 	for _, u := range []*service.User{
-		{ID: "owned", Kind: service.UserKindAgent, OwnerUserID: "retired"},
-		{ID: "self-offer", Kind: service.UserKindAgent, OwnerUserID: "retired", PendingOwnerUserID: "survivor"},
-		{ID: "incoming", Kind: service.UserKindAgent, OwnerUserID: "third", PendingOwnerUserID: "retired"},
-		{ID: "survivor-offer", Kind: service.UserKindAgent, OwnerUserID: "survivor", PendingOwnerUserID: "retired"},
+		{ID: "owned", Kind: service.UserKindNonHuman, OwnerUserID: "retired"},
+		{ID: "self-offer", Kind: service.UserKindNonHuman, OwnerUserID: "retired", PendingOwnerUserID: "survivor"},
+		{ID: "incoming", Kind: service.UserKindNonHuman, OwnerUserID: "third", PendingOwnerUserID: "retired"},
+		{ID: "survivor-offer", Kind: service.UserKindNonHuman, OwnerUserID: "survivor", PendingOwnerUserID: "retired"},
 	} {
 		r.users[u.ID] = u
 	}

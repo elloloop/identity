@@ -18,7 +18,7 @@ import (
 func TestConformance(t *testing.T) {
 	t.Parallel()
 	conformance.RunConformance(t, memoryDriver())
-	conformance.RunAgentOAuthConformance(t, memoryDriver())
+	conformance.RunNonHumanIdentityDelegationConformance(t, memoryDriver())
 	conformance.RunNonHumanIdentityConformance(t, memoryDriver())
 }
 

@@ -111,16 +111,16 @@ func TestNonHumanIdentity_NobodyWidensAnIdentityAboveThem(t *testing.T) {
 	assert.ErrorIs(t, err, errReachAboveCaller, "no key")
 	_, err = f.svc.SetNonHumanIdentityAllowedNetworks(f.ctx, owner, f.identity.ID, nil)
 	assert.ErrorIs(t, err, errReachAboveCaller, "no wider networks")
-	_, err = f.svc.TransferAgent(f.ctx, owner, f.identity.ID, f.stranger.ID)
+	_, err = f.svc.TransferNonHumanIdentity(f.ctx, owner, f.identity.ID, f.stranger.ID)
 	assert.ErrorIs(t, err, errReachAboveCaller, "no transfer")
 
 	_, err = f.svc.SetNonHumanIdentityAllowedNetworks(f.ctx, owner, f.identity.ID, []string{"203.0.113.128/25"})
 	assert.NoError(t, err, "narrower networks")
 	_, err = f.svc.RevokeNonHumanIdentityKey(f.ctx, owner, f.identity.ID, k.id, "")
 	assert.NoError(t, err, "a key revoked")
-	require.NoError(t, f.svc.DeactivateAgent(f.ctx, owner, f.identity.ID, "narrowing"))
-	assert.ErrorIs(t, f.svc.ReactivateAgent(f.ctx, owner, f.identity.ID), errReachAboveCaller, "no reactivation")
-	assert.NoError(t, f.svc.ReactivateAgent(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID))
+	require.NoError(t, f.svc.DeactivateNonHumanIdentity(f.ctx, owner, f.identity.ID, "narrowing"))
+	assert.ErrorIs(t, f.svc.ReactivateNonHumanIdentity(f.ctx, owner, f.identity.ID), errReachAboveCaller, "no reactivation")
+	assert.NoError(t, f.svc.ReactivateNonHumanIdentity(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID))
 	assert.Positive(t, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityKeyAdded), "step", "reach_above_caller"))
 }
 

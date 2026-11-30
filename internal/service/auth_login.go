@@ -1693,9 +1693,10 @@ func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr
 		return fmt.Errorf("%w: account is %s", ErrAccountNotActive, status)
 	}
 
-	// An agent is never verified itself: its owner's verification is the
-	// one that counts, judged by checkAgentStanding at every token issue.
-	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsAgent() {
+	// A non-human identity is never verified itself: its owner's verification
+	// is the one that counts, judged by checkNonHumanIdentityStanding at every
+	// token issue.
+	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsNonHumanIdentity() {
 		return ErrIDVRequired
 	}
 	return nil

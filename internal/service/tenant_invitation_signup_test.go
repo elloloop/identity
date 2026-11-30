@@ -217,7 +217,7 @@ func TestSignUpWithTenantInvitation_UnknownTokenIsNotFound(t *testing.T) {
 }
 
 // An address an account holds, as its email or as a recovery email, gets no
-// second account: the person signs in instead.
+// second account: the human signs in instead.
 func TestSignUpWithTenantInvitation_AddressWithAnAccountIsRefused(t *testing.T) {
 	t.Run("account_email", func(t *testing.T) {
 		f := newInvitationSignupFixture(t)

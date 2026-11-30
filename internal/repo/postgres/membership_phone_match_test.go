@@ -102,12 +102,12 @@ func TestMembershipStore_MatchTenantMemberPhones(t *testing.T) {
 			want = append(want, id)
 		}
 		if tc.name == "active member with a verified number" {
-			agent := service.User{Kind: service.UserKindAgent, OwnerUserID: id, PhoneNumber: "+14155559900", PhoneVerified: true, CreatedAt: now, UpdatedAt: now}
-			agentID, err := people.CreateUser(ctx, &agent)
+			nonHumanIdentity := service.User{Kind: service.UserKindNonHuman, OwnerUserID: id, PhoneNumber: "+14155559900", PhoneVerified: true, CreatedAt: now, UpdatedAt: now}
+			nonHumanIdentityID, err := people.CreateUser(ctx, &nonHumanIdentity)
 			require.NoError(t, err)
-			_, err = ms.UpsertMembership(ctx, &service.TenantMembership{ProjectID: projectID, TenantID: tenantID, UserID: agentID})
+			_, err = ms.UpsertMembership(ctx, &service.TenantMembership{ProjectID: projectID, TenantID: tenantID, UserID: nonHumanIdentityID})
 			require.NoError(t, err)
-			asked = append(asked, phoneHash(agent.PhoneNumber))
+			asked = append(asked, phoneHash(nonHumanIdentity.PhoneNumber))
 		}
 	}
 	asked = append(asked, phoneHash("+19995550000"))

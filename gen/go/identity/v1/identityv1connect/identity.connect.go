@@ -33,18 +33,18 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// IdentityServiceGetAgentAuthorizationProcedure is the fully-qualified name of the
-	// IdentityService's GetAgentAuthorization RPC.
-	IdentityServiceGetAgentAuthorizationProcedure = "/identity.v1.IdentityService/GetAgentAuthorization"
-	// IdentityServiceDecideAgentAuthorizationProcedure is the fully-qualified name of the
-	// IdentityService's DecideAgentAuthorization RPC.
-	IdentityServiceDecideAgentAuthorizationProcedure = "/identity.v1.IdentityService/DecideAgentAuthorization"
-	// IdentityServiceListAgentDelegationsProcedure is the fully-qualified name of the IdentityService's
-	// ListAgentDelegations RPC.
-	IdentityServiceListAgentDelegationsProcedure = "/identity.v1.IdentityService/ListAgentDelegations"
-	// IdentityServiceRevokeAgentDelegationProcedure is the fully-qualified name of the
-	// IdentityService's RevokeAgentDelegation RPC.
-	IdentityServiceRevokeAgentDelegationProcedure = "/identity.v1.IdentityService/RevokeAgentDelegation"
+	// IdentityServiceGetNonHumanIdentityAuthorizationProcedure is the fully-qualified name of the
+	// IdentityService's GetNonHumanIdentityAuthorization RPC.
+	IdentityServiceGetNonHumanIdentityAuthorizationProcedure = "/identity.v1.IdentityService/GetNonHumanIdentityAuthorization"
+	// IdentityServiceDecideNonHumanIdentityAuthorizationProcedure is the fully-qualified name of the
+	// IdentityService's DecideNonHumanIdentityAuthorization RPC.
+	IdentityServiceDecideNonHumanIdentityAuthorizationProcedure = "/identity.v1.IdentityService/DecideNonHumanIdentityAuthorization"
+	// IdentityServiceListNonHumanIdentityDelegationsProcedure is the fully-qualified name of the
+	// IdentityService's ListNonHumanIdentityDelegations RPC.
+	IdentityServiceListNonHumanIdentityDelegationsProcedure = "/identity.v1.IdentityService/ListNonHumanIdentityDelegations"
+	// IdentityServiceRevokeNonHumanIdentityDelegationProcedure is the fully-qualified name of the
+	// IdentityService's RevokeNonHumanIdentityDelegation RPC.
+	IdentityServiceRevokeNonHumanIdentityDelegationProcedure = "/identity.v1.IdentityService/RevokeNonHumanIdentityDelegation"
 	// IdentityServiceCreateOAuthClientProcedure is the fully-qualified name of the IdentityService's
 	// CreateOAuthClient RPC.
 	IdentityServiceCreateOAuthClientProcedure = "/identity.v1.IdentityService/CreateOAuthClient"
@@ -215,39 +215,39 @@ const (
 	// IdentityServiceDeleteManagedChildAccountProcedure is the fully-qualified name of the
 	// IdentityService's DeleteManagedChildAccount RPC.
 	IdentityServiceDeleteManagedChildAccountProcedure = "/identity.v1.IdentityService/DeleteManagedChildAccount"
-	// IdentityServiceCreateAgentProcedure is the fully-qualified name of the IdentityService's
-	// CreateAgent RPC.
-	IdentityServiceCreateAgentProcedure = "/identity.v1.IdentityService/CreateAgent"
-	// IdentityServiceListAgentsProcedure is the fully-qualified name of the IdentityService's
-	// ListAgents RPC.
-	IdentityServiceListAgentsProcedure = "/identity.v1.IdentityService/ListAgents"
-	// IdentityServiceUpdateAgentProcedure is the fully-qualified name of the IdentityService's
-	// UpdateAgent RPC.
-	IdentityServiceUpdateAgentProcedure = "/identity.v1.IdentityService/UpdateAgent"
-	// IdentityServiceTransferAgentProcedure is the fully-qualified name of the IdentityService's
-	// TransferAgent RPC.
-	IdentityServiceTransferAgentProcedure = "/identity.v1.IdentityService/TransferAgent"
-	// IdentityServiceAcceptAgentTransferProcedure is the fully-qualified name of the IdentityService's
-	// AcceptAgentTransfer RPC.
-	IdentityServiceAcceptAgentTransferProcedure = "/identity.v1.IdentityService/AcceptAgentTransfer"
-	// IdentityServiceDeclineAgentTransferProcedure is the fully-qualified name of the IdentityService's
-	// DeclineAgentTransfer RPC.
-	IdentityServiceDeclineAgentTransferProcedure = "/identity.v1.IdentityService/DeclineAgentTransfer"
-	// IdentityServiceCancelAgentTransferProcedure is the fully-qualified name of the IdentityService's
-	// CancelAgentTransfer RPC.
-	IdentityServiceCancelAgentTransferProcedure = "/identity.v1.IdentityService/CancelAgentTransfer"
-	// IdentityServiceListIncomingAgentTransfersProcedure is the fully-qualified name of the
-	// IdentityService's ListIncomingAgentTransfers RPC.
-	IdentityServiceListIncomingAgentTransfersProcedure = "/identity.v1.IdentityService/ListIncomingAgentTransfers"
-	// IdentityServiceDeactivateAgentProcedure is the fully-qualified name of the IdentityService's
-	// DeactivateAgent RPC.
-	IdentityServiceDeactivateAgentProcedure = "/identity.v1.IdentityService/DeactivateAgent"
-	// IdentityServiceReactivateAgentProcedure is the fully-qualified name of the IdentityService's
-	// ReactivateAgent RPC.
-	IdentityServiceReactivateAgentProcedure = "/identity.v1.IdentityService/ReactivateAgent"
-	// IdentityServiceDeleteAgentProcedure is the fully-qualified name of the IdentityService's
-	// DeleteAgent RPC.
-	IdentityServiceDeleteAgentProcedure = "/identity.v1.IdentityService/DeleteAgent"
+	// IdentityServiceCreateNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's CreateNonHumanIdentity RPC.
+	IdentityServiceCreateNonHumanIdentityProcedure = "/identity.v1.IdentityService/CreateNonHumanIdentity"
+	// IdentityServiceListNonHumanIdentitiesProcedure is the fully-qualified name of the
+	// IdentityService's ListNonHumanIdentities RPC.
+	IdentityServiceListNonHumanIdentitiesProcedure = "/identity.v1.IdentityService/ListNonHumanIdentities"
+	// IdentityServiceUpdateNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's UpdateNonHumanIdentity RPC.
+	IdentityServiceUpdateNonHumanIdentityProcedure = "/identity.v1.IdentityService/UpdateNonHumanIdentity"
+	// IdentityServiceTransferNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's TransferNonHumanIdentity RPC.
+	IdentityServiceTransferNonHumanIdentityProcedure = "/identity.v1.IdentityService/TransferNonHumanIdentity"
+	// IdentityServiceAcceptNonHumanIdentityTransferProcedure is the fully-qualified name of the
+	// IdentityService's AcceptNonHumanIdentityTransfer RPC.
+	IdentityServiceAcceptNonHumanIdentityTransferProcedure = "/identity.v1.IdentityService/AcceptNonHumanIdentityTransfer"
+	// IdentityServiceDeclineNonHumanIdentityTransferProcedure is the fully-qualified name of the
+	// IdentityService's DeclineNonHumanIdentityTransfer RPC.
+	IdentityServiceDeclineNonHumanIdentityTransferProcedure = "/identity.v1.IdentityService/DeclineNonHumanIdentityTransfer"
+	// IdentityServiceCancelNonHumanIdentityTransferProcedure is the fully-qualified name of the
+	// IdentityService's CancelNonHumanIdentityTransfer RPC.
+	IdentityServiceCancelNonHumanIdentityTransferProcedure = "/identity.v1.IdentityService/CancelNonHumanIdentityTransfer"
+	// IdentityServiceListIncomingNonHumanIdentityTransfersProcedure is the fully-qualified name of the
+	// IdentityService's ListIncomingNonHumanIdentityTransfers RPC.
+	IdentityServiceListIncomingNonHumanIdentityTransfersProcedure = "/identity.v1.IdentityService/ListIncomingNonHumanIdentityTransfers"
+	// IdentityServiceDeactivateNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's DeactivateNonHumanIdentity RPC.
+	IdentityServiceDeactivateNonHumanIdentityProcedure = "/identity.v1.IdentityService/DeactivateNonHumanIdentity"
+	// IdentityServiceReactivateNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's ReactivateNonHumanIdentity RPC.
+	IdentityServiceReactivateNonHumanIdentityProcedure = "/identity.v1.IdentityService/ReactivateNonHumanIdentity"
+	// IdentityServiceDeleteNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's DeleteNonHumanIdentity RPC.
+	IdentityServiceDeleteNonHumanIdentityProcedure = "/identity.v1.IdentityService/DeleteNonHumanIdentity"
 	// IdentityServiceAddNonHumanIdentityKeyProcedure is the fully-qualified name of the
 	// IdentityService's AddNonHumanIdentityKey RPC.
 	IdentityServiceAddNonHumanIdentityKeyProcedure = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
@@ -778,10 +778,10 @@ const (
 type IdentityServiceClient interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
 	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetAgentAuthorization(context.Context, *connect.Request[v1.GetAgentAuthorizationRequest]) (*connect.Response[v1.GetAgentAuthorizationResponse], error)
-	DecideAgentAuthorization(context.Context, *connect.Request[v1.DecideAgentAuthorizationRequest]) (*connect.Response[v1.DecideAgentAuthorizationResponse], error)
-	ListAgentDelegations(context.Context, *connect.Request[v1.ListAgentDelegationsRequest]) (*connect.Response[v1.ListAgentDelegationsResponse], error)
-	RevokeAgentDelegation(context.Context, *connect.Request[v1.RevokeAgentDelegationRequest]) (*connect.Response[v1.RevokeAgentDelegationResponse], error)
+	GetNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.GetNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.GetNonHumanIdentityAuthorizationResponse], error)
+	DecideNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.DecideNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.DecideNonHumanIdentityAuthorizationResponse], error)
+	ListNonHumanIdentityDelegations(context.Context, *connect.Request[v1.ListNonHumanIdentityDelegationsRequest]) (*connect.Response[v1.ListNonHumanIdentityDelegationsResponse], error)
+	RevokeNonHumanIdentityDelegation(context.Context, *connect.Request[v1.RevokeNonHumanIdentityDelegationRequest]) (*connect.Response[v1.RevokeNonHumanIdentityDelegationResponse], error)
 	// Same-project active human administrator required. No dynamic registration.
 	CreateOAuthClient(context.Context, *connect.Request[v1.CreateOAuthClientRequest]) (*connect.Response[v1.CreateOAuthClientResponse], error)
 	GetOAuthClient(context.Context, *connect.Request[v1.GetOAuthClientRequest]) (*connect.Response[v1.GetOAuthClientResponse], error)
@@ -927,26 +927,26 @@ type IdentityServiceClient interface {
 	DeactivateManagedChildAccount(context.Context, *connect.Request[v1.DeactivateManagedChildAccountRequest]) (*connect.Response[v1.DeactivateManagedChildAccountResponse], error)
 	ReactivateManagedChildAccount(context.Context, *connect.Request[v1.ReactivateManagedChildAccountRequest]) (*connect.Response[v1.ReactivateManagedChildAccountResponse], error)
 	DeleteManagedChildAccount(context.Context, *connect.Request[v1.DeleteManagedChildAccountRequest]) (*connect.Response[v1.DeleteManagedChildAccountResponse], error)
-	// Agent accounts — non-human accounts a person owns. Each RPC is
-	// authorized for the agent's owner or a project admin, and answering a
-	// transfer for its recipient alone; any other caller gets the same
-	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent signs in only with its
-	// own key. Its owner's standing does not decide its own: deleting the owner
-	// leaves it unowned, and the project suspends it once
-	// non_human_identities.orphan_grace_days pass. Off unless
-	// GATEWAY_AGENTS_ENABLED is set.
-	CreateAgent(context.Context, *connect.Request[v1.CreateAgentRequest]) (*connect.Response[v1.CreateAgentResponse], error)
-	ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error)
-	UpdateAgent(context.Context, *connect.Request[v1.UpdateAgentRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
-	TransferAgent(context.Context, *connect.Request[v1.TransferAgentRequest]) (*connect.Response[v1.TransferAgentResponse], error)
-	AcceptAgentTransfer(context.Context, *connect.Request[v1.AcceptAgentTransferRequest]) (*connect.Response[v1.AcceptAgentTransferResponse], error)
-	DeclineAgentTransfer(context.Context, *connect.Request[v1.DeclineAgentTransferRequest]) (*connect.Response[v1.DeclineAgentTransferResponse], error)
-	CancelAgentTransfer(context.Context, *connect.Request[v1.CancelAgentTransferRequest]) (*connect.Response[v1.CancelAgentTransferResponse], error)
-	ListIncomingAgentTransfers(context.Context, *connect.Request[v1.ListIncomingAgentTransfersRequest]) (*connect.Response[v1.ListIncomingAgentTransfersResponse], error)
-	DeactivateAgent(context.Context, *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
-	ReactivateAgent(context.Context, *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
-	DeleteAgent(context.Context, *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	// Non-human identities — non-human accounts a human owns. Each RPC is
+	// authorized for the non-human identity's owner or a project admin, and
+	// answering a transfer for its recipient alone; any other caller gets the
+	// same PERMISSION_DENIED whether or not the non-human identity exists. A
+	// transfer is an offer the recipient accepts or declines. A non-human
+	// identity signs in only with its own key. Its owner's standing does not
+	// decide its own: deleting the owner leaves it unowned, and the project
+	// suspends it once non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+	CreateNonHumanIdentity(context.Context, *connect.Request[v1.CreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
+	ListNonHumanIdentities(context.Context, *connect.Request[v1.ListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error)
+	UpdateNonHumanIdentity(context.Context, *connect.Request[v1.UpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
+	TransferNonHumanIdentity(context.Context, *connect.Request[v1.TransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
+	AcceptNonHumanIdentityTransfer(context.Context, *connect.Request[v1.AcceptNonHumanIdentityTransferRequest]) (*connect.Response[v1.AcceptNonHumanIdentityTransferResponse], error)
+	DeclineNonHumanIdentityTransfer(context.Context, *connect.Request[v1.DeclineNonHumanIdentityTransferRequest]) (*connect.Response[v1.DeclineNonHumanIdentityTransferResponse], error)
+	CancelNonHumanIdentityTransfer(context.Context, *connect.Request[v1.CancelNonHumanIdentityTransferRequest]) (*connect.Response[v1.CancelNonHumanIdentityTransferResponse], error)
+	ListIncomingNonHumanIdentityTransfers(context.Context, *connect.Request[v1.ListIncomingNonHumanIdentityTransfersRequest]) (*connect.Response[v1.ListIncomingNonHumanIdentityTransfersResponse], error)
+	DeactivateNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
+	ReactivateNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
+	DeleteNonHumanIdentity(context.Context, *connect.Request[v1.DeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
 	// needs what registering any lasting authority needs, and more: a sign-in
@@ -1032,16 +1032,16 @@ type IdentityServiceClient interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error)
-	AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListAgentsResponse], error)
+	AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
+	AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error)
 	AdminGetNonHumanIdentity(context.Context, *connect.Request[v1.AdminGetNonHumanIdentityRequest]) (*connect.Response[v1.AdminGetNonHumanIdentityResponse], error)
-	AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
-	AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
-	AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
-	AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
+	AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
+	AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
+	AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error)
+	AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
 	AdminAddNonHumanIdentityKey(context.Context, *connect.Request[v1.AdminAddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error)
 	AdminListNonHumanIdentityKeys(context.Context, *connect.Request[v1.AdminListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
 	AdminRevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.AdminRevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
@@ -1123,7 +1123,7 @@ type IdentityServiceClient interface {
 	VerifyDomain(context.Context, *connect.Request[v1.VerifyDomainRequest]) (*connect.Response[v1.VerifyDomainResponse], error)
 	ListTenantDomains(context.Context, *connect.Request[v1.ListTenantDomainsRequest]) (*connect.Response[v1.ListTenantDomainsResponse], error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a person
+	// (Domain.allow_join): while it is on and the domain is verified, a human
 	// whose verified email is on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
@@ -1241,7 +1241,7 @@ type IdentityServiceClient interface {
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the person
+	// not a member is a no-op. A removal is audited and recorded: the human
 	// cannot join the tenant again by their email's domain (JoinTenantByDomain
 	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
 	// membership from another source lets them back in, such as an invitation
@@ -1273,7 +1273,7 @@ type IdentityServiceClient interface {
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
 	// membership through the email's domain whose email is not on a domain
 	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the person comes back as any former member does, through
+	// "inactive"); the human comes back as any former member does, through
 	// an invitation or, once their email is on a domain that lets people
 	// join, JoinTenantByDomain. Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
@@ -1290,7 +1290,7 @@ type IdentityServiceClient interface {
 	// anyone while the tenant is suspended). A user_id that is not an active
 	// member of the tenant is NOT_FOUND, as is a member only through their
 	// email's domain once the tenant no longer verifies it; one whose account
-	// is not an active, signed-up person's with a verified email is
+	// is not an active, signed-up human's with a verified email is
 	// FAILED_PRECONDITION, as an owner sends the tenant's invitations. The
 	// transfer is audited. It is not idempotent: once it succeeds the caller
 	// is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to
@@ -1309,7 +1309,7 @@ type IdentityServiceClient interface {
 	// member only through their email's domain once the tenant no longer
 	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
 	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up person's with a verified email, as an admin sends the
+	// active, signed-up human's with a verified email, as an admin sends the
 	// tenant's invitations; and for a change that would leave the tenant with
 	// no active owner or admin, such as the last admin of a tenant with no
 	// owner stepping down. Naming the caller is allowed, so an admin can step
@@ -1357,11 +1357,11 @@ type IdentityServiceClient interface {
 	// control-plane driver; the memory and SQLite drivers return
 	// Unimplemented.
 	ResetManagedAccount(context.Context, *connect.Request[v1.ResetManagedAccountRequest]) (*connect.Response[v1.ResetManagedAccountResponse], error)
-	// Self-service tenants. Authenticated and project-scoped. CreateTenant
-	// makes a claimed tenant with the caller as its owner, in one transaction;
-	// it is FAILED_PRECONDITION unless the project's config sets
-	// tenants.self_service, and until the caller has verified their email,
-	// PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+	// a claimed tenant with the caller as its owner, in one transaction; it is
+	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+	// and until the caller has verified their email, PERMISSION_DENIED for an
+	// anonymous, non-human identity, merged or inactive account,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -1372,11 +1372,11 @@ type IdentityServiceClient interface {
 	// the native gRPC registration does not apply it. It carries no idempotency
 	// key: a retry after a lost response creates a second tenant, so reconcile
 	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse).
-	// RefreshToken's tenant_id selects one of them for the access token when
-	// the server has tenant selection on and the tenant's login policy admits
-	// the session. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
+	// tenant_id selects one of them for the access token when the server has
+	// tenant selection on and the tenant's login policy admits the session.
+	// Available only on the postgres control-plane driver; the memory and SQLite
+	// drivers return Unimplemented.
 	CreateTenant(context.Context, *connect.Request[v1.CreateTenantRequest]) (*connect.Response[v1.CreateTenantResponse], error)
 	ListMyTenants(context.Context, *connect.Request[v1.ListMyTenantsRequest]) (*connect.Response[v1.ListMyTenantsResponse], error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
@@ -1406,15 +1406,14 @@ type IdentityServiceClient interface {
 	// PERMISSION_DENIED, with a message saying so, until an owner or admin
 	// restores them.
 	//
-	// Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-	// account, for a caller removed from or suspended in the tenant, and for
-	// every tenant the domain does not let the caller join (one that has not
-	// verified it, has joining off, or is suspended or latent), an unknown
+	// Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+	// inactive account, for a caller removed from or suspended in the tenant,
+	// and for every tenant the domain does not let the caller join (one that has
+	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
 	// FAILED_PRECONDITION until the caller has verified their email;
 	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// control-plane driver; the memory and SQLite drivers return Unimplemented.
 	JoinTenantByDomain(context.Context, *connect.Request[v1.JoinTenantByDomainRequest]) (*connect.Response[v1.JoinTenantByDomainResponse], error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
@@ -1479,8 +1478,8 @@ type IdentityServiceClient interface {
 	// tenant. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
-	// active, signed-up person with a verified email), and while any owner or
-	// admin who is a person can sign in and holds an active membership. When
+	// active, signed-up human with a verified email), and while any owner or
+	// admin who is a human can sign in and holds an active membership. When
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
@@ -1489,14 +1488,14 @@ type IdentityServiceClient interface {
 	// "member", source "added"), whether or not the tenant has owners and
 	// admins of its own. user_id must be an account of project_id (else
 	// NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for
-	// a latent tenant). A person who already holds an active membership of the
+	// a latent tenant). A human who already holds an active membership of the
 	// tenant, of any role and source, keeps it unchanged: it is returned and
 	// nothing is recorded, before the account is judged, so the call never
 	// lowers a role and a retry gets the first answer; one through the email's
 	// domain stays bound to the domain. Anyone else must be an active,
-	// signed-up person with a verified email (else FAILED_PRECONDITION). A
+	// signed-up human with a verified email (else FAILED_PRECONDITION). A
 	// membership that has ended becomes an active member one.
-	// FAILED_PRECONDITION for a person whose membership the tenant suspended,
+	// FAILED_PRECONDITION for a human whose membership the tenant suspended,
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
@@ -1552,7 +1551,7 @@ type IdentityServiceClient interface {
 	// each replica's cached status expires; a host that verifies tokens
 	// itself sees the suspension only when the token expires, unless it
 	// checks the tenant's status too. Its admins can no longer administer
-	// it, and the agent grants of its members, in any
+	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
 	// invitations are kept. Its login policy keeps governing the sign-ins
@@ -1573,7 +1572,7 @@ type IdentityServiceClient interface {
 	// identity's HTTP chain accepts the tokens that chose it within
 	// GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
 	// policy governed it throughout. Like any change of a tenant's status, a
-	// restore revokes again the agent grants of the same members
+	// restore revokes again the non-human identity grants of the same members
 	// and accounts, including any connected while it was suspended, and brings
 	// back none the suspension revoked.
 	//
@@ -1591,7 +1590,7 @@ type IdentityServiceClient interface {
 	// credential's holder answers for the tenants it makes.
 	AdminRestoreTenant(context.Context, *connect.Request[v1.AdminRestoreTenantRequest]) (*connect.Response[v1.AdminRestoreTenantResponse], error)
 	// AdminRecoverTenantOwnership appoints an owner to a tenant nobody can
-	// govern: no owner or admin of it is a person who both can sign in and
+	// govern: no owner or admin of it is a human who both can sign in and
 	// holds an active membership. An account deleted, deactivated or merged
 	// away cannot sign in, and a suspended membership is not active. While
 	// such an owner or admin remains it is FAILED_PRECONDITION: an owner
@@ -1601,7 +1600,7 @@ type IdentityServiceClient interface {
 	// with an active membership, it returns that membership unchanged and
 	// records nothing, before judging the account, so a retry gets the first
 	// answer. Otherwise user_id must be an account of the project (else
-	// NOT_FOUND) that is an active, signed-up person's with a verified email
+	// NOT_FOUND) that is an active, signed-up human's with a verified email
 	// (else FAILED_PRECONDITION); a membership it holds, a suspended one
 	// included, becomes an active owner one and keeps a source other than the
 	// domain's, and lifting a suspension is audited as a restore when it
@@ -1624,7 +1623,7 @@ type IdentityServiceClient interface {
 	// admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active person with a verified email, not managed by
+	//   - the account is an active human with a verified email, not managed by
 	//     a tenant, and holds a grant;
 	//   - the token's session exists, is not revoked, and was opened by a
 	//     sign-in that proved a second factor (a TOTP or recovery code, or a
@@ -1644,7 +1643,7 @@ type IdentityServiceClient interface {
 	// login.allowed_methods that exclude every method their account has).
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active person with a verified email (NOT_FOUND for an account
+	// that is an active human with a verified email (NOT_FOUND for an account
 	// of any other project, INVALID_ARGUMENT for one that is not eligible).
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
@@ -1723,23 +1722,22 @@ type IdentityServiceClient interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
-	// Project console (ADR-0022, ADR-0023). The people who own a project
-	// manage it with these RPCs. The caller is an account of the server's
-	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-	// header carries its access token, the request must resolve to that
-	// project (the console page sends its publishable key in X-Project-Key),
-	// and no admin secret is involved. Served only while
-	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-	// driver: UNIMPLEMENTED otherwise. Every one of them answers
-	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-	// another project, for an account that is not an active person (an agent,
-	// an anonymous or managed account, one that is deactivated), and for a
-	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email. What the console
-	// allows beyond that is the console section of the developer project's
-	// config, read on every call. A caller whose verified email an operator
-	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
-	// its owner on their next call to any of them.
+	// Project console (ADR-0022, ADR-0023). The people who own a project manage
+	// it with these RPCs. The caller is an account of the server's developer
+	// project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+	// its access token, the request must resolve to that project (the console
+	// page sends its publishable key in X-Project-Key), and no admin secret is
+	// involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+	// postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+	// answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+	// of another project, for an account that is not an active human (a
+	// non-human identity, an anonymous or managed account, one that is
+	// deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+	// (email verification required) until the caller has verified their email.
+	// What the console allows beyond that is the console section of the
+	// developer project's config, read on every call. A caller whose verified
+	// email an operator left a project for (AdminAppointProjectOwner,
+	// "verified_email") becomes its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
@@ -1778,7 +1776,8 @@ type IdentityServiceClient interface {
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
 	//
-	// ListProjectUsers pages through the project's accounts, agents left out.
+	// ListProjectUsers pages through the project's accounts, non-human
+	// identities left out.
 	ListProjectUsers(context.Context, *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error)
 	// GetProjectUser reads one account of the project.
 	GetProjectUser(context.Context, *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error)
@@ -1800,16 +1799,16 @@ type IdentityServiceClient interface {
 	// DeleteProjectUser removes an account and everything it owns, for good
 	// (action "delete", which a server lists only by choice; user_deleted).
 	DeleteProjectUser(context.Context, *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error)
-	// SendProjectUserPasswordReset has the server mail the account its
-	// password reset link, as the account's own request for one would (action
-	// "send_password_reset"; admin_reset_password). The caller sets no
-	// password and is handed no token. FAILED_PRECONDITION for an account
-	// with no email address or with no sign-in of its own (an agent, an
-	// anonymous account), and when the server or the project sends no mail.
+	// SendProjectUserPasswordReset has the server mail the account its password
+	// reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no password
+	// and is handed no token. FAILED_PRECONDITION for an account with no email
+	// address or with no sign-in of its own (a non-human identity, an anonymous
+	// account), and when the server or the project sends no mail.
 	SendProjectUserPasswordReset(context.Context, *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error)
 	// SetProjectUserRole sets the role an account holds in the project (action
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-	// admin, member or guest, and for an agent account.
+	// admin, member or guest, and for a non-human identity.
 	SetProjectUserRole(context.Context, *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error)
 	// A project's members manage its non-human identities with the sixteen
 	// RPCs below, through the same service methods, and the same
@@ -1836,22 +1835,22 @@ type IdentityServiceClient interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error)
+	CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
+	UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
+	DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
+	ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error)
+	TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -1894,7 +1893,7 @@ type IdentityServiceClient interface {
 	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
 	// not.
 	//   - "existing_account" makes a developer account an owner at once
-	//     (project_owner_appointed). The account must be an active person with
+	//     (project_owner_appointed). The account must be an active human with
 	//     a verified email that no tenant manages: FAILED_PRECONDITION
 	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
 	//     account.
@@ -1919,7 +1918,7 @@ type IdentityServiceClient interface {
 	// that was waiting.
 	AdminAppointProjectOwner(context.Context, *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error)
 	// AdminListProjectMembers lists a project's console members and the
-	// appointments still waiting on a person.
+	// appointments still waiting on a human.
 	AdminListProjectMembers(context.Context, *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error)
 	// AdminRemoveProjectMember ends a membership, or withdraws a pending
 	// appointment, whose invitation link then stops working
@@ -1995,7 +1994,7 @@ type IdentityServiceClient interface {
 	// "retry-after" response metadata.
 	LookupUsers(context.Context, *connect.Request[v1.LookupUsersRequest]) (*connect.Response[v1.LookupUsersResponse], error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
-	// person's contacts, say) against the members of one tenant and returns
+	// human's contacts, say) against the members of one tenant and returns
 	// the members whose verified number is among them. Like LookupUsers it is
 	// called by a service, never an end user: a user's access token does not
 	// authorize it, only a directory_reader project credential in the
@@ -2039,28 +2038,28 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 	baseURL = strings.TrimRight(baseURL, "/")
 	identityServiceMethods := v1.File_identity_v1_identity_proto.Services().ByName("IdentityService").Methods()
 	return &identityServiceClient{
-		getAgentAuthorization: connect.NewClient[v1.GetAgentAuthorizationRequest, v1.GetAgentAuthorizationResponse](
+		getNonHumanIdentityAuthorization: connect.NewClient[v1.GetNonHumanIdentityAuthorizationRequest, v1.GetNonHumanIdentityAuthorizationResponse](
 			httpClient,
-			baseURL+IdentityServiceGetAgentAuthorizationProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("GetAgentAuthorization")),
+			baseURL+IdentityServiceGetNonHumanIdentityAuthorizationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("GetNonHumanIdentityAuthorization")),
 			connect.WithClientOptions(opts...),
 		),
-		decideAgentAuthorization: connect.NewClient[v1.DecideAgentAuthorizationRequest, v1.DecideAgentAuthorizationResponse](
+		decideNonHumanIdentityAuthorization: connect.NewClient[v1.DecideNonHumanIdentityAuthorizationRequest, v1.DecideNonHumanIdentityAuthorizationResponse](
 			httpClient,
-			baseURL+IdentityServiceDecideAgentAuthorizationProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("DecideAgentAuthorization")),
+			baseURL+IdentityServiceDecideNonHumanIdentityAuthorizationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DecideNonHumanIdentityAuthorization")),
 			connect.WithClientOptions(opts...),
 		),
-		listAgentDelegations: connect.NewClient[v1.ListAgentDelegationsRequest, v1.ListAgentDelegationsResponse](
+		listNonHumanIdentityDelegations: connect.NewClient[v1.ListNonHumanIdentityDelegationsRequest, v1.ListNonHumanIdentityDelegationsResponse](
 			httpClient,
-			baseURL+IdentityServiceListAgentDelegationsProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("ListAgentDelegations")),
+			baseURL+IdentityServiceListNonHumanIdentityDelegationsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentityDelegations")),
 			connect.WithClientOptions(opts...),
 		),
-		revokeAgentDelegation: connect.NewClient[v1.RevokeAgentDelegationRequest, v1.RevokeAgentDelegationResponse](
+		revokeNonHumanIdentityDelegation: connect.NewClient[v1.RevokeNonHumanIdentityDelegationRequest, v1.RevokeNonHumanIdentityDelegationResponse](
 			httpClient,
-			baseURL+IdentityServiceRevokeAgentDelegationProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("RevokeAgentDelegation")),
+			baseURL+IdentityServiceRevokeNonHumanIdentityDelegationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentityDelegation")),
 			connect.WithClientOptions(opts...),
 		),
 		createOAuthClient: connect.NewClient[v1.CreateOAuthClientRequest, v1.CreateOAuthClientResponse](
@@ -2405,70 +2404,70 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("DeleteManagedChildAccount")),
 			connect.WithClientOptions(opts...),
 		),
-		createAgent: connect.NewClient[v1.CreateAgentRequest, v1.CreateAgentResponse](
+		createNonHumanIdentity: connect.NewClient[v1.CreateNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceCreateAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("CreateAgent")),
+			baseURL+IdentityServiceCreateNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("CreateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		listAgents: connect.NewClient[v1.ListAgentsRequest, v1.ListAgentsResponse](
+		listNonHumanIdentities: connect.NewClient[v1.ListNonHumanIdentitiesRequest, v1.ListNonHumanIdentitiesResponse](
 			httpClient,
-			baseURL+IdentityServiceListAgentsProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("ListAgents")),
+			baseURL+IdentityServiceListNonHumanIdentitiesProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentities")),
 			connect.WithClientOptions(opts...),
 		),
-		updateAgent: connect.NewClient[v1.UpdateAgentRequest, v1.UpdateAgentResponse](
+		updateNonHumanIdentity: connect.NewClient[v1.UpdateNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceUpdateAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("UpdateAgent")),
+			baseURL+IdentityServiceUpdateNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("UpdateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		transferAgent: connect.NewClient[v1.TransferAgentRequest, v1.TransferAgentResponse](
+		transferNonHumanIdentity: connect.NewClient[v1.TransferNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceTransferAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("TransferAgent")),
+			baseURL+IdentityServiceTransferNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("TransferNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		acceptAgentTransfer: connect.NewClient[v1.AcceptAgentTransferRequest, v1.AcceptAgentTransferResponse](
+		acceptNonHumanIdentityTransfer: connect.NewClient[v1.AcceptNonHumanIdentityTransferRequest, v1.AcceptNonHumanIdentityTransferResponse](
 			httpClient,
-			baseURL+IdentityServiceAcceptAgentTransferProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("AcceptAgentTransfer")),
+			baseURL+IdentityServiceAcceptNonHumanIdentityTransferProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AcceptNonHumanIdentityTransfer")),
 			connect.WithClientOptions(opts...),
 		),
-		declineAgentTransfer: connect.NewClient[v1.DeclineAgentTransferRequest, v1.DeclineAgentTransferResponse](
+		declineNonHumanIdentityTransfer: connect.NewClient[v1.DeclineNonHumanIdentityTransferRequest, v1.DeclineNonHumanIdentityTransferResponse](
 			httpClient,
-			baseURL+IdentityServiceDeclineAgentTransferProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("DeclineAgentTransfer")),
+			baseURL+IdentityServiceDeclineNonHumanIdentityTransferProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeclineNonHumanIdentityTransfer")),
 			connect.WithClientOptions(opts...),
 		),
-		cancelAgentTransfer: connect.NewClient[v1.CancelAgentTransferRequest, v1.CancelAgentTransferResponse](
+		cancelNonHumanIdentityTransfer: connect.NewClient[v1.CancelNonHumanIdentityTransferRequest, v1.CancelNonHumanIdentityTransferResponse](
 			httpClient,
-			baseURL+IdentityServiceCancelAgentTransferProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("CancelAgentTransfer")),
+			baseURL+IdentityServiceCancelNonHumanIdentityTransferProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("CancelNonHumanIdentityTransfer")),
 			connect.WithClientOptions(opts...),
 		),
-		listIncomingAgentTransfers: connect.NewClient[v1.ListIncomingAgentTransfersRequest, v1.ListIncomingAgentTransfersResponse](
+		listIncomingNonHumanIdentityTransfers: connect.NewClient[v1.ListIncomingNonHumanIdentityTransfersRequest, v1.ListIncomingNonHumanIdentityTransfersResponse](
 			httpClient,
-			baseURL+IdentityServiceListIncomingAgentTransfersProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("ListIncomingAgentTransfers")),
+			baseURL+IdentityServiceListIncomingNonHumanIdentityTransfersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListIncomingNonHumanIdentityTransfers")),
 			connect.WithClientOptions(opts...),
 		),
-		deactivateAgent: connect.NewClient[v1.DeactivateAgentRequest, v1.DeactivateAgentResponse](
+		deactivateNonHumanIdentity: connect.NewClient[v1.DeactivateNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceDeactivateAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("DeactivateAgent")),
+			baseURL+IdentityServiceDeactivateNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeactivateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		reactivateAgent: connect.NewClient[v1.ReactivateAgentRequest, v1.ReactivateAgentResponse](
+		reactivateNonHumanIdentity: connect.NewClient[v1.ReactivateNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceReactivateAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("ReactivateAgent")),
+			baseURL+IdentityServiceReactivateNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ReactivateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		deleteAgent: connect.NewClient[v1.DeleteAgentRequest, v1.DeleteAgentResponse](
+		deleteNonHumanIdentity: connect.NewClient[v1.DeleteNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse](
 			httpClient,
-			baseURL+IdentityServiceDeleteAgentProcedure,
-			connect.WithSchema(identityServiceMethods.ByName("DeleteAgent")),
+			baseURL+IdentityServiceDeleteNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeleteNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
 		addNonHumanIdentityKey: connect.NewClient[v1.AddNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse](
@@ -2545,13 +2544,13 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("AddNonHumanIdentityTenantMember")),
 			connect.WithClientOptions(opts...),
 		),
-		adminCreateNonHumanIdentity: connect.NewClient[v1.AdminCreateNonHumanIdentityRequest, v1.CreateAgentResponse](
+		adminCreateNonHumanIdentity: connect.NewClient[v1.AdminCreateNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminCreateNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminCreateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		adminListNonHumanIdentities: connect.NewClient[v1.AdminListNonHumanIdentitiesRequest, v1.ListAgentsResponse](
+		adminListNonHumanIdentities: connect.NewClient[v1.AdminListNonHumanIdentitiesRequest, v1.ListNonHumanIdentitiesResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminListNonHumanIdentitiesProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminListNonHumanIdentities")),
@@ -2565,31 +2564,31 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		adminUpdateNonHumanIdentity: connect.NewClient[v1.AdminUpdateNonHumanIdentityRequest, v1.UpdateAgentResponse](
+		adminUpdateNonHumanIdentity: connect.NewClient[v1.AdminUpdateNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminUpdateNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminUpdateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		adminDeactivateNonHumanIdentity: connect.NewClient[v1.AdminDeactivateNonHumanIdentityRequest, v1.DeactivateAgentResponse](
+		adminDeactivateNonHumanIdentity: connect.NewClient[v1.AdminDeactivateNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminDeactivateNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminDeactivateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		adminReactivateNonHumanIdentity: connect.NewClient[v1.AdminReactivateNonHumanIdentityRequest, v1.ReactivateAgentResponse](
+		adminReactivateNonHumanIdentity: connect.NewClient[v1.AdminReactivateNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminReactivateNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminReactivateNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		adminDeleteNonHumanIdentity: connect.NewClient[v1.AdminDeleteNonHumanIdentityRequest, v1.DeleteAgentResponse](
+		adminDeleteNonHumanIdentity: connect.NewClient[v1.AdminDeleteNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminDeleteNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminDeleteNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		adminTransferNonHumanIdentity: connect.NewClient[v1.AdminTransferNonHumanIdentityRequest, v1.TransferAgentResponse](
+		adminTransferNonHumanIdentity: connect.NewClient[v1.AdminTransferNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceAdminTransferNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("AdminTransferNonHumanIdentity")),
@@ -3317,37 +3316,37 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("GetProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		createProjectNonHumanIdentity: connect.NewClient[v1.CreateProjectNonHumanIdentityRequest, v1.CreateAgentResponse](
+		createProjectNonHumanIdentity: connect.NewClient[v1.CreateProjectNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceCreateProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("CreateProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		updateProjectNonHumanIdentity: connect.NewClient[v1.UpdateProjectNonHumanIdentityRequest, v1.UpdateAgentResponse](
+		updateProjectNonHumanIdentity: connect.NewClient[v1.UpdateProjectNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceUpdateProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("UpdateProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		deactivateProjectNonHumanIdentity: connect.NewClient[v1.DeactivateProjectNonHumanIdentityRequest, v1.DeactivateAgentResponse](
+		deactivateProjectNonHumanIdentity: connect.NewClient[v1.DeactivateProjectNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceDeactivateProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("DeactivateProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		reactivateProjectNonHumanIdentity: connect.NewClient[v1.ReactivateProjectNonHumanIdentityRequest, v1.ReactivateAgentResponse](
+		reactivateProjectNonHumanIdentity: connect.NewClient[v1.ReactivateProjectNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceReactivateProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("ReactivateProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		deleteProjectNonHumanIdentity: connect.NewClient[v1.DeleteProjectNonHumanIdentityRequest, v1.DeleteAgentResponse](
+		deleteProjectNonHumanIdentity: connect.NewClient[v1.DeleteProjectNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceDeleteProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("DeleteProjectNonHumanIdentity")),
 			connect.WithClientOptions(opts...),
 		),
-		transferProjectNonHumanIdentity: connect.NewClient[v1.TransferProjectNonHumanIdentityRequest, v1.TransferAgentResponse](
+		transferProjectNonHumanIdentity: connect.NewClient[v1.TransferProjectNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse](
 			httpClient,
 			baseURL+IdentityServiceTransferProjectNonHumanIdentityProcedure,
 			connect.WithSchema(identityServiceMethods.ByName("TransferProjectNonHumanIdentity")),
@@ -3533,10 +3532,10 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // identityServiceClient implements IdentityServiceClient.
 type identityServiceClient struct {
-	getAgentAuthorization                     *connect.Client[v1.GetAgentAuthorizationRequest, v1.GetAgentAuthorizationResponse]
-	decideAgentAuthorization                  *connect.Client[v1.DecideAgentAuthorizationRequest, v1.DecideAgentAuthorizationResponse]
-	listAgentDelegations                      *connect.Client[v1.ListAgentDelegationsRequest, v1.ListAgentDelegationsResponse]
-	revokeAgentDelegation                     *connect.Client[v1.RevokeAgentDelegationRequest, v1.RevokeAgentDelegationResponse]
+	getNonHumanIdentityAuthorization          *connect.Client[v1.GetNonHumanIdentityAuthorizationRequest, v1.GetNonHumanIdentityAuthorizationResponse]
+	decideNonHumanIdentityAuthorization       *connect.Client[v1.DecideNonHumanIdentityAuthorizationRequest, v1.DecideNonHumanIdentityAuthorizationResponse]
+	listNonHumanIdentityDelegations           *connect.Client[v1.ListNonHumanIdentityDelegationsRequest, v1.ListNonHumanIdentityDelegationsResponse]
+	revokeNonHumanIdentityDelegation          *connect.Client[v1.RevokeNonHumanIdentityDelegationRequest, v1.RevokeNonHumanIdentityDelegationResponse]
 	createOAuthClient                         *connect.Client[v1.CreateOAuthClientRequest, v1.CreateOAuthClientResponse]
 	getOAuthClient                            *connect.Client[v1.GetOAuthClientRequest, v1.GetOAuthClientResponse]
 	updateOAuthClient                         *connect.Client[v1.UpdateOAuthClientRequest, v1.UpdateOAuthClientResponse]
@@ -3594,17 +3593,17 @@ type identityServiceClient struct {
 	deactivateManagedChildAccount             *connect.Client[v1.DeactivateManagedChildAccountRequest, v1.DeactivateManagedChildAccountResponse]
 	reactivateManagedChildAccount             *connect.Client[v1.ReactivateManagedChildAccountRequest, v1.ReactivateManagedChildAccountResponse]
 	deleteManagedChildAccount                 *connect.Client[v1.DeleteManagedChildAccountRequest, v1.DeleteManagedChildAccountResponse]
-	createAgent                               *connect.Client[v1.CreateAgentRequest, v1.CreateAgentResponse]
-	listAgents                                *connect.Client[v1.ListAgentsRequest, v1.ListAgentsResponse]
-	updateAgent                               *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
-	transferAgent                             *connect.Client[v1.TransferAgentRequest, v1.TransferAgentResponse]
-	acceptAgentTransfer                       *connect.Client[v1.AcceptAgentTransferRequest, v1.AcceptAgentTransferResponse]
-	declineAgentTransfer                      *connect.Client[v1.DeclineAgentTransferRequest, v1.DeclineAgentTransferResponse]
-	cancelAgentTransfer                       *connect.Client[v1.CancelAgentTransferRequest, v1.CancelAgentTransferResponse]
-	listIncomingAgentTransfers                *connect.Client[v1.ListIncomingAgentTransfersRequest, v1.ListIncomingAgentTransfersResponse]
-	deactivateAgent                           *connect.Client[v1.DeactivateAgentRequest, v1.DeactivateAgentResponse]
-	reactivateAgent                           *connect.Client[v1.ReactivateAgentRequest, v1.ReactivateAgentResponse]
-	deleteAgent                               *connect.Client[v1.DeleteAgentRequest, v1.DeleteAgentResponse]
+	createNonHumanIdentity                    *connect.Client[v1.CreateNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse]
+	listNonHumanIdentities                    *connect.Client[v1.ListNonHumanIdentitiesRequest, v1.ListNonHumanIdentitiesResponse]
+	updateNonHumanIdentity                    *connect.Client[v1.UpdateNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse]
+	transferNonHumanIdentity                  *connect.Client[v1.TransferNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse]
+	acceptNonHumanIdentityTransfer            *connect.Client[v1.AcceptNonHumanIdentityTransferRequest, v1.AcceptNonHumanIdentityTransferResponse]
+	declineNonHumanIdentityTransfer           *connect.Client[v1.DeclineNonHumanIdentityTransferRequest, v1.DeclineNonHumanIdentityTransferResponse]
+	cancelNonHumanIdentityTransfer            *connect.Client[v1.CancelNonHumanIdentityTransferRequest, v1.CancelNonHumanIdentityTransferResponse]
+	listIncomingNonHumanIdentityTransfers     *connect.Client[v1.ListIncomingNonHumanIdentityTransfersRequest, v1.ListIncomingNonHumanIdentityTransfersResponse]
+	deactivateNonHumanIdentity                *connect.Client[v1.DeactivateNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse]
+	reactivateNonHumanIdentity                *connect.Client[v1.ReactivateNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse]
+	deleteNonHumanIdentity                    *connect.Client[v1.DeleteNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse]
 	addNonHumanIdentityKey                    *connect.Client[v1.AddNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse]
 	listNonHumanIdentityKeys                  *connect.Client[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
 	revokeNonHumanIdentityKey                 *connect.Client[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
@@ -3617,14 +3616,14 @@ type identityServiceClient struct {
 	setNonHumanIdentityAllowedNetworks        *connect.Client[v1.SetNonHumanIdentityAllowedNetworksRequest, v1.SetNonHumanIdentityAllowedNetworksResponse]
 	suspendNonHumanIdentities                 *connect.Client[v1.SuspendNonHumanIdentitiesRequest, v1.SuspendNonHumanIdentitiesResponse]
 	addNonHumanIdentityTenantMember           *connect.Client[v1.AddNonHumanIdentityTenantMemberRequest, v1.AddNonHumanIdentityTenantMemberResponse]
-	adminCreateNonHumanIdentity               *connect.Client[v1.AdminCreateNonHumanIdentityRequest, v1.CreateAgentResponse]
-	adminListNonHumanIdentities               *connect.Client[v1.AdminListNonHumanIdentitiesRequest, v1.ListAgentsResponse]
+	adminCreateNonHumanIdentity               *connect.Client[v1.AdminCreateNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse]
+	adminListNonHumanIdentities               *connect.Client[v1.AdminListNonHumanIdentitiesRequest, v1.ListNonHumanIdentitiesResponse]
 	adminGetNonHumanIdentity                  *connect.Client[v1.AdminGetNonHumanIdentityRequest, v1.AdminGetNonHumanIdentityResponse]
-	adminUpdateNonHumanIdentity               *connect.Client[v1.AdminUpdateNonHumanIdentityRequest, v1.UpdateAgentResponse]
-	adminDeactivateNonHumanIdentity           *connect.Client[v1.AdminDeactivateNonHumanIdentityRequest, v1.DeactivateAgentResponse]
-	adminReactivateNonHumanIdentity           *connect.Client[v1.AdminReactivateNonHumanIdentityRequest, v1.ReactivateAgentResponse]
-	adminDeleteNonHumanIdentity               *connect.Client[v1.AdminDeleteNonHumanIdentityRequest, v1.DeleteAgentResponse]
-	adminTransferNonHumanIdentity             *connect.Client[v1.AdminTransferNonHumanIdentityRequest, v1.TransferAgentResponse]
+	adminUpdateNonHumanIdentity               *connect.Client[v1.AdminUpdateNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse]
+	adminDeactivateNonHumanIdentity           *connect.Client[v1.AdminDeactivateNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse]
+	adminReactivateNonHumanIdentity           *connect.Client[v1.AdminReactivateNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse]
+	adminDeleteNonHumanIdentity               *connect.Client[v1.AdminDeleteNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse]
+	adminTransferNonHumanIdentity             *connect.Client[v1.AdminTransferNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse]
 	adminAddNonHumanIdentityKey               *connect.Client[v1.AdminAddNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse]
 	adminListNonHumanIdentityKeys             *connect.Client[v1.AdminListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
 	adminRevokeNonHumanIdentityKey            *connect.Client[v1.AdminRevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
@@ -3745,12 +3744,12 @@ type identityServiceClient struct {
 	setProjectUserRole                        *connect.Client[v1.SetProjectUserRoleRequest, v1.SetProjectUserRoleResponse]
 	listProjectNonHumanIdentities             *connect.Client[v1.ListProjectNonHumanIdentitiesRequest, v1.ListProjectNonHumanIdentitiesResponse]
 	getProjectNonHumanIdentity                *connect.Client[v1.GetProjectNonHumanIdentityRequest, v1.GetProjectNonHumanIdentityResponse]
-	createProjectNonHumanIdentity             *connect.Client[v1.CreateProjectNonHumanIdentityRequest, v1.CreateAgentResponse]
-	updateProjectNonHumanIdentity             *connect.Client[v1.UpdateProjectNonHumanIdentityRequest, v1.UpdateAgentResponse]
-	deactivateProjectNonHumanIdentity         *connect.Client[v1.DeactivateProjectNonHumanIdentityRequest, v1.DeactivateAgentResponse]
-	reactivateProjectNonHumanIdentity         *connect.Client[v1.ReactivateProjectNonHumanIdentityRequest, v1.ReactivateAgentResponse]
-	deleteProjectNonHumanIdentity             *connect.Client[v1.DeleteProjectNonHumanIdentityRequest, v1.DeleteAgentResponse]
-	transferProjectNonHumanIdentity           *connect.Client[v1.TransferProjectNonHumanIdentityRequest, v1.TransferAgentResponse]
+	createProjectNonHumanIdentity             *connect.Client[v1.CreateProjectNonHumanIdentityRequest, v1.CreateNonHumanIdentityResponse]
+	updateProjectNonHumanIdentity             *connect.Client[v1.UpdateProjectNonHumanIdentityRequest, v1.UpdateNonHumanIdentityResponse]
+	deactivateProjectNonHumanIdentity         *connect.Client[v1.DeactivateProjectNonHumanIdentityRequest, v1.DeactivateNonHumanIdentityResponse]
+	reactivateProjectNonHumanIdentity         *connect.Client[v1.ReactivateProjectNonHumanIdentityRequest, v1.ReactivateNonHumanIdentityResponse]
+	deleteProjectNonHumanIdentity             *connect.Client[v1.DeleteProjectNonHumanIdentityRequest, v1.DeleteNonHumanIdentityResponse]
+	transferProjectNonHumanIdentity           *connect.Client[v1.TransferProjectNonHumanIdentityRequest, v1.TransferNonHumanIdentityResponse]
 	addProjectNonHumanIdentityKey             *connect.Client[v1.AddProjectNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse]
 	listProjectNonHumanIdentityKeys           *connect.Client[v1.ListProjectNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
 	revokeProjectNonHumanIdentityKey          *connect.Client[v1.RevokeProjectNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
@@ -3782,24 +3781,28 @@ type identityServiceClient struct {
 	getProjectEmailDelivery                   *connect.Client[v1.GetProjectEmailDeliveryRequest, v1.GetProjectEmailDeliveryResponse]
 }
 
-// GetAgentAuthorization calls identity.v1.IdentityService.GetAgentAuthorization.
-func (c *identityServiceClient) GetAgentAuthorization(ctx context.Context, req *connect.Request[v1.GetAgentAuthorizationRequest]) (*connect.Response[v1.GetAgentAuthorizationResponse], error) {
-	return c.getAgentAuthorization.CallUnary(ctx, req)
+// GetNonHumanIdentityAuthorization calls
+// identity.v1.IdentityService.GetNonHumanIdentityAuthorization.
+func (c *identityServiceClient) GetNonHumanIdentityAuthorization(ctx context.Context, req *connect.Request[v1.GetNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.GetNonHumanIdentityAuthorizationResponse], error) {
+	return c.getNonHumanIdentityAuthorization.CallUnary(ctx, req)
 }
 
-// DecideAgentAuthorization calls identity.v1.IdentityService.DecideAgentAuthorization.
-func (c *identityServiceClient) DecideAgentAuthorization(ctx context.Context, req *connect.Request[v1.DecideAgentAuthorizationRequest]) (*connect.Response[v1.DecideAgentAuthorizationResponse], error) {
-	return c.decideAgentAuthorization.CallUnary(ctx, req)
+// DecideNonHumanIdentityAuthorization calls
+// identity.v1.IdentityService.DecideNonHumanIdentityAuthorization.
+func (c *identityServiceClient) DecideNonHumanIdentityAuthorization(ctx context.Context, req *connect.Request[v1.DecideNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.DecideNonHumanIdentityAuthorizationResponse], error) {
+	return c.decideNonHumanIdentityAuthorization.CallUnary(ctx, req)
 }
 
-// ListAgentDelegations calls identity.v1.IdentityService.ListAgentDelegations.
-func (c *identityServiceClient) ListAgentDelegations(ctx context.Context, req *connect.Request[v1.ListAgentDelegationsRequest]) (*connect.Response[v1.ListAgentDelegationsResponse], error) {
-	return c.listAgentDelegations.CallUnary(ctx, req)
+// ListNonHumanIdentityDelegations calls
+// identity.v1.IdentityService.ListNonHumanIdentityDelegations.
+func (c *identityServiceClient) ListNonHumanIdentityDelegations(ctx context.Context, req *connect.Request[v1.ListNonHumanIdentityDelegationsRequest]) (*connect.Response[v1.ListNonHumanIdentityDelegationsResponse], error) {
+	return c.listNonHumanIdentityDelegations.CallUnary(ctx, req)
 }
 
-// RevokeAgentDelegation calls identity.v1.IdentityService.RevokeAgentDelegation.
-func (c *identityServiceClient) RevokeAgentDelegation(ctx context.Context, req *connect.Request[v1.RevokeAgentDelegationRequest]) (*connect.Response[v1.RevokeAgentDelegationResponse], error) {
-	return c.revokeAgentDelegation.CallUnary(ctx, req)
+// RevokeNonHumanIdentityDelegation calls
+// identity.v1.IdentityService.RevokeNonHumanIdentityDelegation.
+func (c *identityServiceClient) RevokeNonHumanIdentityDelegation(ctx context.Context, req *connect.Request[v1.RevokeNonHumanIdentityDelegationRequest]) (*connect.Response[v1.RevokeNonHumanIdentityDelegationResponse], error) {
+	return c.revokeNonHumanIdentityDelegation.CallUnary(ctx, req)
 }
 
 // CreateOAuthClient calls identity.v1.IdentityService.CreateOAuthClient.
@@ -4087,59 +4090,61 @@ func (c *identityServiceClient) DeleteManagedChildAccount(ctx context.Context, r
 	return c.deleteManagedChildAccount.CallUnary(ctx, req)
 }
 
-// CreateAgent calls identity.v1.IdentityService.CreateAgent.
-func (c *identityServiceClient) CreateAgent(ctx context.Context, req *connect.Request[v1.CreateAgentRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
-	return c.createAgent.CallUnary(ctx, req)
+// CreateNonHumanIdentity calls identity.v1.IdentityService.CreateNonHumanIdentity.
+func (c *identityServiceClient) CreateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.CreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
+	return c.createNonHumanIdentity.CallUnary(ctx, req)
 }
 
-// ListAgents calls identity.v1.IdentityService.ListAgents.
-func (c *identityServiceClient) ListAgents(ctx context.Context, req *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error) {
-	return c.listAgents.CallUnary(ctx, req)
+// ListNonHumanIdentities calls identity.v1.IdentityService.ListNonHumanIdentities.
+func (c *identityServiceClient) ListNonHumanIdentities(ctx context.Context, req *connect.Request[v1.ListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error) {
+	return c.listNonHumanIdentities.CallUnary(ctx, req)
 }
 
-// UpdateAgent calls identity.v1.IdentityService.UpdateAgent.
-func (c *identityServiceClient) UpdateAgent(ctx context.Context, req *connect.Request[v1.UpdateAgentRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
-	return c.updateAgent.CallUnary(ctx, req)
+// UpdateNonHumanIdentity calls identity.v1.IdentityService.UpdateNonHumanIdentity.
+func (c *identityServiceClient) UpdateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.UpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
+	return c.updateNonHumanIdentity.CallUnary(ctx, req)
 }
 
-// TransferAgent calls identity.v1.IdentityService.TransferAgent.
-func (c *identityServiceClient) TransferAgent(ctx context.Context, req *connect.Request[v1.TransferAgentRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
-	return c.transferAgent.CallUnary(ctx, req)
+// TransferNonHumanIdentity calls identity.v1.IdentityService.TransferNonHumanIdentity.
+func (c *identityServiceClient) TransferNonHumanIdentity(ctx context.Context, req *connect.Request[v1.TransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
+	return c.transferNonHumanIdentity.CallUnary(ctx, req)
 }
 
-// AcceptAgentTransfer calls identity.v1.IdentityService.AcceptAgentTransfer.
-func (c *identityServiceClient) AcceptAgentTransfer(ctx context.Context, req *connect.Request[v1.AcceptAgentTransferRequest]) (*connect.Response[v1.AcceptAgentTransferResponse], error) {
-	return c.acceptAgentTransfer.CallUnary(ctx, req)
+// AcceptNonHumanIdentityTransfer calls identity.v1.IdentityService.AcceptNonHumanIdentityTransfer.
+func (c *identityServiceClient) AcceptNonHumanIdentityTransfer(ctx context.Context, req *connect.Request[v1.AcceptNonHumanIdentityTransferRequest]) (*connect.Response[v1.AcceptNonHumanIdentityTransferResponse], error) {
+	return c.acceptNonHumanIdentityTransfer.CallUnary(ctx, req)
 }
 
-// DeclineAgentTransfer calls identity.v1.IdentityService.DeclineAgentTransfer.
-func (c *identityServiceClient) DeclineAgentTransfer(ctx context.Context, req *connect.Request[v1.DeclineAgentTransferRequest]) (*connect.Response[v1.DeclineAgentTransferResponse], error) {
-	return c.declineAgentTransfer.CallUnary(ctx, req)
+// DeclineNonHumanIdentityTransfer calls
+// identity.v1.IdentityService.DeclineNonHumanIdentityTransfer.
+func (c *identityServiceClient) DeclineNonHumanIdentityTransfer(ctx context.Context, req *connect.Request[v1.DeclineNonHumanIdentityTransferRequest]) (*connect.Response[v1.DeclineNonHumanIdentityTransferResponse], error) {
+	return c.declineNonHumanIdentityTransfer.CallUnary(ctx, req)
 }
 
-// CancelAgentTransfer calls identity.v1.IdentityService.CancelAgentTransfer.
-func (c *identityServiceClient) CancelAgentTransfer(ctx context.Context, req *connect.Request[v1.CancelAgentTransferRequest]) (*connect.Response[v1.CancelAgentTransferResponse], error) {
-	return c.cancelAgentTransfer.CallUnary(ctx, req)
+// CancelNonHumanIdentityTransfer calls identity.v1.IdentityService.CancelNonHumanIdentityTransfer.
+func (c *identityServiceClient) CancelNonHumanIdentityTransfer(ctx context.Context, req *connect.Request[v1.CancelNonHumanIdentityTransferRequest]) (*connect.Response[v1.CancelNonHumanIdentityTransferResponse], error) {
+	return c.cancelNonHumanIdentityTransfer.CallUnary(ctx, req)
 }
 
-// ListIncomingAgentTransfers calls identity.v1.IdentityService.ListIncomingAgentTransfers.
-func (c *identityServiceClient) ListIncomingAgentTransfers(ctx context.Context, req *connect.Request[v1.ListIncomingAgentTransfersRequest]) (*connect.Response[v1.ListIncomingAgentTransfersResponse], error) {
-	return c.listIncomingAgentTransfers.CallUnary(ctx, req)
+// ListIncomingNonHumanIdentityTransfers calls
+// identity.v1.IdentityService.ListIncomingNonHumanIdentityTransfers.
+func (c *identityServiceClient) ListIncomingNonHumanIdentityTransfers(ctx context.Context, req *connect.Request[v1.ListIncomingNonHumanIdentityTransfersRequest]) (*connect.Response[v1.ListIncomingNonHumanIdentityTransfersResponse], error) {
+	return c.listIncomingNonHumanIdentityTransfers.CallUnary(ctx, req)
 }
 
-// DeactivateAgent calls identity.v1.IdentityService.DeactivateAgent.
-func (c *identityServiceClient) DeactivateAgent(ctx context.Context, req *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
-	return c.deactivateAgent.CallUnary(ctx, req)
+// DeactivateNonHumanIdentity calls identity.v1.IdentityService.DeactivateNonHumanIdentity.
+func (c *identityServiceClient) DeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
+	return c.deactivateNonHumanIdentity.CallUnary(ctx, req)
 }
 
-// ReactivateAgent calls identity.v1.IdentityService.ReactivateAgent.
-func (c *identityServiceClient) ReactivateAgent(ctx context.Context, req *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
-	return c.reactivateAgent.CallUnary(ctx, req)
+// ReactivateNonHumanIdentity calls identity.v1.IdentityService.ReactivateNonHumanIdentity.
+func (c *identityServiceClient) ReactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.ReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
+	return c.reactivateNonHumanIdentity.CallUnary(ctx, req)
 }
 
-// DeleteAgent calls identity.v1.IdentityService.DeleteAgent.
-func (c *identityServiceClient) DeleteAgent(ctx context.Context, req *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
-	return c.deleteAgent.CallUnary(ctx, req)
+// DeleteNonHumanIdentity calls identity.v1.IdentityService.DeleteNonHumanIdentity.
+func (c *identityServiceClient) DeleteNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
+	return c.deleteNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AddNonHumanIdentityKey calls identity.v1.IdentityService.AddNonHumanIdentityKey.
@@ -4205,12 +4210,12 @@ func (c *identityServiceClient) AddNonHumanIdentityTenantMember(ctx context.Cont
 }
 
 // AdminCreateNonHumanIdentity calls identity.v1.IdentityService.AdminCreateNonHumanIdentity.
-func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
+func (c *identityServiceClient) AdminCreateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
 	return c.adminCreateNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AdminListNonHumanIdentities calls identity.v1.IdentityService.AdminListNonHumanIdentities.
-func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, req *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListAgentsResponse], error) {
+func (c *identityServiceClient) AdminListNonHumanIdentities(ctx context.Context, req *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error) {
 	return c.adminListNonHumanIdentities.CallUnary(ctx, req)
 }
 
@@ -4220,29 +4225,29 @@ func (c *identityServiceClient) AdminGetNonHumanIdentity(ctx context.Context, re
 }
 
 // AdminUpdateNonHumanIdentity calls identity.v1.IdentityService.AdminUpdateNonHumanIdentity.
-func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
+func (c *identityServiceClient) AdminUpdateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
 	return c.adminUpdateNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AdminDeactivateNonHumanIdentity calls
 // identity.v1.IdentityService.AdminDeactivateNonHumanIdentity.
-func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
+func (c *identityServiceClient) AdminDeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
 	return c.adminDeactivateNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AdminReactivateNonHumanIdentity calls
 // identity.v1.IdentityService.AdminReactivateNonHumanIdentity.
-func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
+func (c *identityServiceClient) AdminReactivateNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
 	return c.adminReactivateNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AdminDeleteNonHumanIdentity calls identity.v1.IdentityService.AdminDeleteNonHumanIdentity.
-func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
+func (c *identityServiceClient) AdminDeleteNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
 	return c.adminDeleteNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // AdminTransferNonHumanIdentity calls identity.v1.IdentityService.AdminTransferNonHumanIdentity.
-func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
+func (c *identityServiceClient) AdminTransferNonHumanIdentity(ctx context.Context, req *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
 	return c.adminTransferNonHumanIdentity.CallUnary(ctx, req)
 }
 
@@ -4851,35 +4856,35 @@ func (c *identityServiceClient) GetProjectNonHumanIdentity(ctx context.Context, 
 }
 
 // CreateProjectNonHumanIdentity calls identity.v1.IdentityService.CreateProjectNonHumanIdentity.
-func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
+func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
 	return c.createProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // UpdateProjectNonHumanIdentity calls identity.v1.IdentityService.UpdateProjectNonHumanIdentity.
-func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
+func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
 	return c.updateProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // DeactivateProjectNonHumanIdentity calls
 // identity.v1.IdentityService.DeactivateProjectNonHumanIdentity.
-func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
+func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
 	return c.deactivateProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // ReactivateProjectNonHumanIdentity calls
 // identity.v1.IdentityService.ReactivateProjectNonHumanIdentity.
-func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
+func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
 	return c.reactivateProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // DeleteProjectNonHumanIdentity calls identity.v1.IdentityService.DeleteProjectNonHumanIdentity.
-func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
+func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
 	return c.deleteProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
 // TransferProjectNonHumanIdentity calls
 // identity.v1.IdentityService.TransferProjectNonHumanIdentity.
-func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
+func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, req *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
 	return c.transferProjectNonHumanIdentity.CallUnary(ctx, req)
 }
 
@@ -5042,10 +5047,10 @@ func (c *identityServiceClient) GetProjectEmailDelivery(ctx context.Context, req
 type IdentityServiceHandler interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
 	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetAgentAuthorization(context.Context, *connect.Request[v1.GetAgentAuthorizationRequest]) (*connect.Response[v1.GetAgentAuthorizationResponse], error)
-	DecideAgentAuthorization(context.Context, *connect.Request[v1.DecideAgentAuthorizationRequest]) (*connect.Response[v1.DecideAgentAuthorizationResponse], error)
-	ListAgentDelegations(context.Context, *connect.Request[v1.ListAgentDelegationsRequest]) (*connect.Response[v1.ListAgentDelegationsResponse], error)
-	RevokeAgentDelegation(context.Context, *connect.Request[v1.RevokeAgentDelegationRequest]) (*connect.Response[v1.RevokeAgentDelegationResponse], error)
+	GetNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.GetNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.GetNonHumanIdentityAuthorizationResponse], error)
+	DecideNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.DecideNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.DecideNonHumanIdentityAuthorizationResponse], error)
+	ListNonHumanIdentityDelegations(context.Context, *connect.Request[v1.ListNonHumanIdentityDelegationsRequest]) (*connect.Response[v1.ListNonHumanIdentityDelegationsResponse], error)
+	RevokeNonHumanIdentityDelegation(context.Context, *connect.Request[v1.RevokeNonHumanIdentityDelegationRequest]) (*connect.Response[v1.RevokeNonHumanIdentityDelegationResponse], error)
 	// Same-project active human administrator required. No dynamic registration.
 	CreateOAuthClient(context.Context, *connect.Request[v1.CreateOAuthClientRequest]) (*connect.Response[v1.CreateOAuthClientResponse], error)
 	GetOAuthClient(context.Context, *connect.Request[v1.GetOAuthClientRequest]) (*connect.Response[v1.GetOAuthClientResponse], error)
@@ -5191,26 +5196,26 @@ type IdentityServiceHandler interface {
 	DeactivateManagedChildAccount(context.Context, *connect.Request[v1.DeactivateManagedChildAccountRequest]) (*connect.Response[v1.DeactivateManagedChildAccountResponse], error)
 	ReactivateManagedChildAccount(context.Context, *connect.Request[v1.ReactivateManagedChildAccountRequest]) (*connect.Response[v1.ReactivateManagedChildAccountResponse], error)
 	DeleteManagedChildAccount(context.Context, *connect.Request[v1.DeleteManagedChildAccountRequest]) (*connect.Response[v1.DeleteManagedChildAccountResponse], error)
-	// Agent accounts — non-human accounts a person owns. Each RPC is
-	// authorized for the agent's owner or a project admin, and answering a
-	// transfer for its recipient alone; any other caller gets the same
-	// PERMISSION_DENIED whether or not the agent exists. A transfer is an
-	// offer the recipient accepts or declines. An agent signs in only with its
-	// own key. Its owner's standing does not decide its own: deleting the owner
-	// leaves it unowned, and the project suspends it once
-	// non_human_identities.orphan_grace_days pass. Off unless
-	// GATEWAY_AGENTS_ENABLED is set.
-	CreateAgent(context.Context, *connect.Request[v1.CreateAgentRequest]) (*connect.Response[v1.CreateAgentResponse], error)
-	ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error)
-	UpdateAgent(context.Context, *connect.Request[v1.UpdateAgentRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
-	TransferAgent(context.Context, *connect.Request[v1.TransferAgentRequest]) (*connect.Response[v1.TransferAgentResponse], error)
-	AcceptAgentTransfer(context.Context, *connect.Request[v1.AcceptAgentTransferRequest]) (*connect.Response[v1.AcceptAgentTransferResponse], error)
-	DeclineAgentTransfer(context.Context, *connect.Request[v1.DeclineAgentTransferRequest]) (*connect.Response[v1.DeclineAgentTransferResponse], error)
-	CancelAgentTransfer(context.Context, *connect.Request[v1.CancelAgentTransferRequest]) (*connect.Response[v1.CancelAgentTransferResponse], error)
-	ListIncomingAgentTransfers(context.Context, *connect.Request[v1.ListIncomingAgentTransfersRequest]) (*connect.Response[v1.ListIncomingAgentTransfersResponse], error)
-	DeactivateAgent(context.Context, *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
-	ReactivateAgent(context.Context, *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
-	DeleteAgent(context.Context, *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	// Non-human identities — non-human accounts a human owns. Each RPC is
+	// authorized for the non-human identity's owner or a project admin, and
+	// answering a transfer for its recipient alone; any other caller gets the
+	// same PERMISSION_DENIED whether or not the non-human identity exists. A
+	// transfer is an offer the recipient accepts or declines. A non-human
+	// identity signs in only with its own key. Its owner's standing does not
+	// decide its own: deleting the owner leaves it unowned, and the project
+	// suspends it once non_human_identities.orphan_grace_days pass. Off unless
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+	CreateNonHumanIdentity(context.Context, *connect.Request[v1.CreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
+	ListNonHumanIdentities(context.Context, *connect.Request[v1.ListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error)
+	UpdateNonHumanIdentity(context.Context, *connect.Request[v1.UpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
+	TransferNonHumanIdentity(context.Context, *connect.Request[v1.TransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
+	AcceptNonHumanIdentityTransfer(context.Context, *connect.Request[v1.AcceptNonHumanIdentityTransferRequest]) (*connect.Response[v1.AcceptNonHumanIdentityTransferResponse], error)
+	DeclineNonHumanIdentityTransfer(context.Context, *connect.Request[v1.DeclineNonHumanIdentityTransferRequest]) (*connect.Response[v1.DeclineNonHumanIdentityTransferResponse], error)
+	CancelNonHumanIdentityTransfer(context.Context, *connect.Request[v1.CancelNonHumanIdentityTransferRequest]) (*connect.Response[v1.CancelNonHumanIdentityTransferResponse], error)
+	ListIncomingNonHumanIdentityTransfers(context.Context, *connect.Request[v1.ListIncomingNonHumanIdentityTransfersRequest]) (*connect.Response[v1.ListIncomingNonHumanIdentityTransfersResponse], error)
+	DeactivateNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
+	ReactivateNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
+	DeleteNonHumanIdentity(context.Context, *connect.Request[v1.DeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
 	// needs what registering any lasting authority needs, and more: a sign-in
@@ -5296,16 +5301,16 @@ type IdentityServiceHandler interface {
 	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
 	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
-	AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error)
-	AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListAgentsResponse], error)
+	AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
+	AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error)
 	AdminGetNonHumanIdentity(context.Context, *connect.Request[v1.AdminGetNonHumanIdentityRequest]) (*connect.Response[v1.AdminGetNonHumanIdentityResponse], error)
-	AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
-	AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
-	AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
-	AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
+	AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
+	AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
+	AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// Offers the identity to another owner, or, for an identity whose owner
 	// was deleted, gives it to them at once.
-	AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error)
+	AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
 	AdminAddNonHumanIdentityKey(context.Context, *connect.Request[v1.AdminAddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error)
 	AdminListNonHumanIdentityKeys(context.Context, *connect.Request[v1.AdminListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
 	AdminRevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.AdminRevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
@@ -5387,7 +5392,7 @@ type IdentityServiceHandler interface {
 	VerifyDomain(context.Context, *connect.Request[v1.VerifyDomainRequest]) (*connect.Response[v1.VerifyDomainResponse], error)
 	ListTenantDomains(context.Context, *connect.Request[v1.ListTenantDomainsRequest]) (*connect.Response[v1.ListTenantDomainsResponse], error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a person
+	// (Domain.allow_join): while it is on and the domain is verified, a human
 	// whose verified email is on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
@@ -5505,7 +5510,7 @@ type IdentityServiceHandler interface {
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the person
+	// not a member is a no-op. A removal is audited and recorded: the human
 	// cannot join the tenant again by their email's domain (JoinTenantByDomain
 	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
 	// membership from another source lets them back in, such as an invitation
@@ -5537,7 +5542,7 @@ type IdentityServiceHandler interface {
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
 	// membership through the email's domain whose email is not on a domain
 	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the person comes back as any former member does, through
+	// "inactive"); the human comes back as any former member does, through
 	// an invitation or, once their email is on a domain that lets people
 	// join, JoinTenantByDomain. Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
@@ -5554,7 +5559,7 @@ type IdentityServiceHandler interface {
 	// anyone while the tenant is suspended). A user_id that is not an active
 	// member of the tenant is NOT_FOUND, as is a member only through their
 	// email's domain once the tenant no longer verifies it; one whose account
-	// is not an active, signed-up person's with a verified email is
+	// is not an active, signed-up human's with a verified email is
 	// FAILED_PRECONDITION, as an owner sends the tenant's invitations. The
 	// transfer is audited. It is not idempotent: once it succeeds the caller
 	// is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to
@@ -5573,7 +5578,7 @@ type IdentityServiceHandler interface {
 	// member only through their email's domain once the tenant no longer
 	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
 	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up person's with a verified email, as an admin sends the
+	// active, signed-up human's with a verified email, as an admin sends the
 	// tenant's invitations; and for a change that would leave the tenant with
 	// no active owner or admin, such as the last admin of a tenant with no
 	// owner stepping down. Naming the caller is allowed, so an admin can step
@@ -5621,11 +5626,11 @@ type IdentityServiceHandler interface {
 	// control-plane driver; the memory and SQLite drivers return
 	// Unimplemented.
 	ResetManagedAccount(context.Context, *connect.Request[v1.ResetManagedAccountRequest]) (*connect.Response[v1.ResetManagedAccountResponse], error)
-	// Self-service tenants. Authenticated and project-scoped. CreateTenant
-	// makes a claimed tenant with the caller as its owner, in one transaction;
-	// it is FAILED_PRECONDITION unless the project's config sets
-	// tenants.self_service, and until the caller has verified their email,
-	// PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+	// a claimed tenant with the caller as its owner, in one transaction; it is
+	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+	// and until the caller has verified their email, PERMISSION_DENIED for an
+	// anonymous, non-human identity, merged or inactive account,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -5636,11 +5641,11 @@ type IdentityServiceHandler interface {
 	// the native gRPC registration does not apply it. It carries no idempotency
 	// key: a retry after a lost response creates a second tenant, so reconcile
 	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse).
-	// RefreshToken's tenant_id selects one of them for the access token when
-	// the server has tenant selection on and the tenant's login policy admits
-	// the session. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
+	// tenant_id selects one of them for the access token when the server has
+	// tenant selection on and the tenant's login policy admits the session.
+	// Available only on the postgres control-plane driver; the memory and SQLite
+	// drivers return Unimplemented.
 	CreateTenant(context.Context, *connect.Request[v1.CreateTenantRequest]) (*connect.Response[v1.CreateTenantResponse], error)
 	ListMyTenants(context.Context, *connect.Request[v1.ListMyTenantsRequest]) (*connect.Response[v1.ListMyTenantsResponse], error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
@@ -5670,15 +5675,14 @@ type IdentityServiceHandler interface {
 	// PERMISSION_DENIED, with a message saying so, until an owner or admin
 	// restores them.
 	//
-	// Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-	// account, for a caller removed from or suspended in the tenant, and for
-	// every tenant the domain does not let the caller join (one that has not
-	// verified it, has joining off, or is suspended or latent), an unknown
+	// Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+	// inactive account, for a caller removed from or suspended in the tenant,
+	// and for every tenant the domain does not let the caller join (one that has
+	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
 	// FAILED_PRECONDITION until the caller has verified their email;
 	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// control-plane driver; the memory and SQLite drivers return Unimplemented.
 	JoinTenantByDomain(context.Context, *connect.Request[v1.JoinTenantByDomainRequest]) (*connect.Response[v1.JoinTenantByDomainResponse], error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
@@ -5743,8 +5747,8 @@ type IdentityServiceHandler interface {
 	// tenant. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
-	// active, signed-up person with a verified email), and while any owner or
-	// admin who is a person can sign in and holds an active membership. When
+	// active, signed-up human with a verified email), and while any owner or
+	// admin who is a human can sign in and holds an active membership. When
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
@@ -5753,14 +5757,14 @@ type IdentityServiceHandler interface {
 	// "member", source "added"), whether or not the tenant has owners and
 	// admins of its own. user_id must be an account of project_id (else
 	// NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for
-	// a latent tenant). A person who already holds an active membership of the
+	// a latent tenant). A human who already holds an active membership of the
 	// tenant, of any role and source, keeps it unchanged: it is returned and
 	// nothing is recorded, before the account is judged, so the call never
 	// lowers a role and a retry gets the first answer; one through the email's
 	// domain stays bound to the domain. Anyone else must be an active,
-	// signed-up person with a verified email (else FAILED_PRECONDITION). A
+	// signed-up human with a verified email (else FAILED_PRECONDITION). A
 	// membership that has ended becomes an active member one.
-	// FAILED_PRECONDITION for a person whose membership the tenant suspended,
+	// FAILED_PRECONDITION for a human whose membership the tenant suspended,
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
@@ -5816,7 +5820,7 @@ type IdentityServiceHandler interface {
 	// each replica's cached status expires; a host that verifies tokens
 	// itself sees the suspension only when the token expires, unless it
 	// checks the tenant's status too. Its admins can no longer administer
-	// it, and the agent grants of its members, in any
+	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
 	// invitations are kept. Its login policy keeps governing the sign-ins
@@ -5837,7 +5841,7 @@ type IdentityServiceHandler interface {
 	// identity's HTTP chain accepts the tokens that chose it within
 	// GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
 	// policy governed it throughout. Like any change of a tenant's status, a
-	// restore revokes again the agent grants of the same members
+	// restore revokes again the non-human identity grants of the same members
 	// and accounts, including any connected while it was suspended, and brings
 	// back none the suspension revoked.
 	//
@@ -5855,7 +5859,7 @@ type IdentityServiceHandler interface {
 	// credential's holder answers for the tenants it makes.
 	AdminRestoreTenant(context.Context, *connect.Request[v1.AdminRestoreTenantRequest]) (*connect.Response[v1.AdminRestoreTenantResponse], error)
 	// AdminRecoverTenantOwnership appoints an owner to a tenant nobody can
-	// govern: no owner or admin of it is a person who both can sign in and
+	// govern: no owner or admin of it is a human who both can sign in and
 	// holds an active membership. An account deleted, deactivated or merged
 	// away cannot sign in, and a suspended membership is not active. While
 	// such an owner or admin remains it is FAILED_PRECONDITION: an owner
@@ -5865,7 +5869,7 @@ type IdentityServiceHandler interface {
 	// with an active membership, it returns that membership unchanged and
 	// records nothing, before judging the account, so a retry gets the first
 	// answer. Otherwise user_id must be an account of the project (else
-	// NOT_FOUND) that is an active, signed-up person's with a verified email
+	// NOT_FOUND) that is an active, signed-up human's with a verified email
 	// (else FAILED_PRECONDITION); a membership it holds, a suspended one
 	// included, becomes an active owner one and keeps a source other than the
 	// domain's, and lifting a suspension is audited as a restore when it
@@ -5888,7 +5892,7 @@ type IdentityServiceHandler interface {
 	// admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active person with a verified email, not managed by
+	//   - the account is an active human with a verified email, not managed by
 	//     a tenant, and holds a grant;
 	//   - the token's session exists, is not revoked, and was opened by a
 	//     sign-in that proved a second factor (a TOTP or recovery code, or a
@@ -5908,7 +5912,7 @@ type IdentityServiceHandler interface {
 	// login.allowed_methods that exclude every method their account has).
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active person with a verified email (NOT_FOUND for an account
+	// that is an active human with a verified email (NOT_FOUND for an account
 	// of any other project, INVALID_ARGUMENT for one that is not eligible).
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
@@ -5987,23 +5991,22 @@ type IdentityServiceHandler interface {
 	// created meanwhile appears if its id sorts after the cursor.
 	// INVALID_ARGUMENT for a cursor that does not decode.
 	AdminListProjects(context.Context, *connect.Request[v1.AdminListProjectsRequest]) (*connect.Response[v1.AdminListProjectsResponse], error)
-	// Project console (ADR-0022, ADR-0023). The people who own a project
-	// manage it with these RPCs. The caller is an account of the server's
-	// developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-	// header carries its access token, the request must resolve to that
-	// project (the console page sends its publishable key in X-Project-Key),
-	// and no admin secret is involved. Served only while
-	// GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-	// driver: UNIMPLEMENTED otherwise. Every one of them answers
-	// UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-	// another project, for an account that is not an active person (an agent,
-	// an anonymous or managed account, one that is deactivated), and for a
-	// session a recovery hold binds; FAILED_PRECONDITION (email verification
-	// required) until the caller has verified their email. What the console
-	// allows beyond that is the console section of the developer project's
-	// config, read on every call. A caller whose verified email an operator
-	// left a project for (AdminAppointProjectOwner, "verified_email") becomes
-	// its owner on their next call to any of them.
+	// Project console (ADR-0022, ADR-0023). The people who own a project manage
+	// it with these RPCs. The caller is an account of the server's developer
+	// project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+	// its access token, the request must resolve to that project (the console
+	// page sends its publishable key in X-Project-Key), and no admin secret is
+	// involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+	// postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+	// answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+	// of another project, for an account that is not an active human (a
+	// non-human identity, an anonymous or managed account, one that is
+	// deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+	// (email verification required) until the caller has verified their email.
+	// What the console allows beyond that is the console section of the
+	// developer project's config, read on every call. A caller whose verified
+	// email an operator left a project for (AdminAppointProjectOwner,
+	// "verified_email") becomes its owner on their next call to any of them.
 	//
 	// CreateProject creates a project the caller owns, with one publishable
 	// credential, and records project_created. The project starts with no
@@ -6042,7 +6045,8 @@ type IdentityServiceHandler interface {
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
 	//
-	// ListProjectUsers pages through the project's accounts, agents left out.
+	// ListProjectUsers pages through the project's accounts, non-human
+	// identities left out.
 	ListProjectUsers(context.Context, *connect.Request[v1.ListProjectUsersRequest]) (*connect.Response[v1.ListProjectUsersResponse], error)
 	// GetProjectUser reads one account of the project.
 	GetProjectUser(context.Context, *connect.Request[v1.GetProjectUserRequest]) (*connect.Response[v1.GetProjectUserResponse], error)
@@ -6064,16 +6068,16 @@ type IdentityServiceHandler interface {
 	// DeleteProjectUser removes an account and everything it owns, for good
 	// (action "delete", which a server lists only by choice; user_deleted).
 	DeleteProjectUser(context.Context, *connect.Request[v1.DeleteProjectUserRequest]) (*connect.Response[v1.DeleteProjectUserResponse], error)
-	// SendProjectUserPasswordReset has the server mail the account its
-	// password reset link, as the account's own request for one would (action
-	// "send_password_reset"; admin_reset_password). The caller sets no
-	// password and is handed no token. FAILED_PRECONDITION for an account
-	// with no email address or with no sign-in of its own (an agent, an
-	// anonymous account), and when the server or the project sends no mail.
+	// SendProjectUserPasswordReset has the server mail the account its password
+	// reset link, as the account's own request for one would (action
+	// "send_password_reset"; admin_reset_password). The caller sets no password
+	// and is handed no token. FAILED_PRECONDITION for an account with no email
+	// address or with no sign-in of its own (a non-human identity, an anonymous
+	// account), and when the server or the project sends no mail.
 	SendProjectUserPasswordReset(context.Context, *connect.Request[v1.SendProjectUserPasswordResetRequest]) (*connect.Response[v1.SendProjectUserPasswordResetResponse], error)
 	// SetProjectUserRole sets the role an account holds in the project (action
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-	// admin, member or guest, and for an agent account.
+	// admin, member or guest, and for a non-human identity.
 	SetProjectUserRole(context.Context, *connect.Request[v1.SetProjectUserRoleRequest]) (*connect.Response[v1.SetProjectUserRoleResponse], error)
 	// A project's members manage its non-human identities with the sixteen
 	// RPCs below, through the same service methods, and the same
@@ -6100,22 +6104,22 @@ type IdentityServiceHandler interface {
 	// required. A retry key (client_request_id) is scoped to the project, and
 	// shared with the operator's and with every other member's: use a random
 	// one.
-	CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error)
+	CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error)
 	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
 	// (action "update").
-	UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error)
+	UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error)
 	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
 	// sessions (action "deactivate").
-	DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
+	DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error)
 	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
 	// active (action "reactivate").
-	ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
+	ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error)
 	// DeleteProjectNonHumanIdentity erases an identity for good (action
 	// "delete", which a server lists only by choice).
-	DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error)
 	// TransferProjectNonHumanIdentity offers an identity to another human of
 	// the project, or gives an orphan to one at once (action "transfer").
-	TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error)
+	TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
 	// the one approval a human gives. On top of the checks every action has,
 	// the console session must have proved a second factor and the sign-in
@@ -6158,7 +6162,7 @@ type IdentityServiceHandler interface {
 	// lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
 	// not.
 	//   - "existing_account" makes a developer account an owner at once
-	//     (project_owner_appointed). The account must be an active person with
+	//     (project_owner_appointed). The account must be an active human with
 	//     a verified email that no tenant manages: FAILED_PRECONDITION
 	//     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
 	//     account.
@@ -6183,7 +6187,7 @@ type IdentityServiceHandler interface {
 	// that was waiting.
 	AdminAppointProjectOwner(context.Context, *connect.Request[v1.AdminAppointProjectOwnerRequest]) (*connect.Response[v1.AdminAppointProjectOwnerResponse], error)
 	// AdminListProjectMembers lists a project's console members and the
-	// appointments still waiting on a person.
+	// appointments still waiting on a human.
 	AdminListProjectMembers(context.Context, *connect.Request[v1.AdminListProjectMembersRequest]) (*connect.Response[v1.AdminListProjectMembersResponse], error)
 	// AdminRemoveProjectMember ends a membership, or withdraws a pending
 	// appointment, whose invitation link then stops working
@@ -6259,7 +6263,7 @@ type IdentityServiceHandler interface {
 	// "retry-after" response metadata.
 	LookupUsers(context.Context, *connect.Request[v1.LookupUsersRequest]) (*connect.Response[v1.LookupUsersResponse], error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
-	// person's contacts, say) against the members of one tenant and returns
+	// human's contacts, say) against the members of one tenant and returns
 	// the members whose verified number is among them. Like LookupUsers it is
 	// called by a service, never an end user: a user's access token does not
 	// authorize it, only a directory_reader project credential in the
@@ -6299,28 +6303,28 @@ type IdentityServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	identityServiceMethods := v1.File_identity_v1_identity_proto.Services().ByName("IdentityService").Methods()
-	identityServiceGetAgentAuthorizationHandler := connect.NewUnaryHandler(
-		IdentityServiceGetAgentAuthorizationProcedure,
-		svc.GetAgentAuthorization,
-		connect.WithSchema(identityServiceMethods.ByName("GetAgentAuthorization")),
+	identityServiceGetNonHumanIdentityAuthorizationHandler := connect.NewUnaryHandler(
+		IdentityServiceGetNonHumanIdentityAuthorizationProcedure,
+		svc.GetNonHumanIdentityAuthorization,
+		connect.WithSchema(identityServiceMethods.ByName("GetNonHumanIdentityAuthorization")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceDecideAgentAuthorizationHandler := connect.NewUnaryHandler(
-		IdentityServiceDecideAgentAuthorizationProcedure,
-		svc.DecideAgentAuthorization,
-		connect.WithSchema(identityServiceMethods.ByName("DecideAgentAuthorization")),
+	identityServiceDecideNonHumanIdentityAuthorizationHandler := connect.NewUnaryHandler(
+		IdentityServiceDecideNonHumanIdentityAuthorizationProcedure,
+		svc.DecideNonHumanIdentityAuthorization,
+		connect.WithSchema(identityServiceMethods.ByName("DecideNonHumanIdentityAuthorization")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceListAgentDelegationsHandler := connect.NewUnaryHandler(
-		IdentityServiceListAgentDelegationsProcedure,
-		svc.ListAgentDelegations,
-		connect.WithSchema(identityServiceMethods.ByName("ListAgentDelegations")),
+	identityServiceListNonHumanIdentityDelegationsHandler := connect.NewUnaryHandler(
+		IdentityServiceListNonHumanIdentityDelegationsProcedure,
+		svc.ListNonHumanIdentityDelegations,
+		connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentityDelegations")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceRevokeAgentDelegationHandler := connect.NewUnaryHandler(
-		IdentityServiceRevokeAgentDelegationProcedure,
-		svc.RevokeAgentDelegation,
-		connect.WithSchema(identityServiceMethods.ByName("RevokeAgentDelegation")),
+	identityServiceRevokeNonHumanIdentityDelegationHandler := connect.NewUnaryHandler(
+		IdentityServiceRevokeNonHumanIdentityDelegationProcedure,
+		svc.RevokeNonHumanIdentityDelegation,
+		connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentityDelegation")),
 		connect.WithHandlerOptions(opts...),
 	)
 	identityServiceCreateOAuthClientHandler := connect.NewUnaryHandler(
@@ -6665,70 +6669,70 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("DeleteManagedChildAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceCreateAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceCreateAgentProcedure,
-		svc.CreateAgent,
-		connect.WithSchema(identityServiceMethods.ByName("CreateAgent")),
+	identityServiceCreateNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceCreateNonHumanIdentityProcedure,
+		svc.CreateNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("CreateNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceListAgentsHandler := connect.NewUnaryHandler(
-		IdentityServiceListAgentsProcedure,
-		svc.ListAgents,
-		connect.WithSchema(identityServiceMethods.ByName("ListAgents")),
+	identityServiceListNonHumanIdentitiesHandler := connect.NewUnaryHandler(
+		IdentityServiceListNonHumanIdentitiesProcedure,
+		svc.ListNonHumanIdentities,
+		connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentities")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceUpdateAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceUpdateAgentProcedure,
-		svc.UpdateAgent,
-		connect.WithSchema(identityServiceMethods.ByName("UpdateAgent")),
+	identityServiceUpdateNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceUpdateNonHumanIdentityProcedure,
+		svc.UpdateNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("UpdateNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceTransferAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceTransferAgentProcedure,
-		svc.TransferAgent,
-		connect.WithSchema(identityServiceMethods.ByName("TransferAgent")),
+	identityServiceTransferNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceTransferNonHumanIdentityProcedure,
+		svc.TransferNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("TransferNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceAcceptAgentTransferHandler := connect.NewUnaryHandler(
-		IdentityServiceAcceptAgentTransferProcedure,
-		svc.AcceptAgentTransfer,
-		connect.WithSchema(identityServiceMethods.ByName("AcceptAgentTransfer")),
+	identityServiceAcceptNonHumanIdentityTransferHandler := connect.NewUnaryHandler(
+		IdentityServiceAcceptNonHumanIdentityTransferProcedure,
+		svc.AcceptNonHumanIdentityTransfer,
+		connect.WithSchema(identityServiceMethods.ByName("AcceptNonHumanIdentityTransfer")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceDeclineAgentTransferHandler := connect.NewUnaryHandler(
-		IdentityServiceDeclineAgentTransferProcedure,
-		svc.DeclineAgentTransfer,
-		connect.WithSchema(identityServiceMethods.ByName("DeclineAgentTransfer")),
+	identityServiceDeclineNonHumanIdentityTransferHandler := connect.NewUnaryHandler(
+		IdentityServiceDeclineNonHumanIdentityTransferProcedure,
+		svc.DeclineNonHumanIdentityTransfer,
+		connect.WithSchema(identityServiceMethods.ByName("DeclineNonHumanIdentityTransfer")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceCancelAgentTransferHandler := connect.NewUnaryHandler(
-		IdentityServiceCancelAgentTransferProcedure,
-		svc.CancelAgentTransfer,
-		connect.WithSchema(identityServiceMethods.ByName("CancelAgentTransfer")),
+	identityServiceCancelNonHumanIdentityTransferHandler := connect.NewUnaryHandler(
+		IdentityServiceCancelNonHumanIdentityTransferProcedure,
+		svc.CancelNonHumanIdentityTransfer,
+		connect.WithSchema(identityServiceMethods.ByName("CancelNonHumanIdentityTransfer")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceListIncomingAgentTransfersHandler := connect.NewUnaryHandler(
-		IdentityServiceListIncomingAgentTransfersProcedure,
-		svc.ListIncomingAgentTransfers,
-		connect.WithSchema(identityServiceMethods.ByName("ListIncomingAgentTransfers")),
+	identityServiceListIncomingNonHumanIdentityTransfersHandler := connect.NewUnaryHandler(
+		IdentityServiceListIncomingNonHumanIdentityTransfersProcedure,
+		svc.ListIncomingNonHumanIdentityTransfers,
+		connect.WithSchema(identityServiceMethods.ByName("ListIncomingNonHumanIdentityTransfers")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceDeactivateAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceDeactivateAgentProcedure,
-		svc.DeactivateAgent,
-		connect.WithSchema(identityServiceMethods.ByName("DeactivateAgent")),
+	identityServiceDeactivateNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceDeactivateNonHumanIdentityProcedure,
+		svc.DeactivateNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("DeactivateNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceReactivateAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceReactivateAgentProcedure,
-		svc.ReactivateAgent,
-		connect.WithSchema(identityServiceMethods.ByName("ReactivateAgent")),
+	identityServiceReactivateNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceReactivateNonHumanIdentityProcedure,
+		svc.ReactivateNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("ReactivateNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
-	identityServiceDeleteAgentHandler := connect.NewUnaryHandler(
-		IdentityServiceDeleteAgentProcedure,
-		svc.DeleteAgent,
-		connect.WithSchema(identityServiceMethods.ByName("DeleteAgent")),
+	identityServiceDeleteNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceDeleteNonHumanIdentityProcedure,
+		svc.DeleteNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("DeleteNonHumanIdentity")),
 		connect.WithHandlerOptions(opts...),
 	)
 	identityServiceAddNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
@@ -7790,14 +7794,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 	)
 	return "/identity.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case IdentityServiceGetAgentAuthorizationProcedure:
-			identityServiceGetAgentAuthorizationHandler.ServeHTTP(w, r)
-		case IdentityServiceDecideAgentAuthorizationProcedure:
-			identityServiceDecideAgentAuthorizationHandler.ServeHTTP(w, r)
-		case IdentityServiceListAgentDelegationsProcedure:
-			identityServiceListAgentDelegationsHandler.ServeHTTP(w, r)
-		case IdentityServiceRevokeAgentDelegationProcedure:
-			identityServiceRevokeAgentDelegationHandler.ServeHTTP(w, r)
+		case IdentityServiceGetNonHumanIdentityAuthorizationProcedure:
+			identityServiceGetNonHumanIdentityAuthorizationHandler.ServeHTTP(w, r)
+		case IdentityServiceDecideNonHumanIdentityAuthorizationProcedure:
+			identityServiceDecideNonHumanIdentityAuthorizationHandler.ServeHTTP(w, r)
+		case IdentityServiceListNonHumanIdentityDelegationsProcedure:
+			identityServiceListNonHumanIdentityDelegationsHandler.ServeHTTP(w, r)
+		case IdentityServiceRevokeNonHumanIdentityDelegationProcedure:
+			identityServiceRevokeNonHumanIdentityDelegationHandler.ServeHTTP(w, r)
 		case IdentityServiceCreateOAuthClientProcedure:
 			identityServiceCreateOAuthClientHandler.ServeHTTP(w, r)
 		case IdentityServiceGetOAuthClientProcedure:
@@ -7912,28 +7916,28 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceReactivateManagedChildAccountHandler.ServeHTTP(w, r)
 		case IdentityServiceDeleteManagedChildAccountProcedure:
 			identityServiceDeleteManagedChildAccountHandler.ServeHTTP(w, r)
-		case IdentityServiceCreateAgentProcedure:
-			identityServiceCreateAgentHandler.ServeHTTP(w, r)
-		case IdentityServiceListAgentsProcedure:
-			identityServiceListAgentsHandler.ServeHTTP(w, r)
-		case IdentityServiceUpdateAgentProcedure:
-			identityServiceUpdateAgentHandler.ServeHTTP(w, r)
-		case IdentityServiceTransferAgentProcedure:
-			identityServiceTransferAgentHandler.ServeHTTP(w, r)
-		case IdentityServiceAcceptAgentTransferProcedure:
-			identityServiceAcceptAgentTransferHandler.ServeHTTP(w, r)
-		case IdentityServiceDeclineAgentTransferProcedure:
-			identityServiceDeclineAgentTransferHandler.ServeHTTP(w, r)
-		case IdentityServiceCancelAgentTransferProcedure:
-			identityServiceCancelAgentTransferHandler.ServeHTTP(w, r)
-		case IdentityServiceListIncomingAgentTransfersProcedure:
-			identityServiceListIncomingAgentTransfersHandler.ServeHTTP(w, r)
-		case IdentityServiceDeactivateAgentProcedure:
-			identityServiceDeactivateAgentHandler.ServeHTTP(w, r)
-		case IdentityServiceReactivateAgentProcedure:
-			identityServiceReactivateAgentHandler.ServeHTTP(w, r)
-		case IdentityServiceDeleteAgentProcedure:
-			identityServiceDeleteAgentHandler.ServeHTTP(w, r)
+		case IdentityServiceCreateNonHumanIdentityProcedure:
+			identityServiceCreateNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceListNonHumanIdentitiesProcedure:
+			identityServiceListNonHumanIdentitiesHandler.ServeHTTP(w, r)
+		case IdentityServiceUpdateNonHumanIdentityProcedure:
+			identityServiceUpdateNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceTransferNonHumanIdentityProcedure:
+			identityServiceTransferNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceAcceptNonHumanIdentityTransferProcedure:
+			identityServiceAcceptNonHumanIdentityTransferHandler.ServeHTTP(w, r)
+		case IdentityServiceDeclineNonHumanIdentityTransferProcedure:
+			identityServiceDeclineNonHumanIdentityTransferHandler.ServeHTTP(w, r)
+		case IdentityServiceCancelNonHumanIdentityTransferProcedure:
+			identityServiceCancelNonHumanIdentityTransferHandler.ServeHTTP(w, r)
+		case IdentityServiceListIncomingNonHumanIdentityTransfersProcedure:
+			identityServiceListIncomingNonHumanIdentityTransfersHandler.ServeHTTP(w, r)
+		case IdentityServiceDeactivateNonHumanIdentityProcedure:
+			identityServiceDeactivateNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceReactivateNonHumanIdentityProcedure:
+			identityServiceReactivateNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceDeleteNonHumanIdentityProcedure:
+			identityServiceDeleteNonHumanIdentityHandler.ServeHTTP(w, r)
 		case IdentityServiceAddNonHumanIdentityKeyProcedure:
 			identityServiceAddNonHumanIdentityKeyHandler.ServeHTTP(w, r)
 		case IdentityServiceListNonHumanIdentityKeysProcedure:
@@ -8293,20 +8297,20 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 // UnimplementedIdentityServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedIdentityServiceHandler struct{}
 
-func (UnimplementedIdentityServiceHandler) GetAgentAuthorization(context.Context, *connect.Request[v1.GetAgentAuthorizationRequest]) (*connect.Response[v1.GetAgentAuthorizationResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetAgentAuthorization is not implemented"))
+func (UnimplementedIdentityServiceHandler) GetNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.GetNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.GetNonHumanIdentityAuthorizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetNonHumanIdentityAuthorization is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DecideAgentAuthorization(context.Context, *connect.Request[v1.DecideAgentAuthorizationRequest]) (*connect.Response[v1.DecideAgentAuthorizationResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DecideAgentAuthorization is not implemented"))
+func (UnimplementedIdentityServiceHandler) DecideNonHumanIdentityAuthorization(context.Context, *connect.Request[v1.DecideNonHumanIdentityAuthorizationRequest]) (*connect.Response[v1.DecideNonHumanIdentityAuthorizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DecideNonHumanIdentityAuthorization is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) ListAgentDelegations(context.Context, *connect.Request[v1.ListAgentDelegationsRequest]) (*connect.Response[v1.ListAgentDelegationsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListAgentDelegations is not implemented"))
+func (UnimplementedIdentityServiceHandler) ListNonHumanIdentityDelegations(context.Context, *connect.Request[v1.ListNonHumanIdentityDelegationsRequest]) (*connect.Response[v1.ListNonHumanIdentityDelegationsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListNonHumanIdentityDelegations is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) RevokeAgentDelegation(context.Context, *connect.Request[v1.RevokeAgentDelegationRequest]) (*connect.Response[v1.RevokeAgentDelegationResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RevokeAgentDelegation is not implemented"))
+func (UnimplementedIdentityServiceHandler) RevokeNonHumanIdentityDelegation(context.Context, *connect.Request[v1.RevokeNonHumanIdentityDelegationRequest]) (*connect.Response[v1.RevokeNonHumanIdentityDelegationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RevokeNonHumanIdentityDelegation is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) CreateOAuthClient(context.Context, *connect.Request[v1.CreateOAuthClientRequest]) (*connect.Response[v1.CreateOAuthClientResponse], error) {
@@ -8537,48 +8541,48 @@ func (UnimplementedIdentityServiceHandler) DeleteManagedChildAccount(context.Con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteManagedChildAccount is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) CreateAgent(context.Context, *connect.Request[v1.CreateAgentRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CreateAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) CreateNonHumanIdentity(context.Context, *connect.Request[v1.CreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CreateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListAgents is not implemented"))
+func (UnimplementedIdentityServiceHandler) ListNonHumanIdentities(context.Context, *connect.Request[v1.ListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListNonHumanIdentities is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) UpdateAgent(context.Context, *connect.Request[v1.UpdateAgentRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.UpdateAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) UpdateNonHumanIdentity(context.Context, *connect.Request[v1.UpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.UpdateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) TransferAgent(context.Context, *connect.Request[v1.TransferAgentRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.TransferAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) TransferNonHumanIdentity(context.Context, *connect.Request[v1.TransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.TransferNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AcceptAgentTransfer(context.Context, *connect.Request[v1.AcceptAgentTransferRequest]) (*connect.Response[v1.AcceptAgentTransferResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AcceptAgentTransfer is not implemented"))
+func (UnimplementedIdentityServiceHandler) AcceptNonHumanIdentityTransfer(context.Context, *connect.Request[v1.AcceptNonHumanIdentityTransferRequest]) (*connect.Response[v1.AcceptNonHumanIdentityTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AcceptNonHumanIdentityTransfer is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DeclineAgentTransfer(context.Context, *connect.Request[v1.DeclineAgentTransferRequest]) (*connect.Response[v1.DeclineAgentTransferResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeclineAgentTransfer is not implemented"))
+func (UnimplementedIdentityServiceHandler) DeclineNonHumanIdentityTransfer(context.Context, *connect.Request[v1.DeclineNonHumanIdentityTransferRequest]) (*connect.Response[v1.DeclineNonHumanIdentityTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeclineNonHumanIdentityTransfer is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) CancelAgentTransfer(context.Context, *connect.Request[v1.CancelAgentTransferRequest]) (*connect.Response[v1.CancelAgentTransferResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CancelAgentTransfer is not implemented"))
+func (UnimplementedIdentityServiceHandler) CancelNonHumanIdentityTransfer(context.Context, *connect.Request[v1.CancelNonHumanIdentityTransferRequest]) (*connect.Response[v1.CancelNonHumanIdentityTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CancelNonHumanIdentityTransfer is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) ListIncomingAgentTransfers(context.Context, *connect.Request[v1.ListIncomingAgentTransfersRequest]) (*connect.Response[v1.ListIncomingAgentTransfersResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListIncomingAgentTransfers is not implemented"))
+func (UnimplementedIdentityServiceHandler) ListIncomingNonHumanIdentityTransfers(context.Context, *connect.Request[v1.ListIncomingNonHumanIdentityTransfersRequest]) (*connect.Response[v1.ListIncomingNonHumanIdentityTransfersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListIncomingNonHumanIdentityTransfers is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DeactivateAgent(context.Context, *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeactivateAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) DeactivateNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeactivateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) ReactivateAgent(context.Context, *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ReactivateAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) ReactivateNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ReactivateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DeleteAgent(context.Context, *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteAgent is not implemented"))
+func (UnimplementedIdentityServiceHandler) DeleteNonHumanIdentity(context.Context, *connect.Request[v1.DeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteNonHumanIdentity is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) AddNonHumanIdentityKey(context.Context, *connect.Request[v1.AddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error) {
@@ -8629,11 +8633,11 @@ func (UnimplementedIdentityServiceHandler) AddNonHumanIdentityTenantMember(conte
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AddNonHumanIdentityTenantMember is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminCreateNonHumanIdentity(context.Context, *connect.Request[v1.AdminCreateNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminCreateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListAgentsResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminListNonHumanIdentities(context.Context, *connect.Request[v1.AdminListNonHumanIdentitiesRequest]) (*connect.Response[v1.ListNonHumanIdentitiesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListNonHumanIdentities is not implemented"))
 }
 
@@ -8641,23 +8645,23 @@ func (UnimplementedIdentityServiceHandler) AdminGetNonHumanIdentity(context.Cont
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminGetNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminUpdateNonHumanIdentity(context.Context, *connect.Request[v1.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminUpdateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminDeactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDeactivateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminReactivateNonHumanIdentity(context.Context, *connect.Request[v1.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminReactivateNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminDeleteNonHumanIdentity(context.Context, *connect.Request[v1.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDeleteNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) AdminTransferNonHumanIdentity(context.Context, *connect.Request[v1.AdminTransferNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminTransferNonHumanIdentity is not implemented"))
 }
 
@@ -9141,27 +9145,27 @@ func (UnimplementedIdentityServiceHandler) GetProjectNonHumanIdentity(context.Co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) CreateProjectNonHumanIdentity(context.Context, *connect.Request[v1.CreateProjectNonHumanIdentityRequest]) (*connect.Response[v1.CreateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CreateProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) UpdateProjectNonHumanIdentity(context.Context, *connect.Request[v1.UpdateProjectNonHumanIdentityRequest]) (*connect.Response[v1.UpdateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.UpdateProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) DeactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeactivateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeactivateProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) ReactivateProjectNonHumanIdentity(context.Context, *connect.Request[v1.ReactivateProjectNonHumanIdentityRequest]) (*connect.Response[v1.ReactivateNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ReactivateProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) DeleteProjectNonHumanIdentity(context.Context, *connect.Request[v1.DeleteProjectNonHumanIdentityRequest]) (*connect.Response[v1.DeleteNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteProjectNonHumanIdentity is not implemented"))
 }
 
-func (UnimplementedIdentityServiceHandler) TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferAgentResponse], error) {
+func (UnimplementedIdentityServiceHandler) TransferProjectNonHumanIdentity(context.Context, *connect.Request[v1.TransferProjectNonHumanIdentityRequest]) (*connect.Response[v1.TransferNonHumanIdentityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.TransferProjectNonHumanIdentity is not implemented"))
 }
 

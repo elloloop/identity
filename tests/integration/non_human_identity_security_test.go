@@ -32,7 +32,7 @@ const nonHumanIdentityIssuer = "https://identity.example.test"
 
 // enableNonHumanIdentities turns the feature on in cfg.
 func enableNonHumanIdentities(cfg *config.Config) {
-	cfg.AgentsEnabled = true
+	cfg.NonHumanIdentitiesEnabled = true
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = nonHumanIdentityIssuer
 }
@@ -58,7 +58,7 @@ func newNonHumanIdentityFixture(t *testing.T) *nonHumanIdentityFixture {
 		t.Skipf("missing: %T implements service.NonHumanIdentityRepository", f.h.Repo)
 	}
 	f.store = store
-	f.owner = f.createUser(t, &service.User{Status: service.StatusActive, Role: "member", Email: "owner@example.com", Kind: service.UserKindPerson})
+	f.owner = f.createUser(t, &service.User{Status: service.StatusActive, Role: "member", Email: "owner@example.com", Kind: service.UserKindHuman})
 	f.identity = f.newIdentity(t)
 	f.key = f.enroll(t, f.identity, jwttest.NewES256AssertionKey(t, "nhikey-"+f.identity))
 	return f
@@ -73,7 +73,7 @@ func (f *nonHumanIdentityFixture) createUser(t *testing.T, u *service.User) stri
 
 func (f *nonHumanIdentityFixture) newIdentity(t *testing.T) string {
 	t.Helper()
-	return f.createUser(t, &service.User{Status: service.StatusActive, Role: "member", Name: "Build runner", Kind: service.UserKindAgent, OwnerUserID: f.owner})
+	return f.createUser(t, &service.User{Status: service.StatusActive, Role: "member", Name: "Build runner", Kind: service.UserKindNonHuman, OwnerUserID: f.owner})
 }
 
 // enroll stores key for identity, as an operator's enrollment would.

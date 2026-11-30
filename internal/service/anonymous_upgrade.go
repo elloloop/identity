@@ -294,7 +294,7 @@ func (s *AuthService) UpgradeAnonymousWithOAuth(
 			"email_at_link_time": assertedAddress(identity),
 		}),
 	)
-	// The provider just authenticated the person: a sign-in.
+	// The provider just authenticated the human: a sign-in.
 	return s.reissueAfterUpgrade(ctx, userID, cred.IPAddress, cred.UserAgent, s.nowMs())
 }
 

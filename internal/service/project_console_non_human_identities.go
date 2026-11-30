@@ -128,7 +128,7 @@ func (s *ProjectConsoleService) ListProjectNonHumanIdentities(ctx context.Contex
 	// The listing is not a method of the project's own API, which lists one
 	// owner's identities, so it passes the admission every one of them does
 	// and is audited as a listing of someone else's identities is.
-	if _, err := s.nonHumanIdentities.admitNonHumanIdentityCaller(ctx, agentOpList, c, ""); err != nil {
+	if _, err := s.nonHumanIdentities.admitNonHumanIdentityCaller(ctx, nonHumanIdentityOpList, c, ""); err != nil {
 		return nil, err
 	}
 	identities, next, total, err := s.accounts.listAccounts(ctx, "", search, cursor, min(limit, consoleUsersMaxPage), UserKindsNonHuman)
@@ -139,7 +139,7 @@ func (s *ProjectConsoleService) ListProjectNonHumanIdentities(ctx context.Contex
 		return nil, err
 	}
 	DescribeUsers(ctx, identities...)
-	s.nonHumanIdentities.auditAgentAction(ctx, agentOpList, c, "", true, nil)
+	s.nonHumanIdentities.auditNonHumanIdentityAction(ctx, nonHumanIdentityOpList, c, "", true, nil)
 	settings, err := s.consoleSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -157,7 +157,7 @@ func (s *ProjectConsoleService) GetProjectNonHumanIdentity(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	identity, err := s.nonHumanIdentities.GetAgent(ctx, c, identityID)
+	identity, err := s.nonHumanIdentities.GetNonHumanIdentity(ctx, c, identityID)
 	if err != nil {
 		return nil, err
 	}
@@ -169,14 +169,15 @@ func (s *ProjectConsoleService) GetProjectNonHumanIdentity(ctx context.Context, 
 }
 
 // CreateProjectNonHumanIdentity creates a non-human identity in projectID
-// owned by ownerUserID, an active human of the project (CreateAgent). The
-// console member owns nothing in the project, so the owner is required.
+// owned by ownerUserID, an active human of the project
+// (CreateNonHumanIdentity). The console member owns nothing in the project, so
+// the owner is required.
 func (s *ProjectConsoleService) CreateProjectNonHumanIdentity(ctx context.Context, call ConsoleCall, name, avatarURL, ownerUserID, clientRequestID string) (*User, error) {
 	ctx, c, err := s.admitNonHumanIdentities(ctx, call, NonHumanIdentityActionCreate)
 	if err != nil {
 		return nil, err
 	}
-	return describedIn(ctx)(s.nonHumanIdentities.CreateAgent(ctx, c, name, avatarURL, ownerUserID, clientRequestID))
+	return describedIn(ctx)(s.nonHumanIdentities.CreateNonHumanIdentity(ctx, c, name, avatarURL, ownerUserID, clientRequestID))
 }
 
 // UpdateProjectNonHumanIdentity replaces an identity's name and avatar.
@@ -185,7 +186,7 @@ func (s *ProjectConsoleService) UpdateProjectNonHumanIdentity(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return describedIn(ctx)(s.nonHumanIdentities.UpdateAgent(ctx, c, identityID, name, avatarURL))
+	return describedIn(ctx)(s.nonHumanIdentities.UpdateNonHumanIdentity(ctx, c, identityID, name, avatarURL))
 }
 
 // DeactivateProjectNonHumanIdentity suspends one identity and ends its
@@ -195,7 +196,7 @@ func (s *ProjectConsoleService) DeactivateProjectNonHumanIdentity(ctx context.Co
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.DeactivateAgent(ctx, c, identityID, reason)
+	return s.nonHumanIdentities.DeactivateNonHumanIdentity(ctx, c, identityID, reason)
 }
 
 // ReactivateProjectNonHumanIdentity returns a suspended identity to active.
@@ -204,7 +205,7 @@ func (s *ProjectConsoleService) ReactivateProjectNonHumanIdentity(ctx context.Co
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.ReactivateAgent(ctx, c, identityID)
+	return s.nonHumanIdentities.ReactivateNonHumanIdentity(ctx, c, identityID)
 }
 
 // DeleteProjectNonHumanIdentity erases an identity. It cannot be undone.
@@ -213,17 +214,17 @@ func (s *ProjectConsoleService) DeleteProjectNonHumanIdentity(ctx context.Contex
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.DeleteAgent(ctx, c, identityID)
+	return s.nonHumanIdentities.DeleteNonHumanIdentity(ctx, c, identityID)
 }
 
 // TransferProjectNonHumanIdentity offers an identity to newOwnerUserID, or
-// gives an orphan to them at once (TransferAgent).
+// gives an orphan to them at once (TransferNonHumanIdentity).
 func (s *ProjectConsoleService) TransferProjectNonHumanIdentity(ctx context.Context, call ConsoleCall, identityID, newOwnerUserID string) (*User, error) {
 	ctx, c, err := s.admitNonHumanIdentities(ctx, call, NonHumanIdentityActionTransfer)
 	if err != nil {
 		return nil, err
 	}
-	return describedIn(ctx)(s.nonHumanIdentities.TransferAgent(ctx, c, identityID, newOwnerUserID))
+	return describedIn(ctx)(s.nonHumanIdentities.TransferNonHumanIdentity(ctx, c, identityID, newOwnerUserID))
 }
 
 // AddProjectNonHumanIdentityKey enrolls a public key for an identity

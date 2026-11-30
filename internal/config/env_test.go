@@ -404,7 +404,7 @@ func TestAccountMergeReauthMaxAge(t *testing.T) {
 // (non_human_identities.max_per_owner), so a deployment that still sets the
 // environment variable does not boot: it would otherwise believe the cap
 // holds. Presence fails, whatever the value.
-func TestRemovedAgentsMaxPerOwnerFailsBoot(t *testing.T) {
+func TestRemovedNonHumanIdentitiesMaxPerOwnerFailsBoot(t *testing.T) {
 	t.Setenv("GATEWAY_AGENTS_MAX_PER_OWNER", "7")
 	err := Load().Validate()
 	if err == nil {
@@ -416,14 +416,14 @@ func TestRemovedAgentsMaxPerOwnerFailsBoot(t *testing.T) {
 	}
 }
 
-func TestAgentsEnabled_DefaultsOff(t *testing.T) {
-	t.Setenv("GATEWAY_AGENTS_ENABLED", "")
-	if Load().AgentsEnabled {
-		t.Fatal("agent accounts must default off")
+func TestNonHumanIdentitiesEnabled_DefaultsOff(t *testing.T) {
+	t.Setenv("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", "")
+	if Load().NonHumanIdentitiesEnabled {
+		t.Fatal("non-human identities must default off")
 	}
-	t.Setenv("GATEWAY_AGENTS_ENABLED", "true")
-	if !Load().AgentsEnabled {
-		t.Fatal("GATEWAY_AGENTS_ENABLED=true must turn agent accounts on")
+	t.Setenv("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", "true")
+	if !Load().NonHumanIdentitiesEnabled {
+		t.Fatal("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true must turn non-human identities on")
 	}
 }
 

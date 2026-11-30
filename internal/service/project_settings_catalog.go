@@ -428,7 +428,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the server lets such guardians through (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).",
 		},
 		"guardian.require_adult_profile": {
-			description: "Lets only an active person whose date of birth shows an adult act as a guardian.",
+			description: "Lets only an active human whose date of birth shows an adult act as a guardian.",
 		},
 		"age_gate.require_dob": {
 			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
@@ -598,10 +598,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			format:      SettingFormatEmail,
 		},
 		"access.admit_tenant_invitations": {
-			description: "In mode invite, lets a person with a pending tenant invitation create their account once they prove the invited address.",
+			description: "In mode invite, lets a human with a pending tenant invitation create their account once they prove the invited address.",
 		},
 		"access.admit_domain_join": {
-			description: "In mode invite, lets a person create an account when their email domain lets its people join a tenant, once they prove the address.",
+			description: "In mode invite, lets a human create an account when their email domain lets its people join a tenant, once they prove the address.",
 		},
 		"access.admit_managed_accounts": {
 			description: "Lets tenant owners and admins create accounts their tenant manages, on a domain verified for the tenant, where the server has managed accounts on (GATEWAY_MANAGED_ACCOUNTS_ENABLED).",
@@ -658,7 +658,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			format:      SettingFormatDomain,
 		},
 		"accounts.email_signup": {
-			description:   "Who creates accounts identified by an email address: self (the person signs up), admin (only an admin creates them) or off (nobody does). Letter case and surrounding space are ignored.",
+			description:   "Who creates accounts identified by an email address: self (the human signs up), admin (only an admin creates them) or off (nobody does). Letter case and surrounding space are ignored.",
 			allowedValues: signupModes,
 			defaultJSON:   strconv.Quote(SignupSelf),
 		},
@@ -729,6 +729,12 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			minimum:     bound(0),
 			maximum:     bound(maxNonHumanIdentityEnrollmentReauthSeconds),
 			defaultJSON: strconv.Itoa(defaultNonHumanIdentityEnrollmentReauthSeconds),
+		},
+		"non_human_identities.delegation_reauth_max_age_seconds": {
+			description: "How recently, in seconds, a human must have signed in to grant, or to decide to grant, delegated access to a non-human identity. 0 selects the default; otherwise at least 60.",
+			minimum:     bound(0),
+			maximum:     bound(maxNonHumanIdentityDelegationReauthSeconds),
+			defaultJSON: strconv.Itoa(defaultNonHumanIdentityDelegationReauthSeconds),
 		},
 		"non_human_identities.access_token_seconds": {
 			description: "How long, in seconds, a non-human identity's access token lasts. It has no refresh token: it renews its session with a new signature. 0 selects the default; otherwise at least 60.",

@@ -44,7 +44,7 @@ var nonHumanIdentityStackSeq atomic.Int64
 func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *nonHumanIdentityStack {
 	t.Helper()
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
-		c.AgentsEnabled = true
+		c.NonHumanIdentitiesEnabled = true
 		c.RevocationMode = config.RevocationModeSession
 		c.SessionCacheTTLSeconds = 0
 		c.JWTIssuer = nonHumanIdentityIssuer
@@ -104,7 +104,7 @@ func (s *nonHumanIdentityStack) human(t *testing.T, label, role string, secondFa
 	now := time.Now()
 	id, err := s.users.CreateUser(ctx, &service.User{
 		Email: email, EmailVerified: true, PasswordHash: hash, Status: service.StatusActive,
-		Role: role, Kind: service.UserKindPerson, CreatedAt: now, UpdatedAt: now,
+		Role: role, Kind: service.UserKindHuman, CreatedAt: now, UpdatedAt: now,
 	})
 	require.NoError(t, err)
 	login, err := s.Client.PasswordLogin(ctx, connect.NewRequest(&identitypb.PasswordLoginRequest{Email: email, Password: nonHumanIdentityStackPassword}))
@@ -138,9 +138,9 @@ func (s *nonHumanIdentityStack) withSecondFactor(t *testing.T, email, token stri
 // identity creates a non-human identity owner owns, over the wire.
 func (s *nonHumanIdentityStack) identity(t *testing.T, owner *stackHuman) string {
 	t.Helper()
-	res, err := owner.client.CreateAgent(context.Background(), connect.NewRequest(&identitypb.CreateAgentRequest{Name: "Build runner"}))
+	res, err := owner.client.CreateNonHumanIdentity(context.Background(), connect.NewRequest(&identitypb.CreateNonHumanIdentityRequest{Name: "Build runner"}))
 	require.NoError(t, err)
-	return res.Msg.GetAgent().GetId()
+	return res.Msg.GetNonHumanIdentity().GetId()
 }
 
 // enroll stores key for identity straight in the store: setup, when the

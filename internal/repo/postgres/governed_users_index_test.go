@@ -52,7 +52,7 @@ func TestPostgres_GovernanceRevocationFindsAccountsThroughTheDomainIndex(t *test
 	require.NoError(t, err)
 
 	t.Run("the domain is an index condition", func(t *testing.T) {
-		const lookup = `SELECT user_id FROM agent_oauth_domain_users($1, $2::text[])`
+		const lookup = `SELECT user_id FROM non_human_identity_delegation_domain_users($1, $2::text[])`
 		rows, err := app.Query(ctx, `EXPLAIN (COSTS OFF) `+lookup, f.project, []string{govDomain})
 		require.NoError(t, err)
 		custom, err := pgx.CollectRows(rows, pgx.RowTo[string])

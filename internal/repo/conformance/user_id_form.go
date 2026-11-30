@@ -10,10 +10,10 @@ import (
 )
 
 // runUserIDFormConformance pins the form of an id a store generates for a
-// user. An agent creation's receipt is keyed by the caller's id, and the
-// callers that are not accounts ("console:<account id>", "operator:<actor>")
-// are named with a colon, so a generated user id must hold none: no account
-// can then replay or end another caller's receipts.
+// user. A non-human identity creation's receipt is keyed by the caller's id,
+// and the callers that are not accounts ("console:<account id>",
+// "operator:<actor>") are named with a colon, so a generated user id must hold
+// none: no account can then replay or end another caller's receipts.
 func runUserIDFormConformance(t *testing.T, driver Driver) {
 	t.Helper()
 	ctx := context.Background()

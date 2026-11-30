@@ -399,7 +399,7 @@ func TestNonHumanIdentityAssertion_HumanAccessTokenIsNotAnAssertion(t *testing.T
 	signer := jwttest.NewSigner(t, "server-key")
 	token, err := signer.SignAccessToken(context.Background(), jwt.Claims{
 		Sub: assertionIdentity, Project: assertionProject, Issuer: assertionIssuer,
-		Audience: []string{f.audience()}, Kind: "agent",
+		Audience: []string{f.audience()}, Kind: "non_human",
 	}, time.Minute)
 	require.NoError(t, err)
 	require.Error(t, verifyNonHumanIdentityAssertion(t, token, f.check(jwttest.NonHumanIdentityAssertionType)))

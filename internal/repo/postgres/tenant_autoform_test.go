@@ -67,7 +67,7 @@ func TestAutoFormStore_Smoke(t *testing.T) {
 }
 
 // runAutoFormSkipsARemovedMember: auto-formation does not bring back a
-// person removed from the domain's tenant, as a join by domain would not,
+// human removed from the domain's tenant, as a join by domain would not,
 // and still adds everyone else on the domain.
 func runAutoFormSkipsARemovedMember(t *testing.T, dsn string) {
 	t.Helper()
@@ -87,7 +87,7 @@ func runAutoFormSkipsARemovedMember(t *testing.T, dsn string) {
 	require.Equal(t, tenantID, again)
 	m, err := ms.GetMembership(ctx, projectID, tenantID, removed)
 	require.NoError(t, err)
-	require.Nil(t, m, "a removed person is not added back")
+	require.Nil(t, m, "a removed human is not added back")
 
 	_, err = af.EnsureTenantForDomain(ctx, projectID, "acme.com", kept)
 	require.NoError(t, err)

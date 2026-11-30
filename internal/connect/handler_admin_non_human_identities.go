@@ -30,7 +30,7 @@ func operatorCall(headers headerReader, projectID string) service.OperatorCall {
 // plane.
 var errOperatorSurfaceOff = connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 
-func (h *IdentityHandler) AdminCreateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminCreateNonHumanIdentityRequest]) (*connect.Response[identitypb.CreateAgentResponse], error) {
+func (h *IdentityHandler) AdminCreateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminCreateNonHumanIdentityRequest]) (*connect.Response[identitypb.CreateNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
@@ -40,10 +40,10 @@ func (h *IdentityHandler) AdminCreateNonHumanIdentity(ctx context.Context, req *
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.CreateAgentResponse{Agent: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.CreateNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
-func (h *IdentityHandler) AdminListNonHumanIdentities(ctx context.Context, req *connect.Request[identitypb.AdminListNonHumanIdentitiesRequest]) (*connect.Response[identitypb.ListAgentsResponse], error) {
+func (h *IdentityHandler) AdminListNonHumanIdentities(ctx context.Context, req *connect.Request[identitypb.AdminListNonHumanIdentitiesRequest]) (*connect.Response[identitypb.ListNonHumanIdentitiesResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
@@ -51,7 +51,7 @@ func (h *IdentityHandler) AdminListNonHumanIdentities(ctx context.Context, req *
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.ListAgentsResponse{Agents: usersToProtoIn(ctx, identities)}), nil
+	return connect.NewResponse(&identitypb.ListNonHumanIdentitiesResponse{NonHumanIdentities: usersToProtoIn(ctx, identities)}), nil
 }
 
 func (h *IdentityHandler) AdminGetNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminGetNonHumanIdentityRequest]) (*connect.Response[identitypb.AdminGetNonHumanIdentityResponse], error) {
@@ -65,59 +65,59 @@ func (h *IdentityHandler) AdminGetNonHumanIdentity(ctx context.Context, req *con
 	return connect.NewResponse(&identitypb.AdminGetNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
-func (h *IdentityHandler) AdminUpdateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[identitypb.UpdateAgentResponse], error) {
+func (h *IdentityHandler) AdminUpdateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminUpdateNonHumanIdentityRequest]) (*connect.Response[identitypb.UpdateNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
 	r := req.Msg.GetRequest()
-	identity, err := h.controlAdmin.AdminUpdateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetAgentUserId(), r.GetName(), r.GetAvatarUrl())
+	identity, err := h.controlAdmin.AdminUpdateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetNonHumanIdentityId(), r.GetName(), r.GetAvatarUrl())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.UpdateAgentResponse{Agent: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.UpdateNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
-func (h *IdentityHandler) AdminDeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[identitypb.DeactivateAgentResponse], error) {
+func (h *IdentityHandler) AdminDeactivateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminDeactivateNonHumanIdentityRequest]) (*connect.Response[identitypb.DeactivateNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
 	r := req.Msg.GetRequest()
-	if err := h.controlAdmin.AdminDeactivateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetAgentUserId(), r.GetReason()); err != nil {
+	if err := h.controlAdmin.AdminDeactivateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetNonHumanIdentityId(), r.GetReason()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.DeactivateAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.DeactivateNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) AdminReactivateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[identitypb.ReactivateAgentResponse], error) {
+func (h *IdentityHandler) AdminReactivateNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminReactivateNonHumanIdentityRequest]) (*connect.Response[identitypb.ReactivateNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
-	if err := h.controlAdmin.AdminReactivateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), req.Msg.GetRequest().GetAgentUserId()); err != nil {
+	if err := h.controlAdmin.AdminReactivateNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), req.Msg.GetRequest().GetNonHumanIdentityId()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.ReactivateAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.ReactivateNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) AdminDeleteNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[identitypb.DeleteAgentResponse], error) {
+func (h *IdentityHandler) AdminDeleteNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminDeleteNonHumanIdentityRequest]) (*connect.Response[identitypb.DeleteNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
-	if err := h.controlAdmin.AdminDeleteNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), req.Msg.GetRequest().GetAgentUserId()); err != nil {
+	if err := h.controlAdmin.AdminDeleteNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), req.Msg.GetRequest().GetNonHumanIdentityId()); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.DeleteAgentResponse{}), nil
+	return connect.NewResponse(&identitypb.DeleteNonHumanIdentityResponse{}), nil
 }
 
-func (h *IdentityHandler) AdminTransferNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminTransferNonHumanIdentityRequest]) (*connect.Response[identitypb.TransferAgentResponse], error) {
+func (h *IdentityHandler) AdminTransferNonHumanIdentity(ctx context.Context, req *connect.Request[identitypb.AdminTransferNonHumanIdentityRequest]) (*connect.Response[identitypb.TransferNonHumanIdentityResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
 	r := req.Msg.GetRequest()
-	identity, err := h.controlAdmin.AdminTransferNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetAgentUserId(), r.GetNewOwnerUserId())
+	identity, err := h.controlAdmin.AdminTransferNonHumanIdentity(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), r.GetNonHumanIdentityId(), r.GetNewOwnerUserId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.TransferAgentResponse{Agent: userToProtoIn(ctx, identity)}), nil
+	return connect.NewResponse(&identitypb.TransferNonHumanIdentityResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
 func (h *IdentityHandler) AdminAddNonHumanIdentityKey(ctx context.Context, req *connect.Request[identitypb.AdminAddNonHumanIdentityKeyRequest]) (*connect.Response[identitypb.AddNonHumanIdentityKeyResponse], error) {

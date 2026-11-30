@@ -300,16 +300,16 @@ var (
 // back instead.)
 //
 // A non-human identity is an account (a User) of the store's project whose
-// kind is UserKindAgent. "Active" is isActiveStatus of that account's status.
-// An identity id that names no account of the project, whether it names
-// nothing or an account of another project, is never read as the other
-// project's account, and no answer tells the two apart. Each method answers
-// it as its doc below says: AddNonHumanIdentityKey,
+// kind is UserKindNonHuman. "Active" is isActiveStatus of that account's
+// status. An identity id that names no account of the project, whether it
+// names nothing or an account of another project, is never read as the other
+// project's account, and no answer tells the two apart. Each method answers it
+// as its doc below says: AddNonHumanIdentityKey,
 // CreateNonHumanIdentitySession, SetNonHumanIdentityAllowedNetworks and
 // RevokeNonHumanIdentityKey with ErrNotFound; UseNonHumanIdentityAssertion
 // with NonHumanIdentityRefusedKeyUnknown; RenewNonHumanIdentitySession with
-// nil; ListNonHumanIdentityKeys and ListNonHumanIdentitySessions with
-// nothing; RevokeNonHumanIdentitySessions by revoking nothing; and
+// nil; ListNonHumanIdentityKeys and ListNonHumanIdentitySessions with nothing;
+// RevokeNonHumanIdentitySessions by revoking nothing; and
 // GetNonHumanIdentityStates with the zero state under its id.
 //
 // Every method that writes a key, a rotation or a session first applies the
@@ -432,10 +432,10 @@ var (
 //   - Deleting the account of a human (DeleteUser) leaves the non-human
 //     identities they own as they are, their OwnerUserID still naming the
 //     account that is gone, which is what makes one an orphan
-//     (isOrphanAgent); in the same step it sets the UnownedSinceMs of each
+//     (isOrphanNonHumanIdentity); in the same step it sets the UnownedSinceMs of each
 //     to now.
-//   - Every write that changes an identity's OwnerUserID (SetAgentOwnership,
-//     SettleAgentTransfer, ApplyAccountMerge) sets its UnownedSinceMs back to
+//   - Every write that changes an identity's OwnerUserID (SetNonHumanIdentityOwnership,
+//     SettleNonHumanIdentityTransfer, ApplyAccountMerge) sets its UnownedSinceMs back to
 //     zero in the same step.
 //   - Every write that sets an identity's status back to active sets its
 //     LastActiveAtMs to now in the same step, so a reactivated identity has

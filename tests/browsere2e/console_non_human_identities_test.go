@@ -82,9 +82,9 @@ func publicKeyPEM(t *testing.T) (pemText, fingerprint string) {
 // suspend the identity, and reactivate it. Adding a key is the step the
 // second factor gates, which is why the account has one.
 func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
-	s := startConsoleServerWith(t, func(cfg *config.Config) { cfg.AgentsEnabled = true })
+	s := startConsoleServerWith(t, func(cfg *config.Config) { cfg.NonHumanIdentitiesEnabled = true })
 	member := uniqueEmail("console-member")
-	ownerEmail := uniqueEmail("console-person")
+	ownerEmail := uniqueEmail("console-human")
 	s.account(t, s.developerProject, member)
 	secret := s.enrollTOTP(t, member)
 	ctx := newBrowser(t)
@@ -105,13 +105,13 @@ func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
 	require.NoError(t, chromedp.Run(ctx,
 		clickButton("#main", "New project"),
 		chromedp.WaitVisible("project-name", chromedp.ByID),
-		chromedp.SendKeys("project-name", "Acme Agents", chromedp.ByID),
+		chromedp.SendKeys("project-name", "Acme Non-Human Identities", chromedp.ByID),
 		chromedp.Click("project-create", chromedp.ByID),
 		waitForText("#main", "Publishable key"),
 	), "create a project")
 
 	memberID := s.memberProjectID(t, member)
-	person := s.account(t, memberID, ownerEmail)
+	human := s.account(t, memberID, ownerEmail)
 
 	require.NoError(t, chromedp.Run(ctx,
 		clickButton("#sidebar", "Users"),
@@ -119,11 +119,11 @@ func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
 		clickButton("#main", "Non-human identities"),
 		waitForText("#main", "No non-human identities yet"),
 		chromedp.SendKeys("identity-create-name", "Builder", chromedp.ByID),
-		chromedp.SendKeys("identity-create-owner", person, chromedp.ByID),
+		chromedp.SendKeys("identity-create-owner", human, chromedp.ByID),
 		clickButton("#main", "Create identity"),
 		waitForText("#main", "Builder was created"),
 		waitForText("#main", "This identity has no key"),
-	), "create an identity for a person of the project")
+	), "create an identity for a human of the project")
 
 	pemText, fingerprint := publicKeyPEM(t)
 	require.NoError(t, chromedp.Run(ctx,
@@ -144,7 +144,7 @@ func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
 		waitForText("#main", "Active"),
 	), "suspend the identity and reactivate it")
 
-	identity, err := s.accounts.WithProject(memberID).GetUser(context.Background(), s.onlyIdentity(t, memberID, person))
+	identity, err := s.accounts.WithProject(memberID).GetUser(context.Background(), s.onlyIdentity(t, memberID, human))
 	require.NoError(t, err)
 	require.Equal(t, service.StatusActive, identity.Status, "the identity is active again")
 	keys, err := s.accounts.WithProject(memberID).ListNonHumanIdentityKeys(context.Background(), identity.ID)
@@ -172,9 +172,9 @@ func (s *consoleServer) onlyIdentity(t *testing.T, projectID, ownerID string) st
 	t.Helper()
 	list, err := s.operator.AdminListNonHumanIdentities(context.Background(), asOperator(&identitypb.AdminListNonHumanIdentitiesRequest{
 		ProjectId: projectID,
-		Request:   &identitypb.ListAgentsRequest{OwnerUserId: ownerID},
+		Request:   &identitypb.ListNonHumanIdentitiesRequest{OwnerUserId: ownerID},
 	}))
 	require.NoError(t, err)
-	require.Len(t, list.Msg.GetAgents(), 1)
-	return list.Msg.GetAgents()[0].GetId()
+	require.Len(t, list.Msg.GetNonHumanIdentities(), 1)
+	return list.Msg.GetNonHumanIdentities()[0].GetId()
 }

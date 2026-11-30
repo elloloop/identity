@@ -35,7 +35,7 @@ func TestManagedOwnerStanding_LeavesItsNonHumanIdentitiesRunning(t *testing.T) {
 	f := newNHIFixture(t)
 	m := newManagedFixture(t)
 	const ownerSID, identitySID = "managed-owner-session", "managed-identity-session"
-	identity := seedAgent(f.repo, managedMemberID)
+	identity := seedNonHumanIdentity(f.repo, managedMemberID)
 	f.session(t, ownerSID, managedMemberID, true)
 	f.session(t, identitySID, identity.ID, true)
 
@@ -93,7 +93,7 @@ func TestManagedOwnerStanding_LeavesItsNonHumanIdentitiesRunning(t *testing.T) {
 
 	for _, event := range []audit.EventType{audit.EventTenantMemberSuspended, audit.EventTenantMemberRemoved, audit.EventManagedAccountReset} {
 		for _, details := range m.audit.detailsOf(string(event)) {
-			assert.NotContains(t, details, "agents_deactivated", string(event))
+			assert.NotContains(t, details, "non_human_identities_deactivated", string(event))
 		}
 	}
 }
@@ -104,10 +104,10 @@ func TestManagedOwnerStanding_LeavesItsNonHumanIdentitiesRunning(t *testing.T) {
 // another tenant may not, and nobody governs an owner no tenant manages.
 func TestSuspendNonHumanIdentities_ManagingTenantGovernorsMayStopAManagedOwnersIdentities(t *testing.T) {
 	f := newNHIFixture(t)
-	tenantAdmin := seedPerson(f.repo, "tenant-admin@example.com")
-	tenantOwner := seedPerson(f.repo, "tenant-owner@example.com")
-	tenantMember := seedPerson(f.repo, "tenant-member@example.com")
-	otherTenantAdmin := seedPerson(f.repo, "other-admin@example.com")
+	tenantAdmin := seedHuman(f.repo, "tenant-admin@example.com")
+	tenantOwner := seedHuman(f.repo, "tenant-owner@example.com")
+	tenantMember := seedHuman(f.repo, "tenant-member@example.com")
+	otherTenantAdmin := seedHuman(f.repo, "other-admin@example.com")
 	f.repo.mu.Lock()
 	f.owner.ManagedByTenantID = nhiManagingTenant
 	f.repo.mu.Unlock()

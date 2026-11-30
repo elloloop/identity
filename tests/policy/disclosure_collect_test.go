@@ -253,7 +253,7 @@ const senderPermissionPath = "repos/acme/widgets/collaborators/bob/permission"
 // repository, read from the permission API: an event's author_association
 // shows org membership only when it is public, so a maintainer whose
 // membership is private arrives as CONTRIBUTOR, and a MEMBER may hold only
-// read. The event's sender never counts, so another person's push, retitle
+// read. The event's sender never counts, so another human's push, retitle
 // or reopen neither exposes an outsider's text to the match nor exempts a
 // writer's.
 func TestDisclosureCollectChecksWhatWritersWrote(t *testing.T) {

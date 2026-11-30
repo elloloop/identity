@@ -26,8 +26,9 @@ type scimFakeRepo struct {
 	errDelRefresh error
 	errRevoke     error
 
-	// agents are the accounts ListUsers reports as owned by any user.
-	agents []*service.User
+	// non-human identities are the accounts ListUsers reports as owned by any
+	// user.
+	nonHumanIdentities []*service.User
 
 	delRefreshCalled bool
 	revokeCalled     bool
@@ -75,34 +76,34 @@ func (r *scimFakeRepo) RevokeSessionsForUser(_ context.Context, id string, _ int
 	return r.errRevoke
 }
 
-// ListUsers answers an owned-agent lookup, so a revocation that reached the
-// agents a person owns would show in revokedIDs.
+// ListUsers answers an owned-non-human-identity lookup, so a revocation that
+// reached the non-human identities a human owns would show in revokedIDs.
 func (r *scimFakeRepo) ListUsers(_ context.Context, f service.UserListFilter) ([]*service.User, error) {
 	if f.Kinds != service.UserKindsNonHuman || f.OwnerUserID == "" || f.Offset > 0 {
 		return nil, nil
 	}
-	return r.agents, nil
+	return r.nonHumanIdentities, nil
 }
 
-// TestRepoSCIMStore_AgentsHiddenAndKeepTheirSessions pins the two agent rules
-// of the SCIM surface: an agent account is not addressable by id, and
-// deprovisioning a person (PATCH active:false or DELETE) ends that person's
-// sessions only, not those of the non-human identities they own: an owner
-// answers for an identity and does not run it (ADR-0025).
-func TestRepoSCIMStore_AgentsHiddenAndKeepTheirSessions(t *testing.T) {
+// TestRepoSCIMStore_NonHumanIdentitiesHiddenAndKeepTheirSessions pins the two
+// non-human identity rules of the SCIM surface: a non-human identity is not
+// addressable by id, and deprovisioning a human (PATCH active:false or DELETE)
+// ends that human's sessions only, not those of the non-human identities they
+// own: an owner answers for an identity and does not run it (ADR-0025).
+func TestRepoSCIMStore_NonHumanIdentitiesHiddenAndKeepTheirSessions(t *testing.T) {
 	ctx := context.Background()
 
-	agent := &service.User{ID: "agent-1", Kind: service.UserKindAgent, OwnerUserID: "owner-1"}
-	s := &repoSCIMStore{repo: &scimFakeRepo{user: agent}}
-	if _, err := s.GetUser(ctx, "agent-1"); !errors.Is(err, scim.ErrNotFound) {
-		t.Fatalf("GetUser(agent) → %v, want ErrNotFound", err)
+	nonHumanIdentity := &service.User{ID: "non-human-identity-1", Kind: service.UserKindNonHuman, OwnerUserID: "owner-1"}
+	s := &repoSCIMStore{repo: &scimFakeRepo{user: nonHumanIdentity}}
+	if _, err := s.GetUser(ctx, "non-human-identity-1"); !errors.Is(err, scim.ErrNotFound) {
+		t.Fatalf("GetUser(non-human identity) → %v, want ErrNotFound", err)
 	}
-	if err := s.DeleteUser(ctx, "agent-1"); !errors.Is(err, scim.ErrNotFound) {
-		t.Fatalf("DeleteUser(agent) → %v, want ErrNotFound", err)
+	if err := s.DeleteUser(ctx, "non-human-identity-1"); !errors.Is(err, scim.ErrNotFound) {
+		t.Fatalf("DeleteUser(non-human identity) → %v, want ErrNotFound", err)
 	}
 
-	owner := &service.User{ID: "owner-1", Kind: service.UserKindPerson, Status: "active"}
-	fr := &scimFakeRepo{user: owner, agents: []*service.User{agent}}
+	owner := &service.User{ID: "owner-1", Kind: service.UserKindHuman, Status: "active"}
+	fr := &scimFakeRepo{user: owner, nonHumanIdentities: []*service.User{nonHumanIdentity}}
 	s = &repoSCIMStore{repo: fr}
 	if _, err := s.PatchUser(ctx, "owner-1", scim.UserPatch{Active: boolPtr(false)}); err != nil {
 		t.Fatalf("PatchUser deactivate: %v", err)
@@ -111,7 +112,7 @@ func TestRepoSCIMStore_AgentsHiddenAndKeepTheirSessions(t *testing.T) {
 		t.Fatalf("revoked %v, want the owner alone", got)
 	}
 
-	fr = &scimFakeRepo{user: owner, agents: []*service.User{agent}}
+	fr = &scimFakeRepo{user: owner, nonHumanIdentities: []*service.User{nonHumanIdentity}}
 	s = &repoSCIMStore{repo: fr}
 	if err := s.DeleteUser(ctx, "owner-1"); err != nil {
 		t.Fatalf("DeleteUser: %v", err)

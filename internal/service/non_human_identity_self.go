@@ -26,7 +26,7 @@ func selfNonHumanIdentity(ctx context.Context, repo Repository, userID string) (
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, fmt.Errorf("fetch caller: %w", err)
 	}
-	if !u.IsAgent() {
+	if !u.IsNonHumanIdentity() {
 		return nil, nil
 	}
 	return u, nil

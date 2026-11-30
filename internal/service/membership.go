@@ -189,9 +189,9 @@ type TenantMemberPhoneMatcher interface {
 	// members of tenantID in projectID whose verified phone number's SHA-256
 	// (of its E.164 text) is one of phoneHashes. A member is one who may act
 	// in the tenant, the UserTenantReader rule, whose account is an active
-	// person's: neither anonymous nor an agent. An account whose number is
-	// unverified, or that has none, never matches. ErrNotFound when the
-	// project holds no such tenant.
+	// human's: neither anonymous nor a non-human identity. An account whose
+	// number is unverified, or that has none, never matches. ErrNotFound when
+	// the project holds no such tenant.
 	MatchTenantMemberPhones(ctx context.Context, projectID, tenantID string, phoneHashes [][]byte) ([]string, error)
 }
 

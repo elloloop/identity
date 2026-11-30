@@ -27,7 +27,7 @@ var (
 	// tenant's managed accounts and cannot take the write asked for.
 	ErrManagedByThisTenant = errors.New("the address is already an account this tenant manages")
 	// ErrManagedAddressUnavailable refuses an address something outside the
-	// tenant holds: a person's account, a recovery email or another tenant's
+	// tenant holds: a human's account, a recovery email or another tenant's
 	// managed account. It never says which.
 	ErrManagedAddressUnavailable = errors.New("the address is not available")
 	// ErrManagedDomainUnverified refuses an address on a domain the tenant
@@ -40,9 +40,9 @@ var (
 	// ErrManagedSetupLimited refuses a set-up link, a new account's or a
 	// reset's, past the per-delivery-address cap.
 	ErrManagedSetupLimited = errors.New("too many set-up links sent to this address recently; try again later")
-	// ErrManagedElsewhere refuses a membership of a managed account, or of
-	// an agent one owns, in any tenant but the one that manages the account,
-	// and a reset of a managed account that holds one. It is an
+	// ErrManagedElsewhere refuses a membership of a managed account, or of a
+	// non-human identity one owns, in any tenant but the one that manages the
+	// account, and a reset of a managed account that holds one. It is an
 	// ErrPermissionDenied.
 	ErrManagedElsewhere = fmt.Errorf("%w: a managed account holds a membership only in the tenant that manages it", ErrPermissionDenied)
 )
@@ -112,10 +112,10 @@ type ManagedSetupIssued struct {
 type ManagedSetupCompletion struct {
 	ProjectID    string
 	InvitationID string
-	// TokenHash is the hash of the token the person presented; it must be
+	// TokenHash is the hash of the token the human presented; it must be
 	// the link's.
 	TokenHash string
-	// PasswordHash is the password the person chose, already hashed.
+	// PasswordHash is the password the human chose, already hashed.
 	PasswordHash string
 	NowMs        int64
 }
@@ -263,7 +263,7 @@ type ManagedMemberStore interface {
 	// tenant that manages the account, as SuspendMembership does
 	// (ErrLastOwner for the last active owner), and in the same transaction
 	// revokes the account's sessions and refresh tokens and deactivates its
-	// agents. by must be an active owner or admin of tenantID
+	// non-human identities. by must be an active owner or admin of tenantID
 	// (ErrPermissionDenied). An account tenantID does not manage, or one with
 	// no active or suspended membership, is ErrNotFound. A suspended
 	// membership is returned unchanged, with nothing revoked.

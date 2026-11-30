@@ -18,7 +18,7 @@ var (
 	ErrMemberIsOwner = errors.New("the member is an owner; an owner's role changes only by transferring the tenant's ownership")
 	// ErrIneligibleTenantAdmin is returned by SetTenantMemberRole for a
 	// promotion to admin of an account that may not be one: it is not an
-	// active, signed-up person, or its email is unverified
+	// active, signed-up human, or its email is unverified
 	// (requireEligibleTenantAdmin). Mapped to CodeFailedPrecondition.
 	ErrIneligibleTenantAdmin = errors.New("this account cannot be a tenant admin")
 	// ErrLastTenantGovernor is returned by SetTenantMemberRole for a change
@@ -142,8 +142,8 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 // the tenant's invitations, as an owner does.
 func requireEligibleTenantAdmin(u *User) error {
 	switch judgeTenantOwner(u) {
-	case notAnActivePerson:
-		return fmt.Errorf("%w: the account is not an active person's", ErrIneligibleTenantAdmin)
+	case notAnActiveHuman:
+		return fmt.Errorf("%w: the account is not an active human's", ErrIneligibleTenantAdmin)
 	case ownerEmailUnverified:
 		return fmt.Errorf("%w: the account's email is unverified", ErrIneligibleTenantAdmin)
 	default:

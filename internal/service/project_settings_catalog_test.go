@@ -509,7 +509,7 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 // formatSamples is, for each format, a value that has the shape and one that
 // does not.
 var formatSamples = map[SettingFormat]struct{ good, bad string }{
-	SettingFormatEmail:       {"person@example.com", "not an email"},
+	SettingFormatEmail:       {"human@example.com", "not an email"},
 	SettingFormatDomain:      {"example.com", "https://example.com/path"},
 	SettingFormatHostname:    {"signin.example.com", "https://signin.example.com/path"},
 	SettingFormatOrigin:      {"https://app.example.com", "https://app.example.com/path"},
@@ -631,6 +631,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"non_human_identities.self_rotation":                     strconv.FormatBool(ProjectNonHumanIdentitiesConfig{}.selfRotation()),
 		"non_human_identities.rotation_overlap_hours":            strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.rotationOverlap()/time.Hour), 10),
 		"non_human_identities.enrollment_reauth_max_age_seconds": seconds(ProjectNonHumanIdentitiesConfig{}.enrollmentReauthMaxAge()),
+		"non_human_identities.delegation_reauth_max_age_seconds": seconds(ProjectNonHumanIdentitiesConfig{}.delegationReauthMaxAge()),
 		"non_human_identities.access_token_seconds":              seconds(ProjectNonHumanIdentitiesConfig{}.accessTokenLifetime()),
 		"non_human_identities.dormant_suspend_days":              strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().Dormant/(24*time.Hour)), 10),
 		"non_human_identities.orphan_grace_days":                 strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().OrphanGrace/(24*time.Hour)), 10),

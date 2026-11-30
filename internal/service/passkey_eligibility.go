@@ -33,7 +33,7 @@ func (s *AuthService) passkeyEligibilityCaller(ctx context.Context, userID strin
 	if err != nil {
 		return nil, nil, err
 	}
-	if !isActivePerson(user) {
+	if !isActiveHuman(user) {
 		return nil, nil, ErrPermissionDenied
 	}
 	if err := s.checkAccountStatus(ctx, user, "", "", sessionGateSignIn); err != nil {

@@ -23,7 +23,7 @@ const (
 	nonHumanIdentityKeyStops = `(CASE WHEN k.revoked_at_ms <> 0 THEN k.revoked_at_ms ELSE k.expires_at_ms END)`
 	// nonHumanIdentityActive holds for the users row aliased u when it is an
 	// active non-human identity (service.User.IsActiveNonHumanIdentity).
-	nonHumanIdentityActive = `u.kind = '` + service.UserKindAgent + `' AND lower(u.status) IN ('', '` + service.StatusActive + `')`
+	nonHumanIdentityActive = `u.kind = '` + service.UserKindNonHuman + `' AND lower(u.status) IN ('', '` + service.StatusActive + `')`
 	// nonHumanIdentityWriteLock is a statement that writes nothing and takes
 	// SQLite's write lock for its transaction. A transaction that reads before
 	// it writes would otherwise fail with SQLITE_BUSY_SNAPSHOT when another

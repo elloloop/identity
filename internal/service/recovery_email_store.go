@@ -77,7 +77,7 @@ var (
 	// recovery session that names no recovery email, since nothing can show
 	// its address is still the account's. Mapped to CodeFailedPrecondition;
 	// its message leads with the stable `recovery_session` token clients
-	// match on to send the person to sign in another way.
+	// match on to send the human to sign in another way.
 	ErrRecoverySession = errors.New("recovery_session: a session that may have been opened by a recovery email cannot do this")
 	// ErrRecoveryEmailCodeInvalid is returned when a recovery-email code is
 	// missing, expired, already consumed, the wrong code, sent to another

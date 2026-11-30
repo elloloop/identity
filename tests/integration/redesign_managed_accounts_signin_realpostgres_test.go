@@ -219,18 +219,18 @@ func TestRedesign_ManagedAccounts_InvitedAfterResetSignsNothingIn(t *testing.T) 
 	}
 }
 
-// seedAgentRefresh gives agentID a refresh token, which no sign-in issues to a
-// non-human identity, and returns the raw token.
-func seedAgentRefresh(t *testing.T, h *RedesignHarness, agentID string) string {
+// seedNonHumanIdentityRefresh gives nonHumanIdentityID a refresh token, which
+// no sign-in issues to a non-human identity, and returns the raw token.
+func seedNonHumanIdentityRefresh(t *testing.T, h *RedesignHarness, nonHumanIdentityID string) string {
 	t.Helper()
-	raw := fmt.Sprintf("agent-refresh-%d", time.Now().UnixNano())
+	raw := fmt.Sprintf("non-human-identity-refresh-%d", time.Now().UnixNano())
 	sum := sha256.Sum256([]byte(raw))
 	now := time.Now().UnixMilli()
 	if _, err := h.Stores.users.WithProject(h.ProjectID).CreateRefreshToken(context.Background(), &service.RefreshTokenRecord{
-		TokenHash: hex.EncodeToString(sum[:]), UserID: agentID, ExpiresAt: now + time.Hour.Milliseconds(),
+		TokenHash: hex.EncodeToString(sum[:]), UserID: nonHumanIdentityID, ExpiresAt: now + time.Hour.Milliseconds(),
 		CreatedAt: now, LastUsedAt: now, SessionStartedAt: now,
 	}); err != nil {
-		t.Fatalf("seed the agent's refresh token: %v", err)
+		t.Fatalf("seed the non-human identity's refresh token: %v", err)
 	}
 	return raw
 }
@@ -293,14 +293,14 @@ func identitySessionLive(t *testing.T, h *RedesignHarness, identityID, sid strin
 func TestRedesign_ManagedAccounts_NonHumanIdentitiesDoNotFollowTheirOwnersStanding(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
 		enableManagedSignIn(c)
-		c.AgentsEnabled = true
+		c.NonHumanIdentitiesEnabled = true
 	})
 	setProjectConfig(t, h, managedAccountsConfig)
 	ctx := context.Background()
-	mt := newManagedTenant(t, h, "managed-agent")
+	mt := newManagedTenant(t, h, "managed-non-human-identity")
 	ownerID, _ := setUpManagedAccount(t, h, mt, "pat")
 	identityID, err := h.Stores.users.WithProject(h.ProjectID).CreateUser(ctx, &service.User{
-		Name: "Helper", Kind: service.UserKindAgent, OwnerUserID: ownerID, Status: service.StatusActive, Role: service.RoleMember,
+		Name: "Helper", Kind: service.UserKindNonHuman, OwnerUserID: ownerID, Status: service.StatusActive, Role: service.RoleMember,
 	})
 	if err != nil {
 		t.Fatalf("seed the identity: %v", err)
@@ -318,7 +318,7 @@ func TestRedesign_ManagedAccounts_NonHumanIdentitiesDoNotFollowTheirOwnersStandi
 	}
 	requireRefreshRefused := func(step string) {
 		t.Helper()
-		if _, err := refresh(h, seedAgentRefresh(t, h, identityID)); connect.CodeOf(err) != connect.CodePermissionDenied {
+		if _, err := refresh(h, seedNonHumanIdentityRefresh(t, h, identityID)); connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Fatalf("%s: refresh into a non-human identity = %v, want PermissionDenied", step, err)
 		}
 	}
@@ -334,7 +334,7 @@ func TestRedesign_ManagedAccounts_NonHumanIdentitiesDoNotFollowTheirOwnersStandi
 		t.Fatalf("RestoreTenantMember: %v", err)
 	}
 	event := waitForAuditEvent(t, h, ownerID, "tenant_member_restored")
-	if _, named := event.Details["agents_left_deactivated"]; named || event.Details["managed"] != true {
+	if _, named := event.Details["non_human_identities_left_deactivated"]; named || event.Details["managed"] != true {
 		t.Fatalf("restore audit details = %v, want the managed restore naming no identities", event.Details)
 	}
 	requireRefreshRefused("owner restored")

@@ -93,7 +93,7 @@ func TestOAuthLogin_NewUserCreatedAndAudited(t *testing.T) {
 	svc := newTestAuthService(t, repo)
 
 	code := fakeOAuthCode("new-oauth@example.com", "Newcomer", "https://avatar/", "google")
-	res, err := svc.OAuthLogin(context.Background(), OAuthLoginParams{Code: code, Provider: "google", RedirectURI: "https://app/cb", CodeVerifier: "", State: "", StateToken: "", AppleUserPayload: "", IPAddr: "10.0.0.1", UserAgent: "TestAgent"})
+	res, err := svc.OAuthLogin(context.Background(), OAuthLoginParams{Code: code, Provider: "google", RedirectURI: "https://app/cb", CodeVerifier: "", State: "", StateToken: "", AppleUserPayload: "", IPAddr: "10.0.0.1", UserAgent: "TestNonHumanIdentity"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, "new-oauth@example.com", res.User.Email)
@@ -148,7 +148,7 @@ func TestOAuthLogin_ClearsPlantedPasswordOnPreviouslyUnverifiedAccount(t *testin
 
 	// Victim signs in with Google (a verified provider identity).
 	code := fakeOAuthCode("victim@example.com", "Victim", "", "google")
-	res, err := svc.OAuthLogin(context.Background(), OAuthLoginParams{Code: code, Provider: "google", RedirectURI: "https://app/cb", CodeVerifier: "", State: "", StateToken: "", AppleUserPayload: "", IPAddr: "9.9.9.9", UserAgent: "TestAgent"})
+	res, err := svc.OAuthLogin(context.Background(), OAuthLoginParams{Code: code, Provider: "google", RedirectURI: "https://app/cb", CodeVerifier: "", State: "", StateToken: "", AppleUserPayload: "", IPAddr: "9.9.9.9", UserAgent: "TestNonHumanIdentity"})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	// (a) OAuth login succeeds and resolves the SAME pre-existing user.

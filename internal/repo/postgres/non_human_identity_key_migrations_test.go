@@ -95,9 +95,10 @@ func TestNonHumanIdentityKeyMigration0055RoundTrip(t *testing.T) {
 	require.ErrorContains(t, err, "teammate_keys_granted")
 }
 
-// Migration 0077 binds each working key to the agent's owner and to the
-// credential that registered it where the data says who they were, revokes
-// the key where it does not, and leaves a key already revoked as it was.
+// Migration 0077 binds each working key to the non-human identity's owner and
+// to the credential that registered it where the data says who they were,
+// revokes the key where it does not, and leaves a key already revoked as it
+// was.
 func TestNonHumanIdentityKeyMigration0077Binds(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {

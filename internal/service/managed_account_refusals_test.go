@@ -19,7 +19,7 @@ import (
 func seedManaged(repo *fakeRepo, email, status string) *User {
 	u := seedUser(repo, email, "hash", status)
 	repo.mu.Lock()
-	u.Kind = UserKindPerson
+	u.Kind = UserKindHuman
 	u.ManagedByTenantID = mTestTenant
 	u.SetUpAtMs = 1
 	u.SetupEpoch = 1
@@ -190,7 +190,7 @@ func TestMaybeAutoFormTenant_SkipsAManagedAccount(t *testing.T) {
 func managedMemberFixture(t *testing.T) *membershipFixture {
 	t.Helper()
 	f := newMembershipFixture()
-	f.users.set(mTestProject, &User{ID: mInviteeID, Email: maAddress, EmailVerified: true, Status: StatusActive, Kind: UserKindPerson, ManagedByTenantID: mTestTenant})
+	f.users.set(mTestProject, &User{ID: mInviteeID, Email: maAddress, EmailVerified: true, Status: StatusActive, Kind: UserKindHuman, ManagedByTenantID: mTestTenant})
 	return f
 }
 
@@ -332,69 +332,69 @@ func TestLinkIdentity_RefusesAManagedAccount(t *testing.T) {
 	require.Empty(t, links)
 }
 
-// A managed account out of standing in its tenant comes to own no agent by
-// any path: an offer to it, its acceptance of an offer, or an admin's
-// reassignment of an orphan to it.
-func TestAgentTransfer_ToAManagedAccountOutOfStandingIsRefused(t *testing.T) {
+// A managed account out of standing in its tenant comes to own no non-human
+// identity by any path: an offer to it, its acceptance of an offer, or an
+// admin's reassignment of an orphan to it.
+func TestNonHumanIdentityTransfer_ToAManagedAccountOutOfStandingIsRefused(t *testing.T) {
 	ctx := context.Background()
 	suspended := &managedMembershipsMock{get: membershipIn(MembershipStatusSuspended)}
 
-	f := newAgentFixture(t)
+	f := newNonHumanIdentityFixture(t)
 	f.svc.WithManagedMemberships(suspended, tenantIn(TenantStatusClaimed))
 	managed := seedManaged(f.repo, "ann@acme.example.com", StatusActive)
-	agent := seedAgent(f.repo, f.owner.ID)
-	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, managed.ID)
+	nonHumanIdentity := seedNonHumanIdentity(f.repo, f.owner.ID)
+	_, err := f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID, managed.ID)
 	require.ErrorIs(t, err, ErrInvalidArgument, "an offer to a managed account out of standing")
-	stored, _ := f.repo.GetUser(ctx, agent.ID)
+	stored, _ := f.repo.GetUser(ctx, nonHumanIdentity.ID)
 	require.Empty(t, stored.PendingOwnerUserID)
 
 	f.repo.mu.Lock()
-	f.repo.users[agent.ID].PendingOwnerUserID = managed.ID
+	f.repo.users[nonHumanIdentity.ID].PendingOwnerUserID = managed.ID
 	f.repo.mu.Unlock()
-	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), agent.ID)
+	_, err = f.svc.AcceptNonHumanIdentityTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID)
 	require.ErrorIs(t, err, ErrInvalidArgument, "a managed account out of standing accepting an offer")
-	stored, _ = f.repo.GetUser(ctx, agent.ID)
+	stored, _ = f.repo.GetUser(ctx, nonHumanIdentity.ID)
 	require.Equal(t, f.owner.ID, stored.OwnerUserID)
 
-	g := newAgentFixture(t)
+	g := newNonHumanIdentityFixture(t)
 	g.svc.WithManagedMemberships(suspended, tenantIn(TenantStatusClaimed))
 	managed = seedManaged(g.repo, "ann@acme.example.com", StatusActive)
-	orphan := seedAgent(g.repo, g.owner.ID)
+	orphan := seedNonHumanIdentity(g.repo, g.owner.ID)
 	require.NoError(t, g.repo.DeleteUser(ctx, g.owner.ID))
-	_, err = g.svc.TransferAgent(ctx, HumanCaller(g.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
+	_, err = g.svc.TransferNonHumanIdentity(ctx, HumanCaller(g.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
 	require.ErrorIs(t, err, ErrInvalidArgument, "an orphan reassigned to a managed account out of standing")
 	stored, _ = g.repo.GetUser(ctx, orphan.ID)
 	require.Equal(t, g.owner.ID, stored.OwnerUserID)
 }
 
-// When a managed owner's standing cannot be read, creating an agent for it,
-// offering it one and accepting one return that refusal as it is,
-// retryable, rather than as an owner not eligible, and change nothing.
-func TestAgentOwnership_StandingUnreadPassesThrough(t *testing.T) {
+// When a managed owner's standing cannot be read, creating a non-human
+// identity for it, offering it one and accepting one return that refusal as it
+// is, retryable, rather than as an owner not eligible, and change nothing.
+func TestNonHumanIdentityOwnership_StandingUnreadPassesThrough(t *testing.T) {
 	ctx := context.Background()
-	f := newAgentFixture(t)
+	f := newNonHumanIdentityFixture(t)
 	f.svc.WithManagedMemberships(&managedMembershipsMock{get: func(string, string, string) (*TenantMembership, error) {
 		return nil, errors.New("db down")
 	}}, tenantIn(TenantStatusClaimed))
 	managed := seedManaged(f.repo, "ann@acme.example.com", StatusActive)
-	agent := seedAgent(f.repo, f.owner.ID)
+	nonHumanIdentity := seedNonHumanIdentity(f.repo, f.owner.ID)
 
-	_, err := f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Helper", "", managed.ID, "unread-key")
-	require.ErrorIs(t, err, ErrUnavailable, "creating an agent for it")
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, managed.ID)
-	require.ErrorIs(t, err, ErrUnavailable, "offering it an agent")
+	_, err := f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Helper", "", managed.ID, "unread-key")
+	require.ErrorIs(t, err, ErrUnavailable, "creating a non-human identity for it")
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID, managed.ID)
+	require.ErrorIs(t, err, ErrUnavailable, "offering it a non-human identity")
 	f.repo.mu.Lock()
-	f.repo.users[agent.ID].PendingOwnerUserID = managed.ID
+	f.repo.users[nonHumanIdentity.ID].PendingOwnerUserID = managed.ID
 	f.repo.mu.Unlock()
-	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), agent.ID)
+	_, err = f.svc.AcceptNonHumanIdentityTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID)
 	require.ErrorIs(t, err, ErrUnavailable, "accepting an offer")
-	stored, _ := f.repo.GetUser(ctx, agent.ID)
+	stored, _ := f.repo.GetUser(ctx, nonHumanIdentity.ID)
 	require.Equal(t, f.owner.ID, stored.OwnerUserID)
 
-	assert.Equal(t, 1, f.writer.countByEventTypeAndDetail(string(audit.EventAgentCreated), "step", "owner_standing_unread"), "the creation's refusal is audited")
-	assert.Equal(t, 2, f.writer.countByEventTypeAndDetail(string(audit.EventAgentTransferred), "step", "owner_standing_unread"), "the offer's and the acceptance's")
-	assert.Zero(t, f.writer.countByEventTypeAndDetail(string(audit.EventAgentCreated), "step", "owner_not_eligible"))
-	assert.Zero(t, f.writer.countByEventTypeAndDetail(string(audit.EventAgentTransferred), "step", "owner_not_eligible"))
+	assert.Equal(t, 1, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityCreated), "step", "owner_standing_unread"), "the creation's refusal is audited")
+	assert.Equal(t, 2, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityTransferred), "step", "owner_standing_unread"), "the offer's and the acceptance's")
+	assert.Zero(t, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityCreated), "step", "owner_not_eligible"))
+	assert.Zero(t, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityTransferred), "step", "owner_not_eligible"))
 }
 
 // An account waiting for its set-up is sent no password reset, and a reset

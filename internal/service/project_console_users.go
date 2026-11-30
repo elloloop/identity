@@ -51,8 +51,9 @@ type ProjectUser struct {
 	Status   string
 	// EmailVerified reports whether the account has proven its email.
 	EmailVerified bool
-	// Agent reports an agent account, which acts for the person who owns it.
-	Agent bool
+	// NonHumanIdentity reports a non-human identity, which acts for the
+	// human who owns it.
+	NonHumanIdentity bool
 	// Child reports an account a guardian manages. Such an account shows the
 	// minimum: its id, username, role and status, and nothing else about the
 	// child.
@@ -86,7 +87,7 @@ func projectUserView(u *User, child bool) *ProjectUser {
 	return &ProjectUser{
 		ID: u.ID, Email: u.Email, Username: u.Username, Name: u.Name,
 		Role: u.Role, Status: u.Status, EmailVerified: u.EmailVerified,
-		Agent: u.IsAgent(), CreatedAt: u.CreatedAt, LastLoginAtMs: u.LastLoginAtMs,
+		NonHumanIdentity: u.IsNonHumanIdentity(), CreatedAt: u.CreatedAt, LastLoginAtMs: u.LastLoginAtMs,
 	}
 }
 
@@ -180,7 +181,7 @@ func (s *ProjectConsoleService) requireMailDelivery(ctx context.Context) error {
 }
 
 // ListProjectUsers returns one page of projectID's users whose email, name or
-// username contains query, after cursor. Agent accounts are left out.
+// username contains query, after cursor. Non-human identities are left out.
 func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, projectID, query, cursor string, limit int) (*ProjectUsersPage, error) {
 	ctx, call, err := s.readProjectUsers(ctx, callerID, projectID)
 	if err != nil {

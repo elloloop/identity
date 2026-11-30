@@ -60,7 +60,7 @@ func (d ThresholdDeterminer) Determine(dobMs *int64, now time.Time) Decision {
 }
 
 // wholeYearsBetween returns the number of full years elapsed from dob to now
-// (i.e. the person's age), accounting for whether this year's birthday has
+// (i.e. the human's age), accounting for whether this year's birthday has
 // occurred yet.
 func wholeYearsBetween(dob, now time.Time) int {
 	years := now.Year() - dob.Year()

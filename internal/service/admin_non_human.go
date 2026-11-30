@@ -44,7 +44,7 @@ const (
 // to the identity RPCs unless humans says the call is theirs. A human target
 // is never refused here.
 func refuseNonHumanTarget(ctx context.Context, log *audit.Logger, by accountActor, target *User, action string, humans humanAdminOnIdentity) error {
-	if !target.IsAgent() {
+	if !target.IsNonHumanIdentity() {
 		return nil
 	}
 	if by.nonHuman {
@@ -58,10 +58,10 @@ func refuseNonHumanTarget(ctx context.Context, log *audit.Logger, by accountActo
 
 // refuseNonHumanCredentialCall refuses admin, when it is a non-human
 // identity, a call that makes a credential, a link or an account for
-// someone else: such an identity stands behind no person, and what the call
+// someone else: such an identity stands behind no human, and what the call
 // hands back would let one sign in as another.
 func refuseNonHumanCredentialCall(ctx context.Context, log *audit.Logger, admin *User, action string) error {
-	if !admin.IsAgent() {
+	if !admin.IsNonHumanIdentity() {
 		return nil
 	}
 	return refuseNonHumanAdminCall(ctx, log, admin.ID, "", action, refusalNonHumanCredential)

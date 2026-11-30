@@ -122,13 +122,13 @@ func TestNonHumanIdentityOperator_StaysInTheProjectItNames(t *testing.T) {
 
 	owner := s.human(t, "owner", "member", false)
 	local := s.identity(t, owner)
-	foreignOwner, err := s.users.WithProject(other).CreateUser(ctx, &service.User{Email: "foreign-owner@example.test", Status: service.StatusActive, Kind: service.UserKindPerson, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	foreignOwner, err := s.users.WithProject(other).CreateUser(ctx, &service.User{Email: "foreign-owner@example.test", Status: service.StatusActive, Kind: service.UserKindHuman, CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	require.NoError(t, err)
 	foreign, err := operator.AdminCreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.AdminCreateNonHumanIdentityRequest{
-		ProjectId: other, Request: &identitypb.CreateAgentRequest{Name: "foreign", OwnerUserId: foreignOwner},
+		ProjectId: other, Request: &identitypb.CreateNonHumanIdentityRequest{Name: "foreign", OwnerUserId: foreignOwner},
 	}))
 	require.NoError(t, err)
-	foreignID := foreign.Msg.GetAgent().GetId()
+	foreignID := foreign.Msg.GetNonHumanIdentity().GetId()
 
 	key := newKey(t)
 	for what, req := range map[string]*identitypb.AdminAddNonHumanIdentityKeyRequest{
@@ -177,10 +177,10 @@ func TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant(t *testing.T) {
 
 	// The admin secret.
 	created, err := s.adminClient(harnessAdminSecret).AdminCreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.AdminCreateNonHumanIdentityRequest{
-		ProjectId: s.ProjectID, Request: &identitypb.CreateAgentRequest{Name: "deploy", OwnerUserId: owner.id},
+		ProjectId: s.ProjectID, Request: &identitypb.CreateNonHumanIdentityRequest{Name: "deploy", OwnerUserId: owner.id},
 	}))
 	require.NoError(t, err)
-	identity := created.Msg.GetAgent().GetId()
+	identity := created.Msg.GetNonHumanIdentity().GetId()
 	key := newKey(t)
 	_, err = s.adminClient(harnessAdminSecret).AdminAddNonHumanIdentityKey(ctx, connect.NewRequest(&identitypb.AdminAddNonHumanIdentityKeyRequest{ProjectId: s.ProjectID, Request: addKeyRequest(identity, key)}))
 	require.NoError(t, err)

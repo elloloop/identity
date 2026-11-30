@@ -30,7 +30,7 @@ func TestFenceManagedSession(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
 	managed := seedManaged(repo, "ann@acme.example.com", StatusActive)
-	other := seedPerson(repo, "bo@example.com")
+	other := seedHuman(repo, "bo@example.com")
 	live := liveSession(t, repo, managed.ID)
 	others := liveSession(t, repo, other.ID)
 	ended := liveSession(t, repo, "someone")
@@ -63,13 +63,14 @@ func (sessionReadFails) GetSessionBySid(context.Context, string) (*SessionRecord
 	return nil, errors.New("db down")
 }
 
-// Every credential a managed account could attach, and its own agent, is
-// refused from a session that has ended, and works from a live one.
+// Every credential a managed account could attach, and its own non-human
+// identity, is refused from a session that has ended, and works from a live
+// one.
 func TestManagedSessionFence_CredentialRPCs(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
 	svc := newTestAuthService(t, repo)
-	svc.cfg.AgentsEnabled = true
+	svc.cfg.NonHumanIdentitiesEnabled = true
 	phone := newTestPhoneService(t, repo, &fakeSMSSender{})
 	managed := seedManaged(repo, "ann@acme.example.com", StatusActive)
 	stale := SessionSignIn{SessionID: "sid-gone", AuthTimeSec: time.Now().Unix()}
@@ -102,8 +103,8 @@ func TestManagedSessionFence_CredentialRPCs(t *testing.T) {
 			_, err := svc.LinkIdentity(ctx, managed.ID, s, "code", "google", "https://app.example.com/cb", "", "state", "")
 			return err
 		},
-		"CreateAgent": func(s SessionSignIn) error {
-			_, err := svc.CreateAgent(ctx, HumanCaller(managed.ID, s, "", ""), "Helper", "", "", "")
+		"CreateNonHumanIdentity": func(s SessionSignIn) error {
+			_, err := svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, s, "", ""), "Helper", "", "", "")
 			return err
 		},
 	} {
@@ -114,26 +115,26 @@ func TestManagedSessionFence_CredentialRPCs(t *testing.T) {
 	}
 }
 
-// A managed account owns agents while it stands in its tenant: it creates
-// one from a live session with an active membership, and neither it nor an
-// admin creates one once the membership is not active.
-func TestCreateAgent_ManagedOwnerNeedsItsStanding(t *testing.T) {
-	f := newAgentFixture(t)
+// A managed account owns non-human identities while it stands in its tenant:
+// it creates one from a live session with an active membership, and neither it
+// nor an admin creates one once the membership is not active.
+func TestCreateNonHumanIdentity_ManagedOwnerNeedsItsStanding(t *testing.T) {
+	f := newNonHumanIdentityFixture(t)
 	ctx := context.Background()
 	managed := seedManaged(f.repo, "ann@acme.example.com", StatusActive)
 	memberships := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
 	f.svc.WithManagedMemberships(memberships, tenantIn(TenantStatusClaimed))
 	live := liveSession(t, f.repo, managed.ID)
 
-	agent, err := f.svc.CreateAgent(ctx, HumanCaller(managed.ID, live, "", ""), "Helper", "", "", "managed-key")
+	nonHumanIdentity, err := f.svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, live, "", ""), "Helper", "", "", "managed-key")
 	require.NoError(t, err)
-	assert.Equal(t, managed.ID, agent.OwnerUserID)
+	assert.Equal(t, managed.ID, nonHumanIdentity.OwnerUserID)
 
 	memberships.get = membershipIn(MembershipStatusSuspended)
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(managed.ID, live, "", ""), "Other", "", "", "managed-key-2")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, live, "", ""), "Other", "", "", "managed-key-2")
 	require.ErrorIs(t, err, ErrAccountNotActive)
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Other", "", managed.ID, "admin-key")
-	require.ErrorIs(t, err, errAgentOwnerNotEligible, "an admin gives no agent to a managed account out of standing")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Other", "", managed.ID, "admin-key")
+	require.ErrorIs(t, err, errNonHumanIdentityOwnerNotEligible, "an admin gives no non-human identity to a managed account out of standing")
 }
 
 // ChangePassword by a managed account needs a live session of its own.
@@ -216,7 +217,7 @@ func TestAccessTokenExpiry_ManagedAccountsGetAMinute(t *testing.T) {
 	svc := newTestAuthService(t, repo).WithManagedMemberships(&managedMembershipsMock{get: membershipIn(MembershipStatusActive)}, tenantIn(TenantStatusClaimed))
 	svc.cfg.JWTExpirySeconds = 900
 	managed := seedManaged(repo, "ann@acme.example.com", StatusActive)
-	personal := seedPerson(repo, "bo@example.com")
+	personal := seedHuman(repo, "bo@example.com")
 	ctx := context.Background()
 
 	access, _, err := svc.issueTokensWithSessionStart(ctx, managed, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
@@ -235,17 +236,17 @@ func TestAccessTokenExpiry_ManagedAccountsGetAMinute(t *testing.T) {
 	assert.Equal(t, 30*time.Second, tokenLifetime(t, access))
 }
 
-// Every way an agent comes to a managed owner, or acts for one, holds the
-// owner to its standing in its tenant: while its membership is suspended
-// it creates no agent, is given none (by an admin, a transfer, an offer's
-// acceptance or an orphan's reassignment) and its agents pass no OAuth
-// admission; reinstated, each works again. Its agents' own standing does not
-// follow it: an owner answers for a non-human identity and does not run it,
-// so a deactivated agent is reactivated whatever its owner's standing
-// (ADR-0025).
-func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
+// Every way a non-human identity comes to a managed owner, or acts for one,
+// holds the owner to its standing in its tenant: while its membership is
+// suspended it creates no non-human identity, is given none (by an admin, a
+// transfer, an offer's acceptance or an orphan's reassignment) and its
+// non-human identities pass no OAuth admission; reinstated, each works again.
+// Its non-human identities' own standing does not follow it: an owner answers
+// for a non-human identity and does not run it, so a deactivated non-human
+// identity is reactivated whatever its owner's standing (ADR-0025).
+func TestManagedNonHumanIdentityOwner_EveryPathFollowsItsStanding(t *testing.T) {
 	ctx := context.Background()
-	f := newAgentFixture(t)
+	f := newNonHumanIdentityFixture(t)
 	managed := seedManaged(f.repo, "ann@acme.example.com", StatusActive)
 	memberships := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
 	f.svc.WithManagedMemberships(memberships, tenantIn(TenantStatusClaimed))
@@ -257,74 +258,74 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 		}
 	}
 
-	owned, err := f.svc.CreateAgent(ctx, HumanCaller(managed.ID, live, "", ""), "Owned", "", "", "owned")
+	owned, err := f.svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, live, "", ""), "Owned", "", "", "owned")
 	require.NoError(t, err)
-	offered := seedAgent(f.repo, f.owner.ID)
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), offered.ID, managed.ID)
+	offered := seedNonHumanIdentity(f.repo, f.owner.ID)
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), offered.ID, managed.ID)
 	require.NoError(t, err, "an offer to an owner in standing")
-	orphan := seedAgent(f.repo, "owner-gone")
-	given := seedAgent(f.repo, f.owner.ID)
-	agentOf := func(id string) *User {
+	orphan := seedNonHumanIdentity(f.repo, "owner-gone")
+	given := seedNonHumanIdentity(f.repo, f.owner.ID)
+	nonHumanIdentityOf := func(id string) *User {
 		u, err := f.repo.GetUser(ctx, id)
 		require.NoError(t, err)
 		return u
 	}
 
 	suspend(true)
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(managed.ID, live, "", ""), "Mine", "", "", "mine-1")
-	require.ErrorIs(t, err, ErrAccountNotActive, "creating its own agent")
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Given", "", managed.ID, "admin-1")
-	require.ErrorIs(t, err, errAgentOwnerNotEligible, "an admin creating one for it")
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), given.ID, managed.ID)
-	require.ErrorIs(t, err, errAgentOwnerNotEligible, "a transfer to it")
-	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), offered.ID)
-	require.ErrorIs(t, err, errAgentOwnerNotEligible, "its acceptance of an offer")
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
-	require.ErrorIs(t, err, errAgentOwnerNotEligible, "an orphan's reassignment to it")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, live, "", ""), "Mine", "", "", "mine-1")
+	require.ErrorIs(t, err, ErrAccountNotActive, "creating its own non-human identity")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Given", "", managed.ID, "admin-1")
+	require.ErrorIs(t, err, errNonHumanIdentityOwnerNotEligible, "an admin creating one for it")
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), given.ID, managed.ID)
+	require.ErrorIs(t, err, errNonHumanIdentityOwnerNotEligible, "a transfer to it")
+	_, err = f.svc.AcceptNonHumanIdentityTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), offered.ID)
+	require.ErrorIs(t, err, errNonHumanIdentityOwnerNotEligible, "its acceptance of an offer")
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
+	require.ErrorIs(t, err, errNonHumanIdentityOwnerNotEligible, "an orphan's reassignment to it")
 	require.ErrorIs(t, f.svc.delegatedOwnerStanding(ctx, managed), ErrAccountNotActive, "OAuth admission")
 	f.repo.mu.Lock()
 	f.repo.users[owned.ID].Status = StatusDeactivated
 	f.repo.mu.Unlock()
-	require.NoError(t, f.svc.ReactivateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), owned.ID), "an admin reactivating it, whatever its owner's standing")
-	assert.Equal(t, StatusActive, agentOf(owned.ID).Status)
+	require.NoError(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), owned.ID), "an admin reactivating it, whatever its owner's standing")
+	assert.Equal(t, StatusActive, nonHumanIdentityOf(owned.ID).Status)
 	memberships.get = func(string, string, string) (*TenantMembership, error) { return nil, errors.New("store down") }
 	f.repo.mu.Lock()
 	f.repo.users[owned.ID].Status = StatusDeactivated
 	f.repo.mu.Unlock()
-	require.NoError(t, f.svc.ReactivateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), owned.ID), "an owner whose standing cannot be read is not consulted")
-	assert.Equal(t, StatusActive, agentOf(owned.ID).Status)
+	require.NoError(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), owned.ID), "an owner whose standing cannot be read is not consulted")
+	assert.Equal(t, StatusActive, nonHumanIdentityOf(owned.ID).Status)
 
 	suspend(false)
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(managed.ID, live, "", ""), "Mine", "", "", "mine-2")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(managed.ID, live, "", ""), "Mine", "", "", "mine-2")
 	require.NoError(t, err)
-	_, err = f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Given", "", managed.ID, "admin-2")
+	_, err = f.svc.CreateNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "Given", "", managed.ID, "admin-2")
 	require.NoError(t, err)
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), given.ID, managed.ID)
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), given.ID, managed.ID)
 	require.NoError(t, err)
-	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), offered.ID)
+	_, err = f.svc.AcceptNonHumanIdentityTransfer(ctx, HumanCaller(managed.ID, SessionSignIn{}, "", ""), offered.ID)
 	require.NoError(t, err)
-	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
+	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), orphan.ID, managed.ID)
 	require.NoError(t, err)
 	require.NoError(t, f.svc.delegatedOwnerStanding(ctx, managed))
 }
 
-// An agent holds no session of its own, so no sign-in lifetime is chosen for
-// it: issuing it tokens through a session is refused whoever owns it. A
-// delegated token of an agent of a managed owner lasts the managed lifetime
-// too, through managedTokenCapMs; an agent of a personal owner keeps the
-// usual one, and one with no owner, or whose owner cannot be read, gets the
-// short one.
+// A non-human identity holds no session of its own, so no sign-in lifetime is
+// chosen for it: issuing it tokens through a session is refused whoever owns
+// it. A delegated token of a non-human identity of a managed owner lasts the
+// managed lifetime too, through managedTokenCapMs; a non-human identity of a
+// personal owner keeps the usual one, and one with no owner, or whose owner
+// cannot be read, gets the short one.
 func TestAccessTokenExpiry_DelegatedTokensOfManagedOwnersGetAMinute(t *testing.T) {
-	f := newAgentFixture(t)
+	f := newNonHumanIdentityFixture(t)
 	f.svc.cfg.JWTExpirySeconds = 900
 	managed := seedManaged(f.repo, "ann@acme.example.com", StatusActive)
 	f.svc.WithManagedMemberships(&managedMembershipsMock{get: membershipIn(MembershipStatusActive)}, tenantIn(TenantStatusClaimed))
 	ctx := context.Background()
 
 	for name, owner := range map[string]string{"managed owner": managed.ID, "personal owner": f.owner.ID} {
-		agent := seedAgent(f.repo, owner)
-		_, _, err := f.svc.issueTokensWithSessionStart(ctx, agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-		require.ErrorIs(t, err, ErrAgentSignIn, name)
+		nonHumanIdentity := seedNonHumanIdentity(f.repo, owner)
+		_, _, err := f.svc.issueTokensWithSessionStart(ctx, nonHumanIdentity, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
+		require.ErrorIs(t, err, ErrNonHumanIdentitySignIn, name)
 	}
 
 	assert.Equal(t, 15*time.Minute, f.svc.accessTokenExpiry(f.owner), "a personal account keeps the usual lifetime")

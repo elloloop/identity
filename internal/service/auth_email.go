@@ -154,7 +154,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	}
 	// A non-human identity holds no password (ADR-0025); a row that carries
 	// an address anyway is answered as an unknown one.
-	if user.IsAgent() {
+	if user.IsNonHumanIdentity() {
 		s.logger.Info("password_reset_refused_non_human_identity", zap.String("user_id", user.ID))
 		return
 	}
@@ -306,8 +306,8 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	if user == nil {
 		return fmt.Errorf("%w: user not found", ErrNotFound)
 	}
-	if user.IsAgent() {
-		return ErrAgentCredential
+	if user.IsNonHumanIdentity() {
+		return ErrNonHumanIdentityCredential
 	}
 	if user.ManagedByTenantID != "" && user.Status == StatusInvited {
 		return refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "password_reset_confirm:invited")

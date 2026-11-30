@@ -137,8 +137,8 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	if user == nil {
 		return nil, errors.New("user not found")
 	}
-	if user.IsAgent() {
-		return nil, ErrAgentCredential
+	if user.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 
 	// Repository.UpdateUser takes field-name keys (matching the canonical
@@ -278,7 +278,7 @@ func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, s
 	}
 	// A non-human identity has no password to confirm with; ending its own
 	// sessions gives nobody anything.
-	if caller := userFromNode(userNode); caller.IsAgent() {
+	if caller := userFromNode(userNode); caller.IsNonHumanIdentity() {
 		return s.revokeOwnNonHumanIdentitySessions(ctx, caller, "")
 	}
 	if password == "" {

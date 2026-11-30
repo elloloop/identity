@@ -10,7 +10,7 @@ import (
 // of that kind whose status is active. A store that judges in Go judges by
 // it; one that judges in SQL writes the same rule there.
 func (u *User) IsActiveNonHumanIdentity() bool {
-	return u.IsAgent() && isActiveStatus(u.Status)
+	return u.IsNonHumanIdentity() && isActiveStatus(u.Status)
 }
 
 // CheckNew returns ErrInvalidArgument when a store must not insert k, to

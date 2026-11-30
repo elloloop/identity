@@ -22,7 +22,7 @@ func TestAccountClassificationServedChain(t *testing.T) {
 	cfg.AgeGateChildMaxAge = 12
 	cfg.AgeGateAdultAge = 18
 	h, repo := newAccountProofChainApp(t, cfg, managedChildChainResolver{}, service.CredentialKindAccountClassifier)
-	id, err := repo.WithProject(chainDirectoryProject).CreateUser(context.Background(), &service.User{Email: "private-profile@example.test", Name: "Private Name", Kind: service.UserKindPerson, Status: service.StatusActive, DateOfBirthMs: new(time.Now().AddDate(-35, 0, 0).UnixMilli())})
+	id, err := repo.WithProject(chainDirectoryProject).CreateUser(context.Background(), &service.User{Email: "private-profile@example.test", Name: "Private Name", Kind: service.UserKindHuman, Status: service.StatusActive, DateOfBirthMs: new(time.Now().AddDate(-35, 0, 0).UnixMilli())})
 	require.NoError(t, err)
 	path := "/identity.v1.IdentityService/ClassifyAccounts"
 	body := `{"userIds":["` + id + `","missing"]}`

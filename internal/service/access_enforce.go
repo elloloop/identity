@@ -319,8 +319,8 @@ func (s *AuthService) enforceProjectAccess(ctx context.Context, email canonicalE
 // the access mode, which judges humans by their address, does not apply to
 // it (ADR-0025).
 func (s *AuthService) enforceAccountAccessLogin(ctx context.Context, user *User) error {
-	if user.IsAgent() {
-		return ErrAgentSignIn
+	if user.IsNonHumanIdentity() {
+		return ErrNonHumanIdentitySignIn
 	}
 	if user.Email != "" || user.Username == "" {
 		return s.enforceProjectAccessLogin(ctx, canonicalize(user.Email))

@@ -56,18 +56,21 @@ func (m AccountMerge) HoldRefusal(latestHoldStartedAtMs int64) error {
 }
 
 // ApplyToUsers is the merge's change to the two account records and to the
-// recovery-email table (by account id), for a store that holds them in
-// memory (the memory driver and the test stores): the guards the SQL drivers
-// apply in their transaction, then the moves. It changes nothing and returns
+// recovery-email table (by account id), for a store that holds them in memory
+// (the memory driver and the test stores): the guards the SQL drivers apply in
+// their transaction, then the moves. It changes nothing and returns
 // ErrMergeConflict when either account is no longer active, unmerged people,
 // or a move would overwrite a field the survivor has filled, HoldRefusal's
 // RecoveryHoldError while a recovery hold is in force on either, and
 // ErrRecoveryEmailLimit when the survivor could not take the other account's
-// recovery emails. The caller re-points the other account's linked
-// providers, moves or releases its phone claim (MovePhone), applies
-// ApplyToAgent to its users, and ends its sessions, under the same lock.
+// recovery emails. The caller re-points the other account's linked providers,
+// moves or releases its phone claim (MovePhone), applies
+// ApplyToNonHumanIdentity to its users, and ends its sessions, under the same
+// lock.
 func (m AccountMerge) ApplyToUsers(survivor, other *User, recoveryEmails map[string][]*RecoveryEmail) error {
-	mergeable := func(u *User) bool { return u.Status == StatusActive && u.MergedIntoUserID == "" && !u.IsAgent() }
+	mergeable := func(u *User) bool {
+		return u.Status == StatusActive && u.MergedIntoUserID == "" && !u.IsNonHumanIdentity()
+	}
 	if survivor == nil || other == nil || m.OtherID == m.SurvivorID || !mergeable(other) || !mergeable(survivor) {
 		return ErrMergeConflict
 	}
@@ -117,7 +120,7 @@ func (m AccountMerge) ApplyToUsers(survivor, other *User, recoveryEmails map[str
 	return nil
 }
 
-func (m AccountMerge) ApplyToAgent(u *User) {
+func (m AccountMerge) ApplyToNonHumanIdentity(u *User) {
 	if u == nil {
 		return
 	}
@@ -160,7 +163,7 @@ var ErrAccountMergeDisabled = errors.New("merging accounts is not enabled on thi
 // the wire contract — do not reword it.
 var ErrReauthenticationRequired = errors.New("reauthentication_required: sign in again to merge accounts")
 
-// Merging two accounts of one person.
+// Merging two accounts of one human.
 //
 // A merge never deletes anything. One account, the survivor, chosen by
 // whoever asks (never by the server), carries on. The other is RETIRED:
@@ -169,7 +172,7 @@ var ErrReauthenticationRequired = errors.New("reauthentication_required: sign in
 // everything stored under its id kept, and a user.merged event tells
 // downstream applications to move what they hold under the retired id.
 //
-// Everything that lets the person sign in the way they used to moves to the
+// Everything that lets the human sign in the way they used to moves to the
 // survivor, in one transaction (Repository.ApplyAccountMerge): its linked
 // provider identities and its recovery emails always (refused when together
 // the two accounts would hold more recovery emails than one may keep); its
@@ -179,22 +182,22 @@ var ErrReauthenticationRequired = errors.New("reauthentication_required: sign in
 // address, the survivor's old address moving to the retired account so
 // neither is freed for someone else. Passkeys do not move: a passkey is
 // bound to the account it was registered for (its WebAuthn user handle), so
-// it would not sign in to the survivor. The person registers passkeys again
+// it would not sign in to the survivor. The human registers passkeys again
 // on the survivor.
 //
-// The retired account's agents move to the survivor in the same transaction:
-// they belong to the person, whichever account the person keeps.
+// The retired account's non-human identities move to the survivor in the same
+// transaction: they belong to the human, whichever account the human keeps.
 //
-// Refused: merging an account with itself; an account that is not active;
-// an anonymous account (upgrade it instead); an agent; a managed child's account (it
-// stays with its guardian); an account that is any child's guardian
-// (its children's guardian edges would point at a retired account); and,
-// whoever asks, either account while a recovery hold is in force on it
+// Refused: merging an account with itself; an account that is not active; an
+// anonymous account (upgrade it instead); a non-human identity; a managed
+// child's account (it stays with its guardian); an account that is any child's
+// guardian (its children's guardian edges would point at a retired account);
+// and, whoever asks, either account while a recovery hold is in force on it
 // (RecoveryHoldError): a merge moves the recovery emails and the sign-in
 // methods the hold is keeping where they are. MergeAccounts also refuses a
 // session that may have been opened by a recovery email whatever
-// refuseHeldSession refuses: the other account's password could arrive on
-// the caller's account as a way in of its own.
+// refuseHeldSession refuses: the other account's password could arrive on the
+// caller's account as a way in of its own.
 
 // MergeAccounts merges the account identified by otherIdentifier (an email,
 // or a username) into the caller's own account, survivorID. The proof that
@@ -294,19 +297,20 @@ func (s *AuthService) auditMerge(ctx context.Context, actorID, targetID, ipAddr,
 
 // MergeUsers is the admin form of MergeAccounts: an admin merges otherID into
 // survivorID. The admin's role is the authority, so no password of either
-// account is asked for, and it does not depend on the self-service switch.
-// It is refused like MergeAccounts while a recovery hold is in force on
-// either account: the owner ends one early by removing, signed in some other
-// way, every recovery email whose hold is still in force. A merge can move a
-// password onto an account that had none, so it is also refused to an
-// admin's session a recovery hold binds (requireAdminChange). Neither account
-// may be the admin's own: merging one away retires the admin, and merging one
-// in gives the admin's account the other's password and sign-ins, which only
+// account is asked for, and it does not depend on the self-service switch. It
+// is refused like MergeAccounts while a recovery hold is in force on either
+// account: the owner ends one early by removing, signed in some other way,
+// every recovery email whose hold is still in force. A merge can move a
+// password onto an account that had none, so it is also refused to an admin's
+// session a recovery hold binds (requireAdminChange). Neither account may be
+// the admin's own: merging one away retires the admin, and merging one in
+// gives the admin's account the other's password and sign-ins, which only
 // MergeAccounts, with that account's password and the caller's session
 // checked, may do. A non-human identity is neither merged nor a merger: it
 // merges nothing, since a merge hands the survivor the other account's
-// password and sign-ins (refuseNonHumanCredentialCall), and no merge takes
-// one on either side (errAgentMerge), whoever asks. Both refusals are audited.
+// password and sign-ins (refuseNonHumanCredentialCall), and no merge takes one
+// on either side (errNonHumanIdentityMerge), whoever asks. Both refusals are
+// audited.
 func (s *AdminService) MergeUsers(ctx context.Context, actorID string, signIn SessionSignIn, survivorID, otherID string, takeAddress bool) (*User, error) {
 	admin, err := s.requireAdminChange(ctx, actorID, signIn)
 	if err != nil {
@@ -337,7 +341,7 @@ func (s *AdminService) MergeUsers(ctx context.Context, actorID string, signIn Se
 		return nil, err
 	}
 	merged, retired, err := mergeAccounts(ctx, repo, survivor, other, takeAddress, nowMs())
-	if errors.Is(err, errAgentMerge) {
+	if errors.Is(err, errNonHumanIdentityMerge) {
 		s.audit.Log(ctx, audit.EventAccountMerged,
 			audit.WithActor(actorID), audit.WithTarget(other.ID), audit.WithSuccess(false),
 			audit.WithDetails(map[string]any{"survivor": survivor.ID, "source": "admin", "reason": refusalNonHumanMerge}))
@@ -366,7 +370,7 @@ func (s *AdminService) mergeAnnouncer(ctx context.Context) mergeAnnouncer {
 	return mergeAnnouncer{s.cfg, s.mailer, s.publisher, s.logger, s.projectID(ctx), s.cfg.DefaultTenantID}
 }
 
-// announceMerge tells everyone a merge concerns that it happened: the person,
+// announceMerge tells everyone a merge concerns that it happened: the human,
 // at every address either account had (notifyMerge), and the applications,
 // with user.merged for the retired account. retiredBefore is the retired
 // account as read before the merge, which still holds its own address.
@@ -427,8 +431,8 @@ func checkMergeable(ctx context.Context, repo Repository, survivor, other *User)
 	if err := checkSurvivor(ctx, repo, survivor); err != nil {
 		return err
 	}
-	if other.IsAgent() {
-		return errAgentMerge
+	if other.IsNonHumanIdentity() {
+		return errNonHumanIdentityMerge
 	}
 	if other.Status != StatusActive || other.MergedIntoUserID != "" {
 		return fmt.Errorf("%w: both accounts must be active", ErrMergeRefused)
@@ -454,9 +458,10 @@ func checkMergeable(ctx context.Context, repo Repository, survivor, other *User)
 	return nil
 }
 
-// errAgentMerge refuses a merge on either side of which is a non-human
-// identity: it is not a person's other account, and holds no sign-in to move.
-var errAgentMerge = fmt.Errorf("%w: a non-human identity cannot be merged", ErrMergeRefused)
+// errNonHumanIdentityMerge refuses a merge on either side of which is a
+// non-human identity: it is not a human's other account, and holds no sign-in
+// to move.
+var errNonHumanIdentityMerge = fmt.Errorf("%w: a non-human identity cannot be merged", ErrMergeRefused)
 
 // refusalNonHumanMerge is the reason recorded for a merge refused because an
 // account of it is a non-human identity.
@@ -466,8 +471,8 @@ const refusalNonHumanMerge = "non_human_identity"
 // non-human identity, one not active or already merged, an anonymous one, or
 // a managed child.
 func checkSurvivor(ctx context.Context, repo Repository, survivor *User) error {
-	if survivor.IsAgent() {
-		return errAgentMerge
+	if survivor.IsNonHumanIdentity() {
+		return errNonHumanIdentityMerge
 	}
 	if survivor.Status != StatusActive || survivor.MergedIntoUserID != "" {
 		return fmt.Errorf("%w: both accounts must be active", ErrMergeRefused)
@@ -492,7 +497,7 @@ func refuseManagedChild(ctx context.Context, repo Repository, u *User) error {
 // AccountMergedSubject is the subject of the merge security notice.
 const AccountMergedSubject = "Two of your accounts were merged"
 
-// notifyMerge tells the person, at every address either account had, that one
+// notifyMerge tells the human, at every address either account had, that one
 // account was merged into the other: a merge cannot be undone, so someone who
 // did not ask for it must hear about it at once. Each notice names only the
 // recipient's own account. It goes through the template and branding pipeline

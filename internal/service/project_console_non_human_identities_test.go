@@ -50,7 +50,7 @@ func newNonHumanIdentityConsoleFixture(t *testing.T) *nhiConsoleFixture {
 	t.Helper()
 	f := newUsersFixture(t)
 	cfg := testConfig()
-	cfg.AgentsEnabled = true
+	cfg.NonHumanIdentitiesEnabled = true
 	passkeysSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{
 		RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin,
 	})
@@ -67,21 +67,21 @@ func newNonHumanIdentityConsoleFixture(t *testing.T) *nhiConsoleFixture {
 	target.nhiNow = func() int64 { return f.now.UnixMilli() }
 	auth.WithAccountPurger(&repoPurger{repos: f.repos})
 	fx := &nhiConsoleFixture{consoleFixture: f, auth: auth, target: target}
-	fx.seedPerson(target, testIdentityOwner, "owner@example.com")
-	fx.seedPerson(target, testIdentityPeer, "peer@example.com")
+	fx.seedHuman(target, testIdentityOwner, "owner@example.com")
+	fx.seedHuman(target, testIdentityPeer, "peer@example.com")
 	fx.identity = fx.seedIdentity(target, "identity-1", testIdentityOwner)
 	foreignStore := f.repos.of(testOtherProject)
-	fx.seedPerson(foreignStore, "user-foreign-owner", "foreign@example.com")
+	fx.seedHuman(foreignStore, "user-foreign-owner", "foreign@example.com")
 	fx.foreign = fx.seedIdentity(foreignStore, "identity-foreign", "user-foreign-owner")
 	return fx
 }
 
-func (f *nhiConsoleFixture) seedPerson(repo *fakeRepo, id, emailAddr string) {
+func (f *nhiConsoleFixture) seedHuman(repo *fakeRepo, id, emailAddr string) {
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
 	repo.users[id] = &User{
 		ID: id, Email: emailAddr, Name: emailAddr, Role: RoleMember, Status: StatusActive,
-		Kind: UserKindPerson, EmailVerified: true, CreatedAt: f.now, UpdatedAt: f.now,
+		Kind: UserKindHuman, EmailVerified: true, CreatedAt: f.now, UpdatedAt: f.now,
 	}
 }
 
@@ -90,7 +90,7 @@ func (f *nhiConsoleFixture) seedIdentity(repo *fakeRepo, id, ownerID string) *Us
 	defer repo.mu.Unlock()
 	u := &User{
 		ID: id, Name: "Helper " + id, Role: RoleMember, Status: StatusActive,
-		Kind: UserKindAgent, OwnerUserID: ownerID, CreatedAt: f.now, UpdatedAt: f.now,
+		Kind: UserKindNonHuman, OwnerUserID: ownerID, CreatedAt: f.now, UpdatedAt: f.now,
 	}
 	repo.users[id] = u
 	return u
@@ -222,7 +222,7 @@ func TestProjectNonHumanIdentities_ListAndGet(t *testing.T) {
 	people := f.dbs.of(testUsersProject)
 	for _, id := range []string{"identity-a", "identity-b"} {
 		people.addUser(id, "", "Helper "+id, "member", StatusActive)
-		people.nodes[id].Payload[ufKind] = UserKindAgent
+		people.nodes[id].Payload[ufKind] = UserKindNonHuman
 	}
 
 	page, err := f.svc.ListProjectNonHumanIdentities(consoleCtx(), f.call(), "", "", 0)
@@ -233,7 +233,7 @@ func TestProjectNonHumanIdentities_ListAndGet(t *testing.T) {
 		t.Fatalf("listed %d of %d, want the two identities and none of the project's people (alice, bob)", len(page.Identities), page.TotalCount)
 	}
 	for _, identity := range page.Identities {
-		if !identity.IsAgent() || identity.NonHumanIdentityState == nil {
+		if !identity.IsNonHumanIdentity() || identity.NonHumanIdentityState == nil {
 			t.Errorf("%+v is not an identity carrying its state", identity)
 		}
 	}
@@ -446,17 +446,17 @@ func TestProjectNonHumanIdentities_Lifecycle(t *testing.T) {
 	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", "", ""); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("no owner: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", "user-foreign-owner", ""); !errors.Is(err, errAgentOwnerNotEligible) {
-		t.Errorf("an owner of another project: err = %v, want errAgentOwnerNotEligible", err)
+	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", "user-foreign-owner", ""); !errors.Is(err, errNonHumanIdentityOwnerNotEligible) {
+		t.Errorf("an owner of another project: err = %v, want errNonHumanIdentityOwnerNotEligible", err)
 	}
-	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", f.identity.ID, ""); !errors.Is(err, errAgentOwnerNotEligible) {
-		t.Errorf("an identity as owner: err = %v, want errAgentOwnerNotEligible", err)
+	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", f.identity.ID, ""); !errors.Is(err, errNonHumanIdentityOwnerNotEligible) {
+		t.Errorf("an identity as owner: err = %v, want errNonHumanIdentityOwnerNotEligible", err)
 	}
 	created, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.call(), "Builder", "", testIdentityPeer, "retry-1")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if created.OwnerUserID != testIdentityPeer || !created.IsAgent() {
+	if created.OwnerUserID != testIdentityPeer || !created.IsNonHumanIdentity() {
 		t.Fatalf("created %+v, want an identity owned by the named human", created)
 	}
 	last := len(f.audit.events) - 1
@@ -464,7 +464,7 @@ func TestProjectNonHumanIdentities_Lifecycle(t *testing.T) {
 		t.Errorf("creation recorded by %q in %q, want the console account in the project", f.audit.actors[last], f.audit.projects[last])
 	}
 	if f.audit.ips[last] != "203.0.113.9" || f.audit.uas[last] != "console-test" {
-		t.Errorf("creation recorded from %q / %q, want the caller's address and agent", f.audit.ips[last], f.audit.uas[last])
+		t.Errorf("creation recorded from %q / %q, want the caller's address and non-human identity", f.audit.ips[last], f.audit.uas[last])
 	}
 
 	if updated, err := f.svc.UpdateProjectNonHumanIdentity(ctx, f.call(), created.ID, "Renamed", ""); err != nil || updated.Name != "Renamed" {
@@ -482,8 +482,8 @@ func TestProjectNonHumanIdentities_Lifecycle(t *testing.T) {
 	if err != nil || offered.PendingOwnerUserID != testIdentityPeer || offered.OwnerUserID != testIdentityOwner {
 		t.Errorf("transfer: %+v err %v, want an offer to the peer", offered, err)
 	}
-	if _, err := f.svc.TransferProjectNonHumanIdentity(ctx, f.call(), f.identity.ID, "user-foreign-owner"); !errors.Is(err, errAgentOwnerNotEligible) {
-		t.Errorf("a transfer to another project's person: err = %v, want errAgentOwnerNotEligible", err)
+	if _, err := f.svc.TransferProjectNonHumanIdentity(ctx, f.call(), f.identity.ID, "user-foreign-owner"); !errors.Is(err, errNonHumanIdentityOwnerNotEligible) {
+		t.Errorf("a transfer to another project's human: err = %v, want errNonHumanIdentityOwnerNotEligible", err)
 	}
 
 	// "Nobody gives a role above their own": admin needs the project to allow it.
@@ -672,12 +672,12 @@ func TestProjectNonHumanIdentities_KeysAndSessions(t *testing.T) {
 // service wired the calls are unimplemented.
 func TestProjectNonHumanIdentities_FeatureSwitchAndWiring(t *testing.T) {
 	f := newNonHumanIdentityConsoleFixture(t)
-	f.auth.cfg.AgentsEnabled = false
-	if _, err := f.svc.ListProjectNonHumanIdentities(consoleCtx(), f.call(), "", "", 0); !errors.Is(err, ErrAgentsDisabled) {
-		t.Errorf("list with the feature off: err = %v, want ErrAgentsDisabled", err)
+	f.auth.cfg.NonHumanIdentitiesEnabled = false
+	if _, err := f.svc.ListProjectNonHumanIdentities(consoleCtx(), f.call(), "", "", 0); !errors.Is(err, ErrNonHumanIdentitiesDisabled) {
+		t.Errorf("list with the feature off: err = %v, want ErrNonHumanIdentitiesDisabled", err)
 	}
-	if err := identityActions(f)[NonHumanIdentityActionDeactivate](f.call()); !errors.Is(err, ErrAgentsDisabled) {
-		t.Errorf("deactivate with the feature off: err = %v, want ErrAgentsDisabled", err)
+	if err := identityActions(f)[NonHumanIdentityActionDeactivate](f.call()); !errors.Is(err, ErrNonHumanIdentitiesDisabled) {
+		t.Errorf("deactivate with the feature off: err = %v, want ErrNonHumanIdentitiesDisabled", err)
 	}
 
 	f.svc.nonHumanIdentities = nil
@@ -753,7 +753,7 @@ func TestProjectNonHumanIdentities_CreationReceiptsBelongToTheirCaller(t *testin
 		"the first platform admin":  {kind: OperatorKindPlatformAdmin, actor: "admin-1"},
 		"the second platform admin": {kind: OperatorKindPlatformAdmin, actor: "admin-2"},
 	} {
-		identity, err := f.auth.CreateAgent(projectCtx, operatorCaller(op, SessionSignIn{}, "", ""), "Builder", "", testIdentityOwner, requestID)
+		identity, err := f.auth.CreateNonHumanIdentity(projectCtx, operatorCaller(op, SessionSignIn{}, "", ""), "Builder", "", testIdentityOwner, requestID)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -765,22 +765,22 @@ func TestProjectNonHumanIdentities_CreationReceiptsBelongToTheirCaller(t *testin
 }
 
 // The receipts of callers with no account live in a namespace of their kind
-// and actor, so no two actors, and no person, share one.
+// and actor, so no two actors, and no human, share one.
 func TestCreationCallerID(t *testing.T) {
-	person := &User{ID: "user-1"}
+	human := &User{ID: "user-1"}
 	for name, tc := range map[string]struct {
 		caller NonHumanIdentityCaller
 		want   string
 	}{
-		"a person":         {HumanCaller("user-1", SessionSignIn{}, "", ""), "user-1"},
+		"a human":          {HumanCaller("user-1", SessionSignIn{}, "", ""), "user-1"},
 		"a console member": {consoleAccountCaller(consolePrincipal{accountID: "user-1"}, SessionSignIn{}, "", ""), "console:user-1"},
 		"the admin secret": {operatorCaller(operatorPrincipal{kind: OperatorKindAdminSecret}, SessionSignIn{}, "", ""), "operator:admin-secret"},
 		"a platform admin": {operatorCaller(operatorPrincipal{kind: OperatorKindPlatformAdmin, actor: "user-1"}, SessionSignIn{}, "", ""), "operator:user-1"},
 	} {
-		if got := tc.caller.creationCallerID(person); got != tc.want {
+		if got := tc.caller.creationCallerID(human); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
-		creation := AgentCreation{CallerID: tc.want}
+		creation := NonHumanIdentityCreation{CallerID: tc.want}
 		if creation.WithoutAccount() != (tc.want != "user-1") {
 			t.Errorf("%s: WithoutAccount() = %v for %q", name, creation.WithoutAccount(), tc.want)
 		}

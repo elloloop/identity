@@ -41,8 +41,8 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 		return errors.New("user not found")
 	}
 	caller := userFromNode(userNode)
-	if caller.IsAgent() {
-		return ErrAgentCredential
+	if caller.IsNonHumanIdentity() {
+		return ErrNonHumanIdentityCredential
 	}
 	if err := fenceManagedSession(ctx, s.repo(ctx), s.logger, caller, signIn, "change_password"); err != nil {
 		return err

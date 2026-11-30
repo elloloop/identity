@@ -36,6 +36,10 @@ const (
 	minNonHumanIdentityEnrollmentReauthSeconds     = 60
 	maxNonHumanIdentityEnrollmentReauthSeconds     = 900
 
+	defaultNonHumanIdentityDelegationReauthSeconds = 300
+	minNonHumanIdentityDelegationReauthSeconds     = 60
+	maxNonHumanIdentityDelegationReauthSeconds     = 900
+
 	defaultNonHumanIdentityAccessTokenSeconds = 300
 	minNonHumanIdentityAccessTokenSeconds     = 60
 	maxNonHumanIdentityAccessTokenSeconds     = 900
@@ -75,6 +79,10 @@ type ProjectNonHumanIdentitiesConfig struct {
 	// EnrollmentReauthMaxAgeSeconds is how recently a human must have signed
 	// in to add a key. 0 selects 300; else 60 to 900.
 	EnrollmentReauthMaxAgeSeconds int `json:"enrollment_reauth_max_age_seconds"`
+	// DelegationReauthMaxAgeSeconds is how recently a human must have signed
+	// in to grant, or to decide to grant, delegated access to an identity
+	// (ADR-0016). 0 selects 300; else 60 to 900.
+	DelegationReauthMaxAgeSeconds int `json:"delegation_reauth_max_age_seconds"`
 	// AccessTokenSeconds is how long an identity's access token lasts. 0
 	// selects 300; else 60 to 900.
 	AccessTokenSeconds int `json:"access_token_seconds"`
@@ -110,6 +118,9 @@ func (c ProjectNonHumanIdentitiesConfig) validate() error {
 	}
 	if v := c.EnrollmentReauthMaxAgeSeconds; v != 0 && (v < minNonHumanIdentityEnrollmentReauthSeconds || v > maxNonHumanIdentityEnrollmentReauthSeconds) {
 		return outOfRange("enrollment_reauth_max_age_seconds", minNonHumanIdentityEnrollmentReauthSeconds, maxNonHumanIdentityEnrollmentReauthSeconds, v)
+	}
+	if v := c.DelegationReauthMaxAgeSeconds; v != 0 && (v < minNonHumanIdentityDelegationReauthSeconds || v > maxNonHumanIdentityDelegationReauthSeconds) {
+		return outOfRange("delegation_reauth_max_age_seconds", minNonHumanIdentityDelegationReauthSeconds, maxNonHumanIdentityDelegationReauthSeconds, v)
 	}
 	if v := c.AccessTokenSeconds; v != 0 && (v < minNonHumanIdentityAccessTokenSeconds || v > maxNonHumanIdentityAccessTokenSeconds) {
 		return outOfRange("access_token_seconds", minNonHumanIdentityAccessTokenSeconds, maxNonHumanIdentityAccessTokenSeconds, v)
@@ -157,6 +168,10 @@ func (c ProjectNonHumanIdentitiesConfig) rotationOverlap() time.Duration {
 
 func (c ProjectNonHumanIdentitiesConfig) enrollmentReauthMaxAge() time.Duration {
 	return time.Duration(positiveOr(c.EnrollmentReauthMaxAgeSeconds, defaultNonHumanIdentityEnrollmentReauthSeconds)) * time.Second
+}
+
+func (c ProjectNonHumanIdentitiesConfig) delegationReauthMaxAge() time.Duration {
+	return time.Duration(positiveOr(c.DelegationReauthMaxAgeSeconds, defaultNonHumanIdentityDelegationReauthSeconds)) * time.Second
 }
 
 func (c ProjectNonHumanIdentitiesConfig) accessTokenLifetime() time.Duration {

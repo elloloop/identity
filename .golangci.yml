@@ -74,7 +74,7 @@ linters:
       - path: internal/repo/memory/repo\.go
         linters:
           - nilnil
-      - path: internal/repo/memory/agent_oauth\.go
+      - path: internal/repo/memory/non_human_identity_delegation\.go
         linters:
           - nilnil
       - path: internal/repo/memory/oauth_clients\.go

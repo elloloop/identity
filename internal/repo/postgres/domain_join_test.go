@@ -158,9 +158,9 @@ func TestDomainStore_SetDomainAllowJoinOneRacerChanges(t *testing.T) {
 	require.Equal(t, 1, won, "exactly one racer changes the domain")
 }
 
-// TestGovernanceRevocation_SettingDomainJoinRevokesNothing: turning joining
-// on or off writes a domain's row but not its status, tenant or name, so the
-// 0046 trigger does not fire and no governed agent loses anything.
+// TestGovernanceRevocation_SettingDomainJoinRevokesNothing: turning joining on
+// or off writes a domain's row but not its status, tenant or name, so the 0046
+// trigger does not fire and no governed non-human identity loses anything.
 func TestGovernanceRevocation_SettingDomainJoinRevokesNothing(t *testing.T) {
 	dsn, roleDSN := governanceDSNs(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

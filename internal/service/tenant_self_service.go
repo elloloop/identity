@@ -95,11 +95,11 @@ type CreatedTenant struct {
 	Membership *TenantMembership
 }
 
-// CreateTenant creates a claimed tenant named name with callerID as its
-// active owner. The project must allow it (ProjectTenantsConfig.SelfService)
-// and the caller must be an active, permanent person with a verified email:
-// an anonymous account is swept by retention and an agent cannot hold what it
-// would own, so either would leave an ownerless tenant behind.
+// CreateTenant creates a claimed tenant named name with callerID as its active
+// owner. The project must allow it (ProjectTenantsConfig.SelfService) and the
+// caller must be an active, permanent human with a verified email: an
+// anonymous account is swept by retention and a non-human identity cannot hold
+// what it would own, so either would leave an ownerless tenant behind.
 //
 // There is no idempotency key, as for the other governance creates: a client
 // that retries after a lost response may create a second tenant, bounded by
@@ -134,8 +134,8 @@ func (s *MembershipService) CreateTenant(ctx context.Context, callerID, name, ip
 	// tenant's owner sends its invitations, so an address nobody has proven
 	// may not make one: throwaway accounts would multiply that mail.
 	switch judgeTenantOwner(caller) {
-	case notAnActivePerson:
-		return nil, fmt.Errorf("%w: only an active, signed-up person may create a tenant", ErrPermissionDenied)
+	case notAnActiveHuman:
+		return nil, fmt.Errorf("%w: only an active, signed-up human may create a tenant", ErrPermissionDenied)
 	case ownerEmailUnverified:
 		return nil, fmt.Errorf("%w: verify your email before creating a tenant", ErrEmailVerificationRequired)
 	}

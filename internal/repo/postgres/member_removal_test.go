@@ -88,7 +88,7 @@ func (f *joinFixture) held(ctx context.Context, t *testing.T) *service.TenantMem
 // TestMembershipStore_RemovalIsRecordedAndRefusesAJoin: a removal is
 // recorded with the membership it removed; while it stands a join by domain
 // is ErrRemovedFromTenant and writes nothing, and so is a grant with the
-// domain's source; a grant or upsert from any other source lets the person
+// domain's source; a grant or upsert from any other source lets the human
 // back in and deletes the record.
 func TestMembershipStore_RemovalIsRecordedAndRefusesAJoin(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
@@ -117,7 +117,7 @@ func TestMembershipStore_RemovalIsRecordedAndRefusesAJoin(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrRemovedFromTenant)
 	require.Nil(t, f.held(ctx, t), "a refused join writes nothing")
 
-	// A grant with the domain's own source is no decision about the person.
+	// A grant with the domain's own source is no decision about the human.
 	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{
 		ProjectID: f.projectID, TenantID: f.tenantID, UserID: f.user,
 		Source: service.MembershipSourceDomain, Role: service.RoleMember,
@@ -245,7 +245,7 @@ func TestMembershipStore_JoinByDomainNeedsAnOpenDoor(t *testing.T) {
 }
 
 // TestMembershipStore_RemovalRacingAJoin: a removal racing a join by domain
-// leaves the person outside the tenant with the removal standing, whichever
+// leaves the human outside the tenant with the removal standing, whichever
 // goes first. A join that waited on the membership the removal deleted must
 // not insert it again: the membership lock orders the two.
 func TestMembershipStore_RemovalRacingAJoin(t *testing.T) {
@@ -290,13 +290,13 @@ func TestMembershipStore_RemovalRacingAJoin(t *testing.T) {
 		if joinErr != nil {
 			require.ErrorIs(t, joinErr, service.ErrRemovedFromTenant, "round %d", round)
 		}
-		require.Nil(t, f.held(ctx, t), "round %d: the person is not a member", round)
+		require.Nil(t, f.held(ctx, t), "round %d: the human is not a member", round)
 		require.True(t, f.removed(ctx, t), "round %d: the removal stands", round)
 	}
 }
 
 // TestMembershipStore_RemovalRacingAnAddition: a removal racing an
-// operator's addition leaves the person outside the tenant with the removal
+// operator's addition leaves the human outside the tenant with the removal
 // standing, whichever goes first. An addition that read the ended membership
 // before the removal deleted it must not insert it again: the membership
 // lock orders the two.
@@ -340,7 +340,7 @@ func TestMembershipStore_RemovalRacingAnAddition(t *testing.T) {
 		if addErr != nil {
 			require.ErrorIs(t, addErr, service.ErrRemovedFromTenant, "round %d", round)
 		}
-		require.Nil(t, f.held(ctx, t), "round %d: the person is not a member", round)
+		require.Nil(t, f.held(ctx, t), "round %d: the human is not a member", round)
 		require.True(t, f.removed(ctx, t), "round %d: the removal stands", round)
 
 		// Clear the removal for the next round, as a grant from another

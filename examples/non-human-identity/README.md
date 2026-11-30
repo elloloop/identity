@@ -14,7 +14,7 @@ half.
 
 ## Operator prerequisites
 
-Run Identity with `GATEWAY_AGENTS_ENABLED=true`,
+Run Identity with `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true`,
 `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER` set. The project's
 `non_human_identities` settings apply (`access_token_seconds`,
 `self_rotation`, `key_max_lifetime_days` and the rest).

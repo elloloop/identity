@@ -51,9 +51,9 @@ func refuseManagedElsewhere(ctx context.Context, pool *tracedPool, op, projectID
 	return nil
 }
 
-// managingTenant returns the tenant that manages userID's account, or, for
-// an agent, its owner's; "" for a personal account, an agent a person owns,
-// or none.
+// managingTenant returns the tenant that manages userID's account, or, for a
+// non-human identity, its owner's; "" for a personal account, a non-human
+// identity a human owns, or none.
 func managingTenant(ctx context.Context, pool *tracedPool, op, projectID, userID string) (string, error) {
 	var managedBy string
 	err := pool.forProject(projectID).QueryRow(ctx, `
@@ -62,7 +62,7 @@ func managingTenant(ctx context.Context, pool *tracedPool, op, projectID, userID
 		FROM users u
 		LEFT JOIN users o ON u.kind = $3 AND u.owner_user_id <> ''
 		     AND o.project_id = u.project_id AND o.id = u.owner_user_id
-		WHERE u.project_id = $1 AND u.id = $2`, projectID, userID, service.UserKindAgent).Scan(&managedBy)
+		WHERE u.project_id = $1 AND u.id = $2`, projectID, userID, service.UserKindNonHuman).Scan(&managedBy)
 	if noRows(err) {
 		return "", nil
 	}
@@ -411,7 +411,7 @@ func lockAddressHolder(ctx context.Context, tx pgx.Tx, setup service.ManagedSetu
 func createManagedAccount(ctx context.Context, tx pgx.Tx, setup service.ManagedSetup, now int64) (*service.User, error) {
 	account := &service.User{
 		Email: setup.Address, Name: setup.DisplayName, Status: service.StatusInvited,
-		Kind: service.UserKindPerson, ManagedByTenantID: setup.TenantID, SetupEpoch: 1,
+		Kind: service.UserKindHuman, ManagedByTenantID: setup.TenantID, SetupEpoch: 1,
 		CreatedAt: time.UnixMilli(now),
 	}
 	id, role, status := defaultNewUserFields(account)

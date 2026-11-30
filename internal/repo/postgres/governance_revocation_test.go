@@ -16,8 +16,8 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-// The tenant and domain triggers of migration 0046 withdraw only the
-// delegated agent authority a governance change governs, and only when the
+// The tenant and domain triggers of migration 0046 withdraw only the delegated
+// non-human identity authority a governance change governs, and only when the
 // change moves governance. These tests write through the stores as the
 // row-level-security app role, the role a deployment runs as.
 
@@ -33,7 +33,7 @@ const (
 type governanceFixture struct {
 	project     string
 	repo        *pgRepository
-	raw         *pgx.Conn // superuser: seeds and reads agent rows past RLS
+	raw         *pgx.Conn // superuser: seeds and reads non-human identity rows past RLS
 	tenants     *TenantStore
 	domains     *DomainStore
 	members     *MembershipStore
@@ -46,8 +46,8 @@ type governanceFixture struct {
 	seq         int
 }
 
-// authority is one person's delegated agent authority: a grant they gave and
-// a grant they hold as an agent.
+// authority is one human's delegated non-human identity authority: a grant
+// they gave and a grant they hold as a non-human identity.
 type authority struct {
 	given, held string
 }
@@ -99,7 +99,7 @@ func newGovernanceFixture(ctx context.Context, t *testing.T, dsn, roleDSN string
 		return id
 	}
 	f.member = newUser("member@elsewhere.example.test")
-	f.onDomain = newUser("person@" + govDomain)
+	f.onDomain = newUser("human@" + govDomain)
 	f.outsider = newUser("outsider@" + govOtherDomain)
 	f.tenant = f.newTenant(ctx, t, "Acme", service.TenantStatusClaimed)
 	f.otherTenant = f.newTenant(ctx, t, "Other", service.TenantStatusClaimed)
@@ -139,12 +139,12 @@ func (f *governanceFixture) nextID(prefix string) string {
 	return fmt.Sprintf("%s-%d", prefix, f.seq)
 }
 
-// grant inserts a live grant owned by owner and held by agent.
-func (f *governanceFixture) grant(ctx context.Context, t *testing.T, owner, agent string) string {
+// grant inserts a live grant owned by owner and held by non-human identity.
+func (f *governanceFixture) grant(ctx context.Context, t *testing.T, owner, nonHumanIdentity string) string {
 	t.Helper()
 	id := f.nextID("grant")
-	_, err := f.raw.Exec(ctx, `INSERT INTO agent_authorizations(project_id,id,client_id,owner_id,agent_id,data_json,revision,expires_at_ms)
-		VALUES($1,$2,$3,$4,$5,'{}',1,$6)`, f.project, id, f.client, owner, agent, time.Now().Add(time.Hour).UnixMilli())
+	_, err := f.raw.Exec(ctx, `INSERT INTO non_human_identity_authorizations(project_id,id,client_id,owner_id,non_human_identity_id,data_json,revision,expires_at_ms)
+		VALUES($1,$2,$3,$4,$5,'{}',1,$6)`, f.project, id, f.client, owner, nonHumanIdentity, time.Now().Add(time.Hour).UnixMilli())
 	require.NoError(t, err)
 	return id
 }
@@ -162,7 +162,7 @@ func (f *governanceFixture) revokedAt(ctx context.Context, t *testing.T, id stri
 	t.Helper()
 	var at int64
 	require.NoError(t, f.raw.QueryRow(ctx,
-		`SELECT revoked_at_ms FROM agent_authorizations WHERE project_id=$1 AND id=$2`, f.project, id).Scan(&at))
+		`SELECT revoked_at_ms FROM non_human_identity_authorizations WHERE project_id=$1 AND id=$2`, f.project, id).Scan(&at))
 	return at
 }
 
@@ -289,12 +289,13 @@ func TestGovernanceRevocation_VerifiedTransitionsRevokeTheGoverned(t *testing.T)
 			suspendTenant(ctx, t, f.tenants, f.project, f.tenant)
 		},
 		// A restore is a status change like any other, so it revokes again:
-		// agents connected while the tenant was suspended are signed out.
+		// non-human identities connected while the tenant was suspended are
+		// signed out.
 		"tenant restored": func(t *testing.T, f *governanceFixture, d string) {
 			t.Helper()
 			f.verifyQuietly(ctx, t, d)
 			suspendTenant(ctx, t, f.tenants, f.project, f.tenant)
-			f.unrevokeAgents(ctx, t)
+			f.unrevokeNonHumanIdentities(ctx, t)
 			moved, err := f.tenants.SetTenantStatus(ctx, f.project, f.tenant,
 				service.TenantStatusSuspended, service.TenantStatusClaimed)
 			require.NoError(t, err)
@@ -317,14 +318,14 @@ func TestGovernanceRevocation_VerifiedTransitionsRevokeTheGoverned(t *testing.T)
 func (f *governanceFixture) verifyQuietly(ctx context.Context, t *testing.T, d string) {
 	t.Helper()
 	require.NoError(t, f.domains.SetDomainStatus(ctx, f.project, d, service.DomainStatusVerified, 0))
-	f.unrevokeAgents(ctx, t)
+	f.unrevokeNonHumanIdentities(ctx, t)
 }
 
-// unrevokeAgents restores every grant of the project, as if each agent had
-// connected again after the changes so far.
-func (f *governanceFixture) unrevokeAgents(ctx context.Context, t *testing.T) {
+// unrevokeNonHumanIdentities restores every grant of the project, as if each
+// non-human identity had connected again after the changes so far.
+func (f *governanceFixture) unrevokeNonHumanIdentities(ctx context.Context, t *testing.T) {
 	t.Helper()
-	_, err := f.raw.Exec(ctx, `UPDATE agent_authorizations SET revoked_at_ms=0 WHERE project_id=$1`, f.project)
+	_, err := f.raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET revoked_at_ms=0 WHERE project_id=$1`, f.project)
 	require.NoError(t, err)
 }
 
@@ -344,7 +345,7 @@ func TestGovernanceRevocation_StaysInItsProject(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	f := newGovernanceFixture(ctx, t, dsn, roleDSN)
-	// Another project with a person on the same domain.
+	// Another project with a human on the same domain.
 	g := newGovernanceFixture(ctx, t, dsn, roleDSN)
 	theirs := g.seedEveryone(ctx, t)
 
@@ -361,7 +362,8 @@ type noTXT struct{}
 func (noTXT) LookupTXT(context.Context, string) ([]string, error) { return nil, nil }
 
 // A self-service owner whose VerifyDomain fails, as often as they like,
-// withdraws nobody's agent authority: not other tenants', not the project's.
+// withdraws nobody's non-human identity authority: not other tenants', not the
+// project's.
 func TestGovernanceRevocation_FailedSelfServiceVerifyRevokesNothing(t *testing.T) {
 	dsn, roleDSN := governanceDSNs(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -442,15 +444,15 @@ func TestGovernanceRevocationMigrationRoundTrip(t *testing.T) {
 		require.Equal(t, !scoped, exists("tenant_invitations_project_tenant_idx"))
 		require.Equal(t, scoped, exists("tenant_invitations_project_inviter_created_idx"))
 		if scoped {
-			require.Equal(t, "revoke_agent_oauth_tenant_governance", triggerFunction("tenants", "agent_oauth_tenant_policy"))
-			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_domain_policy"))
-			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_domain_delete"))
-			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_verified_domain"))
+			require.Equal(t, "revoke_non_human_identity_delegation_tenant_governance", triggerFunction("tenants", "non_human_identity_delegation_tenant_policy"))
+			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_domain_policy"))
+			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_domain_delete"))
+			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_verified_domain"))
 		} else {
-			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("tenants", "agent_oauth_tenant_policy"))
-			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("domains", "agent_oauth_domain_policy"))
-			require.Empty(t, triggerFunction("domains", "agent_oauth_domain_delete"))
-			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("domains", "agent_oauth_verified_domain"))
+			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("tenants", "non_human_identity_delegation_tenant_policy"))
+			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("domains", "non_human_identity_delegation_domain_policy"))
+			require.Empty(t, triggerFunction("domains", "non_human_identity_delegation_domain_delete"))
+			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("domains", "non_human_identity_delegation_verified_domain"))
 		}
 	}
 }

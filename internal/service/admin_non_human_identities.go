@@ -31,8 +31,8 @@ func (s *ControlPlaneAdminService) WithNonHumanIdentities(auth *AuthService, mem
 }
 
 // OperatorCall is what one operator call on a project presents: its
-// credentials, the project it names, and the client's address and agent for
-// the records it writes.
+// credentials, the project it names, and the client's address and non-human
+// identity for the records it writes.
 type OperatorCall struct {
 	Credentials OperatorCredentials
 	ProjectID   string
@@ -67,23 +67,24 @@ func (s *ControlPlaneAdminService) operatorNonHumanIdentityCall(ctx context.Cont
 }
 
 // AdminCreateNonHumanIdentity creates a non-human identity in the call's
-// project owned by ownerUserID, an active human of it (CreateAgent).
+// project owned by ownerUserID, an active human of it
+// (CreateNonHumanIdentity).
 func (s *ControlPlaneAdminService) AdminCreateNonHumanIdentity(ctx context.Context, call OperatorCall, name, avatarURL, ownerUserID, clientRequestID string) (*User, error) {
 	ctx, c, err := s.operatorNonHumanIdentityCall(ctx, call, operatorWrite)
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.CreateAgent(ctx, c, name, avatarURL, ownerUserID, clientRequestID)
+	return s.nonHumanIdentities.auth.CreateNonHumanIdentity(ctx, c, name, avatarURL, ownerUserID, clientRequestID)
 }
 
 // AdminListNonHumanIdentities lists the non-human identities ownerUserID
-// owns in the call's project (ListAgents).
+// owns in the call's project (ListNonHumanIdentities).
 func (s *ControlPlaneAdminService) AdminListNonHumanIdentities(ctx context.Context, call OperatorCall, ownerUserID string) ([]*User, error) {
 	ctx, c, err := s.operatorNonHumanIdentityCall(ctx, call, operatorRead)
 	if err != nil {
 		return nil, err
 	}
-	identities, err := s.nonHumanIdentities.auth.ListAgents(ctx, c, ownerUserID)
+	identities, err := s.nonHumanIdentities.auth.ListNonHumanIdentities(ctx, c, ownerUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func (s *ControlPlaneAdminService) AdminGetNonHumanIdentity(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	identity, err := s.nonHumanIdentities.auth.GetAgent(ctx, c, identityID)
+	identity, err := s.nonHumanIdentities.auth.GetNonHumanIdentity(ctx, c, identityID)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +111,7 @@ func (s *ControlPlaneAdminService) AdminUpdateNonHumanIdentity(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.UpdateAgent(ctx, c, identityID, name, avatarURL)
+	return s.nonHumanIdentities.auth.UpdateNonHumanIdentity(ctx, c, identityID, name, avatarURL)
 }
 
 // AdminDeactivateNonHumanIdentity suspends one identity and ends its
@@ -120,7 +121,7 @@ func (s *ControlPlaneAdminService) AdminDeactivateNonHumanIdentity(ctx context.C
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.auth.DeactivateAgent(ctx, c, identityID, reason)
+	return s.nonHumanIdentities.auth.DeactivateNonHumanIdentity(ctx, c, identityID, reason)
 }
 
 // AdminReactivateNonHumanIdentity returns a suspended identity to active.
@@ -129,7 +130,7 @@ func (s *ControlPlaneAdminService) AdminReactivateNonHumanIdentity(ctx context.C
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.auth.ReactivateAgent(ctx, c, identityID)
+	return s.nonHumanIdentities.auth.ReactivateNonHumanIdentity(ctx, c, identityID)
 }
 
 // AdminDeleteNonHumanIdentity erases an identity.
@@ -138,17 +139,17 @@ func (s *ControlPlaneAdminService) AdminDeleteNonHumanIdentity(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	return s.nonHumanIdentities.auth.DeleteAgent(ctx, c, identityID)
+	return s.nonHumanIdentities.auth.DeleteNonHumanIdentity(ctx, c, identityID)
 }
 
 // AdminTransferNonHumanIdentity offers an identity to newOwnerUserID, or
-// gives an orphan to them at once (TransferAgent).
+// gives an orphan to them at once (TransferNonHumanIdentity).
 func (s *ControlPlaneAdminService) AdminTransferNonHumanIdentity(ctx context.Context, call OperatorCall, identityID, newOwnerUserID string) (*User, error) {
 	ctx, c, err := s.operatorNonHumanIdentityCall(ctx, call, operatorWrite)
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.auth.TransferAgent(ctx, c, identityID, newOwnerUserID)
+	return s.nonHumanIdentities.auth.TransferNonHumanIdentity(ctx, c, identityID, newOwnerUserID)
 }
 
 // AdminAddNonHumanIdentityKey enrolls a key for an identity

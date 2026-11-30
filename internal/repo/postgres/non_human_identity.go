@@ -28,7 +28,7 @@ const (
 	nonHumanIdentityKeyStops = `(CASE WHEN k.revoked_at_ms <> 0 THEN k.revoked_at_ms ELSE k.expires_at_ms END)`
 	// nonHumanIdentityActive holds for the users row aliased u when it is an
 	// active non-human identity.
-	nonHumanIdentityActive = `u.kind = '` + service.UserKindAgent + `' AND lower(u.status) IN ('', '` + service.StatusActive + `')`
+	nonHumanIdentityActive = `u.kind = '` + service.UserKindNonHuman + `' AND lower(u.status) IN ('', '` + service.StatusActive + `')`
 	// nonHumanIdentityAccountLock is the advisory lock that serialises what
 	// counts an identity's keys: adding one and rotating.
 	nonHumanIdentityAccountLock = "non_human_identity_keys"

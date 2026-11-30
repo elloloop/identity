@@ -104,8 +104,8 @@ const auditRetentionDay = 24 * time.Hour
 // One instance per app.New; started immediately and stopped via the
 // returned cancel func.
 type sweeper struct {
-	repo            service.Repository
-	agentOAuthSweep func(context.Context, int64, int) error
+	repo                            service.Repository
+	nonHumanIdentityDelegationSweep func(context.Context, int64, int) error
 	// nonHumanIdentitySweep runs each project's sweep of its non-human
 	// identities (configureNonHumanIdentitySweep); nil when they are off.
 	nonHumanIdentitySweep func(context.Context) error
@@ -370,8 +370,8 @@ func (s *sweeper) targets() []nodeTypeSweeper {
 		{"user_invitations", s.repo.DeleteExpiredInvitations},
 		{"assurance_challenges", s.repo.DeleteExpiredAssuranceChallenges},
 	}
-	if s.agentOAuthSweep != nil {
-		targets = append(targets, nodeTypeSweeper{"agent_authorizations", s.agentOAuthSweep})
+	if s.nonHumanIdentityDelegationSweep != nil {
+		targets = append(targets, nodeTypeSweeper{"non_human_identity_authorizations", s.nonHumanIdentityDelegationSweep})
 	}
 	return targets
 }

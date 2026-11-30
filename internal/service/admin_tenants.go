@@ -210,7 +210,7 @@ func (s *ControlPlaneAdminService) moveTenant(ctx context.Context, caller Operat
 }
 
 // requireAnswerable refuses to restore a suspended tenant that no one answers
-// for: no person created it, and it has no owner or admin. A latent tenant
+// for: no human created it, and it has no owner or admin. A latent tenant
 // suspended in SQL before the operator RPCs looks like that, and restoring it
 // would make claimed a tenant whose domain no one verified, closing it to
 // the first verifier; so does a tenant an operator made with

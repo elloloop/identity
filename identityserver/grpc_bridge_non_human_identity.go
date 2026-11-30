@@ -23,42 +23,42 @@ func (b *grpcBridge) GetProjectNonHumanIdentity(ctx context.Context, in *identit
 	return invoke(ctx, b, in, b.h.GetProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) CreateProjectNonHumanIdentity(ctx context.Context, in *identitypb.CreateProjectNonHumanIdentityRequest) (*identitypb.CreateAgentResponse, error) {
+func (b *grpcBridge) CreateProjectNonHumanIdentity(ctx context.Context, in *identitypb.CreateProjectNonHumanIdentityRequest) (*identitypb.CreateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceCreateProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.CreateProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) UpdateProjectNonHumanIdentity(ctx context.Context, in *identitypb.UpdateProjectNonHumanIdentityRequest) (*identitypb.UpdateAgentResponse, error) {
+func (b *grpcBridge) UpdateProjectNonHumanIdentity(ctx context.Context, in *identitypb.UpdateProjectNonHumanIdentityRequest) (*identitypb.UpdateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceUpdateProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.UpdateProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) DeactivateProjectNonHumanIdentity(ctx context.Context, in *identitypb.DeactivateProjectNonHumanIdentityRequest) (*identitypb.DeactivateAgentResponse, error) {
+func (b *grpcBridge) DeactivateProjectNonHumanIdentity(ctx context.Context, in *identitypb.DeactivateProjectNonHumanIdentityRequest) (*identitypb.DeactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceDeactivateProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.DeactivateProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) ReactivateProjectNonHumanIdentity(ctx context.Context, in *identitypb.ReactivateProjectNonHumanIdentityRequest) (*identitypb.ReactivateAgentResponse, error) {
+func (b *grpcBridge) ReactivateProjectNonHumanIdentity(ctx context.Context, in *identitypb.ReactivateProjectNonHumanIdentityRequest) (*identitypb.ReactivateNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceReactivateProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.ReactivateProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) DeleteProjectNonHumanIdentity(ctx context.Context, in *identitypb.DeleteProjectNonHumanIdentityRequest) (*identitypb.DeleteAgentResponse, error) {
+func (b *grpcBridge) DeleteProjectNonHumanIdentity(ctx context.Context, in *identitypb.DeleteProjectNonHumanIdentityRequest) (*identitypb.DeleteNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceDeleteProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
 	return invoke(ctx, b, in, b.h.DeleteProjectNonHumanIdentity)
 }
 
-func (b *grpcBridge) TransferProjectNonHumanIdentity(ctx context.Context, in *identitypb.TransferProjectNonHumanIdentityRequest) (*identitypb.TransferAgentResponse, error) {
+func (b *grpcBridge) TransferProjectNonHumanIdentity(ctx context.Context, in *identitypb.TransferProjectNonHumanIdentityRequest) (*identitypb.TransferNonHumanIdentityResponse, error) {
 	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceTransferProjectNonHumanIdentityProcedure); err != nil {
 		return nil, err
 	}
