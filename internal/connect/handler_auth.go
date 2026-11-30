@@ -375,8 +375,8 @@ func (h *IdentityHandler) RedeemMagicLink(
 		return nil, toConnectError(err)
 	}
 	resp := &identitypb.RedeemMagicLinkResponse{
-		User:         userToProto(result.User),
-		AccessToken:  result.AccessToken,
+		User:             userToProto(result.User),
+		AccessToken:      result.AccessToken,
 		RefreshToken:     result.RefreshToken,
 		ExpiresIn:        result.ExpiresIn,
 		ReturnTo:         result.ReturnTo,
