@@ -444,15 +444,15 @@ func TestGovernanceRevocationMigrationRoundTrip(t *testing.T) {
 		require.Equal(t, !scoped, exists("tenant_invitations_project_tenant_idx"))
 		require.Equal(t, scoped, exists("tenant_invitations_project_inviter_created_idx"))
 		if scoped {
-			require.Equal(t, "revoke_non_human_identity_delegation_tenant_governance", triggerFunction("tenants", "non_human_identity_delegation_tenant_policy"))
-			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_domain_policy"))
-			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_domain_delete"))
-			require.Equal(t, "revoke_non_human_identity_delegation_domain_governance", triggerFunction("domains", "non_human_identity_delegation_verified_domain"))
+			require.Equal(t, "revoke_agent_oauth_tenant_governance", triggerFunction("tenants", "agent_oauth_tenant_policy"))
+			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_domain_policy"))
+			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_domain_delete"))
+			require.Equal(t, "revoke_agent_oauth_domain_governance", triggerFunction("domains", "agent_oauth_verified_domain"))
 		} else {
-			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("tenants", "non_human_identity_delegation_tenant_policy"))
-			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("domains", "non_human_identity_delegation_domain_policy"))
-			require.Empty(t, triggerFunction("domains", "non_human_identity_delegation_domain_delete"))
-			require.Equal(t, "revoke_non_human_identity_delegation_governance_policy", triggerFunction("domains", "non_human_identity_delegation_verified_domain"))
+			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("tenants", "agent_oauth_tenant_policy"))
+			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("domains", "agent_oauth_domain_policy"))
+			require.Empty(t, triggerFunction("domains", "agent_oauth_domain_delete"))
+			require.Equal(t, "revoke_agent_oauth_governance_policy", triggerFunction("domains", "agent_oauth_verified_domain"))
 		}
 	}
 }

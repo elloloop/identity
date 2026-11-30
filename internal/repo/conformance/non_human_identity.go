@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,11 +81,17 @@ func nonHumanStore(t *testing.T, repo service.Repository) service.NonHumanIdenti
 	return store
 }
 
-// other binds a second project on the same backing store and returns an
-// environment for it. Its clock is the store's, as the first's is.
-func (e *nonHumanEnv) other(projectID string) *nonHumanEnv {
+// otherProjectSeq makes each second project's id unique: a store whose
+// projects outlive one case (Postgres keeps them in one table) refuses a
+// project id it already holds.
+var otherProjectSeq atomic.Int64
+
+// other binds a second project, named after label, on the same backing
+// store and returns an environment for it. Its clock is the store's, as the
+// first's is.
+func (e *nonHumanEnv) other(label string) *nonHumanEnv {
 	e.t.Helper()
-	repo := e.driver.BindProject(e.t, e.repo, projectID)
+	repo := e.driver.BindProject(e.t, e.repo, fmt.Sprintf("%s-%d-%d", label, time.Now().UnixNano(), otherProjectSeq.Add(1)))
 	return &nonHumanEnv{t: e.t, driver: e.driver, ctx: e.ctx, repo: repo, store: nonHumanStore(e.t, repo), n: e.n + 1000}
 }
 

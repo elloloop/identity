@@ -38,7 +38,7 @@ func TestPostgres_DefaultDirectoryCountIsIndexOnlyUnderRLS(t *testing.T) {
 	const people = 2000
 	_, err = app.Exec(ctx, `INSERT INTO users (id, project_id, email, kind, owner_user_id, is_anonymous, created_at_ms, updated_at_ms)
 		SELECT $1 || '-' || g, $1, CASE WHEN g <= $2 THEN 'human' || g || '@example.test' ELSE '' END,
-		CASE WHEN g > $2 AND g <= $2*2 THEN 'agent' ELSE 'human' END,
+		CASE WHEN g > $2 AND g <= $2*2 THEN 'non_human' ELSE 'human' END,
 		CASE WHEN g > $2 AND g <= $2*2 THEN 'owner' ELSE '' END,
 		g > $2*2, g, g FROM generate_series(1, $2::int*3) AS g`, projectID, people)
 	require.NoError(t, err)
