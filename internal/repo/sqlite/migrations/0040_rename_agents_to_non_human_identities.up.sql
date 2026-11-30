@@ -1,6 +1,6 @@
 -- 0040_rename_agents_to_non_human_identities.up.sql
 --
--- SQLite mirror of postgres 0081: v6.0.0 names the account kinds human and
+-- SQLite mirror of postgres 0082: v6.0.0 names the account kinds human and
 -- non-human identity, where v5 said person and agent, and names the delegated
 -- access feature (ADR-0016) for what it grants.
 --

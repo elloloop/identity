@@ -111,7 +111,17 @@ ALTER POLICY non_human_identity_creation_receipts_project_isolation ON agent_cre
 ALTER POLICY non_human_identity_delegation_refresh_project_isolation ON agent_oauth_refresh_tokens RENAME TO agent_oauth_refresh_project_isolation;
 
 -- The v5 functions, as 0080 last defined them: the two SQL functions first,
+-- agent_authority_settings before agent_authority_changes, which calls it,
 -- as a SQL body is checked when it is created.
+CREATE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
+ SELECT CASE WHEN jsonb_typeof(config) <> 'object' THEN config ELSE
+  CASE WHEN jsonb_typeof(config->'products') = 'object' THEN jsonb_set(config, '{products}', COALESCE(
+   (SELECT jsonb_object_agg(key, CASE WHEN jsonb_typeof(value) = 'object' THEN value - 'branding' ELSE value END) FROM jsonb_each(config->'products')),
+   '{}'::jsonb)) ELSE config END
+  - ARRAY['accounts','anonymous','branding','console','cors','email_delivery','guardian','non_human_identities','phone','tenants']
+ END
+$$;
+
 CREATE FUNCTION agent_authority_changes(before JSONB, after JSONB) RETURNS TEXT[] LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE
   WHEN jsonb_typeof(b) = 'object' AND jsonb_typeof(a) = 'object' THEN ARRAY(
@@ -121,15 +131,6 @@ CREATE FUNCTION agent_authority_changes(before JSONB, after JSONB) RETURNS TEXT[
   ELSE ARRAY[]::TEXT[]
  END
  FROM (SELECT agent_authority_settings(before), agent_authority_settings(after)) settings(b, a)
-$$;
-
-CREATE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
- SELECT CASE WHEN jsonb_typeof(config) <> 'object' THEN config ELSE
-  CASE WHEN jsonb_typeof(config->'products') = 'object' THEN jsonb_set(config, '{products}', COALESCE(
-   (SELECT jsonb_object_agg(key, CASE WHEN jsonb_typeof(value) = 'object' THEN value - 'branding' ELSE value END) FROM jsonb_each(config->'products')),
-   '{}'::jsonb)) ELSE config END
-  - ARRAY['accounts','anonymous','branding','console','cors','email_delivery','guardian','non_human_identities','phone','tenants']
- END
 $$;
 
 CREATE FUNCTION agent_oauth_domain_users(affected_project TEXT, affected_domains TEXT[])
