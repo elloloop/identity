@@ -1693,9 +1693,10 @@ func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr
 		return fmt.Errorf("%w: account is %s", ErrAccountNotActive, status)
 	}
 
-	// A non-human identity is never verified itself: its owner's verification
-	// is the one that counts, judged by checkNonHumanIdentityStanding at every
-	// token issue.
+	// A non-human identity is never verified itself: identity verification
+	// proves a person, and an identity's standing is its own (ADR-0025 §9).
+	// Where it acts for its owner, the delegated exchange holds the owner to
+	// theirs.
 	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsNonHumanIdentity() {
 		return ErrIDVRequired
 	}
