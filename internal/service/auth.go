@@ -172,6 +172,10 @@ type User struct {
 	// when it was not read, and on a person. It is never written through
 	// the account.
 	NonHumanIdentityState *NonHumanIdentityState
+	// EffectiveRole is the role the account acts with in the request's
+	// project (effectiveRole), set by DescribeUsers for a response; empty
+	// when it was not described. Never written through the account.
+	EffectiveRole string
 	// ManagedByTenantID is the tenant that manages this account (see
 	// ManagedSetupStore), "" for a personal account. Fixed at creation.
 	ManagedByTenantID string

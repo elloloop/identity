@@ -40,7 +40,7 @@ func (h *IdentityHandler) InviteUser(
 	}
 
 	resp := &identitypb.InviteUserResponse{
-		User:              userToProto(result.User),
+		User:              userToProtoIn(ctx, result.User),
 		InvitationToken:   result.InvitationToken,
 		SetupUrl:          result.SetupURL,
 		TemporaryPassword: result.TemporaryPassword,
@@ -74,7 +74,7 @@ func (h *IdentityHandler) ListUsers(
 	}
 
 	resp := &identitypb.ListUsersResponse{
-		Users:      usersToProto(users),
+		Users:      usersToProtoIn(ctx, users),
 		NextCursor: nextCursor,
 		TotalCount: intToProtoInt32(totalCount),
 	}
@@ -97,7 +97,7 @@ func (h *IdentityHandler) GetUser(
 	}
 
 	resp := &identitypb.GetUserResponse{
-		User: userToProto(user),
+		User: userToProtoIn(ctx, user),
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -126,7 +126,7 @@ func (h *IdentityHandler) UpdateUser(
 	}
 
 	resp := &identitypb.UpdateUserResponse{
-		User: userToProto(user),
+		User: userToProtoIn(ctx, user),
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -232,7 +232,7 @@ func (h *IdentityHandler) CreateUser(
 			return nil, toConnectError(err)
 		}
 		return connect.NewResponse(&identitypb.CreateUserResponse{
-			User:              userToProto(result.User),
+			User:              userToProtoIn(ctx, result.User),
 			TemporaryPassword: result.TemporaryPassword,
 		}), nil
 	}
@@ -248,7 +248,7 @@ func (h *IdentityHandler) CreateUser(
 	}
 
 	resp := &identitypb.CreateUserResponse{
-		User: userToProto(result.User),
+		User: userToProtoIn(ctx, result.User),
 	}
 	return connect.NewResponse(resp), nil
 }

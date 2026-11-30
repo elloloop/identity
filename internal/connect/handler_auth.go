@@ -602,7 +602,7 @@ func (h *IdentityHandler) GetCurrentUser(
 	}
 
 	resp := &identitypb.GetCurrentUserResponse{
-		User: userToProto(user),
+		User: userToProtoIn(ctx, user),
 	}
 	return connect.NewResponse(resp), nil
 }

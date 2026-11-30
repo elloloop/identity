@@ -484,9 +484,6 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 						return
 					}
 					if err == nil {
-						if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
-							return
-						}
 						if claims.SID != "" {
 							state, lookupErr := cache.Lookup(r.Context(), claims.SID)
 							if lookupErr == nil && state == SessionStateActive {
@@ -515,9 +512,6 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 			claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 			if err != nil {
 				writeTokenRefusal(w, err)
-				return
-			}
-			if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
 				return
 			}
 			// A purpose token never authenticates a request:
