@@ -239,7 +239,7 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		}
 	}
 
-	name, err = NormalizePersonName("name", name)
+	name, err = NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}

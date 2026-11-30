@@ -151,7 +151,7 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	minimizeChild := s.minorData.BlocksChildFor(ctx, user)
 
 	patch := map[string]any{"updated_at": s.nowMs()}
-	n, err := NormalizePersonName("name", name)
+	n, err := NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}

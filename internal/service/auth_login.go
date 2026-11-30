@@ -82,7 +82,7 @@ func finishPasswordSignupFloor(start time.Time) {
 }
 
 // fallbackDisplayName is the name an account is created under: the preferred
-// one when it is a name NormalizePersonName accepts, else the address's local
+// one when it is a name NormalizeHumanName accepts, else the address's local
 // part. A caller whose preferred name a person typed refuses a bad one first;
 // one an identity provider sent reaches here as it came.
 func fallbackDisplayName(email, preferred string) string {
@@ -139,7 +139,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	if err := validateEmailFormat(email); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
-	if name, err = NormalizePersonName("name", name); err != nil {
+	if name, err = NormalizeHumanName("name", name); err != nil {
 		return nil, err
 	}
 	// Canonicalize for dedup + storage: dot-stripping for @gmail.com /
@@ -1720,7 +1720,7 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
 	}
-	name, err := NormalizePersonName("name", name)
+	name, err := NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}

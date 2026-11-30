@@ -72,7 +72,7 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 	if err := validateEmailFormat(email); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
-	name, err := NormalizePersonName("name", cred.Name)
+	name, err := NormalizeHumanName("name", cred.Name)
 	if err != nil {
 		return nil, err
 	}

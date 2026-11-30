@@ -343,7 +343,7 @@ func (s *AdminService) admissibleInvite(ctx context.Context, by accountActor, re
 		return accountInvite{}, err
 	}
 	req.Role = role
-	req.Name, err = NormalizePersonName("name", req.Name)
+	req.Name, err = NormalizeHumanName("name", req.Name)
 	if err != nil {
 		return accountInvite{}, err
 	}

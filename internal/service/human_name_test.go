@@ -19,22 +19,22 @@ var controlNames = []string{
 	"Ann" + string(rune(0x202e)) + "Lee", // right-to-left override
 }
 
-func TestNormalizePersonName(t *testing.T) {
+func TestNormalizeHumanName(t *testing.T) {
 	t.Parallel()
 	for _, blank := range []string{"", "  ", "\t "} {
-		got, err := NormalizePersonName("name", blank)
+		got, err := NormalizeHumanName("name", blank)
 		require.NoError(t, err)
 		assert.Empty(t, got, "a blank name stays blank for the caller to fill in")
 	}
-	got, err := NormalizePersonName("name", "  Ann Lee ")
+	got, err := NormalizeHumanName("name", "  Ann Lee ")
 	require.NoError(t, err)
 	assert.Equal(t, "Ann Lee", got)
 
 	for _, bad := range controlNames {
-		_, err := NormalizePersonName("name", bad)
+		_, err := NormalizeHumanName("name", bad)
 		require.ErrorIs(t, err, ErrInvalidArgument, "%q", bad)
 	}
-	_, err = NormalizePersonName("name", strings.Repeat("a", accountNameMaxRunes+1))
+	_, err = NormalizeHumanName("name", strings.Repeat("a", accountNameMaxRunes+1))
 	require.ErrorIs(t, err, ErrInvalidArgument)
 }
 

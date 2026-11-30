@@ -46,7 +46,7 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 	if err != nil {
 		return nil, err
 	}
-	name, err = NormalizePersonName("name", name)
+	name, err = NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}

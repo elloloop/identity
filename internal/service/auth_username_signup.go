@@ -54,7 +54,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
 	}
-	name, err := NormalizePersonName("name", name)
+	name, err := NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}

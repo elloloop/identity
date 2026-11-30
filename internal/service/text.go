@@ -43,25 +43,25 @@ func refusedTextRune(r rune) bool {
 	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
-// NormalizePersonName is normalizeText for the optional name a person gives
+// NormalizeHumanName is normalizeText for the optional name a human gives
 // an account: blank stays blank, for the caller to fill in, and anything else
 // is held to normalizeText's rules and accountNameMaxRunes. A name is mailed to
-// the person and to others (an invitation names its inviter), so one that
+// the human and to others (an invitation names its inviter), so one that
 // carried a line break or other control character is refused where it is
 // given, not left to each mail that quotes it.
-func NormalizePersonName(field, name string) (string, error) {
+func NormalizeHumanName(field, name string) (string, error) {
 	if strings.TrimSpace(name) == "" {
 		return "", nil
 	}
 	return normalizeText(field, name, accountNameMaxRunes)
 }
 
-// cleanProviderName is the name an identity provider asserted for a person, or
-// "" when it is not one NormalizePersonName accepts. A person cannot correct
+// cleanProviderName is the name an identity provider asserted for a human, or
+// "" when it is not one NormalizeHumanName accepts. A human cannot correct
 // what a provider sends, so it is not refused: the sign-in goes on without it,
 // under the address's own name.
 func cleanProviderName(name string) string {
-	clean, err := NormalizePersonName("name", name)
+	clean, err := NormalizeHumanName("name", name)
 	if err != nil {
 		return ""
 	}

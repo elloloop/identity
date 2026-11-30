@@ -767,7 +767,7 @@ func joinName(given, family string) string {
 // name an account may hold (a control character, which would reach the
 // mails that greet the user by name).
 func scimName(given, family string) (string, error) {
-	name, err := service.NormalizePersonName("name", joinName(given, family))
+	name, err := service.NormalizeHumanName("name", joinName(given, family))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", scim.ErrInvalidValue, err)
 	}

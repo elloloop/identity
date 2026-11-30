@@ -174,7 +174,7 @@ func (s *AuthService) CreateManagedChildAccount(
 	if req.PolicyVersion = strings.TrimSpace(req.PolicyVersion); req.PolicyVersion == "" {
 		return nil, fmt.Errorf("%w: policy_version is required", ErrInvalidArgument)
 	}
-	displayName, err := NormalizePersonName("display_name", req.DisplayName)
+	displayName, err := NormalizeHumanName("display_name", req.DisplayName)
 	if err != nil {
 		return nil, err
 	}
