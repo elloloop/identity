@@ -108,6 +108,12 @@ memberships. There is no refresh token: it renews with a new signature.
   any other value is `INVALID_ARGUMENT`. `UpdateUser` stored any string
   before. `ReactivateUser` issues no link, password or token, so an
   admin-role identity may still reactivate a person.
+- **`ReactivateUser` and the console's `ReactivateProjectUser` reactivate
+  only a deactivated account.** An active, invited or pending-deletion
+  account, or one in a status the server does not know, is
+  `FAILED_PRECONDITION` with nothing written; one pending parental consent
+  is refused as before. Reactivating an account that is already active was a
+  success before; a client that retried it treats the new answer as done.
 - **The operator reaches every control** through new `Admin*NonHumanIdentity*`
   calls that name their project, admitted by the admin secret or a platform
   admin's token.
