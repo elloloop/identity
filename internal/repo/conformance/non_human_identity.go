@@ -825,6 +825,58 @@ func runNonHumanRotation(t *testing.T, driver Driver) {
 		e.wantRefusal(service.NonHumanIdentityRefusedReplayed, e.assertion(id, signing.ID, "rot-1"))
 	})
 
+	// Admit is the attempt limit: it is asked once, only of a rotation that
+	// every other check accepted, and its refusal writes nothing, so the
+	// assertion's one-time id stays unspent. A refused rotation never asks.
+	t.Run("AdmitIsAskedOnlyOfARotationThatWouldBeAccepted", func(t *testing.T) {
+		e := newNonHumanEnv(t, driver)
+		id := e.identity()
+		signing := e.addKey(id, 90*24*time.Hour)
+		asked := 0
+		rotation := e.rotation(id, signing.ID, "rot-admit")
+		rotation.Admit = func() bool { asked++; return false }
+		if _, refusal := e.rotate(rotation); refusal != service.NonHumanIdentityRefusedRateLimited {
+			t.Fatalf("rotation Admit refused = %q, want %q", refusal, service.NonHumanIdentityRefusedRateLimited)
+		}
+		if asked != 1 {
+			t.Fatalf("Admit asked %d times, want once", asked)
+		}
+		if got := e.key(rotation.Next.ID); got != nil {
+			t.Fatalf("a rotation Admit refused stored its key %+v", got)
+		}
+		if got := e.key(signing.ID); got.ExpiresAtMs != signing.ExpiresAtMs {
+			t.Fatalf("a rotation Admit refused moved the signing key's expiry to %d", got.ExpiresAtMs)
+		}
+		if state := e.state(id); state.LastRotatedAtMs != 0 {
+			t.Fatalf("a rotation Admit refused set LastRotatedAtMs %d", state.LastRotatedAtMs)
+		}
+		// The same assertion, admitted this time, is accepted: the refusal
+		// spent nothing.
+		asked = 0
+		rotation.Admit = func() bool { asked++; return true }
+		if _, refusal := e.rotate(rotation); refusal != service.NonHumanIdentityAccepted {
+			t.Fatalf("the assertion Admit refused, admitted = %q, want accepted", refusal)
+		}
+		if asked != 1 {
+			t.Fatalf("Admit asked %d times, want once", asked)
+		}
+
+		asked = 0
+		replayed := e.rotation(id, signing.ID, "rot-admit")
+		replayed.Admit = func() bool { asked++; return true }
+		if _, refusal := e.rotate(replayed); refusal != service.NonHumanIdentityRefusedReplayed {
+			t.Fatalf("replayed rotation = %q, want %q", refusal, service.NonHumanIdentityRefusedReplayed)
+		}
+		recent := e.rotation(id, signing.ID, "rot-recent")
+		recent.Admit = func() bool { asked++; return true }
+		if _, refusal := e.rotate(recent); refusal != service.NonHumanIdentityRefusedRotatedRecently {
+			t.Fatalf("second rotation = %q, want %q", refusal, service.NonHumanIdentityRefusedRotatedRecently)
+		}
+		if asked != 0 {
+			t.Fatalf("Admit asked %d times by refused rotations, want none", asked)
+		}
+	})
+
 	t.Run("OverlapNeverLengthensTheSigningKey", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
@@ -1031,6 +1083,33 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 		e.reactivate(id)
 		if session := e.createSession(id, key.ID, "sid-again", limits); session.SID != "sid-again" {
 			t.Fatalf("session after reactivation = %+v", session)
+		}
+	})
+
+	// A session opens only on a key that works, judged in the same step as
+	// the insert: a key revoked or expired after the assertion's use (which
+	// checked it) and before the session is stored opens nothing, so no
+	// session outlives the revocation that should have ended it.
+	t.Run("CreateRefusesAKeyThatDoesNotWork", func(t *testing.T) {
+		e := newNonHumanEnv(t, driver)
+		id := e.identity()
+		revoked := e.addKey(id, time.Hour)
+		expiring := e.addKey(id, time.Minute)
+		if _, err := e.store.RevokeNonHumanIdentityKey(e.ctx, id, revoked.ID, service.NonHumanIdentityKeyCompromised); err != nil {
+			t.Fatalf("RevokeNonHumanIdentityKey: %v", err)
+		}
+		_, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-revoked", IdentityID: id, KeyID: revoked.ID}, limits)
+		wantErr(t, "a session on a revoked key", err, service.ErrNonHumanIdentityKeyNotLive)
+		e.elapse(2 * time.Minute)
+		_, err = e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-expired", IdentityID: id, KeyID: expiring.ID}, limits)
+		wantErr(t, "a session on an expired key", err, service.ErrNonHumanIdentityKeyNotLive)
+		for _, sid := range []string{"sid-revoked", "sid-expired"} {
+			if e.sessionRecord(sid) != nil {
+				t.Fatalf("a refused session left its session record %s", sid)
+			}
+		}
+		if listed, err := e.store.ListNonHumanIdentitySessions(e.ctx, id); err != nil || len(listed) != 0 {
+			t.Fatalf("ListNonHumanIdentitySessions = (%v, %v), want none", listed, err)
 		}
 	})
 

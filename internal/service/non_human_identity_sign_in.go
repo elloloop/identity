@@ -38,6 +38,7 @@ const (
 	nonHumanIdentityRefusedTenant          = "tenant_not_member"
 	nonHumanIdentityRefusedTenantChanging  = "tenant_concurrent_change"
 	nonHumanIdentityRefusedNotActive       = "identity_not_active"
+	nonHumanIdentityRefusedKeyNotLive      = "key_not_live"
 	nonHumanIdentityRefusedSessionEnded    = "session_ended"
 	nonHumanIdentityRefusedRateLimited     = "rate_limited"
 	nonHumanIdentityRefusedNewKeyMalformed = "new_key_invalid"
@@ -76,12 +77,35 @@ type acceptedAssertion struct {
 }
 
 // use is the assertion as the store judges it.
-func (a acceptedAssertion) use() NonHumanIdentityAssertionUse {
-	notBefore := max(a.claims.IssuedAt, a.claims.NotBefore)
+func (a acceptedAssertion) use() NonHumanIdentityAssertionUse { return useOf(a.claims, a.key) }
+
+// useOf is the use of the assertion claims that key signed: the key's
+// identity, the key, the one-time id and the window, the later of iat and
+// nbf to exp.
+func useOf(claims *jwt.NonHumanIdentityAssertion, key *NonHumanIdentityKey) NonHumanIdentityAssertionUse {
+	notBefore := max(claims.IssuedAt, claims.NotBefore)
 	return NonHumanIdentityAssertionUse{
-		IdentityID: a.identity.ID, KeyID: a.key.ID, JWTID: a.claims.JWTID,
-		NotBeforeMs: notBefore * time.Second.Milliseconds(), ExpiresAtMs: a.claims.ExpiresAt * time.Second.Milliseconds(),
+		IdentityID: key.IdentityID, KeyID: key.ID, JWTID: claims.JWTID,
+		NotBeforeMs: notBefore * time.Second.Milliseconds(), ExpiresAtMs: claims.ExpiresAt * time.Second.Milliseconds(),
 	}
+}
+
+// allowNonHumanIdentity charges one attempt to identityID's limit and
+// reports whether it is within it. Without a limiter nothing is allowed: the
+// limit is a guardrail, not an option.
+func (s *AuthService) allowNonHumanIdentity(ctx context.Context, identityID string) bool {
+	return s.nonHumanIdentityLimiter != nil && s.nonHumanIdentityLimiter.Allow(s.projectID(ctx)+"\x00"+identityID, time.UnixMilli(s.nowMs()))
+}
+
+// chargeNonHumanIdentity charges an assertion the store has just accepted to
+// its identity's limit, and refuses it past the limit. Its one-time id stays
+// spent: the identity's runtime signs a new assertion when it next may.
+func (s *AuthService) chargeNonHumanIdentity(ctx context.Context, op audit.EventType, a acceptedAssertion, ip, userAgent string) error {
+	if s.allowNonHumanIdentity(ctx, a.identity.ID) {
+		return nil
+	}
+	_ = s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedRateLimited, ip, userAgent)
+	return ErrNonHumanIdentityRateLimited
 }
 
 // refuseAssertion records a refused assertion, with the identity it named
@@ -98,8 +122,11 @@ func (s *AuthService) refuseAssertion(ctx context.Context, step audit.EventType,
 // store does not make. The key its kid names must be its subject's, the
 // algorithm is the stored key's, never the header's, and nothing the
 // unverified read returns is trusted but to find that key. Once the
-// signature verifies, the attempt counts against the identity's limit, and
-// the identity must be allowed to call from ip.
+// signature verifies, the key must work and the assertion's window must hold
+// on the service's clock, and the identity must be allowed to call from ip.
+// None of this charges the identity's attempt limit: only an assertion the
+// store accepts does (chargeNonHumanIdentity), so an assertion that anyone
+// saw once, replayed or expired, cannot spend the identity's own budget.
 func (s *AuthService) verifyAssertion(ctx context.Context, op audit.EventType, compact, typ, ip, userAgent string) (acceptedAssertion, error) {
 	if !s.cfg.NonHumanIdentitiesEnabled {
 		return acceptedAssertion{}, ErrNonHumanIdentitiesDisabled
@@ -122,11 +149,14 @@ func (s *AuthService) verifyAssertion(ctx context.Context, op audit.EventType, c
 	if err != nil {
 		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, nonHumanIdentityRefusedInvalid, ip, userAgent)
 	}
-	if s.nonHumanIdentityLimiter == nil || !s.nonHumanIdentityLimiter.Allow(s.projectID(ctx)+"\x00"+key.IdentityID, time.UnixMilli(s.nowMs())) {
-		_ = s.refuseAssertion(ctx, op, key.IdentityID, nonHumanIdentityRefusedRateLimited, ip, userAgent)
-		return acceptedAssertion{}, ErrNonHumanIdentityRateLimited
+	nowMs := s.nowMs()
+	if !key.WorksAt(nowMs) {
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedKeyStopped), ip, userAgent)
 	}
-	identity, err := s.repo(ctx).GetUser(ctx, key.IdentityID)
+	if !useOf(claims, key).Within(nowMs) {
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedOutsideWindow), ip, userAgent)
+	}
+	identity, err := store.GetUser(ctx, key.IdentityID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return acceptedAssertion{}, fmt.Errorf("read identity: %w", err)
 	}
@@ -193,6 +223,9 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 	if refusal != NonHumanIdentityAccepted {
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
 	}
+	if err := s.chargeNonHumanIdentity(ctx, op, a, ip, userAgent); err != nil {
+		return nil, err
+	}
 	limits, err := s.nonHumanIdentitySessionLimits(ctx, a.claims.Tenant)
 	if err != nil {
 		return nil, err
@@ -209,6 +242,9 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 	}
 	if errors.Is(err, ErrNonHumanIdentityNotActive) {
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedNotActive, ip, userAgent)
+	}
+	if errors.Is(err, ErrNonHumanIdentityKeyNotLive) {
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedKeyNotLive, ip, userAgent)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open session: %w", err)
@@ -241,6 +277,9 @@ func (s *AuthService) RenewNonHumanIdentitySession(ctx context.Context, compact,
 	}
 	if refusal != NonHumanIdentityAccepted {
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+	}
+	if err := s.chargeNonHumanIdentity(ctx, op, a, ip, userAgent); err != nil {
+		return nil, err
 	}
 	session, err := a.store.RenewNonHumanIdentitySession(ctx, a.identity.ID, a.claims.SessionID)
 	if err != nil {
@@ -308,6 +347,7 @@ func (s *AuthService) RotateNonHumanIdentityKey(ctx context.Context, compact, ip
 		},
 		Lifetime: cfg.keyMaxLifetime(),
 		Overlap:  cfg.rotationOverlap(),
+		Admit:    func() bool { return s.allowNonHumanIdentity(ctx, a.identity.ID) },
 	})
 	if err != nil {
 		return nil, fmt.Errorf("rotate key: %w", err)
@@ -323,6 +363,9 @@ func (s *AuthService) RotateNonHumanIdentityKey(ctx context.Context, compact, ip
 	case NonHumanIdentityRefusedKeyExists:
 		_ = s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
 		return nil, fmt.Errorf("%w: the project already holds that public key", ErrAlreadyExists)
+	case NonHumanIdentityRefusedRateLimited:
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedRateLimited, ip, userAgent)
+		return nil, ErrNonHumanIdentityRateLimited
 	default:
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
 	}

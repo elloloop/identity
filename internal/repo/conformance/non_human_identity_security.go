@@ -320,12 +320,14 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 		}
 		e.wantSessionRevoked(expiredSession.SID, true)
 
-		// Revoked already: a session opened under it since is ended too.
+		// Revoked already: no session opens under it at all, and re-revoking
+		// keeps the first revocation's reason.
 		revoked := e.addKey(identity, time.Hour)
 		if _, err = e.store.RevokeNonHumanIdentityKey(e.ctx, identity, revoked.ID, service.NonHumanIdentityKeyRevoked); err != nil {
 			t.Fatalf("RevokeNonHumanIdentityKey: %v", err)
 		}
-		late := e.createSession(identity, revoked.ID, "sid-after-revocation", sessionLimits)
+		_, err = e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: "sid-after-revocation", IdentityID: identity, KeyID: revoked.ID}, sessionLimits)
+		wantErr(t, "a session under a revoked key", err, service.ErrNonHumanIdentityKeyNotLive)
 		revocation, err = e.store.RevokeNonHumanIdentityKey(e.ctx, identity, revoked.ID, service.NonHumanIdentityKeyCompromised)
 		if err != nil {
 			t.Fatalf("RevokeNonHumanIdentityKey(again): %v", err)
@@ -333,10 +335,9 @@ func runNonHumanIdentitySecurityConformance(t *testing.T, driver Driver) {
 		if revocation.Changed || revocation.Key.RevocationReason != service.NonHumanIdentityKeyRevoked {
 			t.Errorf("re-revoking changed the key: Changed=%v reason=%q", revocation.Changed, revocation.Key.RevocationReason)
 		}
-		if !slices.Contains(revocation.EndedSessions, late.SID) {
-			t.Errorf("re-revoking ended %v, want %s", revocation.EndedSessions, late.SID)
+		if len(revocation.EndedSessions) != 0 {
+			t.Errorf("re-revoking ended %v, want none: no session opened under the revoked key", revocation.EndedSessions)
 		}
-		e.wantSessionRevoked(late.SID, true)
 	})
 
 	t.Run("NonHumanIdentitySecurity_RotationAddsAKeyOnlyToTheSigner", func(t *testing.T) {

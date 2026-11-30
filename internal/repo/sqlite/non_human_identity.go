@@ -346,6 +346,9 @@ func (r *sqliteRepository) RotateNonHumanIdentityKey(ctx context.Context, rotati
 	case err != nil:
 		return nil, "", wrapErr(op, err)
 	}
+	if !rotation.Admitted() {
+		return nil, service.NonHumanIdentityRefusedRateLimited, nil
+	}
 	if _, err = t.Exec(ctx, `UPDATE non_human_identity_keys SET expires_at_ms=MIN(expires_at_ms,$3) WHERE project_id=$1 AND id=$2`, r.projectID, use.KeyID, nowMs+rotation.Overlap.Milliseconds()); err != nil {
 		return nil, "", wrapErr(op, err)
 	}
@@ -402,10 +405,12 @@ func (r *sqliteRepository) CreateNonHumanIdentitySession(ctx context.Context, se
 	}
 	// R2 ends a key's sessions by key id, so a session recorded under a key
 	// that is not its identity's would outlive the revocation of the key that
-	// signed it in. The write lock is held, so the key cannot change between
+	// signed it in, and a key revoked or expired since the assertion's use
+	// opens nothing. The write lock is held, so the key cannot change between
 	// this read and the insert.
 	var keyIdentityID string
-	err = t.QueryRow(ctx, `SELECT identity_id FROM non_human_identity_keys WHERE project_id=$1 AND id=$2`, r.projectID, session.KeyID).Scan(&keyIdentityID)
+	var live bool
+	err = t.QueryRow(ctx, `SELECT k.identity_id, $3<`+nonHumanIdentityKeyStops+` FROM non_human_identity_keys k WHERE k.project_id=$1 AND k.id=$2`, r.projectID, session.KeyID, nowMs).Scan(&keyIdentityID, &live)
 	switch {
 	case noRows(err):
 		return nil, fmt.Errorf("sqlite: %s: key %q is not a key of this project: %w", op, session.KeyID, service.ErrNotFound)
@@ -413,6 +418,8 @@ func (r *sqliteRepository) CreateNonHumanIdentitySession(ctx context.Context, se
 		return nil, wrapErr(op, err)
 	case keyIdentityID != session.IdentityID:
 		return nil, fmt.Errorf("sqlite: %s: key %q is not a key of identity %q: %w", op, session.KeyID, session.IdentityID, service.ErrInvalidArgument)
+	case !live:
+		return nil, fmt.Errorf("sqlite: %s: key %q: %w", op, session.KeyID, service.ErrNonHumanIdentityKeyNotLive)
 	}
 	stored := *session
 	stored.CreatedAtMs, stored.RenewedAtMs = nowMs, nowMs

@@ -252,7 +252,7 @@ func (r *Repo) judgeAssertionLocked(use service.NonHumanIdentityAssertionUse, no
 		return service.NonHumanIdentityRefusedKeyStopped
 	case !r.accountLocked(use.IdentityID).IsActiveNonHumanIdentity():
 		return service.NonHumanIdentityRefusedIdentityInactive
-	case use.NotBeforeMs-service.NonHumanIdentityAssertionLead.Milliseconds() > nowMs || nowMs >= use.ExpiresAtMs:
+	case !use.Within(nowMs):
 		return service.NonHumanIdentityRefusedOutsideWindow
 	}
 	if _, used := r.nonHumanIdentityAssertions[nonHumanIdentityAssertion{use.IdentityID, use.JWTID}]; used {
@@ -303,6 +303,9 @@ func (r *Repo) RotateNonHumanIdentityKey(_ context.Context, rotation service.Non
 	if r.publicKeyHeldLocked(next.PublicKey) {
 		return nil, service.NonHumanIdentityRefusedKeyExists, nil
 	}
+	if !rotation.Admitted() {
+		return nil, service.NonHumanIdentityRefusedRateLimited, nil
+	}
 	stored, err := r.insertKeyLocked(op, next, rotation.Lifetime, nowMs)
 	if err != nil {
 		return nil, "", err
@@ -340,16 +343,20 @@ func (r *Repo) CreateNonHumanIdentitySession(_ context.Context, session *service
 	// R2 ends a key's sessions by key id, so a session recorded under a key
 	// that is not its identity's would outlive the revocation of the key that
 	// signed it in.
+	// A key revoked or expired since the assertion's use opens nothing: the
+	// revocation ended the key's sessions before this one existed.
+	nowMs := r.nowMs()
 	switch key := r.nonHumanIdentityKeys[session.KeyID]; {
 	case key == nil:
 		return nil, fmt.Errorf("memory: %s: key %q is not a key of this project: %w", op, session.KeyID, service.ErrNotFound)
 	case key.IdentityID != session.IdentityID:
 		return nil, fmt.Errorf("memory: %s: key %q is not a key of identity %q: %w", op, session.KeyID, session.IdentityID, service.ErrInvalidArgument)
+	case !key.WorksAt(nowMs):
+		return nil, fmt.Errorf("memory: %s: key %q: %w", op, session.KeyID, service.ErrNonHumanIdentityKeyNotLive)
 	}
 	if _, taken := r.nonHumanIdentitySessions[session.SID]; taken || r.sessionRecordLocked(session.SID) != nil {
 		return nil, fmt.Errorf("memory: %s: sid %q: %w", op, session.SID, service.ErrAlreadyExists)
 	}
-	nowMs := r.nowMs()
 	stored := *session
 	stored.CreatedAtMs, stored.RenewedAtMs = nowMs, nowMs
 	stored.IdleTimeoutMs, stored.ExpiresAtMs = limits.Idle.Milliseconds(), 0

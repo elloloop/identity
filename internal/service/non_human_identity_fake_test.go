@@ -160,7 +160,7 @@ func (r *fakeRepo) nhiJudgeLocked(use NonHumanIdentityAssertionUse, nowMs int64)
 		return NonHumanIdentityRefusedKeyStopped
 	case !r.users[use.IdentityID].IsActiveNonHumanIdentity():
 		return NonHumanIdentityRefusedIdentityInactive
-	case nowMs < use.NotBeforeMs-NonHumanIdentityAssertionLead.Milliseconds() || nowMs >= use.ExpiresAtMs:
+	case !use.Within(nowMs):
 		return NonHumanIdentityRefusedOutsideWindow
 	}
 	if _, used := r.nhiUses[[2]string{use.IdentityID, use.JWTID}]; used {
@@ -208,6 +208,9 @@ func (r *fakeRepo) RotateNonHumanIdentityKey(_ context.Context, rotation NonHuma
 	if r.nhiHeld(rotation.Next.PublicKey) {
 		return nil, NonHumanIdentityRefusedKeyExists, nil
 	}
+	if !rotation.Admitted() {
+		return nil, NonHumanIdentityRefusedRateLimited, nil
+	}
 	r.nhiRecordUseLocked(use, now)
 	next := *rotation.Next
 	next.CreatedAtMs, next.ExpiresAtMs = now, now+rotation.Lifetime.Milliseconds()
@@ -240,6 +243,9 @@ func (r *fakeRepo) CreateNonHumanIdentitySession(_ context.Context, session *Non
 	}
 	if key.IdentityID != session.IdentityID {
 		return nil, ErrInvalidArgument
+	}
+	if !key.WorksAt(r.nhiClock()) {
+		return nil, ErrNonHumanIdentityKeyNotLive
 	}
 	if _, exists := r.nhiSessions[session.SID]; exists {
 		return nil, ErrAlreadyExists

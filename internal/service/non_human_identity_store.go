@@ -155,7 +155,22 @@ const (
 	// NonHumanIdentityRefusedKeyExists: a rotation only; the project already
 	// holds the new public key.
 	NonHumanIdentityRefusedKeyExists NonHumanIdentityRefusal = "key_exists"
+	// NonHumanIdentityRefusedRateLimited: a rotation only; its Admit refused.
+	NonHumanIdentityRefusedRateLimited NonHumanIdentityRefusal = "rate_limited"
 )
+
+// Within reports whether nowMs is inside the assertion's window: no earlier
+// than NonHumanIdentityAssertionLead before its NotBeforeMs, and before its
+// ExpiresAtMs.
+func (u NonHumanIdentityAssertionUse) Within(nowMs int64) bool {
+	return u.NotBeforeMs-NonHumanIdentityAssertionLead.Milliseconds() <= nowMs && nowMs < u.ExpiresAtMs
+}
+
+// Admitted calls Admit, when set, and reports whether the rotation may go
+// ahead. A store calls it at most once per rotation.
+func (r NonHumanIdentityKeyRotation) Admitted() bool {
+	return r.Admit == nil || r.Admit()
+}
 
 // NonHumanIdentityKeyRotation is one self-rotation: the assertion the
 // identity's current key signed (Use), the key to add (Next, whose IdentityID
@@ -166,6 +181,12 @@ type NonHumanIdentityKeyRotation struct {
 	Next     *NonHumanIdentityKey
 	Lifetime time.Duration
 	Overlap  time.Duration
+	// Admit charges the identity's attempt limit, and reports whether the
+	// rotation may go ahead. The store calls it once, after every refusal
+	// above has been ruled out and before the rotation commits, so only a
+	// rotation that would be accepted is charged: an assertion replayed, out
+	// of its window or signed by a stopped key never reaches it. Nil admits.
+	Admit func() bool
 }
 
 // Valid reports whether the rotation is well formed: an identity, a key to
@@ -284,6 +305,11 @@ var (
 	// session is stored. Distinct from ErrNotFound, which says the account
 	// is not one of the project's.
 	ErrNonHumanIdentityNotActive = errors.New("non-human identity is not active")
+	// ErrNonHumanIdentityKeyNotLive refuses a session on a key that was
+	// revoked or expired by the time the session is stored: a revocation that
+	// commits between an assertion's use and its session opening must not
+	// leave a session under the revoked key.
+	ErrNonHumanIdentityKeyNotLive = errors.New("non-human identity's key does not work")
 )
 
 // NonHumanIdentityRepository stores what a non-human identity signs in
@@ -351,7 +377,8 @@ var (
 // NonHumanIdentityRefusedRotatedRecently; one with
 // MaxActiveNonHumanIdentityKeys keys that work is
 // NonHumanIdentityRefusedKeyLimit; a public key the project holds is
-// NonHumanIdentityRefusedKeyExists. Accepted, it records the use exactly as
+// NonHumanIdentityRefusedKeyExists. Then rotation.Admit, when set, is called
+// once; false is NonHumanIdentityRefusedRateLimited. Accepted, it records the use exactly as
 // UseNonHumanIdentityAssertion does (the signing key's LastUsedAtMs and the
 // identity's LastActiveAtMs become now), stores
 // rotation.Next created now and expiring rotation.Lifetime later, brings the
@@ -389,9 +416,11 @@ var (
 // project's key included), are ErrNotFound; a key of another identity of the
 // project is ErrInvalidArgument. An account of the project that is not an
 // active non-human identity (IsActiveNonHumanIdentity) is
-// ErrNonHumanIdentityNotActive, judged in the same step as the insert, so
-// that a suspension that committed first is seen and one that commits after
-// ends the session it opened. A SID the project already holds is
+// ErrNonHumanIdentityNotActive, and a key that does not work now (revoked or
+// expired) is ErrNonHumanIdentityKeyNotLive, each judged in the same step as
+// the insert, so that a suspension or revocation that committed first is
+// seen and one that commits after ends the session it opened. A SID the
+// project already holds is
 // ErrAlreadyExists. A store that keeps tenant memberships opens a session
 // whose TenantID is set only while, in the same step, the identity is an
 // active member of that tenant and the tenant may act, and refuses it

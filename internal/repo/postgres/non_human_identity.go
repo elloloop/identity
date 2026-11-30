@@ -354,6 +354,9 @@ func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation s
 	case err != nil:
 		return nil, "", wrapPgErr(op, err)
 	}
+	if !rotation.Admitted() {
+		return nil, service.NonHumanIdentityRefusedRateLimited, nil
+	}
 	if _, err = tx.Exec(ctx, `UPDATE non_human_identity_keys SET expires_at_ms=LEAST(expires_at_ms,$3) WHERE project_id=$1 AND id=$2`, r.projectID, use.KeyID, nowMs+rotation.Overlap.Milliseconds()); err != nil {
 		return nil, "", wrapPgErr(op, err)
 	}
@@ -393,7 +396,8 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	// The identity's row is read FOR SHARE before anything else the insert
-	// locks (then the tenant, then the membership, in the insert's trigger):
+	// locks (then the key, then the tenant, then the membership, in the
+	// insert's trigger):
 	// a kill switch or sweep that suspended it and committed first is seen,
 	// and one that comes later waits for this transaction and then ends the
 	// session it opened. Nothing that suspends an identity, or deletes or
@@ -410,11 +414,16 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 	}
 	stored := *session
 	stored.IdleTimeoutMs = limits.Idle.Milliseconds()
-	// The key must be the identity's own: revoking a key ends the sessions
-	// that name it. Another identity's key is a mistake of the caller's; a
-	// key the project does not hold is not found.
+	// The key must be the identity's own and work: revoking a key ends the
+	// sessions that name it. Its row is read FOR SHARE, after the identity's
+	// and before the tenant's, and held to the commit: a revocation (which
+	// updates the key row, then ends its sessions) that committed first is
+	// seen by the second read below, and one that comes later waits for this
+	// transaction and then ends the session it opened. Another identity's key
+	// is a mistake of the caller's; a key the project does not hold is not
+	// found.
 	var keyOwner string
-	err = tx.QueryRow(ctx, `SELECT identity_id FROM non_human_identity_keys WHERE project_id=$1 AND id=$2`, r.projectID, session.KeyID).Scan(&keyOwner)
+	err = tx.QueryRow(ctx, `SELECT identity_id FROM non_human_identity_keys WHERE project_id=$1 AND id=$2 FOR SHARE`, r.projectID, session.KeyID).Scan(&keyOwner)
 	switch {
 	case noRows(err):
 		return nil, service.ErrNotFound
@@ -422,6 +431,15 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 		return nil, wrapPgErr(op, err)
 	case keyOwner != session.IdentityID:
 		return nil, fmt.Errorf("%w: the session's key is not a key of its identity", service.ErrInvalidArgument)
+	}
+	// A statement of its own, so its snapshot is taken after the lock above
+	// was granted and sees a revocation that committed while it waited.
+	var live bool
+	if err = tx.QueryRow(ctx, `SELECT clock.now_ms<`+nonHumanIdentityKeyStops+` FROM non_human_identity_keys k, `+nonHumanIdentityClockRow+` WHERE k.project_id=$1 AND k.id=$2`, r.projectID, session.KeyID).Scan(&live); err != nil {
+		return nil, wrapPgErr(op, err)
+	}
+	if !live {
+		return nil, service.ErrNonHumanIdentityKeyNotLive
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO non_human_identity_sessions(project_id,sid,identity_id,key_id,tenant_id,ip_address,user_agent,created_at_ms,renewed_at_ms,idle_timeout_ms,expires_at_ms)
  SELECT $1::TEXT,$2::TEXT,k.identity_id,k.id,$5::TEXT,$6::TEXT,$7::TEXT,clock.now_ms,clock.now_ms,$8::BIGINT,CASE WHEN $9::BIGINT>0 THEN clock.now_ms+$9::BIGINT ELSE 0 END
