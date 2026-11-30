@@ -45,6 +45,9 @@ func TestOAuthClientRegistrationValidation(t *testing.T) {
 		"no grant":           func(r *service.OAuthClientRegistration) { r.GrantTypes = nil },
 		"refresh only":       func(r *service.OAuthClientRegistration) { r.GrantTypes = []string{"refresh_token"} },
 		"password grant":     func(r *service.OAuthClientRegistration) { r.GrantTypes = []string{"authorization_code", "password"} },
+		"machine grant": func(r *service.OAuthClientRegistration) {
+			r.GrantTypes = []string{"authorization_code", "agent_machine"}
+		},
 		"duplicate grant": func(r *service.OAuthClientRegistration) {
 			r.GrantTypes = []string{"authorization_code", "authorization_code"}
 		},

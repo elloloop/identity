@@ -14,12 +14,10 @@ import (
 
 const (
 	DefaultAgentOAuthProtocolPerIP      = 30
-	DefaultAgentMachineChallengePerIP   = 60
 	DefaultAgentOAuthIntrospectionPerIP = 1200
 	DefaultAgentOAuthAccessSeconds      = 300
 	DefaultAgentOAuthConsentSeconds     = 86400
 	DefaultAgentOAuthRefreshIdleSeconds = 3600
-	AgentMachineRequestMaxBytes         = 64 << 10
 	AgentOAuthRequestLifetime           = 5 * time.Minute
 	AgentOAuthCodeLifetime              = time.Minute
 	AgentOAuthRecentSignIn              = 5 * time.Minute
@@ -70,9 +68,6 @@ func (c *Config) AgentOAuthCredentials() ([]AgentOAuthResourceCredential, error)
 
 func (c *Config) ValidateAgentOAuth() error {
 	if !c.AgentOAuthEnabled {
-		if c.AgentMachineEnabled {
-			return errors.New("config: durable machine access requires GATEWAY_AGENT_OAUTH_ENABLED")
-		}
 		return nil
 	}
 	if c.AgentOAuthProtocolPerIP == 0 {
@@ -81,11 +76,8 @@ func (c *Config) ValidateAgentOAuth() error {
 	if c.AgentOAuthIntrospectionPerIP == 0 {
 		c.AgentOAuthIntrospectionPerIP = DefaultAgentOAuthIntrospectionPerIP
 	}
-	if c.AgentMachineChallengePerIP == 0 {
-		c.AgentMachineChallengePerIP = DefaultAgentMachineChallengePerIP
-	}
-	if c.AgentOAuthProtocolPerIP < 0 || c.AgentOAuthIntrospectionPerIP < 0 || c.AgentMachineChallengePerIP < 0 {
-		return errors.New("config: delegated OAuth rate limits cannot be disabled: GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP, GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP and GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP must not be negative")
+	if c.AgentOAuthProtocolPerIP < 0 || c.AgentOAuthIntrospectionPerIP < 0 {
+		return errors.New("config: delegated OAuth rate limits cannot be disabled: GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP and GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP must not be negative")
 	}
 	if err := c.validateAgentTokenIssuance(EnvAgentOauthEnabled); err != nil {
 		return err

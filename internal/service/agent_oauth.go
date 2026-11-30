@@ -96,11 +96,6 @@ func NewAgentOAuthService(auth *AuthService, repo Repository) (*AgentOAuthServic
 	if _, ok := repo.(AgentOAuthRepository); !ok {
 		return nil, errors.New("delegated OAuth requires a supported durable repository")
 	}
-	if auth.cfg.AgentMachineEnabled {
-		if _, ok := repo.(AgentMachineRepository); !ok {
-			return nil, errors.New("durable machine access requires a supported repository")
-		}
-	}
 	signer, ok := auth.signer.(jwtpkg.DelegatedSigner)
 	if !ok {
 		return nil, errors.New("delegated OAuth requires a signer with the at+jwt profile")
@@ -186,8 +181,8 @@ func (s *AgentOAuthService) human(ctx context.Context, human AgentOAuthHuman, gr
 // do outside a session, reading their account and their session from
 // accounts, a store of the request's project that no session cache fronts.
 // grants is whether the call grants, or decides whether to grant, authority
-// that outlasts the session (a delegation, a machine, the agents a machine
-// acts as, a non-human identity key's approval): such a call needs a recent
+// that outlasts the session (a delegation, a non-human identity key's
+// approval): such a call needs a recent
 // sign-in, and is refused to a session a recovery hold binds or whose
 // recovery email is gone (refuseHeldSession).
 func (s *AuthService) delegatingPerson(ctx context.Context, accounts Repository, human AgentOAuthHuman, grants bool) (*User, error) {
@@ -221,8 +216,8 @@ func (s *AuthService) delegatingPerson(ctx context.Context, accounts Repository,
 }
 
 // admitAgentOwner is the one rule for whether owner may stand behind a token
-// an agent gets outside a session, now: a delegated grant, a machine's
-// exchange, a non-human identity key's. It is the owner's whole admission to
+// an agent gets outside a session, now: a delegated grant, a non-human
+// identity key's. It is the owner's whole admission to
 // the project, as a sign-in would judge it: standing
 // (delegatedOwnerStanding), a verified email and identity where the
 // deployment requires them, a date of birth where the project does, the
@@ -432,40 +427,21 @@ func (s *AgentOAuthService) admittedAuthority(ctx context.Context, request *Agen
 	if request == nil {
 		return AgentOAuthAuthority{}, 0, ErrAgentOAuthGrant
 	}
-	var a AgentOAuthAuthority
-	var err error
-	if request.MachineID != "" {
-		repo, repoErr := s.machineRepo(ctx)
-		if repoErr != nil {
-			return a, 0, repoErr
-		}
-		a, err = repo.AgentMachineAuthority(ctx, request.MachineID, request.AgentID)
-	} else {
-		a, err = s.repo(ctx).AgentOAuthAuthority(ctx, request.OwnerID, request.AgentID, request.HumanSID, request.ClientID)
-	}
+	a, err := s.repo(ctx).AgentOAuthAuthority(ctx, request.OwnerID, request.AgentID, request.HumanSID, request.ClientID)
 	if err != nil {
 		return a, 0, err
 	}
 	if request.RevokedAtMs != 0 {
 		return a, 0, ErrAgentOAuthGrant
 	}
-	if !a.Valid(request) || (request.MachineID == "" && request.GrantExpiresAtMs <= s.auth.nowMs()) {
+	if !a.Valid(request) || request.GrantExpiresAtMs <= s.auth.nowMs() {
 		return a, 0, s.invalidate(ctx, request)
 	}
 	if err = s.auth.admitAgentOwner(ctx, a.Owner, request.Product); err != nil {
 		if isAgentOAuthAdmissionRefusal(err) {
-			if request.MachineID != "" {
-				return a, 0, s.invalidateMachine(ctx, a.Machine)
-			}
 			return a, 0, s.invalidate(ctx, request)
 		}
 		return a, 0, err
-	}
-	if request.MachineID != "" {
-		if !s.resourceConfigured(ctx, request.Resource) {
-			return a, 0, s.invalidateMachine(ctx, a.Machine)
-		}
-		return a, s.auth.nowMs() + int64(s.auth.cfg.AgentOAuthAccessSeconds)*1000, nil
 	}
 	currentExpiry, err := s.grantExpiry(ctx, a.Owner, a.HumanSession)
 	if err != nil {
@@ -490,7 +466,7 @@ func (s *AuthService) delegatedOwnerStanding(ctx context.Context, owner *User) e
 }
 
 // isAgentOAuthAdmissionRefusal reports whether err refuses the owner for
-// good, which ends the grant or machine. A managed owner whose standing
+// good, which ends the grant. A managed owner whose standing
 // could not be read is not refused for good: its grant stays for a retry.
 func isAgentOAuthAdmissionRefusal(err error) bool {
 	if isManagedStandingUnread(err) {
@@ -587,7 +563,7 @@ func (s *AgentOAuthService) Introspect(ctx context.Context, resource, raw string
 	if err != nil {
 		return nil, err
 	}
-	if request == nil || request.AgentID != claims.Sub || request.OwnerID != claims.Actor.Sub || request.ClientID != claims.ClientID || request.Resource != resource || request.SessionID != claims.SID || strings.Join(request.Scopes, " ") != claims.Scope || (request.MachineID == "" && request.GrantExpiresAtMs/time.Second.Milliseconds() < claims.ExpiresAt) {
+	if request == nil || request.AgentID != claims.Sub || request.OwnerID != claims.Actor.Sub || request.ClientID != claims.ClientID || request.Resource != resource || request.SessionID != claims.SID || strings.Join(request.Scopes, " ") != claims.Scope || request.GrantExpiresAtMs/time.Second.Milliseconds() < claims.ExpiresAt {
 		return inactive, nil
 	}
 	authority, _, err := s.admittedAuthority(ctx, request)

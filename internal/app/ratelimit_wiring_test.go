@@ -546,22 +546,21 @@ func TestBuildRateLimits_QrLoginLimited(t *testing.T) {
 	}
 }
 
-func TestBuildRateLimitsAgentMachinePaths(t *testing.T) {
+// The delegated OAuth calls share the protocol budget, introspection has its
+// own, and neither reaches CreateAgent, which stays on the sign-up budget.
+func TestBuildRateLimitsAgentOAuthPaths(t *testing.T) {
 	limits := buildRateLimits(&config.Config{
 		AgentOAuthEnabled: true, RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP: 1, AgentOAuthProtocolPerIP: 3, AgentOAuthIntrospectionPerIP: 5, AgentMachineChallengePerIP: 4,
+		RateLimitSignupPerIP: 1, AgentOAuthProtocolPerIP: 3, AgentOAuthIntrospectionPerIP: 5,
 	})
-	challenge, ok := middleware.MatchPathLimit(limits, identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure)
-	require.True(t, ok)
-	require.Equal(t, "agent_machine_challenge", challenge.Tag)
 	for _, path := range []string{
-		identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure,
-		identityconnectgen.IdentityServiceRegisterAgentMachineProcedure,
-		identityconnectgen.IdentityServiceListAgentMachinesProcedure,
-		identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure,
-		identityconnectgen.IdentityServiceRevokeAgentMachineProcedure,
-		identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure,
-		identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure,
+		agentOAuthAuthorizePath,
+		agentOAuthTokenPath,
+		agentOAuthRevokePath,
+		identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure,
+		identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure,
+		identityconnectgen.IdentityServiceListAgentDelegationsProcedure,
+		identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure,
 	} {
 		t.Run(path, func(t *testing.T) {
 			limit, ok := middleware.MatchPathLimit(limits, path)
@@ -569,17 +568,16 @@ func TestBuildRateLimitsAgentMachinePaths(t *testing.T) {
 			require.Equal(t, "agent_oauth_protocol", limit.Tag)
 		})
 	}
-	limit, ok := middleware.MatchPathLimit(limits, identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure)
+	limit, ok := middleware.MatchPathLimit(limits, agentOAuthIntrospectPath)
 	require.True(t, ok)
-	require.Equal(t, "agent_machine_introspection", limit.Tag)
+	require.Equal(t, "agent_oauth_introspection", limit.Tag)
 
 	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, "203.0.113.9", 4)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, "203.0.113.9", 3)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, "203.0.113.9", 3)
 	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateAgentProcedure, "203.0.113.9", 1)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, "203.0.113.9", 5)
+	assertQuotaExhausts(t, handler, agentOAuthIntrospectPath, "203.0.113.9", 5)
 }
 
 // TestBuildRateLimits_TenantCreationLimited asserts CreateTenant is metered on

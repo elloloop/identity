@@ -85,22 +85,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Agent accounts",
 	},
 	{
-		Name:        "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
-		Value:       func(c *Config) any { return c.AgentMachineChallengePerIP },
-		Type:        SettingTypeInteger,
-		Default:     "60",
-		Description: "sets the CreateAgentMachineChallenge budget per client address per rate-limit window, on its own and not out of the protocol budget: the call takes no credential, so the address is what it can be held to.",
-		Category:    "Agent accounts",
-	},
-	{
-		Name:        "GATEWAY_AGENT_MACHINE_ENABLED",
-		Value:       func(c *Config) any { return c.AgentMachineEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "enables durable owner-managed machine public-key authentication.",
-		Category:    "Agent accounts",
-	},
-	{
 		Name:        "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS",
 		Value:       func(c *Config) any { return c.AgentOAuthAccessSeconds },
 		Type:        SettingTypeInteger,
@@ -121,7 +105,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AgentOAuthEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Required:    true,
 		Description: "enables native OAuth-only delegated agent access.",
 		Category:    "Other",
 	},
@@ -2137,8 +2120,6 @@ const (
 	EnvAgegateRequireDob                             = "GATEWAY_AGEGATE_REQUIRE_DOB"
 	EnvAgentsEnabled                                 = "GATEWAY_AGENTS_ENABLED"
 	EnvAgentsMaxPerOwner                             = "GATEWAY_AGENTS_MAX_PER_OWNER"
-	EnvAgentMachineChallengePerIp                    = "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP"
-	EnvAgentMachineEnabled                           = "GATEWAY_AGENT_MACHINE_ENABLED"
 	EnvAgentOauthAccessSeconds                       = "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS"
 	EnvAgentOauthConsentSeconds                      = "GATEWAY_AGENT_OAUTH_CONSENT_SECONDS"
 	EnvAgentOauthEnabled                             = "GATEWAY_AGENT_OAUTH_ENABLED"

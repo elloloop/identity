@@ -70,7 +70,7 @@ func TestRecoveryEmailSignIn_LandsInTheHoldingAccountAndTellsItsOtherAddresses(t
 		for _, says := range []string{
 			"spare@example.net", "cannot add or remove", "hand out access that would outlast it",
 			"remove the address, which ends the session", "connected agents and their delegations",
-			"agent machines and non-human identity keys", "owners and roles of your tenants",
+			"non-human identity keys", "owners and roles of your tenants",
 		} {
 			if !strings.Contains(got[len(got)-1].Text, says) {
 				t.Fatalf("the notice to %s does not say %q:\n%s", addr, says, got[len(got)-1].Text)
@@ -128,24 +128,13 @@ func (f *recoveryEmailFixture) heldChanges(userID string, session SessionSignIn)
 	return changes
 }
 
-// heldAgentStore is the fixture's store as AgentOAuthService finds a machine
-// registry in it. The hold refuses before the registry is read, so none is
-// behind it.
-type heldAgentStore struct {
-	*fakeRepo
-	AgentMachineRepository
-}
-
-func (r heldAgentStore) WithProject(string) Repository { return r }
-
 // heldGrants are the calls that hand out authority outlasting the session,
 // each asked for by session from userID's account: a delegation to an
-// agent, an agent machine and the agents it acts as, an OAuth client, a guardian's control over a child, an agent's
+// agent, an OAuth client, a guardian's control over a child, an agent's
 // new owner, and who belongs to a tenant and with what role.
 func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) map[string]func() error {
 	now := func() time.Time { return f.now }
-	f.svc.cfg.AgentMachineEnabled = true
-	agents := &AgentOAuthService{auth: f.svc, base: heldAgentStore{fakeRepo: f.repo}}
+	agents := &AgentOAuthService{auth: f.svc, base: f.repo}
 	human := AgentOAuthHuman{UserID: userID, SignIn: session}
 	if human.SignIn.SessionID == "" {
 		human.SignIn.SessionID = "sid-held"
@@ -161,14 +150,6 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 		},
 		"DecideAgentAuthorization": func() error {
 			_, err := agents.Decide(f.ctx, human, "request-1", 1, true, "agent-1")
-			return err
-		},
-		"RegisterAgentMachine": func() error {
-			_, err := agents.RegisterMachine(f.ctx, human, AgentMachineRegistration{ID: "machine-1", ClientID: "client-1"})
-			return err
-		},
-		"SelectAgentMachineAgents": func() error {
-			_, err := agents.SelectMachineAgents(f.ctx, human, "machine-1", 1, true, nil, nil)
 			return err
 		},
 		"CreateOAuthClient": func() error {

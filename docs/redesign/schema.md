@@ -363,7 +363,7 @@ punycode domain (H3) — enforced in application code on `lower(domain)`.
   `tenant_id` → `tenants(id)` ON DELETE CASCADE.
 - **Triggers (0046):** a row that is, or becomes, verified changing `status`,
   `tenant_id` or `domain`, inserted verified or deleted while verified, revokes
-  the agent grants and machines of the members of the tenants involved and of
+  the agent grants of the members of the tenants involved and of
   the accounts on the domains involved. `tenants` has the same trigger on a
   change of `status` or `primary_domain`. Other writes revoke nothing. Both
   call `invalidate_agent_oauth_governed`, which collects the governed users

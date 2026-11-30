@@ -128,7 +128,6 @@ func TestConformance(t *testing.T) {
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
 }
 
 // seedProject inserts the projects(id) row a project-scoped data-plane write

@@ -248,8 +248,8 @@ import { Code } from "astro-expressive-code/components";
         <td><code>DeleteMyAccount</code></td>
       </tr>
       <tr>
-        <td>Connects an agent or an agent machine</td>
-        <td><code>GetAgentAuthorization</code>, <code>DecideAgentAuthorization</code> (either decision), <code>RegisterAgentMachine</code>, <code>SelectAgentMachineAgents</code></td>
+        <td>Connects an agent</td>
+        <td><code>GetAgentAuthorization</code>, <code>DecideAgentAuthorization</code> (either decision)</td>
       </tr>
       <tr>
         <td>Approves a non-human identity key for an agent</td>
@@ -281,7 +281,7 @@ import { Code } from "astro-expressive-code/components";
   <p>
     Nothing else is held. That covers the other reads of the account and
     what it holds; calls that take access away rather than hand it out
-    (<code>RevokeAgentDelegation</code>, <code>RevokeAgentMachine</code>,
+    (<code>RevokeAgentDelegation</code>,
     <code>CancelAgentTransfer</code>, <code>RevokeParentalConsent</code>, a
     project admin's <code>DeactivateUser</code> and <code>DeleteUser</code>);
     the account's own agents (<code>CreateAgent</code>,
@@ -423,8 +423,7 @@ import { Code } from "astro-expressive-code/components";
       take back, so the notice also lists what to check: the account's
       sign-in methods, its connected agents and their delegations
       (<code>ListAgentDelegations</code>, <code>RevokeAgentDelegation</code>),
-      its agent machines (<code>ListAgentMachines</code>,
-      <code>RevokeAgentMachine</code>) and non-human identity keys
+      its non-human identity keys
       (<code>ListNonHumanIdentityKeys</code>, <code>StopNonHumanIdentityKey</code>), and the
       owners and roles of its tenants (<code>ListTenantMembers</code>).
     </li>

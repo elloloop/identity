@@ -31,9 +31,9 @@ import (
 //     makes every agent they own unusable at once, without a write to the
 //     agents: the check runs wherever a token pair is issued, refresh
 //     included, so it cannot be skipped by a path added later. A token an
-//     agent gets outside a session (a delegated grant, a machine's exchange,
-//     a non-human identity key's) is issued under admitAgentOwner, which
-//     holds the owner to the same standing and to their whole admission.
+//     agent gets outside a session (a delegated grant, a non-human identity
+//     key's) is issued under admitAgentOwner, which holds the owner to the
+//     same standing and to their whole admission.
 //
 // Who may act on an agent is the owner or a project admin — nothing else.
 // Identity holds no notion of what an agent may do inside an application:
@@ -136,7 +136,7 @@ func isActivePerson(u *User) bool {
 
 // isEligibleAgentOwner reports whether u may own an agent: an active
 // permanent person. The same rule backs creation, transfer, an offer's
-// acceptance, an orphan's reassignment, agent OAuth and machine validity, and
+// acceptance, an orphan's reassignment, agent OAuth validity, and
 // the standing check, so an agent can never be handed to an account it would
 // be unusable under; an account a tenant manages must also stand in its
 // tenant (agentOwnerStanding), and its suspension, removal or reset

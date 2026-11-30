@@ -56,7 +56,6 @@ func TestConformance(t *testing.T) {
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
 }
 
 // TestConcurrencyConformance_FileWAL runs the concurrency conformance cases,
@@ -124,7 +123,6 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 	}
 	conformance.RunConcurrencyConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
 }
 
 // TestSQLite_CaseInsensitiveEmail verifies the lower(email) unique index

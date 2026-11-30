@@ -1043,7 +1043,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
   `UpsertProjectConfig` and the other admin-secret RPCs work as before, on
   every project, console-created ones and the developer project included.
 - **Agent authority.** A change to the `console` section revokes no agent
-  machine or agent authorization (postgres `0076`, SQLite `0037`): only the
+  authorization (postgres `0076`, SQLite `0037`): only the
   console reads it.
 
 ## Recovery emails
@@ -1076,8 +1076,8 @@ default; a control-plane project's `config_json` only).
   factor or its recovery codes, a passkey or a linked identity provider,
   change the password or the primary email, end the account's other
   sessions, or delete the account. Nor does it hand out access that would
-  outlast the hold, from any seat the account holds: it connects no agent or
-  agent machine, approves no non-human identity key, registers or changes no
+  outlast the hold, from any seat the account holds: it connects no agent,
+  approves no non-human identity key, registers or changes no
   OAuth client, takes or uses no guardian's control over a child, gives no agent away,
   changes no tenant's members or roles (domains included), and, as a project
   admin, adds, merges or reactivates no account and sets no role or other
@@ -1612,9 +1612,9 @@ before you ship.
       the bridge a pure transport adapter rather than re-implementing the
       middleware twice. The exceptions are `GetManagedChildAuthorization` (its independent
       `GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP` budget), the directory reads
-      (`LookupUsers`, `MatchTenantMemberPhones`), the tenant
-      operations called with a `tenant_operator` credential, and the agent
-      machine calls (see `docs/embedding.md`): the bridge charges them
+      (`LookupUsers`, `MatchTenantMemberPhones`) and the tenant
+      operations called with a `tenant_operator` credential
+      (see `docs/embedding.md`): the bridge charges them
       against the same per-IP limiters the HTTP chain uses, so each budget
       holds whichever transport a caller picks.
 

@@ -349,22 +349,17 @@ const (
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
-	// A project settings or login-policy change that ends an agent machine or
-	// approved grant is recorded by the database itself under
-	// agent_machine_revoked or agent_oauth_revoked, with actor
-	// "system:agent_authority" and details cause ("project_settings",
+	// A project settings or login-policy change that ends an approved grant
+	// is recorded by the database itself under agent_oauth_revoked, with
+	// actor "system:agent_authority" and details cause ("project_settings",
 	// "login_policy"), owner_id and, for project settings, changed (the names
 	// of the settings that changed, with "status" when the project's status
 	// did).
-	EventAgentMachineRegistered    EventType = "agent_machine_registered"
-	EventAgentMachineAgentEnrolled EventType = "agent_machine_agent_enrolled"
-	EventAgentMachineSelection     EventType = "agent_machine_selection"
-	EventAgentMachineRevoked       EventType = "agent_machine_revoked"
-	EventAgentOAuthConsent         EventType = "agent_oauth_consent"
-	EventAgentOAuthIssued          EventType = "agent_oauth_issued"
-	EventAgentOAuthRevoked         EventType = "agent_oauth_revoked"
-	EventOAuthClientCreated        EventType = "oauth_client_created"
-	EventOAuthClientUpdated        EventType = "oauth_client_updated"
+	EventAgentOAuthConsent  EventType = "agent_oauth_consent"
+	EventAgentOAuthIssued   EventType = "agent_oauth_issued"
+	EventAgentOAuthRevoked  EventType = "agent_oauth_revoked"
+	EventOAuthClientCreated EventType = "oauth_client_created"
+	EventOAuthClientUpdated EventType = "oauth_client_updated"
 
 	// Agent accounts (non-human accounts owned by a person): one event type
 	// per management operation, actor the caller (the owner or a project
@@ -675,10 +670,6 @@ var validEventTypes = map[EventType]struct{}{
 	EventGuardianChildDeactivated:          {},
 	EventGuardianChildReactivated:          {},
 	EventGuardianChildDeleted:              {},
-	EventAgentMachineRegistered:            {},
-	EventAgentMachineAgentEnrolled:         {},
-	EventAgentMachineSelection:             {},
-	EventAgentMachineRevoked:               {},
 	EventAgentOAuthConsent:                 {},
 	EventAgentOAuthIssued:                  {},
 	EventAgentOAuthRevoked:                 {},

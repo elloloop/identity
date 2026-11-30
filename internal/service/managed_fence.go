@@ -104,7 +104,7 @@ func (s *AuthService) accessTokenExpiresIn(user *User) int32 {
 	return secondsToInt32(int(expiry / time.Second))
 }
 
-// managedTokenCapMs caps expiresAtMs, a delegated or machine token's expiry
+// managedTokenCapMs caps expiresAtMs, a delegated token's expiry
 // issued at nowMs for an agent whose owner is owner, at
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS when a tenant manages the
 // owner, or when there is no owner to judge.

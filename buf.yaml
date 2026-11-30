@@ -62,6 +62,16 @@ breaking:
       - proto/identity/v1/identity.proto
     ENUM_NO_DELETE:
       - proto/identity/v1/identity.proto
+    # TEMPORARY, for v6.0.0 only (ADR-0025). Delete this rule right after
+    # v6.0.0 is tagged, with whatever else of this block v6.0.0 still needs.
+    #
+    # v6.0.0 removes agent machines: nine calls leave IdentityService, which
+    # stays, with their messages and one enum, and AgentDelegation loses
+    # machine_id, whose number and name are reserved. A deleted call has no
+    # reserved-aware rule, and buf cannot waive a rule for one call, so while
+    # this stands a call deleted elsewhere in identity.proto goes unreported.
+    RPC_NO_DELETE:
+      - proto/identity/v1/identity.proto
     FIELD_SAME_NAME:
       - proto/identity/v1/identity.proto
     FIELD_SAME_JSON_NAME:

@@ -98,7 +98,6 @@ func toConnectError(err error) *connect.Error {
 	case errors.Is(err, service.ErrAccountLocked),
 		errors.Is(err, service.ErrSignupThrottled),
 		errors.Is(err, service.ErrAgentLimitReached),
-		errors.Is(err, service.ErrAgentMachineChallengeLimit),
 		errors.Is(err, service.ErrTenantCreationLimited),
 		errors.Is(err, service.ErrProjectCreationLimited),
 		errors.Is(err, service.ErrInvitationLimited),

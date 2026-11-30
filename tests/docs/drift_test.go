@@ -79,6 +79,13 @@ var allowedGatewayTokens = map[string]string{
 	// entries are history.
 	"GATEWAY_TEAMMATE_KEYS_ENABLED": "removed in v5.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED (docs/UPGRADE.md)",
 
+	// Removed in v6.0 with agent machines (ADR-0025): the upgrade guide
+	// names both settings so operators know what to delete, ADR-0017 is the
+	// record of the decision that added them, and earlier entries of the
+	// guide are history.
+	"GATEWAY_AGENT_MACHINE_ENABLED":          "removed in v6.0 with agent machines (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "removed in v6.0 with agent machines (docs/UPGRADE.md)",
+
 	// Never released: ADR-0022 records the console's creation settings as
 	// first decided, before ADR-0023 moved them into the developer project's
 	// config_json (the console section).
