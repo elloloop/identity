@@ -68,7 +68,14 @@ import { Code } from "astro-expressive-code/components";
     </tr>
     <tr>
       <td><code>UpdateUser</code></td>
-      <td>Admin-edits a user's name, avatar, or role.</td>
+      <td>
+        Admin-edits a user's name, avatar, or role. A role is
+        <code>admin</code>, <code>member</code> or <code>guest</code> (empty
+        leaves it as it is); a role above the caller's own is
+        <code>PERMISSION_DENIED</code> and any other value
+        <code>INVALID_ARGUMENT</code>. A non-human identity's role is set with
+        <code>SetNonHumanIdentityRole</code>, never here.
+      </td>
     </tr>
     <tr>
       <td><code>DeleteUser</code></td>
@@ -90,7 +97,10 @@ import { Code } from "astro-expressive-code/components";
     </li>
     <li>
       <strong><code>ReactivateUser</code></strong> — flips status back to
-      <code>USER_STATUS_ACTIVE</code>.
+      <code>USER_STATUS_ACTIVE</code>. It sends no link and issues no
+      password or token; a non-human identity may call it for a person, and
+      reactivates a non-human identity only with
+      <code>ReactivateAgent</code>.
     </li>
     <li>
       <strong><code>ResetUserPassword</code></strong> — generate a temp

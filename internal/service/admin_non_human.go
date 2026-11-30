@@ -80,13 +80,3 @@ func refuseNonHumanAdminCall(ctx context.Context, log *audit.Logger, actorID, ta
 	log.Log(ctx, audit.EventTenantAdminRefused, opts...)
 	return ErrPermissionDenied
 }
-
-// refuseRoleAboveCaller refuses an account given a role that outranks the
-// role admin acts with (effectiveRole), so a call that creates an account
-// never hands out more authority than its caller holds.
-func refuseRoleAboveCaller(ctx context.Context, admin *User, role string) error {
-	if roleRank(role) > roleRank(effectiveRole(ctx, admin)) {
-		return fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
-	}
-	return nil
-}

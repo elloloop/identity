@@ -34,7 +34,7 @@ func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID s
 	if node == nil {
 		return errors.New("user not found")
 	}
-	if err := refuseNonHumanTarget(ctx, s.audit, projectAdminActor(admin), userFromNode(node), "admin_set_user_quota", humansUseIdentityControls); err != nil {
+	if err := refuseNonHumanTarget(ctx, s.audit, projectAdminActor(ctx, admin), userFromNode(node), "admin_set_user_quota", humansUseIdentityControls); err != nil {
 		return err
 	}
 
@@ -166,7 +166,7 @@ func (s *AdminService) DeleteUser(ctx context.Context, actorID, targetUserID str
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: delete your own account with DeleteMyAccount", ErrAdminOwnAccount)
 	}
-	return s.deleteAccount(ctx, projectAdminActor(admin), targetUserID)
+	return s.deleteAccount(ctx, projectAdminActor(ctx, admin), targetUserID)
 }
 
 // deleteAccount removes targetUserID, an account of the request's project,
@@ -228,7 +228,7 @@ func (s *AdminService) UpdateUser(ctx context.Context, actorID string, signIn Se
 	if err != nil {
 		return nil, err
 	}
-	return s.updateAccount(ctx, projectAdminActor(admin), userID, name, role, avatarURL)
+	return s.updateAccount(ctx, projectAdminActor(ctx, admin), userID, name, role, avatarURL)
 }
 
 // updateAccount patches the name, role and avatar of userID, an account of
@@ -260,7 +260,11 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		patch[ufName] = name
 	}
 	if role != "" {
-		patch[ufRole] = strings.ToLower(role)
+		role, err := by.assignableRole(role)
+		if err != nil {
+			return nil, err
+		}
+		patch[ufRole] = role
 	}
 	if avatarURL != "" {
 		patch[ufAvatarURL] = avatarURL

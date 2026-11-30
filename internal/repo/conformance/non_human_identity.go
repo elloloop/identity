@@ -1496,6 +1496,8 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 			t.Fatalf("CreateUser: %v", err)
 		}
 		id := e.agent(retired)
+		key := e.addKey(id, time.Hour)
+		e.createSession(id, key.ID, "sid-merge", service.NonHumanIdentitySessionLimits{})
 		if err := e.repo.ApplyAccountMerge(e.ctx, service.AccountMerge{SurvivorID: survivor, OtherID: retired, AtMs: e.now()}); err != nil {
 			t.Fatalf("ApplyAccountMerge: %v", err)
 		}
@@ -1504,6 +1506,15 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 		}
 		if got := e.state(id).UnownedSinceMs; got != 0 {
 			t.Fatalf("UnownedSinceMs = %d, want 0", got)
+		}
+		if u := e.user(id); u.Status != service.StatusActive {
+			t.Fatalf("Status = %q, want the identity left active", u.Status)
+		}
+		if listed, err := e.store.ListNonHumanIdentitySessions(e.ctx, id); err != nil || len(listed) != 1 || listed[0].SID != "sid-merge" {
+			t.Fatalf("sessions = (%v, %v), want the identity's own session left live", listed, err)
+		}
+		if e.key(key.ID) == nil {
+			t.Fatal("the identity's key was removed by its owner's merge")
 		}
 	})
 

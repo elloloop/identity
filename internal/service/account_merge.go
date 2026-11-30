@@ -303,9 +303,16 @@ func (s *AuthService) auditMerge(ctx context.Context, actorID, targetID, ipAddr,
 // may be the admin's own: merging one away retires the admin, and merging one
 // in gives the admin's account the other's password and sign-ins, which only
 // MergeAccounts, with that account's password and the caller's session
-// checked, may do.
+// checked, may do. A non-human identity is neither merged nor a merger: it
+// merges nothing, since a merge hands the survivor the other account's
+// password and sign-ins (refuseNonHumanCredentialCall), and no merge takes
+// one on either side (errAgentMerge), whoever asks. Both refusals are audited.
 func (s *AdminService) MergeUsers(ctx context.Context, actorID string, signIn SessionSignIn, survivorID, otherID string, takeAddress bool) (*User, error) {
-	if _, err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "merge_users"); err != nil {
 		return nil, err
 	}
 	if otherID == actorID {
@@ -330,6 +337,11 @@ func (s *AdminService) MergeUsers(ctx context.Context, actorID string, signIn Se
 		return nil, err
 	}
 	merged, retired, err := mergeAccounts(ctx, repo, survivor, other, takeAddress, nowMs())
+	if errors.Is(err, errAgentMerge) {
+		s.audit.Log(ctx, audit.EventAccountMerged,
+			audit.WithActor(actorID), audit.WithTarget(other.ID), audit.WithSuccess(false),
+			audit.WithDetails(map[string]any{"survivor": survivor.ID, "source": "admin", "reason": refusalNonHumanMerge}))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -415,14 +427,14 @@ func checkMergeable(ctx context.Context, repo Repository, survivor, other *User)
 	if err := checkSurvivor(ctx, repo, survivor); err != nil {
 		return err
 	}
+	if other.IsAgent() {
+		return errAgentMerge
+	}
 	if other.Status != StatusActive || other.MergedIntoUserID != "" {
 		return fmt.Errorf("%w: both accounts must be active", ErrMergeRefused)
 	}
 	if other.IsAnonymous {
 		return fmt.Errorf("%w: upgrade an anonymous account instead of merging it", ErrMergeRefused)
-	}
-	if other.IsAgent() {
-		return errAgentMerge
 	}
 	// A password an administrator issued would arrive on the survivor as an
 	// ordinary one, skipping the change its user still owes.
@@ -442,21 +454,26 @@ func checkMergeable(ctx context.Context, repo Repository, survivor, other *User)
 	return nil
 }
 
-// errAgentMerge refuses a merge on either side of which is an agent: an agent
-// is not a person's other account, and holds no sign-in to move.
-var errAgentMerge = fmt.Errorf("%w: an agent account cannot be merged", ErrMergeRefused)
+// errAgentMerge refuses a merge on either side of which is a non-human
+// identity: it is not a person's other account, and holds no sign-in to move.
+var errAgentMerge = fmt.Errorf("%w: a non-human identity cannot be merged", ErrMergeRefused)
 
-// checkSurvivor refuses an account that cannot take another one in: not
-// active, already merged, anonymous, an agent, or a managed child.
+// refusalNonHumanMerge is the reason recorded for a merge refused because an
+// account of it is a non-human identity.
+const refusalNonHumanMerge = "non_human_identity"
+
+// checkSurvivor refuses an account that cannot take another one in: a
+// non-human identity, one not active or already merged, an anonymous one, or
+// a managed child.
 func checkSurvivor(ctx context.Context, repo Repository, survivor *User) error {
+	if survivor.IsAgent() {
+		return errAgentMerge
+	}
 	if survivor.Status != StatusActive || survivor.MergedIntoUserID != "" {
 		return fmt.Errorf("%w: both accounts must be active", ErrMergeRefused)
 	}
 	if survivor.IsAnonymous {
 		return fmt.Errorf("%w: upgrade an anonymous account instead of merging into it", ErrMergeRefused)
-	}
-	if survivor.IsAgent() {
-		return errAgentMerge
 	}
 	return refuseManagedChild(ctx, repo, survivor)
 }

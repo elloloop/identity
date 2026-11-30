@@ -918,7 +918,9 @@ type IdentityServiceClient interface {
 	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
 	// survivor_user_id, no password asked. Admin only. Neither account may be
 	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts.
+	// into theirs with MergeAccounts. Neither account may be a non-human
+	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+	// call it (PERMISSION_DENIED), whatever role it holds.
 	MergeUsers(ctx context.Context, in *MergeUsersRequest, opts ...grpc.CallOption) (*MergeUsersResponse, error)
 	AcceptInvitation(ctx context.Context, in *AcceptInvitationRequest, opts ...grpc.CallOption) (*AcceptInvitationResponse, error)
 	DeactivateUser(ctx context.Context, in *DeactivateUserRequest, opts ...grpc.CallOption) (*DeactivateUserResponse, error)
@@ -4650,7 +4652,9 @@ type IdentityServiceServer interface {
 	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
 	// survivor_user_id, no password asked. Admin only. Neither account may be
 	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts.
+	// into theirs with MergeAccounts. Neither account may be a non-human
+	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+	// call it (PERMISSION_DENIED), whatever role it holds.
 	MergeUsers(context.Context, *MergeUsersRequest) (*MergeUsersResponse, error)
 	AcceptInvitation(context.Context, *AcceptInvitationRequest) (*AcceptInvitationResponse, error)
 	DeactivateUser(context.Context, *DeactivateUserRequest) (*DeactivateUserResponse, error)

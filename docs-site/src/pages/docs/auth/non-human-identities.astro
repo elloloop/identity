@@ -258,6 +258,14 @@ the call and nothing of the request.</p>
 <code>UpdateAgent</code>, <code>SetNonHumanIdentityRole</code>), so every change to
 an identity goes through the reach rule, its audit events and its owner's
 notice.</p>
+<p>No merge involves a non-human identity. <code>MergeUsers</code> refuses one on
+either side, whoever asks, with <code>FAILED_PRECONDITION</code> and a failed
+<code>account.merged</code> event whose reason is <code>non_human_identity</code>,
+and refuses a non-human caller with <code>PERMISSION_DENIED</code>. Merging two
+people moves the retired person's identities to the survivor and changes nothing
+else about them. <code>UpdateUser</code> never sets an identity's role, and the
+role it sets on a person is <code>admin</code>, <code>member</code> or
+<code>guest</code>, never above the caller's own.</p>
 <p>So a person's own calls that would attach a sign-in method or an address to it, or
 change or end the account, such as <code>ChangePassword</code>,
 <code>RequestEmailChange</code>, passkey registration, phone verification,

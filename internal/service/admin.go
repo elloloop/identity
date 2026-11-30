@@ -51,19 +51,46 @@ type accountActor struct {
 	// nonHuman is whether the actor is a non-human identity, which has no
 	// authority over another (refuseNonHumanTarget).
 	nonHuman bool
+	// role is the role the actor acts with in the project, which no role it
+	// gives may outrank (assignableRole). Empty ranks as a member.
+	role string
 }
 
 // projectAdminActor is an admin of the request's project acting as their own
-// account.
-func projectAdminActor(admin *User) accountActor {
-	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsAgent()}
+// account, with the role it acts with there (effectiveRole).
+func projectAdminActor(ctx context.Context, admin *User) accountActor {
+	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsAgent(), role: effectiveRole(ctx, admin)}
 }
 
 // projectOwnerActor is a console account acting on a project it is a member
-// of. Its id is recorded, and the write runs as the project's own
-// maintenance actor, since the account is not one of the project's.
-func projectOwnerActor(consoleUserID string) accountActor {
-	return accountActor{id: consoleUserID, graph: tenantAdminActor}
+// of, as the role its membership gives (ProjectRoleOwner or ProjectRoleAdmin).
+// Its id is recorded, and the write runs as the project's own maintenance
+// actor, since the account is not one of the project's.
+func projectOwnerActor(consoleUserID, projectRole string) accountActor {
+	return accountActor{id: consoleUserID, graph: tenantAdminActor, role: projectRole}
+}
+
+// roleGuest is the project role of an account that may sign in and holds no
+// other standing.
+const roleGuest = "guest"
+
+// assignableRole is the one rule for the project role an account is given,
+// whichever call gives it (an invitation, a created account, an update, the
+// console): nobody gives a role above the one they act with, and the role is
+// one an account may hold, admin, member or guest (member when unset). It
+// returns the role as it is stored.
+func (a accountActor) assignableRole(role string) (string, error) {
+	if roleRank(role) > roleRank(a.role) {
+		return "", fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
+	}
+	role = strings.ToLower(strings.TrimSpace(role))
+	switch role {
+	case "":
+		return RoleMember, nil
+	case RoleAdmin, RoleMember, roleGuest:
+		return role, nil
+	}
+	return "", fmt.Errorf("%w: role must be %s|%s|%s", ErrInvalidArgument, RoleAdmin, RoleMember, roleGuest)
 }
 
 // userInvitationTTL is how long an account invitation's link can be redeemed.
@@ -209,10 +236,7 @@ func (s *AdminService) InviteUser(
 	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "invite_user"); err != nil {
 		return nil, err
 	}
-	if err := refuseRoleAboveCaller(ctx, admin, role); err != nil {
-		return nil, err
-	}
-	return s.inviteAccount(ctx, projectAdminActor(admin), accountInvite{
+	return s.inviteAccount(ctx, projectAdminActor(ctx, admin), accountInvite{
 		Email: email, Name: name, Role: role, RecoveryEmail: recoveryEmail,
 		QuotaBytes: quotaBytes, CreateImmediately: createImmediately,
 	})
@@ -253,7 +277,7 @@ func (s *AdminService) inviteAccount(ctx context.Context, by accountActor, req a
 // when the address has none; one still waiting for an invitation is reused
 // when req.Reissue allows; any other is errInviteeHasAccount.
 func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, req accountInvite) (*User, issuedInvitation, string, error) {
-	req, err := s.admissibleInvite(ctx, req)
+	req, err := s.admissibleInvite(ctx, by, req)
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
@@ -285,7 +309,7 @@ func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, r
 // admissibleInvite returns req with its address, role and name in the form
 // they are stored in, or the reason the request's project takes no such
 // invitation.
-func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) (accountInvite, error) {
+func (s *AdminService) admissibleInvite(ctx context.Context, by accountActor, req accountInvite) (accountInvite, error) {
 	email := strings.TrimSpace(req.Email)
 	if email == "" || !strings.Contains(email, "@") {
 		return accountInvite{}, errors.New("valid email is required")
@@ -311,7 +335,7 @@ func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) 
 	if accountsFor(ProjectScopeFromContext(ctx)).emailSignup() == SignupOff {
 		return accountInvite{}, ErrAccountKindOff
 	}
-	role, err := normalizeAssignableRole(req.Role)
+	role, err := by.assignableRole(req.Role)
 	if err != nil {
 		return accountInvite{}, err
 	}
@@ -440,7 +464,7 @@ func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: admins cannot deactivate themselves", ErrAdminOwnAccount)
 	}
-	return s.deactivateAccount(ctx, projectAdminActor(admin), targetUserID, reason)
+	return s.deactivateAccount(ctx, projectAdminActor(ctx, admin), targetUserID, reason)
 }
 
 // deactivateAccount deactivates targetUserID, an account of the request's
@@ -500,7 +524,7 @@ func (s *AdminService) ReactivateUser(ctx context.Context, actorID string, signI
 	if err != nil {
 		return err
 	}
-	return s.reactivateAccount(ctx, projectAdminActor(admin), targetUserID)
+	return s.reactivateAccount(ctx, projectAdminActor(ctx, admin), targetUserID)
 }
 
 // reactivateAccount sets targetUserID, a deactivated account of the request's

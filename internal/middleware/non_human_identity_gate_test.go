@@ -55,6 +55,7 @@ func TestNonHumanIdentityGate_DefaultDeny(t *testing.T) {
 		{"password login, an exempt call", identityv1connect.IdentityServicePasswordLoginProcedure, service.UserKindAgent, service.RoleMember, true},
 		{"passkey registration", identityv1connect.IdentityServiceBeginPasskeyRegistrationProcedure, service.UserKindAgent, service.RoleAdmin, true},
 		{"merge", identityv1connect.IdentityServiceMergeAccountsProcedure, service.UserKindAgent, service.RoleAdmin, true},
+		{"a merge of two accounts by an admin", identityv1connect.IdentityServiceMergeUsersProcedure, service.UserKindAgent, service.RoleAdmin, true},
 		{"a control over identities", identityv1connect.IdentityServiceAddNonHumanIdentityKeyProcedure, service.UserKindAgent, service.RoleAdmin, true},
 		{"ownership transfer", identityv1connect.IdentityServiceTransferTenantOwnershipProcedure, service.UserKindAgent, service.RoleAdmin, true},
 		{"a call added later", "/identity.v1.IdentityService/SomethingAddedLater", service.UserKindAgent, service.RoleAdmin, true},

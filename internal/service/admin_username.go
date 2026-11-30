@@ -43,11 +43,8 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 	if err := validateUsernameFormat(username); err != nil {
 		return nil, err
 	}
-	role, err = normalizeAssignableRole(role)
+	role, err = projectAdminActor(ctx, admin).assignableRole(role)
 	if err != nil {
-		return nil, err
-	}
-	if err := refuseRoleAboveCaller(ctx, admin, role); err != nil {
 		return nil, err
 	}
 	name = strings.TrimSpace(name)
@@ -101,17 +98,4 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 		audit.WithDetails(map[string]any{"username": username, "role": role}),
 	)
 	return &InviteResult{User: user, TemporaryPassword: tempPassword}, nil
-}
-
-// normalizeAssignableRole is the one rule for the role an admin gives an
-// account it creates: admin, member or guest, member when unset.
-func normalizeAssignableRole(role string) (string, error) {
-	role = strings.ToLower(strings.TrimSpace(role))
-	if role == "" {
-		return "member", nil
-	}
-	if role != "admin" && role != "member" && role != "guest" {
-		return "", fmt.Errorf("%w: role must be admin|member|guest", ErrInvalidArgument)
-	}
-	return role, nil
 }
