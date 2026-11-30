@@ -262,17 +262,21 @@ $$;
 -- may act, both read FOR SHARE: a suspension or removal that committed first
 -- is seen, and one that comes later waits for this insert and then ends the
 -- session it opened. Refused with SQLSTATE NHI01, which the store reports as
--- ErrNonHumanIdentityTenantRefused.
+-- ErrNonHumanIdentityTenantRefused; a deadlock or serialization failure on
+-- the same rows is reported as ErrNonHumanIdentityTenantChanging.
 CREATE FUNCTION require_non_human_identity_tenant_member() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE member_status TEXT; tenant_status TEXT;
 BEGIN
  IF NEW.tenant_id = '' THEN
   RETURN NEW;
  END IF;
- SELECT status INTO member_status FROM tenant_memberships
-  WHERE project_id = NEW.project_id AND tenant_id = NEW.tenant_id AND user_id = NEW.identity_id FOR SHARE;
+ -- The tenant first, then the membership: the order a tenant's deletion
+ -- takes them (the tenant row, then its memberships by cascade), so the two
+ -- never wait on each other in a cycle.
  SELECT status INTO tenant_status FROM tenants
   WHERE project_id = NEW.project_id AND id = NEW.tenant_id FOR SHARE;
+ SELECT status INTO member_status FROM tenant_memberships
+  WHERE project_id = NEW.project_id AND tenant_id = NEW.tenant_id AND user_id = NEW.identity_id FOR SHARE;
  IF member_status IS DISTINCT FROM 'active' OR tenant_status IS NULL OR tenant_status NOT IN ('latent', 'claimed') THEN
   RAISE EXCEPTION 'the identity is not an active member of a tenant that may act' USING ERRCODE = 'NHI01';
  END IF;

@@ -20,6 +20,13 @@ const pgErrCodeUniqueViolation = "23505"
 // a non-human identity's session in a tenant it may not sign in to.
 const pgErrCodeTenantRefused = "NHI01"
 
+// pgErrCodeDeadlockDetected and pgErrCodeSerializationFailure are the
+// SQLSTATEs of a transaction Postgres aborted to break a wait.
+const (
+	pgErrCodeDeadlockDetected     = "40P01"
+	pgErrCodeSerializationFailure = "40001"
+)
+
 // isPgError reports whether err carries the SQLSTATE code.
 func isPgError(err error, code string) bool {
 	var pgErr *pgconn.PgError

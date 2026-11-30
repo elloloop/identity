@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -126,6 +127,41 @@ func TestNonHumanIdentityTenantSessions_RestoreRevivesNothing(t *testing.T) {
 	f.exec(t, `UPDATE tenant_memberships SET status='suspended' WHERE tenant_id=$1 AND user_id=$2`, f.tenantA, f.identity)
 	f.exec(t, `UPDATE tenant_memberships SET status='active' WHERE tenant_id=$1 AND user_id=$2`, f.tenantA, f.identity)
 	require.Equal(t, []bool{false, true}, f.live(t, f.inA, f.inB))
+}
+
+// A sign-in to a tenant racing that tenant's deletion never deadlocks the
+// deletion, never reaches its caller as anything but a refusal, and leaves
+// no live session in the deleted tenant: the session insert takes the
+// tenant's row before the membership's, as the deletion does.
+func TestNonHumanIdentityTenantSessions_SignInRacingATenantDeletion(t *testing.T) {
+	const rounds = 25
+	f := newTenantSessionFixture(t)
+	for round := range rounds {
+		tenant := fmt.Sprintf("%s-race-%d", f.project, round)
+		f.exec(t, `INSERT INTO tenants (id, project_id, name, status, created_at_ms, updated_at_ms) VALUES ($1, $2, $1, 'claimed', 1, 1)`, tenant, f.project)
+		f.exec(t, `INSERT INTO tenant_memberships (id, project_id, tenant_id, user_id, source, role, status, created_at_ms, updated_at_ms)
+ VALUES ($1, $2, $3, $4, 'added', 'member', 'active', 1, 1)`, tenant+"-member", f.project, tenant, f.identity)
+		sid := tenant + "-session"
+		start := make(chan struct{})
+		signInErr, deleteErr := make(chan error, 1), make(chan error, 1)
+		go func() {
+			<-start
+			_, err := f.repo.CreateNonHumanIdentitySession(f.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: f.identity, KeyID: "key-1", TenantID: tenant}, service.NonHumanIdentitySessionLimits{Idle: time.Hour})
+			signInErr <- err
+		}()
+		go func() {
+			<-start
+			_, err := f.repo.pool.Exec(f.ctx, `DELETE FROM tenants WHERE project_id=$1 AND id=$2`, f.project, tenant)
+			deleteErr <- err
+		}()
+		close(start)
+		require.NoError(t, <-deleteErr, "round %d: the tenant's deletion", round)
+		if err := <-signInErr; err != nil {
+			require.Truef(t, errors.Is(err, service.ErrNonHumanIdentityTenantRefused) || errors.Is(err, service.ErrNonHumanIdentityTenantChanging),
+				"round %d: the sign-in failed with something other than a refusal: %v", round, err)
+		}
+		require.Equal(t, []bool{false}, f.live(t, sid), "round %d: a live session in a deleted tenant", round)
+	}
 }
 
 // A session in a tenant opens only while, in the same transaction, the

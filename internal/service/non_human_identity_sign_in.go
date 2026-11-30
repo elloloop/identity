@@ -36,6 +36,7 @@ const (
 	nonHumanIdentityRefusedNetwork         = "network_not_allowed"
 	nonHumanIdentityRefusedSessionClaim    = "session_claim"
 	nonHumanIdentityRefusedTenant          = "tenant_not_member"
+	nonHumanIdentityRefusedTenantChanging  = "tenant_concurrent_change"
 	nonHumanIdentityRefusedSessionEnded    = "session_ended"
 	nonHumanIdentityRefusedRateLimited     = "rate_limited"
 	nonHumanIdentityRefusedNewKeyMalformed = "new_key_invalid"
@@ -201,6 +202,9 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 	}, limits)
 	if errors.Is(err, ErrNonHumanIdentityTenantRefused) {
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+	}
+	if errors.Is(err, ErrNonHumanIdentityTenantChanging) {
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenantChanging, ip, userAgent)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open session: %w", err)

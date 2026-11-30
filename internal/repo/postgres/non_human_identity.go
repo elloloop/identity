@@ -421,6 +421,11 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 	if isPgError(err, pgErrCodeTenantRefused) {
 		return nil, service.ErrNonHumanIdentityTenantRefused
 	}
+	if session.TenantID != "" && (isPgError(err, pgErrCodeDeadlockDetected) || isPgError(err, pgErrCodeSerializationFailure)) {
+		// The tenant or the membership was being changed as the session
+		// opened; Postgres broke the wait on this side.
+		return nil, service.ErrNonHumanIdentityTenantChanging
+	}
 	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}

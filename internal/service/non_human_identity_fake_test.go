@@ -228,8 +228,8 @@ func (r *fakeRepo) CreateNonHumanIdentitySession(_ context.Context, session *Non
 	if r.users[session.IdentityID] == nil {
 		return nil, ErrNotFound
 	}
-	if session.TenantID != "" && r.nhiTenantRefused[session.TenantID] {
-		return nil, ErrNonHumanIdentityTenantRefused
+	if err := r.nhiTenantRefused[session.TenantID]; session.TenantID != "" && err != nil {
+		return nil, err
 	}
 	key := r.nhiKeys[session.KeyID]
 	if key == nil {

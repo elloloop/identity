@@ -274,6 +274,11 @@ var (
 	// identity is not an active member of, or that may not act, judged where
 	// the session is stored.
 	ErrNonHumanIdentityTenantRefused = errors.New("non-human identity is not an active member of a tenant that may act")
+	// ErrNonHumanIdentityTenantChanging refuses a session in a tenant whose
+	// membership or standing was being changed at the same moment, so that
+	// the store could not judge it (a deadlock or serialization failure on
+	// those rows). Nothing is stored; a later sign-in is judged afresh.
+	ErrNonHumanIdentityTenantChanging = errors.New("non-human identity's tenant was changing")
 )
 
 // NonHumanIdentityRepository stores what a non-human identity signs in
@@ -381,8 +386,10 @@ var (
 // ErrAlreadyExists. A store that keeps tenant memberships opens a session
 // whose TenantID is set only while, in the same step, the identity is an
 // active member of that tenant and the tenant may act, and refuses it
-// otherwise with ErrNonHumanIdentityTenantRefused; one that keeps none
-// stores it as it is (the service refuses such a sign-in first). On any refusal nothing is stored, SessionRecord
+// otherwise with ErrNonHumanIdentityTenantRefused, or with
+// ErrNonHumanIdentityTenantChanging when a concurrent change to those rows
+// kept it from judging; one that keeps none stores it as it is (the service
+// refuses such a sign-in first). On any refusal nothing is stored, SessionRecord
 // included.
 //
 // For every method below, a session whose SessionRecord is revoked or gone

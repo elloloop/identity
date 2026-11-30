@@ -33,20 +33,28 @@ func (memberTenants) GetActiveTenantForUser(_ context.Context, _, tenantID, _, _
 	return &UserTenant{TenantID: tenantID, Role: RoleMember}, nil
 }
 
-// A membership that ended after the sign-in read it, and before its session
-// was stored, refuses the sign-in where the session is stored: no session,
-// no token, and the refusal recorded as for a non-member.
+// A membership that ended, or was changing, after the sign-in read it and
+// before its session was stored refuses the sign-in where the session is
+// stored: no session, no token, the same refusal as any other, recorded
+// with its own reason.
 func TestNonHumanIdentitySignIn_MembershipEndedBeforeTheSessionIsStored(t *testing.T) {
-	f := newNHIFixture(t)
-	f.svc.tenantSelection = memberTenants{}
-	f.repo.nhiTenantRefused = map[string]bool{"tenant-1": true}
-	k := newNHIKey(t, false)
-	f.enroll(t, k)
-	token, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
-	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
-	assert.Nil(t, token)
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedTenant))
-	assert.Empty(t, f.repo.nhiSessions)
+	for stored, reason := range map[error]string{
+		ErrNonHumanIdentityTenantRefused:  nonHumanIdentityRefusedTenant,
+		ErrNonHumanIdentityTenantChanging: nonHumanIdentityRefusedTenantChanging,
+	} {
+		t.Run(reason, func(t *testing.T) {
+			f := newNHIFixture(t)
+			f.svc.tenantSelection = memberTenants{}
+			f.repo.nhiTenantRefused = map[string]error{"tenant-1": stored}
+			k := newNHIKey(t, false)
+			f.enroll(t, k)
+			token, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
+			assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
+			assert.Nil(t, token)
+			assert.Equal(t, 1, f.refusals(reason))
+			assert.Empty(t, f.repo.nhiSessions)
+		})
+	}
 }
 
 // A call refused to a non-human identity's token is recorded with the
