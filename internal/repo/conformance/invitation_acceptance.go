@@ -3,6 +3,8 @@ package conformance
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -68,6 +70,7 @@ func runInvitationAcceptanceConformance(t *testing.T, driver Driver) {
 }
 
 func runInviterAuthority(t *testing.T, driver Driver) {
+	t.Helper()
 	setRole := func(role string) func(*testing.T, service.Repository, string) string {
 		return func(t *testing.T, r service.Repository, inviterID string) string {
 			t.Helper()
@@ -169,6 +172,7 @@ func runInviterAuthority(t *testing.T, driver Driver) {
 }
 
 func runInvitationTakenOnce(t *testing.T, driver Driver) {
+	t.Helper()
 	ctx := context.Background()
 	r := driver.NewRepo(t)
 	inviterID := createInviter(t, r)
@@ -203,6 +207,90 @@ func runInvitationTakenOnce(t *testing.T, driver Driver) {
 	inv, err := r.FindInvitationByHash(ctx, "token-once")
 	if err != nil || inv == nil || inv.AcceptedAt != acceptedAtMs {
 		t.Fatalf("invitation after a second acceptance = %v, %v, want AcceptedAt %d", inv, err, acceptedAtMs)
+	}
+}
+
+// runAcceptVsDemotion races the acceptance of an invitation against the
+// demotion of its inviter, round after round. The demotion always lands. The
+// acceptance either is admitted, leaving the invitee set up and the invitation
+// accepted, or is refused, leaving neither; it never fails with an error of the
+// store's own, such as a lock the driver did not wait for.
+func runAcceptVsDemotion(t *testing.T, driver Driver) {
+	t.Helper()
+	if driver.SeedInvitation == nil {
+		t.Fatalf("driver %q: the acceptance race needs SeedInvitation", driver.Name)
+	}
+	const rounds = 25
+	ctx := context.Background()
+	r := driver.NewRepo(t)
+	for round := range rounds {
+		inviterID, err := r.CreateUser(ctx, &service.User{
+			Email: fmt.Sprintf("race-inviter-%d@example.com", round), Status: service.StatusActive, Role: service.RoleAdmin,
+		})
+		if err != nil {
+			t.Fatalf("round %d: create inviter: %v", round, err)
+		}
+		inviteeEmail := fmt.Sprintf("race-invitee-%d@example.com", round)
+		invitee, err := r.CreateUser(ctx, &service.User{
+			Email: inviteeEmail, Status: service.StatusInvited, Role: service.RoleMember,
+		})
+		if err != nil {
+			t.Fatalf("round %d: create invitee: %v", round, err)
+		}
+		hash := fmt.Sprintf("race-token-%d", round)
+		invID := driver.SeedInvitation(t, r, service.InvitationRecord{
+			TokenHash: hash, Email: inviteeEmail, UserID: invitee, InvitedBy: inviterID, Role: service.RoleAdmin,
+			ExpiresAt: acceptedAtMs + int64(time.Hour/time.Millisecond), CreatedAt: acceptedAtMs - 1,
+		})
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var acceptErr, demoteErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			acceptErr = r.AcceptInvitation(ctx, service.InvitationAcceptance{
+				Invitation:   &service.InvitationRecord{NodeID: invID, InvitedBy: inviterID, Role: service.RoleAdmin},
+				UserID:       invitee,
+				Activation:   map[string]any{"status": service.StatusActive},
+				AcceptedAtMs: acceptedAtMs,
+				Inviter:      inviterRule(service.RoleAdmin),
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			demoteErr = r.UpdateUser(ctx, inviterID, map[string]any{"role": service.RoleMember})
+		}()
+		close(start)
+		wg.Wait()
+
+		if demoteErr != nil {
+			t.Fatalf("round %d: the demotion failed: %v", round, demoteErr)
+		}
+		got, err := r.GetUser(ctx, invitee)
+		if err != nil || got == nil {
+			t.Fatalf("round %d: GetUser(invitee) = %v, %v", round, got, err)
+		}
+		inv, err := r.FindInvitationByHash(ctx, hash)
+		if err != nil || inv == nil {
+			t.Fatalf("round %d: FindInvitationByHash = %v, %v", round, inv, err)
+		}
+		switch {
+		case acceptErr == nil:
+			if got.Status != service.StatusActive || inv.AcceptedAt != acceptedAtMs {
+				t.Fatalf("round %d: an admitted acceptance left the invitee %q and the invitation accepted at %d",
+					round, got.Status, inv.AcceptedAt)
+			}
+		case errors.Is(acceptErr, service.ErrInviterMayNoLongerInvite):
+			if got.Status != service.StatusInvited || inv.AcceptedAt != 0 {
+				t.Fatalf("round %d: a refused acceptance left the invitee %q and the invitation accepted at %d",
+					round, got.Status, inv.AcceptedAt)
+			}
+		default:
+			t.Fatalf("round %d: AcceptInvitation = %v, want success or ErrInviterMayNoLongerInvite", round, acceptErr)
+		}
 	}
 }
 

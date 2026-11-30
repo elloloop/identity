@@ -140,8 +140,9 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
-		Now:    conformanceNow,
-		Elapse: conformanceElapse,
+		Now:            conformanceNow,
+		Elapse:         conformanceElapse,
+		SeedInvitation: seedInvitation,
 	}
 	conformance.RunConcurrencyConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
