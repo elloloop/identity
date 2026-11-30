@@ -37,20 +37,16 @@ func (k *NonHumanIdentityKey) CheckNew(lifetime time.Duration) error {
 }
 
 // Check returns ErrInvalidArgument when a store must not rotate by r: a next
-// key that CheckNew refuses, one that is not the signing identity's own
-// (IdentityID and CreatedBy are both the identity that signed), so that a key
-// of one identity can never add a key to another, or a negative overlap.
+// key that CheckNew refuses, or a rotation that is not Valid (the next key
+// not the signing identity's own, so that a key of one identity can never add
+// a key to another, or a negative overlap).
 func (r NonHumanIdentityKeyRotation) Check() error {
 	if err := r.Next.CheckNew(r.Lifetime); err != nil {
 		return err
 	}
-	switch {
-	case r.Next.IdentityID != r.Use.IdentityID:
-		return fmt.Errorf("%w: next key is for identity %q, not %q", ErrInvalidArgument, r.Next.IdentityID, r.Use.IdentityID)
-	case r.Next.CreatedBy != r.Use.IdentityID:
-		return fmt.Errorf("%w: next key was created by %q, not by identity %q", ErrInvalidArgument, r.Next.CreatedBy, r.Use.IdentityID)
-	case r.Overlap < 0:
-		return fmt.Errorf("%w: key overlap %s", ErrInvalidArgument, r.Overlap)
+	if !r.Valid() {
+		return fmt.Errorf("%w: rotation by identity %q of a key for %q created by %q, overlap %s",
+			ErrInvalidArgument, r.Use.IdentityID, r.Next.IdentityID, r.Next.CreatedBy, r.Overlap)
 	}
 	return nil
 }

@@ -46,6 +46,7 @@ func RunNonHumanIdentityConformance(t *testing.T, driver Driver) {
 		t.Run("Sweep", func(t *testing.T) { runNonHumanSweep(t, driver) })
 		t.Run("ProjectIsolation", func(t *testing.T) { runNonHumanProjectIsolation(t, driver) })
 		t.Run("Concurrency", func(t *testing.T) { runNonHumanConcurrency(t, driver) })
+		runNonHumanIdentitySecurityConformance(t, driver)
 	})
 }
 
