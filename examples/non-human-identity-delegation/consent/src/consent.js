@@ -156,7 +156,7 @@
       const input = document.createElement('input'); input.type = 'radio'; input.name = 'agent'; input.value = nonHumanIdentity.id;
       input.addEventListener('change', () => { selected = input.value; updateButtons(); });
       const name = document.createElement('span'); name.textContent = nonHumanIdentity.name || 'Unnamed non-human identity';
-      label.append(input, name); byId('agents').append(label);
+      label.append(input, name); byId('non-human-identities').append(label);
     }
     byId('empty').hidden = seen.size > 0;
   }
@@ -173,7 +173,7 @@
     if (view.requestId !== requestID || !view.revision || !view.resource || !Array.isArray(view.scopes) || !view.scopes.length || !Number.isFinite(Number(view.requestExpiresAtMs)) || !Number.isFinite(Number(view.grantExpiresAtMs)) || Number(view.requestExpiresAtMs) <= Date.now() || Number(view.grantExpiresAtMs) <= Date.now()) {
       view = null; throw new Error('This request could not be verified. Start again from the requesting app.');
     }
-    seen.clear(); selected = ''; byId('agents').replaceChildren();
+    seen.clear(); selected = ''; byId('non-human-identities').replaceChildren();
     byId('review-title').textContent = 'Authorize access to ' + view.product;
     byId('client-name').textContent = view.clientName || view.clientId;
     byId('resource').textContent = view.resource;

@@ -30,7 +30,7 @@ import '../styles.css';
       <div class="section-heading"><p class="eyebrow">REVIEW REQUEST</p><h2 id="review-title"></h2><p class="muted">This app is asking a non-human identity you own to act on your behalf.</p></div>
       <dl class="facts"><div><dt>App</dt><dd id="client-name"></dd></div><div><dt>Resource</dt><dd id="resource"></dd></div><div><dt>Access ends</dt><dd id="grant-expiry"></dd></div></dl>
       <h3>What it can do</h3><ul id="scopes" class="scope-list"></ul>
-      <fieldset><legend>Choose your non-human identity</legend><div id="agents" class="agents"></div><p id="empty" hidden class="muted">You have no eligible active non-human identities for this request. No access can be granted.</p><Button id="more-non-human-identities" variant="outline" hidden>Show more non-human identities</Button></fieldset>
+      <fieldset><legend>Choose your non-human identity</legend><div id="non-human-identities" class="non-human-identities"></div><p id="empty" hidden class="muted">You have no eligible active non-human identities for this request. No access can be granted.</p><Button id="more-non-human-identities" variant="outline" hidden>Show more non-human identities</Button></fieldset>
       <p class="notice">You can revoke this access later. It ends if the non-human identity or your authority changes.</p>
       <p id="request-expiry" class="muted"></p>
       <div class="actions"><Button id="deny" variant="outline">Don’t allow</Button><Button id="approve" disabled>Allow selected non-human identity</Button></div>
