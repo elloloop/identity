@@ -279,6 +279,15 @@ loses `conformance.RunAgentMachineConformance`; what it checked of delegated
 grants (a project settings or policy change revokes and records them) runs
 under `conformance.RunAgentOAuthConformance`.
 
+## Next — built with Go 1.27.4 (no API or schema change)
+
+The image and every CI job build with Go 1.27.4, up from Go 1.26.11, and the
+builder image is `golang:1.27.4-alpine3.23`. Go 1.27.4 carries the standard
+library fixes that govulncheck reports against Go 1.27.1 through 1.27.3,
+among them GO-2026-6859 (`net/http`) and GO-2026-6809 (`crypto/x509`). The
+`go` directive in `go.mod` stays at 1.26.0, so anyone embedding identity's
+`pkg/` libraries can keep building on Go 1.26.11 or later on the 1.26 line.
+
 ## Next — v5.0.0: teammate keys become non-human identity keys (migration `0078_rename_non_human_identity_keys`, schema 78; **breaking for a deployment that sets `GATEWAY_TEAMMATE_KEYS_ENABLED`: the setting is removed and refuses boot, `TeammateKeyService` and `HireGrantService` are replaced by `NonHumanIdentityKeyService`, three request fields become one `labels` map, and the credential kind, its header, the token's claims, the audit events, the metrics and the Go API are renamed**; no change for a deployment that never set it)
 
 For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration
