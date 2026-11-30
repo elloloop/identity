@@ -71,7 +71,7 @@ func TestReviewManagedChildAuthorizationRealPostgres(t *testing.T) {
 	if allowed, err := request(machine.GetRawKey(), routing.GetPublicId(), young); err != nil || allowed {
 		t.Fatalf("authoritative project threshold ignored: authorized=%v err=%v", allowed, err)
 	}
-	sibling, err := admin.AdminCreateProject(ctx, connect.NewRequest(&identitypb.AdminCreateProjectRequest{Name: "Sibling", StorageScopeId: "proof-sibling"}))
+	sibling, err := admin.AdminCreateProject(ctx, connect.NewRequest(&identitypb.AdminCreateProjectRequest{Name: "Sibling", StorageScopeId: "proof-sibling-" + h.ProjectID}))
 	if err != nil {
 		t.Fatal(err)
 	}
