@@ -84,8 +84,8 @@ func copyMigratedSQLite(t *testing.T) string {
 			migratedSQLite.err = err
 			return
 		}
-		path := filepath.Join(dir, "template.db")
-		built, err := repo.Build(context.Background(), repo.Config{Driver: repo.DriverSQLite, ProjectID: sqliteIntegrationProjectID, SQLitePath: path}, zap.NewNop())
+		migrated := filepath.Join(dir, "migrated.db")
+		built, err := repo.Build(context.Background(), repo.Config{Driver: repo.DriverSQLite, ProjectID: sqliteIntegrationProjectID, SQLitePath: migrated}, zap.NewNop())
 		if err != nil {
 			migratedSQLite.err = err
 			return
@@ -93,19 +93,29 @@ func copyMigratedSQLite(t *testing.T) string {
 		if closer, ok := built.Repository.(interface{ Close() }); ok {
 			closer.Close()
 		}
-		migratedSQLite.path = path
+		// The template is a copy with no write-ahead log, so every test can
+		// open it immutable: a WAL database's last connection checkpoints it
+		// as it closes, which locks it against the copies running beside it.
+		migratedSQLite.path = filepath.Join(dir, "template.db")
+		migratedSQLite.err = vacuumInto(migrated, migratedSQLite.path)
 	})
 	if migratedSQLite.err != nil {
 		t.Fatalf("migrate the template sqlite database: %v", migratedSQLite.err)
 	}
 	target := filepath.Join(t.TempDir(), "identity.db")
-	template, err := sql.Open("sqlite", migratedSQLite.path)
-	if err != nil {
-		t.Fatalf("open the template sqlite database: %v", err)
-	}
-	defer func() { _ = template.Close() }()
-	if _, err := template.ExecContext(context.Background(), "VACUUM INTO ?", target); err != nil {
+	if err := vacuumInto("file:"+migratedSQLite.path+"?mode=ro&immutable=1", target); err != nil {
 		t.Fatalf("copy the template sqlite database: %v", err)
 	}
 	return target
+}
+
+// vacuumInto writes a copy of the database source opens to target.
+func vacuumInto(source, target string) error {
+	template, err := sql.Open("sqlite", source)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = template.Close() }()
+	_, err = template.ExecContext(context.Background(), "VACUUM INTO ?", target)
+	return err
 }
