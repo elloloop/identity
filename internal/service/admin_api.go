@@ -39,10 +39,6 @@ const (
 	// CredentialKindManagedChildReader authorizes only the live guardian-child proof.
 	CredentialKindManagedChildReader = "managed_child_reader"
 	CredentialKindAccountClassifier  = "account_classifier"
-	// CredentialKindNonHumanIdentityKeyProvisioner authorizes
-	// NonHumanIdentityKeyService in its project, presented in
-	// X-Non-Human-Identity-Key-Provisioner-Key.
-	CredentialKindNonHumanIdentityKeyProvisioner = "non_human_identity_key_provisioner"
 	// CredentialKindTenantOperator authorizes the tenant operations
 	// OperatorCredentials names on its own project, in place of the admin
 	// secret, presented in X-Tenant-Operator-Key.
@@ -54,13 +50,12 @@ const (
 // for managed-child authorization, nk_ for a non-human identity key
 // provisioner, ok_ for a tenant operator, ak_ for an account classifier.
 const (
-	publishableKeyPrefix                 = "pk_"
-	secretKeyPrefix                      = "sk_"
-	directoryReaderKeyPrefix             = "dk_"
-	managedChildReaderKeyPrefix          = "ck_"
-	accountClassifierKeyPrefix           = "ak_"
-	nonHumanIdentityKeyProvisionerPrefix = "nk_"
-	tenantOperatorKeyPrefix              = "ok_"
+	publishableKeyPrefix        = "pk_"
+	secretKeyPrefix             = "sk_"
+	directoryReaderKeyPrefix    = "dk_"
+	managedChildReaderKeyPrefix = "ck_"
+	accountClassifierKeyPrefix  = "ak_"
+	tenantOperatorKeyPrefix     = "ok_"
 )
 
 // rawKeySeparator joins a credential's public id and secret half in the raw
@@ -945,14 +940,12 @@ func normalizeCredentialKind(kind string) (canonical, prefix string, err error) 
 		return CredentialKindManagedChildReader, managedChildReaderKeyPrefix, nil
 	case CredentialKindDirectoryReader:
 		return CredentialKindDirectoryReader, directoryReaderKeyPrefix, nil
-	case CredentialKindNonHumanIdentityKeyProvisioner:
-		return CredentialKindNonHumanIdentityKeyProvisioner, nonHumanIdentityKeyProvisionerPrefix, nil
 	case CredentialKindTenantOperator:
 		return CredentialKindTenantOperator, tenantOperatorKeyPrefix, nil
 	default:
-		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q, %q or %q)",
+		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q or %q)",
 			ErrInvalidArgument, kind, CredentialKindPublishable, CredentialKindSecret, CredentialKindDirectoryReader,
-			CredentialKindNonHumanIdentityKeyProvisioner, CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
+			CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
 	}
 }
 

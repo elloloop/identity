@@ -682,7 +682,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		// on top of the tenant's and each source's daily caps.
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
-	if cfg.AgentOAuthEnabled || cfg.NonHumanIdentityKeysEnabled {
+	if cfg.AgentOAuthEnabled {
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, Tag: "agent_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentMachineChallengePerIP, 0)})
 	}
 	if cfg.AgentOAuthEnabled {
@@ -692,20 +692,6 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		}
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, Tag: "agent_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
 		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
-	}
-	if cfg.NonHumanIdentityKeysEnabled && !cfg.AgentOAuthEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, Tag: "agent_oauth_protocol", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)})
-	}
-	if cfg.NonHumanIdentityKeysEnabled {
-		// A person's calls come first, so they are counted apart from the
-		// provisioner's, which the service-wide prefix below matches: an
-		// approval on one budget, and seeing and stopping keys on another.
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure, Tag: "non_human_identity_key_approval", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
-		owner := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
-		for _, path := range []string{identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure, identityconnectgen.NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_key_owner", Limiter: owner})
-		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.NonHumanIdentityKeyServiceName + "/", Tag: "non_human_identity_key_provisioner", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
 	}
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
@@ -1016,17 +1002,6 @@ func New(deps Deps) (*Built, error) {
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
-	var nonHumanIdentityKeys *service.NonHumanIdentityKeyService
-	if deps.Config.NonHumanIdentityKeysEnabled {
-		if nonHumanIdentityKeys, err = buildNonHumanIdentityKeys(deps, authSvc, logger); err != nil {
-			return nil, err
-		}
-	}
-	configureNonHumanIdentityKeySweep(sweep, deps, nonHumanIdentityKeys)
-	exchanges, err := identityconnect.NewAgentExchangeMetrics(deps.MetricsRegistry)
-	if err != nil {
-		return nil, fmt.Errorf("agent exchange metrics: %w", err)
-	}
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
 	handler.WithProjectConsole(consoleSvc)
@@ -1042,10 +1017,9 @@ func New(deps Deps) (*Built, error) {
 		}
 	}
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
-	handler.WithNonHumanIdentityKeys(nonHumanIdentityKeys).WithAgentExchangeMetrics(exchanges)
 
 	mux := http.NewServeMux()
-	if err := mountIdentityService(mux, deps, authSvc, handler, nonHumanIdentityKeys, returnAllow); err != nil {
+	if err := mountIdentityService(mux, deps, authSvc, handler, returnAllow); err != nil {
 		return nil, err
 	}
 

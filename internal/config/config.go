@@ -1467,13 +1467,9 @@ type Config struct {
 	RateLimitBootstrapPerIP int
 	// RateLimitDirectoryPerIP is the per-IP cap per window on each surface a
 	// project credential authenticates: LookupUsers and
-	// MatchTenantMemberPhones (directory_reader, a budget each), the
-	// NonHumanIdentityKeyService calls a provisioning service makes
-	// (non_human_identity_key_provisioner) and the tenant operations called
-	// with a tenant_operator credential, across the HTTP and native gRPC
-	// surfaces, and the NonHumanIdentityKeyService calls a person makes
-	// (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with
-	// StopNonHumanIdentityKey) over HTTP, called with a person's session;
+	// MatchTenantMemberPhones (directory_reader, a budget each) and the
+	// tenant operations called with a tenant_operator credential, across the
+	// HTTP and native gRPC surfaces;
 	// unlike the other per-IP caps it cannot be switched off, so zero selects
 	// the default and a negative value is refused at boot. Each surface has
 	// its own budget per client IP, which covers both transports; a
@@ -1604,15 +1600,6 @@ type Config struct {
 	// AgentMachineEnabled enables durable owner-managed machine public-key authentication.
 	// GATEWAY_AGENT_MACHINE_ENABLED; disabled by default, requires delegated OAuth.
 	AgentMachineEnabled bool
-	// NonHumanIdentityKeysEnabled serves NonHumanIdentityKeyService and lets
-	// CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a
-	// non_human_identity_key_id. Off, the service is not mounted and a
-	// non-human identity key exchange is refused. Requires the postgres
-	// driver, agents, session revocation, an HTTPS issuer (as
-	// GATEWAY_AGENT_OAUTH_ENABLED does) and GATEWAY_JWT_AUDIENCE, the
-	// audience every non-human identity token carries.
-	// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED defaults to false.
-	NonHumanIdentityKeysEnabled bool
 	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
 	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
 	AgentOAuthAccessSeconds int
@@ -2127,7 +2114,6 @@ func loadFromEnv() *Config {
 		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
 		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
 		AgentMachineEnabled:               envBool("GATEWAY_AGENT_MACHINE_ENABLED", false),
-		NonHumanIdentityKeysEnabled:       envBool("GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED", false),
 		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
 		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
 		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
@@ -2563,7 +2549,12 @@ func revocationModeFromEnv(key string, def RevocationMode) RevocationMode {
 const (
 	releaseV4 = "v4.0.0"
 	releaseV5 = "v5.0.0"
+	releaseV6 = "v6.0.0"
 )
+
+// envAgentsEnabled is the switch of the accounts that are not a human's and
+// of everything they do, their sign-in included.
+const envAgentsEnabled = "GATEWAY_AGENTS_ENABLED"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -2577,9 +2568,9 @@ type removedEnvVar struct {
 // variables by design, so a rename would otherwise take effect SILENTLY — for
 // the v4.0.0 assurance rename that means an operator who pulls the new image
 // keeps their old GATEWAY_CAPTCHA_* values, gets AssuranceEnabled=false, and
-// loses anti-automation on six auth endpoints with no signal at all; for the
-// v5.0.0 non-human identity key rename it means the feature is switched off
-// while its provisioning services and key holders keep calling. Validate
+// loses anti-automation on six auth endpoints with no signal at all. The two
+// switches of the key-provisioning feature that v5.0.0 renamed and v6.0.0
+// removed name the switch that now covers a key of an identity's own. Validate
 // fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
@@ -2594,7 +2585,8 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
 	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
 	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
-	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {EnvNonHumanIdentityKeysEnabled, releaseV5},
+	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {envAgentsEnabled, releaseV5},
+	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":   {envAgentsEnabled, releaseV6},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -2630,9 +2622,6 @@ func detectRemovedEnvVars() error {
 
 func (c *Config) Validate() error {
 	if err := c.ValidateAgentOAuth(); err != nil {
-		return err
-	}
-	if err := c.ValidateNonHumanIdentityKeys(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {

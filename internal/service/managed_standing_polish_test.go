@@ -11,9 +11,8 @@ import (
 )
 
 // A managed standing that cannot be read fails closed and is retryable: it
-// is ErrUnavailable as well as ErrAccountNotActive, on sign-in, on an
-// non-human identity key exchange and in agent OAuth admission, which keeps the
-// grant.
+// is ErrUnavailable as well as ErrAccountNotActive, on sign-in and in agent
+// OAuth admission, which keeps the grant.
 func TestManagedStandingUnread_IsUnavailableEverywhere(t *testing.T) {
 	require.ErrorIs(t, errManagedStandingUnread, ErrUnavailable)
 	require.ErrorIs(t, errManagedStandingUnread, ErrAccountNotActive)
@@ -24,17 +23,6 @@ func TestManagedStandingUnread_IsUnavailableEverywhere(t *testing.T) {
 	svc.WithManagedMemberships(failing, tenantIn(TenantStatusClaimed))
 	_, err := svc.PasswordLogin(managedScope(admitted()), maAddress, signupPassword, "", "")
 	require.ErrorIs(t, err, ErrUnavailable, "sign-in")
-
-	repo := newFakeRepo()
-	approver := seedPerson(repo, "admin@acme.example.com")
-	repo.mu.Lock()
-	approver.Role, approver.ManagedByTenantID, approver.SetUpAtMs = RoleAdmin, mTestTenant, 1
-	repo.mu.Unlock()
-	lead := seedPerson(repo, "lead@example.com")
-	agent := seedAgent(repo, lead.ID)
-	keys := &NonHumanIdentityKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(failing, tenantIn(TenantStatusClaimed)), base: repo}
-	_, err = keys.standingBehind(managedScope(admitted()), &NonHumanIdentityKey{ApprovedByUserID: approver.ID, AgentOwnerUserID: lead.ID, AgentUserID: agent.ID})
-	require.ErrorIs(t, err, ErrUnavailable, "non-human identity key exchange")
 }
 
 // A grant or machine whose owner is refused admission for good is revoked at
@@ -87,42 +75,5 @@ func TestManagedStanding_RefusalLogNamesTheSurfaceOnce(t *testing.T) {
 	require.Len(t, entries, len(surfaces), "one line per refusal")
 	for i, surface := range surfaces {
 		require.Equal(t, surface, entries[i].ContextMap()["surface"])
-	}
-}
-
-// A non-human identity key a project admin approved needs the agent's owner
-// to be an active person, and, when a tenant manages the owner's account, in
-// standing in it: an owner suspended, deactivated or deleted, or out of
-// standing in its tenant, stands behind no token.
-func TestNonHumanIdentityKeyStandingBehind_AdminApprovalNeedsAnActivePersonalOwner(t *testing.T) {
-	ctx := managedScope(admitted())
-	for name, mutate := range map[string]func(repo *fakeRepo, owner *User, reader *managedMembershipsMock){
-		"owner suspended":   func(_ *fakeRepo, o *User, _ *managedMembershipsMock) { o.Status = "suspended" },
-		"owner deactivated": func(_ *fakeRepo, o *User, _ *managedMembershipsMock) { o.Status = StatusDeactivated },
-		"owner deleted":     func(r *fakeRepo, o *User, _ *managedMembershipsMock) { delete(r.users, o.ID) },
-		"managed owner out of standing": func(_ *fakeRepo, o *User, m *managedMembershipsMock) {
-			o.ManagedByTenantID, o.SetUpAtMs = mTestTenant, 1
-			m.get = membershipIn(MembershipStatusSuspended)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			repo := newFakeRepo()
-			admin := seedPerson(repo, "admin@example.com")
-			owner := seedPerson(repo, "owner@example.com")
-			repo.mu.Lock()
-			admin.Role = RoleAdmin
-			repo.mu.Unlock()
-			agent := seedAgent(repo, owner.ID)
-			reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
-			keys := &NonHumanIdentityKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(reader, tenantIn(TenantStatusClaimed)), base: repo}
-			key := &NonHumanIdentityKey{ApprovedByUserID: admin.ID, AgentOwnerUserID: owner.ID, AgentUserID: agent.ID}
-			_, err := keys.standingBehind(ctx, key)
-			require.NoError(t, err, "an active personal owner")
-			repo.mu.Lock()
-			mutate(repo, owner, reader)
-			repo.mu.Unlock()
-			_, err = keys.standingBehind(ctx, key)
-			require.ErrorIs(t, err, ErrUnauthenticated)
-		})
 	}
 }

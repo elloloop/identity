@@ -935,14 +935,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OAuth",
 	},
 	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED",
-		Value:       func(c *Config) any { return c.NonHumanIdentityKeysEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "serves NonHumanIdentityKeyService and lets CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a non_human_identity_key_id.",
-		Category:    "Agent accounts",
-	},
-	{
 		Name:        "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
 		Value:       func(c *Config) any { return c.OAuthAllowedReturnURLs },
 		Type:        SettingTypeString,
@@ -1436,7 +1428,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitDirectoryPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "120",
-		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a provisioning service makes (non_human_identity_key_provisioner) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -2255,7 +2247,6 @@ const (
 	EnvNativeOauthGoogleAudiences                    = "GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES"
 	EnvNativeOauthMicrosoftAudiences                 = "GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES"
 	EnvNativeOauthProductProjects                    = "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS"
-	EnvNonHumanIdentityKeysEnabled                   = "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED"
 	EnvOauthAllowedReturnUrls                        = "GATEWAY_OAUTH_ALLOWED_RETURN_URLS"
 	EnvOauthAppleClientId                            = "GATEWAY_OAUTH_APPLE_CLIENT_ID"
 	EnvOauthAppleKeyId                               = "GATEWAY_OAUTH_APPLE_KEY_ID"

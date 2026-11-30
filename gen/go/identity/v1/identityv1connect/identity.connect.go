@@ -23,9 +23,6 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// IdentityServiceName is the fully-qualified name of the IdentityService service.
 	IdentityServiceName = "identity.v1.IdentityService"
-	// NonHumanIdentityKeyServiceName is the fully-qualified name of the NonHumanIdentityKeyService
-	// service.
-	NonHumanIdentityKeyServiceName = "identity.v1.NonHumanIdentityKeyService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -278,6 +275,42 @@ const (
 	// IdentityServiceDeleteAgentProcedure is the fully-qualified name of the IdentityService's
 	// DeleteAgent RPC.
 	IdentityServiceDeleteAgentProcedure = "/identity.v1.IdentityService/DeleteAgent"
+	// IdentityServiceAddNonHumanIdentityKeyProcedure is the fully-qualified name of the
+	// IdentityService's AddNonHumanIdentityKey RPC.
+	IdentityServiceAddNonHumanIdentityKeyProcedure = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
+	// IdentityServiceListNonHumanIdentityKeysProcedure is the fully-qualified name of the
+	// IdentityService's ListNonHumanIdentityKeys RPC.
+	IdentityServiceListNonHumanIdentityKeysProcedure = "/identity.v1.IdentityService/ListNonHumanIdentityKeys"
+	// IdentityServiceRevokeNonHumanIdentityKeyProcedure is the fully-qualified name of the
+	// IdentityService's RevokeNonHumanIdentityKey RPC.
+	IdentityServiceRevokeNonHumanIdentityKeyProcedure = "/identity.v1.IdentityService/RevokeNonHumanIdentityKey"
+	// IdentityServiceRotateNonHumanIdentityKeyProcedure is the fully-qualified name of the
+	// IdentityService's RotateNonHumanIdentityKey RPC.
+	IdentityServiceRotateNonHumanIdentityKeyProcedure = "/identity.v1.IdentityService/RotateNonHumanIdentityKey"
+	// IdentityServiceSignInNonHumanIdentityProcedure is the fully-qualified name of the
+	// IdentityService's SignInNonHumanIdentity RPC.
+	IdentityServiceSignInNonHumanIdentityProcedure = "/identity.v1.IdentityService/SignInNonHumanIdentity"
+	// IdentityServiceRenewNonHumanIdentitySessionProcedure is the fully-qualified name of the
+	// IdentityService's RenewNonHumanIdentitySession RPC.
+	IdentityServiceRenewNonHumanIdentitySessionProcedure = "/identity.v1.IdentityService/RenewNonHumanIdentitySession"
+	// IdentityServiceListNonHumanIdentitySessionsProcedure is the fully-qualified name of the
+	// IdentityService's ListNonHumanIdentitySessions RPC.
+	IdentityServiceListNonHumanIdentitySessionsProcedure = "/identity.v1.IdentityService/ListNonHumanIdentitySessions"
+	// IdentityServiceRevokeNonHumanIdentitySessionsProcedure is the fully-qualified name of the
+	// IdentityService's RevokeNonHumanIdentitySessions RPC.
+	IdentityServiceRevokeNonHumanIdentitySessionsProcedure = "/identity.v1.IdentityService/RevokeNonHumanIdentitySessions"
+	// IdentityServiceSetNonHumanIdentityRoleProcedure is the fully-qualified name of the
+	// IdentityService's SetNonHumanIdentityRole RPC.
+	IdentityServiceSetNonHumanIdentityRoleProcedure = "/identity.v1.IdentityService/SetNonHumanIdentityRole"
+	// IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure is the fully-qualified name of the
+	// IdentityService's SetNonHumanIdentityAllowedNetworks RPC.
+	IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure = "/identity.v1.IdentityService/SetNonHumanIdentityAllowedNetworks"
+	// IdentityServiceSuspendNonHumanIdentitiesProcedure is the fully-qualified name of the
+	// IdentityService's SuspendNonHumanIdentities RPC.
+	IdentityServiceSuspendNonHumanIdentitiesProcedure = "/identity.v1.IdentityService/SuspendNonHumanIdentities"
+	// IdentityServiceAddNonHumanIdentityTenantMemberProcedure is the fully-qualified name of the
+	// IdentityService's AddNonHumanIdentityTenantMember RPC.
+	IdentityServiceAddNonHumanIdentityTenantMemberProcedure = "/identity.v1.IdentityService/AddNonHumanIdentityTenantMember"
 	// IdentityServiceRequestAdminHelpProcedure is the fully-qualified name of the IdentityService's
 	// RequestAdminHelp RPC.
 	IdentityServiceRequestAdminHelpProcedure = "/identity.v1.IdentityService/RequestAdminHelp"
@@ -667,21 +700,6 @@ const (
 	// IdentityServiceGetProjectEmailDeliveryProcedure is the fully-qualified name of the
 	// IdentityService's GetProjectEmailDelivery RPC.
 	IdentityServiceGetProjectEmailDeliveryProcedure = "/identity.v1.IdentityService/GetProjectEmailDelivery"
-	// NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure is the fully-qualified name
-	// of the NonHumanIdentityKeyService's CreateNonHumanIdentityKeyApproval RPC.
-	NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure = "/identity.v1.NonHumanIdentityKeyService/CreateNonHumanIdentityKeyApproval"
-	// NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure is the fully-qualified name of the
-	// NonHumanIdentityKeyService's RegisterNonHumanIdentityKey RPC.
-	NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure = "/identity.v1.NonHumanIdentityKeyService/RegisterNonHumanIdentityKey"
-	// NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure is the fully-qualified name of the
-	// NonHumanIdentityKeyService's RevokeNonHumanIdentityKey RPC.
-	NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure = "/identity.v1.NonHumanIdentityKeyService/RevokeNonHumanIdentityKey"
-	// NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure is the fully-qualified name of the
-	// NonHumanIdentityKeyService's ListNonHumanIdentityKeys RPC.
-	NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure = "/identity.v1.NonHumanIdentityKeyService/ListNonHumanIdentityKeys"
-	// NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure is the fully-qualified name of the
-	// NonHumanIdentityKeyService's StopNonHumanIdentityKey RPC.
-	NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure = "/identity.v1.NonHumanIdentityKeyService/StopNonHumanIdentityKey"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -869,6 +887,81 @@ type IdentityServiceClient interface {
 	DeactivateAgent(context.Context, *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
 	ReactivateAgent(context.Context, *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
 	DeleteAgent(context.Context, *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	// Adds a key the identity will sign in with: the one approval a human
+	// gives. For someone with authority over the identity. A human caller
+	// needs what registering any lasting authority needs, and more: a sign-in
+	// within the project's enrollment_reauth_max_age_seconds, a session the
+	// server still holds, a second factor proved on that session, and no
+	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
+	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// INVALID_ARGUMENT: a blank name, a key that is not a DER
+	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
+	// project's limits. FAILED_PRECONDITION: the identity already has two
+	// keys that work, or is not active. ALREADY_EXISTS: the project already
+	// holds that public key. The owner is emailed when someone else adds it.
+	AddNonHumanIdentityKey(context.Context, *connect.Request[v1.AddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error)
+	// Lists an identity's keys, for someone with authority over it.
+	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
+	// Revokes a key at once, for someone with authority over the identity.
+	// Sessions the key opened end with it. A key that has already stopped
+	// keeps its time and reason. NOT_FOUND: the identity has no such key.
+	RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
+	// Adds the identity's next key on the word of a key it holds now, and
+	// brings that key's expiry forward to the project's
+	// rotation_overlap_hours from now. The caller presents nothing but the
+	// assertion. Allowed once in 24 hours, only while the project's
+	// self_rotation is on, and never past two keys that work. The owner is
+	// emailed. UNAUTHENTICATED, with one message for every cause, as for
+	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
+	// identity rotated in the last 24 hours, or it already has two keys.
+	RotateNonHumanIdentityKey(context.Context, *connect.Request[v1.RotateNonHumanIdentityKeyRequest]) (*connect.Response[v1.RotateNonHumanIdentityKeyResponse], error)
+	// Signs a non-human identity in: it presents nothing but an assertion
+	// signed with one of its keys, and receives an access token and a
+	// session. The project is resolved as for a human's sign-in and must be
+	// the assertion's. The session lives under the project's session policy.
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another audience, outside its time window, longer than 60 seconds or
+	// already used; a key that is unknown, revoked or expired; an identity
+	// that is not active; a network it may not sign in from; a tenant it is
+	// not an active member of. The audit log records which.
+	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
+	// address.
+	SignInNonHumanIdentity(context.Context, *connect.Request[v1.SignInNonHumanIdentityRequest]) (*connect.Response[v1.SignInNonHumanIdentityResponse], error)
+	// Extends a live session and returns a new access token for it, on a new
+	// assertion that names the session in sid. It is checked as a sign-in is,
+	// and the session must be within the project's idle and absolute limits.
+	// UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that
+	// has ended or is not the identity's.
+	RenewNonHumanIdentitySession(context.Context, *connect.Request[v1.RenewNonHumanIdentitySessionRequest]) (*connect.Response[v1.RenewNonHumanIdentitySessionResponse], error)
+	// Lists an identity's live sessions, for someone with authority over it.
+	// The identity lists its own with ListMySessions.
+	ListNonHumanIdentitySessions(context.Context, *connect.Request[v1.ListNonHumanIdentitySessionsRequest]) (*connect.Response[v1.ListNonHumanIdentitySessionsResponse], error)
+	// Ends one of an identity's sessions, or all of them, for someone with
+	// authority over it. The identity ends its own with Logout, RevokeSession
+	// and RevokeAllSessions.
+	RevokeNonHumanIdentitySessions(context.Context, *connect.Request[v1.RevokeNonHumanIdentitySessionsRequest]) (*connect.Response[v1.RevokeNonHumanIdentitySessionsResponse], error)
+	// Sets an identity's project role, for someone with authority over it.
+	// Nobody gives a role above their own, and "admin" is refused unless the
+	// project's allow_admin_roles is on. PERMISSION_DENIED: either of those.
+	SetNonHumanIdentityRole(context.Context, *connect.Request[v1.SetNonHumanIdentityRoleRequest]) (*connect.Response[v1.SetNonHumanIdentityRoleResponse], error)
+	// Sets the networks an identity may sign in from, for someone with
+	// authority over it. INVALID_ARGUMENT: more than 32 entries, or one that
+	// is not a canonical CIDR.
+	SetNonHumanIdentityAllowedNetworks(context.Context, *connect.Request[v1.SetNonHumanIdentityAllowedNetworksRequest]) (*connect.Response[v1.SetNonHumanIdentityAllowedNetworksResponse], error)
+	// Suspends many non-human identities at once and ends their sessions.
+	// project: a project admin or the operator. owner_user_id: that human, a
+	// project admin or the operator. tenant_id: an owner or admin of that
+	// tenant, a project admin or the operator; it suspends the identities'
+	// membership of the tenant, not the identities. Each is reactivated one
+	// by one, as any suspended account or member is.
+	SuspendNonHumanIdentities(context.Context, *connect.Request[v1.SuspendNonHumanIdentitiesRequest]) (*connect.Response[v1.SuspendNonHumanIdentitiesResponse], error)
+	// Adds a non-human identity of the project to a tenant by its id, as a
+	// member, for an owner or admin of the tenant. There is no invitation: it
+	// has no mailbox to accept one from. Its role is then set as a human
+	// member's is; an owner or admin role is refused unless the project's
+	// allow_admin_roles is on.
+	AddNonHumanIdentityTenantMember(context.Context, *connect.Request[v1.AddNonHumanIdentityTenantMemberRequest]) (*connect.Response[v1.AddNonHumanIdentityTenantMemberResponse], error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(context.Context, *connect.Request[v1.RequestAdminHelpRequest]) (*connect.Response[v1.RequestAdminHelpResponse], error)
 	ListHelpRequests(context.Context, *connect.Request[v1.ListHelpRequestsRequest]) (*connect.Response[v1.ListHelpRequestsResponse], error)
@@ -2269,6 +2362,80 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("DeleteAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		addNonHumanIdentityKey: connect.NewClient[v1.AddNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceAddNonHumanIdentityKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AddNonHumanIdentityKey")),
+			connect.WithClientOptions(opts...),
+		),
+		listNonHumanIdentityKeys: connect.NewClient[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse](
+			httpClient,
+			baseURL+IdentityServiceListNonHumanIdentityKeysProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentityKeys")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeNonHumanIdentityKey: connect.NewClient[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceRevokeNonHumanIdentityKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentityKey")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateNonHumanIdentityKey: connect.NewClient[v1.RotateNonHumanIdentityKeyRequest, v1.RotateNonHumanIdentityKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateNonHumanIdentityKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateNonHumanIdentityKey")),
+			connect.WithClientOptions(opts...),
+		),
+		signInNonHumanIdentity: connect.NewClient[v1.SignInNonHumanIdentityRequest, v1.SignInNonHumanIdentityResponse](
+			httpClient,
+			baseURL+IdentityServiceSignInNonHumanIdentityProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SignInNonHumanIdentity")),
+			connect.WithClientOptions(opts...),
+		),
+		renewNonHumanIdentitySession: connect.NewClient[v1.RenewNonHumanIdentitySessionRequest, v1.RenewNonHumanIdentitySessionResponse](
+			httpClient,
+			baseURL+IdentityServiceRenewNonHumanIdentitySessionProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RenewNonHumanIdentitySession")),
+			connect.WithClientOptions(opts...),
+		),
+		listNonHumanIdentitySessions: connect.NewClient[v1.ListNonHumanIdentitySessionsRequest, v1.ListNonHumanIdentitySessionsResponse](
+			httpClient,
+			baseURL+IdentityServiceListNonHumanIdentitySessionsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentitySessions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeNonHumanIdentitySessions: connect.NewClient[v1.RevokeNonHumanIdentitySessionsRequest, v1.RevokeNonHumanIdentitySessionsResponse](
+			httpClient,
+			baseURL+IdentityServiceRevokeNonHumanIdentitySessionsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentitySessions")),
+			connect.WithClientOptions(opts...),
+		),
+		setNonHumanIdentityRole: connect.NewClient[v1.SetNonHumanIdentityRoleRequest, v1.SetNonHumanIdentityRoleResponse](
+			httpClient,
+			baseURL+IdentityServiceSetNonHumanIdentityRoleProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SetNonHumanIdentityRole")),
+			connect.WithClientOptions(opts...),
+		),
+		setNonHumanIdentityAllowedNetworks: connect.NewClient[v1.SetNonHumanIdentityAllowedNetworksRequest, v1.SetNonHumanIdentityAllowedNetworksResponse](
+			httpClient,
+			baseURL+IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SetNonHumanIdentityAllowedNetworks")),
+			connect.WithClientOptions(opts...),
+		),
+		suspendNonHumanIdentities: connect.NewClient[v1.SuspendNonHumanIdentitiesRequest, v1.SuspendNonHumanIdentitiesResponse](
+			httpClient,
+			baseURL+IdentityServiceSuspendNonHumanIdentitiesProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SuspendNonHumanIdentities")),
+			connect.WithClientOptions(opts...),
+		),
+		addNonHumanIdentityTenantMember: connect.NewClient[v1.AddNonHumanIdentityTenantMemberRequest, v1.AddNonHumanIdentityTenantMemberResponse](
+			httpClient,
+			baseURL+IdentityServiceAddNonHumanIdentityTenantMemberProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AddNonHumanIdentityTenantMember")),
+			connect.WithClientOptions(opts...),
+		),
 		requestAdminHelp: connect.NewClient[v1.RequestAdminHelpRequest, v1.RequestAdminHelpResponse](
 			httpClient,
 			baseURL+IdentityServiceRequestAdminHelpProcedure,
@@ -3136,6 +3303,18 @@ type identityServiceClient struct {
 	deactivateAgent                        *connect.Client[v1.DeactivateAgentRequest, v1.DeactivateAgentResponse]
 	reactivateAgent                        *connect.Client[v1.ReactivateAgentRequest, v1.ReactivateAgentResponse]
 	deleteAgent                            *connect.Client[v1.DeleteAgentRequest, v1.DeleteAgentResponse]
+	addNonHumanIdentityKey                 *connect.Client[v1.AddNonHumanIdentityKeyRequest, v1.AddNonHumanIdentityKeyResponse]
+	listNonHumanIdentityKeys               *connect.Client[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
+	revokeNonHumanIdentityKey              *connect.Client[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
+	rotateNonHumanIdentityKey              *connect.Client[v1.RotateNonHumanIdentityKeyRequest, v1.RotateNonHumanIdentityKeyResponse]
+	signInNonHumanIdentity                 *connect.Client[v1.SignInNonHumanIdentityRequest, v1.SignInNonHumanIdentityResponse]
+	renewNonHumanIdentitySession           *connect.Client[v1.RenewNonHumanIdentitySessionRequest, v1.RenewNonHumanIdentitySessionResponse]
+	listNonHumanIdentitySessions           *connect.Client[v1.ListNonHumanIdentitySessionsRequest, v1.ListNonHumanIdentitySessionsResponse]
+	revokeNonHumanIdentitySessions         *connect.Client[v1.RevokeNonHumanIdentitySessionsRequest, v1.RevokeNonHumanIdentitySessionsResponse]
+	setNonHumanIdentityRole                *connect.Client[v1.SetNonHumanIdentityRoleRequest, v1.SetNonHumanIdentityRoleResponse]
+	setNonHumanIdentityAllowedNetworks     *connect.Client[v1.SetNonHumanIdentityAllowedNetworksRequest, v1.SetNonHumanIdentityAllowedNetworksResponse]
+	suspendNonHumanIdentities              *connect.Client[v1.SuspendNonHumanIdentitiesRequest, v1.SuspendNonHumanIdentitiesResponse]
+	addNonHumanIdentityTenantMember        *connect.Client[v1.AddNonHumanIdentityTenantMemberRequest, v1.AddNonHumanIdentityTenantMemberResponse]
 	requestAdminHelp                       *connect.Client[v1.RequestAdminHelpRequest, v1.RequestAdminHelpResponse]
 	listHelpRequests                       *connect.Client[v1.ListHelpRequestsRequest, v1.ListHelpRequestsResponse]
 	resolveHelpRequest                     *connect.Client[v1.ResolveHelpRequestRequest, v1.ResolveHelpRequestResponse]
@@ -3671,6 +3850,68 @@ func (c *identityServiceClient) ReactivateAgent(ctx context.Context, req *connec
 // DeleteAgent calls identity.v1.IdentityService.DeleteAgent.
 func (c *identityServiceClient) DeleteAgent(ctx context.Context, req *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error) {
 	return c.deleteAgent.CallUnary(ctx, req)
+}
+
+// AddNonHumanIdentityKey calls identity.v1.IdentityService.AddNonHumanIdentityKey.
+func (c *identityServiceClient) AddNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.AddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error) {
+	return c.addNonHumanIdentityKey.CallUnary(ctx, req)
+}
+
+// ListNonHumanIdentityKeys calls identity.v1.IdentityService.ListNonHumanIdentityKeys.
+func (c *identityServiceClient) ListNonHumanIdentityKeys(ctx context.Context, req *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error) {
+	return c.listNonHumanIdentityKeys.CallUnary(ctx, req)
+}
+
+// RevokeNonHumanIdentityKey calls identity.v1.IdentityService.RevokeNonHumanIdentityKey.
+func (c *identityServiceClient) RevokeNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error) {
+	return c.revokeNonHumanIdentityKey.CallUnary(ctx, req)
+}
+
+// RotateNonHumanIdentityKey calls identity.v1.IdentityService.RotateNonHumanIdentityKey.
+func (c *identityServiceClient) RotateNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.RotateNonHumanIdentityKeyRequest]) (*connect.Response[v1.RotateNonHumanIdentityKeyResponse], error) {
+	return c.rotateNonHumanIdentityKey.CallUnary(ctx, req)
+}
+
+// SignInNonHumanIdentity calls identity.v1.IdentityService.SignInNonHumanIdentity.
+func (c *identityServiceClient) SignInNonHumanIdentity(ctx context.Context, req *connect.Request[v1.SignInNonHumanIdentityRequest]) (*connect.Response[v1.SignInNonHumanIdentityResponse], error) {
+	return c.signInNonHumanIdentity.CallUnary(ctx, req)
+}
+
+// RenewNonHumanIdentitySession calls identity.v1.IdentityService.RenewNonHumanIdentitySession.
+func (c *identityServiceClient) RenewNonHumanIdentitySession(ctx context.Context, req *connect.Request[v1.RenewNonHumanIdentitySessionRequest]) (*connect.Response[v1.RenewNonHumanIdentitySessionResponse], error) {
+	return c.renewNonHumanIdentitySession.CallUnary(ctx, req)
+}
+
+// ListNonHumanIdentitySessions calls identity.v1.IdentityService.ListNonHumanIdentitySessions.
+func (c *identityServiceClient) ListNonHumanIdentitySessions(ctx context.Context, req *connect.Request[v1.ListNonHumanIdentitySessionsRequest]) (*connect.Response[v1.ListNonHumanIdentitySessionsResponse], error) {
+	return c.listNonHumanIdentitySessions.CallUnary(ctx, req)
+}
+
+// RevokeNonHumanIdentitySessions calls identity.v1.IdentityService.RevokeNonHumanIdentitySessions.
+func (c *identityServiceClient) RevokeNonHumanIdentitySessions(ctx context.Context, req *connect.Request[v1.RevokeNonHumanIdentitySessionsRequest]) (*connect.Response[v1.RevokeNonHumanIdentitySessionsResponse], error) {
+	return c.revokeNonHumanIdentitySessions.CallUnary(ctx, req)
+}
+
+// SetNonHumanIdentityRole calls identity.v1.IdentityService.SetNonHumanIdentityRole.
+func (c *identityServiceClient) SetNonHumanIdentityRole(ctx context.Context, req *connect.Request[v1.SetNonHumanIdentityRoleRequest]) (*connect.Response[v1.SetNonHumanIdentityRoleResponse], error) {
+	return c.setNonHumanIdentityRole.CallUnary(ctx, req)
+}
+
+// SetNonHumanIdentityAllowedNetworks calls
+// identity.v1.IdentityService.SetNonHumanIdentityAllowedNetworks.
+func (c *identityServiceClient) SetNonHumanIdentityAllowedNetworks(ctx context.Context, req *connect.Request[v1.SetNonHumanIdentityAllowedNetworksRequest]) (*connect.Response[v1.SetNonHumanIdentityAllowedNetworksResponse], error) {
+	return c.setNonHumanIdentityAllowedNetworks.CallUnary(ctx, req)
+}
+
+// SuspendNonHumanIdentities calls identity.v1.IdentityService.SuspendNonHumanIdentities.
+func (c *identityServiceClient) SuspendNonHumanIdentities(ctx context.Context, req *connect.Request[v1.SuspendNonHumanIdentitiesRequest]) (*connect.Response[v1.SuspendNonHumanIdentitiesResponse], error) {
+	return c.suspendNonHumanIdentities.CallUnary(ctx, req)
+}
+
+// AddNonHumanIdentityTenantMember calls
+// identity.v1.IdentityService.AddNonHumanIdentityTenantMember.
+func (c *identityServiceClient) AddNonHumanIdentityTenantMember(ctx context.Context, req *connect.Request[v1.AddNonHumanIdentityTenantMemberRequest]) (*connect.Response[v1.AddNonHumanIdentityTenantMemberResponse], error) {
+	return c.addNonHumanIdentityTenantMember.CallUnary(ctx, req)
 }
 
 // RequestAdminHelp calls identity.v1.IdentityService.RequestAdminHelp.
@@ -4512,6 +4753,81 @@ type IdentityServiceHandler interface {
 	DeactivateAgent(context.Context, *connect.Request[v1.DeactivateAgentRequest]) (*connect.Response[v1.DeactivateAgentResponse], error)
 	ReactivateAgent(context.Context, *connect.Request[v1.ReactivateAgentRequest]) (*connect.Response[v1.ReactivateAgentResponse], error)
 	DeleteAgent(context.Context, *connect.Request[v1.DeleteAgentRequest]) (*connect.Response[v1.DeleteAgentResponse], error)
+	// Adds a key the identity will sign in with: the one approval a human
+	// gives. For someone with authority over the identity. A human caller
+	// needs what registering any lasting authority needs, and more: a sign-in
+	// within the project's enrollment_reauth_max_age_seconds, a session the
+	// server still holds, a second factor proved on that session, and no
+	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
+	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// INVALID_ARGUMENT: a blank name, a key that is not a DER
+	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
+	// project's limits. FAILED_PRECONDITION: the identity already has two
+	// keys that work, or is not active. ALREADY_EXISTS: the project already
+	// holds that public key. The owner is emailed when someone else adds it.
+	AddNonHumanIdentityKey(context.Context, *connect.Request[v1.AddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error)
+	// Lists an identity's keys, for someone with authority over it.
+	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
+	// Revokes a key at once, for someone with authority over the identity.
+	// Sessions the key opened end with it. A key that has already stopped
+	// keeps its time and reason. NOT_FOUND: the identity has no such key.
+	RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
+	// Adds the identity's next key on the word of a key it holds now, and
+	// brings that key's expiry forward to the project's
+	// rotation_overlap_hours from now. The caller presents nothing but the
+	// assertion. Allowed once in 24 hours, only while the project's
+	// self_rotation is on, and never past two keys that work. The owner is
+	// emailed. UNAUTHENTICATED, with one message for every cause, as for
+	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
+	// identity rotated in the last 24 hours, or it already has two keys.
+	RotateNonHumanIdentityKey(context.Context, *connect.Request[v1.RotateNonHumanIdentityKeyRequest]) (*connect.Response[v1.RotateNonHumanIdentityKeyResponse], error)
+	// Signs a non-human identity in: it presents nothing but an assertion
+	// signed with one of its keys, and receives an access token and a
+	// session. The project is resolved as for a human's sign-in and must be
+	// the assertion's. The session lives under the project's session policy.
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another audience, outside its time window, longer than 60 seconds or
+	// already used; a key that is unknown, revoked or expired; an identity
+	// that is not active; a network it may not sign in from; a tenant it is
+	// not an active member of. The audit log records which.
+	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
+	// address.
+	SignInNonHumanIdentity(context.Context, *connect.Request[v1.SignInNonHumanIdentityRequest]) (*connect.Response[v1.SignInNonHumanIdentityResponse], error)
+	// Extends a live session and returns a new access token for it, on a new
+	// assertion that names the session in sid. It is checked as a sign-in is,
+	// and the session must be within the project's idle and absolute limits.
+	// UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that
+	// has ended or is not the identity's.
+	RenewNonHumanIdentitySession(context.Context, *connect.Request[v1.RenewNonHumanIdentitySessionRequest]) (*connect.Response[v1.RenewNonHumanIdentitySessionResponse], error)
+	// Lists an identity's live sessions, for someone with authority over it.
+	// The identity lists its own with ListMySessions.
+	ListNonHumanIdentitySessions(context.Context, *connect.Request[v1.ListNonHumanIdentitySessionsRequest]) (*connect.Response[v1.ListNonHumanIdentitySessionsResponse], error)
+	// Ends one of an identity's sessions, or all of them, for someone with
+	// authority over it. The identity ends its own with Logout, RevokeSession
+	// and RevokeAllSessions.
+	RevokeNonHumanIdentitySessions(context.Context, *connect.Request[v1.RevokeNonHumanIdentitySessionsRequest]) (*connect.Response[v1.RevokeNonHumanIdentitySessionsResponse], error)
+	// Sets an identity's project role, for someone with authority over it.
+	// Nobody gives a role above their own, and "admin" is refused unless the
+	// project's allow_admin_roles is on. PERMISSION_DENIED: either of those.
+	SetNonHumanIdentityRole(context.Context, *connect.Request[v1.SetNonHumanIdentityRoleRequest]) (*connect.Response[v1.SetNonHumanIdentityRoleResponse], error)
+	// Sets the networks an identity may sign in from, for someone with
+	// authority over it. INVALID_ARGUMENT: more than 32 entries, or one that
+	// is not a canonical CIDR.
+	SetNonHumanIdentityAllowedNetworks(context.Context, *connect.Request[v1.SetNonHumanIdentityAllowedNetworksRequest]) (*connect.Response[v1.SetNonHumanIdentityAllowedNetworksResponse], error)
+	// Suspends many non-human identities at once and ends their sessions.
+	// project: a project admin or the operator. owner_user_id: that human, a
+	// project admin or the operator. tenant_id: an owner or admin of that
+	// tenant, a project admin or the operator; it suspends the identities'
+	// membership of the tenant, not the identities. Each is reactivated one
+	// by one, as any suspended account or member is.
+	SuspendNonHumanIdentities(context.Context, *connect.Request[v1.SuspendNonHumanIdentitiesRequest]) (*connect.Response[v1.SuspendNonHumanIdentitiesResponse], error)
+	// Adds a non-human identity of the project to a tenant by its id, as a
+	// member, for an owner or admin of the tenant. There is no invitation: it
+	// has no mailbox to accept one from. Its role is then set as a human
+	// member's is; an owner or admin role is refused unless the project's
+	// allow_admin_roles is on.
+	AddNonHumanIdentityTenantMember(context.Context, *connect.Request[v1.AddNonHumanIdentityTenantMemberRequest]) (*connect.Response[v1.AddNonHumanIdentityTenantMemberResponse], error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(context.Context, *connect.Request[v1.RequestAdminHelpRequest]) (*connect.Response[v1.RequestAdminHelpResponse], error)
 	ListHelpRequests(context.Context, *connect.Request[v1.ListHelpRequestsRequest]) (*connect.Response[v1.ListHelpRequestsResponse], error)
@@ -5908,6 +6224,80 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("DeleteAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAddNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceAddNonHumanIdentityKeyProcedure,
+		svc.AddNonHumanIdentityKey,
+		connect.WithSchema(identityServiceMethods.ByName("AddNonHumanIdentityKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListNonHumanIdentityKeysHandler := connect.NewUnaryHandler(
+		IdentityServiceListNonHumanIdentityKeysProcedure,
+		svc.ListNonHumanIdentityKeys,
+		connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentityKeys")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRevokeNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceRevokeNonHumanIdentityKeyProcedure,
+		svc.RevokeNonHumanIdentityKey,
+		connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentityKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateNonHumanIdentityKeyProcedure,
+		svc.RotateNonHumanIdentityKey,
+		connect.WithSchema(identityServiceMethods.ByName("RotateNonHumanIdentityKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSignInNonHumanIdentityHandler := connect.NewUnaryHandler(
+		IdentityServiceSignInNonHumanIdentityProcedure,
+		svc.SignInNonHumanIdentity,
+		connect.WithSchema(identityServiceMethods.ByName("SignInNonHumanIdentity")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRenewNonHumanIdentitySessionHandler := connect.NewUnaryHandler(
+		IdentityServiceRenewNonHumanIdentitySessionProcedure,
+		svc.RenewNonHumanIdentitySession,
+		connect.WithSchema(identityServiceMethods.ByName("RenewNonHumanIdentitySession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListNonHumanIdentitySessionsHandler := connect.NewUnaryHandler(
+		IdentityServiceListNonHumanIdentitySessionsProcedure,
+		svc.ListNonHumanIdentitySessions,
+		connect.WithSchema(identityServiceMethods.ByName("ListNonHumanIdentitySessions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRevokeNonHumanIdentitySessionsHandler := connect.NewUnaryHandler(
+		IdentityServiceRevokeNonHumanIdentitySessionsProcedure,
+		svc.RevokeNonHumanIdentitySessions,
+		connect.WithSchema(identityServiceMethods.ByName("RevokeNonHumanIdentitySessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSetNonHumanIdentityRoleHandler := connect.NewUnaryHandler(
+		IdentityServiceSetNonHumanIdentityRoleProcedure,
+		svc.SetNonHumanIdentityRole,
+		connect.WithSchema(identityServiceMethods.ByName("SetNonHumanIdentityRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSetNonHumanIdentityAllowedNetworksHandler := connect.NewUnaryHandler(
+		IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure,
+		svc.SetNonHumanIdentityAllowedNetworks,
+		connect.WithSchema(identityServiceMethods.ByName("SetNonHumanIdentityAllowedNetworks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSuspendNonHumanIdentitiesHandler := connect.NewUnaryHandler(
+		IdentityServiceSuspendNonHumanIdentitiesProcedure,
+		svc.SuspendNonHumanIdentities,
+		connect.WithSchema(identityServiceMethods.ByName("SuspendNonHumanIdentities")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAddNonHumanIdentityTenantMemberHandler := connect.NewUnaryHandler(
+		IdentityServiceAddNonHumanIdentityTenantMemberProcedure,
+		svc.AddNonHumanIdentityTenantMember,
+		connect.WithSchema(identityServiceMethods.ByName("AddNonHumanIdentityTenantMember")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceRequestAdminHelpHandler := connect.NewUnaryHandler(
 		IdentityServiceRequestAdminHelpProcedure,
 		svc.RequestAdminHelp,
@@ -6853,6 +7243,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceReactivateAgentHandler.ServeHTTP(w, r)
 		case IdentityServiceDeleteAgentProcedure:
 			identityServiceDeleteAgentHandler.ServeHTTP(w, r)
+		case IdentityServiceAddNonHumanIdentityKeyProcedure:
+			identityServiceAddNonHumanIdentityKeyHandler.ServeHTTP(w, r)
+		case IdentityServiceListNonHumanIdentityKeysProcedure:
+			identityServiceListNonHumanIdentityKeysHandler.ServeHTTP(w, r)
+		case IdentityServiceRevokeNonHumanIdentityKeyProcedure:
+			identityServiceRevokeNonHumanIdentityKeyHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateNonHumanIdentityKeyProcedure:
+			identityServiceRotateNonHumanIdentityKeyHandler.ServeHTTP(w, r)
+		case IdentityServiceSignInNonHumanIdentityProcedure:
+			identityServiceSignInNonHumanIdentityHandler.ServeHTTP(w, r)
+		case IdentityServiceRenewNonHumanIdentitySessionProcedure:
+			identityServiceRenewNonHumanIdentitySessionHandler.ServeHTTP(w, r)
+		case IdentityServiceListNonHumanIdentitySessionsProcedure:
+			identityServiceListNonHumanIdentitySessionsHandler.ServeHTTP(w, r)
+		case IdentityServiceRevokeNonHumanIdentitySessionsProcedure:
+			identityServiceRevokeNonHumanIdentitySessionsHandler.ServeHTTP(w, r)
+		case IdentityServiceSetNonHumanIdentityRoleProcedure:
+			identityServiceSetNonHumanIdentityRoleHandler.ServeHTTP(w, r)
+		case IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure:
+			identityServiceSetNonHumanIdentityAllowedNetworksHandler.ServeHTTP(w, r)
+		case IdentityServiceSuspendNonHumanIdentitiesProcedure:
+			identityServiceSuspendNonHumanIdentitiesHandler.ServeHTTP(w, r)
+		case IdentityServiceAddNonHumanIdentityTenantMemberProcedure:
+			identityServiceAddNonHumanIdentityTenantMemberHandler.ServeHTTP(w, r)
 		case IdentityServiceRequestAdminHelpProcedure:
 			identityServiceRequestAdminHelpHandler.ServeHTTP(w, r)
 		case IdentityServiceListHelpRequestsProcedure:
@@ -7446,6 +7860,54 @@ func (UnimplementedIdentityServiceHandler) DeleteAgent(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteAgent is not implemented"))
 }
 
+func (UnimplementedIdentityServiceHandler) AddNonHumanIdentityKey(context.Context, *connect.Request[v1.AddNonHumanIdentityKeyRequest]) (*connect.Response[v1.AddNonHumanIdentityKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AddNonHumanIdentityKey is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListNonHumanIdentityKeys is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RevokeNonHumanIdentityKey is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateNonHumanIdentityKey(context.Context, *connect.Request[v1.RotateNonHumanIdentityKeyRequest]) (*connect.Response[v1.RotateNonHumanIdentityKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateNonHumanIdentityKey is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SignInNonHumanIdentity(context.Context, *connect.Request[v1.SignInNonHumanIdentityRequest]) (*connect.Response[v1.SignInNonHumanIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SignInNonHumanIdentity is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RenewNonHumanIdentitySession(context.Context, *connect.Request[v1.RenewNonHumanIdentitySessionRequest]) (*connect.Response[v1.RenewNonHumanIdentitySessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RenewNonHumanIdentitySession is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListNonHumanIdentitySessions(context.Context, *connect.Request[v1.ListNonHumanIdentitySessionsRequest]) (*connect.Response[v1.ListNonHumanIdentitySessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListNonHumanIdentitySessions is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RevokeNonHumanIdentitySessions(context.Context, *connect.Request[v1.RevokeNonHumanIdentitySessionsRequest]) (*connect.Response[v1.RevokeNonHumanIdentitySessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RevokeNonHumanIdentitySessions is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SetNonHumanIdentityRole(context.Context, *connect.Request[v1.SetNonHumanIdentityRoleRequest]) (*connect.Response[v1.SetNonHumanIdentityRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SetNonHumanIdentityRole is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SetNonHumanIdentityAllowedNetworks(context.Context, *connect.Request[v1.SetNonHumanIdentityAllowedNetworksRequest]) (*connect.Response[v1.SetNonHumanIdentityAllowedNetworksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SetNonHumanIdentityAllowedNetworks is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SuspendNonHumanIdentities(context.Context, *connect.Request[v1.SuspendNonHumanIdentitiesRequest]) (*connect.Response[v1.SuspendNonHumanIdentitiesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SuspendNonHumanIdentities is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AddNonHumanIdentityTenantMember(context.Context, *connect.Request[v1.AddNonHumanIdentityTenantMemberRequest]) (*connect.Response[v1.AddNonHumanIdentityTenantMemberResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AddNonHumanIdentityTenantMember is not implemented"))
+}
+
 func (UnimplementedIdentityServiceHandler) RequestAdminHelp(context.Context, *connect.Request[v1.RequestAdminHelpRequest]) (*connect.Response[v1.RequestAdminHelpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RequestAdminHelp is not implemented"))
 }
@@ -7964,288 +8426,4 @@ func (UnimplementedIdentityServiceHandler) CompletePasskeyEligibilityVerificatio
 
 func (UnimplementedIdentityServiceHandler) GetProjectEmailDelivery(context.Context, *connect.Request[v1.GetProjectEmailDeliveryRequest]) (*connect.Response[v1.GetProjectEmailDeliveryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectEmailDelivery is not implemented"))
-}
-
-// NonHumanIdentityKeyServiceClient is a client for the identity.v1.NonHumanIdentityKeyService
-// service.
-type NonHumanIdentityKeyServiceClient interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
-	// outlasts the session, so the call needs what RegisterAgentMachine needs:
-	// a sign-in within the last five minutes, and a session the server still
-	// holds, read from the store on this call. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: the caller is not an active person, or is neither the
-	// agent's owner nor a project admin, or agent_user_id is not an active
-	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-	// sign-in is older than five minutes or the session has ended; sign in
-	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-	// project no longer admits the caller (an unverified email or identity, a
-	// missing date of birth, the access mode or the deny list).
-	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-	// email the account no longer holds.
-	CreateNonHumanIdentityKeyApproval(context.Context, *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error)
-	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
-	RegisterNonHumanIdentityKey(context.Context, *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error)
-	// Revoking an external_id whose key already stops at or before the
-	// deadline succeeds and changes nothing. Revoking an external_id that has
-	// no key ends it at once, whatever the deadline: a later
-	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
-	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
-	// an hour away.
-	RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
-	// Lists an agent's non-human identity keys for the person responsible for
-	// it. As for every action on an agent, the caller must be an active person
-	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank agent_user_id, a malformed after_key_id or a limit out of range.
-	// FAILED_PRECONDITION: the caller's account is not active.
-	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
-	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
-	StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error)
-}
-
-// NewNonHumanIdentityKeyServiceClient constructs a client for the
-// identity.v1.NonHumanIdentityKeyService service. By default, it uses the Connect protocol with the
-// binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To use the
-// gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewNonHumanIdentityKeyServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) NonHumanIdentityKeyServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	nonHumanIdentityKeyServiceMethods := v1.File_identity_v1_identity_proto.Services().ByName("NonHumanIdentityKeyService").Methods()
-	return &nonHumanIdentityKeyServiceClient{
-		createNonHumanIdentityKeyApproval: connect.NewClient[v1.CreateNonHumanIdentityKeyApprovalRequest, v1.CreateNonHumanIdentityKeyApprovalResponse](
-			httpClient,
-			baseURL+NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure,
-			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("CreateNonHumanIdentityKeyApproval")),
-			connect.WithClientOptions(opts...),
-		),
-		registerNonHumanIdentityKey: connect.NewClient[v1.RegisterNonHumanIdentityKeyRequest, v1.RegisterNonHumanIdentityKeyResponse](
-			httpClient,
-			baseURL+NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure,
-			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("RegisterNonHumanIdentityKey")),
-			connect.WithClientOptions(opts...),
-		),
-		revokeNonHumanIdentityKey: connect.NewClient[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse](
-			httpClient,
-			baseURL+NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure,
-			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("RevokeNonHumanIdentityKey")),
-			connect.WithClientOptions(opts...),
-		),
-		listNonHumanIdentityKeys: connect.NewClient[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse](
-			httpClient,
-			baseURL+NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure,
-			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("ListNonHumanIdentityKeys")),
-			connect.WithClientOptions(opts...),
-		),
-		stopNonHumanIdentityKey: connect.NewClient[v1.StopNonHumanIdentityKeyRequest, v1.StopNonHumanIdentityKeyResponse](
-			httpClient,
-			baseURL+NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure,
-			connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("StopNonHumanIdentityKey")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// nonHumanIdentityKeyServiceClient implements NonHumanIdentityKeyServiceClient.
-type nonHumanIdentityKeyServiceClient struct {
-	createNonHumanIdentityKeyApproval *connect.Client[v1.CreateNonHumanIdentityKeyApprovalRequest, v1.CreateNonHumanIdentityKeyApprovalResponse]
-	registerNonHumanIdentityKey       *connect.Client[v1.RegisterNonHumanIdentityKeyRequest, v1.RegisterNonHumanIdentityKeyResponse]
-	revokeNonHumanIdentityKey         *connect.Client[v1.RevokeNonHumanIdentityKeyRequest, v1.RevokeNonHumanIdentityKeyResponse]
-	listNonHumanIdentityKeys          *connect.Client[v1.ListNonHumanIdentityKeysRequest, v1.ListNonHumanIdentityKeysResponse]
-	stopNonHumanIdentityKey           *connect.Client[v1.StopNonHumanIdentityKeyRequest, v1.StopNonHumanIdentityKeyResponse]
-}
-
-// CreateNonHumanIdentityKeyApproval calls
-// identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval.
-func (c *nonHumanIdentityKeyServiceClient) CreateNonHumanIdentityKeyApproval(ctx context.Context, req *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error) {
-	return c.createNonHumanIdentityKeyApproval.CallUnary(ctx, req)
-}
-
-// RegisterNonHumanIdentityKey calls
-// identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey.
-func (c *nonHumanIdentityKeyServiceClient) RegisterNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error) {
-	return c.registerNonHumanIdentityKey.CallUnary(ctx, req)
-}
-
-// RevokeNonHumanIdentityKey calls identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey.
-func (c *nonHumanIdentityKeyServiceClient) RevokeNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error) {
-	return c.revokeNonHumanIdentityKey.CallUnary(ctx, req)
-}
-
-// ListNonHumanIdentityKeys calls identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys.
-func (c *nonHumanIdentityKeyServiceClient) ListNonHumanIdentityKeys(ctx context.Context, req *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error) {
-	return c.listNonHumanIdentityKeys.CallUnary(ctx, req)
-}
-
-// StopNonHumanIdentityKey calls identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey.
-func (c *nonHumanIdentityKeyServiceClient) StopNonHumanIdentityKey(ctx context.Context, req *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error) {
-	return c.stopNonHumanIdentityKey.CallUnary(ctx, req)
-}
-
-// NonHumanIdentityKeyServiceHandler is an implementation of the
-// identity.v1.NonHumanIdentityKeyService service.
-type NonHumanIdentityKeyServiceHandler interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
-	// outlasts the session, so the call needs what RegisterAgentMachine needs:
-	// a sign-in within the last five minutes, and a session the server still
-	// holds, read from the store on this call. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: the caller is not an active person, or is neither the
-	// agent's owner nor a project admin, or agent_user_id is not an active
-	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-	// sign-in is older than five minutes or the session has ended; sign in
-	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-	// project no longer admits the caller (an unverified email or identity, a
-	// missing date of birth, the access mode or the deny list).
-	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-	// email the account no longer holds.
-	CreateNonHumanIdentityKeyApproval(context.Context, *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error)
-	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
-	RegisterNonHumanIdentityKey(context.Context, *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error)
-	// Revoking an external_id whose key already stops at or before the
-	// deadline succeeds and changes nothing. Revoking an external_id that has
-	// no key ends it at once, whatever the deadline: a later
-	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
-	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
-	// an hour away.
-	RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error)
-	// Lists an agent's non-human identity keys for the person responsible for
-	// it. As for every action on an agent, the caller must be an active person
-	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank agent_user_id, a malformed after_key_id or a limit out of range.
-	// FAILED_PRECONDITION: the caller's account is not active.
-	ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error)
-	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
-	StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error)
-}
-
-// NewNonHumanIdentityKeyServiceHandler builds an HTTP handler from the service implementation. It
-// returns the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewNonHumanIdentityKeyServiceHandler(svc NonHumanIdentityKeyServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	nonHumanIdentityKeyServiceMethods := v1.File_identity_v1_identity_proto.Services().ByName("NonHumanIdentityKeyService").Methods()
-	nonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalHandler := connect.NewUnaryHandler(
-		NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure,
-		svc.CreateNonHumanIdentityKeyApproval,
-		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("CreateNonHumanIdentityKeyApproval")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
-		NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure,
-		svc.RegisterNonHumanIdentityKey,
-		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("RegisterNonHumanIdentityKey")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
-		NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure,
-		svc.RevokeNonHumanIdentityKey,
-		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("RevokeNonHumanIdentityKey")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nonHumanIdentityKeyServiceListNonHumanIdentityKeysHandler := connect.NewUnaryHandler(
-		NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure,
-		svc.ListNonHumanIdentityKeys,
-		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("ListNonHumanIdentityKeys")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nonHumanIdentityKeyServiceStopNonHumanIdentityKeyHandler := connect.NewUnaryHandler(
-		NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure,
-		svc.StopNonHumanIdentityKey,
-		connect.WithSchema(nonHumanIdentityKeyServiceMethods.ByName("StopNonHumanIdentityKey")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/identity.v1.NonHumanIdentityKeyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure:
-			nonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalHandler.ServeHTTP(w, r)
-		case NonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyProcedure:
-			nonHumanIdentityKeyServiceRegisterNonHumanIdentityKeyHandler.ServeHTTP(w, r)
-		case NonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyProcedure:
-			nonHumanIdentityKeyServiceRevokeNonHumanIdentityKeyHandler.ServeHTTP(w, r)
-		case NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure:
-			nonHumanIdentityKeyServiceListNonHumanIdentityKeysHandler.ServeHTTP(w, r)
-		case NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure:
-			nonHumanIdentityKeyServiceStopNonHumanIdentityKeyHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
-}
-
-// UnimplementedNonHumanIdentityKeyServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedNonHumanIdentityKeyServiceHandler struct{}
-
-func (UnimplementedNonHumanIdentityKeyServiceHandler) CreateNonHumanIdentityKeyApproval(context.Context, *connect.Request[v1.CreateNonHumanIdentityKeyApprovalRequest]) (*connect.Response[v1.CreateNonHumanIdentityKeyApprovalResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval is not implemented"))
-}
-
-func (UnimplementedNonHumanIdentityKeyServiceHandler) RegisterNonHumanIdentityKey(context.Context, *connect.Request[v1.RegisterNonHumanIdentityKeyRequest]) (*connect.Response[v1.RegisterNonHumanIdentityKeyResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey is not implemented"))
-}
-
-func (UnimplementedNonHumanIdentityKeyServiceHandler) RevokeNonHumanIdentityKey(context.Context, *connect.Request[v1.RevokeNonHumanIdentityKeyRequest]) (*connect.Response[v1.RevokeNonHumanIdentityKeyResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey is not implemented"))
-}
-
-func (UnimplementedNonHumanIdentityKeyServiceHandler) ListNonHumanIdentityKeys(context.Context, *connect.Request[v1.ListNonHumanIdentityKeysRequest]) (*connect.Response[v1.ListNonHumanIdentityKeysResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys is not implemented"))
-}
-
-func (UnimplementedNonHumanIdentityKeyServiceHandler) StopNonHumanIdentityKey(context.Context, *connect.Request[v1.StopNonHumanIdentityKeyRequest]) (*connect.Response[v1.StopNonHumanIdentityKeyResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey is not implemented"))
 }

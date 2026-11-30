@@ -100,6 +100,18 @@ const (
 	IdentityService_DeactivateAgent_FullMethodName                        = "/identity.v1.IdentityService/DeactivateAgent"
 	IdentityService_ReactivateAgent_FullMethodName                        = "/identity.v1.IdentityService/ReactivateAgent"
 	IdentityService_DeleteAgent_FullMethodName                            = "/identity.v1.IdentityService/DeleteAgent"
+	IdentityService_AddNonHumanIdentityKey_FullMethodName                 = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
+	IdentityService_ListNonHumanIdentityKeys_FullMethodName               = "/identity.v1.IdentityService/ListNonHumanIdentityKeys"
+	IdentityService_RevokeNonHumanIdentityKey_FullMethodName              = "/identity.v1.IdentityService/RevokeNonHumanIdentityKey"
+	IdentityService_RotateNonHumanIdentityKey_FullMethodName              = "/identity.v1.IdentityService/RotateNonHumanIdentityKey"
+	IdentityService_SignInNonHumanIdentity_FullMethodName                 = "/identity.v1.IdentityService/SignInNonHumanIdentity"
+	IdentityService_RenewNonHumanIdentitySession_FullMethodName           = "/identity.v1.IdentityService/RenewNonHumanIdentitySession"
+	IdentityService_ListNonHumanIdentitySessions_FullMethodName           = "/identity.v1.IdentityService/ListNonHumanIdentitySessions"
+	IdentityService_RevokeNonHumanIdentitySessions_FullMethodName         = "/identity.v1.IdentityService/RevokeNonHumanIdentitySessions"
+	IdentityService_SetNonHumanIdentityRole_FullMethodName                = "/identity.v1.IdentityService/SetNonHumanIdentityRole"
+	IdentityService_SetNonHumanIdentityAllowedNetworks_FullMethodName     = "/identity.v1.IdentityService/SetNonHumanIdentityAllowedNetworks"
+	IdentityService_SuspendNonHumanIdentities_FullMethodName              = "/identity.v1.IdentityService/SuspendNonHumanIdentities"
+	IdentityService_AddNonHumanIdentityTenantMember_FullMethodName        = "/identity.v1.IdentityService/AddNonHumanIdentityTenantMember"
 	IdentityService_RequestAdminHelp_FullMethodName                       = "/identity.v1.IdentityService/RequestAdminHelp"
 	IdentityService_ListHelpRequests_FullMethodName                       = "/identity.v1.IdentityService/ListHelpRequests"
 	IdentityService_ResolveHelpRequest_FullMethodName                     = "/identity.v1.IdentityService/ResolveHelpRequest"
@@ -419,6 +431,81 @@ type IdentityServiceClient interface {
 	DeactivateAgent(ctx context.Context, in *DeactivateAgentRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error)
 	ReactivateAgent(ctx context.Context, in *ReactivateAgentRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error)
 	DeleteAgent(ctx context.Context, in *DeleteAgentRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error)
+	// Adds a key the identity will sign in with: the one approval a human
+	// gives. For someone with authority over the identity. A human caller
+	// needs what registering any lasting authority needs, and more: a sign-in
+	// within the project's enrollment_reauth_max_age_seconds, a session the
+	// server still holds, a second factor proved on that session, and no
+	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
+	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// INVALID_ARGUMENT: a blank name, a key that is not a DER
+	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
+	// project's limits. FAILED_PRECONDITION: the identity already has two
+	// keys that work, or is not active. ALREADY_EXISTS: the project already
+	// holds that public key. The owner is emailed when someone else adds it.
+	AddNonHumanIdentityKey(ctx context.Context, in *AddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
+	// Lists an identity's keys, for someone with authority over it.
+	ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
+	// Revokes a key at once, for someone with authority over the identity.
+	// Sessions the key opened end with it. A key that has already stopped
+	// keeps its time and reason. NOT_FOUND: the identity has no such key.
+	RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
+	// Adds the identity's next key on the word of a key it holds now, and
+	// brings that key's expiry forward to the project's
+	// rotation_overlap_hours from now. The caller presents nothing but the
+	// assertion. Allowed once in 24 hours, only while the project's
+	// self_rotation is on, and never past two keys that work. The owner is
+	// emailed. UNAUTHENTICATED, with one message for every cause, as for
+	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
+	// identity rotated in the last 24 hours, or it already has two keys.
+	RotateNonHumanIdentityKey(ctx context.Context, in *RotateNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RotateNonHumanIdentityKeyResponse, error)
+	// Signs a non-human identity in: it presents nothing but an assertion
+	// signed with one of its keys, and receives an access token and a
+	// session. The project is resolved as for a human's sign-in and must be
+	// the assertion's. The session lives under the project's session policy.
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another audience, outside its time window, longer than 60 seconds or
+	// already used; a key that is unknown, revoked or expired; an identity
+	// that is not active; a network it may not sign in from; a tenant it is
+	// not an active member of. The audit log records which.
+	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
+	// address.
+	SignInNonHumanIdentity(ctx context.Context, in *SignInNonHumanIdentityRequest, opts ...grpc.CallOption) (*SignInNonHumanIdentityResponse, error)
+	// Extends a live session and returns a new access token for it, on a new
+	// assertion that names the session in sid. It is checked as a sign-in is,
+	// and the session must be within the project's idle and absolute limits.
+	// UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that
+	// has ended or is not the identity's.
+	RenewNonHumanIdentitySession(ctx context.Context, in *RenewNonHumanIdentitySessionRequest, opts ...grpc.CallOption) (*RenewNonHumanIdentitySessionResponse, error)
+	// Lists an identity's live sessions, for someone with authority over it.
+	// The identity lists its own with ListMySessions.
+	ListNonHumanIdentitySessions(ctx context.Context, in *ListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error)
+	// Ends one of an identity's sessions, or all of them, for someone with
+	// authority over it. The identity ends its own with Logout, RevokeSession
+	// and RevokeAllSessions.
+	RevokeNonHumanIdentitySessions(ctx context.Context, in *RevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error)
+	// Sets an identity's project role, for someone with authority over it.
+	// Nobody gives a role above their own, and "admin" is refused unless the
+	// project's allow_admin_roles is on. PERMISSION_DENIED: either of those.
+	SetNonHumanIdentityRole(ctx context.Context, in *SetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error)
+	// Sets the networks an identity may sign in from, for someone with
+	// authority over it. INVALID_ARGUMENT: more than 32 entries, or one that
+	// is not a canonical CIDR.
+	SetNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	// Suspends many non-human identities at once and ends their sessions.
+	// project: a project admin or the operator. owner_user_id: that human, a
+	// project admin or the operator. tenant_id: an owner or admin of that
+	// tenant, a project admin or the operator; it suspends the identities'
+	// membership of the tenant, not the identities. Each is reactivated one
+	// by one, as any suspended account or member is.
+	SuspendNonHumanIdentities(ctx context.Context, in *SuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error)
+	// Adds a non-human identity of the project to a tenant by its id, as a
+	// member, for an owner or admin of the tenant. There is no invitation: it
+	// has no mailbox to accept one from. Its role is then set as a human
+	// member's is; an owner or admin role is refused unless the project's
+	// allow_admin_roles is on.
+	AddNonHumanIdentityTenantMember(ctx context.Context, in *AddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityTenantMemberResponse, error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(ctx context.Context, in *RequestAdminHelpRequest, opts ...grpc.CallOption) (*RequestAdminHelpResponse, error)
 	ListHelpRequests(ctx context.Context, in *ListHelpRequestsRequest, opts ...grpc.CallOption) (*ListHelpRequestsResponse, error)
@@ -2140,6 +2227,126 @@ func (c *identityServiceClient) DeleteAgent(ctx context.Context, in *DeleteAgent
 	return out, nil
 }
 
+func (c *identityServiceClient) AddNonHumanIdentityKey(ctx context.Context, in *AddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AddNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNonHumanIdentityKeysResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateNonHumanIdentityKey(ctx context.Context, in *RotateNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RotateNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SignInNonHumanIdentity(ctx context.Context, in *SignInNonHumanIdentityRequest, opts ...grpc.CallOption) (*SignInNonHumanIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignInNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SignInNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RenewNonHumanIdentitySession(ctx context.Context, in *RenewNonHumanIdentitySessionRequest, opts ...grpc.CallOption) (*RenewNonHumanIdentitySessionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RenewNonHumanIdentitySessionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RenewNonHumanIdentitySession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListNonHumanIdentitySessions(ctx context.Context, in *ListNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNonHumanIdentitySessionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeNonHumanIdentitySessions(ctx context.Context, in *RevokeNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeNonHumanIdentitySessionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetNonHumanIdentityRole(ctx context.Context, in *SetNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetNonHumanIdentityRoleResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetNonHumanIdentityRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetNonHumanIdentityAllowedNetworksResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetNonHumanIdentityAllowedNetworks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SuspendNonHumanIdentities(ctx context.Context, in *SuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SuspendNonHumanIdentitiesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SuspendNonHumanIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AddNonHumanIdentityTenantMember(ctx context.Context, in *AddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityTenantMemberResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddNonHumanIdentityTenantMemberResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AddNonHumanIdentityTenantMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) RequestAdminHelp(ctx context.Context, in *RequestAdminHelpRequest, opts ...grpc.CallOption) (*RequestAdminHelpResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RequestAdminHelpResponse)
@@ -3627,6 +3834,81 @@ type IdentityServiceServer interface {
 	DeactivateAgent(context.Context, *DeactivateAgentRequest) (*DeactivateAgentResponse, error)
 	ReactivateAgent(context.Context, *ReactivateAgentRequest) (*ReactivateAgentResponse, error)
 	DeleteAgent(context.Context, *DeleteAgentRequest) (*DeleteAgentResponse, error)
+	// Adds a key the identity will sign in with: the one approval a human
+	// gives. For someone with authority over the identity. A human caller
+	// needs what registering any lasting authority needs, and more: a sign-in
+	// within the project's enrollment_reauth_max_age_seconds, a session the
+	// server still holds, a second factor proved on that session, and no
+	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
+	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// INVALID_ARGUMENT: a blank name, a key that is not a DER
+	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
+	// project's limits. FAILED_PRECONDITION: the identity already has two
+	// keys that work, or is not active. ALREADY_EXISTS: the project already
+	// holds that public key. The owner is emailed when someone else adds it.
+	AddNonHumanIdentityKey(context.Context, *AddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
+	// Lists an identity's keys, for someone with authority over it.
+	ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
+	// Revokes a key at once, for someone with authority over the identity.
+	// Sessions the key opened end with it. A key that has already stopped
+	// keeps its time and reason. NOT_FOUND: the identity has no such key.
+	RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
+	// Adds the identity's next key on the word of a key it holds now, and
+	// brings that key's expiry forward to the project's
+	// rotation_overlap_hours from now. The caller presents nothing but the
+	// assertion. Allowed once in 24 hours, only while the project's
+	// self_rotation is on, and never past two keys that work. The owner is
+	// emailed. UNAUTHENTICATED, with one message for every cause, as for
+	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
+	// identity rotated in the last 24 hours, or it already has two keys.
+	RotateNonHumanIdentityKey(context.Context, *RotateNonHumanIdentityKeyRequest) (*RotateNonHumanIdentityKeyResponse, error)
+	// Signs a non-human identity in: it presents nothing but an assertion
+	// signed with one of its keys, and receives an access token and a
+	// session. The project is resolved as for a human's sign-in and must be
+	// the assertion's. The session lives under the project's session policy.
+	// UNAUTHENTICATED, with one message for every cause: an assertion that is
+	// malformed, of another type or algorithm, signed by another key, for
+	// another audience, outside its time window, longer than 60 seconds or
+	// already used; a key that is unknown, revoked or expired; an identity
+	// that is not active; a network it may not sign in from; a tenant it is
+	// not an active member of. The audit log records which.
+	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
+	// address.
+	SignInNonHumanIdentity(context.Context, *SignInNonHumanIdentityRequest) (*SignInNonHumanIdentityResponse, error)
+	// Extends a live session and returns a new access token for it, on a new
+	// assertion that names the session in sid. It is checked as a sign-in is,
+	// and the session must be within the project's idle and absolute limits.
+	// UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that
+	// has ended or is not the identity's.
+	RenewNonHumanIdentitySession(context.Context, *RenewNonHumanIdentitySessionRequest) (*RenewNonHumanIdentitySessionResponse, error)
+	// Lists an identity's live sessions, for someone with authority over it.
+	// The identity lists its own with ListMySessions.
+	ListNonHumanIdentitySessions(context.Context, *ListNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error)
+	// Ends one of an identity's sessions, or all of them, for someone with
+	// authority over it. The identity ends its own with Logout, RevokeSession
+	// and RevokeAllSessions.
+	RevokeNonHumanIdentitySessions(context.Context, *RevokeNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error)
+	// Sets an identity's project role, for someone with authority over it.
+	// Nobody gives a role above their own, and "admin" is refused unless the
+	// project's allow_admin_roles is on. PERMISSION_DENIED: either of those.
+	SetNonHumanIdentityRole(context.Context, *SetNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error)
+	// Sets the networks an identity may sign in from, for someone with
+	// authority over it. INVALID_ARGUMENT: more than 32 entries, or one that
+	// is not a canonical CIDR.
+	SetNonHumanIdentityAllowedNetworks(context.Context, *SetNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	// Suspends many non-human identities at once and ends their sessions.
+	// project: a project admin or the operator. owner_user_id: that human, a
+	// project admin or the operator. tenant_id: an owner or admin of that
+	// tenant, a project admin or the operator; it suspends the identities'
+	// membership of the tenant, not the identities. Each is reactivated one
+	// by one, as any suspended account or member is.
+	SuspendNonHumanIdentities(context.Context, *SuspendNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error)
+	// Adds a non-human identity of the project to a tenant by its id, as a
+	// member, for an owner or admin of the tenant. There is no invitation: it
+	// has no mailbox to accept one from. Its role is then set as a human
+	// member's is; an owner or admin role is refused unless the project's
+	// allow_admin_roles is on.
+	AddNonHumanIdentityTenantMember(context.Context, *AddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error)
 	// Admin help (replaces self-serve ForgotPassword)
 	RequestAdminHelp(context.Context, *RequestAdminHelpRequest) (*RequestAdminHelpResponse, error)
 	ListHelpRequests(context.Context, *ListHelpRequestsRequest) (*ListHelpRequestsResponse, error)
@@ -4780,6 +5062,42 @@ func (UnimplementedIdentityServiceServer) ReactivateAgent(context.Context, *Reac
 }
 func (UnimplementedIdentityServiceServer) DeleteAgent(context.Context, *DeleteAgentRequest) (*DeleteAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteAgent not implemented")
+}
+func (UnimplementedIdentityServiceServer) AddNonHumanIdentityKey(context.Context, *AddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddNonHumanIdentityKey not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentityKeys not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentityKey not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateNonHumanIdentityKey(context.Context, *RotateNonHumanIdentityKeyRequest) (*RotateNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateNonHumanIdentityKey not implemented")
+}
+func (UnimplementedIdentityServiceServer) SignInNonHumanIdentity(context.Context, *SignInNonHumanIdentityRequest) (*SignInNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SignInNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) RenewNonHumanIdentitySession(context.Context, *RenewNonHumanIdentitySessionRequest) (*RenewNonHumanIdentitySessionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenewNonHumanIdentitySession not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListNonHumanIdentitySessions(context.Context, *ListNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentitySessions not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeNonHumanIdentitySessions(context.Context, *RevokeNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentitySessions not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetNonHumanIdentityRole(context.Context, *SetNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetNonHumanIdentityRole not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetNonHumanIdentityAllowedNetworks(context.Context, *SetNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetNonHumanIdentityAllowedNetworks not implemented")
+}
+func (UnimplementedIdentityServiceServer) SuspendNonHumanIdentities(context.Context, *SuspendNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SuspendNonHumanIdentities not implemented")
+}
+func (UnimplementedIdentityServiceServer) AddNonHumanIdentityTenantMember(context.Context, *AddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddNonHumanIdentityTenantMember not implemented")
 }
 func (UnimplementedIdentityServiceServer) RequestAdminHelp(context.Context, *RequestAdminHelpRequest) (*RequestAdminHelpResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RequestAdminHelp not implemented")
@@ -6646,6 +6964,222 @@ func _IdentityService_DeleteAgent_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IdentityServiceServer).DeleteAgent(ctx, req.(*DeleteAgentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AddNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AddNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AddNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AddNonHumanIdentityKey(ctx, req.(*AddNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListNonHumanIdentityKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNonHumanIdentityKeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListNonHumanIdentityKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListNonHumanIdentityKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListNonHumanIdentityKeys(ctx, req.(*ListNonHumanIdentityKeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentityKey(ctx, req.(*RevokeNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateNonHumanIdentityKey(ctx, req.(*RotateNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SignInNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignInNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SignInNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SignInNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SignInNonHumanIdentity(ctx, req.(*SignInNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RenewNonHumanIdentitySession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenewNonHumanIdentitySessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RenewNonHumanIdentitySession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RenewNonHumanIdentitySession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RenewNonHumanIdentitySession(ctx, req.(*RenewNonHumanIdentitySessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListNonHumanIdentitySessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNonHumanIdentitySessionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListNonHumanIdentitySessions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListNonHumanIdentitySessions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListNonHumanIdentitySessions(ctx, req.(*ListNonHumanIdentitySessionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeNonHumanIdentitySessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeNonHumanIdentitySessionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentitySessions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeNonHumanIdentitySessions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeNonHumanIdentitySessions(ctx, req.(*RevokeNonHumanIdentitySessionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetNonHumanIdentityRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetNonHumanIdentityRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetNonHumanIdentityRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetNonHumanIdentityRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetNonHumanIdentityRole(ctx, req.(*SetNonHumanIdentityRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetNonHumanIdentityAllowedNetworks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetNonHumanIdentityAllowedNetworksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetNonHumanIdentityAllowedNetworks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetNonHumanIdentityAllowedNetworks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetNonHumanIdentityAllowedNetworks(ctx, req.(*SetNonHumanIdentityAllowedNetworksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SuspendNonHumanIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SuspendNonHumanIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SuspendNonHumanIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SuspendNonHumanIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SuspendNonHumanIdentities(ctx, req.(*SuspendNonHumanIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AddNonHumanIdentityTenantMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddNonHumanIdentityTenantMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AddNonHumanIdentityTenantMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AddNonHumanIdentityTenantMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AddNonHumanIdentityTenantMember(ctx, req.(*AddNonHumanIdentityTenantMemberRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9322,6 +9856,54 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IdentityService_DeleteAgent_Handler,
 		},
 		{
+			MethodName: "AddNonHumanIdentityKey",
+			Handler:    _IdentityService_AddNonHumanIdentityKey_Handler,
+		},
+		{
+			MethodName: "ListNonHumanIdentityKeys",
+			Handler:    _IdentityService_ListNonHumanIdentityKeys_Handler,
+		},
+		{
+			MethodName: "RevokeNonHumanIdentityKey",
+			Handler:    _IdentityService_RevokeNonHumanIdentityKey_Handler,
+		},
+		{
+			MethodName: "RotateNonHumanIdentityKey",
+			Handler:    _IdentityService_RotateNonHumanIdentityKey_Handler,
+		},
+		{
+			MethodName: "SignInNonHumanIdentity",
+			Handler:    _IdentityService_SignInNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "RenewNonHumanIdentitySession",
+			Handler:    _IdentityService_RenewNonHumanIdentitySession_Handler,
+		},
+		{
+			MethodName: "ListNonHumanIdentitySessions",
+			Handler:    _IdentityService_ListNonHumanIdentitySessions_Handler,
+		},
+		{
+			MethodName: "RevokeNonHumanIdentitySessions",
+			Handler:    _IdentityService_RevokeNonHumanIdentitySessions_Handler,
+		},
+		{
+			MethodName: "SetNonHumanIdentityRole",
+			Handler:    _IdentityService_SetNonHumanIdentityRole_Handler,
+		},
+		{
+			MethodName: "SetNonHumanIdentityAllowedNetworks",
+			Handler:    _IdentityService_SetNonHumanIdentityAllowedNetworks_Handler,
+		},
+		{
+			MethodName: "SuspendNonHumanIdentities",
+			Handler:    _IdentityService_SuspendNonHumanIdentities_Handler,
+		},
+		{
+			MethodName: "AddNonHumanIdentityTenantMember",
+			Handler:    _IdentityService_AddNonHumanIdentityTenantMember_Handler,
+		},
+		{
 			MethodName: "RequestAdminHelp",
 			Handler:    _IdentityService_RequestAdminHelp_Handler,
 		},
@@ -9840,401 +10422,6 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetProjectEmailDelivery",
 			Handler:    _IdentityService_GetProjectEmailDelivery_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "identity/v1/identity.proto",
-}
-
-const (
-	NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName = "/identity.v1.NonHumanIdentityKeyService/CreateNonHumanIdentityKeyApproval"
-	NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName       = "/identity.v1.NonHumanIdentityKeyService/RegisterNonHumanIdentityKey"
-	NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName         = "/identity.v1.NonHumanIdentityKeyService/RevokeNonHumanIdentityKey"
-	NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName          = "/identity.v1.NonHumanIdentityKeyService/ListNonHumanIdentityKeys"
-	NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName           = "/identity.v1.NonHumanIdentityKeyService/StopNonHumanIdentityKey"
-)
-
-// NonHumanIdentityKeyServiceClient is the client API for NonHumanIdentityKeyService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// NonHumanIdentityKeyService is served only while
-// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
-// has two callers.
-//
-// A provisioning service calls RegisterNonHumanIdentityKey and
-// RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
-// credential ("<public id>.<secret>") in the
-// X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
-// project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
-// credential (AdminRevokeProjectCredential) stops every key it registered:
-// each is refused at its next challenge or exchange, and is not brought back
-// by another credential.
-//
-// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
-// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
-// token in the Authorization header.
-type NonHumanIdentityKeyServiceClient interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
-	// outlasts the session, so the call needs what RegisterAgentMachine needs:
-	// a sign-in within the last five minutes, and a session the server still
-	// holds, read from the store on this call. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: the caller is not an active person, or is neither the
-	// agent's owner nor a project admin, or agent_user_id is not an active
-	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-	// sign-in is older than five minutes or the session has ended; sign in
-	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-	// project no longer admits the caller (an unverified email or identity, a
-	// missing date of birth, the access mode or the deny list).
-	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-	// email the account no longer holds.
-	CreateNonHumanIdentityKeyApproval(ctx context.Context, in *CreateNonHumanIdentityKeyApprovalRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityKeyApprovalResponse, error)
-	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
-	RegisterNonHumanIdentityKey(ctx context.Context, in *RegisterNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RegisterNonHumanIdentityKeyResponse, error)
-	// Revoking an external_id whose key already stops at or before the
-	// deadline succeeds and changes nothing. Revoking an external_id that has
-	// no key ends it at once, whatever the deadline: a later
-	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
-	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
-	// an hour away.
-	RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
-	// Lists an agent's non-human identity keys for the person responsible for
-	// it. As for every action on an agent, the caller must be an active person
-	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank agent_user_id, a malformed after_key_id or a limit out of range.
-	// FAILED_PRECONDITION: the caller's account is not active.
-	ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
-	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
-	StopNonHumanIdentityKey(ctx context.Context, in *StopNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*StopNonHumanIdentityKeyResponse, error)
-}
-
-type nonHumanIdentityKeyServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewNonHumanIdentityKeyServiceClient(cc grpc.ClientConnInterface) NonHumanIdentityKeyServiceClient {
-	return &nonHumanIdentityKeyServiceClient{cc}
-}
-
-func (c *nonHumanIdentityKeyServiceClient) CreateNonHumanIdentityKeyApproval(ctx context.Context, in *CreateNonHumanIdentityKeyApprovalRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityKeyApprovalResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateNonHumanIdentityKeyApprovalResponse)
-	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *nonHumanIdentityKeyServiceClient) RegisterNonHumanIdentityKey(ctx context.Context, in *RegisterNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RegisterNonHumanIdentityKeyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RegisterNonHumanIdentityKeyResponse)
-	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *nonHumanIdentityKeyServiceClient) RevokeNonHumanIdentityKey(ctx context.Context, in *RevokeNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentityKeyResponse)
-	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *nonHumanIdentityKeyServiceClient) ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentityKeysResponse)
-	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *nonHumanIdentityKeyServiceClient) StopNonHumanIdentityKey(ctx context.Context, in *StopNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*StopNonHumanIdentityKeyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(StopNonHumanIdentityKeyResponse)
-	err := c.cc.Invoke(ctx, NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// NonHumanIdentityKeyServiceServer is the server API for NonHumanIdentityKeyService service.
-// All implementations must embed UnimplementedNonHumanIdentityKeyServiceServer
-// for forward compatibility.
-//
-// NonHumanIdentityKeyService is served only while
-// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
-// has two callers.
-//
-// A provisioning service calls RegisterNonHumanIdentityKey and
-// RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
-// credential ("<public id>.<secret>") in the
-// X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
-// project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
-// credential (AdminRevokeProjectCredential) stops every key it registered:
-// each is refused at its next challenge or exchange, and is not brought back
-// by another credential.
-//
-// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
-// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
-// token in the Authorization header.
-type NonHumanIdentityKeyServiceServer interface {
-	// Records that the signed-in person approves a non-human identity key for
-	// the agent under the labels. The approval is single use:
-	// RegisterNonHumanIdentityKey consumes it for one external_id, and it
-	// expires after 24 hours unused. It records who owns the agent, and
-	// registers nothing once the agent has another owner. The key it registers
-	// outlasts the session, so the call needs what RegisterAgentMachine needs:
-	// a sign-in within the last five minutes, and a session the server still
-	// holds, read from the store on this call. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: the caller is not an active person, or is neither the
-	// agent's owner nor a project admin, or agent_user_id is not an active
-	// agent account of the project; every such caller gets the same answer.
-	// INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-	// their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-	// sign-in is older than five minutes or the session has ended; sign in
-	// again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-	// project no longer admits the caller (an unverified email or identity, a
-	// missing date of birth, the access mode or the deny list).
-	// FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-	// recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-	// email the account no longer holds.
-	CreateNonHumanIdentityKeyApproval(context.Context, *CreateNonHumanIdentityKeyApprovalRequest) (*CreateNonHumanIdentityKeyApprovalResponse, error)
-	// Registering an external_id again with the same agent, labels, key,
-	// algorithm and approval returns the same key_id, even after the approval
-	// expired. FAILED_PRECONDITION: the external_id already has a different
-	// registration or was revoked, with a key or before it had one, or the key
-	// is registered under another external_id. PERMISSION_DENIED: the
-	// approval_id is blank, unknown, expired, used by another external_id,
-	// names another agent or a label the registration does not carry, or was
-	// made before the agent changed owner; an approval_id is never
-	// INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-	// outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-	// ECDSA P-256 key, or an agent_user_id that is not an active agent account
-	// of the project.
-	RegisterNonHumanIdentityKey(context.Context, *RegisterNonHumanIdentityKeyRequest) (*RegisterNonHumanIdentityKeyResponse, error)
-	// Revoking an external_id whose key already stops at or before the
-	// deadline succeeds and changes nothing. Revoking an external_id that has
-	// no key ends it at once, whatever the deadline: a later
-	// RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-	// INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
-	// NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
-	// an hour away.
-	RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
-	// Lists an agent's non-human identity keys for the person responsible for
-	// it. As for every action on an agent, the caller must be an active person
-	// who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-	// PERMISSION_DENIED: any other caller, with the same answer whether
-	// agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-	// blank agent_user_id, a malformed after_key_id or a limit out of range.
-	// FAILED_PRECONDITION: the caller's account is not active.
-	ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
-	// Stops one of an agent's non-human identity keys at once, for the callers
-	// ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-	// exchange is refused from this call; a token already issued keeps its own
-	// expiry, at most 300 seconds later. A key that has already stopped keeps
-	// its time, and one that is draining stops now. NOT_FOUND: the agent has no
-	// such key. A stopped key is never started again: approve and register a
-	// key under a new external_id.
-	StopNonHumanIdentityKey(context.Context, *StopNonHumanIdentityKeyRequest) (*StopNonHumanIdentityKeyResponse, error)
-	mustEmbedUnimplementedNonHumanIdentityKeyServiceServer()
-}
-
-// UnimplementedNonHumanIdentityKeyServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedNonHumanIdentityKeyServiceServer struct{}
-
-func (UnimplementedNonHumanIdentityKeyServiceServer) CreateNonHumanIdentityKeyApproval(context.Context, *CreateNonHumanIdentityKeyApprovalRequest) (*CreateNonHumanIdentityKeyApprovalResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateNonHumanIdentityKeyApproval not implemented")
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) RegisterNonHumanIdentityKey(context.Context, *RegisterNonHumanIdentityKeyRequest) (*RegisterNonHumanIdentityKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterNonHumanIdentityKey not implemented")
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) RevokeNonHumanIdentityKey(context.Context, *RevokeNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentityKey not implemented")
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentityKeys not implemented")
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) StopNonHumanIdentityKey(context.Context, *StopNonHumanIdentityKeyRequest) (*StopNonHumanIdentityKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method StopNonHumanIdentityKey not implemented")
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) mustEmbedUnimplementedNonHumanIdentityKeyServiceServer() {
-}
-func (UnimplementedNonHumanIdentityKeyServiceServer) testEmbeddedByValue() {}
-
-// UnsafeNonHumanIdentityKeyServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to NonHumanIdentityKeyServiceServer will
-// result in compilation errors.
-type UnsafeNonHumanIdentityKeyServiceServer interface {
-	mustEmbedUnimplementedNonHumanIdentityKeyServiceServer()
-}
-
-func RegisterNonHumanIdentityKeyServiceServer(s grpc.ServiceRegistrar, srv NonHumanIdentityKeyServiceServer) {
-	// If the following call pancis, it indicates UnimplementedNonHumanIdentityKeyServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&NonHumanIdentityKeyService_ServiceDesc, srv)
-}
-
-func _NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateNonHumanIdentityKeyApprovalRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NonHumanIdentityKeyServiceServer).CreateNonHumanIdentityKeyApproval(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NonHumanIdentityKeyServiceServer).CreateNonHumanIdentityKeyApproval(ctx, req.(*CreateNonHumanIdentityKeyApprovalRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RegisterNonHumanIdentityKeyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NonHumanIdentityKeyServiceServer).RegisterNonHumanIdentityKey(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NonHumanIdentityKeyServiceServer).RegisterNonHumanIdentityKey(ctx, req.(*RegisterNonHumanIdentityKeyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevokeNonHumanIdentityKeyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NonHumanIdentityKeyServiceServer).RevokeNonHumanIdentityKey(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NonHumanIdentityKeyServiceServer).RevokeNonHumanIdentityKey(ctx, req.(*RevokeNonHumanIdentityKeyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _NonHumanIdentityKeyService_ListNonHumanIdentityKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListNonHumanIdentityKeysRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NonHumanIdentityKeyServiceServer).ListNonHumanIdentityKeys(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NonHumanIdentityKeyService_ListNonHumanIdentityKeys_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NonHumanIdentityKeyServiceServer).ListNonHumanIdentityKeys(ctx, req.(*ListNonHumanIdentityKeysRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _NonHumanIdentityKeyService_StopNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(StopNonHumanIdentityKeyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NonHumanIdentityKeyServiceServer).StopNonHumanIdentityKey(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NonHumanIdentityKeyService_StopNonHumanIdentityKey_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NonHumanIdentityKeyServiceServer).StopNonHumanIdentityKey(ctx, req.(*StopNonHumanIdentityKeyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// NonHumanIdentityKeyService_ServiceDesc is the grpc.ServiceDesc for NonHumanIdentityKeyService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var NonHumanIdentityKeyService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "identity.v1.NonHumanIdentityKeyService",
-	HandlerType: (*NonHumanIdentityKeyServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "CreateNonHumanIdentityKeyApproval",
-			Handler:    _NonHumanIdentityKeyService_CreateNonHumanIdentityKeyApproval_Handler,
-		},
-		{
-			MethodName: "RegisterNonHumanIdentityKey",
-			Handler:    _NonHumanIdentityKeyService_RegisterNonHumanIdentityKey_Handler,
-		},
-		{
-			MethodName: "RevokeNonHumanIdentityKey",
-			Handler:    _NonHumanIdentityKeyService_RevokeNonHumanIdentityKey_Handler,
-		},
-		{
-			MethodName: "ListNonHumanIdentityKeys",
-			Handler:    _NonHumanIdentityKeyService_ListNonHumanIdentityKeys_Handler,
-		},
-		{
-			MethodName: "StopNonHumanIdentityKey",
-			Handler:    _NonHumanIdentityKeyService_StopNonHumanIdentityKey_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

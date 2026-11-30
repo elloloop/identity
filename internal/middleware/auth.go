@@ -162,18 +162,9 @@ var AuthExemptPaths = map[string]bool{
 	// MatchTenantMemberPhones is authenticated the same way, by the
 	// directory service, and never by a user's token.
 	"/identity.v1.IdentityService/MatchTenantMemberPhones": true,
-	// These two NonHumanIdentityKeyService calls are made by a provisioning
-	// service, a service holding a non_human_identity_key_provisioner project
-	// credential in X-Non-Human-Identity-Key-Provisioner-Key, which the
-	// service verifies and which selects the project. Its other calls,
-	// CreateNonHumanIdentityKeyApproval, ListNonHumanIdentityKeys and
-	// StopNonHumanIdentityKey, are a signed-in person's and stay behind the
-	// JWT.
-	"/identity.v1.NonHumanIdentityKeyService/RegisterNonHumanIdentityKey": true,
-	"/identity.v1.NonHumanIdentityKeyService/RevokeNonHumanIdentityKey":   true,
-	"/.well-known/jwks.json": true,
-	"/health":                true,
-	"/healthz":               true,
+	"/.well-known/jwks.json":                               true,
+	"/health":                                              true,
+	"/healthz":                                             true,
 	// The SAML IdP metadata is a public document an SP fetches to import the
 	// IdP's signing certificate; no caller of it holds a JWT.
 	SAMLMetadataPath: true,

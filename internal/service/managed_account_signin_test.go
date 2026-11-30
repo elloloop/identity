@@ -201,46 +201,6 @@ func TestIsEligibleAgentOwner_IsTheOneRule(t *testing.T) {
 	require.True(t, isAgentOAuthAdmissionRefusal(ErrPermissionDenied))
 }
 
-// A non-human identity key's tokens stand on its approver's standing: a managed
-// project admin who approved the key gets none for the agent while suspended
-// in the tenant, a failed read stays retryable, and a restored approver gets
-// them again. A managed lead's agent gets tokens only while the lead stands
-// in its tenant.
-func TestNonHumanIdentityKeyStandingBehind_ManagedApproverNeedsStanding(t *testing.T) {
-	repo := newFakeRepo()
-	lead := seedPerson(repo, "lead@example.com")
-	approver := seedPerson(repo, "admin@acme.example.com")
-	repo.mu.Lock()
-	approver.Role, approver.ManagedByTenantID, approver.SetUpAtMs = RoleAdmin, mTestTenant, 1
-	repo.mu.Unlock()
-	agent := seedAgent(repo, lead.ID)
-	reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
-	keys := &NonHumanIdentityKeyService{auth: newTestAuthService(t, repo).WithManagedMemberships(reader, tenantIn(TenantStatusClaimed)), base: repo}
-	key := &NonHumanIdentityKey{ApprovedByUserID: approver.ID, AgentOwnerUserID: lead.ID, AgentUserID: agent.ID}
-	ctx := managedScope(admitted())
-
-	require.NoError(t, standsErr(keys.standingBehind(ctx, key)))
-	reader.get = membershipIn(MembershipStatusSuspended)
-	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, key)), ErrUnauthenticated)
-	reader.get = func(string, string, string) (*TenantMembership, error) { return nil, errors.New("db down") }
-	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, key)), errManagedStandingUnread, "a failed read is not a refusal for good")
-	reader.get = membershipIn(MembershipStatusActive)
-	require.NoError(t, standsErr(keys.standingBehind(ctx, key)))
-
-	unwired := &NonHumanIdentityKeyService{auth: newTestAuthService(t, repo), base: repo}
-	require.ErrorIs(t, standsErr(unwired.standingBehind(ctx, key)), errManagedStandingUnread, "unwired, a managed approver fails closed")
-	require.Equal(t, ErrUnauthenticated, refusedExchange(ErrAccountNotActive))
-	require.NoError(t, refusedExchange(nil))
-
-	repo.mu.Lock()
-	lead.ManagedByTenantID, lead.SetUpAtMs = mTestTenant, 1
-	repo.mu.Unlock()
-	leadsKey := &NonHumanIdentityKey{ApprovedByUserID: lead.ID, AgentOwnerUserID: lead.ID, AgentUserID: agent.ID}
-	require.NoError(t, standsErr(keys.standingBehind(ctx, leadsKey)), "a managed lead in standing")
-	reader.get = membershipIn(MembershipStatusSuspended)
-	require.ErrorIs(t, standsErr(keys.standingBehind(ctx, leadsKey)), ErrUnauthenticated, "a suspended managed lead's agent gets no token")
-}
-
 func TestAgentOwnerStanding_IsTheOneRule(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo()).WithManagedMemberships(&managedMembershipsMock{get: membershipIn(MembershipStatusActive)}, tenantIn(TenantStatusClaimed))
 	ctx := managedScope(admitted())

@@ -1,0 +1,288 @@
+# ADR-0025 — Non-human identities are first-class identities
+
+## Status
+
+Accepted (2026-11-30), for v6.0.0.
+
+It supersedes:
+
+- [ADR-0014](./0014-agent-accounts.md) where that says an account that is
+  not a human's has no sign-in method and takes its standing from its owner.
+  The account, its owner and the transfer of ownership stand.
+- [ADR-0017](./0017-durable-agent-machine-access.md), whole. Agent machines
+  are removed.
+- [ADR-0024](./0024-non-human-identity-keys.md), whole. Keys registered by a
+  provisioning service are removed.
+
+It renames what [ADR-0016](./0016-delegated-agent-oauth.md) describes and
+leaves it standing: a non-human identity acting *for* a human, with that
+human's consent, under that human's session.
+
+## Context
+
+Until v6.0.0 an account that was not a human's could not sign in. It got a
+token in one of three ways, and each derived the token from a human:
+
+- a delegated OAuth grant (ADR-0016), bound to the human's session;
+- an agent machine its owner registered (ADR-0017);
+- a key a provisioning service registered with a human's approval
+  (ADR-0024).
+
+In all three the token was the owner's authority lent out. Every token asked
+again whether the owner was signed in, verified, admitted by the project's
+access mode and in standing, and an owner who changed a password or lost a
+mailbox stopped everything that ran in their name. Three stores, three
+protocols and three sets of revocation rules did nearly the same job, and
+none of them let a project treat a service account as an account: give it a
+role, put it in a tenant or a group, see its sessions, suspend it.
+
+The owner of the repository decided that a non-human identity holds its own
+credentials and signs in by itself; that a human approves once, when the
+credential is added; and that from then on it is an identity like any other,
+under the same controls as a human, with guardrails of its own.
+
+## Decision
+
+### 1. Kinds
+
+An account is `human` or `non_human` (`users.kind`; `USER_KIND_HUMAN = 1`,
+`USER_KIND_NON_HUMAN = 2`, the numbers the two kinds always had). Every
+access token carries `kind`, so an application can refuse non-human
+identities. A non-human identity's own tokens are of the same profile as a
+human's and pass the same verifier; nothing about them says who owns it.
+
+### 2. The record
+
+A non-human identity is a user row with an owner (a human of the same
+project), a display name, an avatar, a status, a project role (member by
+default) and tenant and group memberships. It has no email, phone, password,
+passkey, social or SAML link, second factor or username, and every sign-in
+method a human has keeps refusing it.
+
+### 3. Its only credentials are keys
+
+- ES256 (ECDSA P-256) and EdDSA (Ed25519). Identity stores the public key, as
+  its DER SubjectPublicKeyInfo, in the one canonical encoding. The private
+  key never leaves the identity's runtime. There is no password and no shared
+  secret, so nothing identity stores can sign in.
+- A key has an id, a name a human chose, an algorithm, a SHA-256 fingerprint,
+  who added it, when, when it expires, when it was last used, and when and
+  why it was revoked.
+- An identity has at most two keys that work: the one in use and, while it is
+  being replaced, the next. A public key is unique in its project, whether it
+  still works or not, so a key that was revoked cannot be enrolled again.
+- Every key expires. The longest life is a project setting.
+
+### 4. Enrollment is the one approval
+
+`AddNonHumanIdentityKey` is the only way a first key comes to exist. Its
+caller is the identity's owner, a project admin, or the operator. A human
+caller needs a sign-in within the project's `enrollment_reauth_max_age_seconds`,
+a session the store still holds, a second factor proved on that session, and
+no recovery hold. The call is audited and the owner is emailed when someone
+else made it. No unauthenticated call can add a first key.
+
+### 5. Rotation
+
+`RotateNonHumanIdentityKey` adds the next key on the word of the current one:
+an assertion, signed by a key that works, that carries the new public key. It
+is allowed while the project's `self_rotation` is on, once in 24 hours, and
+never past two keys that work. The signing key's expiry comes forward to the
+project's `rotation_overlap_hours` from now. It is audited and the owner is
+emailed. A stolen key can therefore add one key, once, and the owner hears of
+it; it cannot multiply.
+
+### 6. Sign-in
+
+`SignInNonHumanIdentity` takes one assertion, a JWT in compact form signed by
+one of the identity's keys.
+
+- Header: `alg` (`ES256` or `EdDSA`), `kid` (the key id) and `typ`
+  (`nhi-assertion+jwt`). The type is the assertion's own (RFC 8725 §3.11):
+  nothing else the key signs can be replayed as one, and a rotation is a
+  second type, `nhi-rotation+jwt`.
+- Claims: `iss` and `sub` are the identity's id. `aud` is one value, defined
+  once: the issuer of identity's tokens, then `/projects/`, then the project
+  id. `iat` and `exp` are whole seconds, `exp` at most 60 seconds after
+  `iat`. `jti` is 22 to 128 characters of the URL-safe alphabet, which holds
+  at least 128 bits. `tenant` optionally names a tenant to sign in to.
+- The server holds no challenge. An unauthenticated caller can therefore use
+  up nothing the identity needs.
+- The store judges the assertion, in one step and on its own clock: the key
+  is the identity's and works, the account is an active non-human identity,
+  now is within the window (from 10 seconds before `iat` until `exp`), and
+  the identity has not used the `jti` before.
+- The service also checks the feature switch, the identity's allowed
+  networks, the tenant membership asked for, and rate limits per identity and
+  per address.
+- It then opens a session and issues an access token that lasts the
+  project's `access_token_seconds`. **There is no refresh token.**
+- A failure is audited with its reason. The caller is told only that it was
+  refused.
+
+### 7. Sessions
+
+A human's session is its refresh token. A non-human identity has none, so its
+session is a record of its own, keyed by the `sid` its access tokens carry,
+beside the session record that access tokens are already checked against in
+`GATEWAY_REVOCATION_MODE=session`. The feature requires that mode, as
+enrollment already does: only there is a human's session, and its second
+factor, read from the store.
+
+- The session lives under the project's session policy: it ends an idle
+  timeout after its last renewal and an absolute timeout after it began.
+  Where the policy sets no idle timeout, the refresh-token lifetime stands in
+  for it, since that is what bounds a human's idle session.
+- `RenewNonHumanIdentitySession` takes a new assertion that names the session
+  in `sid`, is checked as a sign-in is, and returns a new access token.
+- Signing out and revoking sessions work as they do for a human: `Logout`,
+  `RevokeSession`, `RevokeAllSessions` and `ListMySessions` serve the
+  identity itself, and `ListNonHumanIdentitySessions` and
+  `RevokeNonHumanIdentitySessions` serve those with authority over it.
+  Revoking a key ends the sessions it opened.
+
+### 8. Controls, through one authorization chokepoint
+
+One function decides who has authority over a non-human identity X, and every
+call that acts on one goes through it.
+
+- X's owner, a project admin and the operator may do to X everything a
+  project admin can do to a human: get, list, update, deactivate, reactivate,
+  delete, set its role, list and revoke its sessions, list, add and revoke
+  its keys, confine it to networks, and transfer it.
+- An owner or admin of a tenant X belongs to has over X the tenant-level
+  controls they have over a human member: suspend, restore, remove, set its
+  tenant role. They add X to the tenant by its id; there is no invitation,
+  since X has no mailbox.
+- Groups take X by id. The admin user listing includes non-human identities
+  and filters by kind. The directory lookup and SCIM still leave them out:
+  they have no email.
+
+**Nobody gives a role above their own.** The plan this ADR records let an
+owner set X's role as a project admin can. An owner who is an ordinary member
+could then make an admin of an identity they control. So `admin`, for the
+project or a tenant, needs a caller who holds that role there (or the
+operator), and is refused for everyone unless the project's
+`allow_admin_roles` is on.
+
+A non-human identity has authority over no other. It creates none, owns none,
+accepts no transfer, adds and revokes no key but by rotating its own, and is
+never a platform admin.
+
+### 9. Owner and standing
+
+The owner is who answers for X, not what X runs on. The owner's sign-in
+state, email verification, identity verification and admission by the access
+mode do not affect X's sessions. The checks that derive standing from the
+owner stay on the delegated path alone (ADR-0016), where X borrows a human's
+authority and the human must still have it.
+
+- When the owner's account is deleted, X becomes unowned. It keeps working
+  for the project's `orphan_grace_days`, then is suspended unless someone has
+  taken it over. A project admin's transfer of an unowned identity takes
+  effect at once; any other transfer still needs the recipient's consent.
+- Suspending the owner does not suspend X. The kill switch does, when asked.
+
+### 10. Settings
+
+A project's `non_human_identities` section, each setting validated fail
+closed and described by the settings catalog:
+
+| Setting | Default | Range |
+|---|---|---|
+| `who_may_create` | `members` | `members`, `admins` |
+| `max_per_owner` | 25 | 1–500 |
+| `key_max_lifetime_days` | 90 | 1–365 |
+| `self_rotation` | true | |
+| `rotation_overlap_hours` | 24 | 1–168 |
+| `enrollment_reauth_max_age_seconds` | 300 | 60–900 |
+| `access_token_seconds` | 300 | 60–900 |
+| `dormant_suspend_days` | 90 | 0 (off), or 7–365 |
+| `orphan_grace_days` | 7 | 0–90 |
+| `allow_admin_roles` | false | |
+
+Per identity, `allowed_networks`: up to 32 CIDRs, none meaning any, matched
+against the client address the server already resolves through its trusted
+proxies.
+
+One server switch covers the accounts and their sign-in.
+
+### 11. Guardrails
+
+Each has a test.
+
+1. Keys only, ES256 and EdDSA; only public keys stored.
+2. Enrollment needs a human with authority, a recent sign-in, a second factor
+   and a live session, or the operator; audited; the owner emailed.
+3. Sign-in is a single-use signed assertion: 60 seconds, bound to its
+   audience, explicitly typed, replay-checked on the database clock,
+   rate-limited, failures audited.
+4. No bearer refresh token; short access tokens; renewal needs a new
+   signature and the session policy applies.
+5. A cap on a key's life, two keys at most, rotation signed by the current
+   key and rate-limited, an overlap window, the owner emailed.
+6. No escalation (decision 8).
+7. An unowned identity is suspended after the grace.
+8. A dormant identity is suspended after `dormant_suspend_days`.
+9. Kill switches: every non-human identity of the project, of one owner, or
+   in one tenant.
+10. Tokens carry `kind`.
+11. Everything is audited with the identity as actor.
+12. `allowed_networks` per identity.
+13. A cap on identities per owner, and a rate limit per address on every new
+    call.
+
+### 12. The store
+
+`service.NonHumanIdentityRepository` is the contract: keys and their limit,
+the one-time ids of assertions, sessions, per-identity state, the kill switch
+and the sweeps. Time is the store's own in every method, so replicas whose
+clocks differ agree. Postgres, SQLite and memory implement it alike and the
+conformance suite holds them to it. The sweeps skip a row another transaction
+holds, or take rows in one order, and so cannot deadlock.
+
+### 13. What is removed
+
+v6.0.0 is a breaking release and keeps no second way.
+
+- Agent machines: the calls, the engine and agent keys, their delegations,
+  introspection, tables, settings and documentation.
+- Keys registered by a provisioning service: approvals, the provisioner
+  credential kind, labels and external ids, challenges, revoked external ids
+  and the token profile.
+
+A migration revokes what these held and drops it. The accounts survive,
+without keys, and enroll one after the upgrade.
+
+## Consequences
+
+- A service that signed in through an agent machine or a provisioned key
+  must enroll a key and sign in with an assertion. Nothing carries over.
+- An application that authorizes by token must look at `kind` if it means to
+  treat humans and non-human identities differently: a non-human identity's
+  token is otherwise an ordinary access token, with a role.
+- A human who has no second factor cannot enroll a key. That is intended.
+- An identity's sessions no longer end when its owner signs out, changes a
+  password or is suspended. An operator who relied on that uses the kill
+  switch for the owner.
+- A deployment in `ttl` revocation mode cannot turn the feature on.
+- The assertion's `typ` values abbreviate the name. They are wire constants,
+  not identifiers; every identifier spells it out.
+
+## Alternatives considered
+
+- **Keep deriving standing from the owner.** Rejected: it is what made a
+  service account stop when a human changed a password, and it cannot express
+  an identity that outlives its creator's employment.
+- **A client secret, as OAuth client credentials have.** Rejected: a stored
+  secret can be stolen from the server and replayed from anywhere. A key
+  cannot.
+- **A refresh token.** Rejected: it is a bearer credential that lives as long
+  as the session. A renewal signed by the key costs the identity one
+  signature and leaves nothing to steal.
+- **A server challenge before each sign-in.** Rejected: anyone who knows an
+  identity's id could hold its pending challenges. A signed assertion with a
+  one-time id needs no state until it is accepted.
+- **Keep agent machines for machines that act as many identities.** Rejected:
+  each identity now signs in by itself, and a second protocol is a second set
+  of rules to keep right.

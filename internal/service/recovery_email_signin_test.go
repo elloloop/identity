@@ -140,8 +140,7 @@ func (r heldAgentStore) WithProject(string) Repository { return r }
 
 // heldGrants are the calls that hand out authority outlasting the session,
 // each asked for by session from userID's account: a delegation to an
-// agent, an agent machine and the agents it acts as, a non-human identity key's
-// approval, an OAuth client, a guardian's control over a child, an agent's
+// agent, an agent machine and the agents it acts as, an OAuth client, a guardian's control over a child, an agent's
 // new owner, and who belongs to a tenant and with what role.
 func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) map[string]func() error {
 	now := func() time.Time { return f.now }
@@ -151,7 +150,6 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 	if human.SignIn.SessionID == "" {
 		human.SignIn.SessionID = "sid-held"
 	}
-	keys := &NonHumanIdentityKeyService{auth: f.svc, base: f.repo}
 	members := NewMembershipService(newFakeInvitationStore(), newFakeMembershipStore(), newFakeTenantStore(), newFakeUserDirectory(), f.mailer, true, &config.Config{}, nil).WithAccounts(f.repo)
 	members.nowFunc = now
 	domains := NewDomainService(newFakeDomainStore(), newFakeTenantStore(), newFakeMembershipStore(), nil, &config.Config{}, nil).WithAccounts(f.repo)
@@ -171,10 +169,6 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 		},
 		"SelectAgentMachineAgents": func() error {
 			_, err := agents.SelectMachineAgents(f.ctx, human, "machine-1", 1, true, nil, nil)
-			return err
-		},
-		"CreateNonHumanIdentityKeyApproval": func() error {
-			_, err := keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, "agent-1", nil)
 			return err
 		},
 		"CreateOAuthClient": func() error {

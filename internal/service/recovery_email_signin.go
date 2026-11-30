@@ -162,7 +162,7 @@ func (s *AuthService) startRecoveryEmailSession(ctx context.Context, user *User,
 		detail: fmt.Sprintf("Someone signed in to your account with the recovery email %s. "+
 			"Until %s that session cannot add or remove an email address, phone number, second factor, passkey or linked provider, "+
 			"change your password or primary email, sign out your other sessions, or merge or delete the account. "+
-			"Nor can it hand out access that would outlast it: connect an agent or an agent machine, approve a non-human identity key for an agent, "+
+			"Nor can it hand out access that would outlast it: connect an agent or an agent machine, add a key to a non-human identity, "+
 			"change an OAuth client, manage a child's account, give an agent to someone else, "+
 			"change who belongs to your tenants or with what role, or, as a project admin, add accounts or set their roles or passwords. "+
 			"It can use the account in every other way, and after that time it can make these changes too. "+
