@@ -653,7 +653,10 @@ func (r *pgRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserI
 
 // SweepNonHumanIdentities takes every batch FOR UPDATE SKIP LOCKED: a row a
 // sign-in, a revocation or an account change holds is left for the next
-// sweep, so the sweep never waits on one and can be in no deadlock.
+// sweep, so the sweep never waits on one and can be in no deadlock. Each
+// batch is picked once, in a MATERIALIZED CTE, before it is deleted: a LIMIT
+// in an IN subquery may be evaluated again for each row the DELETE scans, and
+// delete more than the limit.
 func (r *pgRepository) SweepNonHumanIdentities(ctx context.Context, policy service.NonHumanIdentitySweepPolicy, limit int) (service.NonHumanIdentitySweep, error) {
 	const op = "SweepNonHumanIdentities"
 	var out service.NonHumanIdentitySweep
@@ -664,12 +667,14 @@ func (r *pgRepository) SweepNonHumanIdentities(ctx context.Context, policy servi
 		sql  string
 		args []any
 	}{
-		{`DELETE FROM non_human_identity_assertions WHERE project_id=$1 AND (identity_id,jti) IN (SELECT identity_id,jti FROM non_human_identity_assertions WHERE project_id=$1 AND expires_at_ms<=` + nonHumanIdentityClock + ` ORDER BY expires_at_ms,identity_id,jti LIMIT $2 FOR UPDATE SKIP LOCKED)`, []any{r.projectID, limit}},
-		{`DELETE FROM non_human_identity_keys WHERE project_id=$1 AND id IN (SELECT k.id FROM non_human_identity_keys k WHERE k.project_id=$1 AND ` + nonHumanIdentityKeyStops + `<` + nonHumanIdentityClock + `-$3::BIGINT ORDER BY ` + nonHumanIdentityKeyStops + `,k.id LIMIT $2 FOR UPDATE SKIP LOCKED)`, []any{r.projectID, limit, service.NonHumanIdentityKeyRetention.Milliseconds()}},
+		{`WITH doomed AS MATERIALIZED (SELECT identity_id,jti FROM non_human_identity_assertions WHERE project_id=$1 AND expires_at_ms<=` + nonHumanIdentityClock + ` ORDER BY expires_at_ms,identity_id,jti LIMIT $2 FOR UPDATE SKIP LOCKED)
+ DELETE FROM non_human_identity_assertions a USING doomed WHERE a.project_id=$1 AND a.identity_id=doomed.identity_id AND a.jti=doomed.jti`, []any{r.projectID, limit}},
+		{`WITH doomed AS MATERIALIZED (SELECT k.id FROM non_human_identity_keys k WHERE k.project_id=$1 AND ` + nonHumanIdentityKeyStops + `<` + nonHumanIdentityClock + `-$3::BIGINT ORDER BY ` + nonHumanIdentityKeyStops + `,k.id LIMIT $2 FOR UPDATE SKIP LOCKED)
+ DELETE FROM non_human_identity_keys k USING doomed WHERE k.project_id=$1 AND k.id=doomed.id`, []any{r.projectID, limit, service.NonHumanIdentityKeyRetention.Milliseconds()}},
 		{`WITH clock AS MATERIALIZED (SELECT ` + nonHumanIdentityClock + ` AS now_ms),
- gone AS (DELETE FROM non_human_identity_sessions WHERE project_id=$1 AND sid IN (
-  SELECT n.sid FROM non_human_identity_sessions n LEFT JOIN sessions s ON s.project_id=n.project_id AND s.sid=n.sid, clock
-   WHERE n.project_id=$1 AND ` + nonHumanIdentitySessionEnded + ` ORDER BY n.sid LIMIT $2 FOR UPDATE OF n SKIP LOCKED) RETURNING sid)
+ doomed AS MATERIALIZED (SELECT n.sid FROM non_human_identity_sessions n LEFT JOIN sessions s ON s.project_id=n.project_id AND s.sid=n.sid, clock
+   WHERE n.project_id=$1 AND ` + nonHumanIdentitySessionEnded + ` ORDER BY n.sid LIMIT $2 FOR UPDATE OF n SKIP LOCKED),
+ gone AS (DELETE FROM non_human_identity_sessions n USING doomed WHERE n.project_id=$1 AND n.sid=doomed.sid RETURNING n.sid)
  DELETE FROM sessions WHERE project_id=$1 AND sid IN (SELECT sid FROM gone)`, []any{r.projectID, limit}},
 	} {
 		if _, err := r.pool.Exec(ctx, statement.sql, statement.args...); err != nil {
