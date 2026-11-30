@@ -200,6 +200,18 @@ func newConsoleHandlerFixture(console string) *consoleHandlerFixture {
 // that acts on a project's non-human identities, built over the repository
 // the console reads; nil leaves it unwired.
 func newConsoleHandlerFixtureWith(console string, nonHumanIdentities func(*fakeRepo) *service.AuthService) *consoleHandlerFixture {
+	repo := newFakeRepo()
+	var identities *service.AuthService
+	if nonHumanIdentities != nil {
+		identities = nonHumanIdentities(repo)
+	}
+	return newConsoleHandlerFixtureOver(console, repo, identities)
+}
+
+// newConsoleHandlerFixtureOver is newConsoleHandlerFixture over repo, the
+// repository the console reads, with identities the service that acts on a
+// project's non-human identities (nil leaves it unwired).
+func newConsoleHandlerFixtureOver(console string, repo service.Repository, identities *service.AuthService) *consoleHandlerFixture {
 	store := newConsoleStore()
 	store.config[consoleTestProject] = `{"console": ` + console + `}`
 	users := consoleUsers{
@@ -207,12 +219,8 @@ func newConsoleHandlerFixtureWith(console string, nonHumanIdentities func(*fakeR
 		"user-unverified": {ID: "user-unverified", Email: "new@example.com"},
 		"user-other":      {ID: "user-other", Email: "other@example.com", EmailVerified: true},
 	}
-	db, repo := newFakeDB(), newFakeRepo()
+	db := newFakeDB()
 	auditLog := audit.NewLogger(nil, consoleTestProject, zap.NewNop())
-	var identities *service.AuthService
-	if nonHumanIdentities != nil {
-		identities = nonHumanIdentities(repo)
-	}
 	svc := service.NewProjectConsoleService(service.ProjectConsoleDeps{
 		DeveloperProjectID: consoleTestProject,
 		NonHumanIdentities: identities,

@@ -139,6 +139,8 @@ type connectMembershipStore struct {
 	upserted *service.TenantMembership
 	// active is what ListActiveTenantsForUser returns.
 	active []*service.UserTenant
+	// listed is what ListMembershipsForTenant returns.
+	listed []*service.TenantMembership
 	// changeErr, when set, is the store's answer to a change of a
 	// membership's status.
 	changeErr error
@@ -170,7 +172,7 @@ func (s *connectMembershipStore) ListMembershipsForUser(context.Context, string,
 }
 
 func (s *connectMembershipStore) ListMembershipsForTenant(context.Context, string, string) ([]*service.TenantMembership, error) {
-	return nil, nil
+	return s.listed, nil
 }
 
 // RemoveMembership mirrors the postgres store's last-owner rule for the one
