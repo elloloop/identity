@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // ── Fakes ──────────────────────────────────────────────────────────────
@@ -457,6 +458,21 @@ func (f *fakeMembershipStore) GrantMembership(ctx context.Context, m *TenantMemb
 	}
 	out, err := f.GetMembership(ctx, m.ProjectID, m.TenantID, m.UserID)
 	return out, err == nil, err
+}
+
+// GrantInvitedMembership mirrors the postgres store: the grant is made only
+// while the invitation's inviter is an active owner or admin of the tenant
+// whose role is at least the invitation's.
+func (f *fakeMembershipStore) GrantInvitedMembership(ctx context.Context, inv *TenantInvitation, userID string) (*TenantMembership, bool, error) {
+	inviter := f.byKey[f.key(inv.ProjectID, inv.TenantID, inv.InvitedBy)]
+	if inviter == nil || inviter.Status != MembershipStatusActive || !isAdminRole(inviter.Role) ||
+		fakeRoleRank[inviter.Role] < fakeRoleRank[inv.Role] {
+		return nil, false, ErrInviterMayNoLongerInvite
+	}
+	return f.GrantMembership(ctx, &TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: MembershipSourceInvited, Role: inv.Role, Status: MembershipStatusActive,
+	})
 }
 
 func (f *fakeMembershipStore) GetMembership(_ context.Context, projectID, tenantID, userID string) (*TenantMembership, error) {
@@ -1007,7 +1023,7 @@ func (f *domainFixture) seedPendingDomain(t *testing.T, projectID, tenantID, dom
 	return id
 }
 
-func TestVerifyDomain_SuccessClaimsTenantAndMakesCallerOwner(t *testing.T) {
+func TestVerifyDomain_SuccessClaimsTenantAndKeepsCallersOwnership(t *testing.T) {
 	f := newDomainFixture()
 	f.seedAdmin(testProject, testTenant, testCaller)
 	f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusLatent})
@@ -1078,6 +1094,138 @@ func TestVerifyDomain_FirstVerifierOnLatentTenantBecomesOwner(t *testing.T) {
 	m, _ := f.members.GetMembership(context.Background(), testProject, testTenant, testCaller)
 	require.NotNil(t, m)
 	require.Equal(t, RoleOwner, m.Role)
+}
+
+// Verifying a domain moves no tenant's ownership: a member keeps the role
+// they hold, whether the domain is verified for the first time or again while
+// its record is still published, and an admin is never made an owner.
+func TestVerifyDomain_AMemberKeepsTheirRole(t *testing.T) {
+	for _, tenantStatus := range []string{TenantStatusLatent, TenantStatusClaimed} {
+		for _, role := range []string{RoleAdmin, RoleOwner} {
+			t.Run(tenantStatus+"_"+role, func(t *testing.T) {
+				f := newDomainFixture()
+				f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: tenantStatus})
+				f.seedAdmin(testProject, testTenant, "owner-1")
+				_, err := f.members.UpsertMembership(context.Background(), &TenantMembership{
+					ProjectID: testProject, TenantID: testTenant, UserID: testCaller,
+					Source: MembershipSourceAdded, Role: role, Status: MembershipStatusActive,
+				})
+				require.NoError(t, err)
+				id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
+				_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
+				f.resolver.records[testDomain] = []string{want}
+
+				for range 2 {
+					got, err := f.svc.VerifyDomain(withProject(testProject), testCaller, SessionSignIn{}, id)
+					require.NoError(t, err)
+					require.Equal(t, DomainStatusVerified, got.Status)
+					m, err := f.members.GetMembership(context.Background(), testProject, testTenant, testCaller)
+					require.NoError(t, err)
+					require.Equal(t, role, m.Role, "verifying a domain changed the caller's role")
+				}
+				tnt, err := f.tenants.GetTenant(context.Background(), testProject, testTenant)
+				require.NoError(t, err)
+				require.Equal(t, TenantStatusClaimed, tnt.Status)
+			})
+		}
+	}
+}
+
+// Only the first verifier of a latent tenant nobody belongs to becomes its
+// owner; one racing it, who passed the same check, does not.
+func TestVerifyDomain_OnlyTheCallThatClaimsATenantMakesItsOwner(t *testing.T) {
+	f := newDomainFixture()
+	f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusLatent})
+	id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
+	_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
+	f.resolver.records[testDomain] = []string{want}
+	// Another call claimed the tenant after this one read it as latent.
+	f.svc.tenants = claimedAfterReadTenants{f.tenants}
+
+	_, err := f.svc.VerifyDomain(withProject(testProject), testCaller, SessionSignIn{}, id)
+	require.NoError(t, err)
+	m, err := f.members.GetMembership(context.Background(), testProject, testTenant, testCaller)
+	require.NoError(t, err)
+	require.Nil(t, m, "a verifier who did not claim the tenant was made its owner")
+}
+
+// claimedAfterReadTenants answers a latent-to-claimed move as one another
+// call has already made.
+type claimedAfterReadTenants struct{ *fakeTenantStore }
+
+func (claimedAfterReadTenants) SetTenantStatus(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
+}
+
+// A non-human identity is served by no domain call, whether it governs the
+// tenant as an admin or would bootstrap a latent one, and the refusal is
+// audited.
+func TestDomainService_RefusesANonHumanIdentity(t *testing.T) {
+	const bot = "user-bot"
+	for name, setup := range map[string]func(f *domainFixture){
+		"an_admin_of_a_claimed_tenant": func(f *domainFixture) {
+			f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusClaimed})
+			f.seedAdmin(testProject, testTenant, "owner-1")
+			_, err := f.members.UpsertMembership(context.Background(), &TenantMembership{
+				ProjectID: testProject, TenantID: testTenant, UserID: bot,
+				Source: MembershipSourceAdded, Role: RoleAdmin, Status: MembershipStatusActive,
+			})
+			require.NoError(t, err)
+		},
+		"the_first_verifier_of_a_latent_tenant": func(f *domainFixture) {
+			f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusLatent})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDomainFixture()
+			repo := newFakeRepo()
+			repo.users[bot] = &User{ID: bot, Kind: UserKindNonHuman, OwnerUserID: "owner-1", Role: RoleMember, Status: StatusActive}
+			writer := newRecordingAuditWriter()
+			f.svc.WithAccounts(repo).WithAudit(audit.NewLogger(writer, testProject, zap.NewNop()))
+			setup(f)
+			id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
+			_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
+			f.resolver.records[testDomain] = []string{want}
+			ctx := WithProjectScope(context.Background(), &ProjectScope{
+				ProjectID:          testProject,
+				NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
+			})
+
+			_, err := f.svc.VerifyDomain(ctx, bot, SessionSignIn{}, id)
+			require.ErrorIs(t, err, ErrPermissionDenied)
+			if name == "an_admin_of_a_claimed_tenant" {
+				_, err = f.svc.CreateDomain(ctx, bot, SessionSignIn{}, testTenant, "other.example.com", DomainVerificationDNSTXT)
+				require.ErrorIs(t, err, ErrPermissionDenied)
+				_, err = f.svc.ListTenantDomains(ctx, bot, SessionSignIn{}, testTenant)
+				require.ErrorIs(t, err, ErrPermissionDenied)
+				_, err = f.svc.SetDomainJoin(ctx, bot, SessionSignIn{}, id, true, "", "")
+				require.ErrorIs(t, err, ErrPermissionDenied)
+			}
+
+			d, err := f.domains.GetDomain(context.Background(), testProject, id)
+			require.NoError(t, err)
+			require.Equal(t, DomainStatusPending, d.Status, "a non-human identity verified a domain")
+			m, err := f.members.GetMembership(context.Background(), testProject, testTenant, bot)
+			require.NoError(t, err)
+			if m != nil {
+				require.Equal(t, RoleAdmin, m.Role)
+			}
+			require.Positive(t, writer.countByEventTypeAndDetail(string(audit.EventTenantAdminRefused), "reason", "non_human_domain"),
+				"the refusal is not audited")
+		})
+	}
+}
+
+// A domain service with no account directory cannot read who asks, so it
+// admits no first verifier either.
+func TestVerifyDomain_FirstVerifyWithoutAccountsIsUnavailable(t *testing.T) {
+	f := newDomainFixture()
+	f.svc.accounts = nil
+	f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusLatent})
+	id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
+
+	_, err := f.svc.VerifyDomain(withProject(testProject), testCaller, SessionSignIn{}, id)
+	require.ErrorIs(t, err, ErrServiceUnavailable)
 }
 
 func TestVerifyDomain_NonMemberRejectedOnClaimedTenant(t *testing.T) {
@@ -1287,8 +1435,7 @@ func TestVerifyDomain_PropagatesSetTenantStatusError(t *testing.T) {
 
 func TestVerifyDomain_PropagatesGrantMembershipError(t *testing.T) {
 	f := newDomainFixture()
-	f.seedAdmin(testProject, testTenant, testCaller)
-	f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusClaimed})
+	f.tenants.put(&Tenant{ID: testTenant, ProjectID: testProject, Status: TenantStatusLatent})
 	id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
 	_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
 	f.resolver.records[testDomain] = []string{want}

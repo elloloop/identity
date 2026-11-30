@@ -347,20 +347,20 @@ func TestAcceptTenantInvitation_ManagedSetupLink(t *testing.T) {
 		ID: "inv-ann", ProjectID: mTestProject, TenantID: mTestTenant, TokenHash: sha256Hex(raw),
 		Email: maAddress, Status: InvitationStatusAccepted, UserID: maUserID, DeliveryEmail: maDelivery, SetupEpoch: 1,
 	}
-	_, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, raw)
+	_, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, SessionSignIn{}, raw)
 	require.ErrorIs(t, err, ErrNotFound, "an account with no membership left gets none back")
 
 	f.seedMember(mTestProject, mTestTenant, maUserID, RoleMember)
-	m, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, raw)
+	m, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, SessionSignIn{}, raw)
 	require.NoError(t, err)
 	require.Equal(t, maUserID, m.UserID)
 
-	_, err = f.svc.AcceptTenantInvitation(managedScope(admitted()), mAdminID, raw)
+	_, err = f.svc.AcceptTenantInvitation(managedScope(admitted()), mAdminID, SessionSignIn{}, raw)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
 	storeErr := errors.New("db down")
 	f.memberships.getErr = storeErr
-	_, err = f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, raw)
+	_, err = f.svc.AcceptTenantInvitation(managedScope(admitted()), maUserID, SessionSignIn{}, raw)
 	require.ErrorIs(t, err, storeErr)
 }
 
@@ -510,7 +510,7 @@ func TestAcceptTenantInvitation_ManagedSetupLinkRefusesAnotherAccount(t *testing
 		}
 		const other = "user-someone-else"
 		f.users.put(mTestProject, other, maAddress)
-		_, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), other, raw)
+		_, err := f.svc.AcceptTenantInvitation(managedScope(admitted()), other, SessionSignIn{}, raw)
 		require.ErrorIs(t, err, ErrPermissionDenied, status)
 		m, err := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, other)
 		require.NoError(t, err, status)

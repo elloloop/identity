@@ -121,7 +121,7 @@ func TestGetTenantInvitation_LeavesTheTokenRedeemable(t *testing.T) {
 		_, err := f.svc.GetTenantInvitation(ctx, token)
 		require.NoError(t, err)
 	}
-	m, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, token)
+	m, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, token)
 	require.NoError(t, err)
 	require.Equal(t, mTestTenant, m.TenantID)
 

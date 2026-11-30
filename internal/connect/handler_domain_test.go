@@ -163,6 +163,13 @@ func (s *connectMembershipStore) GrantMembership(_ context.Context, m *service.T
 	return &cp, true, nil
 }
 
+func (s *connectMembershipStore) GrantInvitedMembership(ctx context.Context, inv *service.TenantInvitation, userID string) (*service.TenantMembership, bool, error) {
+	return s.GrantMembership(ctx, &service.TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: service.MembershipSourceInvited, Role: inv.Role,
+	})
+}
+
 func (s *connectMembershipStore) GetMembership(_ context.Context, _, _, _ string) (*service.TenantMembership, error) {
 	return s.member, nil
 }
@@ -444,8 +451,10 @@ func TestVerifyDomain_Handler_Success(t *testing.T) {
 	if resp.Msg.Domain.GetStatus() != service.DomainStatusVerified {
 		t.Fatalf("status = %q, want verified", resp.Msg.Domain.GetStatus())
 	}
-	if members.upserted == nil || members.upserted.Role != service.RoleOwner {
-		t.Fatalf("caller was not made an owner: %+v", members.upserted)
+	// The caller already owns the tenant, so verifying gives them nothing:
+	// ownership is granted only to the first verifier of a tenant with none.
+	if members.upserted != nil {
+		t.Fatalf("an existing owner's membership was rewritten: %+v", members.upserted)
 	}
 	if tenants.tenant.Status != service.TenantStatusClaimed {
 		t.Fatalf("tenant status = %q, want claimed", tenants.tenant.Status)

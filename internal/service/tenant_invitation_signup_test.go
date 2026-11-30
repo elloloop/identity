@@ -158,12 +158,13 @@ func TestSignUpWithTenantInvitation_TheInvitationIsThenAccepted(t *testing.T) {
 	memberships := newFakeMembershipStore()
 	tenants := newFakeTenantStore()
 	tenants.ensure(mTestProject, mTestTenant)
+	seedInviterOwner(memberships)
 	members := NewMembershipService(f.invitations, memberships, tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
 	before, err := memberships.ListMembershipsForUser(ctx, mTestProject, res.User.ID)
 	require.NoError(t, err)
 	require.Empty(t, before, "the account is in no tenant until it accepts")
 
-	m, err := members.AcceptTenantInvitation(ctx, res.User.ID, token)
+	m, err := members.AcceptTenantInvitation(ctx, res.User.ID, SessionSignIn{}, token)
 	require.NoError(t, err)
 	require.Equal(t, mTestTenant, m.TenantID)
 	require.Equal(t, RoleMember, m.Role)
@@ -406,8 +407,10 @@ func TestSignUpWithTenantInvitation_RefusedWhenTheTokenLeftTheEmail(t *testing.T
 		require.NoError(t, err)
 		tenants := newFakeTenantStore()
 		tenants.ensure(mTestProject, mTestTenant)
-		members := NewMembershipService(f.invitations, newFakeMembershipStore(), tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
-		m, err := members.AcceptTenantInvitation(ctx, id, token)
+		memberships := newFakeMembershipStore()
+		seedInviterOwner(memberships)
+		members := NewMembershipService(f.invitations, memberships, tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
+		m, err := members.AcceptTenantInvitation(ctx, id, SessionSignIn{}, token)
 		require.NoError(t, err)
 		require.Equal(t, mTestTenant, m.TenantID)
 		require.Equal(t, InvitationStatusAccepted, f.status("inv-1"))
@@ -498,4 +501,14 @@ func TestSignUpWithTenantInvitation_LookupFailuresAreReturned(t *testing.T) {
 			f.requireNoAccount(t)
 		})
 	}
+}
+
+// seedInviterOwner makes the inviter of the fixture's invitations, who must
+// still hold the authority to invite when one is accepted, an owner of the
+// tenant.
+func seedInviterOwner(memberships *fakeMembershipStore) {
+	_, _ = memberships.UpsertMembership(context.Background(), &TenantMembership{
+		ProjectID: mTestProject, TenantID: mTestTenant, UserID: mAdminID,
+		Source: MembershipSourceAdded, Role: RoleOwner, Status: MembershipStatusActive,
+	})
 }

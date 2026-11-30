@@ -1010,6 +1010,9 @@ func New(deps Deps) (*Built, error) {
 		// An invitation that appoints a project's owner is accepted like any
 		// account invitation, and the console decides what it grants.
 		authSvc.WithOwnerInvitations(consoleSvc)
+		// An invitation a console account sent is judged by the role it still
+		// holds in the project.
+		authSvc.WithConsoleMembers(consoleSvc)
 		// The console is the developer project's app, so the reset and
 		// verification links that project mails go to it.
 		authSvc.WithConsoleLinks(consoleSvc)

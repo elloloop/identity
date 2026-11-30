@@ -1761,6 +1761,8 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		if err := s.checkOwnerInvitation(ctx, inv, user); err != nil {
 			return nil, err
 		}
+	} else if err := s.requireInviterStillMayInvite(ctx, inv); err != nil {
+		return nil, err
 	}
 
 	// Enforce the project access mode (login/invite context) on the invitee.
@@ -1859,6 +1861,48 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		RefreshToken: refreshToken,
 		ExpiresIn:    s.accessTokenExpiresIn(user),
 	}, nil
+}
+
+// requireInviterStillMayInvite refuses inv, an account invitation of the
+// request's project, unless its inviter still holds a role that may give the
+// role inv carries (ErrInviterMayNoLongerInvite). An invitation is the
+// inviter's act, and it takes effect when it is accepted, so it never gives
+// more than they hold then: one sent as an admin is refused once its sender
+// is demoted, removed or deactivated. An invitation for a member needs the
+// inviter to hold the authority to invite at all, an admin's, so a demoted
+// admin's invitation lapses whatever role it carries.
+func (s *AuthService) requireInviterStillMayInvite(ctx context.Context, inv *InvitationRecord) error {
+	held, err := s.inviterRole(ctx, inv.InvitedBy)
+	if err != nil {
+		return err
+	}
+	if roleRank(held) < roleRank(RoleAdmin) || roleRank(held) < roleRank(inv.Role) {
+		return ErrInviterMayNoLongerInvite
+	}
+	return nil
+}
+
+// inviterRole is the role inviterID acts with now in the request's project, ""
+// when they act with none: an active account of the project, or a console
+// account that manages it.
+func (s *AuthService) inviterRole(ctx context.Context, inviterID string) (string, error) {
+	if inviterID == "" {
+		return "", nil
+	}
+	inviter, err := s.repo(ctx).GetUser(ctx, inviterID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", fmt.Errorf("fetch inviter: %w", err)
+	}
+	if inviter != nil {
+		if !isActiveStatus(inviter.Status) || inviter.MergedIntoUserID != "" {
+			return "", nil
+		}
+		return effectiveRole(ctx, inviter), nil
+	}
+	if s.consoleMembers == nil {
+		return "", nil
+	}
+	return s.consoleMembers.ConsoleMemberRole(ctx, s.projectID(ctx), inviterID)
 }
 
 // checkOwnerInvitation admits inv, an invitation an operator sent to make

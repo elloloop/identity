@@ -138,8 +138,8 @@ func TestMayExtendReach_RoleProvenanceAgainstTheOwner(t *testing.T) {
 	owner, projectAdmin := f.human(f.owner, nhiOwnerSID), f.human(f.admin, nhiAdminSID)
 
 	for name, tc := range map[string]struct {
-		grantedBy      string
-		countsAgainstO bool
+		grantedBy string
+		counts    bool
 	}{
 		"the operator":                     {OperatorActorID, true},
 		"the owner":                        {f.owner.ID, true},
@@ -154,13 +154,14 @@ func TestMayExtendReach_RoleProvenanceAgainstTheOwner(t *testing.T) {
 		f.svc.WithTenantReach(tenants)
 		tenants.hold(f.identity.ID, reachTenant, RoleAdmin, tc.grantedBy)
 
-		err := f.reachAs(owner)
-		if tc.countsAgainstO {
-			assert.ErrorIs(t, err, errReachAboveCaller, "granted by "+name+" counts against an owner who is no admin of the tenant")
-		} else {
-			assert.NoError(t, err, "granted by "+name+" does not count against the owner")
+		for who, caller := range map[string]NonHumanIdentityCaller{"the owner": owner, "a project admin": projectAdmin} {
+			err := f.reachAs(caller)
+			if tc.counts {
+				assert.ErrorIs(t, err, errReachAboveCaller, "granted by %s, it holds back %s, who is no admin of the tenant", name, who)
+			} else {
+				assert.NoError(t, err, "granted by %s, outside the rules, it holds back nobody: not %s", name, who)
+			}
 		}
-		assert.ErrorIs(t, f.reachAs(projectAdmin), errReachAboveCaller, "granted by "+name+" counts against a project admin who is no owner of the identity")
 		assert.NoError(t, f.reachAs(f.operator()), name)
 	}
 }
@@ -183,8 +184,8 @@ func TestMayExtendReach_ReadsTheGrantorsStandingNow(t *testing.T) {
 }
 
 // A console member holds no account in the project, so an identity with an
-// elevated tenant role, whatever the status of its membership or who granted
-// it, is beyond the console's reach; only the operator widens it.
+// elevated tenant role placed within the rules, whatever the status of its
+// membership, is beyond the console's reach; only the operator widens it.
 func TestMayExtendReach_ConsoleStopsAtAnyElevatedTenantRole(t *testing.T) {
 	f := newNHIFixture(t)
 	tenants := &reachTenants{}
@@ -193,7 +194,7 @@ func TestMayExtendReach_ConsoleStopsAtAnyElevatedTenantRole(t *testing.T) {
 
 	_, err := f.svc.AuthorizeTenantMemberAdd(f.ctx, console, f.identity.ID)
 	require.NoError(t, err, "no tenant role, no obstacle")
-	tenants.hold(f.identity.ID, reachTenant, RoleAdmin, "")
+	tenants.hold(f.identity.ID, reachTenant, RoleAdmin, f.admin.ID)
 	_, err = f.svc.AuthorizeTenantMemberAdd(f.ctx, console, f.identity.ID)
 	assert.ErrorIs(t, err, errReachAboveCaller)
 	assert.NoError(t, f.reachAs(f.operator()))

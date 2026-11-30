@@ -49,6 +49,11 @@ func TestAccountActor_AssignableRole(t *testing.T) {
 		{"an identity acting as an admin gives member", trusted, RoleMember, RoleMember, nil},
 		{"an identity still gives no owner", trusted, RoleOwner, "", ErrPermissionDenied},
 		{"an actor with no role is a member", accountActor{id: "x"}, RoleAdmin, "", ErrPermissionDenied},
+		{"a role is ranked once it is trimmed", member, " admin", "", ErrPermissionDenied},
+		{"a role is ranked once it is lowered", member, "\tAdmin\n", "", ErrPermissionDenied},
+		{"a trailing space is no way past the rank", member, "admin ", "", ErrPermissionDenied},
+		{"a guest gives no member", accountActor{id: "g", role: roleGuest}, RoleMember, "", ErrPermissionDenied},
+		{"a guest gives guest", accountActor{id: "g", role: roleGuest}, roleGuest, roleGuest, nil},
 	} {
 		got, err := c.actor.assignableRole(c.role)
 		if c.err != nil {
@@ -129,4 +134,15 @@ func TestNonHumanAdmin_InvitedRolesFollowTheSameRule(t *testing.T) {
 	_, err = f.admin.InviteUser(f.project, nhAdminHuman, SessionSignIn{}, "a@example.test", "A", "superuser", "", 0, false)
 	assert.ErrorIs(t, err, ErrInvalidArgument)
 	assert.Zero(t, f.writer.countByEventType(string(audit.EventUserInvited)))
+}
+
+// Roles are ordered guest, member, admin, owner; a name the project does not
+// know ranks as a member.
+func TestRoleRank_OrdersGuestBelowMember(t *testing.T) {
+	order := []string{roleGuest, RoleMember, RoleAdmin, RoleOwner}
+	for i := 1; i < len(order); i++ {
+		assert.Less(t, roleRank(order[i-1]), roleRank(order[i]), "%s ranks below %s", order[i-1], order[i])
+	}
+	assert.Equal(t, roleRank(RoleMember), roleRank(""), "no role ranks as a member")
+	assert.Equal(t, roleRank(roleGuest), roleRank("GUEST"), "rank ignores case")
 }

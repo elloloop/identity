@@ -64,6 +64,11 @@ var (
 	// by domain. Only RestoreTenantMember, or an operator's grant, lifts a
 	// suspension. Mapped to CodePermissionDenied.
 	ErrMemberSuspended = errors.New("your membership of this tenant is suspended; an owner or admin must restore it")
+	// ErrInviterMayNoLongerInvite refuses an invitation, to a tenant or to a
+	// project, whose inviter is gone or no longer holds a role that may give
+	// the invitation's role, so an invitation never gives more than the one
+	// who sent it still may. Mapped to CodePermissionDenied.
+	ErrInviterMayNoLongerInvite = fmt.Errorf("%w: the invitation's inviter may no longer give its role; ask an owner or admin to invite you again", ErrPermissionDenied)
 )
 
 // UserDirectory is the narrow user-lookup boundary MembershipService needs:
@@ -330,13 +335,16 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 // never here: once it is accepted, accepting it again returns its own
 // account's membership and nothing else, and any other caller, or a link
 // still pending, is refused.
-func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID, rawToken string) (*TenantMembership, error) {
+func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID string, signIn SessionSignIn, rawToken string) (*TenantMembership, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if callerID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
+		return nil, err
 	}
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
@@ -409,18 +417,13 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 		return nil, fmt.Errorf("%w: an invitation cannot give ownership; ask an owner to transfer it", ErrPermissionDenied)
 	}
 
-	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID:     projectID,
-		TenantID:      inv.TenantID,
-		UserID:        callerID,
-		Source:        MembershipSourceInvited,
-		Role:          inv.Role,
-		RoleGrantedBy: inv.InvitedBy,
-		Status:        MembershipStatusActive,
-	})
+	m, changed, err := s.memberships.GrantInvitedMembership(ctx, inv, callerID)
 	if err != nil {
-		if errors.Is(err, ErrMemberSuspended) {
+		switch {
+		case errors.Is(err, ErrMemberSuspended):
 			s.logAcceptRefused(ctx, projectID, callerID, inv, "member_suspended")
+		case errors.Is(err, ErrInviterMayNoLongerInvite):
+			s.logAcceptRefused(ctx, projectID, callerID, inv, "inviter_may_no_longer_invite")
 		}
 		return nil, err
 	}
@@ -972,6 +975,10 @@ type tenantAct struct {
 	// managed account's set-up or reset link). A non-human identity issues
 	// none: whoever runs it would hold a human's sign-in.
 	credential bool
+	// domain reports that the call registers, verifies or sets the joining of
+	// a tenant's email domain, which decides who may belong to the tenant and,
+	// for a first verifier, who owns it. A non-human identity does none.
+	domain bool
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -1118,6 +1125,8 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 		return refuse("admin_roles_off")
 	case c.act.credential:
 		return refuse("non_human_credential")
+	case c.act.domain:
+		return refuse("non_human_domain")
 	case c.act.ownership:
 		return refuse("non_human_ownership")
 	case roleRank(c.act.grant) > roleRank(RoleMember):

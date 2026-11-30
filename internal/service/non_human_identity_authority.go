@@ -184,10 +184,10 @@ var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least t
 // identity holds in tenants, the caller must hold an active role at least as
 // high in each.
 //
-// Against the identity's owner a tenant role counts only when it was granted
-// by someone the owner answers to (rolePlacedWithinReach): a tenant admin the
-// owner has no standing with could otherwise take the identity out of the
-// owner's reach by raising its role there.
+// A tenant role counts against a caller only when it was granted by someone
+// with authority over the identity (rolePlacedWithinReach): a tenant admin
+// with no standing over the identity could otherwise take it out of the reach
+// of its owner and of every project admin by raising its role there.
 func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
 	if a.isOperator() {
 		return true, nil
@@ -207,14 +207,12 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		if roleRank(t.Role) <= roleRank(RoleMember) {
 			continue
 		}
-		if a.owns(identity) {
-			counts, err := s.rolePlacedWithinReach(ctx, identity, t)
-			if err != nil {
-				return false, err
-			}
-			if !counts {
-				continue
-			}
+		counts, err := s.rolePlacedWithinReach(ctx, identity, t)
+		if err != nil {
+			return false, err
+		}
+		if !counts {
+			continue
 		}
 		if a.account == nil {
 			return false, nil
@@ -230,12 +228,13 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 	return true, nil
 }
 
-// rolePlacedWithinReach reports whether a tenant role of identity counts
-// against its owner: it was granted by the operator, by the owner itself, or
-// by an account that is a project admin when this is read. A role nobody is
-// recorded as having granted (one that predates the record), or whom the
-// project no longer lets grant, does not: it is not the owner's to be held
-// back by. It still counts against every other caller.
+// rolePlacedWithinReach reports whether a tenant role of identity counts in
+// the reach rule: it was granted by the operator, by the owner itself, or by
+// an account that is a project admin when this is read, each of whom has
+// authority over the identity. A role nobody is recorded as having granted
+// (one that predates the record), or granted by an account with no such
+// authority, holds back no caller: whoever placed it could otherwise lock the
+// identity's owner and the project's admins out of it.
 func (s *AuthService) rolePlacedWithinReach(ctx context.Context, identity *User, t *TenantRole) (bool, error) {
 	switch t.RoleGrantedBy {
 	case "":
@@ -304,8 +303,9 @@ func (a nonHumanIdentityAuthority) owns(identity *User) bool {
 }
 
 // roleRanks orders the roles a project or a tenant gives: a role outranks
-// those below it.
-var roleRanks = map[string]int{RoleMember: 0, RoleAdmin: 1, RoleOwner: 2}
+// those below it. A guest ranks below a member; a name it does not know
+// ranks as a member.
+var roleRanks = map[string]int{roleGuest: -1, RoleMember: 0, RoleAdmin: 1, RoleOwner: 2}
 
 func roleRank(role string) int { return roleRanks[strings.ToLower(role)] }
 

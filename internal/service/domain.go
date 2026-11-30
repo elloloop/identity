@@ -160,13 +160,15 @@ func (s *DomainService) CreateDomain(ctx context.Context, callerID string, signI
 }
 
 // VerifyDomain proves control of a pending domain and, on success, marks
-// the domain verified, claims its tenant when it is still latent, and makes
-// the caller an owner (an owner already keeps the membership they have).
+// the domain verified and claims its tenant when it is still latent.
 //
 // AuthZ: callerID must be an owner/admin member of the tenant — EXCEPT
 // when the tenant is still latent with no members yet, in which case
-// verification is open and the first verifier becomes its owner. A
-// suspended tenant verifies nothing: claiming it would lift the suspension.
+// verification is open and the first verifier becomes its owner. That is the
+// only way verifying makes anyone an owner: a member keeps the role they
+// hold, so verifying a domain, again or for the first time, moves no
+// tenant's ownership (it moves only by TransferTenantOwnership). A suspended
+// tenant verifies nothing: claiming it would lift the suspension.
 //
 // Every write here can move non-human identity governance (migration 0046), so
 // none is made that changes nothing: a failed check marks only an unverified
@@ -208,7 +210,8 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 		return nil, fmt.Errorf("%w: tenant", ErrNotFound)
 	}
 
-	if err := s.authorizeVerify(ctx, projectID, t, callerID, signIn); err != nil {
+	bootstrap, err := s.authorizeVerify(ctx, projectID, t, callerID, signIn)
+	if err != nil {
 		return nil, err
 	}
 
@@ -243,22 +246,17 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 		return nil, err
 	}
 	if t.Status == TenantStatusLatent {
-		if _, err := s.tenants.SetTenantStatus(ctx, projectID, t.ID, TenantStatusLatent, TenantStatusClaimed); err != nil {
+		claimed, err := s.tenants.SetTenantStatus(ctx, projectID, t.ID, TenantStatusLatent, TenantStatusClaimed)
+		if err != nil {
 			return nil, err
 		}
-	}
-	// A caller suspended since authorizeVerify passed keeps the suspension
-	// and gains no ownership; the domain they proved stays verified.
-	if _, _, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID:     projectID,
-		TenantID:      t.ID,
-		UserID:        callerID,
-		Source:        MembershipSourceAdded,
-		Role:          RoleOwner,
-		RoleGrantedBy: callerID,
-		Status:        MembershipStatusActive,
-	}); err != nil && !errors.Is(err, ErrMemberSuspended) {
-		return nil, err
+		// Only the call that claims a tenant nobody belongs to makes its
+		// verifier the owner, so of two racing first verifiers one does.
+		if bootstrap && claimed {
+			if err := s.grantFirstOwner(ctx, projectID, t.ID, callerID); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	verified, err := s.domains.GetDomain(ctx, projectID, d.ID)
@@ -290,28 +288,57 @@ func (s *DomainService) ListTenantDomains(ctx context.Context, callerID string, 
 
 // authorizeVerify enforces VerifyDomain's access rule: an owner/admin
 // member normally, but an open first-verify on a latent tenant that has no
-// members yet (the bootstrap case that makes the verifier its first owner).
-// A suspended tenant verifies nothing, since verifying would claim it and
-// lift the suspension: requireTenantAdmin refuses it, and it is not latent.
-func (s *DomainService) authorizeVerify(ctx context.Context, projectID string, t *Tenant, callerID string, signIn SessionSignIn) error {
-	_, err := s.requireTenantAdmin(ctx, projectID, t.ID, callerID, signIn)
+// members yet (the bootstrap case that makes the verifier its first owner),
+// which it reports as bootstrap. A suspended tenant verifies nothing, since
+// verifying would claim it and lift the suspension: requireTenantAdmin
+// refuses it, and it is not latent. A non-human identity bootstraps nothing:
+// it is held to the rule it is held to as an admin.
+func (s *DomainService) authorizeVerify(ctx context.Context, projectID string, t *Tenant, callerID string, signIn SessionSignIn) (bootstrap bool, err error) {
+	_, err = s.requireTenantAdmin(ctx, projectID, t.ID, callerID, signIn)
 	if err == nil {
-		return nil
+		return false, nil
 	}
-	if !errors.Is(err, ErrPermissionDenied) {
-		return err
-	}
-	if t.Status != TenantStatusLatent {
-		return err
+	if !errors.Is(err, ErrPermissionDenied) || t.Status != TenantStatusLatent {
+		return false, err
 	}
 	members, err := s.memberships.ListMembershipsForTenant(ctx, projectID, t.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(members) != 0 {
-		return ErrPermissionDenied
+		return false, ErrPermissionDenied
 	}
-	return nil
+	check := s.adminCheck()
+	if check.users == nil {
+		return false, fmt.Errorf("%w: the caller's account cannot be read", ErrServiceUnavailable)
+	}
+	caller, err := check.users.GetUserInProject(ctx, projectID, callerID)
+	if err != nil {
+		return false, err
+	}
+	if err := check.refuseNonHumanAuthority(ctx, projectID, t.ID, caller); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// grantFirstOwner makes callerID the owner of the tenant they just claimed.
+// A caller suspended since authorizeVerify passed keeps the suspension and
+// gains no ownership; the domain they proved stays verified.
+func (s *DomainService) grantFirstOwner(ctx context.Context, projectID, tenantID, callerID string) error {
+	_, _, err := s.memberships.GrantMembership(ctx, &TenantMembership{
+		ProjectID:     projectID,
+		TenantID:      tenantID,
+		UserID:        callerID,
+		Source:        MembershipSourceAdded,
+		Role:          RoleOwner,
+		RoleGrantedBy: callerID,
+		Status:        MembershipStatusActive,
+	})
+	if errors.Is(err, ErrMemberSuspended) {
+		return nil
+	}
+	return err
 }
 
 // recordAttempt counts one domain registration or verification by tenantID
@@ -349,13 +376,23 @@ func (s *DomainService) refuseHeldSession(ctx context.Context, projectID, caller
 }
 
 // requireTenantAdmin is authorizeTenantAdmin over this service's stores,
-// reading the caller's account from the account store (WithAccounts).
+// reading the caller's account from the account store (WithAccounts). Every
+// domain call decides who may belong to the tenant, which a non-human
+// identity never does (tenantAct.domain).
 func (s *DomainService) requireTenantAdmin(ctx context.Context, projectID, tenantID, callerID string, signIn SessionSignIn) (*TenantMembership, error) {
-	c := tenantAdminCheck{memberships: s.memberships, tenants: s.tenants, accounts: s.accounts, logger: s.logger}
+	return authorizeTenantAdmin(ctx, s.adminCheck(), projectID, tenantID, callerID, signIn)
+}
+
+// adminCheck is what authorizeTenantAdmin reads for a domain call.
+func (s *DomainService) adminCheck() tenantAdminCheck {
+	c := tenantAdminCheck{
+		memberships: s.memberships, tenants: s.tenants, accounts: s.accounts, logger: s.logger,
+		audit: s.audit, act: tenantAct{domain: true},
+	}
 	if s.accounts != nil {
 		c.users = RepositoryUserDirectory(s.accounts)
 	}
-	return authorizeTenantAdmin(ctx, c, projectID, tenantID, callerID, signIn)
+	return c
 }
 
 // checkDNSTXT resolves the domain's TXT records and confirms the

@@ -208,10 +208,12 @@ func (r tenantRoles) ListActiveTenantsForUser(_ context.Context, _, userID, _ st
 	return out, nil
 }
 
+// ListTenantRolesForUser answers each role as the operator granted it, a
+// grant within the rules that the reach rule honours.
 func (r tenantRoles) ListTenantRolesForUser(_ context.Context, _, userID string) ([]*TenantRole, error) {
 	var out []*TenantRole
 	for tenantID, role := range r[userID] {
-		out = append(out, &TenantRole{TenantID: tenantID, Role: role})
+		out = append(out, &TenantRole{TenantID: tenantID, Role: role, RoleGrantedBy: OperatorActorID})
 	}
 	return out, nil
 }

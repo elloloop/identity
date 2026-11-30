@@ -268,10 +268,11 @@ that a role the identity does not use now would otherwise slip through.
   refusal is audited. As a defence in depth, every tenant membership records
   who granted its role (the granting account's id, `operator` for the
   operator, and nothing for a membership that existed before this was
-  recorded), and a tenant role counts against the identity's owner only when
-  the operator, the owner or an account that is a project admin or owner now
-  granted it: one a stranger gave, or none, never puts the identity beyond
-  its owner, though it still counts against every other caller.
+  recorded), and a tenant role holds a caller back only when the operator,
+  the owner or an account that is a project admin or owner now granted it,
+  each of whom has authority over the identity: one a stranger gave, or one
+  nobody is recorded as giving, puts the identity beyond nobody, so whoever
+  placed it cannot lock out the identity's owner or the project's admins.
 
 **A change needs a session no recovery hold binds**, as every change that
 outlasts a session does; reading does not.

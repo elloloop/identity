@@ -136,3 +136,31 @@ func TestRedTeam_SignInRacingAKeyRevocationLeavesASessionUnderTheRevokedKey(t *t
 		}
 	}
 }
+
+// Accepting a transfer ends the identity's sessions "so the identity starts
+// anew under the owner who now answers for it", but leaves every key the
+// previous owner enrolled working: the previous owner, who holds those
+// private keys, signs straight back in as an identity it no longer answers
+// for.
+func TestRedTeam_TransferLeavesThePreviousOwnersKeysWorking(t *testing.T) {
+	s := startNonHumanIdentityStack(t)
+	ctx := context.Background()
+	alice := s.human(t, "alice", "member", true)
+	bob := s.human(t, "bob", "member", true)
+	identity := s.identity(t, alice)
+	key := newKey(t)
+	added, err := alice.client.AddNonHumanIdentityKey(ctx, connect.NewRequest(addKeyRequest(identity, key)))
+	require.NoError(t, err)
+	key.ID = added.Msg.GetKey().GetKeyId()
+	before := s.mustSignIn(t, identity, key)
+
+	_, err = alice.client.TransferNonHumanIdentity(ctx, connect.NewRequest(&identitypb.TransferNonHumanIdentityRequest{NonHumanIdentityId: identity, NewOwnerUserId: bob.id}))
+	require.NoError(t, err)
+	_, err = bob.client.AcceptNonHumanIdentityTransfer(ctx, connect.NewRequest(&identitypb.AcceptNonHumanIdentityTransferRequest{NonHumanIdentityId: identity}))
+	require.NoError(t, err)
+	_, err = s.AuthedClient(before.GetAccessToken()).GetCurrentUser(ctx, connect.NewRequest(&identitypb.GetCurrentUserRequest{}))
+	requireRefusedAs(t, "the session from before the transfer", err, connect.CodeUnauthenticated)
+
+	_, err = s.signIn(key.Sign(t, s.assertion(identity, key)))
+	requireRefusedAs(t, "the previous owner's key after the transfer", err, connect.CodeUnauthenticated)
+}

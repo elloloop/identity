@@ -193,13 +193,16 @@ func (s *MembershipService) ListJoinableTenants(ctx context.Context, callerID st
 // gets the same answer. A join is recorded as EventTenantJoinedByDomain,
 // once: of two joins racing for one account, one makes the membership and
 // records it, and the other returns it.
-func (s *MembershipService) JoinTenantByDomain(ctx context.Context, callerID, tenantID, ip, userAgent string) (*TenantMembership, error) {
+func (s *MembershipService) JoinTenantByDomain(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, ip, userAgent string) (*TenantMembership, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if callerID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
+		return nil, err
 	}
 	tenantID = strings.TrimSpace(tenantID)
 	if tenantID == "" {

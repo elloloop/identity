@@ -607,7 +607,7 @@ func TestCreateTenantInvitation_OneOpenInviteRevokesPrior(t *testing.T) {
 
 	// The first (revoked) token can no longer be accepted.
 	f.users.put(mTestProject, mInviteeID, mInvitee)
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, first.RawToken)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, first.RawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied, "a revoked invite is not redeemable")
 }
 
@@ -761,7 +761,7 @@ func TestAcceptTenantInvitation_MatchingEmailBecomesMember(t *testing.T) {
 	f.users.put(mTestProject, mInviteeID, "Invitee@Acme.com") // case-insensitive match
 	ctx := withProject(mTestProject)
 
-	m, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	m, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 	require.Equal(t, mInviteeID, m.UserID)
 	require.Equal(t, RoleAdmin, m.Role, "membership takes the invitation's role")
@@ -791,7 +791,7 @@ func TestAcceptTenantInvitation_OwnerInvitationIsRefused(t *testing.T) {
 	}
 	f.users.put(mTestProject, mInviteeID, mInvitee)
 
-	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	require.ErrorContains(t, err, "cannot give ownership")
 	stored, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
@@ -804,7 +804,7 @@ func TestAcceptTenantInvitation_WrongEmailDenied(t *testing.T) {
 	f.users.put(mTestProject, "user-eve", "eve@evil.com") // does NOT match the invitee email
 	ctx := withProject(mTestProject)
 
-	_, err := f.svc.AcceptTenantInvitation(ctx, "user-eve", rawToken)
+	_, err := f.svc.AcceptTenantInvitation(ctx, "user-eve", SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
 	// No membership was created for the wrong caller.
@@ -832,7 +832,7 @@ func TestAcceptTenantInvitation_ComparesCanonicalAddresses(t *testing.T) {
 			f := newMembershipFixtureNoMail()
 			rawToken := f.seedInvite(t)
 			f.users.put(mTestProject, mInviteeID, tc.callerEmail)
-			_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+			_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 			if tc.wantErr == nil {
 				require.NoError(t, err)
 				return
@@ -859,7 +859,7 @@ func TestAcceptTenantInvitation_UnknownTokenNotFound(t *testing.T) {
 	f := newMembershipFixtureNoMail()
 	f.users.put(mTestProject, mInviteeID, mInvitee)
 
-	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, "deadbeef")
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, "deadbeef")
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -871,7 +871,7 @@ func TestAcceptTenantInvitation_ExpiredTokenDeniedAndMarkedExpired(t *testing.T)
 	// Fast-forward time past the invitation expiry.
 	f.svc.nowFunc = func() time.Time { return time.Now().Add(defaultInvitationTTL + time.Hour) }
 
-	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
 	invs, _ := f.invitations.ListInvitationsForTenant(context.Background(), mTestProject, mTestTenant)
@@ -884,24 +884,24 @@ func TestAcceptTenantInvitation_DoubleAcceptDenied(t *testing.T) {
 	f.users.put(mTestProject, mInviteeID, mInvitee)
 	ctx := withProject(mTestProject)
 
-	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 
 	// Second redemption of the now-accepted token is rejected.
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 }
 
 func TestAcceptTenantInvitation_RejectsMissingProjectCallerToken(t *testing.T) {
 	f := newMembershipFixtureNoMail()
 
-	_, err := f.svc.AcceptTenantInvitation(context.Background(), mInviteeID, "tok")
+	_, err := f.svc.AcceptTenantInvitation(context.Background(), mInviteeID, SessionSignIn{}, "tok")
 	require.ErrorIs(t, err, ErrPermissionDenied, "no project")
 
-	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), "", "tok")
+	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), "", SessionSignIn{}, "tok")
 	require.ErrorIs(t, err, ErrUnauthenticated, "no caller")
 
-	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, "")
+	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, "")
 	require.ErrorIs(t, err, ErrInvalidArgument, "no token")
 }
 
@@ -910,7 +910,7 @@ func TestAcceptTenantInvitation_UnknownCallerNotFound(t *testing.T) {
 	rawToken := f.seedInvite(t)
 	// caller id has no user row.
 
-	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), "ghost", rawToken)
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), "ghost", SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -921,11 +921,11 @@ func TestAcceptTenantInvitation_CallerOfAnotherProjectNotFound(t *testing.T) {
 	rawToken := f.seedInvite(t)
 	f.users.put("proj-other", mInviteeID, mInvitee)
 
-	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrNotFound)
 
 	f.users.put(mTestProject, mInviteeID, mInvitee)
-	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	_, err = f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 }
 
@@ -1107,7 +1107,7 @@ func TestAcceptTenantInvitation_NeverDemotes(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, rawToken)
+	m, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 	require.Equal(t, RoleOwner, m.Role)
 	stored, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
@@ -1196,7 +1196,7 @@ func TestTenantAdmin_SuspendedTenantRefusesEveryAdminAction(t *testing.T) {
 	_, err = f.svc.ListTenantMembers(ctx, mAdminID, SessionSignIn{}, mTestTenant)
 	require.ErrorIs(t, err, ErrPermissionDenied, "list members")
 	require.ErrorIs(t, f.svc.RemoveTenantMember(ctx, mAdminID, SessionSignIn{}, mTestTenant, "user-bob", "", ""), ErrPermissionDenied, "remove")
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied, "accept")
 
 	bob, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, "user-bob")
@@ -1217,7 +1217,7 @@ func TestAcceptTenantInvitation_UnverifiedEmailRefused(t *testing.T) {
 	f.users.set(mTestProject, &User{ID: mInviteeID, Email: mInvitee})
 	ctx := withProject(mTestProject)
 
-	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrEmailVerificationRequired)
 	m, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
 	require.Nil(t, m)
@@ -1226,7 +1226,7 @@ func TestAcceptTenantInvitation_UnverifiedEmailRefused(t *testing.T) {
 	require.Equal(t, InvitationStatusPending, invs[0].Status)
 
 	f.users.put(mTestProject, mInviteeID, mInvitee)
-	m, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	m, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 	require.Equal(t, MembershipStatusActive, m.Status)
 }

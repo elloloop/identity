@@ -676,11 +676,13 @@ func TestAcceptInvitation(t *testing.T) {
 	ctx := context.Background()
 
 	u := h.repo.seedUser(&service.User{Email: "inv@example.com", Status: "invited", Role: "member"})
+	inviter := h.repo.seedUser(&service.User{Email: "admin@example.com", Status: "active", Role: "admin"})
 	rawToken := "tok-abc"
 	h.repo.seedInvitation(&service.InvitationRecord{
 		TokenHash: hashInvitation(rawToken),
 		Email:     u.Email,
 		UserID:    u.ID,
+		InvitedBy: inviter.ID,
 		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
 		CreatedAt: time.Now().UnixMilli(),
 	})
