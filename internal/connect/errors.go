@@ -146,6 +146,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrSelfServiceProjectsDisabled),
 		errors.Is(err, service.ErrOwnerAdmissionDisabled),
 		errors.Is(err, service.ErrOwnerActionDisabled),
+		errors.Is(err, service.ErrOwnerNonHumanIdentityActionDisabled),
 		errors.Is(err, service.ErrIneligibleProjectOwner),
 		errors.Is(err, service.ErrOwnerHasAccount),
 		errors.Is(err, service.ErrConsoleReauthenticationRequired),

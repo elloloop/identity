@@ -53,14 +53,42 @@ func (s *AdminService) ListUsers(
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, "", 0, err
 	}
-	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeAgents)
+	kinds := accountsHumans
+	if includeAgents {
+		kinds = accountsAll
+	}
+	return s.listAccounts(ctx, statusFilter, search, cursor, limit, kinds)
 }
 
-// listAccounts is one page of the request's project's accounts, filtered by
-// status and by a substring of the email, name or username, with the cursor
-// of the next page and the number of accounts that match.
+// accountKinds is which of a project's accounts a listing includes.
+type accountKinds int
+
+const (
+	// accountsHumans lists the people and leaves the non-human identities out.
+	accountsHumans accountKinds = iota
+	// accountsAll lists both.
+	accountsAll
+	// accountsNonHuman lists the non-human identities alone.
+	accountsNonHuman
+)
+
+// includes reports whether a listing of these kinds includes u.
+func (k accountKinds) includes(u *User) bool {
+	switch k {
+	case accountsAll:
+		return true
+	case accountsNonHuman:
+		return u.IsAgent()
+	}
+	return !u.IsAgent()
+}
+
+// listAccounts is one page of the request's project's accounts of the given
+// kinds, filtered by status and by a substring of the email, name or
+// username, with the cursor of the next page and the number of accounts that
+// match.
 func (s *AdminService) listAccounts(
-	ctx context.Context, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, statusFilter, search, cursor string, limit int, kinds accountKinds,
 ) ([]*User, string, int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -84,7 +112,7 @@ func (s *AdminService) listAccounts(
 	var filtered []*graph.Node
 	for _, n := range nodes {
 		u := userFromNode(n)
-		if u.IsAgent() && !includeAgents {
+		if !kinds.includes(u) {
 			continue
 		}
 		if statusFilter != "" && !strings.EqualFold(u.Status, statusFilter) {

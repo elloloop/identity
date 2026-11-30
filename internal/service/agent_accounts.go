@@ -263,6 +263,9 @@ func (s *AuthService) CreateAgent(ctx context.Context, c NonHumanIdentityCaller,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
+	// A caller with no account in the project, the operator or a console
+	// member, is checked by the surface that admitted it, and the store
+	// treats its creation as the operator's (AgentCreation.ByOperator).
 	creatorID := OperatorActorID
 	if authority.account != nil {
 		creatorID = authority.account.ID
@@ -391,7 +394,9 @@ func (s *AuthService) UpdateAgent(ctx context.Context, c NonHumanIdentityCaller,
 // recovery hold binds, or whose recovery email is gone, may offer none
 // (refuseHeldSession).
 func (s *AuthService) TransferAgent(ctx context.Context, c NonHumanIdentityCaller, agentID, newOwnerID string) (*User, error) {
-	if !c.isOperator() {
+	// A console session lives in the developer project's store, which the
+	// console service has already checked for a hold.
+	if c.isHuman() {
 		if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
 			return nil, err
 		}

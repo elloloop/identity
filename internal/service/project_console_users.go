@@ -26,10 +26,10 @@ var (
 	ErrOwnerActionDisabled = errors.New("owner_action_disabled: this server does not let a project's owners do this to its users")
 
 	// ErrConsoleReauthenticationRequired refuses an action on a project's
-	// users from a session whose sign-in is older than
-	// console.reauthentication_max_age_seconds. Mapped to
+	// users or non-human identities from a session whose sign-in is older
+	// than console.reauthentication_max_age_seconds. Mapped to
 	// CodeFailedPrecondition.
-	ErrConsoleReauthenticationRequired = errors.New("reauthentication_required: sign in again to manage this project's users")
+	ErrConsoleReauthenticationRequired = errors.New("reauthentication_required: sign in again to manage this project")
 
 	// ErrPasswordResetUnavailable refuses to mail a reset link to an account
 	// that cannot be sent one: it has no email address, or the server sends
@@ -186,7 +186,7 @@ func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, 
 	if err != nil {
 		return nil, err
 	}
-	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), false)
+	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), accountsHumans)
 	if err != nil {
 		return nil, err
 	}
