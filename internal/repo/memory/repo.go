@@ -81,6 +81,11 @@ type Repo struct {
 	guardianDeletions         map[[2]string]int64
 	sessions                  map[string]*service.SessionRecord
 	auditEvents               map[string]*service.AuditEvent
+
+	nonHumanIdentityKeys       map[string]*service.NonHumanIdentityKey
+	nonHumanIdentityAssertions map[nonHumanIdentityAssertion]int64
+	nonHumanIdentitySessions   map[string]*service.NonHumanIdentitySession
+	nonHumanIdentityStates     map[string]*service.NonHumanIdentityState
 }
 
 // projectRegistry memoises the per-project Repo siblings produced by
@@ -90,13 +95,29 @@ type projectRegistry struct {
 	mu       sync.Mutex
 	byID     map[string]*Repo
 	makeRepo func(projectID string) *Repo
+	// now is the store's clock: one for every project, as a database's is.
+	now func() time.Time
+}
+
+// Option configures the store New returns.
+type Option func(*projectRegistry)
+
+// WithClock makes now the store's clock in place of the system's, for every
+// project of the store. It is what a test moves time with: the methods that
+// judge by the store's own clock (service.NonHumanIdentityRepository) read
+// it and nothing else.
+func WithClock(now func() time.Time) Option {
+	return func(reg *projectRegistry) { reg.now = now }
 }
 
 // New returns an empty Repo bound to the boot-default project (the empty
 // project id). Data written without an explicit project scope lands here;
 // WithProject derives isolated siblings for other projects.
-func New() *Repo {
-	reg := &projectRegistry{byID: make(map[string]*Repo)}
+func New(opts ...Option) *Repo {
+	reg := &projectRegistry{byID: make(map[string]*Repo), now: time.Now}
+	for _, opt := range opts {
+		opt(reg)
+	}
 	reg.makeRepo = func(projectID string) *Repo {
 		r := newStore()
 		r.projectID = projectID
@@ -144,6 +165,11 @@ func newStore() *Repo {
 		guardianEdges:             make(map[string]*service.GuardianEdge),
 		sessions:                  make(map[string]*service.SessionRecord),
 		auditEvents:               make(map[string]*service.AuditEvent),
+
+		nonHumanIdentityKeys:       make(map[string]*service.NonHumanIdentityKey),
+		nonHumanIdentityAssertions: make(map[nonHumanIdentityAssertion]int64),
+		nonHumanIdentitySessions:   make(map[string]*service.NonHumanIdentitySession),
+		nonHumanIdentityStates:     make(map[string]*service.NonHumanIdentityState),
 	}
 }
 
