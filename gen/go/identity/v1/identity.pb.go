@@ -4953,13 +4953,18 @@ func (x *VerifyEmailLoginCodeRequest) GetCode() string {
 }
 
 type VerifyEmailLoginCodeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	AccessToken   string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	RefreshToken  string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	ExpiresIn     int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	User         *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	AccessToken  string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`    // empty when totp_required=true
+	RefreshToken string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"` // empty when totp_required=true
+	ExpiresIn    int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	// totp_required is true when the account has TOTP enabled: the code proved
+	// the address, and the client completes the sign-in by calling VerifyTotp
+	// with login_challenge_id, as after PasswordLogin.
+	TotpRequired     bool   `protobuf:"varint,5,opt,name=totp_required,json=totpRequired,proto3" json:"totp_required,omitempty"`
+	LoginChallengeId string `protobuf:"bytes,6,opt,name=login_challenge_id,json=loginChallengeId,proto3" json:"login_challenge_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *VerifyEmailLoginCodeResponse) Reset() {
@@ -5018,6 +5023,20 @@ func (x *VerifyEmailLoginCodeResponse) GetExpiresIn() int32 {
 		return x.ExpiresIn
 	}
 	return 0
+}
+
+func (x *VerifyEmailLoginCodeResponse) GetTotpRequired() bool {
+	if x != nil {
+		return x.TotpRequired
+	}
+	return false
+}
+
+func (x *VerifyEmailLoginCodeResponse) GetLoginChallengeId() string {
+	if x != nil {
+		return x.LoginChallengeId
+	}
+	return ""
 }
 
 // RequestMagicLink emails a clickable single-use link. return_to is
@@ -5161,14 +5180,19 @@ func (x *RedeemMagicLinkRequest) GetToken() string {
 }
 
 type RedeemMagicLinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	AccessToken   string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	RefreshToken  string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	ExpiresIn     int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	ReturnTo      string                 `protobuf:"bytes,5,opt,name=return_to,json=returnTo,proto3" json:"return_to,omitempty"` // allowlist-validated app URL bound at request time
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	User         *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	AccessToken  string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`    // empty when totp_required=true
+	RefreshToken string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"` // empty when totp_required=true
+	ExpiresIn    int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	ReturnTo     string                 `protobuf:"bytes,5,opt,name=return_to,json=returnTo,proto3" json:"return_to,omitempty"` // allowlist-validated app URL bound at request time
+	// totp_required is true when the account has TOTP enabled: the link proved
+	// the address, and the client completes the sign-in by calling VerifyTotp
+	// with login_challenge_id, as after PasswordLogin.
+	TotpRequired     bool   `protobuf:"varint,6,opt,name=totp_required,json=totpRequired,proto3" json:"totp_required,omitempty"`
+	LoginChallengeId string `protobuf:"bytes,7,opt,name=login_challenge_id,json=loginChallengeId,proto3" json:"login_challenge_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RedeemMagicLinkResponse) Reset() {
@@ -5232,6 +5256,20 @@ func (x *RedeemMagicLinkResponse) GetExpiresIn() int32 {
 func (x *RedeemMagicLinkResponse) GetReturnTo() string {
 	if x != nil {
 		return x.ReturnTo
+	}
+	return ""
+}
+
+func (x *RedeemMagicLinkResponse) GetTotpRequired() bool {
+	if x != nil {
+		return x.TotpRequired
+	}
+	return false
+}
+
+func (x *RedeemMagicLinkResponse) GetLoginChallengeId() string {
+	if x != nil {
+		return x.LoginChallengeId
 	}
 	return ""
 }
@@ -32981,26 +33019,30 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x1dRequestEmailLoginCodeResponse\"G\n" +
 	"\x1bVerifyEmailLoginCodeRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\xac\x01\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\xff\x01\n" +
 	"\x1cVerifyEmailLoginCodeResponse\x12%\n" +
 	"\x04user\x18\x01 \x01(\v2\x11.identity.v1.UserR\x04user\x12!\n" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\x12#\n" +
 	"\rrefresh_token\x18\x03 \x01(\tR\frefreshToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x04 \x01(\x05R\texpiresIn\"a\n" +
+	"expires_in\x18\x04 \x01(\x05R\texpiresIn\x12#\n" +
+	"\rtotp_required\x18\x05 \x01(\bR\ftotpRequired\x12,\n" +
+	"\x12login_challenge_id\x18\x06 \x01(\tR\x10loginChallengeId\"a\n" +
 	"\x17RequestMagicLinkRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1b\n" +
 	"\treturn_to\x18\x02 \x01(\tR\breturnToJ\x04\b\x03\x10\x04R\rcaptcha_token\"\x1a\n" +
 	"\x18RequestMagicLinkResponse\".\n" +
 	"\x16RedeemMagicLinkRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\xc4\x01\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\x97\x02\n" +
 	"\x17RedeemMagicLinkResponse\x12%\n" +
 	"\x04user\x18\x01 \x01(\v2\x11.identity.v1.UserR\x04user\x12!\n" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\x12#\n" +
 	"\rrefresh_token\x18\x03 \x01(\tR\frefreshToken\x12\x1d\n" +
 	"\n" +
 	"expires_in\x18\x04 \x01(\x05R\texpiresIn\x12\x1b\n" +
-	"\treturn_to\x18\x05 \x01(\tR\breturnTo\"D\n" +
+	"\treturn_to\x18\x05 \x01(\tR\breturnTo\x12#\n" +
+	"\rtotp_required\x18\x06 \x01(\bR\ftotpRequired\x12,\n" +
+	"\x12login_challenge_id\x18\a \x01(\tR\x10loginChallengeId\"D\n" +
 	"\x1fRequestPhoneVerificationRequest\x12!\n" +
 	"\fphone_number\x18\x01 \x01(\tR\vphoneNumber\"\"\n" +
 	" RequestPhoneVerificationResponse\"O\n" +

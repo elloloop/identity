@@ -16478,9 +16478,11 @@ components:
         accessToken:
           type: string
           title: access_token
+          description: empty when totp_required=true
         refreshToken:
           type: string
           title: refresh_token
+          description: empty when totp_required=true
         expiresIn:
           type: integer
           title: expires_in
@@ -16489,6 +16491,16 @@ components:
           type: string
           title: return_to
           description: allowlist-validated app URL bound at request time
+        totpRequired:
+          type: boolean
+          title: totp_required
+          description: |-
+            totp_required is true when the account has TOTP enabled: the link proved
+             the address, and the client completes the sign-in by calling VerifyTotp
+             with login_challenge_id, as after PasswordLogin.
+        loginChallengeId:
+          type: string
+          title: login_challenge_id
       title: RedeemMagicLinkResponse
       additionalProperties: false
     identity.v1.RedeemOAuthCodeRequest:
@@ -19021,13 +19033,25 @@ components:
         accessToken:
           type: string
           title: access_token
+          description: empty when totp_required=true
         refreshToken:
           type: string
           title: refresh_token
+          description: empty when totp_required=true
         expiresIn:
           type: integer
           title: expires_in
           format: int32
+        totpRequired:
+          type: boolean
+          title: totp_required
+          description: |-
+            totp_required is true when the account has TOTP enabled: the code proved
+             the address, and the client completes the sign-in by calling VerifyTotp
+             with login_challenge_id, as after PasswordLogin.
+        loginChallengeId:
+          type: string
+          title: login_challenge_id
       title: VerifyEmailLoginCodeResponse
       additionalProperties: false
     identity.v1.VerifyEmailRequest:

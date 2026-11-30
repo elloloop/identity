@@ -334,10 +334,12 @@ func (h *IdentityHandler) VerifyEmailLoginCode(
 		return nil, toConnectError(err)
 	}
 	resp := &identitypb.VerifyEmailLoginCodeResponse{
-		User:         userToProto(result.User),
-		AccessToken:  result.AccessToken,
-		RefreshToken: result.RefreshToken,
-		ExpiresIn:    result.ExpiresIn,
+		User:             userToProto(result.User),
+		AccessToken:      result.AccessToken,
+		RefreshToken:     result.RefreshToken,
+		ExpiresIn:        result.ExpiresIn,
+		TotpRequired:     result.TotpRequired,
+		LoginChallengeId: result.LoginChallengeID,
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -375,9 +377,11 @@ func (h *IdentityHandler) RedeemMagicLink(
 	resp := &identitypb.RedeemMagicLinkResponse{
 		User:         userToProto(result.User),
 		AccessToken:  result.AccessToken,
-		RefreshToken: result.RefreshToken,
-		ExpiresIn:    result.ExpiresIn,
-		ReturnTo:     result.ReturnTo,
+		RefreshToken:     result.RefreshToken,
+		ExpiresIn:        result.ExpiresIn,
+		ReturnTo:         result.ReturnTo,
+		TotpRequired:     result.TotpRequired,
+		LoginChallengeId: result.LoginChallengeID,
 	}
 	return connect.NewResponse(resp), nil
 }

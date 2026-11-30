@@ -692,9 +692,14 @@ message VerifyEmailLoginCodeRequest {
 
 message VerifyEmailLoginCodeResponse {
   User user = 1;
-  string access_token = 2;
-  string refresh_token = 3;
+  string access_token = 2; // empty when totp_required=true
+  string refresh_token = 3; // empty when totp_required=true
   int32 expires_in = 4;
+  // totp_required is true when the account has TOTP enabled: the code proved
+  // the address, and the client completes the sign-in by calling VerifyTotp
+  // with login_challenge_id, as after PasswordLogin.
+  bool totp_required = 5;
+  string login_challenge_id = 6;
 }
 
 // RequestMagicLink emails a clickable single-use link. return_to is
@@ -722,10 +727,15 @@ message RedeemMagicLinkRequest {
 
 message RedeemMagicLinkResponse {
   User user = 1;
-  string access_token = 2;
-  string refresh_token = 3;
+  string access_token = 2; // empty when totp_required=true
+  string refresh_token = 3; // empty when totp_required=true
   int32 expires_in = 4;
   string return_to = 5; // allowlist-validated app URL bound at request time
+  // totp_required is true when the account has TOTP enabled: the link proved
+  // the address, and the client completes the sign-in by calling VerifyTotp
+  // with login_challenge_id, as after PasswordLogin.
+  bool totp_required = 6;
+  string login_challenge_id = 7;
 }
 
 // ─── Phone verification (one-time code) ─────────────────────────────
