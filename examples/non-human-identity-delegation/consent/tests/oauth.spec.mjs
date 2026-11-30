@@ -36,7 +36,7 @@ test('served hosted provider and one-time redemption require explicit non-human 
  const response = await fetch(origin + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'desktop-client', redirect_uri: 'http://127.0.0.1:31821/callback', resource: 'https://files.example.test', code: callback.searchParams.get('code'), code_verifier: info.verifier }) });
  expect(response.ok).toBe(true); const issued = await response.json();
  const introspection = await fetch(origin + '/oauth/introspect', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + Buffer.from('files-resource:offline-resource-test-secret').toString('base64') }, body: new URLSearchParams({ token: issued.access_token }) });
- const principal = await introspection.json(); expect(principal.active).toBe(true); expect(principal.sub).toBe(info.nonHumanIdentity);
+ const principal = await introspection.json(); expect(principal.active).toBe(true); expect(principal.sub).toBe(info.non_human_identity);
  await page.goto(returned); await expect(page.getByRole('alert')).toContainText('does not match'); expect(redeems).toBe(1);
 });
 test('provider cancellation safely returns to exact request without sign-in or approval', async ({ page }) => {
