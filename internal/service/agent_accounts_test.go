@@ -1263,7 +1263,7 @@ func TestAdminUpdateUser_RefusesAgents(t *testing.T) {
 		{"", "", "http://example.com/a.png"},
 	} {
 		_, err := svc.UpdateUser(context.Background(), "admin-1", SessionSignIn{}, "agent-1", tc.name, tc.role, tc.avatar)
-		require.ErrorIs(t, err, ErrInvalidArgument)
+		require.ErrorIs(t, err, ErrUseNonHumanIdentityControls)
 	}
 	assert.Equal(t, "member", db.nodes["agent-1"].Payload[ufRole])
 	assert.Equal(t, "Helper", db.nodes["agent-1"].Payload[ufName])

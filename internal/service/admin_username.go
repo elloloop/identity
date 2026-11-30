@@ -21,7 +21,11 @@ import (
 // Username accounts sign in through PasswordLogin with the username as the
 // identifier, like managed child accounts.
 func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, signIn SessionSignIn, username, name, role string) (*InviteResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "create_username_user"); err != nil {
 		return nil, err
 	}
 	scope := ProjectScopeFromContext(ctx)
@@ -39,8 +43,11 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 	if err := validateUsernameFormat(username); err != nil {
 		return nil, err
 	}
-	role, err := normalizeAssignableRole(role)
+	role, err = normalizeAssignableRole(role)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseRoleAboveCaller(ctx, admin, role); err != nil {
 		return nil, err
 	}
 	name = strings.TrimSpace(name)

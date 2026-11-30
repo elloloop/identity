@@ -412,9 +412,11 @@ const (
 	// its scope, the owner or tenant it named, and how many identities it
 	// suspended, written even when that is none.
 	EventNonHumanIdentityKillSwitch EventType = "non_human_identity_kill_switch"
-	// EventTenantAdminRefused records a tenant owner's or admin's call
-	// refused for what the caller is, not for its membership: a non-human
-	// identity acting where it has no authority. Its `reason` says which rule.
+	// EventTenantAdminRefused records a tenant's or a project's owner's or
+	// admin's call refused for what the caller is, not for its role: a
+	// non-human identity acting where it has no authority, on another
+	// non-human identity or toward a credential for someone else. Its
+	// `reason` says which rule.
 	EventTenantAdminRefused EventType = "tenant_admin_refused"
 	// EventNonHumanIdentityCallRefused records a non-human identity's
 	// token refused on a call it may not make, before the call ran: actor and

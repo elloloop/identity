@@ -305,7 +305,7 @@ func (s *AuthService) auditMerge(ctx context.Context, actorID, targetID, ipAddr,
 // MergeAccounts, with that account's password and the caller's session
 // checked, may do.
 func (s *AdminService) MergeUsers(ctx context.Context, actorID string, signIn SessionSignIn, survivorID, otherID string, takeAddress bool) (*User, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	if _, err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
 		return nil, err
 	}
 	if otherID == actorID {

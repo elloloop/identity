@@ -97,7 +97,11 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     </li>
     <li>
       <code>UpdateAgent</code>: replaces the name and avatar. The admin
-      <code>UpdateUser</code> refuses an agent.
+      <code>UpdateUser</code> refuses an agent
+      (<code>FAILED_PRECONDITION</code>, naming the agent controls), as do the
+      other generic account calls, and refuses it
+      <code>PERMISSION_DENIED</code>, audited, when the caller is itself a
+      non-human identity.
     </li>
     <li>
       <code>TransferAgent</code>: offers the agent to another active person in
