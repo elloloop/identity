@@ -56,7 +56,7 @@ func operatorRPCs(t *testing.T) []string {
 func (s *operatorStack) platformAdmin(t *testing.T) (string, string) {
 	t.Helper()
 	ctx := context.Background()
-	email := fmt.Sprintf("ops-%d@example.test", time.Now().UnixNano())
+	email := fmt.Sprintf("ops-%d@example.com", time.Now().UnixNano())
 	boot, err := s.adminClient(harnessAdminSecret).CreateFirstPlatformAdmin(ctx, connect.NewRequest(&identitypb.CreateFirstPlatformAdminRequest{Email: email}))
 	require.NoError(t, err)
 	staff := map[string]string{middleware.ProjectKeyHeader: s.staffKey}
@@ -122,7 +122,7 @@ func TestNonHumanIdentityOperator_StaysInTheProjectItNames(t *testing.T) {
 
 	owner := s.human(t, "owner", "member", false)
 	local := s.identity(t, owner)
-	foreignOwner, err := s.users.WithProject(other).CreateUser(ctx, &service.User{Email: "foreign-owner@example.test", Status: service.StatusActive, Kind: service.UserKindHuman, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	foreignOwner, err := s.users.WithProject(other).CreateUser(ctx, &service.User{Email: "foreign-owner@example.com", Status: service.StatusActive, Kind: service.UserKindHuman, CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	require.NoError(t, err)
 	foreign, err := operator.AdminCreateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.AdminCreateNonHumanIdentityRequest{
 		ProjectId: other, Request: &identitypb.CreateNonHumanIdentityRequest{Name: "foreign", OwnerUserId: foreignOwner},

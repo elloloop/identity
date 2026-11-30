@@ -23,7 +23,7 @@ func managedReplica(t *testing.T, h *RedesignHarness) *RedesignHarness {
 	return bootRedesignHarnessOn(t, h.ProjectID, h.TenantID, h.BrandedAuthDomain, func(c *config.Config) {
 		enableManagedAccounts(c)
 		c.SessionCacheTTLSeconds = 60
-		c.NonHumanIdentitiesEnabled = true
+		enableNonHumanIdentities(c)
 	}, NewRecordingMailer())
 }
 
@@ -33,7 +33,7 @@ func managedReplica(t *testing.T, h *RedesignHarness) *RedesignHarness {
 // first, but attaches no credential and administers nothing there: the fence
 // reads the account and the session from the store.
 func TestRedesign_ManagedFence_AnotherReplicasCacheAttachesNothing(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
+	h := startManagedHarness(t, func(c *config.Config) { enableNonHumanIdentities(c) })
 	m := newManagedMember(t, h, "managed-fence")
 	ctx := context.Background()
 	if _, err := m.owner.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{
@@ -71,7 +71,7 @@ func TestRedesign_ManagedFence_AnotherReplicasCacheAttachesNothing(t *testing.T)
 // a suspension ended attaches nothing through another replica that still
 // caches it.
 func TestRedesign_ManagedFence_EndedSessionAttachesNothing(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
+	h := startManagedHarness(t, func(c *config.Config) { enableNonHumanIdentities(c) })
 	m := newManagedMember(t, h, "managed-fence-ended")
 	ctx := context.Background()
 	b := managedReplica(t, h)
@@ -103,7 +103,7 @@ func TestRedesign_ManagedFence_EndedSessionAttachesNothing(t *testing.T) {
 // owner's standing does not stop its identities, the kill switch does). A
 // suspended owner cannot sign in to create another, and a restored one can.
 func TestRedesign_ManagedNonHumanIdentities_OutliveTheirOwnersSuspension(t *testing.T) {
-	h := startManagedHarness(t, func(c *config.Config) { c.NonHumanIdentitiesEnabled = true })
+	h := startManagedHarness(t, func(c *config.Config) { enableNonHumanIdentities(c) })
 	m := newManagedMember(t, h, "managed-non-human-identities")
 	ctx := context.Background()
 	createNonHumanIdentity := func(name string) (*identitypb.User, error) {

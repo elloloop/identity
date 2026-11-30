@@ -640,11 +640,11 @@ func TestInvitations_GrantNoRoleAboveTheInviters(t *testing.T) {
 		return err
 	}
 
-	requireRefusedAs(t, "an identity inviting an owner", invite(identity, "a@example.test", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
-	requireRefusedAs(t, "an identity inviting an admin", invite(identity, "b@example.test", "admin"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
-	require.NoError(t, invite(identity, "c@example.test", "member"), "an identity tenant admin may invite a member")
-	requireRefusedAs(t, "the tenant's owner inviting an owner", invite(owner.client, "d@example.test", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
-	require.NoError(t, invite(owner.client, "e@example.test", "admin"), "the owner may invite an admin")
+	requireRefusedAs(t, "an identity inviting an owner", invite(identity, "a@example.com", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	requireRefusedAs(t, "an identity inviting an admin", invite(identity, "b@example.com", "admin"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	require.NoError(t, invite(identity, "c@example.com", "member"), "an identity tenant admin may invite a member")
+	requireRefusedAs(t, "the tenant's owner inviting an owner", invite(owner.client, "d@example.com", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	require.NoError(t, invite(owner.client, "e@example.com", "admin"), "the owner may invite an admin")
 
 	// The project's own invitations.
 	s.settings(t, map[string]any{"allow_admin_roles": true})
@@ -652,10 +652,10 @@ func TestInvitations_GrantNoRoleAboveTheInviters(t *testing.T) {
 	projectIdentity := s.identity(t, admin)
 	require.NoError(t, setRole(admin, projectIdentity, "admin"))
 	pc := s.AuthedClient(s.mustSignIn(t, projectIdentity, s.enroll(t, projectIdentity, newKey(t))).GetAccessToken())
-	_, err = pc.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "f@example.test", Role: "admin"}))
+	_, err = pc.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "f@example.com", Role: "admin"}))
 	requireRefusedAs(t, "an admin identity inviting a project admin", err, connect.CodePermissionDenied, connect.CodeInvalidArgument)
 	member := s.human(t, "project-member", "member", true)
-	_, err = member.client.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "g@example.test", Role: "admin"}))
+	_, err = member.client.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "g@example.com", Role: "admin"}))
 	requireRefusedAs(t, "a member inviting an admin", err, connect.CodePermissionDenied)
 }
 
@@ -676,7 +676,7 @@ func TestNonHumanIdentityAdmin_IssuesNoCredentialForAHuman(t *testing.T) {
 		_, err := c.ResetUserPassword(ctx, connect.NewRequest(&identitypb.ResetUserPasswordRequest{UserId: victim.id, GenerateTempPassword: temp}))
 		requireRefusedAs(t, "an identity resetting a human's password", err, connect.CodePermissionDenied)
 	}
-	_, err := c.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "invitee@example.test", Role: "member", CreateImmediately: true}))
+	_, err := c.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "invitee@example.com", Role: "member", CreateImmediately: true}))
 	requireRefusedAs(t, "an identity creating an account with a password or setup link", err, connect.CodePermissionDenied)
 	got := s.rawCall(t, "/identity.v1.IdentityService/ResetUserPassword", map[string]any{"userId": victim.id, "generateTempPassword": true}, bearer(token))
 	require.NotEqual(t, 200, got.status)

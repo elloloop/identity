@@ -48,10 +48,13 @@ func TestNonHumanIdentitySignIn_RateLimitedPerAddress(t *testing.T) {
 		_, err := s.signIn("not.an.assertion")
 		requireRefusedAs(t, "garbage", err, connect.CodeUnauthenticated)
 	}
+	// The per-address budget is the HTTP rate limiter's: HTTP 429 with
+	// Retry-After, as for every per-address limit, which a Connect client
+	// reads as UNAVAILABLE. The per-identity budget is RESOURCE_EXHAUSTED.
 	_, err := s.signIn("not.an.assertion")
-	requireRefusedAs(t, "a fourth attempt from the address", err, connect.CodeResourceExhausted)
+	requireRefusedAs(t, "a fourth attempt from the address", err, connect.CodeUnavailable)
 	_, err = s.Client.RenewNonHumanIdentitySession(context.Background(), connect.NewRequest(&identitypb.RenewNonHumanIdentitySessionRequest{Assertion: "x.y.z"}))
-	requireRefusedAs(t, "renewal shares the assertion budget", err, connect.CodeResourceExhausted)
+	requireRefusedAs(t, "renewal shares the assertion budget", err, connect.CodeUnavailable)
 }
 
 // ── allowed_networks and the client address ───────────────────────────

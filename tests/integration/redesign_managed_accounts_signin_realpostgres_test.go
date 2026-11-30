@@ -293,7 +293,7 @@ func identitySessionLive(t *testing.T, h *RedesignHarness, identityID, sid strin
 func TestRedesign_ManagedAccounts_NonHumanIdentitiesDoNotFollowTheirOwnersStanding(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
 		enableManagedSignIn(c)
-		c.NonHumanIdentitiesEnabled = true
+		enableNonHumanIdentities(c)
 	})
 	setProjectConfig(t, h, managedAccountsConfig)
 	ctx := context.Background()

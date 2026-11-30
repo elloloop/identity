@@ -44,10 +44,8 @@ var nonHumanIdentityStackSeq atomic.Int64
 func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *nonHumanIdentityStack {
 	t.Helper()
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
-		c.NonHumanIdentitiesEnabled = true
-		c.RevocationMode = config.RevocationModeSession
+		enableNonHumanIdentities(c)
 		c.SessionCacheTTLSeconds = 0
-		c.JWTIssuer = nonHumanIdentityIssuer
 		for _, m := range mutate {
 			m(c)
 		}
@@ -98,7 +96,7 @@ type stackHuman struct {
 func (s *nonHumanIdentityStack) human(t *testing.T, label, role string, secondFactor bool) *stackHuman {
 	t.Helper()
 	ctx := context.Background()
-	email := fmt.Sprintf("%s-%d-%d@example.test", label, time.Now().UnixNano(), nonHumanIdentityStackSeq.Add(1))
+	email := fmt.Sprintf("%s-%d-%d@example.com", label, time.Now().UnixNano(), nonHumanIdentityStackSeq.Add(1))
 	hash, err := passwords.Hash(nonHumanIdentityStackPassword)
 	require.NoError(t, err)
 	now := time.Now()
