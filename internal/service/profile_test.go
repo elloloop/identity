@@ -370,9 +370,7 @@ func TestProfileService_ListAuditEvents_AdminOnly(t *testing.T) {
 	db.addUser("member-1", "member@test.com", "Member", "member", "active")
 	svc := newTestProfileService(db)
 
-	_, _, err := svc.ListAuditEvents(
-		context.Background(), "member-1", "", "", 0, 0, "", 50,
-	)
+	_, _, err := svc.ListAuditEvents(context.Background(), "member-1", AuditEventFilter{}, "", 50)
 	if err == nil {
 		t.Fatal("expected error for non-admin")
 	}
@@ -386,9 +384,7 @@ func TestProfileService_ListAuditEvents_HappyPath(t *testing.T) {
 	db.addUser("admin-1", "admin@test.com", "Admin", "admin", "active")
 	svc := newTestProfileService(db)
 
-	events, nextCursor, err := svc.ListAuditEvents(
-		context.Background(), "admin-1", "", "", 0, 0, "", 50,
-	)
+	events, nextCursor, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{}, "", 50)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

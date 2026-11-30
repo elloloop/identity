@@ -100,15 +100,23 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 	return nil
 }
 
-// ListAuditEvents queries audit events. Admin-only.
+// AuditEventFilter narrows ListAuditEvents: each field left empty or zero
+// does not filter.
+type AuditEventFilter struct {
+	ActorUserID  string
+	TargetUserID string
+	EventType    string
+	// StartMs and EndMs bound the event's time, inclusive.
+	StartMs, EndMs int64
+}
+
+// ListAuditEvents queries audit events for callerID, who must be an admin.
 func (s *ProfileService) ListAuditEvents(
-	ctx context.Context,
-	actorID, targetID, eventType string,
-	startTime, endTime int64,
-	cursor string, limit int,
+	ctx context.Context, callerID string, f AuditEventFilter, cursor string, limit int,
 ) ([]*AuditEvent, string, error) {
+	startTime, endTime := f.StartMs, f.EndMs
 	// Admin check.
-	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(actorID), typeUser, actorID)
+	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(callerID), typeUser, callerID)
 	if err != nil {
 		return nil, "", fmt.Errorf("fetch actor: %w", err)
 	}
@@ -134,11 +142,14 @@ func (s *ProfileService) ListAuditEvents(
 
 	// Build filter from parameters.
 	filter := map[string]any{}
-	if targetID != "" {
-		filter[afTargetUserID] = targetID
+	if f.ActorUserID != "" {
+		filter[afActorUserID] = f.ActorUserID
 	}
-	if eventType != "" {
-		filter[afEventType] = eventType
+	if f.TargetUserID != "" {
+		filter[afTargetUserID] = f.TargetUserID
+	}
+	if f.EventType != "" {
+		filter[afEventType] = f.EventType
 	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeAuditEvent, filter)

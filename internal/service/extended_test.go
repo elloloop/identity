@@ -1399,7 +1399,7 @@ func TestProfileService_ListAuditEvents_ActorNotFound(t *testing.T) {
 	db := newFakeDB()
 	svc := newTestProfileService(db)
 
-	_, _, err := svc.ListAuditEvents(context.Background(), "ghost", "", "", 0, 0, "", 50)
+	_, _, err := svc.ListAuditEvents(context.Background(), "ghost", AuditEventFilter{}, "", 50)
 	require.Error(t, err)
 }
 
@@ -1409,7 +1409,7 @@ func TestProfileService_ListAuditEvents_FilterAndPagination(t *testing.T) {
 	svc := newTestProfileService(db)
 
 	// Use limit > 500 to hit the cap branch.
-	_, _, err := svc.ListAuditEvents(context.Background(), "admin-1", "target", "login", 1, 9999999999999, "0", 1000)
+	_, _, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{TargetUserID: "target", EventType: "login", StartMs: 1, EndMs: 9999999999999}, "0", 1000)
 	require.NoError(t, err)
 }
 
@@ -1432,7 +1432,7 @@ func TestProfileService_ListAuditEvents_WithEvents(t *testing.T) {
 	svc := newTestProfileService(db)
 
 	// Filter to event type that matches.
-	events, _, err := svc.ListAuditEvents(context.Background(), "admin-1", "", "login_success", 150, 450, "", 2)
+	events, _, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{EventType: "login_success", StartMs: 150, EndMs: 450}, "", 2)
 	require.NoError(t, err)
 	require.NotEmpty(t, events)
 	// At least one event should be returned with proper details.
@@ -1441,10 +1441,10 @@ func TestProfileService_ListAuditEvents_WithEvents(t *testing.T) {
 	}
 
 	// Pagination cursor.
-	_, cursor, err := svc.ListAuditEvents(context.Background(), "admin-1", "", "login_success", 0, 0, "", 2)
+	_, cursor, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{EventType: "login_success"}, "", 2)
 	require.NoError(t, err)
 	if cursor != "" {
-		_, _, err = svc.ListAuditEvents(context.Background(), "admin-1", "", "login_success", 0, 0, cursor, 2)
+		_, _, err = svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{EventType: "login_success"}, cursor, 2)
 		require.NoError(t, err)
 	}
 }
@@ -1979,4 +1979,24 @@ func TestHashPasswordRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, passwords.Verify("MyStr0ng!Pass", h))
 	assert.False(t, passwords.Verify("WrongP@ss1!", h))
+}
+
+// The listing's actor filter returns only what that actor did; before, the
+// handler never passed it on and every actor's events came back.
+func TestProfileService_ListAuditEvents_FiltersByActor(t *testing.T) {
+	db := newFakeDB()
+	db.addUser("admin-1", "a@test.com", "A", "admin", "active")
+	db.mu.Lock()
+	db.nodes["audit-a"] = mkAuditNode("audit-a", "user_deactivated", "admin-1", "target-1", 100, `{}`)
+	db.nodes["audit-b"] = mkAuditNode("audit-b", "user_deactivated", "member-2", "target-1", 200, `{}`)
+	db.mu.Unlock()
+	svc := newTestProfileService(db)
+
+	events, _, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{ActorUserID: "member-2"}, "", 50)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, "member-2", events[0].ActorUserID)
+	all, _, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{}, "", 50)
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
 }
