@@ -224,6 +224,16 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 .user-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 18px; }
 .user-row .actions { margin-top: 0; }
 .user-row .input { width: auto; }
+.view-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.view-switch .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.identity-detail { display: grid; gap: 20px; padding: 16px 18px 20px; border-top: 1px solid var(--line); background: var(--sunken); }
+.detail-section { display: grid; gap: 10px; }
+.detail-list li + li { border-top: 1px solid var(--line); }
+.detail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; }
+.detail-row .actions { margin-top: 0; }
+.detail-form { display: grid; gap: 10px; max-width: 560px; }
+.detail-facts .fact { padding-right: 0; padding-left: 0; }
+.fingerprint { overflow-wrap: anywhere; color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .project-list { overflow: hidden; }
 .project-list li + li { border-top: 1px solid var(--line); }
 .project-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; color: var(--text); text-decoration: none; }
@@ -480,6 +490,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const NO_MAIL_MARK = 'email_delivery_disabled';
   const NO_RESET_MARK = 'password_reset_unavailable';
   const MANAGED_ACCOUNT_MARK = 'managed_account';
+  const SECOND_FACTOR_MARK = 'second_factor_required';
 
   class RpcError extends Error {
     constructor(code, message) {
@@ -1157,7 +1168,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGE_USERS = 'users';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
-    { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project.', users: true },
+    { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
@@ -1179,6 +1190,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     refusal: null,
     records: new Map(),
     users: new Map(),
+    identities: new Map(),
     saving: null,
   };
 
@@ -1903,7 +1915,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     // Settings are read afresh each time a project is opened; edits made
     // earlier in this visit are kept and laid over them.
     if (entered) loadSettings(project.projectId);
-    if (project && view.page === PAGE_USERS && usersFor(project.projectId).status === LOAD.idle) loadUsers(project.projectId, false);
+    if (project && view.page === PAGE_USERS) loadUsersPage(project.projectId);
     renderSidebar(project);
     renderMain(options);
   }
@@ -2211,10 +2223,20 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function usersFor(projectId) {
     let users = state.users.get(projectId);
     if (!users) {
-      users = { status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false };
+      users = { status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false, show: SHOW.people };
       state.users.set(projectId, users);
     }
     return users;
+  }
+
+  // Reads what the Users page shows first, if it has not been read yet.
+  function loadUsersPage(projectId) {
+    const users = usersFor(projectId);
+    if (users.show === SHOW.identities) {
+      if (identitiesFor(projectId).status === LOAD.idle) loadIdentities(projectId, false);
+    } else if (users.status === LOAD.idle) {
+      loadUsers(projectId, false);
+    }
   }
 
   // Reads a page of the project's users: the first one, or with more the one
@@ -2341,15 +2363,17 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function usersPage(project, page) {
     const users = usersFor(project.projectId);
     const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    const switcher = viewSwitch(project, users);
+    if (users.show === SHOW.identities) return identitiesPage(project, head, switcher);
     if (users.status === LOAD.failed) {
       const again = h('button', { class: 'btn', type: 'button', click: () => { loadUsers(project.projectId, false); renderMain(); } }, 'Try again');
       const problem = users.failure.code === Code.permissionDenied
         ? { text: 'You are not a member of this project, or it is no longer active.', detail: said(users.failure) }
         : commonProblem(users.failure) || { text: "This project's users could not be loaded.", detail: said(users.failure) };
-      return [head, alertBox('error', problem, [again])];
+      return [head, switcher, alertBox('error', problem, [again])];
     }
     if (users.status !== LOAD.ready && !users.items.length) {
-      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading users.' }), h('div', { class: 'skeleton skeleton-block' })];
+      return [head, switcher, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading users.' }), h('div', { class: 'skeleton skeleton-block' })];
     }
 
     const query = h('input', { class: 'input', id: 'users-search', type: 'search', value: users.search, autocomplete: 'off' });
@@ -2374,6 +2398,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         h('p', { text: users.search ? 'No account in this project matches that search.' : 'Accounts appear here once people sign up or are invited.' }));
     return [
       head,
+      switcher,
       users.notice && alertBox(users.notice.kind, users.notice.problem),
       canInvite && h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Invite someone' }),
@@ -2385,6 +2410,579 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       users.next && h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', disabled: users.status === LOAD.loading, click: () => { loadUsers(project.projectId, true); } }, 'Show more')),
       !users.allowed.length && h('p', { class: 'footnote', text: 'This server lets a project\'s owners see its users, not change them.' }),
+    ];
+  }
+
+  // ── Non-human identities ─────────────────────────────────────────────
+  //
+  // The service credentials of a project: an agent or another identity that
+  // signs in with a key and never a password. A person adds the one key it
+  // signs in with, here, once; the key is generated where the identity runs
+  // and only its public half comes to this page.
+
+  const IDENTITY_ACTION = Object.freeze({
+    create: 'create', update: 'update', deactivate: 'deactivate', reactivate: 'reactivate', remove: 'delete',
+    transfer: 'transfer', addKey: 'add_key', revokeKey: 'revoke_key', revokeSessions: 'revoke_sessions',
+    role: 'set_role', networks: 'set_allowed_networks', suspendAll: 'suspend_all',
+  });
+  // What each action lets someone do, in the words the list closes with.
+  const IDENTITY_ACTION_WORDS = Object.freeze({
+    create: 'create', update: 'rename', deactivate: 'suspend', reactivate: 'reactivate', delete: 'delete',
+    transfer: 'transfer', add_key: 'add keys', revoke_key: 'revoke keys', revoke_sessions: 'end sessions',
+    set_role: 'set the role', set_allowed_networks: 'confine networks', suspend_all: 'suspend all',
+  });
+  const IDENTITY_KIND = Object.freeze({ USER_KIND_AGENT: 'Agent' });
+  const IDENTITY_KIND_OTHER = 'Non-human';
+  const IDENTITY_ROLES = Object.freeze([{ value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }]);
+  const STATUS_ACTIVE = 'USER_STATUS_ACTIVE';
+  const SHOW = Object.freeze({ people: 'people', identities: 'identities' });
+
+  const KEY_ALGORITHM = Object.freeze({
+    ed25519: 'KEY_ALGORITHM_ED25519',
+    p256: 'KEY_ALGORITHM_ECDSA_P256',
+  });
+  const KEY_ALGORITHM_NAME = Object.freeze({ [KEY_ALGORITHM.ed25519]: 'Ed25519', [KEY_ALGORITHM.p256]: 'ECDSA P-256' });
+  // The bytes a DER SubjectPublicKeyInfo starts with for each algorithm the
+  // server takes, and how long the whole of one is: what tells them apart,
+  // and what keeps a private key from being read as a public one.
+  const SPKI_SHAPE = Object.freeze([
+    { algorithm: KEY_ALGORITHM.ed25519, length: 44, prefix: '302a300506032b6570032100' },
+    { algorithm: KEY_ALGORITHM.p256, length: 91, prefix: '3059301306072a8648ce3d020106082a8648ce3d030107034200' },
+  ]);
+  const PEM_PUBLIC_KEY = /^-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----$/;
+  const PEM_ANY = /-----BEGIN [A-Z ]+-----/;
+  const BASE64_SHAPE = /^[A-Za-z0-9+/]+={0,2}$/;
+  const KEY_NAME_MAX = 64;
+  const MS_PER_DAY = 24 * 60 * 60 * 1000;
+  const REVOKED_AS_COMPROMISED = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED';
+  const REVOKED_AS_EXPIRED = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED';
+  const REVOKED_BY_PERSON = 'NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED';
+  const KEY_NOTE = 'Generate the key where the identity runs and paste only the public half here. The private half never comes to this page and is never asked for.';
+
+  function bytesOfBase64(text) {
+    const binary = atob(text);
+    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  }
+
+  function hexOf(bytes) {
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Reads what was pasted for a public key: a PEM block, or the base64 of
+  // its DER. Returns the algorithm and the base64 the server takes, or the
+  // words for why this is not a key it takes. A private key is refused here,
+  // before it goes anywhere.
+  function readPublicKey(pasted) {
+    const text = pasted.trim();
+    if (!text) return { problem: 'Paste the public key.' };
+    if (/PRIVATE KEY/.test(text)) {
+      return { problem: 'That is a private key. Do not paste it anywhere. Generate a key pair where the identity runs and paste only the public half.' };
+    }
+    let body = text;
+    if (PEM_ANY.test(text)) {
+      const block = PEM_PUBLIC_KEY.exec(text);
+      if (!block) return { problem: 'Paste one block that starts with -----BEGIN PUBLIC KEY-----.' };
+      body = block[1];
+    }
+    body = body.replace(/\s+/g, '');
+    if (!BASE64_SHAPE.test(body) || body.length % 4 !== 0) {
+      return { problem: 'That is not a public key. Paste a PEM block, or the base64 of the key in DER form.' };
+    }
+    let bytes;
+    try {
+      bytes = bytesOfBase64(body);
+    } catch (cause) {
+      return { problem: 'That is not a public key. Paste a PEM block, or the base64 of the key in DER form.' };
+    }
+    const hex = hexOf(bytes);
+    const shape = SPKI_SHAPE.find((candidate) => bytes.length === candidate.length && hex.startsWith(candidate.prefix));
+    if (!shape) return { problem: 'This server takes an Ed25519 or an ECDSA P-256 public key. This is neither.' };
+    return { algorithm: shape.algorithm, publicKey: body };
+  }
+
+  function identitiesFor(projectId) {
+    let identities = state.identities.get(projectId);
+    if (!identities) {
+      identities = {
+        status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false,
+        openId: '', detail: { status: LOAD.idle, keys: [], sessions: [], failure: null },
+      };
+      state.identities.set(projectId, identities);
+    }
+    return identities;
+  }
+
+  function identityProblem(err) {
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: 'Adding a key needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then repeat this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: 'Changing a project\'s non-human identities needs a recent sign-in. Sign out, sign in again, then repeat this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+      return { text: 'This server does not let a project\'s owners do this.' };
+    }
+    if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
+    if (err.code === Code.notFound) return { text: 'That identity, key or session is gone.' };
+    if (err.code === Code.alreadyExists) return { text: 'That was already done.', detail: said(err) };
+    if (err.code === Code.resourceExhausted) return { text: 'There were too many requests, or the identity has all the keys or sessions it may have. Wait a while, or revoke one, then try again.', detail: said(err) };
+    if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'That cannot be done to this identity.', detail: said(err) };
+    return { text: 'That did not work.', detail: said(err) };
+  }
+
+  // Reads a page of the project's identities: the first one, or with more the
+  // one after those already shown.
+  async function loadIdentities(projectId, more) {
+    const session = state.session;
+    const identities = identitiesFor(projectId);
+    identities.status = LOAD.loading;
+    identities.failure = null;
+    try {
+      const answer = await authed('ListProjectNonHumanIdentities', {
+        projectId, search: identities.search, cursor: more ? identities.next : '', limit: USERS_PAGE_SIZE,
+      });
+      const page = Array.isArray(answer.nonHumanIdentities) ? answer.nonHumanIdentities.filter((item) => isRecord(item) && item.id) : [];
+      identities.items = more ? identities.items.concat(page) : page;
+      identities.next = typeof answer.nextCursor === 'string' ? answer.nextCursor : '';
+      identities.total = Number(answer.totalCount) || identities.items.length;
+      identities.allowed = Array.isArray(answer.allowedActions) ? answer.allowedActions : [];
+      identities.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      identities.status = LOAD.failed;
+      identities.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
+  }
+
+  // Reads the keys and the sessions of the identity that is open.
+  async function loadIdentityDetail(projectId, identityId) {
+    const session = state.session;
+    const identities = identitiesFor(projectId);
+    identities.detail.status = LOAD.loading;
+    identities.detail.failure = null;
+    const request = { nonHumanIdentityId: identityId };
+    try {
+      const [keys, sessions] = await Promise.all([
+        authed('ListProjectNonHumanIdentityKeys', { projectId, request }),
+        authed('ListProjectNonHumanIdentitySessions', { projectId, request }),
+      ]);
+      if (identities.openId !== identityId) return;
+      identities.detail.keys = Array.isArray(keys.keys) ? keys.keys.filter((key) => isRecord(key) && key.keyId) : [];
+      identities.detail.sessions = Array.isArray(sessions.sessions) ? sessions.sessions.filter((one) => isRecord(one) && one.sessionId) : [];
+      identities.detail.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      if (identities.openId !== identityId) return;
+      identities.detail.status = LOAD.failed;
+      identities.detail.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
+  }
+
+  function openIdentity(projectId, identityId) {
+    const identities = identitiesFor(projectId);
+    identities.openId = identities.openId === identityId ? '' : identityId;
+    identities.notice = null;
+    identities.detail = { status: LOAD.idle, keys: [], sessions: [], failure: null };
+    renderMain();
+    if (identities.openId) loadIdentityDetail(projectId, identityId);
+  }
+
+  // Takes one action on the project's identities, then reads them, and the
+  // open one's keys and sessions, again. One runs at a time, so two answers
+  // never race to redraw the page. The message is the whole of the call
+  // after the project.
+  async function actOnIdentities(projectId, method, message, done) {
+    const session = state.session;
+    const identities = identitiesFor(projectId);
+    if (identities.busy) return;
+    identities.busy = true;
+    identities.notice = null;
+    renderMain();
+    try {
+      const answer = await authed(method, Object.assign({ projectId }, message));
+      identities.notice = { kind: 'ok', problem: { text: done(answer) } };
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      identities.notice = { kind: 'error', problem: identityProblem(err) };
+    } finally {
+      identities.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(identities.notice.problem.text);
+    await loadIdentities(projectId, false);
+    if (identities.openId) await loadIdentityDetail(projectId, identities.openId);
+  }
+
+  function identityName(item) {
+    return item.name || item.id;
+  }
+
+  function identityStatus(item) {
+    return item.status === STATUS_DEACTIVATED ? 'Suspended' : (USER_STATUS[item.status] || 'Unknown');
+  }
+
+  function identityRow(project, identities, item) {
+    const can = (action) => identities.allowed.includes(action);
+    const name = identityName(item);
+    const open = identities.openId === item.id;
+    const suspended = item.status === STATUS_DEACTIVATED;
+    const act = (label, method, request, done) => h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: () => actOnIdentities(project.projectId, method, { request: Object.assign({ agentUserId: item.id }, request) }, done),
+    }, label);
+    return h('li', { class: 'identity' },
+      h('div', { class: 'user-row' },
+        h('span', { class: 'project-main' },
+          h('span', { class: 'project-name', text: name }),
+          h('span', { class: 'project-id', text: item.id })),
+        h('span', { class: 'pill', text: IDENTITY_KIND[item.kind] || IDENTITY_KIND_OTHER }),
+        h('span', { class: 'pill', text: identityStatus(item) }),
+        h('span', { class: 'pill', text: item.role || 'member' }),
+        h('span', { class: 'actions' },
+          !suspended && can(IDENTITY_ACTION.deactivate) &&
+            act('Suspend', 'DeactivateProjectNonHumanIdentity', {}, () => name + ' was suspended and its sessions ended.'),
+          suspended && can(IDENTITY_ACTION.reactivate) &&
+            act('Reactivate', 'ReactivateProjectNonHumanIdentity', {}, () => name + ' can sign in again.'),
+          h('button', {
+            class: 'btn btn-small', type: 'button', 'aria-expanded': String(open),
+            click: () => openIdentity(project.projectId, item.id),
+          }, open ? 'Close' : 'Manage'))),
+      open && identityDetail(project, identities, item));
+  }
+
+  function identityFact(label, value) {
+    return h('div', { class: 'fact' }, h('dt', { text: label }), h('dd', { text: value }));
+  }
+
+  function identityDetail(project, identities, item) {
+    const detail = identities.detail;
+    const body = detail.status === LOAD.failed
+      ? [alertBox('error', commonProblem(detail.failure) || { text: 'The keys and sessions of this identity could not be loaded.', detail: said(detail.failure) }, [
+        h('button', { class: 'btn', type: 'button', click: () => { loadIdentityDetail(project.projectId, item.id); renderMain(); } }, 'Try again'),
+      ])]
+      : detail.status !== LOAD.ready
+        ? [h('p', { class: 'visually-hidden', role: 'status', text: 'Loading this identity.' }), h('div', { class: 'skeleton skeleton-block' })]
+        : [keysSection(project, identities, item), sessionsSection(project, identities, item)];
+    return h('div', { class: 'identity-detail' },
+      body,
+      settingsSection(project, identities, item));
+  }
+
+  function keyState(key) {
+    if (!key.revokedAt) return 'Working';
+    if (key.revocationReason === REVOKED_AS_EXPIRED) return 'Expired';
+    return key.revocationReason === REVOKED_AS_COMPROMISED ? 'Revoked as compromised' : 'Revoked';
+  }
+
+  function keyRow(project, identities, item, key) {
+    const can = (action) => identities.allowed.includes(action);
+    const working = !key.revokedAt;
+    const revoke = (reason, label) => h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Revoke ' + (key.name || 'this key') + '?',
+          text: 'The identity can no longer sign in with this key, and its sessions end. This cannot be undone.',
+          accept: 'Revoke key',
+        });
+        if (!sure) return;
+        actOnIdentities(project.projectId, 'RevokeProjectNonHumanIdentityKey',
+          { request: { nonHumanIdentityId: item.id, keyId: key.keyId, reason } }, () => (key.name || 'The key') + ' was revoked.');
+      },
+    }, label);
+    return h('li', { class: 'detail-row' },
+      h('span', { class: 'project-main' },
+        h('span', { class: 'project-name', text: key.name || key.keyId }),
+        h('span', { class: 'fingerprint', text: 'SHA-256 ' + (key.fingerprint || '') })),
+      h('span', { class: 'pill', text: KEY_ALGORITHM_NAME[key.algorithm] || 'Unknown algorithm' }),
+      h('span', { class: 'pill', text: keyState(key) }),
+      h('span', { class: 'footnote', text: working
+        ? 'Works until ' + (formatDate(key.expiresAt) || 'it is revoked') + (key.lastUsedAt ? ' · used ' + formatDate(key.lastUsedAt) : ' · never used')
+        : 'Stopped ' + formatDate(key.revokedAt) }),
+      working && can(IDENTITY_ACTION.revokeKey) && h('span', { class: 'actions' },
+        revoke(REVOKED_BY_PERSON, 'Revoke'),
+        revoke(REVOKED_AS_COMPROMISED, 'Revoke as compromised')));
+  }
+
+  function addKeyForm(project, identities, item) {
+    const name = h('input', { class: 'input', id: 'key-name', type: 'text', maxlength: String(KEY_NAME_MAX), autocomplete: 'off', required: true });
+    const pasted = h('textarea', {
+      class: 'input', id: 'key-public', rows: '6', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
+      placeholder: '-----BEGIN PUBLIC KEY-----',
+    });
+    const days = h('input', { class: 'input input-number', id: 'key-days', type: 'number', min: '1', inputmode: 'numeric', autocomplete: 'off' });
+    const message = h('div', { id: 'key-message', hidden: true });
+    return h('form', {
+      class: 'detail-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        if (!name.value.trim()) {
+          showIn(message, 'error', { text: 'Give the key a name, such as where it runs.' });
+          return;
+        }
+        const read = readPublicKey(pasted.value);
+        if (read.problem) {
+          showIn(message, 'error', { text: read.problem });
+          return;
+        }
+        const request = { nonHumanIdentityId: item.id, name: name.value.trim(), algorithm: read.algorithm, publicKey: read.publicKey };
+        if (days.value.trim()) {
+          const count = Number(days.value);
+          if (!Number.isInteger(count) || count < 1) {
+            showIn(message, 'error', { text: 'Enter a whole number of days, or leave it empty for the longest this project allows.' });
+            return;
+          }
+          request.expiresAt = new Date(Date.now() + count * MS_PER_DAY).toISOString();
+        }
+        showIn(message, 'error', null);
+        actOnIdentities(project.projectId, 'AddProjectNonHumanIdentityKey', { request }, (answer) => {
+          const key = isRecord(answer.key) ? answer.key : {};
+          return 'The key ' + (key.name || request.name) + ' was added. Its fingerprint is SHA-256 ' + (key.fingerprint || '') +
+            (key.expiresAt ? ' and it works until ' + formatDate(key.expiresAt) : '') + '.';
+        });
+      },
+    },
+    h('p', { class: 'footnote', text: KEY_NOTE }),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'key-name', text: 'Name' }), name),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'key-public', text: 'Public key (PEM, or the base64 of its DER form)' }), pasted),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'key-days', text: 'Works for this many days (optional)' }), days),
+    message,
+    h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit', disabled: identities.busy }, 'Add key')));
+  }
+
+  function keysSection(project, identities, item) {
+    const can = (action) => identities.allowed.includes(action);
+    const keys = identities.detail.keys;
+    return h('section', { class: 'detail-section', 'aria-label': 'Keys' },
+      h('h3', { text: 'Keys' }),
+      keys.length
+        ? h('ul', { class: 'detail-list' }, keys.map((key) => keyRow(project, identities, item, key)))
+        : h('p', { class: 'footnote', text: 'This identity has no key, so it cannot sign in.' }),
+      can(IDENTITY_ACTION.addKey) && (item.status === STATUS_ACTIVE
+        ? addKeyForm(project, identities, item)
+        : h('p', { class: 'footnote', text: 'Reactivate this identity to add a key.' })));
+  }
+
+  function sessionsSection(project, identities, item) {
+    const can = (action) => identities.allowed.includes(action);
+    const sessions = identities.detail.sessions;
+    const end = (label, request, text) => h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: () => actOnIdentities(project.projectId, 'RevokeProjectNonHumanIdentitySessions',
+        { request: Object.assign({ nonHumanIdentityId: item.id }, request) }, () => text),
+    }, label);
+    return h('section', { class: 'detail-section', 'aria-label': 'Sessions' },
+      h('h3', { text: 'Sessions' }),
+      sessions.length
+        ? h('ul', { class: 'detail-list' }, sessions.map((one) => h('li', { class: 'detail-row' },
+          h('span', { class: 'project-main' },
+            h('span', { class: 'project-name', text: one.ipAddress || 'Unknown address' }),
+            h('span', { class: 'project-id', text: one.userAgent || one.sessionId })),
+          h('span', { class: 'footnote', text: 'Started ' + formatDate(one.createdAt) + ' · ends ' + formatDate(one.expiresAt) }),
+          can(IDENTITY_ACTION.revokeSessions) && h('span', { class: 'actions' },
+            end('End session', { sessionId: one.sessionId }, 'The session was ended.')))))
+        : h('p', { class: 'footnote', text: 'This identity is not signed in anywhere.' }),
+      sessions.length > 1 && can(IDENTITY_ACTION.revokeSessions) &&
+        h('div', { class: 'actions' }, end('End every session', {}, 'Every session of ' + identityName(item) + ' was ended.')));
+  }
+
+  // The identity's role, networks, name, owner and life: each one form, and
+  // each offered only when the server lets the caller take it.
+  function settingsSection(project, identities, item) {
+    const can = (action) => identities.allowed.includes(action);
+    const name = identityName(item);
+    const busy = identities.busy;
+    const field = (id, label, control) => h('div', { class: 'stack' }, h('label', { class: 'field-label', for: id, text: label }), control);
+    const form = (submit, children) => h('form', {
+      class: 'detail-form', method: 'post', novalidate: true,
+      submit: (event) => { event.preventDefault(); submit(); },
+    }, children);
+    const act = (method, request, done) => actOnIdentities(project.projectId, method, { request }, done);
+
+    const roleNames = IDENTITY_ROLES.map((role) => role.value);
+    const role = h('select', { class: 'input', id: 'identity-role', disabled: busy },
+      IDENTITY_ROLES.concat(roleNames.includes(item.role) || !item.role ? [] : [{ value: item.role, label: item.role }])
+        .map((choice) => h('option', { value: choice.value, text: choice.label, selected: choice.value === (item.role || 'member') })));
+    const networks = h('textarea', {
+      class: 'input', id: 'identity-networks', rows: '3', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
+      placeholder: '203.0.113.0/24',
+    }, (Array.isArray(item.allowedNetworks) ? item.allowedNetworks : []).join('\n'));
+    const rename = h('input', { class: 'input', id: 'identity-name', type: 'text', maxlength: '100', autocomplete: 'off', value: item.name || '' });
+    const owner = h('input', { class: 'input', id: 'identity-new-owner', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+
+    return h('section', { class: 'detail-section', 'aria-label': 'Settings' },
+      h('h3', { text: 'Settings' }),
+      h('dl', { class: 'detail-facts' },
+        identityFact('Owner', item.ownerUserId || 'None'),
+        item.pendingOwnerUserId && identityFact('Offered to', item.pendingOwnerUserId),
+        identityFact('Last active', formatDate(item.lastActiveAt) || 'Never')),
+      can(IDENTITY_ACTION.update) && form(
+        () => act('UpdateProjectNonHumanIdentity', { agentUserId: item.id, name: rename.value.trim(), avatarUrl: item.avatarUrl || '' }, () => 'The identity was renamed.'),
+        [field('identity-name', 'Name', rename), h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Rename')]),
+      can(IDENTITY_ACTION.role) && form(
+        () => act('SetProjectNonHumanIdentityRole', { nonHumanIdentityId: item.id, role: role.value }, () => name + ' is now ' + role.value + '.'),
+        [field('identity-role', 'Role', role), h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Set role')]),
+      can(IDENTITY_ACTION.networks) && form(
+        () => act('SetProjectNonHumanIdentityAllowedNetworks', {
+          nonHumanIdentityId: item.id, allowedNetworks: networks.value.split(/[\s,]+/).filter(Boolean),
+        }, () => 'The networks ' + name + ' may sign in from were saved.'),
+        [field('identity-networks', 'Networks it may sign in from, one CIDR per line (none: anywhere)', networks),
+          h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Save networks')]),
+      can(IDENTITY_ACTION.transfer) && form(
+        () => {
+          const target = owner.value.trim();
+          if (target) act('TransferProjectNonHumanIdentity', { agentUserId: item.id, newOwnerUserId: target }, () => name + ' was offered to ' + target + '. It changes owner when they accept.');
+        },
+        [field('identity-new-owner', 'Offer to another person of this project (their user id)', owner),
+          h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Transfer')]),
+      h('div', { class: 'actions' },
+        can(IDENTITY_ACTION.suspendAll) && item.ownerUserId && h('button', {
+          class: 'btn', type: 'button', disabled: busy,
+          click: async () => {
+            const sure = await confirm({
+              title: 'Suspend everything ' + item.ownerUserId + ' owns?',
+              text: 'Every non-human identity this person owns is suspended and signed out at once.',
+              accept: 'Suspend them all',
+            });
+            if (sure) {
+              act('SuspendProjectNonHumanIdentities', { ownerUserId: item.ownerUserId },
+                (answer) => suspendedText(answer));
+            }
+          },
+        }, 'Suspend all of this owner\'s identities'),
+        can(IDENTITY_ACTION.remove) && h('button', {
+          class: 'btn', type: 'button', disabled: busy,
+          click: async () => {
+            const sure = await confirm({
+              title: 'Delete ' + name + '?',
+              text: 'The identity, its keys and its sessions are erased for good. This cannot be undone.',
+              accept: 'Delete identity',
+            });
+            if (sure) {
+              identities.openId = '';
+              act('DeleteProjectNonHumanIdentity', { agentUserId: item.id }, () => name + ' was deleted.');
+            }
+          },
+        }, 'Delete')));
+  }
+
+  function suspendedText(answer) {
+    const count = Array.isArray(answer.nonHumanIdentityIds) ? answer.nonHumanIdentityIds.length : 0;
+    return count === 1 ? 'One identity was suspended.' : count + ' identities were suspended.';
+  }
+
+  function createIdentityForm(project, identities) {
+    const name = h('input', { class: 'input', id: 'identity-create-name', type: 'text', autocomplete: 'off', maxlength: '100', required: true });
+    const owner = h('input', { class: 'input', id: 'identity-create-owner', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
+    const message = h('div', { id: 'identity-create-message', hidden: true });
+    return h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        if (!name.value.trim() || !owner.value.trim()) {
+          showIn(message, 'error', { text: 'Give the identity a name and the user id of the person of this project it acts for.' });
+          return;
+        }
+        actOnIdentities(project.projectId, 'CreateProjectNonHumanIdentity',
+          { request: { name: name.value.trim(), ownerUserId: owner.value.trim() } },
+          (answer) => {
+            const made = isRecord(answer.agent) ? answer.agent : {};
+            if (made.id) {
+              identities.openId = made.id;
+              identities.detail = { status: LOAD.idle, keys: [], sessions: [], failure: null };
+            }
+            return (made.name || name.value.trim()) + ' was created. It cannot sign in until you add a key.';
+          });
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identity-create-name', text: 'Name' }), name),
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identity-create-owner', text: 'Acts for (user id of a person of this project)' }), owner),
+    h('button', { class: 'btn btn-primary', type: 'submit', disabled: identities.busy }, 'Create identity'),
+    message);
+  }
+
+  function viewSwitch(project, users) {
+    const choose = (show) => () => {
+      users.show = show;
+      renderMain();
+      if (show === SHOW.identities && identitiesFor(project.projectId).status === LOAD.idle) loadIdentities(project.projectId, false);
+    };
+    const button = (show, label) => h('button', {
+      class: 'btn btn-small', type: 'button', 'aria-pressed': String(users.show === show), click: choose(show),
+    }, label);
+    return h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Kind of account' },
+      button(SHOW.people, 'People'), button(SHOW.identities, 'Non-human identities'));
+  }
+
+  function identitiesPage(project, head, switcher) {
+    const identities = identitiesFor(project.projectId);
+    if (identities.status === LOAD.failed) {
+      const again = h('button', { class: 'btn', type: 'button', click: () => { loadIdentities(project.projectId, false); renderMain(); } }, 'Try again');
+      const problem = identities.failure.code === Code.permissionDenied
+        ? { text: 'You are not a member of this project, or it is no longer active.', detail: said(identities.failure) }
+        : commonProblem(identities.failure) || { text: "This project's non-human identities could not be loaded.", detail: said(identities.failure) };
+      return [head, switcher, alertBox('error', problem, [again])];
+    }
+    if (identities.status !== LOAD.ready && !identities.items.length) {
+      return [head, switcher, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading non-human identities.' }), h('div', { class: 'skeleton skeleton-block' })];
+    }
+
+    const query = h('input', { class: 'input', id: 'identities-search', type: 'search', value: identities.search, autocomplete: 'off' });
+    const search = h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        identities.search = query.value.trim();
+        identities.notice = null;
+        loadIdentities(project.projectId, false);
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'identities-search', text: 'Search by name' }), query),
+    h('button', { class: 'btn', type: 'submit' }, 'Search'));
+
+    const can = (action) => identities.allowed.includes(action);
+    const list = identities.items.length
+      ? h('ul', { class: 'card project-list' }, identities.items.map((item) => identityRow(project, identities, item)))
+      : h('section', { class: 'card empty' },
+        h('span', { class: 'empty-mark' }, icon('lock')),
+        h('h2', { text: identities.search ? 'Nothing matches' : 'No non-human identities yet' }),
+        h('p', { text: identities.search ? 'No identity in this project matches that search.' : 'Agents and other service credentials appear here once someone creates them.' }));
+    const allowedWords = identities.allowed.map((action) => IDENTITY_ACTION_WORDS[action]).filter(Boolean);
+    return [
+      head,
+      switcher,
+      identities.notice && alertBox(identities.notice.kind, identities.notice.problem),
+      can(IDENTITY_ACTION.create) && h('section', { class: 'card' },
+        h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Create an identity' }),
+          h('p', { text: 'It signs in with a key, never a password. Create it, then add the key it will sign in with.' }))),
+        createIdentityForm(project, identities)),
+      h('section', { class: 'card' }, search),
+      list,
+      h('p', { class: 'footnote', role: 'status', text: 'Showing ' + identities.items.length + ' of ' + identities.total + '.' }),
+      identities.next && h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', disabled: identities.status === LOAD.loading, click: () => { loadIdentities(project.projectId, true); } }, 'Show more')),
+      can(IDENTITY_ACTION.suspendAll) && h('div', { class: 'actions' }, h('button', {
+        class: 'btn', type: 'button', disabled: identities.busy,
+        click: async () => {
+          const sure = await confirm({
+            title: 'Suspend every non-human identity of this project?',
+            text: 'Every identity is suspended and signed out at once. Reactivate each one when it is safe.',
+            accept: 'Suspend them all',
+          });
+          if (sure) {
+            actOnIdentities(project.projectId, 'SuspendProjectNonHumanIdentities', { request: { project: true } },
+              (answer) => suspendedText(answer));
+          }
+        },
+      }, 'Suspend every identity of this project')),
+      h('p', { class: 'footnote', text: allowedWords.length
+        ? 'This server lets a project\'s owners ' + allowedWords.join(', ') + '.'
+        : 'This server lets a project\'s owners see its non-human identities, not change them.' }),
     ];
   }
 
@@ -2767,6 +3365,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     state.saving = null;
     state.records = new Map();
     state.users = new Map();
+    state.identities = new Map();
     view.projectId = '';
     view.page = '';
     view.cards = [];
