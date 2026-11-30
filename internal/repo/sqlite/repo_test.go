@@ -18,11 +18,7 @@ import (
 func newTestRepo(t *testing.T, projectID string) *sqliteRepository {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("sqlite-test-%s-%d", t.Name(), time.Now().UnixNano())
-	repo, err := open(ctx, memoryDSNForName(name), true, 1, projectID)
-	if err != nil {
-		t.Fatalf("open in-memory sqlite: %v", err)
-	}
+	repo := openMigratedMemory(t, fmt.Sprintf("sqlite-test-%s-%d", t.Name(), time.Now().UnixNano()), projectID)
 	t.Cleanup(repo.Close)
 	if err := repo.EnsureDefaultProject(ctx, projectID, projectID); err != nil {
 		t.Fatalf("seed default project: %v", err)
@@ -105,7 +101,9 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 		NewRepo: func(t *testing.T) service.Repository {
 			t.Helper()
 			ctx := context.Background()
-			repo, err := New(ctx, Config{Path: t.TempDir() + "/identity.db", ProjectID: "sqlite-conformance"})
+			path := t.TempDir() + "/identity.db"
+			copyMigrated(t, path)
+			repo, err := New(ctx, Config{Path: path, ProjectID: "sqlite-conformance"})
 			if err != nil {
 				t.Fatalf("open file-backed sqlite: %v", err)
 			}
