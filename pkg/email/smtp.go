@@ -278,6 +278,27 @@ func addressOnly(s string) string {
 	return s
 }
 
+// boundaryBase starts every multipart boundary this package writes.
+const boundaryBase = "----=_Part_email_pkg_boundary"
+
+// partBoundary is a boundary no part contains. A part is written after the
+// boundary line, so one that carried the boundary text itself, in a name a
+// person chose that reached the HTML part, would close its part and open one
+// of its own. The base is extended until no part holds it.
+func partBoundary(parts ...string) string {
+	boundary := boundaryBase
+	for n := 1; ; n++ {
+		held := false
+		for _, p := range parts {
+			held = held || strings.Contains(p, boundary)
+		}
+		if !held {
+			return boundary
+		}
+		boundary = fmt.Sprintf("%s_%d", boundaryBase, n)
+	}
+}
+
 // buildBody renders the RFC 5322 message body. If both HTML and Text are
 // provided, a multipart/alternative is built; otherwise a single-part body is
 // emitted with the matching Content-Type.
@@ -309,7 +330,7 @@ func buildBody(m Message) []byte {
 
 	switch {
 	case hasHTML && hasText:
-		boundary := "----=_Part_email_pkg_boundary"
+		boundary := partBoundary(m.Text, m.HTML)
 		b.WriteString("Content-Type: multipart/alternative; boundary=\"")
 		b.WriteString(boundary)
 		b.WriteString("\"\r\n\r\n")

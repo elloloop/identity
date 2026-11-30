@@ -81,10 +81,11 @@ func Render(name string, data any) (html, text string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("email: parse html template %q: %w", name, err)
 	}
-	textT, err := texttpl.New(name + ".txt").Parse(string(textSrc))
+	textT, err := texttpl.New(name + ".txt").Funcs(texttpl.FuncMap{singleLineFunc: singleLine}).Parse(string(textSrc))
 	if err != nil {
 		return "", "", fmt.Errorf("email: parse text template %q: %w", name, err)
 	}
+	singleLineInterpolations(textT.Root)
 
 	var hb, tb bytes.Buffer
 	if err := htmlT.Execute(&hb, data); err != nil {

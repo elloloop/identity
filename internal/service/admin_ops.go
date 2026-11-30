@@ -239,6 +239,10 @@ func (s *AdminService) updateAccount(ctx context.Context, by accountActor, userI
 		}
 	}
 
+	name, err = NormalizePersonName("name", name)
+	if err != nil {
+		return nil, err
+	}
 	patch := map[string]any{ufUpdatedAt: nowMs()}
 	if name != "" {
 		patch[ufName] = name

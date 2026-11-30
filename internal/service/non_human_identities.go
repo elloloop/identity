@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
@@ -166,12 +165,9 @@ func (s *AuthService) refuseNonHumanIdentitySignIn(ctx context.Context, user *Us
 // normalizeNonHumanIdentityProfile trims and validates a non-human identity's
 // name and avatar URL.
 func normalizeNonHumanIdentityProfile(name, avatarURL string) (string, string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", "", fmt.Errorf("%w: name is required", ErrInvalidArgument)
-	}
-	if utf8.RuneCountInString(name) > nonHumanIdentityNameMaxRunes {
-		return "", "", fmt.Errorf("%w: name is longer than %d characters", ErrInvalidArgument, nonHumanIdentityNameMaxRunes)
+	name, err := normalizeText("name", name, nonHumanIdentityNameMaxRunes)
+	if err != nil {
+		return "", "", err
 	}
 	avatarURL = strings.TrimSpace(avatarURL)
 	if avatarURL == "" {

@@ -336,9 +336,13 @@ func (s *repoSCIMStore) CreateUser(ctx context.Context, u scim.User) (scim.User,
 	if err != nil {
 		return scim.User{}, err
 	}
+	name, err := scimName(u.GivenName, u.FamilyName)
+	if err != nil {
+		return scim.User{}, err
+	}
 	su := &service.User{
 		Email:      email,
-		Name:       joinName(u.GivenName, u.FamilyName),
+		Name:       name,
 		ExternalID: u.ExternalID,
 		Status:     status,
 		Role:       "member",
@@ -420,9 +424,13 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 	if err != nil {
 		return scim.User{}, err
 	}
+	name, err := scimName(u.GivenName, u.FamilyName)
+	if err != nil {
+		return scim.User{}, err
+	}
 	fields := map[string]any{
 		"email":       email,
-		"name":        joinName(u.GivenName, u.FamilyName),
+		"name":        name,
 		"external_id": u.ExternalID,
 		// Stamp updated_at so meta.lastModified reflects this write.
 		"updated_at": time.Now().UnixMilli(),
@@ -553,7 +561,11 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 		if patch.FamilyName != nil {
 			family = *patch.FamilyName
 		}
-		fields["name"] = joinName(given, family)
+		name, err := scimName(given, family)
+		if err != nil {
+			return scim.User{}, err
+		}
+		fields["name"] = name
 	}
 	deactivate, reactivating := false, false
 	if patch.Active != nil {
@@ -728,6 +740,18 @@ func toSCIMUser(u *service.User) scim.User {
 
 func joinName(given, family string) string {
 	return strings.TrimSpace(strings.TrimSpace(given) + " " + strings.TrimSpace(family))
+}
+
+// scimName is the name a SCIM write stores for an IdP's givenName and
+// familyName: the two joined, refused as an invalid value when it is not a
+// name an account may hold (a control character, which would reach the
+// mails that greet the user by name).
+func scimName(given, family string) (string, error) {
+	name, err := service.NormalizePersonName("name", joinName(given, family))
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", scim.ErrInvalidValue, err)
+	}
+	return name, nil
 }
 
 func splitDisplayName(full string) (given, family string) {
