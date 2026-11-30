@@ -43,3 +43,38 @@ func TestReactivateUser_OnlyADeactivatedAccount(t *testing.T) {
 		})
 	}
 }
+
+// The write that reactivates holds only while the account is as it was read.
+// A writer that lands between the read and the write (a deletion scheduled,
+// a merge) is not undone: the reactivation is refused with the account left
+// as that writer set it.
+func TestReactivateUser_RefusesWhenTheAccountChangedSinceItWasRead(t *testing.T) {
+	for name, change := range map[string]map[string]any{
+		"a deletion is scheduled": {ufStatus: StatusPendingDeletion},
+		"the account is merged":   {ufMergedInto: "survivor-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newFakeDB()
+			db.addUser("admin-1", "admin@example.test", "Admin", RoleAdmin, StatusActive)
+			db.addUser("target-1", "target@example.test", "Target", RoleMember, StatusDeactivated)
+			db.beforeExecute = func() {
+				db.beforeExecute = nil
+				db.mu.Lock()
+				defer db.mu.Unlock()
+				for k, v := range change {
+					db.nodes["target-1"].Payload[k] = v
+				}
+			}
+			svc := newTestAdminService(db)
+
+			err := svc.ReactivateUser(context.Background(), "admin-1", SessionSignIn{}, "target-1")
+
+			require.ErrorIs(t, err, ErrAccountNotDeactivated)
+			node, _ := db.GetNode(context.Background(), "", "", typeUser, "target-1")
+			for k, v := range change {
+				require.Equal(t, v, node.Payload[k], "the concurrent change stands")
+			}
+			require.NotEqual(t, StatusActive, pstr(node.Payload, ufStatus), "the account is not reactivated")
+		})
+	}
+}

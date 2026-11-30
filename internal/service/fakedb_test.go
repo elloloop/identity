@@ -17,6 +17,10 @@ type fakeDB struct {
 	edges []*graph.Edge
 	seq   int64
 	err   error // if set, all calls return this error
+	// beforeExecute, if set, runs at the start of every ExecuteAtomic, before
+	// it reads or writes anything: a test's way to be the concurrent writer
+	// that lands between a service's read and its write.
+	beforeExecute func()
 
 	// lastEdgesFromActor / lastEdgesToActor record the actor passed to the
 	// most recent GetEdgesFrom / GetEdgesTo call, so tests can assert
@@ -83,10 +87,21 @@ func fakeMatchFilter(payload map[string]any, filter map[string]any) bool {
 }
 
 func (f *fakeDB) ExecuteAtomic(_ context.Context, _, _ string, ops []graph.Operation) (*graph.CommitResult, error) {
+	if f.beforeExecute != nil {
+		f.beforeExecute()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
+	}
+	if err := graph.CheckExpectations(ops, func(typeID int, id string) *graph.Node {
+		if n := f.nodes[id]; n != nil && n.TypeID == typeID {
+			return n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	var createdIDs []string
 	for _, op := range ops {

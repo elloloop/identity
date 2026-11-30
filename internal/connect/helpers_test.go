@@ -1915,6 +1915,14 @@ func (f *fakeDB) ExecuteAtomic(_ context.Context, _, _ string, ops []graph.Opera
 	if f.err != nil {
 		return nil, f.err
 	}
+	if err := graph.CheckExpectations(ops, func(typeID int, id string) *graph.Node {
+		if n := f.nodes[id]; n != nil && n.TypeID == typeID {
+			return n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	var created []string
 	for _, op := range ops {
 		switch op.Type {
