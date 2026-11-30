@@ -400,35 +400,22 @@ func TestAccountMergeReauthMaxAge(t *testing.T) {
 	}
 }
 
-func TestAgentsPerOwnerLimit(t *testing.T) {
-	c := &Config{}
-	if got := c.AgentsPerOwnerLimit(); got != DefaultAgentsMaxPerOwner {
-		t.Fatalf("unset: got %d, want the default", got)
+// The per-owner cap on non-human identities is a project setting now
+// (non_human_identities.max_per_owner), so a deployment that still sets the
+// environment variable does not boot: it would otherwise believe the cap
+// holds. Presence fails, whatever the value.
+func TestRemovedAgentsMaxPerOwnerFailsBoot(t *testing.T) {
+	t.Setenv("GATEWAY_AGENTS_MAX_PER_OWNER", "7")
+	err := Load().Validate()
+	if err == nil {
+		t.Fatal("GATEWAY_AGENTS_MAX_PER_OWNER must fail boot")
 	}
-	c.AgentsMaxPerOwner = 7
-	if got := c.AgentsPerOwnerLimit(); got != 7 {
-		t.Fatalf("set: got %d", got)
-	}
-	c.AgentsMaxPerOwner = MaxAgentsMaxPerOwner + 1
-	if got := c.AgentsPerOwnerLimit(); got != MaxAgentsMaxPerOwner {
-		t.Fatalf("over the cap: got %d, want the cap", got)
-	}
-	c = Load()
-	for _, v := range []int{-1, MaxAgentsMaxPerOwner + 1} {
-		c.AgentsMaxPerOwner = v
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_AGENTS_MAX_PER_OWNER") {
-			t.Fatalf("%d must be refused, got %v", v, err)
-		}
-	}
-	for _, v := range []int{0, MaxAgentsMaxPerOwner} {
-		c.AgentsMaxPerOwner = v
-		if err := c.Validate(); err != nil {
-			t.Fatalf("%d is allowed: %v", v, err)
-		}
+	want := "GATEWAY_AGENTS_MAX_PER_OWNER (removed in v6.0.0; use the project setting non_human_identities.max_per_owner)"
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("got %v, want it to contain %q", err, want)
 	}
 }
 
-// Agent accounts are opt-in.
 func TestAgentsEnabled_DefaultsOff(t *testing.T) {
 	t.Setenv("GATEWAY_AGENTS_ENABLED", "")
 	if Load().AgentsEnabled {

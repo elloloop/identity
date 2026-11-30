@@ -29,6 +29,11 @@ const clockSlackMs = 10_000
 // (R1 to R14) and, for every method that takes an identity id, an id of an
 // account of another project. The two that return ids or sids return them
 // ascending, which the cases check on rows inserted out of order.
+//
+// The rule that a tenant's sessions end with an identity's membership of it,
+// or with the tenant, is Postgres-only, because only Postgres has tenants;
+// it is tested in the postgres package. Here a session's tenant is just an
+// attribute.
 func RunNonHumanIdentityConformance(t *testing.T, driver Driver) {
 	t.Helper()
 	if driver.Now == nil || driver.Elapse == nil || driver.BindProject == nil {
@@ -1223,6 +1228,68 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 			e.wantSessionRevoked(sid, true)
 		}
 		e.wantSessionRevoked("sid-other", false)
+	})
+
+	// A tenant is only an attribute of a session here: the store holds no
+	// tenant state to read, so every driver treats a session of a tenant, of
+	// another tenant and of none alike. (Ending a tenant's sessions with its
+	// membership or with the tenant is Postgres's own, in its triggers, and is
+	// tested there: only Postgres has tenants.)
+	t.Run("ATenantIsNoStateASessionDependsOn", func(t *testing.T) {
+		e := newNonHumanEnv(t, driver)
+		id := e.identity()
+		key := e.addKey(id, time.Hour)
+		idle := service.NonHumanIdentitySessionLimits{Idle: 10 * time.Minute}
+		tenants := map[string]string{"sid-a": "tenant-a", "sid-b": "tenant-b", "sid-none": ""}
+		for _, sid := range []string{"sid-a", "sid-b", "sid-none"} { // listed newest first, so in the reverse order
+			tenant := tenants[sid]
+			if _, err := e.store.CreateNonHumanIdentitySession(e.ctx, &service.NonHumanIdentitySession{SID: sid, IdentityID: id, KeyID: key.ID, TenantID: tenant}, idle); err != nil {
+				t.Fatalf("CreateNonHumanIdentitySession(%q): %v", sid, err)
+			}
+		}
+		wantTenants := func(when string, sids ...string) {
+			t.Helper()
+			listed, err := e.store.ListNonHumanIdentitySessions(e.ctx, id)
+			if err != nil || len(listed) != len(sids) {
+				t.Fatalf("%s: listing = (%v, %v), want %v", when, listed, err, sids)
+			}
+			for i, session := range listed {
+				if session.SID != sids[i] || session.TenantID != tenants[session.SID] {
+					t.Fatalf("%s: listed %+v, want %s of its tenant %q", when, session, sids[i], tenants[sids[i]])
+				}
+			}
+		}
+		wantTenants("listing", "sid-none", "sid-b", "sid-a")
+		for sid := range tenants {
+			renewed, err := e.store.RenewNonHumanIdentitySession(e.ctx, id, sid)
+			if err != nil || renewed == nil || renewed.TenantID != tenants[sid] {
+				t.Fatalf("RenewNonHumanIdentitySession(%q) = (%+v, %v), want the session of its tenant", sid, renewed, err)
+			}
+		}
+
+		sids, err := e.store.RevokeNonHumanIdentitySessions(e.ctx, id, "sid-a")
+		if err != nil {
+			t.Fatalf("RevokeNonHumanIdentitySessions: %v", err)
+		}
+		wantIDs(t, "revoking one tenant's session", sids, []string{"sid-a"})
+		e.wantSessionRevoked("sid-a", true)
+		e.wantSessionRevoked("sid-b", false)
+		e.wantSessionRevoked("sid-none", false)
+		wantTenants("after the revocation", "sid-none", "sid-b")
+
+		e.elapse(6 * time.Minute)
+		if renewed, err := e.store.RenewNonHumanIdentitySession(e.ctx, id, "sid-b"); err != nil || renewed == nil {
+			t.Fatalf("RenewNonHumanIdentitySession = (%v, %v)", renewed, err)
+		}
+		e.elapse(6 * time.Minute) // sid-none is past its idle deadline, sid-b is 6 minutes into its renewed one
+		e.sweep(service.NonHumanIdentitySweepPolicy{}, 100)
+		for _, sid := range []string{"sid-a", "sid-none"} {
+			if e.sessionRecord(sid) != nil {
+				t.Fatalf("the record of %q survived the sweep", sid)
+			}
+		}
+		e.wantSessionRevoked("sid-b", false)
+		wantTenants("after the sweep", "sid-b")
 	})
 
 	t.Run("ARevokedSessionRecordRevokesTheSession", func(t *testing.T) {

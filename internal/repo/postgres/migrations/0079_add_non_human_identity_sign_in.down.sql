@@ -6,6 +6,22 @@
 -- what is kept beside its account are dropped; the accounts stay.
 SET LOCAL lock_timeout = '10s';
 
+CREATE OR REPLACE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
+ SELECT CASE WHEN jsonb_typeof(config) <> 'object' THEN config ELSE
+  CASE WHEN jsonb_typeof(config->'products') = 'object' THEN jsonb_set(config, '{products}', COALESCE(
+   (SELECT jsonb_object_agg(key, CASE WHEN jsonb_typeof(value) = 'object' THEN value - 'branding' ELSE value END) FROM jsonb_each(config->'products')),
+   '{}'::jsonb)) ELSE config END
+  - ARRAY['accounts','anonymous','branding','console','cors','email_delivery','guardian','phone','tenants']
+ END
+$$;
+
+DROP TRIGGER non_human_identity_tenant_deleted ON tenants;
+DROP TRIGGER non_human_identity_tenant_stopped ON tenants;
+DROP TRIGGER non_human_identity_membership_removed ON tenant_memberships;
+DROP TRIGGER non_human_identity_membership_ended ON tenant_memberships;
+DROP FUNCTION end_non_human_identity_tenant_sessions_of_tenant();
+DROP FUNCTION end_non_human_identity_membership_sessions();
+DROP FUNCTION end_non_human_identity_tenant_sessions(TEXT, TEXT, TEXT);
 DROP TRIGGER non_human_identity_reactivated ON users;
 DROP FUNCTION mark_non_human_identity_reactivated();
 DROP TRIGGER non_human_identity_owner_update ON users;

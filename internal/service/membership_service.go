@@ -594,7 +594,7 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return err
 	}
 	if targetUserID == callerID {
@@ -615,7 +615,7 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 		// Removing a membership that does not exist is a no-op.
 		return err
 	}
-	if err := s.endNonHumanIdentityTenantSessions(ctx, projectID, tenantID, targetUserID); err != nil {
+	if err := s.forgetNonHumanIdentityTenantSessions(ctx, projectID, targetUserID); err != nil {
 		return err
 	}
 	s.auditMemberChange(ctx, audit.EventTenantMemberRemoved, callerID, removed, ip, userAgent)
@@ -653,7 +653,7 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return nil, err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return nil, err
 	}
 	if targetUserID == callerID {
@@ -670,7 +670,7 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 	if err != nil {
 		return nil, err
 	}
-	if err := s.endNonHumanIdentityTenantSessions(ctx, projectID, tenantID, targetUserID); err != nil {
+	if err := s.forgetNonHumanIdentityTenantSessions(ctx, projectID, targetUserID); err != nil {
 		return nil, err
 	}
 	if changed {
@@ -699,7 +699,7 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return nil, err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return nil, err
 	}
 	if targetUserID == callerID {
@@ -961,11 +961,27 @@ func (s *MembershipService) refuseHeldSession(ctx context.Context, projectID, ca
 	return refuseHeldSessionInProject(ctx, s.accounts, s.logger, projectID, callerID, signIn, s.nowFunc().UnixMilli())
 }
 
-// requireTenantAdmin is authorizeTenantAdmin over this service's stores.
+// requireTenantAdmin is authorizeTenantAdmin over this service's stores,
+// for a call that names no member.
 func (s *MembershipService) requireTenantAdmin(ctx context.Context, projectID, tenantID, callerID string, signIn SessionSignIn) (*TenantMembership, error) {
+	return s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{})
+}
+
+// requireTenantAdminOver is authorizeTenantAdmin over this service's
+// stores, for a call that does act to a member or to the tenant's ownership.
+func (s *MembershipService) requireTenantAdminOver(ctx context.Context, projectID, tenantID, callerID string, signIn SessionSignIn, act tenantAct) (*TenantMembership, error) {
 	return authorizeTenantAdmin(ctx, tenantAdminCheck{
 		memberships: s.memberships, tenants: s.tenants, users: s.users, accounts: s.accounts, logger: s.logger,
+		audit: s.audit, act: act,
 	}, projectID, tenantID, callerID, signIn)
+}
+
+// tenantAct is what a tenant-admin call does, for the rules that depend on
+// it: the member it acts on, if any, and whether it moves the tenant's
+// ownership.
+type tenantAct struct {
+	member    string
+	ownership bool
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -977,6 +993,10 @@ type tenantAdminCheck struct {
 	users       UserDirectory
 	accounts    Repository
 	logger      *zap.Logger
+	// audit records a refusal of a non-human identity's authority; nil
+	// records nothing.
+	audit *audit.Logger
+	act   tenantAct
 }
 
 // authorizeTenantAdmin is the rule every tenant-admin RPC of both the
@@ -1005,6 +1025,9 @@ func authorizeTenantAdmin(ctx context.Context, c tenantAdminCheck, projectID, te
 	}
 	caller, err := c.users.GetUserInProject(ctx, projectID, callerID)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.refuseNonHumanAuthority(ctx, projectID, tenantID, caller); err != nil {
 		return nil, err
 	}
 	var sessions Repository
@@ -1073,4 +1096,39 @@ func invitationGreeting(emailAddr string) string {
 		return emailAddr[:i]
 	}
 	return "there"
+}
+
+// refuseNonHumanAuthority holds a non-human identity that is a tenant's
+// owner or admin to what ADR-0025 lets it do there (G6): it acts as a member
+// while its project does not allow it an admin role, it never moves the
+// tenant's ownership, and it has authority over no other non-human
+// identity. On human members it acts as a human admin does.
+func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID, tenantID string, caller *User) error {
+	if !caller.IsAgent() {
+		return nil
+	}
+	refuse := func(reason string) error {
+		if c.audit != nil {
+			c.audit.Log(ctx, audit.EventTenantAdminRefused,
+				audit.WithActor(caller.ID), audit.WithTarget(c.act.member), audit.WithSuccess(false),
+				audit.WithDetails(map[string]any{"reason": reason, "tenant_id": tenantID}))
+		}
+		return ErrPermissionDenied
+	}
+	switch {
+	case !adminRolesAllowed(ctx):
+		return refuse("admin_roles_off")
+	case c.act.ownership:
+		return refuse("non_human_ownership")
+	case c.act.member == "":
+		return nil
+	}
+	target, err := c.users.GetUserInProject(ctx, projectID, c.act.member)
+	if err != nil {
+		return err
+	}
+	if target.IsAgent() {
+		return refuse("non_human_target")
+	}
+	return nil
 }

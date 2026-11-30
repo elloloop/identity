@@ -64,9 +64,108 @@ type nonHumanIdentityAuthority struct {
 	admin bool
 }
 
+// errReachAboveCaller refuses a caller who would widen what an identity whose
+// role is above their own may do.
+var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least the identity's may widen what it can do", ErrPermissionDenied)
+
+// mayExtendReach reports whether the caller may widen what identity can do:
+// add a key, hand it on, reactivate it, widen its networks or raise its role.
+// Nobody extends the reach of an identity whose effective role is above
+// their own: the operator may; anyone else must hold, in the project and in
+// every tenant where the identity holds an admin role, a role at least the
+// identity's. A caller below it may still narrow it: revoke a key, end a
+// session, suspend it.
+func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
+	if a.isOperator() {
+		return true, nil
+	}
+	if roleRank(effectiveRole(ctx, a.account)) < roleRank(effectiveRole(ctx, identity)) {
+		return false, nil
+	}
+	if !adminRolesAllowed(ctx) || s.tenantSelection == nil {
+		return true, nil
+	}
+	projectID := s.projectID(ctx)
+	tenants, err := s.tenantSelection.ListActiveTenantsForUser(ctx, projectID, identity.ID, "")
+	if err != nil {
+		return false, fmt.Errorf("read the identity's tenants: %w", err)
+	}
+	for _, t := range tenants {
+		if roleRank(t.Role) <= roleRank(RoleMember) {
+			continue
+		}
+		mine, err := s.tenantSelection.GetActiveTenantForUser(ctx, projectID, t.TenantID, a.account.ID, emailDomain(a.account.Email))
+		if err != nil {
+			return false, fmt.Errorf("read the caller's tenant: %w", err)
+		}
+		if mine == nil || roleRank(mine.Role) < roleRank(t.Role) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// requireReach refuses, audited, a caller who may not widen identity's reach.
+func (s *AuthService) requireReach(ctx context.Context, op agentOperation, a nonHumanIdentityAuthority, identity *User) error {
+	ok, err := s.mayExtendReach(ctx, a, identity)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		s.auditAgentAction(ctx, op, a.NonHumanIdentityCaller, identity.ID, false, map[string]any{"step": "reach_above_caller"})
+		return errReachAboveCaller
+	}
+	return nil
+}
+
 // owns reports whether the caller is identity's owner.
 func (a nonHumanIdentityAuthority) owns(identity *User) bool {
 	return a.account != nil && identity.OwnerUserID == a.account.ID
+}
+
+// roleRanks orders the roles a project or a tenant gives: a role outranks
+// those below it.
+var roleRanks = map[string]int{RoleMember: 0, RoleAdmin: 1, RoleOwner: 2}
+
+func roleRank(role string) int { return roleRanks[strings.ToLower(role)] }
+
+// adminRolesAllowed reports whether the request's project lets a non-human
+// identity hold an admin role (non_human_identities.allow_admin_roles).
+func adminRolesAllowed(ctx context.Context) bool {
+	return nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).AllowAdminRoles
+}
+
+// effectiveRole is the role an account acts with: its stored role, except
+// that a non-human identity acts as a member, whatever it holds, while its
+// project does not allow it an admin role. The stored role is kept, and
+// comes back when the setting does; nothing is written when it is switched
+// off. Every check of what a role permits, and the role claim of a token,
+// reads this.
+func effectiveRole(ctx context.Context, u *User) string {
+	if u.IsAgent() && roleRank(u.Role) > roleRank(RoleMember) && !adminRolesAllowed(ctx) {
+		return RoleMember
+	}
+	return u.Role
+}
+
+// AccountKindAndRole is the kind and effective role of userID's account in
+// the request's project, for a transport that judges a non-human identity's
+// call from the account rather than from a token's claims (the native gRPC
+// bridge, whose host verifies the token). An id that names no account is
+// answered as a person with no role.
+func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
+	u, err := s.repo(ctx).GetUser(ctx, userID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", "", fmt.Errorf("fetch caller: %w", err)
+	}
+	if u == nil {
+		return UserKindPerson, "", nil
+	}
+	kind = UserKindPerson
+	if u.IsAgent() {
+		kind = UserKindAgent
+	}
+	return kind, effectiveRole(ctx, u), nil
 }
 
 // refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human
@@ -120,6 +219,15 @@ func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentO
 	if !isActiveStatus(account.Status) {
 		s.auditAgentAction(ctx, op, c, targetID, false, map[string]any{"step": "caller_inactive"})
 		return nonHumanIdentityAuthority{}, ErrAccountNotActive
+	}
+	// What a change does to a non-human identity outlasts the session, so a
+	// session a recovery hold binds, or whose recovery email is gone, changes
+	// nothing; it may still read.
+	if !op.read {
+		if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
+			s.auditAgentAction(ctx, op, c, targetID, false, map[string]any{"step": "recovery_hold"})
+			return nonHumanIdentityAuthority{}, err
+		}
 	}
 	return nonHumanIdentityAuthority{NonHumanIdentityCaller: c, account: account, admin: strings.EqualFold(account.Role, RoleAdmin)}, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/passwords"
 )
 
@@ -167,29 +168,32 @@ func TestRefreshToken_ManagedStandingIsReadOnce(t *testing.T) {
 	require.Equal(t, before+1, reader.reads)
 }
 
-// A tenant's account owns no agent: an agent a managed account somehow
-// owns gets no session, even while the owner is in good standing.
-// An agent whose owner a tenant manages holds a session while the owner
-// stands in its tenant, and none once the owner's membership is not active.
-func TestAgentSession_ManagedOwnerStandsBehindItsAgentWhileInStanding(t *testing.T) {
+// An agent whose owner a tenant manages holds no session, whether or not the
+// owner stands in its tenant: an owner's standing does not reach its agent's
+// sessions (ADR-0025 §9). Its delegated access still follows the owner's
+// standing (delegatedOwnerStanding).
+func TestAgentSession_ManagedOwnerStandingIsNotConsulted(t *testing.T) {
 	f := newAgentFixture(t)
+	f.svc.cfg.RevocationMode = config.RevocationModeSession
 	reader := &managedMembershipsMock{get: membershipIn(MembershipStatusActive)}
 	f.svc.WithManagedMemberships(reader, tenantIn(TenantStatusClaimed))
 	agent := seedAgent(f.repo, f.owner.ID)
-	_, refresh := issueAgentTokens(t, f, agent)
 	f.repo.mu.Lock()
 	f.owner.ManagedByTenantID, f.owner.SetUpAtMs = mTestTenant, 1
 	f.repo.mu.Unlock()
 
-	_, _, _, err := f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-	require.NoError(t, err, "an owner in standing stands behind its agent")
-
-	_, refresh = issueAgentTokens(t, f, agent)
-	reader.get = membershipIn(MembershipStatusSuspended)
-	_, _, _, err = f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-	require.ErrorIs(t, err, ErrAccountNotActive)
-	_, _, err = f.svc.issueTokensWithSessionStart(context.Background(), agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-	require.ErrorIs(t, err, ErrAccountNotActive, "the token chokepoint refuses too")
+	for name, membership := range map[string]func(string, string, string) (*TenantMembership, error){
+		"owner in standing": membershipIn(MembershipStatusActive),
+		"owner suspended":   membershipIn(MembershipStatusSuspended),
+	} {
+		reader.get = membership
+		_, _, err := f.svc.issueTokensWithSessionStart(context.Background(), agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
+		require.ErrorIs(t, err, ErrAgentSignIn, name)
+		raw, sid := plantAgentRefreshToken(t, f, agent, name)
+		_, _, _, err = f.svc.RefreshToken(context.Background(), raw, "", "", "")
+		require.ErrorIs(t, err, ErrAgentSignIn, name)
+		require.True(t, sessionRevoked(t, f.repo, sid), name)
+	}
 }
 
 func TestIsEligibleAgentOwner_IsTheOneRule(t *testing.T) {

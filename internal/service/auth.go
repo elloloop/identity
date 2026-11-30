@@ -3196,7 +3196,7 @@ func (s *AuthService) accessTokenClaims(ctx context.Context, user *User, authTim
 		Email:         user.Email,
 		EmailVerified: user.EmailVerified,
 		Name:          user.Name,
-		Role:          user.Role,
+		Role:          effectiveRole(ctx, user),
 		Tenant:        s.tenantID(ctx),
 		Project:       s.projectID(ctx),
 		AvatarURL:     user.AvatarURL,

@@ -47,9 +47,14 @@ func (f *fakeManagedMembers) ResetManaged(_ context.Context, r ManagedReset) (*M
 }
 
 // recordingInvalidator records the sessions dropped from the session cache.
-type recordingInvalidator struct{ sids []string }
+type recordingInvalidator struct {
+	sids []string
+	all  int
+}
 
 func (r *recordingInvalidator) Invalidate(sid string) { r.sids = append(r.sids, sid) }
+
+func (r *recordingInvalidator) InvalidateAll() { r.all++ }
 
 type managedFixture struct {
 	*selfServiceFixture

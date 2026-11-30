@@ -15427,11 +15427,16 @@ components:
          (RevokeSession of any session but its own, RevokeAllSessions,
          SignOutEverywhere) or delete the account. Nor does it hand out access that
          would outlast it, whatever the account's role: it cannot connect an agent
-         (GetAgentAuthorization, DecideAgentAuthorization), add a key to a non-human
-         identity (AddNonHumanIdentityKey), register or
+         (GetAgentAuthorization, DecideAgentAuthorization), change a non-human
+         identity in any way (CreateAgent, UpdateAgent, TransferAgent and the calls
+         that answer or cancel a transfer, DeactivateAgent, ReactivateAgent,
+         DeleteAgent, AddNonHumanIdentityKey, RevokeNonHumanIdentityKey,
+         RevokeNonHumanIdentitySessions, SetNonHumanIdentityRole,
+         SetNonHumanIdentityAllowedNetworks, SuspendNonHumanIdentities,
+         AddNonHumanIdentityTenantMember; listing them stays open), register or
          change an OAuth client, take or use a guardian's control over a child
          (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
-         calls), give an agent to someone else (TransferAgent), change who belongs
+         calls), change who belongs
          to a tenant or with what role (CreateTenantInvitation,
          RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
          RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,

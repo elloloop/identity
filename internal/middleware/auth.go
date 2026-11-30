@@ -350,6 +350,9 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 					claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 					switch {
 					case err == nil:
+						if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
+							return
+						}
 						setAuthHeaders(r, claims)
 					case errors.Is(err, errTokenTenantLookup):
 						writeTokenRefusal(w, err)
@@ -380,6 +383,9 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 			// from a bad token. The rule lives in the verifier so it holds on
 			// every transport, not only this middleware.
 
+			if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
+				return
+			}
 			setAuthHeaders(r, claims)
 			next.ServeHTTP(w, r)
 		})

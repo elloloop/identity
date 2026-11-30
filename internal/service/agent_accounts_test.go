@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
 	"github.com/elloloop/identity/pkg/idv"
@@ -51,6 +52,14 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	f.admin.Role = "admin"
 	repo.mu.Unlock()
 	return f
+}
+
+// agentCapContext is a request context whose project caps the identities one
+// owner holds at n.
+func agentCapContext(n int) context.Context {
+	return WithProjectScope(context.Background(), &ProjectScope{
+		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{MaxPerOwner: n},
+	})
 }
 
 // seedPerson seeds an active person account.
@@ -121,7 +130,7 @@ func TestCreateAgent_OwnedByCaller(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 
-	agent, err := f.svc.CreateAgent(ctx, f.owner.ID, SessionSignIn{}, "  Research helper ", "https://cdn.example.com/a.png", "", "203.0.113.1", "ua", "")
+	agent, err := f.svc.CreateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "203.0.113.1", "ua"), "  Research helper ", "https://cdn.example.com/a.png", "", "")
 	require.NoError(t, err)
 	assert.True(t, agent.IsAgent())
 	assert.Equal(t, f.owner.ID, agent.OwnerUserID)
@@ -158,7 +167,7 @@ func TestCreateAgent_Validation(t *testing.T) {
 		{"long_avatar", "A", "https://example.com/" + strings.Repeat("a", agentAvatarURLMaxBytes)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := f.svc.CreateAgent(ctx, f.owner.ID, SessionSignIn{}, tc.agentName, tc.avatar, "", "", "", "")
+			_, err := f.svc.CreateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), tc.agentName, tc.avatar, "", "")
 			require.ErrorIs(t, err, ErrInvalidArgument)
 		})
 	}
@@ -171,17 +180,17 @@ func TestCreateAgent_ForAnotherOwner(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 
-	_, err := f.svc.CreateAgent(ctx, f.stranger.ID, SessionSignIn{}, "A", "", f.owner.ID, "", "", "")
+	_, err := f.svc.CreateAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), "A", "", f.owner.ID, "")
 	require.ErrorIs(t, err, ErrPermissionDenied, "only an admin names another owner")
 
-	agent, err := f.svc.CreateAgent(ctx, f.admin.ID, SessionSignIn{}, "A", "", f.owner.ID, "", "", "")
+	agent, err := f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "A", "", f.owner.ID, "")
 	require.NoError(t, err)
 	assert.Equal(t, f.owner.ID, agent.OwnerUserID)
 
 	// The named owner must be an active person.
 	f.setStatus(f.stranger.ID, StatusDeactivated)
 	for _, owner := range []string{agent.ID, f.stranger.ID, "no-such-user"} {
-		_, err := f.svc.CreateAgent(ctx, f.admin.ID, SessionSignIn{}, "A", "", owner, "", "", "")
+		_, err := f.svc.CreateAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), "A", "", owner, "")
 		require.ErrorIs(t, err, ErrInvalidArgument, owner)
 	}
 }
@@ -193,32 +202,31 @@ func TestCreateAgent_RefusedCallers(t *testing.T) {
 	anon := seedUser(f.repo, "", "", StatusActive)
 	anon.IsAnonymous = true
 
-	_, err := f.svc.CreateAgent(ctx, "", SessionSignIn{}, "A", "", "", "", "", "")
+	_, err := f.svc.CreateAgent(ctx, HumanCaller("", SessionSignIn{}, "", ""), "A", "", "", "")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	for _, caller := range []string{agent.ID, anon.ID, "no-such-user"} {
-		_, err := f.svc.CreateAgent(ctx, caller, SessionSignIn{}, "A", "", "", "", "", "")
+		_, err := f.svc.CreateAgent(ctx, HumanCaller(caller, SessionSignIn{}, "", ""), "A", "", "", "")
 		require.ErrorIs(t, err, ErrPermissionDenied, caller)
 	}
 	f.setStatus(f.stranger.ID, StatusDeactivated)
-	_, err = f.svc.CreateAgent(ctx, f.stranger.ID, SessionSignIn{}, "A", "", "", "", "", "")
+	_, err = f.svc.CreateAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), "A", "", "", "")
 	require.ErrorIs(t, err, ErrAccountNotActive)
 }
 
 func TestCreateAgent_PerOwnerCap(t *testing.T) {
 	f := newAgentFixture(t)
-	ctx := context.Background()
-	f.svc.cfg.AgentsMaxPerOwner = 2
+	ctx := agentCapContext(2)
 
 	for range 2 {
-		_, err := f.svc.CreateAgent(ctx, f.owner.ID, SessionSignIn{}, "A", "", "", "", "", "")
+		_, err := f.svc.CreateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "A", "", "", "")
 		require.NoError(t, err)
 	}
-	_, err := f.svc.CreateAgent(ctx, f.owner.ID, SessionSignIn{}, "A", "", "", "", "", "")
+	_, err := f.svc.CreateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "A", "", "", "")
 	require.ErrorIs(t, err, ErrAgentLimitReached)
 	assert.Equal(t, 1, f.writer.countByEventTypeAndDetail(string(audit.EventAgentCreated), "step", "limit_reached"))
 
 	// Another owner's capacity is their own.
-	_, err = f.svc.CreateAgent(ctx, f.stranger.ID, SessionSignIn{}, "A", "", "", "", "", "")
+	_, err = f.svc.CreateAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), "A", "", "", "")
 	require.NoError(t, err)
 }
 
@@ -230,9 +238,9 @@ func TestAgentOps_DisabledByDefault(t *testing.T) {
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
 
-	_, err := f.svc.CreateAgent(ctx, f.owner.ID, SessionSignIn{}, "A", "", "", "", "", "")
+	_, err := f.svc.CreateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "A", "", "", "")
 	require.ErrorIs(t, err, ErrAgentsDisabled)
-	_, err = f.svc.ListAgents(ctx, f.admin.ID, f.owner.ID)
+	_, err = f.svc.ListAgents(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.ErrorIs(t, err, ErrAgentsDisabled)
 	for _, op := range allAgentOps() {
 		for _, caller := range []string{f.owner.ID, f.admin.ID, ""} {
@@ -256,25 +264,25 @@ func allAgentOps() []agentOpCase {
 	ctx := context.Background()
 	return []agentOpCase{
 		{"update", func(f *agentFixture, c, a string) error {
-			_, err := f.svc.UpdateAgent(ctx, c, a, "Renamed", "", "", "")
+			_, err := f.svc.UpdateAgent(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a, "Renamed", "")
 			return err
 		}},
 		{"transfer", func(f *agentFixture, c, a string) error {
-			_, err := f.svc.TransferAgent(ctx, c, SessionSignIn{}, a, f.admin.ID, "", "")
+			_, err := f.svc.TransferAgent(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a, f.admin.ID)
 			return err
 		}},
 		{"cancel_transfer", func(f *agentFixture, c, a string) error {
-			_, err := f.svc.CancelAgentTransfer(ctx, c, a, "", "")
+			_, err := f.svc.CancelAgentTransfer(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a)
 			return err
 		}},
 		{"deactivate", func(f *agentFixture, c, a string) error {
-			return f.svc.DeactivateAgent(ctx, c, a, "", "", "")
+			return f.svc.DeactivateAgent(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a, "")
 		}},
 		{"reactivate", func(f *agentFixture, c, a string) error {
-			return f.svc.ReactivateAgent(ctx, c, a, "", "")
+			return f.svc.ReactivateAgent(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a)
 		}},
 		{"delete", func(f *agentFixture, c, a string) error {
-			return f.svc.DeleteAgent(ctx, c, a, "", "")
+			return f.svc.DeleteAgent(ctx, HumanCaller(c, SessionSignIn{}, "", ""), a)
 		}},
 	}
 }
@@ -353,26 +361,26 @@ func TestListAgents(t *testing.T) {
 	a2 := seedAgent(f.repo, f.owner.ID)
 	seedAgent(f.repo, f.stranger.ID)
 
-	got, err := f.svc.ListAgents(ctx, f.owner.ID, "")
+	got, err := f.svc.ListAgents(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{a1.ID, a2.ID}, idsOf(got))
 
-	_, err = f.svc.ListAgents(ctx, f.stranger.ID, f.owner.ID)
+	_, err = f.svc.ListAgents(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
-	got, err = f.svc.ListAgents(ctx, f.admin.ID, f.owner.ID)
+	got, err = f.svc.ListAgents(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{a1.ID, a2.ID}, idsOf(got))
 
 	// An admin finds the agents a deleted owner left behind.
 	require.NoError(t, f.repo.DeleteUser(ctx, f.owner.ID))
-	got, err = f.svc.ListAgents(ctx, f.admin.ID, f.owner.ID)
+	got, err = f.svc.ListAgents(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.NoError(t, err)
 	assert.Len(t, got, 2)
 
-	_, err = f.svc.ListAgents(ctx, "", "")
+	_, err = f.svc.ListAgents(ctx, HumanCaller("", SessionSignIn{}, "", ""), "")
 	require.ErrorIs(t, err, ErrUnauthenticated)
-	_, err = f.svc.ListAgents(ctx, a1.ID, "")
+	_, err = f.svc.ListAgents(ctx, HumanCaller(a1.ID, SessionSignIn{}, "", ""), "")
 	require.ErrorIs(t, err, ErrPermissionDenied)
 }
 
@@ -383,21 +391,21 @@ func TestListAgents_Audited(t *testing.T) {
 	ctx := context.Background()
 	seedAgent(f.repo, f.owner.ID)
 
-	_, err := f.svc.ListAgents(ctx, f.owner.ID, "")
+	_, err := f.svc.ListAgents(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "")
 	require.NoError(t, err)
 	assert.Zero(t, f.writer.countByEventType(string(audit.EventAgentsListed)))
 
-	_, err = f.svc.ListAgents(ctx, f.admin.ID, f.owner.ID)
+	_, err = f.svc.ListAgents(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentsListed), f.admin.ID, f.owner.ID))
 
-	_, err = f.svc.ListAgents(ctx, f.stranger.ID, f.owner.ID)
+	_, err = f.svc.ListAgents(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), f.owner.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	assert.Equal(t, 1, f.writer.countByEventTypeAndDetail(string(audit.EventAgentsListed), "step", "not_permitted"))
 }
 
 // An owner can hold more agents than one page (a merge can carry them past
-// the cap); listing and revoking reach every one.
+// the cap); listing reaches every one.
 func TestListAgents_PagesThroughEveryAgent(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
@@ -405,14 +413,9 @@ func TestListAgents_PagesThroughEveryAgent(t *testing.T) {
 	for range n {
 		seedAgent(f.repo, f.owner.ID)
 	}
-	got, err := f.svc.ListAgents(ctx, f.owner.ID, "")
+	got, err := f.svc.ListAgents(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), "")
 	require.NoError(t, err)
 	assert.Len(t, got, n)
-
-	last := got[len(got)-1]
-	seedChildSession(t, f.repo, last.ID)
-	require.NoError(t, RevokeUserAccess(ctx, f.repo, f.owner.ID, time.Now().UnixMilli()))
-	assert.False(t, liveSessions(f.repo, last.ID), "the agent past the first page is cut off too")
 }
 
 func idsOf(us []*User) []string {
@@ -433,7 +436,7 @@ func TestUpdateAgent_ReplacesNameAndAvatar(t *testing.T) {
 	f.repo.users[agent.ID].AvatarURL = "https://cdn.example.com/old.png"
 	f.repo.mu.Unlock()
 
-	got, err := f.svc.UpdateAgent(ctx, f.owner.ID, agent.ID, "Renamed", "", "", "")
+	got, err := f.svc.UpdateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "Renamed", "")
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.Name)
 	assert.Empty(t, got.AvatarURL, "both fields are replaced, so an empty avatar clears it")
@@ -441,7 +444,7 @@ func TestUpdateAgent_ReplacesNameAndAvatar(t *testing.T) {
 	assert.Equal(t, "Renamed", stored.Name)
 	assert.Empty(t, stored.AvatarURL)
 
-	_, err = f.svc.UpdateAgent(ctx, f.owner.ID, agent.ID, "", "", "", "")
+	_, err = f.svc.UpdateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "", "")
 	require.ErrorIs(t, err, ErrInvalidArgument)
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentUpdated), f.owner.ID, agent.ID))
 }
@@ -456,7 +459,7 @@ func TestTransferAgent_IsAnOffer(t *testing.T) {
 	agent := seedAgent(f.repo, f.owner.ID)
 	seedChildSession(t, f.repo, agent.ID)
 
-	got, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	got, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.owner.ID, got.OwnerUserID)
 	assert.Equal(t, f.stranger.ID, got.PendingOwnerUserID)
@@ -468,13 +471,13 @@ func TestTransferAgent_IsAnOffer(t *testing.T) {
 	assert.Zero(t, f.writer.countByEventTypeActorTarget(string(audit.EventAgentTransferred), f.owner.ID, agent.ID))
 
 	// The owner still manages it; the recipient does not yet.
-	_, err = f.svc.UpdateAgent(ctx, f.owner.ID, agent.ID, "Still mine", "", "", "")
+	_, err = f.svc.UpdateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "Still mine", "")
 	require.NoError(t, err)
-	_, err = f.svc.UpdateAgent(ctx, f.stranger.ID, agent.ID, "Mine", "", "", "")
+	_, err = f.svc.UpdateAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID, "Mine", "")
 	require.ErrorIs(t, err, ErrPermissionDenied)
 
 	// To the current owner: a no-op that leaves the offer standing.
-	_, err = f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.owner.ID, "", "")
+	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.owner.ID)
 	require.NoError(t, err)
 	stored, _ = f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.stranger.ID, stored.PendingOwnerUserID)
@@ -485,15 +488,15 @@ func TestAcceptAgentTransfer(t *testing.T) {
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
 	seedChildSession(t, f.repo, agent.ID)
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 
-	incoming, err := f.svc.ListIncomingAgentTransfers(ctx, f.stranger.ID)
+	incoming, err := f.svc.ListIncomingAgentTransfers(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""))
 	require.NoError(t, err)
 	require.Len(t, incoming, 1)
 	assert.Equal(t, agent.ID, incoming[0].ID)
 
-	got, err := f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	got, err := f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.stranger.ID, got.OwnerUserID)
 	assert.Empty(t, got.PendingOwnerUserID)
@@ -503,14 +506,14 @@ func TestAcceptAgentTransfer(t *testing.T) {
 	assert.False(t, liveSessions(f.repo, agent.ID), "an accepted transfer ends the agent's sessions")
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentTransferred), f.stranger.ID, agent.ID))
 
-	incoming, err = f.svc.ListIncomingAgentTransfers(ctx, f.stranger.ID)
+	incoming, err = f.svc.ListIncomingAgentTransfers(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""))
 	require.NoError(t, err)
 	assert.Empty(t, incoming)
 
 	// The previous owner has lost it; accepting again is refused.
-	_, err = f.svc.UpdateAgent(ctx, f.owner.ID, agent.ID, "Mine", "", "", "")
+	_, err = f.svc.UpdateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "Mine", "")
 	require.ErrorIs(t, err, ErrPermissionDenied)
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 }
 
@@ -519,11 +522,11 @@ func TestAcceptAgentTransfer(t *testing.T) {
 func TestAgentTransferAnswer_OnlyTheRecipient(t *testing.T) {
 	answers := map[string]func(f *agentFixture, caller, agentID string) error{
 		"accept": func(f *agentFixture, c, a string) error {
-			_, err := f.svc.AcceptAgentTransfer(context.Background(), c, a, "", "")
+			_, err := f.svc.AcceptAgentTransfer(context.Background(), HumanCaller(c, SessionSignIn{}, "", ""), a)
 			return err
 		},
 		"decline": func(f *agentFixture, c, a string) error {
-			_, err := f.svc.DeclineAgentTransfer(context.Background(), c, a, "", "")
+			_, err := f.svc.DeclineAgentTransfer(context.Background(), HumanCaller(c, SessionSignIn{}, "", ""), a)
 			return err
 		},
 	}
@@ -534,7 +537,7 @@ func TestAgentTransferAnswer_OnlyTheRecipient(t *testing.T) {
 			agent := seedAgent(f.repo, f.owner.ID)
 			unoffered := seedAgent(f.repo, f.owner.ID)
 			sibling := seedAgent(f.repo, f.owner.ID)
-			_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+			_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 			require.NoError(t, err)
 
 			var msgs []string
@@ -567,10 +570,10 @@ func TestDeclineAgentTransfer(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 
-	got, err := f.svc.DeclineAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	got, err := f.svc.DeclineAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.owner.ID, got.OwnerUserID)
 	assert.Empty(t, got.PendingOwnerUserID)
@@ -579,7 +582,7 @@ func TestDeclineAgentTransfer(t *testing.T) {
 	assert.Empty(t, stored.PendingOwnerUserID)
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentTransferDeclined), f.stranger.ID, agent.ID))
 
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied, "a declined offer cannot be accepted")
 }
 
@@ -589,14 +592,14 @@ func TestCancelAgentTransfer(t *testing.T) {
 			f := newAgentFixture(t)
 			ctx := context.Background()
 			agent := seedAgent(f.repo, f.owner.ID)
-			_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+			_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 			require.NoError(t, err)
 			caller := f.owner.ID
 			if who == "admin" {
 				caller = f.admin.ID
 			}
 
-			got, err := f.svc.CancelAgentTransfer(ctx, caller, agent.ID, "", "")
+			got, err := f.svc.CancelAgentTransfer(ctx, HumanCaller(caller, SessionSignIn{}, "", ""), agent.ID)
 			require.NoError(t, err)
 			assert.Empty(t, got.PendingOwnerUserID)
 			stored, _ := f.repo.GetUser(ctx, agent.ID)
@@ -604,10 +607,10 @@ func TestCancelAgentTransfer(t *testing.T) {
 			assert.Empty(t, stored.PendingOwnerUserID)
 			assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentTransferCancelled), caller, agent.ID))
 
-			_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+			_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 			require.ErrorIs(t, err, ErrPermissionDenied, "a cancelled offer cannot be accepted")
 			// Cancelling again: nothing pending, the agent comes back as it is.
-			_, err = f.svc.CancelAgentTransfer(ctx, caller, agent.ID, "", "")
+			_, err = f.svc.CancelAgentTransfer(ctx, HumanCaller(caller, SessionSignIn{}, "", ""), agent.ID)
 			require.NoError(t, err)
 		})
 	}
@@ -619,14 +622,14 @@ func TestTransferAgent_ReplacesAPendingOffer(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
-	_, err = f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.admin.ID, "", "")
+	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.admin.ID)
 	require.NoError(t, err)
 
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
-	got, err := f.svc.AcceptAgentTransfer(ctx, f.admin.ID, agent.ID, "", "")
+	got, err := f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.admin.ID, got.OwnerUserID)
 }
@@ -640,18 +643,18 @@ func TestTransferAgent_OwnerChangedSinceReadRefused(t *testing.T) {
 	agent := seedAgent(f.repo, f.owner.ID)
 	stale, _ := f.repo.GetUser(ctx, agent.ID)
 	staleCopy := *stale
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 
-	err = f.svc.setAgentOwnership(ctx, agentOpTransferRequest, f.owner.ID, &staleCopy, staleCopy.OwnerUserID, f.admin.ID, f.svc.nowMs(), "", "")
+	err = f.svc.setAgentOwnership(ctx, agentOpTransferRequest, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), &staleCopy, staleCopy.OwnerUserID, f.admin.ID, f.svc.nowMs())
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.stranger.ID, stored.OwnerUserID)
 	assert.Empty(t, stored.PendingOwnerUserID, "no offer the new owner did not make")
 
-	_, err = f.svc.reassignOrphanAgent(ctx, f.admin.ID, &staleCopy, f.admin.ID, "", "")
+	_, err = f.svc.reassignOrphanAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), &staleCopy, f.admin.ID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	stored, _ = f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.stranger.ID, stored.OwnerUserID)
@@ -663,14 +666,14 @@ func TestAcceptAgentTransfer_StaleOfferRefused(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 	stale, _ := f.repo.GetUser(ctx, agent.ID)
 	staleCopy := *stale
-	_, err = f.svc.CancelAgentTransfer(ctx, f.owner.ID, agent.ID, "", "")
+	_, err = f.svc.CancelAgentTransfer(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 
-	err = f.svc.settleAgentTransfer(ctx, agentOpTransfer, f.stranger.ID, &staleCopy, true, f.svc.nowMs(), "", "")
+	err = f.svc.settleAgentTransfer(ctx, agentOpTransfer, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), &staleCopy, true, f.svc.nowMs())
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.owner.ID, stored.OwnerUserID)
@@ -689,10 +692,10 @@ func TestTransferAgent_RecipientMustBeEligible(t *testing.T) {
 	merged.MergedIntoUserID = f.stranger.ID
 
 	for _, to := range []string{other.ID, inactive.ID, anon.ID, merged.ID, "no-such-user"} {
-		_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, to, "", "")
+		_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, to)
 		require.ErrorIs(t, err, ErrInvalidArgument, to)
 	}
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, " ", "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, " ")
 	require.ErrorIs(t, err, ErrInvalidArgument)
 
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
@@ -703,21 +706,20 @@ func TestTransferAgent_RecipientMustBeEligible(t *testing.T) {
 // made: their count can change in between.
 func TestAcceptAgentTransfer_RespectsRecipientCap(t *testing.T) {
 	f := newAgentFixture(t)
-	f.svc.cfg.AgentsMaxPerOwner = 1
-	ctx := context.Background()
+	ctx := agentCapContext(1)
 	agent := seedAgent(f.repo, f.owner.ID)
 	held := seedAgent(f.repo, f.stranger.ID)
 
-	_, err := f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err, "the offer is not capped")
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.ErrorIs(t, err, ErrAgentLimitReached)
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.owner.ID, stored.OwnerUserID)
 	assert.Equal(t, f.stranger.ID, stored.PendingOwnerUserID, "a capped accept leaves the offer to retry")
 
-	require.NoError(t, f.svc.DeleteAgent(ctx, f.stranger.ID, held.ID, "", ""))
-	_, err = f.svc.AcceptAgentTransfer(ctx, f.stranger.ID, agent.ID, "", "")
+	require.NoError(t, f.svc.DeleteAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), held.ID))
+	_, err = f.svc.AcceptAgentTransfer(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), agent.ID)
 	require.NoError(t, err)
 }
 
@@ -730,7 +732,7 @@ func TestTransferAgent_OrphanReassignedByAdmin(t *testing.T) {
 	seedChildSession(t, f.repo, agent.ID)
 	require.NoError(t, f.repo.DeleteUser(ctx, f.owner.ID))
 
-	got, err := f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	got, err := f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.stranger.ID, got.OwnerUserID)
 	assert.Empty(t, got.PendingOwnerUserID)
@@ -739,18 +741,16 @@ func TestTransferAgent_OrphanReassignedByAdmin(t *testing.T) {
 	assert.Empty(t, stored.PendingOwnerUserID)
 	assert.False(t, liveSessions(f.repo, agent.ID))
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventAgentTransferred), f.admin.ID, agent.ID))
-	issueAgentTokens(t, f, stored)
 }
 
 func TestTransferAgent_OrphanRespectsRecipientCap(t *testing.T) {
 	f := newAgentFixture(t)
-	f.svc.cfg.AgentsMaxPerOwner = 1
-	ctx := context.Background()
+	ctx := agentCapContext(1)
 	agent := seedAgent(f.repo, f.owner.ID)
 	seedAgent(f.repo, f.stranger.ID)
 	require.NoError(t, f.repo.DeleteUser(ctx, f.owner.ID))
 
-	_, err := f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.ErrorIs(t, err, ErrAgentLimitReached)
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, f.owner.ID, stored.OwnerUserID)
@@ -764,7 +764,7 @@ func TestTransferAgent_SuspendedOwnerIsNotAnOrphan(t *testing.T) {
 	agent := seedAgent(f.repo, f.owner.ID)
 	f.setStatus(f.owner.ID, StatusDeactivated)
 
-	got, err := f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, agent.ID, f.stranger.ID, "", "")
+	got, err := f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), agent.ID, f.stranger.ID)
 	require.NoError(t, err)
 	assert.Equal(t, f.owner.ID, got.OwnerUserID)
 	assert.Equal(t, f.stranger.ID, got.PendingOwnerUserID)
@@ -779,11 +779,11 @@ func TestAccountMerge_RepointsPendingTransfers(t *testing.T) {
 	toOther := seedAgent(f.repo, f.owner.ID)
 	ownedBySurvivor := seedAgent(f.repo, f.admin.ID)
 	ownedByOther := seedAgent(f.repo, f.stranger.ID)
-	_, err := f.svc.TransferAgent(ctx, f.stranger.ID, SessionSignIn{}, ownedByOther.ID, f.admin.ID, "", "")
+	_, err := f.svc.TransferAgent(ctx, HumanCaller(f.stranger.ID, SessionSignIn{}, "", ""), ownedByOther.ID, f.admin.ID)
 	require.NoError(t, err)
-	_, err = f.svc.TransferAgent(ctx, f.owner.ID, SessionSignIn{}, toOther.ID, f.stranger.ID, "", "")
+	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), toOther.ID, f.stranger.ID)
 	require.NoError(t, err)
-	_, err = f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, ownedBySurvivor.ID, f.stranger.ID, "", "")
+	_, err = f.svc.TransferAgent(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), ownedBySurvivor.ID, f.stranger.ID)
 	require.NoError(t, err)
 
 	require.NoError(t, f.repo.ApplyAccountMerge(ctx, AccountMerge{SurvivorID: f.admin.ID, OtherID: f.stranger.ID, AtMs: 1}))
@@ -804,22 +804,22 @@ func TestDeactivateAndReactivateAgent(t *testing.T) {
 	agent := seedAgent(f.repo, f.owner.ID)
 	seedChildSession(t, f.repo, agent.ID)
 
-	require.NoError(t, f.svc.DeactivateAgent(ctx, f.owner.ID, agent.ID, "paused", "", ""))
+	require.NoError(t, f.svc.DeactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "paused"))
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, StatusDeactivated, stored.Status)
 	assert.False(t, liveSessions(f.repo, agent.ID))
 	// Idempotent.
-	require.NoError(t, f.svc.DeactivateAgent(ctx, f.owner.ID, agent.ID, "paused", "", ""))
+	require.NoError(t, f.svc.DeactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, "paused"))
 
-	require.NoError(t, f.svc.ReactivateAgent(ctx, f.owner.ID, agent.ID, "", ""))
+	require.NoError(t, f.svc.ReactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID))
 	stored, _ = f.repo.GetUser(ctx, agent.ID)
 	assert.Equal(t, StatusActive, stored.Status)
-	require.NoError(t, f.svc.ReactivateAgent(ctx, f.owner.ID, agent.ID, "", ""))
+	require.NoError(t, f.svc.ReactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID))
 
 	// Another state is refused, not overwritten.
 	f.setStatus(agent.ID, StatusPendingDeletion)
-	require.ErrorIs(t, f.svc.DeactivateAgent(ctx, f.owner.ID, agent.ID, "", "", ""), ErrAccountNotActive)
-	require.ErrorIs(t, f.svc.ReactivateAgent(ctx, f.owner.ID, agent.ID, "", ""), ErrAccountNotActive)
+	require.ErrorIs(t, f.svc.DeactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID, ""), ErrAccountNotActive)
+	require.ErrorIs(t, f.svc.ReactivateAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID), ErrAccountNotActive)
 
 	types := make([]events.EventType, 0)
 	for _, e := range f.pub.all() {
@@ -833,7 +833,7 @@ func TestDeleteAgent_DelegatesToThePurger(t *testing.T) {
 	ctx := context.Background()
 	agent := seedAgent(f.repo, f.owner.ID)
 
-	require.NoError(t, f.svc.DeleteAgent(ctx, f.owner.ID, agent.ID, "", ""))
+	require.NoError(t, f.svc.DeleteAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), agent.ID))
 	assert.Equal(t, []string{f.owner.ID + "->" + agent.ID}, f.purger.calls)
 	stored, _ := f.repo.GetUser(ctx, agent.ID)
 	assert.Nil(t, stored)
@@ -841,104 +841,10 @@ func TestDeleteAgent_DelegatesToThePurger(t *testing.T) {
 
 	f.svc.purger = nil
 	other := seedAgent(f.repo, f.owner.ID)
-	require.ErrorIs(t, f.svc.DeleteAgent(ctx, f.owner.ID, other.ID, "", ""), ErrServiceUnavailable)
+	require.ErrorIs(t, f.svc.DeleteAgent(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), other.ID), ErrServiceUnavailable)
 }
 
-// ── Standing: derived from the owner, checked on every issue ───────────
-
-// issueAgentTokens mints a token pair for the agent through the issue
-// chokepoint, the way the delegation flow will: no sign-in.
-func issueAgentTokens(t *testing.T, f *agentFixture, agent *User) (string, string) {
-	t.Helper()
-	access, refresh, err := f.svc.issueTokensWithSessionStart(context.Background(), agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-	require.NoError(t, err)
-	return access, refresh
-}
-
-func TestAgentTokens_CarryTheKindClaim(t *testing.T) {
-	f := newAgentFixture(t)
-	agent := seedAgent(f.repo, f.owner.ID)
-
-	access, refresh := issueAgentTokens(t, f, agent)
-	claims, err := jwt.VerifyAccessToken(access, f.svc.signer, "", "", false)
-	require.NoError(t, err)
-	assert.Equal(t, UserKindAgent, claims.Kind)
-	assert.Zero(t, claims.AuthTime, "no sign-in vouches for an agent's session")
-
-	_, access, _, err = f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-	require.NoError(t, err)
-	claims, err = jwt.VerifyAccessToken(access, f.svc.signer, "", "", false)
-	require.NoError(t, err)
-	assert.Equal(t, UserKindAgent, claims.Kind)
-}
-
-func TestPersonTokens_CarryNoKindClaim(t *testing.T) {
-	repo := newFakeRepo()
-	svc := newTestAuthService(t, repo)
-	seedUser(repo, "person@example.com", hashPW(t, strongPW), StatusActive)
-	login, err := svc.PasswordLogin(context.Background(), "person@example.com", strongPW, "", "")
-	require.NoError(t, err)
-	claims, err := jwt.VerifyAccessToken(login.AccessToken, svc.signer, "", "", false)
-	require.NoError(t, err)
-	assert.Empty(t, claims.Kind)
-}
-
-// Whatever ends the owner's standing ends the agent's: the refresh is
-// refused, and no new session material is written.
-func TestAgentStanding_FollowsTheOwner(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		lose func(f *agentFixture, agent *User)
-	}{
-		{"owner_deactivated", func(f *agentFixture, _ *User) { f.setStatus(f.owner.ID, StatusDeactivated) }},
-		{"owner_pending_deletion", func(f *agentFixture, _ *User) { f.setStatus(f.owner.ID, StatusPendingDeletion) }},
-		{"owner_deleted", func(f *agentFixture, _ *User) {
-			require.NoError(t, f.repo.DeleteUser(context.Background(), f.owner.ID))
-		}},
-		{"owner_merged", func(f *agentFixture, _ *User) {
-			f.repo.mu.Lock()
-			f.repo.users[f.owner.ID].MergedIntoUserID = f.stranger.ID
-			f.repo.mu.Unlock()
-		}},
-		{"agent_deactivated", func(f *agentFixture, agent *User) { f.setStatus(agent.ID, StatusDeactivated) }},
-		{"no_owner", func(f *agentFixture, agent *User) {
-			f.repo.mu.Lock()
-			f.repo.users[agent.ID].OwnerUserID = ""
-			f.repo.mu.Unlock()
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newAgentFixture(t)
-			agent := seedAgent(f.repo, f.owner.ID)
-			_, refresh := issueAgentTokens(t, f, agent)
-
-			tc.lose(f, agent)
-			_, _, _, err := f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-			require.ErrorIs(t, err, ErrAccountNotActive)
-
-			stored, _ := f.repo.GetUser(context.Background(), agent.ID)
-			if stored != nil {
-				_, _, err = f.svc.issueTokensWithSessionStart(context.Background(), stored, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-				require.ErrorIs(t, err, ErrAccountNotActive)
-			}
-		})
-	}
-}
-
-// The owner's standing returning makes the agent usable again: nothing was
-// written to the agent.
-func TestAgentStanding_RestoredWithTheOwner(t *testing.T) {
-	f := newAgentFixture(t)
-	agent := seedAgent(f.repo, f.owner.ID)
-	f.setStatus(f.owner.ID, StatusDeactivated)
-	_, _, err := f.svc.issueTokensWithSessionStart(context.Background(), agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-	require.ErrorIs(t, err, ErrAccountNotActive)
-
-	f.setStatus(f.owner.ID, StatusActive)
-	issueAgentTokens(t, f, agent)
-}
-
-// ── Admission: an agent is admitted as its owner is ──────────────────
+// ── Sessions: an agent holds none ──────────────────────────────────────
 
 // agentAccessScope is a resolved project with the given access config.
 func agentAccessScope(t *testing.T, cfg ProjectAccessConfig) context.Context {
@@ -948,61 +854,113 @@ func agentAccessScope(t *testing.T, cfg ProjectAccessConfig) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Access: access})
 }
 
-// Under every access mode, an agent refreshes exactly when its owner could:
-// the agent has no address of its own for the mode to judge, and can never
-// do more than its owner.
-func TestAgentAdmission_FollowsTheOwner(t *testing.T) {
+// plantAgentRefreshToken stores the refresh token and the session a corrupt
+// or pre-upgrade row would leave an agent, and returns the raw token and the
+// session id.
+func plantAgentRefreshToken(t *testing.T, f *agentFixture, agent *User, tag string) (string, string) {
+	t.Helper()
+	ctx := context.Background()
+	raw, sid := "planted-refresh-"+tag, "planted-sid-"+tag
+	_, err := f.repo.CreateSession(ctx, &SessionRecord{UserID: agent.ID, SID: sid})
+	require.NoError(t, err)
+	_, err = f.repo.CreateRefreshToken(ctx, &RefreshTokenRecord{
+		UserID: agent.ID, TokenHash: hashRefreshToken(raw), SID: sid,
+		ExpiresAt: f.svc.nowMs() + time.Hour.Milliseconds(),
+	})
+	require.NoError(t, err)
+	return raw, sid
+}
+
+// An agent never holds a refresh-token session, and what a human's session is
+// judged by changes nothing about that: its owner's standing no longer
+// reaches its sessions (ADR-0025 §9), and the project's access mode and the
+// deployment's verification gates judge humans. The issue chokepoint refuses
+// it, and a refresh token found on its row renews nothing and ends the
+// session it backed, in every case.
+func TestAgentSession_NeverIssued(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		cfg   ProjectAccessConfig
-		admit bool
+		setup func(f *agentFixture, agent *User) context.Context
 	}{
-		{"open", ProjectAccessConfig{Mode: AccessModeOpen}, true},
-		{"invite", ProjectAccessConfig{Mode: AccessModeInvite}, true},
-		{"allowlist_owner_listed", ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"owner@example.com"}}, true},
-		{"allowlist_owner_not_listed", ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"stranger@example.com"}}, false},
-		{"open_owner_domain_blocked", ProjectAccessConfig{Mode: AccessModeOpen, BlockedDomains: []string{"example.com"}}, false},
-		{"closed", ProjectAccessConfig{Mode: AccessModeClosed}, false},
+		{"owner_in_standing", func(*agentFixture, *User) context.Context { return context.Background() }},
+		{"owner_deactivated", func(f *agentFixture, _ *User) context.Context {
+			f.setStatus(f.owner.ID, StatusDeactivated)
+			return context.Background()
+		}},
+		{"owner_pending_deletion", func(f *agentFixture, _ *User) context.Context {
+			f.setStatus(f.owner.ID, StatusPendingDeletion)
+			return context.Background()
+		}},
+		{"owner_deleted", func(f *agentFixture, _ *User) context.Context {
+			require.NoError(t, f.repo.DeleteUser(context.Background(), f.owner.ID))
+			return context.Background()
+		}},
+		{"owner_merged", func(f *agentFixture, _ *User) context.Context {
+			f.repo.mu.Lock()
+			f.repo.users[f.owner.ID].MergedIntoUserID = f.stranger.ID
+			f.repo.mu.Unlock()
+			return context.Background()
+		}},
+		{"no_owner", func(f *agentFixture, agent *User) context.Context {
+			f.repo.mu.Lock()
+			f.repo.users[agent.ID].OwnerUserID = ""
+			f.repo.mu.Unlock()
+			return context.Background()
+		}},
+		{"owner_email_unverified_where_verification_required", func(f *agentFixture, _ *User) context.Context {
+			f.svc.cfg.AuthRequireVerifiedEmail = true
+			return context.Background()
+		}},
+		{"owner_unverified_where_identity_verification_required", func(f *agentFixture, _ *User) context.Context {
+			f.svc.cfg.IDVRequired = true
+			return context.Background()
+		}},
+		{"owner_listed_in_allowlist", func(f *agentFixture, _ *User) context.Context {
+			return agentAccessScope(t, ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"owner@example.com"}})
+		}},
+		{"owner_not_listed_in_allowlist", func(f *agentFixture, _ *User) context.Context {
+			return agentAccessScope(t, ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"stranger@example.com"}})
+		}},
+		{"project_closed", func(f *agentFixture, _ *User) context.Context {
+			return agentAccessScope(t, ProjectAccessConfig{Mode: AccessModeClosed})
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAgentFixture(t)
+			f.svc.cfg.RevocationMode = config.RevocationModeSession
 			agent := seedAgent(f.repo, f.owner.ID)
-			_, refresh := issueAgentTokens(t, f, agent)
+			ctx := tc.setup(f, agent)
 
-			ctx := agentAccessScope(t, tc.cfg)
-			_, _, _, err := f.svc.RefreshToken(ctx, refresh, "", "", "")
-			if tc.admit {
-				require.NoError(t, err)
-				return
-			}
-			require.ErrorIs(t, err, ErrAccessNotAllowed)
-			_, _, err = f.svc.issueTokensWithSessionStart(ctx, agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
-			require.ErrorIs(t, err, ErrAccessNotAllowed, "the token chokepoint refuses too")
+			_, _, err := f.svc.issueTokensWithSessionStart(ctx, agent, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
+			require.ErrorIs(t, err, ErrAgentSignIn)
+			assert.False(t, liveSessions(f.repo, agent.ID), "a refused issue writes no session material")
+
+			raw, sid := plantAgentRefreshToken(t, f, agent, "refresh")
+			_, _, _, err = f.svc.RefreshToken(ctx, raw, "", "", "")
+			require.ErrorIs(t, err, ErrAgentSignIn)
+			assert.True(t, sessionRevoked(t, f.repo, sid), "the session a refresh token backed ends with it")
 		})
 	}
 }
 
-// Where identity verification is required, the owner's verification is the
-// one that counts: an agent cannot verify anyone.
-func TestAgentAdmission_IdentityVerificationIsTheOwners(t *testing.T) {
-	f := newAgentFixture(t)
-	agent := seedAgent(f.repo, f.owner.ID)
-	_, refresh := issueAgentTokens(t, f, agent)
-	f.svc.cfg.IDVRequired = true
-
-	_, _, _, err := f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-	require.ErrorIs(t, err, ErrIDVRequired, "an unverified owner's agent is refused")
-
-	f.repo.mu.Lock()
-	f.repo.users[f.owner.ID].IDVVerified = true
-	f.repo.mu.Unlock()
-	_, _, _, err = f.svc.RefreshToken(context.Background(), refresh, "", "", "")
-	require.NoError(t, err, "the refused token was not consumed, and a verified owner's agent is admitted, unverified itself")
+// Every access token carries its subject's kind: a person's says "person".
+// A non-human identity's token is minted by its own sign-in, not here.
+func TestPersonTokens_CarryThePersonKind(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newTestAuthService(t, repo)
+	seedUser(repo, "person@example.com", hashPW(t, strongPW), StatusActive)
+	login, err := svc.PasswordLogin(context.Background(), "person@example.com", strongPW, "", "")
+	require.NoError(t, err)
+	claims, err := jwt.VerifyAccessToken(login.AccessToken, svc.signer, "", "", false)
+	require.NoError(t, err)
+	assert.Equal(t, UserKindPerson, claims.Kind)
 }
 
-// ── Cascade: a change to the owner's standing cuts the agents off ──────
+// ── Cascade: ending an owner's access leaves its agents' sessions ──────
 
-func TestRevokeUserAccess_ReachesOwnedAgents(t *testing.T) {
+// An owner answers for a non-human identity and does not run it (ADR-0025),
+// so ending the owner's access ends the owner's sessions only.
+func TestRevokeUserAccess_LeavesOwnedAgentsTheirSessions(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := context.Background()
 	mine := seedAgent(f.repo, f.owner.ID)
@@ -1013,11 +971,11 @@ func TestRevokeUserAccess_ReachesOwnedAgents(t *testing.T) {
 
 	require.NoError(t, RevokeUserAccess(ctx, f.repo, f.owner.ID, time.Now().UnixMilli()))
 	assert.False(t, liveSessions(f.repo, f.owner.ID))
-	assert.False(t, liveSessions(f.repo, mine.ID))
+	assert.True(t, liveSessions(f.repo, mine.ID), "the owner's agent keeps its session")
 	assert.True(t, liveSessions(f.repo, theirs.ID), "another owner's agent is untouched")
 }
 
-func TestDeleteMyAccount_CutsOffOwnedAgents(t *testing.T) {
+func TestDeleteMyAccount_LeavesOwnedAgentsTheirSessions(t *testing.T) {
 	repo := newFakeRepo()
 	owner := seedPerson(repo, "leaver@example.com")
 	agent := seedAgent(repo, owner.ID)
@@ -1026,7 +984,7 @@ func TestDeleteMyAccount_CutsOffOwnedAgents(t *testing.T) {
 	ps := newTestProfileServiceForDeletion(repo, newRecordingAuditWriter())
 	_, err := ps.DeleteMyAccount(context.Background(), owner.ID, SessionSignIn{}, "")
 	require.NoError(t, err)
-	assert.False(t, liveSessions(repo, agent.ID))
+	assert.True(t, liveSessions(repo, agent.ID), "an owner's deletion starts its agents' orphan grace and ends none of their sessions")
 }
 
 // ── Merge: agents follow their owner; an agent is never merged ─────────

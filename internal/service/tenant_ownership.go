@@ -78,7 +78,7 @@ func (s *MembershipService) TransferTenantOwnership(ctx context.Context, callerI
 	if newOwnerID == callerID {
 		return nil, fmt.Errorf("%w: user_id is the caller", ErrInvalidArgument)
 	}
-	caller, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn)
+	caller, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{ownership: true})
 	if err != nil {
 		return nil, err
 	}

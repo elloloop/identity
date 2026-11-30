@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
@@ -83,6 +84,15 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 	f.session(t, nhiOwnerSID, f.owner.ID, true)
 	f.session(t, nhiAdminSID, f.admin.ID, true)
 	return f
+}
+
+// identityDB is a graph DB holding the fixture's identity, for the
+// ProfileService calls that read an account from it.
+func (f *nhiFixture) identityDB() *errorDB {
+	db := newErrorDB()
+	db.addUserWithPassword(f.identity.ID, "", f.identity.Name, RoleMember, StatusActive, "")
+	db.nodes[f.identity.ID].Payload[ufKind] = UserKindAgent
+	return db
 }
 
 func (f *nhiFixture) session(t *testing.T, sid, userID string, secondFactor bool) {
@@ -337,7 +347,7 @@ func TestNonHumanIdentitySignIn_RefusesEveryForgery(t *testing.T) {
 		assert.ErrorIs(t, signIn(compact), ErrNonHumanIdentityAssertionRefused, name)
 	}
 	assert.Equal(t, 1, f.refusals(string(NonHumanIdentityRefusedReplayed)))
-	assert.Equal(t, 1, f.refusals(string(NonHumanIdentityRefusedOutsideWindow)), "only the expired one reaches the store's clock; the future one is within the lead")
+	assert.Equal(t, 2, f.refusals(string(NonHumanIdentityRefusedOutsideWindow)), "the expired one, and the one further ahead than the lead")
 }
 
 func TestNonHumanIdentitySignIn_InactiveIdentityAndRevokedKey(t *testing.T) {
@@ -414,8 +424,11 @@ func TestNonHumanIdentityRotation_OncePerDayWithOverlapAndNotice(t *testing.T) {
 	require.NoError(t, err)
 	third.id = rotated.Next.ID
 	f.now = f.now.Add(25 * time.Hour)
+	extra := newNHIKey(t, true)
+	_, err = f.svc.AddNonHumanIdentityKey(f.ctx, f.operator(), NonHumanIdentityKeyRequest{IdentityID: f.identity.ID, Name: "extra", Algorithm: extra.stored, PublicKey: extra.der})
+	require.NoError(t, err)
 	_, err = rotate(third, newNHIKey(t, false))
-	assert.ErrorIs(t, err, ErrNonHumanIdentityKeyLimit, "next and third still work")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityKeyLimit, "third and extra work: a rotation never makes a third")
 }
 
 func TestNonHumanIdentityRotation_OffWhenTheProjectSaysSo(t *testing.T) {
@@ -585,7 +598,7 @@ func TestNonHumanIdentitySignIn_RateLimitedPerIdentityOnceSigned(t *testing.T) {
 
 func TestNonHumanIdentity_ManagesItsOwnSessions(t *testing.T) {
 	f := newNHIFixture(t)
-	profile := NewProfileService(f.repo, nil, "", f.svc.audit, zapNop())
+	profile := NewProfileService(f.repo, f.identityDB(), "", f.svc.audit, zap.NewNop())
 	k := newNHIKey(t, false)
 	f.enroll(t, k)
 	first, second := f.signIn(t, k), f.signIn(t, k)
@@ -611,8 +624,8 @@ func TestNonHumanIdentity_RefusedOnAHumansOwnCalls(t *testing.T) {
 	assert.ErrorIs(t, f.svc.RequestEmailChange(f.ctx, self, signIn, "nhi@example.com", ""), ErrAgentCredential, "email change")
 	_, err = f.svc.SetAccountMarket(f.ctx, self, "US")
 	assert.ErrorIs(t, err, ErrAgentCredential, "market")
-	profile := NewProfileService(f.repo, nil, "", f.svc.audit, zapNop())
-	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "", "a-new-password-1"), ErrAgentCredential, "password")
+	profile := NewProfileService(f.repo, f.identityDB(), "", f.svc.audit, zap.NewNop())
+	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "anything", "a-new-password-1"), ErrAgentCredential, "password")
 	_, err = profile.DeleteMyAccount(f.ctx, self, signIn, "")
 	assert.ErrorIs(t, err, ErrAgentCredential, "self-deletion")
 	_, err = profile.UpdateProfile(f.ctx, self, "renamed", "")

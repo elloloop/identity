@@ -151,7 +151,7 @@ func TestProfileService_RevokeSession_WrongUser(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for wrong user")
 	}
-	if !strings.Contains(err.Error(), "does not belong") {
+	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }

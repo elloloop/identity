@@ -29,18 +29,23 @@ var projectSettingChanges = map[string]struct {
 	// console is read by the project console alone, from the developer
 	// project's config: what a project's owners may do there. No agent
 	// owner's admission, and no account's sign-in, reads it.
-	"console":         {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
-	"cors":            {`{"allowed_origins":["https://app.example.test"]}`, false},
-	"email_delivery":  {`{"disabled":true}`, false},
-	"guardian":        {`{"require_step_up":true}`, false},
-	"jurisdictions":   {`{"default":"US"}`, true},
-	"login":           {`{"allowed_methods":"password"}`, true},
-	"oauth":           {`{"google":{"client_id":"acme"}}`, true},
-	"passkey":         {`{"rp_id":"example.test"}`, true},
-	"phone":           {`{"allowed_calling_codes":["+1"]}`, false},
-	"products":        {`{"files":{"minimum_age_band":"adult"}}`, true},
-	"recovery_emails": {`{"enabled":true,"sign_in":true}`, true},
-	"tenants":         {`{"self_service":true}`, false},
+	"console":        {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
+	"cors":           {`{"allowed_origins":["https://app.example.test"]}`, false},
+	"email_delivery": {`{"disabled":true}`, false},
+	"guardian":       {`{"require_step_up":true}`, false},
+	"jurisdictions":  {`{"default":"US"}`, true},
+	"login":          {`{"allowed_methods":"password"}`, true},
+	// non_human_identities governs a non-human identity's own keys, sign-in,
+	// sessions and lifecycle. A delegation is a human's consent for an
+	// identity to act for them, and none of these settings changes what that
+	// human consented to.
+	"non_human_identities": {`{"max_per_owner":10}`, false},
+	"oauth":                {`{"google":{"client_id":"acme"}}`, true},
+	"passkey":              {`{"rp_id":"example.test"}`, true},
+	"phone":                {`{"allowed_calling_codes":["+1"]}`, false},
+	"products":             {`{"files":{"minimum_age_band":"adult"}}`, true},
+	"recovery_emails":      {`{"enabled":true,"sign_in":true}`, true},
+	"tenants":              {`{"self_service":true}`, false},
 }
 
 type projectSettingsCase struct {

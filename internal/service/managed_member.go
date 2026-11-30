@@ -34,6 +34,9 @@ const managedResetReviewNote = "review the invitations and accounts this account
 // session a store transaction revoked stops working on this replica at once.
 type SessionInvalidator interface {
 	Invalidate(sid string)
+	// InvalidateAll drops every entry, for a write that ended sessions it
+	// does not name.
+	InvalidateAll()
 }
 
 // WithManagedMembers sets the store that suspends, removes and resets the

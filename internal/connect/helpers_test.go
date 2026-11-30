@@ -83,7 +83,11 @@ var nodeIDSeq atomic.Int64
 
 func nextID() string { return fmt.Sprintf("n-%d", nodeIDSeq.Add(1)) }
 
+// It embeds service.StubRepository for the operations no handler test
+// drives, such as a non-human identity's keys and sessions.
 type fakeRepo struct {
+	service.StubRepository
+
 	agentCreations map[[2]string]service.AgentCreationReceipt
 	mu             sync.Mutex
 
