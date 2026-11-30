@@ -101,8 +101,8 @@ func (r *pgRepository) insertNonHumanIdentityKey(ctx context.Context, tx pgx.Tx,
 
 func (r *pgRepository) AddNonHumanIdentityKey(ctx context.Context, key *service.NonHumanIdentityKey, lifetime time.Duration) (*service.NonHumanIdentityKey, error) {
 	const op = "AddNonHumanIdentityKey"
-	if key == nil || key.ID == "" || key.IdentityID == "" || lifetime <= 0 {
-		return nil, service.ErrInvalidArgument
+	if err := key.CheckNew(lifetime); err != nil {
+		return nil, err
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -161,6 +161,9 @@ func (r *pgRepository) ListNonHumanIdentityKeys(ctx context.Context, identityID 
 func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID, keyID, reason string) (service.NonHumanIdentityKeyRevocation, error) {
 	const op = "RevokeNonHumanIdentityKey"
 	var out service.NonHumanIdentityKeyRevocation
+	if reason == "" {
+		return out, fmt.Errorf("%w: a revocation names its reason", service.ErrInvalidArgument)
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return out, err
@@ -311,8 +314,8 @@ func (r *pgRepository) UseNonHumanIdentityAssertion(ctx context.Context, use ser
 func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation service.NonHumanIdentityKeyRotation) (*service.NonHumanIdentityKeyRotated, service.NonHumanIdentityRefusal, error) {
 	const op = "RotateNonHumanIdentityKey"
 	use := rotation.Use
-	if !rotation.Valid() {
-		return nil, "", service.ErrInvalidArgument
+	if err := rotation.Check(); err != nil {
+		return nil, "", err
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -381,21 +384,38 @@ func scanNonHumanIdentitySession(row pgx.Row) (*service.NonHumanIdentitySession,
 
 func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, session *service.NonHumanIdentitySession, limits service.NonHumanIdentitySessionLimits) (*service.NonHumanIdentitySession, error) {
 	const op = "CreateNonHumanIdentitySession"
-	if session == nil || session.SID == "" || session.IdentityID == "" || limits.Idle < 0 || limits.Absolute < 0 {
-		return nil, service.ErrInvalidArgument
+	if err := session.CheckNew(limits); err != nil {
+		return nil, err
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err = r.requireProjectAccount(ctx, tx, session.IdentityID); err != nil {
+		return nil, wrapPgErr(op, err)
+	}
 	stored := *session
 	stored.IdleTimeoutMs = limits.Idle.Milliseconds()
+	// The key must be the identity's own: revoking a key ends the sessions
+	// that name it. Another identity's key is a mistake of the caller's; a
+	// key the project does not hold is not found.
+	var keyOwner string
+	err = tx.QueryRow(ctx, `SELECT identity_id FROM non_human_identity_keys WHERE project_id=$1 AND id=$2`, r.projectID, session.KeyID).Scan(&keyOwner)
+	switch {
+	case noRows(err):
+		return nil, service.ErrNotFound
+	case err != nil:
+		return nil, wrapPgErr(op, err)
+	case keyOwner != session.IdentityID:
+		return nil, fmt.Errorf("%w: the session's key is not a key of its identity", service.ErrInvalidArgument)
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO non_human_identity_sessions(project_id,sid,identity_id,key_id,tenant_id,ip_address,user_agent,created_at_ms,renewed_at_ms,idle_timeout_ms,expires_at_ms)
- SELECT $1::TEXT,$2::TEXT,u.id,$4::TEXT,$5::TEXT,$6::TEXT,$7::TEXT,clock.now_ms,clock.now_ms,$8::BIGINT,CASE WHEN $9::BIGINT>0 THEN clock.now_ms+$9::BIGINT ELSE 0 END
-  FROM users u, `+nonHumanIdentityClockRow+` WHERE u.project_id=$1 AND u.id=$3 RETURNING created_at_ms,expires_at_ms`,
+ SELECT $1::TEXT,$2::TEXT,k.identity_id,k.id,$5::TEXT,$6::TEXT,$7::TEXT,clock.now_ms,clock.now_ms,$8::BIGINT,CASE WHEN $9::BIGINT>0 THEN clock.now_ms+$9::BIGINT ELSE 0 END
+  FROM non_human_identity_keys k, `+nonHumanIdentityClockRow+` WHERE k.project_id=$1 AND k.identity_id=$3 AND k.id=$4 RETURNING created_at_ms,expires_at_ms`,
 		r.projectID, session.SID, session.IdentityID, session.KeyID, session.TenantID, session.IPAddress, session.UserAgent, stored.IdleTimeoutMs, limits.Absolute.Milliseconds()).Scan(&stored.CreatedAtMs, &stored.ExpiresAtMs)
 	if noRows(err) {
+		// The key was deleted since it was read.
 		return nil, service.ErrNotFound
 	}
 	if err != nil {

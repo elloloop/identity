@@ -43,44 +43,46 @@ type Repo struct {
 
 	mu sync.Mutex
 
-	seq                       int64
-	oauthClients              map[string]*service.OAuthClient
-	agentAuthorizations       map[string]*service.AgentAuthorization
-	agentOAuthCodes           map[string]string
-	agentOAuthRefresh         map[string]*service.AgentOAuthRefresh
-	agentMachines             map[string]*service.AgentMachine
-	agentMachineRegistrations map[string]*service.AgentMachine
-	agentMachineChallenges    map[string]*service.AgentMachineChallenge
-	users                     map[string]*service.User
-	agentCreations            map[[2]string]service.AgentCreationReceipt
-	refreshTokens             map[string]*service.RefreshTokenRecord
-	passkeyCreds              map[string]*service.PasskeyCredRecord
-	attestedDevices           map[string]*service.AttestedDeviceRecord
-	assuranceChallenges       map[string]*service.AssuranceChallengeRecord
-	passkeyChallenges         map[string]*service.PasskeyChallengeRecord
-	qrSessions                map[string]*service.QrLoginSessionRecord
-	oauthOneTimeCodes         map[string]*service.OAuthOneTimeCodeRecord
-	nativeRedemptions         map[string]*service.NativeTokenRedemptionRecord
-	emailLoginCodes           map[string]*service.EmailLoginCodeRecord
-	magicLinkTokens           map[string]*service.MagicLinkTokenRecord
-	phoneVerifyCodes          map[string]*service.PhoneVerificationCodeRecord
-	recoveryEmailCodes        map[string]*service.RecoveryEmailCodeRecord
-	recoveryEmails            map[string][]*service.RecoveryEmail
-	phoneClaims               map[string]phoneClaim
-	totpCreds                 map[string]*service.TotpCredRecord
-	recoveryCodes             map[string]*service.RecoveryCodeRecord
-	loginChallenges           map[string]*service.LoginChallengeRecord
-	invitations               map[string]*service.InvitationRecord
-	passwordResets            map[string]*service.PasswordResetToken
-	emailVerifications        map[string]*service.EmailVerificationToken
-	emailChanges              map[string]*service.EmailChangeToken
-	oauthIdentities           map[string]*service.OAuthIdentity
-	idvRecords                map[string]*service.IdentityVerificationRecord
-	parentalConsents          map[string]*service.ParentalConsentRecord
-	guardianEdges             map[string]*service.GuardianEdge
-	guardianDeletions         map[[2]string]int64
-	sessions                  map[string]*service.SessionRecord
-	auditEvents               map[string]*service.AuditEvent
+	seq                 int64
+	oauthClients        map[string]*service.OAuthClient
+	agentAuthorizations map[string]*service.AgentAuthorization
+	agentOAuthCodes     map[string]string
+	agentOAuthRefresh   map[string]*service.AgentOAuthRefresh
+	users               map[string]*service.User
+	agentCreations      map[[2]string]service.AgentCreationReceipt
+	refreshTokens       map[string]*service.RefreshTokenRecord
+	passkeyCreds        map[string]*service.PasskeyCredRecord
+	attestedDevices     map[string]*service.AttestedDeviceRecord
+	assuranceChallenges map[string]*service.AssuranceChallengeRecord
+	passkeyChallenges   map[string]*service.PasskeyChallengeRecord
+	qrSessions          map[string]*service.QrLoginSessionRecord
+	oauthOneTimeCodes   map[string]*service.OAuthOneTimeCodeRecord
+	nativeRedemptions   map[string]*service.NativeTokenRedemptionRecord
+	emailLoginCodes     map[string]*service.EmailLoginCodeRecord
+	magicLinkTokens     map[string]*service.MagicLinkTokenRecord
+	phoneVerifyCodes    map[string]*service.PhoneVerificationCodeRecord
+	recoveryEmailCodes  map[string]*service.RecoveryEmailCodeRecord
+	recoveryEmails      map[string][]*service.RecoveryEmail
+	phoneClaims         map[string]phoneClaim
+	totpCreds           map[string]*service.TotpCredRecord
+	recoveryCodes       map[string]*service.RecoveryCodeRecord
+	loginChallenges     map[string]*service.LoginChallengeRecord
+	invitations         map[string]*service.InvitationRecord
+	passwordResets      map[string]*service.PasswordResetToken
+	emailVerifications  map[string]*service.EmailVerificationToken
+	emailChanges        map[string]*service.EmailChangeToken
+	oauthIdentities     map[string]*service.OAuthIdentity
+	idvRecords          map[string]*service.IdentityVerificationRecord
+	parentalConsents    map[string]*service.ParentalConsentRecord
+	guardianEdges       map[string]*service.GuardianEdge
+	guardianDeletions   map[[2]string]int64
+	sessions            map[string]*service.SessionRecord
+	auditEvents         map[string]*service.AuditEvent
+
+	nonHumanIdentityKeys       map[string]*service.NonHumanIdentityKey
+	nonHumanIdentityAssertions map[nonHumanIdentityAssertion]int64
+	nonHumanIdentitySessions   map[string]*service.NonHumanIdentitySession
+	nonHumanIdentityStates     map[string]*service.NonHumanIdentityState
 }
 
 // projectRegistry memoises the per-project Repo siblings produced by
@@ -90,13 +92,29 @@ type projectRegistry struct {
 	mu       sync.Mutex
 	byID     map[string]*Repo
 	makeRepo func(projectID string) *Repo
+	// now is the store's clock: one for every project, as a database's is.
+	now func() time.Time
+}
+
+// Option configures the store New returns.
+type Option func(*projectRegistry)
+
+// WithClock makes now the store's clock in place of the system's, for every
+// project of the store. It is what a test moves time with: the methods that
+// judge by the store's own clock (service.NonHumanIdentityRepository) read
+// it and nothing else.
+func WithClock(now func() time.Time) Option {
+	return func(reg *projectRegistry) { reg.now = now }
 }
 
 // New returns an empty Repo bound to the boot-default project (the empty
 // project id). Data written without an explicit project scope lands here;
 // WithProject derives isolated siblings for other projects.
-func New() *Repo {
-	reg := &projectRegistry{byID: make(map[string]*Repo)}
+func New(opts ...Option) *Repo {
+	reg := &projectRegistry{byID: make(map[string]*Repo), now: time.Now}
+	for _, opt := range opts {
+		opt(reg)
+	}
 	reg.makeRepo = func(projectID string) *Repo {
 		r := newStore()
 		r.projectID = projectID
@@ -112,38 +130,41 @@ func New() *Repo {
 // carries no project binding or registry; New / WithProject set those.
 func newStore() *Repo {
 	return &Repo{
-		oauthClients:              make(map[string]*service.OAuthClient),
-		agentMachines:             make(map[string]*service.AgentMachine),
-		agentMachineRegistrations: make(map[string]*service.AgentMachine),
-		users:                     make(map[string]*service.User),
-		agentCreations:            make(map[[2]string]service.AgentCreationReceipt),
-		refreshTokens:             make(map[string]*service.RefreshTokenRecord),
-		passkeyCreds:              make(map[string]*service.PasskeyCredRecord),
-		attestedDevices:           make(map[string]*service.AttestedDeviceRecord),
-		assuranceChallenges:       make(map[string]*service.AssuranceChallengeRecord),
-		passkeyChallenges:         make(map[string]*service.PasskeyChallengeRecord),
-		qrSessions:                make(map[string]*service.QrLoginSessionRecord),
-		oauthOneTimeCodes:         make(map[string]*service.OAuthOneTimeCodeRecord),
-		nativeRedemptions:         make(map[string]*service.NativeTokenRedemptionRecord),
-		emailLoginCodes:           make(map[string]*service.EmailLoginCodeRecord),
-		magicLinkTokens:           make(map[string]*service.MagicLinkTokenRecord),
-		phoneVerifyCodes:          make(map[string]*service.PhoneVerificationCodeRecord),
-		recoveryEmailCodes:        make(map[string]*service.RecoveryEmailCodeRecord),
-		recoveryEmails:            make(map[string][]*service.RecoveryEmail),
-		phoneClaims:               make(map[string]phoneClaim),
-		totpCreds:                 make(map[string]*service.TotpCredRecord),
-		recoveryCodes:             make(map[string]*service.RecoveryCodeRecord),
-		loginChallenges:           make(map[string]*service.LoginChallengeRecord),
-		invitations:               make(map[string]*service.InvitationRecord),
-		passwordResets:            make(map[string]*service.PasswordResetToken),
-		emailVerifications:        make(map[string]*service.EmailVerificationToken),
-		emailChanges:              make(map[string]*service.EmailChangeToken),
-		oauthIdentities:           make(map[string]*service.OAuthIdentity),
-		idvRecords:                make(map[string]*service.IdentityVerificationRecord),
-		parentalConsents:          make(map[string]*service.ParentalConsentRecord),
-		guardianEdges:             make(map[string]*service.GuardianEdge),
-		sessions:                  make(map[string]*service.SessionRecord),
-		auditEvents:               make(map[string]*service.AuditEvent),
+		oauthClients:        make(map[string]*service.OAuthClient),
+		users:               make(map[string]*service.User),
+		agentCreations:      make(map[[2]string]service.AgentCreationReceipt),
+		refreshTokens:       make(map[string]*service.RefreshTokenRecord),
+		passkeyCreds:        make(map[string]*service.PasskeyCredRecord),
+		attestedDevices:     make(map[string]*service.AttestedDeviceRecord),
+		assuranceChallenges: make(map[string]*service.AssuranceChallengeRecord),
+		passkeyChallenges:   make(map[string]*service.PasskeyChallengeRecord),
+		qrSessions:          make(map[string]*service.QrLoginSessionRecord),
+		oauthOneTimeCodes:   make(map[string]*service.OAuthOneTimeCodeRecord),
+		nativeRedemptions:   make(map[string]*service.NativeTokenRedemptionRecord),
+		emailLoginCodes:     make(map[string]*service.EmailLoginCodeRecord),
+		magicLinkTokens:     make(map[string]*service.MagicLinkTokenRecord),
+		phoneVerifyCodes:    make(map[string]*service.PhoneVerificationCodeRecord),
+		recoveryEmailCodes:  make(map[string]*service.RecoveryEmailCodeRecord),
+		recoveryEmails:      make(map[string][]*service.RecoveryEmail),
+		phoneClaims:         make(map[string]phoneClaim),
+		totpCreds:           make(map[string]*service.TotpCredRecord),
+		recoveryCodes:       make(map[string]*service.RecoveryCodeRecord),
+		loginChallenges:     make(map[string]*service.LoginChallengeRecord),
+		invitations:         make(map[string]*service.InvitationRecord),
+		passwordResets:      make(map[string]*service.PasswordResetToken),
+		emailVerifications:  make(map[string]*service.EmailVerificationToken),
+		emailChanges:        make(map[string]*service.EmailChangeToken),
+		oauthIdentities:     make(map[string]*service.OAuthIdentity),
+		idvRecords:          make(map[string]*service.IdentityVerificationRecord),
+		parentalConsents:    make(map[string]*service.ParentalConsentRecord),
+		guardianEdges:       make(map[string]*service.GuardianEdge),
+		sessions:            make(map[string]*service.SessionRecord),
+		auditEvents:         make(map[string]*service.AuditEvent),
+
+		nonHumanIdentityKeys:       make(map[string]*service.NonHumanIdentityKey),
+		nonHumanIdentityAssertions: make(map[nonHumanIdentityAssertion]int64),
+		nonHumanIdentitySessions:   make(map[string]*service.NonHumanIdentitySession),
+		nonHumanIdentityStates:     make(map[string]*service.NonHumanIdentityState),
 	}
 }
 
@@ -411,6 +432,14 @@ func (r *Repo) CreateUser(_ context.Context, u *service.User) (string, error) {
 	if u.Kind == "" {
 		u.Kind = service.UserKindPerson
 	}
+	// As the SQL drivers do, stamp an account the caller left unstamped, here
+	// with the store's clock.
+	if u.CreatedAt.IsZero() {
+		u.CreatedAt = time.UnixMilli(r.nowMs())
+	}
+	if u.UpdatedAt.IsZero() {
+		u.UpdatedAt = u.CreatedAt
+	}
 	cp := *u.Clone()
 	r.users[id] = &cp
 	return id, nil
@@ -469,6 +498,7 @@ func (r *Repo) UpdateUser(_ context.Context, userID string, fields map[string]an
 	}
 	before := *u
 	applyUserFields(u, fields)
+	r.markReactivatedLocked(&before, u)
 	if service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(userID)
 	}
@@ -571,6 +601,8 @@ func (r *Repo) DeleteUser(_ context.Context, userID string) error {
 // hold r.mu — it exists so a sweep can select and delete under ONE lock
 // rather than snapshotting ids and deleting after releasing it.
 func (r *Repo) deleteUserLocked(userID string) {
+	r.markOrphansLocked(userID)
+	r.deleteNonHumanIdentityLocked(userID)
 	r.invalidateAgentCreations(userID)
 	r.revokeAgentOAuthUserLocked(r.users[userID], nil, time.Now().UnixMilli())
 	deleteByUser(r.refreshTokens, userID, func(t *service.RefreshTokenRecord) string { return t.UserID })
@@ -2419,6 +2451,9 @@ func (r *Repo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID st
 	}
 	before := *u
 	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
+	if changed && before.OwnerUserID != u.OwnerUserID {
+		r.clearUnownedLocked(agentID)
+	}
 	if changed && service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(agentID)
 	}
@@ -2442,6 +2477,9 @@ func (r *Repo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ow
 	}
 	before := *u
 	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && before.OwnerUserID != u.OwnerUserID {
+		r.clearUnownedLocked(agentID)
+	}
 	if changed && service.AgentCreationAuthorityLost(&before, u) {
 		r.invalidateAgentCreations(agentID)
 	}
@@ -2462,6 +2500,9 @@ func (r *Repo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) erro
 	}
 	defer func() {
 		for id, u := range before {
+			if now := r.users[id]; now != nil && now.OwnerUserID != u.OwnerUserID {
+				r.clearUnownedLocked(id)
+			}
 			r.revokeAgentOAuthUserLocked(&u, r.users[id], m.AtMs)
 		}
 	}()

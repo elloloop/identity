@@ -106,6 +106,9 @@ const auditRetentionDay = 24 * time.Hour
 type sweeper struct {
 	repo            service.Repository
 	agentOAuthSweep func(context.Context, int64, int) error
+	// nonHumanIdentitySweep runs each project's sweep of its non-human
+	// identities (configureNonHumanIdentitySweep); nil when they are off.
+	nonHumanIdentitySweep func(context.Context) error
 	purger          accountPurger
 	logger          *zap.Logger
 	interval        time.Duration
@@ -217,6 +220,11 @@ func (s *sweeper) runOnce(ctx context.Context) {
 	s.sweepAuditRetention(ctx, now)
 	s.sweepDeviceRetention(ctx, now)
 	s.sweepAnonymousRetention(ctx, now)
+	if s.nonHumanIdentitySweep != nil {
+		if err := s.nonHumanIdentitySweep(ctx); err != nil {
+			s.logger.Warn("non_human_identity_sweep_failed", zap.Error(err))
+		}
+	}
 }
 
 // sweepAnonymousRetention deletes anonymous users whose LAST ACTIVITY

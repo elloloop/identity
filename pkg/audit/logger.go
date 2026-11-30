@@ -349,22 +349,17 @@ const (
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
-	// A project settings or login-policy change that ends an agent machine or
-	// approved grant is recorded by the database itself under
-	// agent_machine_revoked or agent_oauth_revoked, with actor
-	// "system:agent_authority" and details cause ("project_settings",
+	// A project settings or login-policy change that ends an approved grant
+	// is recorded by the database itself under agent_oauth_revoked, with
+	// actor "system:agent_authority" and details cause ("project_settings",
 	// "login_policy"), owner_id and, for project settings, changed (the names
 	// of the settings that changed, with "status" when the project's status
 	// did).
-	EventAgentMachineRegistered    EventType = "agent_machine_registered"
-	EventAgentMachineAgentEnrolled EventType = "agent_machine_agent_enrolled"
-	EventAgentMachineSelection     EventType = "agent_machine_selection"
-	EventAgentMachineRevoked       EventType = "agent_machine_revoked"
-	EventAgentOAuthConsent         EventType = "agent_oauth_consent"
-	EventAgentOAuthIssued          EventType = "agent_oauth_issued"
-	EventAgentOAuthRevoked         EventType = "agent_oauth_revoked"
-	EventOAuthClientCreated        EventType = "oauth_client_created"
-	EventOAuthClientUpdated        EventType = "oauth_client_updated"
+	EventAgentOAuthConsent  EventType = "agent_oauth_consent"
+	EventAgentOAuthIssued   EventType = "agent_oauth_issued"
+	EventAgentOAuthRevoked  EventType = "agent_oauth_revoked"
+	EventOAuthClientCreated EventType = "oauth_client_created"
+	EventOAuthClientUpdated EventType = "oauth_client_updated"
 
 	// Agent accounts (non-human accounts owned by a person): one event type
 	// per management operation, actor the caller (the owner or a project
@@ -391,6 +386,28 @@ const (
 	EventAgentTransferRequested EventType = "agent_transfer_requested"
 	EventAgentTransferDeclined  EventType = "agent_transfer_declined"
 	EventAgentTransferCancelled EventType = "agent_transfer_cancelled"
+
+	// Non-human identities' keys, sign-in and controls (ADR-0025). The
+	// target is the identity. A key added, revoked or listed and a session,
+	// role, network or kill-switch change name the caller as actor: a human
+	// of the project, a platform admin, or "operator" for the admin secret.
+	// A rotation, a sign-in and a renewal name the identity itself. A refusal
+	// is logged with success=false and a `reason` (assertions) or `step`
+	// (controls) detail; the caller is told only that it was refused.
+	// EventNonHumanIdentitiesSuspended is one record per identity the kill
+	// switch or the sweep suspended, its `scope` detail saying which.
+	EventNonHumanIdentityKeyAdded           EventType = "non_human_identity_key_added"
+	EventNonHumanIdentityKeyRevoked         EventType = "non_human_identity_key_revoked"
+	EventNonHumanIdentityKeyRotated         EventType = "non_human_identity_key_rotated"
+	EventNonHumanIdentityKeysListed         EventType = "non_human_identity_keys_listed"
+	EventNonHumanIdentitySignedIn           EventType = "non_human_identity_signed_in"
+	EventNonHumanIdentitySignInRefused      EventType = "non_human_identity_sign_in_refused"
+	EventNonHumanIdentitySessionRenewed     EventType = "non_human_identity_session_renewed"
+	EventNonHumanIdentitySessionsListed     EventType = "non_human_identity_sessions_listed"
+	EventNonHumanIdentitySessionsRevoked    EventType = "non_human_identity_sessions_revoked"
+	EventNonHumanIdentityRoleSet            EventType = "non_human_identity_role_set"
+	EventNonHumanIdentityAllowedNetworksSet EventType = "non_human_identity_allowed_networks_set"
+	EventNonHumanIdentitiesSuspended        EventType = "non_human_identities_suspended"
 
 	// EventTenantCreated records a tenant being created, with the project and
 	// the new tenant's ids in the details. A person creating a tenant they own
@@ -675,10 +692,6 @@ var validEventTypes = map[EventType]struct{}{
 	EventGuardianChildDeactivated:          {},
 	EventGuardianChildReactivated:          {},
 	EventGuardianChildDeleted:              {},
-	EventAgentMachineRegistered:            {},
-	EventAgentMachineAgentEnrolled:         {},
-	EventAgentMachineSelection:             {},
-	EventAgentMachineRevoked:               {},
 	EventAgentOAuthConsent:                 {},
 	EventAgentOAuthIssued:                  {},
 	EventAgentOAuthRevoked:                 {},
@@ -695,6 +708,18 @@ var validEventTypes = map[EventType]struct{}{
 	EventAgentTransferRequested:            {},
 	EventAgentTransferDeclined:             {},
 	EventAgentTransferCancelled:            {},
+	EventNonHumanIdentityKeyAdded:           {},
+	EventNonHumanIdentityKeyRevoked:         {},
+	EventNonHumanIdentityKeyRotated:         {},
+	EventNonHumanIdentityKeysListed:         {},
+	EventNonHumanIdentitySignedIn:           {},
+	EventNonHumanIdentitySignInRefused:      {},
+	EventNonHumanIdentitySessionRenewed:     {},
+	EventNonHumanIdentitySessionsListed:     {},
+	EventNonHumanIdentitySessionsRevoked:    {},
+	EventNonHumanIdentityRoleSet:            {},
+	EventNonHumanIdentityAllowedNetworksSet: {},
+	EventNonHumanIdentitiesSuspended:        {},
 	EventTenantCreated:                     {},
 	EventTenantAdminAdded:                  {},
 	EventTenantMemberAdded:                 {},

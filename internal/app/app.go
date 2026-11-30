@@ -683,16 +683,13 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
 	if cfg.AgentOAuthEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, Tag: "agent_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentMachineChallengePerIP, 0)})
-	}
-	if cfg.AgentOAuthEnabled {
 		protocol := middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)
-		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineProcedure, identityconnectgen.IdentityServiceListAgentMachinesProcedure, identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure, identityconnectgen.IdentityServiceRevokeAgentMachineProcedure, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure} {
+		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure} {
 			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "agent_oauth_protocol", Limiter: protocol})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, Tag: "agent_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
 		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
 	}
+	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
 		limits = append(limits, middleware.PathLimit{
@@ -927,7 +924,9 @@ func New(deps Deps) (*Built, error) {
 		WithNativeOAuth(nativeVerifier).
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
-		WithReturnAllowlist(returnAllow)
+		WithReturnAllowlist(returnAllow).
+		WithNonHumanIdentityLimiter(middleware.NewFixedWindowLimiter(
+			time.Duration(deps.Config.RateLimitWindowSeconds)*time.Second, deps.Config.RateLimitNonHumanIdentityPerIdentity, 0))
 	// Dispatch credential emails asynchronously in the served deployment so SMTP
 	// latency cannot time the gated send/no-send decision. Tests that read the
 	// mailer synchronously opt out via Deps.SynchronousEmailSend.
@@ -962,6 +961,7 @@ func New(deps Deps) (*Built, error) {
 		logger,
 	)
 	configureAgentOAuthSweep(sweep, deps)
+	configureNonHumanIdentitySweep(sweep, deps, authSvc)
 	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
 	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
 	// COPPA data-minimization: one minimizer derived from the age gate +
@@ -1000,6 +1000,9 @@ func New(deps Deps) (*Built, error) {
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger)
 	configureStaff(controlAdminSvc, deps, repo, logger)
+	if controlAdminSvc != nil && deps.ProjectScopes != nil {
+		controlAdminSvc.WithNonHumanIdentities(authSvc, membershipSvc, deps.ProjectScopes)
+	}
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
@@ -1950,4 +1953,61 @@ func managedTenantStatusReader(deps Deps) service.ManagedTenantStatusReader {
 		return nil
 	}
 	return deps.TenantStore
+}
+
+// NonHumanIdentityAssertionProcedures are the calls a non-human identity
+// makes on an assertion of its own key, with no token.
+var NonHumanIdentityAssertionProcedures = []string{
+	identityconnectgen.IdentityServiceSignInNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceRenewNonHumanIdentitySessionProcedure,
+	identityconnectgen.IdentityServiceRotateNonHumanIdentityKeyProcedure,
+}
+
+// NonHumanIdentityControlProcedures are the calls that act on non-human
+// identities: their owners' and project admins', and the operator's.
+var NonHumanIdentityControlProcedures = []string{
+	identityconnectgen.IdentityServiceAddNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceRevokeNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceRevokeNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceSetNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceSuspendNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAddNonHumanIdentityTenantMemberProcedure,
+	identityconnectgen.IdentityServiceAdminCreateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAdminGetNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminUpdateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminDeactivateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminReactivateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminDeleteNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminTransferNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminAddNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceAdminRevokeNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceAdminRevokeNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceAdminSetNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceAdminSetNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceAdminSuspendNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAdminAddNonHumanIdentityTenantMemberProcedure,
+}
+
+// nonHumanIdentityRateLimits holds every call of the non-human identity
+// surface to GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP per client address:
+// one budget for the assertion calls, which anyone can reach without a
+// token, and one for the controls. The per-identity limit is the service's.
+func nonHumanIdentityRateLimits(window time.Duration, cfg *config.Config) []middleware.PathLimit {
+	var limits []middleware.PathLimit
+	for tag, procedures := range map[string][]string{
+		"non_human_identity_assertion": NonHumanIdentityAssertionProcedures,
+		"non_human_identity_control":   NonHumanIdentityControlProcedures,
+	} {
+		limiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitNonHumanIdentityPerIP, 0)
+		for _, path := range procedures {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: tag, Limiter: limiter})
+		}
+	}
+	return limits
 }

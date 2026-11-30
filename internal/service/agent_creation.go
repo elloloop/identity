@@ -50,12 +50,23 @@ func agentCreationFingerprint(values ...string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// ByOperator reports whether the operator makes the creation: it has no
+// account in the project, and its CallerID is OperatorActorID.
+func (request AgentCreation) ByOperator() bool { return request.CallerID == OperatorActorID }
+
 // CheckAgentCreationAuthority is checked again within the storage transaction:
 // the service's earlier reads cannot authorize a write after standing changes.
-func CheckAgentCreationAuthority(caller, owner *User) error {
-	if !isEligibleAgentOwner(caller) || !isEligibleAgentOwner(owner) ||
-		(caller.ID != owner.ID && !strings.EqualFold(caller.Role, RoleAdmin)) {
-		return fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)
+// caller is the caller's account, nil for the operator (request.ByOperator),
+// whose authority the operator surface checked.
+func CheckAgentCreationAuthority(request AgentCreation, caller, owner *User) error {
+	if !isEligibleAgentOwner(owner) {
+		return errNonHumanIdentityRefused
+	}
+	if request.ByOperator() {
+		return nil
+	}
+	if !isEligibleAgentOwner(caller) || (caller.ID != owner.ID && !strings.EqualFold(caller.Role, RoleAdmin)) {
+		return errNonHumanIdentityRefused
 	}
 	return nil
 }
@@ -102,7 +113,7 @@ func (request AgentCreation) ApplyToUsers(users map[string]*User, receipts map[[
 	if err := ValidateAgentCreation(request); err != nil {
 		return nil, false, err
 	}
-	if err := CheckAgentCreationAuthority(users[request.CallerID], users[request.Agent.OwnerUserID]); err != nil {
+	if err := CheckAgentCreationAuthority(request, users[request.CallerID], users[request.Agent.OwnerUserID]); err != nil {
 		return nil, false, err
 	}
 	key := [2]string{request.CallerID, request.RequestID}

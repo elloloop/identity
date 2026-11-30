@@ -53,10 +53,12 @@ func TestConformance(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
+		Now:    conformanceNow,
+		Elapse: conformanceElapse,
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
+	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
 // TestConcurrencyConformance_FileWAL runs the concurrency conformance cases,
@@ -121,10 +123,12 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
+		Now:    conformanceNow,
+		Elapse: conformanceElapse,
 	}
 	conformance.RunConcurrencyConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
+	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
 // TestSQLite_CaseInsensitiveEmail verifies the lower(email) unique index
@@ -189,6 +193,38 @@ func TestSQLite_ForeignKeyCascade(t *testing.T) {
 	}
 	if got, _ := repo.FindRefreshTokenByHash(ctx, "rt-hash"); got != nil {
 		t.Fatal("refresh token not cascaded by DeleteUser")
+	}
+}
+
+// TestSQLite_NonHumanIdentityRowsNameAnAccountOfTheirProject writes the rows
+// of every non-human identity table straight to the database, past the checks
+// of the store: each must be refused when its project_id is not the project of
+// the account its identity_id names, and accepted when it is.
+func TestSQLite_NonHumanIdentityRowsNameAnAccountOfTheirProject(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	home := newTestRepo(t, "nhi-fk-home")
+	const otherProject = "nhi-fk-other"
+	if err := home.EnsureDefaultProject(ctx, otherProject, otherProject); err != nil {
+		t.Fatalf("seed the other project: %v", err)
+	}
+	identityID, err := home.CreateUser(ctx, &service.User{Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: "owner"})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	inserts := map[string]string{
+		"keys":       `INSERT INTO non_human_identity_keys(project_id,id,identity_id,name,algorithm,public_key,created_by,created_at_ms,expires_at_ms) VALUES($1,'k','` + identityID + `','n','es256',x'01','operator',1,2)`,
+		"assertions": `INSERT INTO non_human_identity_assertions(project_id,identity_id,jti,expires_at_ms) VALUES($1,'` + identityID + `','j',1)`,
+		"sessions":   `INSERT INTO non_human_identity_sessions(project_id,sid,identity_id,key_id,created_at_ms,renewed_at_ms) VALUES($1,'s','` + identityID + `','k',1,1)`,
+		"states":     `INSERT INTO non_human_identity_states(project_id,identity_id) VALUES($1,'` + identityID + `')`,
+	}
+	for name, insert := range inserts {
+		if _, err := home.db.Exec(ctx, insert, otherProject); err == nil {
+			t.Errorf("%s: a row of project %q naming an account of project %q was accepted", name, otherProject, home.projectID)
+		}
+		if _, err := home.db.Exec(ctx, insert, home.projectID); err != nil {
+			t.Errorf("%s: a row naming an account of its own project: %v", name, err)
+		}
 	}
 }
 

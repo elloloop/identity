@@ -1,5 +1,140 @@
 # Upgrade guide
 
+## Next — v6.0.0: non-human identities sign in by themselves
+
+### Removed: agent machines (migration `0080_remove_agent_machines`, schema 80; SQLite `0039`; **breaking for a deployment that sets `GATEWAY_AGENT_MACHINE_ENABLED` or `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`: both settings are removed and refuse boot, nine RPCs leave `IdentityService`, the `agent_machine` grant type is refused, and every registered machine and the delegations it held are dropped**; delegated OAuth is unchanged)
+
+For a server that never set `GATEWAY_AGENT_MACHINE_ENABLED`, the migration
+applies and nothing else changes.
+
+An agent machine was a second way for something unattended to act as an
+agent: an owner registered an engine's key, the engine enrolled a key for
+each agent, and each agent key exchanged a signed challenge for a short
+token (ADR-0017). A non-human identity now signs in by itself, with a key of
+its own (ADR-0025), so the second way is removed and nothing of it is kept:
+no RPC, setting, grant type or table answers to it. Delegated OAuth
+(ADR-0016), where an agent acts for a person with that person's consent, is
+not part of this and works as before.
+
+#### Before you upgrade
+
+1. **Remove both settings** from every environment, compose file and chart,
+   whatever their value: `GATEWAY_AGENT_MACHINE_ENABLED` and
+   `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`. A server that still finds either
+   set refuses to start and names it.
+2. **Plan how each service that ran through a machine will sign in.**
+   Nothing carries over: the registrations, the engine keys and the agent
+   keys are dropped by the migration. After the upgrade each agent account
+   enrolls a key of its own (`AddNonHumanIdentityKey`) and signs in with a
+   signed assertion (`SignInNonHumanIdentity`). Between the migration and
+   that enrollment the service has no access, so schedule the two together.
+3. **Stop calling the removed RPCs**, from engines, from the application an
+   owner manages machines in, and from every resource: a resource that
+   called `IntrospectAgentMachine` on its control requests has nothing to
+   call.
+4. **Take `agent_machine` out of whatever registers OAuth clients.** The
+   migration removes it from the registrations already stored.
+5. Apply the migration and roll out the server.
+
+#### What is removed
+
+- **RPCs**, all on `IdentityService`: `RegisterAgentMachine`,
+  `ListAgentMachines`, `SelectAgentMachineAgents`, `RevokeAgentMachine`,
+  `CreateAgentMachineChallenge`, `RegisterAgentMachineAgentKey`,
+  `ExchangeAgentMachineCredential`, `ListAgentMachineAgents` and
+  `IntrospectAgentMachine`, with their messages and the
+  `AgentMachineOperation` enum. None is served any more, over HTTP or over
+  native gRPC.
+- **`AgentDelegation.machine_id`** (field 10; the number and the name are
+  reserved). `ListAgentDelegations` lists the grants a person approved, and
+  nothing else exists to list.
+- **The `agent_machine` grant type.** `CreateOAuthClient` and
+  `UpdateOAuthClient` refuse a registration that names it with
+  `INVALID_ARGUMENT`: `authorization_code` is required and `refresh_token`
+  is the one optional grant type.
+- **Settings**: `GATEWAY_AGENT_MACHINE_ENABLED` and
+  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`. The delegated OAuth budgets,
+  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` and
+  `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP`, now count only the delegated
+  OAuth calls.
+- **Audit events**: `agent_machine_registered`,
+  `agent_machine_agent_enrolled`, `agent_machine_selection` and
+  `agent_machine_revoked` are no longer written. **Events already recorded
+  are not rewritten or deleted.** A project settings or login-policy change
+  records only `agent_oauth_revoked`, with actor `system:agent_authority` as
+  before.
+- **Rate-limit tags** `agent_machine_challenge` and
+  `agent_machine_introspection`. Update dashboards and alerts that name
+  them.
+
+#### Migration
+
+- **`0080_remove_agent_machines` drops `agent_machines` and
+  `agent_machine_challenges` with every row**, which revokes every
+  registration at once. It deletes the delegations machines held (the
+  `agent_authorizations` rows with a `machine_id`) and drops that column
+  and its two indexes. A token a machine's agent key was exchanged for
+  before the upgrade keeps its own expiry, at most
+  `GATEWAY_AGENT_OAUTH_ACCESS_SECONDS` later (300 by default, 900 at most),
+  for a resource that verifies it without asking; `/oauth/introspect`
+  answers inactive for it from the migration on.
+- **It removes `agent_machine` from the grant types of every stored OAuth
+  client and leaves the client's revision as it is**, so the grants owners
+  approved through that client stand. The accounts, the clients and those
+  grants are otherwise untouched.
+- **It replaces six database functions** that named the dropped table or
+  column, each as it was less the machine statement:
+  `revoke_agent_oauth_user_authority`,
+  `revoke_agent_oauth_session_authority`,
+  `revoke_agent_oauth_client_authority`,
+  `revoke_agent_oauth_guardian_authority`, `invalidate_agent_oauth_project`
+  and `invalidate_agent_oauth_governed`. PostgreSQL does not record what a
+  function's body reads, so without this each would have failed the write
+  that fires it: a change of a user's password, email or status, the
+  deletion of a user or a guardian edge, a new revision of an OAuth client,
+  the end of a session, a project settings or login-policy write, or a
+  change of a tenant or a verified domain. If you have replaced any of the
+  six by hand, your version is overwritten.
+- It takes ACCESS EXCLUSIVE on the two dropped tables, on
+  `agent_authorizations`, and, to remove the dropped tables' foreign keys,
+  on `projects` and `oauth_clients`, for its transaction; every change is
+  to the catalog, and no table is rewritten. `lock_timeout` bounds each wait
+  at 10 seconds. On a timeout it rolls back and leaves version 80 dirty: run
+  `identity migrate force 79`, then `identity migrate` again. It deletes and
+  rewrites one project at a time with `app.current_project_id` set, so it
+  lifts no table's row-level security.
+- SQLite `0039` does the same. There the eight triggers that named a
+  dropped table or `machine_id` are dropped and created again without the
+  machine statement.
+- Between the migration and the last replica of the previous release going
+  away, that replica fails every machine call, and its sweeper logs an error
+  each pass when it deletes expired agent authorizations, which it selects
+  by `machine_id`. Delegated OAuth on that replica is unaffected.
+- Rolling it back restores the two tables, empty, the column, null in every
+  row, the indexes, and the six functions and eight triggers as they were.
+  The registrations, the delegations they held and the `agent_machine`
+  grant type of each client that had it are not restored: under the previous
+  release an owner registers a machine again, after a project admin adds the
+  grant type back to the client.
+
+#### Go API
+
+`service.AgentMachine`, `AgentMachineRepository`, `AgentMachineRegistration`,
+`AgentMachineChallenge`, `AgentMachineChallengeRequest`, `AgentMachineProof`
+and `AgentMachineMutation`, the `AgentOAuthService` methods that served
+machines, `service.OAuthGrantAgentMachine`,
+`OAuthClient.ValidateMachineRequest` and
+`service.ErrAgentMachineChallengeLimit` are removed.
+`service.AgentAuthorization` loses `MachineID`, `MachinePublicKey` and
+`RetiredMachinePublicKeys`, and `service.AgentOAuthAuthority` loses
+`Machine`. `config.Config` loses `AgentMachineEnabled` and
+`AgentMachineChallengePerIP`, and `config.DefaultAgentMachineChallengePerIP`
+and `config.AgentMachineRequestMaxBytes` are removed. The four
+`audit.EventAgentMachine*` constants are removed. The conformance suite
+loses `conformance.RunAgentMachineConformance`; what it checked of delegated
+grants (a project settings or policy change revokes and records them) runs
+under `conformance.RunAgentOAuthConformance`.
+
 ## Next — v5.0.0: teammate keys become non-human identity keys (migration `0078_rename_non_human_identity_keys`, schema 78; **breaking for a deployment that sets `GATEWAY_TEAMMATE_KEYS_ENABLED`: the setting is removed and refuses boot, `TeammateKeyService` and `HireGrantService` are replaced by `NonHumanIdentityKeyService`, three request fields become one `labels` map, and the credential kind, its header, the token's claims, the audit events, the metrics and the Go API are renamed**; no change for a deployment that never set it)
 
 For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration

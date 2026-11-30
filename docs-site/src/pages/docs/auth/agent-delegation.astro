@@ -63,24 +63,23 @@ and project changes invalidate old grants. Restoring a previous owner or
 enabling a client again never restores the old grant. Product and age policy
 derives from the current human owner and the registered product, never a
 caller-supplied age claim.</p>
-<p>A project change ends every grant and machine in the project when it
+<p>A project change ends every grant in the project when it
 changes the project's status or any setting other than branding (each
 product's included), CORS origins, email delivery, accounts (the account domain
 and sign-up modes), tenant self-service, phone verification, anonymous sign-in
 and guardian step-up, none of which an agent's authority depends on. A setting
 this server does not know ends them too, as does a value that is not a JSON
 object. Writing the same settings again, or changing only those listed, ends
-nothing. Each machine and approved grant a project or login-policy change ends
-is recorded as <code>agent_machine_revoked</code> or
-<code>agent_oauth_revoked</code>, with actor <code>system:agent_authority</code>,
-the machine or grant as target and details <code>cause</code>
+nothing. Each approved grant a project or login-policy change ends
+is recorded as <code>agent_oauth_revoked</code>, with actor <code>system:agent_authority</code>,
+the grant as target and details <code>cause</code>
 (<code>project_settings</code> or <code>login_policy</code>),
 <code>owner_id</code> and, for project settings, <code>changed</code>: the
 names of the settings that changed (<code>config_json</code> when the value is
 not an object), with <code>status</code> when the project's status did. A
 request no owner has approved yet ends unrecorded.</p>
 <p>When a tenant manages the owner's account, the owner's standing in that
-tenant is checked at every exchange too: a grant or a machine whose owner is
+tenant is checked at every exchange too: a grant whose owner is
 suspended or removed from the tenant, or whose tenant is suspended, is
 revoked at that exchange and stays revoked; once the owner is reinstated they
 authorize the agent again, as after any loss of authority. When the owner's
@@ -104,60 +103,9 @@ so a host that trusts these keys must forward both and set
 <code>GRPCTrustAMR</code>. Without it, in a project whose
 <a href="/identity/docs/auth/recovery-emails#native-grpc">recovery emails</a>
 sign in, every native-gRPC session is refused <code>GetAgentAuthorization</code>,
-<code>DecideAgentAuthorization</code>, <code>RegisterAgentMachine</code> and the
+<code>DecideAgentAuthorization</code> and the
 other held calls with <code>FAILED_PRECONDITION</code>
 <code>recovery_session</code>.</p>
-<h2>Durable unattended machines</h2>
-<p>For an orchestrator that must survive human signout, enable the separate
-<code>GATEWAY_AGENT_MACHINE_ENABLED</code> feature and explicitly register
-<code>agent_machine</code> in the native client's grant types. This is a typed
-RPC capability, separate from the browser OAuth flow above.</p>
-<p>The signed-in owner calls <code>RegisterAgentMachine</code> with exact bounds
-and the engine's Ed25519 public key (64 lowercase hex characters). The engine
-creates and protects the private key locally; Identity never receives it. Persist
-the request ID and key pair before sending. Identical retries recover the result,
-until the registration is revoked and renewed: a retired key is then refused.
-Omitted selection includes all current and future owned agents; Team and
-application permissions still apply.</p>
-<p>The engine key can discover eligible agents and register their separate public
-keys through <code>RegisterAgentMachineAgentKey</code>. Only each agent's key may
-use <code>ExchangeAgentMachineCredential</code> to obtain its own short-lived token.
-Each operation first obtains a <code>CreateAgentMachineChallenge</code> and signs
-its exact message. Challenges bind issuer, project, machine, agent, operation and
-request, expire after 60 seconds and can be consumed once across issuer restarts.
-After response loss, obtain a fresh challenge; do not replay a consumed proof.</p>
-<p>Machine challenge creation has its own per-address budget,
-<code>GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP</code> (default 60 per window); the
-other machine protocol operations share
-<code>GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP</code>. Both are independent of the
-signup budget used by <code>CreateAgent</code>. Machine introspection uses
-<code>GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP</code>. A throttled request returns
-HTTP 429 with a <code>Retry-After</code> header.</p>
-<p><code>ListAgentMachineAgents</code> pages the selected owned agents. Continue
-until <code>next_offset</code> is -1, even when a filtered page is empty. Its proof
-is bound to that page offset. Keep all private keys outside agent workspaces;
-pass each agent only its own access token. New eligible agents can enroll after
-the owner's human session ends. Existing agent keys cannot be silently replaced;
-only a machine's renewal (below) lets an agent present a fresh one.</p>
-<p>Owners list, select and revoke connections with <code>ListAgentMachines</code>,
-<code>SelectAgentMachineAgents</code> and <code>RevokeAgentMachine</code>.
-Selection changes require recent human sign-in and an expected revision.
-Excluded or revoked child grants never reconnect through default-all; the one
-exception is a child the machine's own revocation ended, after its renewal. Machine
-revocation stops all children. The same owner may register the machine again
-under its installation id with an engine key it has never held, on a recent
-sign-in; the registration is replaced, and only the children that revocation ended
-may be ensured again, each under a fresh agent key and under the renewed
-registration's own selection; agents with no earlier delegation enroll as usual.
-An owner's own revocation renews the same way, and a selection the owner
-narrowed after the old registration does not carry over: present the selection
-you mean. Any other replacement requires a newly authorized connection.
-Human signout alone does not revoke this kind; ownership, status, security,
-client and policy loss still do. Resources keep introspecting on every request.
-Resources authenticate with their dedicated project/resource HTTP Basic
-credential to <code>IntrospectAgentMachine</code> on every machine-control request;
-a public client ID or human bearer cannot substitute for verification.
-No application machine policy or existing expiring approval is silently extended.</p>
 <h2>Non-human identity keys</h2>
 <p>A non-human identity is an identity that is not a person. In this service
 it is an agent account, and a non-human identity key is a key registered for

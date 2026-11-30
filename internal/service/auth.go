@@ -160,13 +160,18 @@ type User struct {
 	// other account. Fixed at creation.
 	Kind string
 	// OwnerUserID is set on an agent: the person in the same project who owns
-	// it. Empty on a person. It keeps naming a deleted owner, which leaves the
-	// agent unusable until it is transferred.
+	// it. Empty on a person. It keeps naming a deleted owner, which starts the
+	// agent's orphan grace until it is transferred.
 	OwnerUserID string
 	// PendingOwnerUserID is set on an agent while a transfer waits for the
 	// recipient it names to accept or decline it; the agent stays with
 	// OwnerUserID until then. Empty otherwise, and always on a person.
 	PendingOwnerUserID string
+	// NonHumanIdentityState is what the store keeps about a non-human
+	// identity beside its account, read for a response that shows it; nil
+	// when it was not read, and on a person. It is never written through
+	// the account.
+	NonHumanIdentityState *NonHumanIdentityState
 	// ManagedByTenantID is the tenant that manages this account (see
 	// ManagedSetupStore), "" for a personal account. Fixed at creation.
 	ManagedByTenantID string
@@ -297,6 +302,10 @@ type PollQrResult struct {
 
 // Repository abstracts all persistence operations for the auth service.
 type Repository interface {
+	// NonHumanIdentityRepository keeps non-human identities' keys, the
+	// one-time ids of their assertions, their sessions and their state.
+	NonHumanIdentityRepository
+
 	// CreateAgent atomically creates an agent and its scoped retry receipt, or
 	// returns the existing subject after rechecking current caller/owner authority.
 	CreateAgent(ctx context.Context, request AgentCreation) (*User, bool, error)
@@ -1620,6 +1629,10 @@ type AuthService struct {
 	webAssurance      assurance.Verifier
 	emailThrottle     *keyCooldown
 	signupThrottle    *keyCooldown
+	// nonHumanIdentityLimiter bounds each non-human identity's sign-ins,
+	// renewals and rotations (WithNonHumanIdentityLimiter); nil refuses
+	// them all.
+	nonHumanIdentityLimiter NonHumanIdentityLimiter
 	// replayedRefusalAudits paces the audit rows of refusals a caller can
 	// replay at will (replayedRefusalAuditWindow).
 	replayedRefusalAudits *keyCooldown
@@ -2420,14 +2433,12 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		sessionStart = now
 	}
 
-	// An agent's standing and admission are derived from its owner's,
-	// re-checked on every issue (refresh included) so an owner's suspension,
-	// deletion or loss of access ends the agent's sessions at their next
-	// rotation. Before any state is written.
-	if user.IsAgent() {
-		if err := s.checkAgentStanding(ctx, user); err != nil {
-			return "", "", err
-		}
+	// A non-human identity holds no refresh-token session, on any path that
+	// reaches here: it signs in and renews with a signature of its own key
+	// (SignInNonHumanIdentity), and its tokens are minted there. Refused
+	// before any state is written.
+	if err := s.refuseAgentSignIn(ctx, user, ipAddr, userAgent); err != nil {
+		return "", "", err
 	}
 
 	// Stamp the derived minor flag from the stored DOB so the token carries
@@ -2488,7 +2499,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		claims.SID = sid
 	}
 
-	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(ctx, user))
+	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(user))
 	if err != nil {
 		return "", "", fmt.Errorf("creating access token: %w", err)
 	}
@@ -2502,7 +2513,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		DeviceInfo:                    devName,
 		DeviceName:                    devName,
 		IPAddress:                     ipAddr,
-		UserAgent:                     truncate(userAgent, 512),
+		UserAgent:                     truncate(userAgent, maxStoredUserAgentBytes),
 		ExpiresAt:                     now + int64(s.cfg.RefreshExpirySeconds)*1000,
 		CreatedAt:                     now,
 		LastUsedAt:                    now,
@@ -2744,6 +2755,10 @@ func friendlyDeviceName(userAgent string) string {
 	return browser + " on " + osName
 }
 
+// maxStoredUserAgentBytes bounds the user agent a session or request
+// record keeps.
+const maxStoredUserAgentBytes = 512
+
 func truncate(s string, maxLen int) string {
 	if len(s) <= maxLen {
 		return s
@@ -2934,18 +2949,14 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// authoritative check still runs after rotation below; this one exists only
 	// so a denial does not destroy the credential on its way out. Anonymous
 	// accounts carry no email to judge, and their own refusals run above.
-	// An agent's whole admission (its owner's standing, access and identity
-	// verification) is checked here too: an agent cannot sign in again to
-	// recover a burnt token.
+	// A non-human identity renews only with a signature of its own key
+	// (RenewNonHumanIdentitySession); a refresh token is a bearer credential
+	// it never holds. One found here, on a corrupt or pre-upgrade row, renews
+	// nothing, and its session ends.
 	switch {
 	case timeoutUser.IsAgent():
-		if err := s.checkAgentStanding(ctx, timeoutUser); err != nil {
-			if errors.Is(err, ErrEmailVerificationRequired) {
-				s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "email_not_verified")
-			}
-			return nil, "", "", err
-		}
-		ctx = withManagedStanding(ctx, timeoutUser.OwnerUserID)
+		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "non_human_identity_refresh")
+		return nil, "", "", s.refuseAgentSignIn(ctx, timeoutUser, ipAddr, userAgent)
 	case !timeoutUser.IsAnonymous:
 		if err := s.enforceAccountAccessLogin(ctx, timeoutUser); err != nil {
 			return nil, "", "", err
@@ -3194,6 +3205,7 @@ func (s *AuthService) accessTokenClaims(ctx context.Context, user *User, authTim
 		Managed:       user.ManagedByTenantID != "",
 		AuthTime:      authTimeMs / 1000,
 	}
+	claims.Kind = UserKindPerson
 	if user.IsAgent() {
 		claims.Kind = UserKindAgent
 	}

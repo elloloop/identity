@@ -46,10 +46,10 @@ type governanceFixture struct {
 	seq         int
 }
 
-// authority is one person's delegated agent authority: a grant they gave, a
-// grant they hold as an agent, and an agent machine they own.
+// authority is one person's delegated agent authority: a grant they gave and
+// a grant they hold as an agent.
 type authority struct {
-	given, held, machine string
+	given, held string
 }
 
 func governanceDSNs(t *testing.T) (dsn, roleDSN string) {
@@ -149,41 +149,33 @@ func (f *governanceFixture) grant(ctx context.Context, t *testing.T, owner, agen
 	return id
 }
 
-// seedAuthority gives userID a live grant given, a live grant held, and a
-// live machine.
+// seedAuthority gives userID a live grant given and a live grant held.
 func (f *governanceFixture) seedAuthority(ctx context.Context, t *testing.T, userID string) authority {
 	t.Helper()
-	a := authority{
-		given:   f.grant(ctx, t, userID, f.nextID("agent")),
-		held:    f.grant(ctx, t, f.nextID("owner"), userID),
-		machine: f.nextID("machine"),
+	return authority{
+		given: f.grant(ctx, t, userID, f.nextID("agent")),
+		held:  f.grant(ctx, t, f.nextID("owner"), userID),
 	}
-	_, err := f.raw.Exec(ctx, `INSERT INTO agent_machines(project_id,id,owner_id,client_id,data_json,registration_json,revision)
-		VALUES($1,$2,$3,$4,'{}','{}',1)`, f.project, a.machine, userID, f.client)
-	require.NoError(t, err)
-	return a
 }
 
-func (f *governanceFixture) revokedAt(ctx context.Context, t *testing.T, table, id string) int64 {
+func (f *governanceFixture) revokedAt(ctx context.Context, t *testing.T, id string) int64 {
 	t.Helper()
 	var at int64
 	require.NoError(t, f.raw.QueryRow(ctx,
-		`SELECT revoked_at_ms FROM `+table+` WHERE project_id=$1 AND id=$2`, f.project, id).Scan(&at))
+		`SELECT revoked_at_ms FROM agent_authorizations WHERE project_id=$1 AND id=$2`, f.project, id).Scan(&at))
 	return at
 }
 
 func (f *governanceFixture) requireIntact(ctx context.Context, t *testing.T, a authority, who string) {
 	t.Helper()
-	require.Zero(t, f.revokedAt(ctx, t, "agent_authorizations", a.given), "%s: the grant they gave", who)
-	require.Zero(t, f.revokedAt(ctx, t, "agent_authorizations", a.held), "%s: the grant they hold", who)
-	require.Zero(t, f.revokedAt(ctx, t, "agent_machines", a.machine), "%s: their machine", who)
+	require.Zero(t, f.revokedAt(ctx, t, a.given), "%s: the grant they gave", who)
+	require.Zero(t, f.revokedAt(ctx, t, a.held), "%s: the grant they hold", who)
 }
 
 func (f *governanceFixture) requireRevoked(ctx context.Context, t *testing.T, a authority, who string) {
 	t.Helper()
-	require.NotZero(t, f.revokedAt(ctx, t, "agent_authorizations", a.given), "%s: the grant they gave", who)
-	require.NotZero(t, f.revokedAt(ctx, t, "agent_authorizations", a.held), "%s: the grant they hold", who)
-	require.NotZero(t, f.revokedAt(ctx, t, "agent_machines", a.machine), "%s: their machine", who)
+	require.NotZero(t, f.revokedAt(ctx, t, a.given), "%s: the grant they gave", who)
+	require.NotZero(t, f.revokedAt(ctx, t, a.held), "%s: the grant they hold", who)
 }
 
 // everyone seeds fresh authority for the three people and an ownerless,
@@ -208,7 +200,7 @@ func (f *governanceFixture) requireNothingRevoked(ctx context.Context, t *testin
 	f.requireIntact(ctx, t, e.member, "member")
 	f.requireIntact(ctx, t, e.onDomain, "on the domain")
 	f.requireIntact(ctx, t, e.outsider, "outsider")
-	require.Zero(t, f.revokedAt(ctx, t, "agent_authorizations", e.pending), "the ownerless pending request")
+	require.Zero(t, f.revokedAt(ctx, t, e.pending), "the ownerless pending request")
 }
 
 // requireGovernedRevoked asserts the change withdrew the authority of the
@@ -218,7 +210,7 @@ func (f *governanceFixture) requireGovernedRevoked(ctx context.Context, t *testi
 	f.requireRevoked(ctx, t, e.member, "member")
 	f.requireRevoked(ctx, t, e.onDomain, "on the domain")
 	f.requireIntact(ctx, t, e.outsider, "outsider")
-	require.Zero(t, f.revokedAt(ctx, t, "agent_authorizations", e.pending), "the ownerless pending request")
+	require.Zero(t, f.revokedAt(ctx, t, e.pending), "the ownerless pending request")
 }
 
 func TestGovernanceRevocation_UnprovenClaimsRevokeNothing(t *testing.T) {
@@ -320,7 +312,7 @@ func TestGovernanceRevocation_VerifiedTransitionsRevokeTheGoverned(t *testing.T)
 	}
 }
 
-// verifyQuietly marks d verified, then restores the project's agent rows the
+// verifyQuietly marks d verified, then restores the project's grants the
 // verification revoked, so the change under test is what the assertions see.
 func (f *governanceFixture) verifyQuietly(ctx context.Context, t *testing.T, d string) {
 	t.Helper()
@@ -328,13 +320,11 @@ func (f *governanceFixture) verifyQuietly(ctx context.Context, t *testing.T, d s
 	f.unrevokeAgents(ctx, t)
 }
 
-// unrevokeAgents restores every agent row of the project, as if each had
+// unrevokeAgents restores every grant of the project, as if each agent had
 // connected again after the changes so far.
 func (f *governanceFixture) unrevokeAgents(ctx context.Context, t *testing.T) {
 	t.Helper()
 	_, err := f.raw.Exec(ctx, `UPDATE agent_authorizations SET revoked_at_ms=0 WHERE project_id=$1`, f.project)
-	require.NoError(t, err)
-	_, err = f.raw.Exec(ctx, `UPDATE agent_machines SET revoked_at_ms=0 WHERE project_id=$1`, f.project)
 	require.NoError(t, err)
 }
 

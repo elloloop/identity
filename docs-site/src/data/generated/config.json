@@ -81,33 +81,6 @@
     "anchor": "agent-accounts"
   },
   {
-    "name": "GATEWAY_AGENTS_MAX_PER_OWNER",
-    "type": "integer",
-    "default": "25",
-    "required": false,
-    "description": "caps how many agent accounts one person may own, from 0 to 500 (0 selects the default, 25); creating or transferring an agent past it is refused.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
-    "type": "integer",
-    "default": "60",
-    "required": false,
-    "description": "sets the CreateAgentMachineChallenge budget per client address per rate-limit window, on its own and not out of the protocol budget: the call takes no credential, so the address is what it can be held to.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENT_MACHINE_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "enables durable owner-managed machine public-key authentication.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
     "name": "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS",
     "type": "integer",
     "default": "300",
@@ -129,7 +102,7 @@
     "name": "GATEWAY_AGENT_OAUTH_ENABLED",
     "type": "boolean",
     "default": "false",
-    "required": true,
+    "required": false,
     "description": "enables native OAuth-only delegated agent access.",
     "category": "Other",
     "anchor": "other"
@@ -885,7 +858,7 @@
     "name": "GATEWAY_JWT_ISSUER",
     "type": "string",
     "default": "",
-    "required": false,
+    "required": true,
     "description": "when non-empty, is stamped on every minted token as the \"iss\" claim, so a verifier can pin the issuer.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
@@ -1715,6 +1688,24 @@
     "default": "1200",
     "required": false,
     "description": "is the per-IP cap per window for live guardian-child authorization checks across HTTP and native gRPC.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
+    "name": "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY",
+    "type": "integer",
+    "default": "30",
+    "required": false,
+    "description": "is the cap per window on one non-human identity's sign-ins, renewals and rotations, counted once its signature verifies, so nobody without its key can spend it.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
+    "name": "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP",
+    "type": "integer",
+    "default": "120",
+    "required": false,
+    "description": "is the per-IP cap per window on each call of the non-human identity surface, across the HTTP and native gRPC surfaces.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },

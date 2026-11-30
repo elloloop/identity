@@ -3,6 +3,7 @@ package connect
 import (
 	"encoding/json"
 	"math"
+	"time"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/internal/service"
@@ -78,7 +79,20 @@ func userToProto(u *service.User) *identitypb.User {
 	if !u.UpdatedAt.IsZero() {
 		pb.UpdatedAt = timestamppb.New(u.UpdatedAt)
 	}
+	if state := u.NonHumanIdentityState; state != nil {
+		pb.AllowedNetworks = state.AllowedNetworks
+		pb.UnownedSince = optionalTimestamp(state.UnownedSinceMs)
+		pb.LastActiveAt = optionalTimestamp(state.LastActiveAtMs)
+	}
 	return pb
+}
+
+// optionalTimestamp is ms as a timestamp, unset for zero.
+func optionalTimestamp(ms int64) *timestamppb.Timestamp {
+	if ms == 0 {
+		return nil
+	}
+	return timestamppb.New(time.UnixMilli(ms))
 }
 
 // userKindToProto reports an account's kind. Every account that is not an

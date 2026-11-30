@@ -32,7 +32,7 @@ const (
 	MaxActiveNonHumanIdentityKeys = 2
 	// NonHumanIdentityKeyCreatedByOperator is the CreatedBy of a key the
 	// operator added.
-	NonHumanIdentityKeyCreatedByOperator = "operator"
+	NonHumanIdentityKeyCreatedByOperator = OperatorActorID
 	// NonHumanIdentityKeyRetention is how long a key that stopped is kept
 	// before the sweep deletes it.
 	NonHumanIdentityKeyRetention = 365 * 24 * time.Hour
@@ -266,14 +266,9 @@ type NonHumanIdentitySweep struct {
 	Orphaned []string
 }
 
-var (
-	// ErrNonHumanIdentityKeyLimit refuses a key for an identity that already
-	// has MaxActiveNonHumanIdentityKeys keys that work.
-	ErrNonHumanIdentityKeyLimit = errors.New("non-human identity already has the keys it may have")
-	// ErrNonHumanIdentitiesDisabled refuses every call of the feature while
-	// its switch is off.
-	ErrNonHumanIdentitiesDisabled = errors.New("non-human identities are disabled")
-)
+// ErrNonHumanIdentityKeyLimit refuses a key for an identity that already has
+// MaxActiveNonHumanIdentityKeys keys that work.
+var ErrNonHumanIdentityKeyLimit = errors.New("non-human identity already has the keys it may have")
 
 // NonHumanIdentityRepository stores what a non-human identity signs in
 // with and what its signing in leaves: its keys, the one-time ids its
@@ -292,14 +287,26 @@ var (
 // kind is UserKindAgent. "Active" is isActiveStatus of that account's status.
 // An identity id that names no account of the project, whether it names
 // nothing or an account of another project, is never read as the other
-// project's account by any method.
+// project's account, and no answer tells the two apart. Each method answers
+// it as its doc below says: AddNonHumanIdentityKey,
+// CreateNonHumanIdentitySession, SetNonHumanIdentityAllowedNetworks and
+// RevokeNonHumanIdentityKey with ErrNotFound; UseNonHumanIdentityAssertion
+// with NonHumanIdentityRefusedKeyUnknown; RenewNonHumanIdentitySession with
+// nil; ListNonHumanIdentityKeys and ListNonHumanIdentitySessions with
+// nothing; RevokeNonHumanIdentitySessions by revoking nothing; and
+// GetNonHumanIdentityStates with the zero state under its id.
+//
+// Every method that writes a key, a rotation or a session first applies the
+// shared checks (NonHumanIdentityKey.CheckNew,
+// NonHumanIdentityKeyRotation.Check, NonHumanIdentitySession.CheckNew)
+// before it reads anything, so every store refuses the same arguments with
+// ErrInvalidArgument.
 //
 // # Keys
 //
 // AddNonHumanIdentityKey stores key for key.IdentityID, created now and
 // expiring lifetime later, and returns it as stored. The caller mints
-// key.ID. An empty key.ID or key.IdentityID, or a lifetime <= 0, is
-// ErrInvalidArgument; an identity that is not an account of the project is
+// key.ID. A key CheckNew refuses is ErrInvalidArgument; an identity that is not an account of the project is
 // ErrNotFound. In one step with the insert it counts the identity's keys
 // that work now: with MaxActiveNonHumanIdentityKeys of them already it is
 // ErrNonHumanIdentityKeyLimit. A public key the project already holds, for
@@ -316,11 +323,12 @@ var (
 // reason, unless it has stopped already, when it keeps its time and reason
 // and Changed is false; Changed reports the key alone. In the same step,
 // whether or not this call stopped the key, it revokes the sessions the key
-// opened that are not revoked yet, and returns their sids ascending. A key
-// the identity does not have is ErrNotFound.
+// opened that are not revoked yet, and returns their sids ascending. An empty
+// reason is ErrInvalidArgument; a key the identity does not have is
+// ErrNotFound.
 //
 // RotateNonHumanIdentityKey is a self-rotation, all of it in one step. A
-// rotation that is not Valid is ErrInvalidArgument. It first judges
+// rotation Check refuses is ErrInvalidArgument. It first judges
 // rotation.Use exactly as UseNonHumanIdentityAssertion does and
 // refuses with that refusal. Then, in order: an identity whose
 // LastRotatedAtMs is less than NonHumanIdentityRotationInterval ago is
@@ -359,8 +367,13 @@ var (
 // of its SID (UserID the identity, SecondFactor false) that access tokens
 // are checked against (GetSessionBySid, RevokeSession,
 // RevokeSessionsForUser). It returns the session as stored, IdleExpiresAtMs
-// set (Within). A SID the project already holds is ErrAlreadyExists; an
-// identity that is not an account of the project is ErrNotFound.
+// set (Within). It opens a session only on a key of its own identity, since
+// revoking a key ends the sessions that name it: an identity that is not an
+// account of the project, and a KeyID the project does not hold (another
+// project's key included), are ErrNotFound; a key of another identity of the
+// project is ErrInvalidArgument. A SID the project already holds is
+// ErrAlreadyExists. On any refusal nothing is stored, SessionRecord
+// included.
 //
 // For every method below, a session whose SessionRecord is revoked or gone
 // is revoked.

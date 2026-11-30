@@ -38,7 +38,7 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 		Status:             "pending",
 		NewDeviceInfo:      deviceInfo,
 		NewDeviceIP:        ipAddr,
-		NewDeviceUserAgent: truncate(userAgent, 512),
+		NewDeviceUserAgent: truncate(userAgent, maxStoredUserAgentBytes),
 		PollSecretHash:     sha256Hex(pollSecret),
 		ExpiresAt:          expiresAt,
 		CreatedAt:          now,
@@ -143,7 +143,7 @@ func (s *AuthService) ApproveQrLogin(ctx context.Context, sessionID string, appr
 		err = s.repo(ctx).UpdateQrLoginSession(ctx, session.NodeID, map[string]any{
 			"status":               "approved",
 			"user_id":              userID,
-			"approved_device_info": truncate(userAgent, 512),
+			"approved_device_info": truncate(userAgent, maxStoredUserAgentBytes),
 			"updated_at":           now,
 		})
 		s.audit.Log(

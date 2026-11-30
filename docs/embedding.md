@@ -244,7 +244,7 @@ This interceptor owns every sign-in key, so a host that installs it sets
 `opts.GRPCTrustAuthTime = true` and `opts.GRPCTrustAMR = true` before
 `identityserver.New`.
 
-**Rate limits are the host's responsibility too, with four exceptions.**
+**Rate limits are the host's responsibility too, with three exceptions.**
 The per-IP limits on the sign-up, sign-in and other abuse-prone RPCs live in
 the HTTP chain; apply your own in an interceptor. Among them are the
 recovery-email and phone calls, each of which mails or texts someone or
@@ -270,16 +270,6 @@ itself, from the same per-IP budgets the HTTP surface uses:
   `GetLoginPolicy`) when the call presents `X-Tenant-Operator-Key`, one
   budget across them all (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`). A call made
   with the admin secret alone is not counted.
-- The agent machine calls, whenever agent OAuth serves them, from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` and
-  `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` budgets, except
-  `CreateAgentMachineChallenge`, which has its own
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` budget. With
-  `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` on and agent OAuth off, the bridge
-  throttles `CreateAgentMachineChallenge` from
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` and
-  `ExchangeAgentMachineCredential` from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` budget.
 
 A throttled call fails with `RESOURCE_EXHAUSTED` and a `retry-after` response
 metadata value in seconds. The caller is the connection's peer address, or the

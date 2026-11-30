@@ -30,7 +30,7 @@ func (r *sqliteRepository) CreateAgent(ctx context.Context, request service.Agen
 		people[id] = person
 	}
 
-	if err = service.CheckAgentCreationAuthority(people[request.CallerID], people[request.Agent.OwnerUserID]); err != nil {
+	if err = service.CheckAgentCreationAuthority(request, people[request.CallerID], people[request.Agent.OwnerUserID]); err != nil {
 		return nil, false, err
 	}
 	if request.RequestID != "" {

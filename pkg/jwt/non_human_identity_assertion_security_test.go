@@ -116,7 +116,6 @@ func runAssertionVectors(t *testing.T, accept bool, vectors []assertionVector) {
 				continue
 			}
 			t.Run(alg+"/"+v.name, func(t *testing.T) {
-				t.Helper()
 				f := newAssertionFixture(t, alg)
 				token := v.token(t, f)
 				if v.sanity != nil {
@@ -152,31 +151,25 @@ func newAssertionFixture(t *testing.T, alg string) *assertionFixture {
 
 func TestNonHumanIdentityAssertion_WellFormedIsAccepted(t *testing.T) {
 	runAssertionVectors(t, true, []assertionVector{
-		{name: "valid", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, nil) }},
+		{name: "valid", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) }},
 		{name: "aud_array_of_one", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["aud"] = []string{f.audience()} })
 		}},
 		{name: "exp_exactly_60s_after_iat", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["exp"] = f.now.Add(60 * time.Second).Unix() })
 		}},
 		{name: "jti_of_22_characters", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) {
 				a.Claims["jti"] = strings.Repeat("A", jwttest.NonHumanIdentityJTIMinLength)
 			})
 		}},
 		{name: "jti_of_128_characters", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["jti"] = strings.Repeat("a-_9", 32) })
 		}},
 		{name: "nbf_at_iat", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["nbf"] = f.now.Unix() })
 		}},
 		{name: "rotation_type_when_rotation_expected", expect: jwttest.NonHumanIdentityRotationType, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) {
 				a.Header["typ"] = jwttest.NonHumanIdentityRotationType
 				a.Claims["new_key"] = newKeyClaim(t, jwttest.NewEdDSAAssertionKey(t, "key-2"))
@@ -199,9 +192,8 @@ func newKeyClaim(t *testing.T, next *jwttest.AssertionKey) map[string]any {
 func TestNonHumanIdentityAssertion_HighSTwinIsTheSameAssertion(t *testing.T) {
 	runAssertionVectors(t, true, []assertionVector{{
 		name: "high_s_twin", only: jwttest.AssertionAlgES256,
-		token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return highSTwin(t, f.signed(t, nil)) },
+		token: func(t *testing.T, f *assertionFixture) string { return highSTwin(t, f.signed(t, nil)) },
 		sanity: func(t *testing.T, f *assertionFixture, token string) {
-			t.Helper()
 			require.True(t, es256Verifies(t, f.key, token), "the twin verifies under crypto/ecdsa")
 		},
 	}})
@@ -213,17 +205,14 @@ func TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused(t *testing.T) {
 	n := elliptic.P256().Params().N
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "random_signature", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			junk := make([]byte, 64)
 			_, _ = rand.Read(junk)
 			return withSignature(f.signed(t, nil), junk)
 		}},
 		{name: "signed_by_another_key_with_the_same_kid", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.attacker.Sign(t, f.valid())
 		}},
 		{name: "claims_swapped_after_signing", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			other := f.valid()
 			other.Claims["sub"], other.Claims["iss"] = otherIdentity, otherIdentity
@@ -232,32 +221,26 @@ func TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused(t *testing.T) {
 			return strings.Join(parts, ".")
 		}},
 		{name: "header_swapped_after_signing", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, func(a *jwttest.Assertion) { a.Header["typ"] = jwttest.NonHumanIdentityRotationType })
 			parts := strings.Split(token, ".")
 			parts[0] = jwttest.Segment(t, nil, f.valid().Header)
 			return strings.Join(parts, ".")
 		}},
 		{name: "empty_signature", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return withSignature(f.signed(t, nil), nil)
 		}},
 		{name: "two_segments", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.valid().SigningInput(t)
 		}},
 		{name: "signature_truncated_by_one_byte", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			sig := signatureOf(t, f.signed(t, nil))
 			return withSignature(f.signed(t, nil), sig[:len(sig)-1])
 		}},
 		{name: "signature_extended_by_one_byte", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			return withSignature(token, append(signatureOf(t, token), 0))
 		}},
 		{name: "der_encoded_signature", only: jwttest.AssertionAlgES256, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			r, s := splitES256(t, signatureOf(t, token))
 			der, err := asn1.Marshal(struct{ R, S *big.Int }{r, s})
@@ -265,17 +248,14 @@ func TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused(t *testing.T) {
 			return withSignature(token, der)
 		}},
 		{name: "zero_r_and_s", only: jwttest.AssertionAlgES256, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return withSignature(f.signed(t, nil), make([]byte, 64))
 		}},
 		{name: "r_equal_to_the_order", only: jwttest.AssertionAlgES256, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			_, s := splitES256(t, signatureOf(t, token))
 			return withSignature(token, jwttest.ES256Signature(n, s))
 		}},
 		{name: "s_plus_order_overflowing_32_bytes", only: jwttest.AssertionAlgES256, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			r, s := splitES256(t, signatureOf(t, token))
 			return withSignature(token, jwttest.ES256Signature(r, new(big.Int).Add(s, n)))
@@ -283,12 +263,10 @@ func TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused(t *testing.T) {
 		{
 			name: "non_canonical_s_plus_l", only: jwttest.AssertionAlgEdDSA,
 			token: func(t *testing.T, f *assertionFixture) string {
-				t.Helper()
 				token := f.signed(t, nil)
 				return withSignature(token, ed25519SPlusL(signatureOf(t, token)))
 			},
 			sanity: func(t *testing.T, f *assertionFixture, token string) {
-				t.Helper()
 				input, sig := signingInputOf(token), signatureOf(t, token)
 				require.False(t, ed25519.Verify(f.key.Private.Public().(ed25519.PublicKey), []byte(input), sig), "crypto/ed25519 refuses S >= L")
 			},
@@ -296,7 +274,6 @@ func TestNonHumanIdentityAssertion_ForgedSignaturesAreRefused(t *testing.T) {
 		{
 			name: "non_canonical_r_encoding", only: jwttest.AssertionAlgEdDSA,
 			token: func(t *testing.T, f *assertionFixture) string {
-				t.Helper()
 				token := f.signed(t, nil)
 				sig := signatureOf(t, token)
 				sig[31] ^= 0x80 // the sign bit of R's x: a different point, or none
@@ -314,16 +291,13 @@ func TestNonHumanIdentityAssertion_OnlyTheKeysAlgorithmIsAccepted(t *testing.T) 
 		vectors = append(vectors,
 			assertionVector{name: "alg_" + alg + "_unsigned", token: unsignedWithAlg(alg)},
 			assertionVector{name: "alg_" + alg + "_with_a_valid_signature", token: func(t *testing.T, f *assertionFixture) string {
-				t.Helper()
 				return f.signed(t, func(a *jwttest.Assertion) { a.Header["alg"] = alg })
 			}},
 		)
 	}
 	vectors = append(vectors, assertionVector{name: "alg_absent", token: func(t *testing.T, f *assertionFixture) string {
-		t.Helper()
 		return f.signed(t, func(a *jwttest.Assertion) { delete(a.Header, "alg") })
 	}}, assertionVector{name: "alg_not_a_string", token: func(t *testing.T, f *assertionFixture) string {
-		t.Helper()
 		return f.signed(t, func(a *jwttest.Assertion) { a.Header["alg"] = 7 })
 	}})
 	// Algorithm confusion: HMAC keyed with what the verifier holds publicly.
@@ -332,7 +306,6 @@ func TestNonHumanIdentityAssertion_OnlyTheKeysAlgorithmIsAccepted(t *testing.T) 
 			vectors = append(vectors, assertionVector{
 				name: hmacAlg + "_keyed_with_the_public_key_" + secret,
 				token: func(t *testing.T, f *assertionFixture) string {
-					t.Helper()
 					a := f.valid()
 					a.Header["alg"] = hmacAlg
 					input := a.SigningInput(t)
@@ -344,17 +317,14 @@ func TestNonHumanIdentityAssertion_OnlyTheKeysAlgorithmIsAccepted(t *testing.T) 
 	// Algorithms that are real, but not this key's.
 	for _, other := range []string{"RS256", "PS256", "ES384", "ES512", "ES256K", "Ed25519", "Ed448", "es256", "eddsa", "ES256 ", "EdDSA\x00"} {
 		vectors = append(vectors, assertionVector{name: "alg_" + strings.TrimSpace(strings.ReplaceAll(other, "\x00", "NUL")) + "_signed_by_the_key", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["alg"] = other })
 		}})
 	}
 	vectors = append(vectors,
 		assertionVector{name: "alg_names_the_other_algorithm_signed_by_the_key", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["alg"] = otherAlgorithm(f.key.Algorithm) })
 		}},
 		assertionVector{name: "alg_names_the_other_algorithm_signed_by_a_key_of_it", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			other := otherAlgorithmKey(t, f.key)
 			a := f.valid()
 			a.Header["alg"] = other.Algorithm
@@ -369,13 +339,11 @@ func TestNonHumanIdentityAssertion_OnlyTheKeysAlgorithmIsAccepted(t *testing.T) 
 func TestNonHumanIdentityAssertion_TypeIsExplicitAndExact(t *testing.T) {
 	setTyp := func(typ any) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["typ"] = typ })
 		}
 	}
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "typ_absent", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { delete(a.Header, "typ") })
 		}},
 		{name: "typ_JWT", token: setTyp("JWT")},
@@ -386,7 +354,6 @@ func TestNonHumanIdentityAssertion_TypeIsExplicitAndExact(t *testing.T) {
 		{name: "rotation_used_to_sign_in", token: setTyp(jwttest.NonHumanIdentityRotationType)},
 		{name: "sign_in_used_to_rotate", expect: jwttest.NonHumanIdentityRotationType, token: setTyp(jwttest.NonHumanIdentityAssertionType)},
 		{name: "nested_jwt_content_type", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["cty"] = "JWT" })
 		}},
 	})
@@ -412,7 +379,6 @@ func TestAccessTokenVerifier_RefusesWhatAnIdentityKeySigns(t *testing.T) {
 	signer := jwttest.NewSigner(t, "server-key")
 	for _, alg := range []string{jwttest.AssertionAlgES256, jwttest.AssertionAlgEdDSA} {
 		t.Run(alg, func(t *testing.T) {
-			t.Helper()
 			f := newAssertionFixture(t, alg)
 			a := f.valid()
 			a.Header["kid"], a.Header["typ"] = signer.ActiveKID(), "at+jwt"
@@ -430,7 +396,6 @@ func TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment(t *testing.T) {
 	// the header; the verifier must use the enrolled key or refuse.
 	inject := func(name string, set func(t *testing.T, f *assertionFixture, a *jwttest.Assertion)) assertionVector {
 		return assertionVector{name: name, token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			a := f.valid()
 			set(t, f, a)
 			return f.attacker.Sign(t, a)
@@ -438,31 +403,24 @@ func TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment(t *testing.T) {
 	}
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "kid_absent", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { delete(a.Header, "kid") })
 		}},
 		{name: "kid_not_a_string", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Header["kid"] = 1 })
 		}},
 		inject("jwk_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
-			t.Helper()
 			a.Header["jwk"] = publicJWK(t, f.attacker)
 		}),
 		inject("jku_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
-			t.Helper()
 			a.Header["jku"] = "https://attacker.example.test/jwks.json"
 		}),
 		inject("x5u_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
-			t.Helper()
 			a.Header["x5u"] = "https://attacker.example.test/cert.pem"
 		}),
 		inject("x5c_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
-			t.Helper()
 			a.Header["x5c"] = []string{selfSignedCertificate(t, f.attacker)}
 		}),
 		inject("x5t_header", func(t *testing.T, f *assertionFixture, a *jwttest.Assertion) {
-			t.Helper()
 			sum := sha256.Sum256(f.attacker.PublicKeyDER)
 			a.Header["x5t#S256"] = base64.RawURLEncoding.EncodeToString(sum[:])
 		}),
@@ -474,7 +432,6 @@ func TestNonHumanIdentityAssertion_KeyComesOnlyFromEnrollment(t *testing.T) {
 func TestNonHumanIdentityAssertion_CriticalExtensionsAreRefused(t *testing.T) {
 	setHeader := func(values map[string]any) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) {
 				for k, v := range values {
 					a.Header[k] = v
@@ -496,7 +453,7 @@ func TestNonHumanIdentityAssertion_CriticalExtensionsAreRefused(t *testing.T) {
 
 func TestNonHumanIdentityAssertion_IssuerAndSubjectAreTheKeysIdentity(t *testing.T) {
 	set := func(edit func(a *jwttest.Assertion)) func(t *testing.T, f *assertionFixture) string {
-		return func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, edit) }
+		return func(t *testing.T, f *assertionFixture) string { return f.signed(t, edit) }
 	}
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "iss_differs_from_sub", token: set(func(a *jwttest.Assertion) { a.Claims["iss"] = otherIdentity })},
@@ -512,7 +469,6 @@ func TestNonHumanIdentityAssertion_IssuerAndSubjectAreTheKeysIdentity(t *testing
 func TestNonHumanIdentityAssertion_AudienceIsExactlyThisProject(t *testing.T) {
 	setAud := func(aud func(f *assertionFixture) any) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["aud"] = aud(f) })
 		}
 	}
@@ -541,7 +497,6 @@ func TestNonHumanIdentityAssertion_AudienceIsExactlyThisProject(t *testing.T) {
 			return jwttest.NonHumanIdentityAudience(assertionIssuer, assertionProject[:len(assertionProject)-1])
 		})},
 		{name: "absent", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { delete(a.Claims, "aud") })
 		}},
 	})
@@ -550,7 +505,6 @@ func TestNonHumanIdentityAssertion_AudienceIsExactlyThisProject(t *testing.T) {
 func TestNonHumanIdentityAssertion_LifetimeIsAtMostAMinuteInWholeSeconds(t *testing.T) {
 	set := func(edit func(f *assertionFixture, a *jwttest.Assertion)) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { edit(f, a) })
 		}
 	}
@@ -579,13 +533,11 @@ func TestNonHumanIdentityAssertion_LifetimeIsAtMostAMinuteInWholeSeconds(t *test
 func TestNonHumanIdentityAssertion_JTIHoldsEnoughEntropy(t *testing.T) {
 	setJTI := func(jti any) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["jti"] = jti })
 		}
 	}
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "jti_absent", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { delete(a.Claims, "jti") })
 		}},
 		{name: "jti_empty", token: setJTI("")},
@@ -606,7 +558,6 @@ func TestNonHumanIdentityAssertion_JTIHoldsEnoughEntropy(t *testing.T) {
 func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testing.T) {
 	rawClaims := func(claims func(f *assertionFixture, valid []byte) []byte) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			a := f.valid()
 			valid, err := json.Marshal(a.Claims)
 			require.NoError(t, err)
@@ -616,7 +567,6 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 	}
 	rawHeader := func(header func(valid []byte) []byte) func(t *testing.T, f *assertionFixture) string {
 		return func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			a := f.valid()
 			valid, err := json.Marshal(a.Header)
 			require.NoError(t, err)
@@ -626,7 +576,6 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 	}
 	runAssertionVectors(t, false, []assertionVector{
 		{name: "oversize_claims", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return f.signed(t, func(a *jwttest.Assertion) { a.Claims["pad"] = strings.Repeat("A", 64<<10) })
 		}},
 		{name: "deeply_nested_claim", token: rawClaims(func(_ *assertionFixture, valid []byte) []byte {
@@ -677,21 +626,17 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 		})},
 		{name: "header_a_json_array", token: rawHeader(func(valid []byte) []byte { return append(append([]byte("["), valid...), ']') })},
 		{name: "padded_base64", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return reencodeSigned(t, f, base64.URLEncoding)
 		}},
 		{name: "standard_base64_alphabet", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return reencodeSigned(t, f, base64.RawStdEncoding)
 		}},
 		{name: "malformed_base64_in_claims", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			parts := strings.Split(f.signed(t, nil), ".")
 			parts[1] = parts[1][:len(parts[1])-1] + "!"
 			return strings.Join(parts, ".")
 		}},
 		{name: "impossible_base64_length", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			parts := strings.Split(f.signed(t, nil), ".")
 			if len(parts[1])%4 == 1 {
 				parts[1] = parts[1][:len(parts[1])-1]
@@ -699,34 +644,29 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 			parts[1] += "A" + strings.Repeat("A", (5-len(parts[1])%4)%4)
 			return strings.Join(parts, ".")
 		}},
-		{name: "four_segments", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, nil) + ".AAAA" }},
-		{name: "jwe_shaped_five_segments", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, nil) + ".AAAA.AAAA" }},
-		{name: "trailing_dot", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, nil) + "." }},
-		{name: "leading_whitespace", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return " " + f.signed(t, nil) }},
-		{name: "trailing_newline", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return f.signed(t, nil) + "\n" }},
+		{name: "four_segments", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + ".AAAA" }},
+		{name: "jwe_shaped_five_segments", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + ".AAAA.AAAA" }},
+		{name: "trailing_dot", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + "." }},
+		{name: "leading_whitespace", token: func(t *testing.T, f *assertionFixture) string { return " " + f.signed(t, nil) }},
+		{name: "trailing_newline", token: func(t *testing.T, f *assertionFixture) string { return f.signed(t, nil) + "\n" }},
 		{name: "newline_inside_the_signature", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			return token[:len(token)-4] + "\n" + token[len(token)-4:]
 		}},
 		{name: "carriage_return_inside_the_signature", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			token := f.signed(t, nil)
 			return token[:len(token)-4] + "\r" + token[len(token)-4:]
 		}},
 		{name: "whitespace_inside", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			return strings.Replace(f.signed(t, nil), ".", ". ", 1)
 		}},
-		{name: "bearer_prefix", token: func(t *testing.T, f *assertionFixture) string { t.Helper(); return "Bearer " + f.signed(t, nil) }},
+		{name: "bearer_prefix", token: func(t *testing.T, f *assertionFixture) string { return "Bearer " + f.signed(t, nil) }},
 		{name: "json_serialization_flattened", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			parts := strings.Split(f.signed(t, nil), ".")
 			out, _ := json.Marshal(map[string]string{"protected": parts[0], "payload": parts[1], "signature": parts[2]})
 			return string(out)
 		}},
 		{name: "json_serialization_general", token: func(t *testing.T, f *assertionFixture) string {
-			t.Helper()
 			parts := strings.Split(f.signed(t, nil), ".")
 			out, _ := json.Marshal(map[string]any{"payload": parts[1], "signatures": []map[string]string{{"protected": parts[0], "signature": parts[2]}}})
 			return string(out)
@@ -738,7 +678,6 @@ func TestNonHumanIdentityAssertion_OnlyStrictCompactSerializationParses(t *testi
 
 func unsignedWithAlg(alg string) func(t *testing.T, f *assertionFixture) string {
 	return func(t *testing.T, f *assertionFixture) string {
-		t.Helper()
 		a := f.valid()
 		a.Header["alg"] = alg
 		return a.SigningInput(t) + "."

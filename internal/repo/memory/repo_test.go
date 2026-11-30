@@ -3,7 +3,9 @@ package memory_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/elloloop/identity/internal/repo/conformance"
 	"github.com/elloloop/identity/internal/repo/memory"
@@ -15,22 +17,77 @@ import (
 // matrix entry invokes this test.
 func TestConformance(t *testing.T) {
 	t.Parallel()
-	driver := conformance.Driver{
+	conformance.RunConformance(t, memoryDriver())
+	conformance.RunAgentOAuthConformance(t, memoryDriver())
+	conformance.RunNonHumanIdentityConformance(t, memoryDriver())
+}
+
+// fakeClock is the clock of one memory store and of every project bound from
+// it. Time passes only when a test says so.
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) elapse(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// memoryDriver is the conformance driver for the memory store. Every store it
+// makes has a fake clock, found again from the store or any project bound
+// from it by the driver's Now and Elapse hooks.
+func memoryDriver() conformance.Driver {
+	var (
+		mu     sync.Mutex
+		clocks = map[service.Repository]*fakeClock{}
+	)
+	clockOf := func(t *testing.T, repo service.Repository) *fakeClock {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		clock := clocks[repo]
+		if clock == nil {
+			t.Fatalf("%T has no fake clock: it was not made by the driver", repo)
+		}
+		return clock
+	}
+	return conformance.Driver{
 		Name: "memory",
-		NewRepo: func(_ *testing.T) service.Repository {
-			return memory.New()
+		NewRepo: func(t *testing.T) service.Repository {
+			clock := &fakeClock{now: time.Now()}
+			repo := memory.New(memory.WithClock(clock.Now))
+			mu.Lock()
+			clocks[repo] = clock
+			mu.Unlock()
+			return repo
 		},
 		// Memory has no control plane, so binding a project is just the
 		// WithProject scope switch — each project gets its own isolated store.
-		BindProject: func(_ *testing.T, base service.Repository, projectID string) service.Repository {
-			return base.(interface {
+		BindProject: func(t *testing.T, base service.Repository, projectID string) service.Repository {
+			bound := base.(interface {
 				WithProject(string) service.Repository
 			}).WithProject(projectID)
+			clock := clockOf(t, base)
+			mu.Lock()
+			clocks[bound] = clock
+			mu.Unlock()
+			return bound
+		},
+		Now: func(t *testing.T, repo service.Repository) int64 {
+			return clockOf(t, repo).Now().UnixMilli()
+		},
+		Elapse: func(t *testing.T, repo service.Repository, d time.Duration) {
+			clockOf(t, repo).elapse(d)
 		},
 	}
-	conformance.RunConformance(t, driver)
-	conformance.RunAgentOAuthConformance(t, driver)
-	conformance.RunAgentMachineConformance(t, driver)
 }
 
 func TestRefreshTokenDeleteAndCount(t *testing.T) {

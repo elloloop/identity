@@ -53,7 +53,6 @@ func runKeyVectors(t *testing.T, accept bool, vectors []keyVector) {
 	t.Helper()
 	for _, v := range vectors {
 		t.Run(v.alg+"/"+v.name, func(t *testing.T) {
-			t.Helper()
 			der := v.der(t)
 			if v.sanity != nil {
 				v.sanity(t, der)
@@ -70,8 +69,8 @@ func runKeyVectors(t *testing.T, accept bool, vectors []keyVector) {
 
 func TestEnrolledPublicKey_CanonicalKeysAreAccepted(t *testing.T) {
 	runKeyVectors(t, true, []keyVector{
-		{name: "p256", alg: jwttest.AssertionAlgES256, der: func(t *testing.T) []byte { t.Helper(); return jwttest.NewES256AssertionKey(t, "k").PublicKeyDER }},
-		{name: "ed25519", alg: jwttest.AssertionAlgEdDSA, der: func(t *testing.T) []byte { t.Helper(); return jwttest.NewEdDSAAssertionKey(t, "k").PublicKeyDER }},
+		{name: "p256", alg: jwttest.AssertionAlgES256, der: func(t *testing.T) []byte { return jwttest.NewES256AssertionKey(t, "k").PublicKeyDER }},
+		{name: "ed25519", alg: jwttest.AssertionAlgEdDSA, der: func(t *testing.T) []byte { return jwttest.NewEdDSAAssertionKey(t, "k").PublicKeyDER }},
 	})
 }
 
@@ -140,73 +139,64 @@ func TestEnrolledPublicKey_InvalidP256KeysAreRefused(t *testing.T) {
 	es := jwttest.AssertionAlgES256
 	runKeyVectors(t, false, []keyVector{
 		{name: "point_not_on_the_curve", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := p256Point(t)
 			point[64] ^= 0x01
 			return ecSPKI(t, oidP256, point)
 		}, sanity: requireNotACurvePoint},
-		{name: "point_at_infinity", alg: es, der: func(t *testing.T) []byte { t.Helper(); return ecSPKI(t, oidP256, []byte{0x00}) }},
+		{name: "point_at_infinity", alg: es, der: func(t *testing.T) []byte { return ecSPKI(t, oidP256, []byte{0x00}) }},
 		{name: "all_zero_point", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := make([]byte, 65)
 			point[0] = 0x04
 			return ecSPKI(t, oidP256, point)
 		}, sanity: requireNotACurvePoint},
 		{name: "coordinate_equal_to_the_field_prime", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := p256Point(t)
 			copy(point[1:33], elliptic.P256().Params().P.FillBytes(make([]byte, 32)))
 			return ecSPKI(t, oidP256, point)
 		}, sanity: requireNotACurvePoint},
 		{name: "compressed_point", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := p256Point(t)
 			return ecSPKI(t, oidP256, append([]byte{0x02 | point[64]&1}, point[1:33]...))
 		}},
 		{name: "hybrid_point", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := p256Point(t)
 			point[0] = 0x06 | point[64]&1
 			return ecSPKI(t, oidP256, point)
 		}},
-		{name: "secp256k1_curve", alg: es, der: func(t *testing.T) []byte { t.Helper(); return ecSPKI(t, oidSecp256k1, p256Point(t)) }},
+		{name: "secp256k1_curve", alg: es, der: func(t *testing.T) []byte { return ecSPKI(t, oidSecp256k1, p256Point(t)) }},
 		{name: "ec_key_without_curve_parameters", alg: es, der: func(t *testing.T) []byte {
-			t.Helper()
 			point := p256Point(t)
 			der, err := asn1.Marshal(spki{Algorithm: pkixAlgorithm{Algorithm: oidECPublicKey}, PublicKey: asn1.BitString{Bytes: point, BitLength: 520}})
 			require.NoError(t, err)
 			return der
 		}},
-		{name: "p384_key", alg: es, der: func(t *testing.T) []byte { t.Helper(); return marshalECKey(t, elliptic.P384()) }},
-		{name: "p521_key", alg: es, der: func(t *testing.T) []byte { t.Helper(); return marshalECKey(t, elliptic.P521()) }},
+		{name: "p384_key", alg: es, der: func(t *testing.T) []byte { return marshalECKey(t, elliptic.P384()) }},
+		{name: "p521_key", alg: es, der: func(t *testing.T) []byte { return marshalECKey(t, elliptic.P521()) }},
 		{name: "rsa_key", alg: es, der: rsaKeyDER},
-		{name: "ed25519_key", alg: es, der: func(t *testing.T) []byte { t.Helper(); return jwttest.NewEdDSAAssertionKey(t, "k").PublicKeyDER }},
+		{name: "ed25519_key", alg: es, der: func(t *testing.T) []byte { return jwttest.NewEdDSAAssertionKey(t, "k").PublicKeyDER }},
 	})
 }
 
 func TestEnrolledPublicKey_InvalidEd25519KeysAreRefused(t *testing.T) {
 	ed := jwttest.AssertionAlgEdDSA
 	key := func(t *testing.T) []byte {
-		t.Helper()
 		public, _, err := ed25519.GenerateKey(rand.Reader)
 		require.NoError(t, err)
 		return public
 	}
 	runKeyVectors(t, false, []keyVector{
-		{name: "31_byte_key", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidEd25519, key(t)[:31], nil) }},
-		{name: "33_byte_key", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidEd25519, append(key(t), 0), nil) }},
-		{name: "empty_key", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidEd25519, nil, nil) }},
-		{name: "parameters_present", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidEd25519, key(t), []byte{0x05, 0x00}) }},
-		{name: "x25519_key", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidX25519, key(t), nil) }},
+		{name: "31_byte_key", alg: ed, der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, key(t)[:31], nil) }},
+		{name: "33_byte_key", alg: ed, der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, append(key(t), 0), nil) }},
+		{name: "empty_key", alg: ed, der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, nil, nil) }},
+		{name: "parameters_present", alg: ed, der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, key(t), []byte{0x05, 0x00}) }},
+		{name: "x25519_key", alg: ed, der: func(t *testing.T) []byte { return edSPKI(t, oidX25519, key(t), nil) }},
 		{name: "non_canonical_y_at_the_field_prime", alg: ed, der: func(t *testing.T) []byte {
-			t.Helper()
 			return edSPKI(t, oidEd25519, mustHex(t, "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"), nil)
 		}},
 		{name: "identity_with_the_sign_bit_set", alg: ed, der: func(t *testing.T) []byte {
-			t.Helper()
 			return edSPKI(t, oidEd25519, mustHex(t, "0100000000000000000000000000000000000000000000000000000000000080"), nil)
 		}},
-		{name: "p256_key", alg: ed, der: func(t *testing.T) []byte { t.Helper(); return jwttest.NewES256AssertionKey(t, "k").PublicKeyDER }},
+		{name: "p256_key", alg: ed, der: func(t *testing.T) []byte { return jwttest.NewES256AssertionKey(t, "k").PublicKeyDER }},
 		{name: "rsa_key", alg: ed, der: rsaKeyDER},
 	})
 }
@@ -233,9 +223,8 @@ func TestEnrolledPublicKey_SmallOrderEd25519KeysAreRefused(t *testing.T) {
 	for name, encoded := range ed25519SmallOrderKeys {
 		vectors = append(vectors, keyVector{
 			name: name, alg: jwttest.AssertionAlgEdDSA,
-			der: func(t *testing.T) []byte { t.Helper(); return edSPKI(t, oidEd25519, mustHex(t, encoded), nil) },
+			der: func(t *testing.T) []byte { return edSPKI(t, oidEd25519, mustHex(t, encoded), nil) },
 			sanity: func(t *testing.T, _ []byte) {
-				t.Helper()
 				message, forged := forgeWithSmallOrderKey(mustHex(t, encoded))
 				if !forged {
 					t.Logf("crypto/ed25519 refuses forgeries under %s; enrollment must still refuse the key", name)
@@ -294,7 +283,6 @@ func TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused(t *testing.T) {
 	var vectors []keyVector
 	for _, alg := range []string{jwttest.AssertionAlgES256, jwttest.AssertionAlgEdDSA} {
 		valid := func(t *testing.T) []byte {
-			t.Helper()
 			if alg == jwttest.AssertionAlgES256 {
 				return jwttest.NewES256AssertionKey(t, "k").PublicKeyDER
 			}
@@ -303,24 +291,20 @@ func TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused(t *testing.T) {
 		vectors = append(vectors,
 			keyVector{name: "empty", alg: alg, der: func(*testing.T) []byte { return nil }},
 			keyVector{name: "garbage", alg: alg, der: func(*testing.T) []byte { return []byte("not a key") }},
-			keyVector{name: "trailing_byte", alg: alg, der: func(t *testing.T) []byte { t.Helper(); return append(valid(t), 0x00) }},
+			keyVector{name: "trailing_byte", alg: alg, der: func(t *testing.T) []byte { return append(valid(t), 0x00) }},
 			keyVector{name: "long_form_outer_length", alg: alg, der: func(t *testing.T) []byte {
-				t.Helper()
 				der := valid(t)
 				require.Less(t, int(der[1]), 0x80, "the canonical outer length is short-form")
 				return append([]byte{0x30, 0x81, der[1]}, der[2:]...)
 			}},
 			keyVector{name: "indefinite_outer_length", alg: alg, der: func(t *testing.T) []byte {
-				t.Helper()
 				der := valid(t)
 				return append(append([]byte{0x30, 0x80}, der[2:]...), 0x00, 0x00)
 			}},
 			keyVector{name: "pem_text", alg: alg, der: func(t *testing.T) []byte {
-				t.Helper()
 				return pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: valid(t)})
 			}},
 			keyVector{name: "jwk_json", alg: alg, der: func(t *testing.T) []byte {
-				t.Helper()
 				var key *jwttest.AssertionKey
 				if alg == jwttest.AssertionAlgES256 {
 					key = jwttest.NewES256AssertionKey(t, "k")
@@ -334,7 +318,6 @@ func TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused(t *testing.T) {
 			// A private key is never stored (G1), even when a human pastes
 			// the wrong half.
 			keyVector{name: "pkcs8_private_key", alg: alg, der: func(t *testing.T) []byte {
-				t.Helper()
 				var key *jwttest.AssertionKey
 				if alg == jwttest.AssertionAlgES256 {
 					key = jwttest.NewES256AssertionKey(t, "k")
@@ -345,7 +328,6 @@ func TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused(t *testing.T) {
 				require.NoError(t, err)
 				return der
 			}, sanity: func(t *testing.T, der []byte) {
-				t.Helper()
 				_, err := x509.ParsePKCS8PrivateKey(der)
 				require.NoError(t, err, "the vector is a real private key")
 			}},

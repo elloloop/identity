@@ -112,16 +112,16 @@ type assertionNewKey struct {
 }
 
 type assertionClaims struct {
-	Iss    string           `json:"iss"`
-	Sub    string           `json:"sub"`
-	Aud    json.RawMessage  `json:"aud"`
-	Iat    int64            `json:"iat"`
-	Nbf    *int64           `json:"nbf,omitempty"`
-	Exp    int64            `json:"exp"`
-	Jti    string           `json:"jti"`
-	Tenant string           `json:"tenant,omitempty"`
-	Sid    string           `json:"sid,omitempty"`
-	NewKey json.RawMessage  `json:"new_key,omitempty"`
+	Iss    string          `json:"iss"`
+	Sub    string          `json:"sub"`
+	Aud    json.RawMessage `json:"aud"`
+	Iat    int64           `json:"iat"`
+	Nbf    *int64          `json:"nbf,omitempty"`
+	Exp    int64           `json:"exp"`
+	Jti    string          `json:"jti"`
+	Tenant string          `json:"tenant,omitempty"`
+	Sid    string          `json:"sid,omitempty"`
+	NewKey json.RawMessage `json:"new_key,omitempty"`
 }
 
 // The member names each object of an assertion may have, exactly as spelled.
@@ -186,12 +186,20 @@ func decodeStrict(data []byte, allowed []string, v any) error {
 // assertion would verify.
 func compactJWSAlphabet(compact string) bool {
 	for i := range len(compact) {
-		c := compact[i]
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+		if !compactJWSByte(compact[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// compactJWSByte reports whether c is a letter, a digit, '-', '_' or '.'.
+func compactJWSByte(c byte) bool {
+	switch {
+	case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		return true
+	}
+	return c == '-' || c == '_' || c == '.'
 }
 
 func decodeSegment(segment string) ([]byte, error) {

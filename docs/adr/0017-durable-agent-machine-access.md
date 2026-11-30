@@ -2,6 +2,12 @@
 
 ## Status
 
+Superseded by [ADR-0025](./0025-non-human-identities.md) in v6.0.0, whole:
+agent machines are removed, and a non-human identity signs in by itself with a
+key of its own. Migration `0080_remove_agent_machines` (SQLite `0039`) drops
+what this ADR added. The rest of this document is the record of the decision
+as it stood.
+
 Accepted; disabled by default. This is an issuer capability, not a claim that
 any particular application's engine, machine policy or permissions are enabled.
 
