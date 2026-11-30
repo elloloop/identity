@@ -55,6 +55,7 @@ func TestConformance(t *testing.T) {
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
+	conformance.RunOIDCProviderConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
@@ -146,6 +147,7 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 	}
 	conformance.RunConcurrencyConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
+	conformance.RunOIDCProviderConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 

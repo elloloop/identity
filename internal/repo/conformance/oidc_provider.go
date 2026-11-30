@@ -2,153 +2,468 @@ package conformance
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/elloloop/identity/pkg/oidcprovider"
+	"github.com/stretchr/testify/require"
+
+	"github.com/elloloop/identity/internal/service"
 )
 
-func runOidcProviderConformance(t *testing.T, driver Driver) {
-	t.Run("OidcProvider_ClientCRUDAndRevoke", func(t *testing.T) {
-		repo := driver.NewRepo(t)
-		store, ok := repo.(oidcprovider.Store)
-		if !ok {
-			t.Fatal("repository does not implement oidcprovider.Store")
-		}
-		ctx := context.Background()
-		now := time.Now().UnixMilli()
+func oidcDigest(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
 
-		client := &oidcprovider.Client{
-			ClientID:         "grafana-prod",
-			Name:             "Grafana",
-			ClientType:       oidcprovider.ClientTypeConfidential,
-			ClientSecretHash: oidcprovider.HashToken("secret-1"),
-			RedirectURIs:     []string{"https://grafana.example.com/login/generic_oauth"},
-			PostLogoutURIs:   []string{"https://grafana.example.com/login"},
-			AllowedScopes:    []string{"openid", "profile", "email", "groups", "offline_access"},
-			RequirePKCE:      true,
-			SkipConsent:      true,
-			CreatedAtMs:      now,
-			UpdatedAtMs:      now,
-		}
-		if err := store.CreateOidcClient(ctx, client); err != nil {
-			t.Fatalf("CreateOidcClient: %v", err)
-		}
-		if err := store.CreateOidcClient(ctx, client); !errors.Is(err, oidcprovider.ErrClientExists) {
-			t.Fatalf("expected ErrClientExists, got %v", err)
-		}
+func oidcClientRecord(id string) *service.OIDCClient {
+	return &service.OIDCClient{
+		ID: id, Name: "Acme dashboards", Type: service.OIDCClientConfidential, SecretHash: oidcDigest("secret-" + id),
+		RedirectURIs:           []string{"https://dashboards.example.test/login/generic_oauth"},
+		PostLogoutRedirectURIs: []string{"https://dashboards.example.test/login"},
+		Scopes:                 []string{"openid", "profile", "email", "groups", "roles"},
+		RequirePKCE:            true, RequireConsent: true,
+		AccessTokenSeconds: 3600, IDTokenSeconds: 300,
+		Revision: 1, CreatedAtMs: 100, UpdatedAtMs: 100,
+	}
+}
 
-		got, err := store.GetOidcClient(ctx, "grafana-prod")
-		if err != nil {
-			t.Fatalf("GetOidcClient: %v", err)
-		}
-		if got.Name != "Grafana" || !got.RequirePKCE || !got.SkipConsent || len(got.RedirectURIs) != 1 {
-			t.Fatalf("unexpected client round-trip: %+v", got)
-		}
+func oidcAuthorizationRecord(id, clientID string) *service.OIDCAuthorization {
+	return &service.OIDCAuthorization{
+		ID: id, ClientID: clientID, ClientRevision: 1,
+		RedirectURI: "https://dashboards.example.test/login/generic_oauth",
+		State:       "state-1", Nonce: "nonce-1", Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		Scopes: []string{"openid", "email"}, MaxAgeSec: -1,
+		CreatedAtMs: 1_000, ExpiresAtMs: 601_000, RetainUntilMs: 601_000,
+		Status: service.OIDCAuthorizationPending, Revision: 1,
+	}
+}
 
-		got.Name = "Grafana Production"
-		got.UpdatedAtMs = now + 1000
-		if err := store.UpdateOidcClient(ctx, got); err != nil {
-			t.Fatalf("UpdateOidcClient: %v", err)
-		}
-		list, err := store.ListOidcClients(ctx)
-		if err != nil || len(list) != 1 || list[0].Name != "Grafana Production" {
-			t.Fatalf("ListOidcClients: %+v, %v", list, err)
-		}
+func approveOIDC(code string, revision int64) service.OIDCAuthorizationMutation {
+	return service.OIDCAuthorizationMutation{
+		Operation: service.OIDCMutationApprove, AtMs: 2_000, ExpectedRevision: revision,
+		UserID: "user-1", SessionID: "sid-1", AuthTimeSec: 1, AMR: []string{"pwd"},
+		CodeHash: oidcDigest(code), CodeExpiresAtMs: 62_000,
+	}
+}
 
-		if err := store.RevokeOidcClient(ctx, "grafana-prod", now+2000); err != nil {
-			t.Fatalf("RevokeOidcClient: %v", err)
-		}
-		revoked, err := store.GetOidcClient(ctx, "grafana-prod")
-		if err != nil || !revoked.IsRevoked() {
-			t.Fatalf("expected revoked client, got %+v, %v", revoked, err)
-		}
-	})
+func redeemOIDC(code, access string, atMs int64) service.OIDCAuthorizationMutation {
+	return service.OIDCAuthorizationMutation{
+		Operation: service.OIDCMutationRedeem, AtMs: atMs,
+		CodeHash: oidcDigest(code), AccessTokenHash: oidcDigest(access), AccessExpiresAtMs: atMs + 3_600_000,
+	}
+}
 
-	t.Run("OidcProvider_AuthCodeSingleUseAndExpiry", func(t *testing.T) {
-		repo := driver.NewRepo(t)
-		store := repo.(oidcprovider.Store)
-		ctx := context.Background()
-		now := time.Now().UnixMilli()
+func oidcStore(t *testing.T, repo service.Repository) service.OIDCProviderRepository {
+	t.Helper()
+	store, ok := repo.(service.OIDCProviderRepository)
+	require.True(t, ok, "driver does not implement service.OIDCProviderRepository")
+	return store
+}
 
-		hash := oidcprovider.HashToken("code-abc")
-		if err := store.CreateOidcAuthCode(ctx, &oidcprovider.AuthCode{
-			CodeHash:            hash,
-			ClientID:            "gitea-prod",
-			UserID:              "usr_1",
-			RedirectURI:         "https://git.example.com/user/oauth2/Identity/callback",
-			Scopes:              []string{"openid", "email", "groups"},
-			CodeChallenge:       "chal",
-			CodeChallengeMethod: "S256",
-			Nonce:               "nonce-1",
-			ExpiresAtMs:         now + 60_000,
-			CreatedAtMs:         now,
-		}); err != nil {
-			t.Fatalf("CreateOidcAuthCode: %v", err)
-		}
+// oidcStoreWithClient is oidcStore holding client oidc_a, which every
+// authorization and consent of the suite names.
+func oidcStoreWithClient(t *testing.T, repo service.Repository) service.OIDCProviderRepository {
+	t.Helper()
+	store := oidcStore(t, repo)
+	require.NoError(t, store.CreateOIDCClient(context.Background(), oidcClientRecord("oidc_a")))
+	return store
+}
 
-		ac, err := store.ConsumeOidcAuthCode(ctx, hash, now+1000)
-		if err != nil || ac.UserID != "usr_1" || ac.Nonce != "nonce-1" {
-			t.Fatalf("first ConsumeOidcAuthCode: %+v, %v", ac, err)
-		}
-		replayed, err := store.ConsumeOidcAuthCode(ctx, hash, now+2000)
-		if !errors.Is(err, oidcprovider.ErrCodeAlreadyUsed) || replayed == nil {
-			t.Fatalf("expected ErrCodeAlreadyUsed on replay, got %+v, %v", replayed, err)
-		}
+// oidcRacers is how many writers each OIDC race starts at once.
+const oidcRacers = 16
 
-		expHash := oidcprovider.HashToken("code-expired")
-		_ = store.CreateOidcAuthCode(ctx, &oidcprovider.AuthCode{
-			CodeHash:    expHash,
-			ClientID:    "gitea-prod",
-			UserID:      "usr_1",
-			RedirectURI: "https://git.example.com/user/oauth2/Identity/callback",
-			Scopes:      []string{"openid"},
-			ExpiresAtMs: now - 1,
-			CreatedAtMs: now - 60_000,
+// runOIDCConcurrentClientCAS races updates of one client revision: one wins,
+// every other is told the revision changed.
+func runOIDCConcurrentClientCAS(t *testing.T, driver Driver) {
+	t.Helper()
+	ctx := context.Background()
+	store := oidcStoreWithClient(t, driver.NewRepo(t))
+	var group sync.WaitGroup
+	var winners atomic.Int32
+	start := make(chan struct{})
+	for range oidcRacers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			<-start
+			next := oidcClientRecord("oidc_a")
+			next.Revision, next.UpdatedAtMs = 2, 200
+			err := store.UpdateOIDCClient(ctx, next, 1)
+			if err == nil {
+				winners.Add(1)
+				return
+			}
+			if !errors.Is(err, service.ErrOIDCClientRevision) {
+				t.Errorf("update: %v", err)
+			}
+		}()
+	}
+	close(start)
+	group.Wait()
+	require.EqualValues(t, 1, winners.Load())
+}
+
+// runOIDCConcurrentRedeem races redemptions of one code: one wins, every
+// other is a reuse, and the reuse revokes what the winner issued.
+func runOIDCConcurrentRedeem(t *testing.T, driver Driver) {
+	t.Helper()
+	ctx := context.Background()
+	store := oidcStoreWithClient(t, driver.NewRepo(t))
+	require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-c", "oidc_a")))
+	_, err := store.MutateOIDCAuthorization(ctx, "authz-c", approveOIDC("code-c", 1))
+	require.NoError(t, err)
+	var group sync.WaitGroup
+	var winners, reused atomic.Int32
+	start := make(chan struct{})
+	for i := range oidcRacers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			<-start
+			_, err := store.MutateOIDCAuthorization(ctx, "authz-c", redeemOIDC("code-c", fmt.Sprintf("access-%d", i), 3_000))
+			switch {
+			case err == nil:
+				winners.Add(1)
+			case errors.Is(err, service.ErrOIDCCodeReused):
+				reused.Add(1)
+			default:
+				t.Errorf("redeem: %v", err)
+			}
+		}()
+	}
+	close(start)
+	group.Wait()
+	require.EqualValues(t, 1, winners.Load())
+	require.EqualValues(t, oidcRacers-1, reused.Load())
+	got, err := store.GetOIDCAuthorization(ctx, "authz-c")
+	require.NoError(t, err)
+	require.NotZero(t, got.RevokedAtMs, "the losers' replay revokes the winner's token")
+}
+
+// RunOIDCProviderConformance holds a driver's OpenID Connect provider store
+// (service.OIDCProviderRepository) to the memory driver's semantics. The
+// store is a capability a driver opts into, as the delegation store is, so
+// each driver that provides it runs this suite; its races run on separate
+// connections on a driver that has them.
+func RunOIDCProviderConformance(t *testing.T, driver Driver) {
+	t.Helper()
+	t.Run(driver.Name+"/OIDCProvider", func(t *testing.T) {
+		t.Run("ClientRoundTripCASAndCopies", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStore(t, driver.NewRepo(t))
+			original := oidcClientRecord("oidc_a")
+			require.NoError(t, store.CreateOIDCClient(ctx, original))
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, original), service.ErrAlreadyExists)
+			original.Scopes[0] = "mutated"
+			got, err := store.GetOIDCClient(ctx, "oidc_a")
+			require.NoError(t, err)
+			require.Equal(t, oidcClientRecord("oidc_a"), got)
+			got.RedirectURIs[0] = "https://other.example.test/cb"
+			stored, err := store.GetOIDCClient(ctx, "oidc_a")
+			require.NoError(t, err)
+			require.Equal(t, oidcClientRecord("oidc_a"), stored)
+
+			next := oidcClientRecord("oidc_a")
+			next.Name, next.Disabled, next.Revision, next.UpdatedAtMs = "Renamed", true, 2, 200
+			next.PostLogoutRedirectURIs = nil
+			require.NoError(t, store.UpdateOIDCClient(ctx, next, 1))
+			got, err = store.GetOIDCClient(ctx, "oidc_a")
+			require.NoError(t, err)
+			require.Equal(t, "Renamed", got.Name)
+			require.True(t, got.Disabled)
+			require.EqualValues(t, 2, got.Revision)
+			require.EqualValues(t, 100, got.CreatedAtMs)
+			require.Nil(t, got.PostLogoutRedirectURIs)
+			require.ErrorIs(t, store.UpdateOIDCClient(ctx, next, 1), service.ErrOIDCClientRevision)
+
+			bare := oidcClientRecord("oidc_bare")
+			bare.PostLogoutRedirectURIs = []string{}
+			require.NoError(t, store.CreateOIDCClient(ctx, bare))
+			got, err = store.GetOIDCClient(ctx, "oidc_bare")
+			require.NoError(t, err)
+			require.Nil(t, got.PostLogoutRedirectURIs, "an empty list reads back as none")
+
+			typeChange := oidcClientRecord("oidc_a")
+			typeChange.Type, typeChange.SecretHash, typeChange.Revision, typeChange.UpdatedAtMs = service.OIDCClientPublic, "", 3, 300
+			require.ErrorIs(t, store.UpdateOIDCClient(ctx, typeChange, 2), service.ErrInvalidArgument)
+
+			missing := oidcClientRecord("oidc_missing")
+			missing.Revision, missing.UpdatedAtMs = 2, 200
+			require.ErrorIs(t, store.UpdateOIDCClient(ctx, missing, 1), service.ErrNotFound)
+			none, err := store.GetOIDCClient(ctx, "oidc_missing")
+			require.NoError(t, err)
+			require.Nil(t, none)
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, nil), service.ErrInvalidArgument)
 		})
-		if _, err := store.ConsumeOidcAuthCode(ctx, expHash, now); !errors.Is(err, oidcprovider.ErrCodeExpired) {
-			t.Fatalf("expected ErrCodeExpired, got %v", err)
-		}
-	})
 
-	t.Run("OidcProvider_ConsentAndRefreshTokenLifecycle", func(t *testing.T) {
-		repo := driver.NewRepo(t)
-		store := repo.(oidcprovider.Store)
-		ctx := context.Background()
-		now := time.Now().UnixMilli()
+		t.Run("ClientRecordRules", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStore(t, driver.NewRepo(t))
+			noSecret := oidcClientRecord("oidc_nosecret")
+			noSecret.SecretHash = ""
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, noSecret), service.ErrInvalidArgument)
+			publicWithSecret := oidcClientRecord("oidc_public")
+			publicWithSecret.Type = service.OIDCClientPublic
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, publicWithSecret), service.ErrInvalidArgument)
+			publicNoPKCE := oidcClientRecord("oidc_public")
+			publicNoPKCE.Type, publicNoPKCE.SecretHash, publicNoPKCE.RequirePKCE = service.OIDCClientPublic, "", false
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, publicNoPKCE), service.ErrInvalidArgument)
+			wildcard := oidcClientRecord("oidc_wild")
+			wildcard.RedirectURIs = []string{"https://*.example.test/cb"}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, wildcard), service.ErrInvalidArgument)
+			fragment := oidcClientRecord("oidc_frag")
+			fragment.RedirectURIs = []string{"https://app.example.test/cb#x"}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, fragment), service.ErrInvalidArgument)
+			plainHTTP := oidcClientRecord("oidc_http")
+			plainHTTP.RedirectURIs = []string{"http://app.example.test/cb"}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, plainHTTP), service.ErrInvalidArgument)
+			noOpenID := oidcClientRecord("oidc_noopenid")
+			noOpenID.Scopes = []string{"email"}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, noOpenID), service.ErrInvalidArgument)
+			offline := oidcClientRecord("oidc_offline")
+			offline.Scopes = []string{"openid", "offline_access"}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, offline), service.ErrInvalidArgument)
+			badID := oidcClientRecord("not-prefixed")
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, badID), service.ErrInvalidArgument)
+		})
 
-		if err := store.UpsertOidcConsent(ctx, &oidcprovider.Consent{
-			UserID: "usr_1", ClientID: "grafana-prod",
-			Scopes: []string{"openid", "email"}, GrantedAtMs: now, UpdatedAtMs: now,
-		}); err != nil {
-			t.Fatalf("UpsertOidcConsent: %v", err)
-		}
-		got, err := store.GetOidcConsent(ctx, "usr_1", "grafana-prod")
-		if err != nil || len(got.Scopes) != 2 {
-			t.Fatalf("GetOidcConsent: %+v, %v", got, err)
-		}
-		if err := store.RevokeOidcConsent(ctx, "usr_1", "grafana-prod"); err != nil {
-			t.Fatalf("RevokeOidcConsent: %v", err)
-		}
-		if _, err := store.GetOidcConsent(ctx, "usr_1", "grafana-prod"); !errors.Is(err, oidcprovider.ErrConsentNotFound) {
-			t.Fatalf("expected ErrConsentNotFound after revoke, got %v", err)
-		}
+		t.Run("ClientLimit", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStore(t, driver.NewRepo(t))
+			for i := range service.MaxOIDCClientsPerProject {
+				require.NoError(t, store.CreateOIDCClient(ctx, oidcClientRecord(fmt.Sprintf("oidc_%03d", i))))
+			}
+			require.ErrorIs(t, store.CreateOIDCClient(ctx, oidcClientRecord("oidc_over")), service.ErrOIDCClientLimit)
+		})
 
-		rtHash := oidcprovider.HashToken("rt-1")
-		if err := store.CreateOidcRefreshToken(ctx, &oidcprovider.RefreshToken{
-			TokenHash: rtHash, ClientID: "grafana-prod", UserID: "usr_1",
-			Scopes: []string{"openid", "offline_access"}, AuthCode: "code-hash-1",
-			ExpiresAtMs: now + 3600_000, CreatedAtMs: now,
-		}); err != nil {
-			t.Fatalf("CreateOidcRefreshToken: %v", err)
-		}
-		if err := store.RevokeOidcTokensByAuthCode(ctx, "code-hash-1", now+500); err != nil {
-			t.Fatalf("RevokeOidcTokensByAuthCode: %v", err)
-		}
-		rt, err := store.GetOidcRefreshToken(ctx, rtHash)
-		if err != nil || !rt.IsRevoked() {
-			t.Fatalf("expected revoked refresh token, got %+v, %v", rt, err)
-		}
+		t.Run("SortedBoundedPages", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStore(t, driver.NewRepo(t))
+			for _, id := range []string{"oidc_c", "oidc_a", "oidc_b"} {
+				require.NoError(t, store.CreateOIDCClient(ctx, oidcClientRecord(id)))
+			}
+			first, err := store.ListOIDCClients(ctx, "", 2)
+			require.NoError(t, err)
+			require.Len(t, first, 2)
+			require.Equal(t, "oidc_a", first[0].ID)
+			require.Equal(t, "oidc_b", first[1].ID)
+			second, err := store.ListOIDCClients(ctx, "oidc_b", 2)
+			require.NoError(t, err)
+			require.Len(t, second, 1)
+			require.Equal(t, "oidc_c", second[0].ID)
+			for _, limit := range []int{-1, 0, service.MaxOIDCClientPage + 1} {
+				_, err = store.ListOIDCClients(ctx, "", limit)
+				require.ErrorIs(t, err, service.ErrInvalidArgument)
+			}
+			_, err = store.ListOIDCClients(ctx, "bad cursor", 2)
+			require.ErrorIs(t, err, service.ErrInvalidArgument)
+		})
+
+		t.Run("ConcurrentClientCASHasOneWinner", func(t *testing.T) {
+			runOIDCConcurrentClientCAS(t, driver)
+		})
+
+		t.Run("AuthorizationLifecycle", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			request := oidcAuthorizationRecord("authz-1", "oidc_a")
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, request))
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, request), service.ErrAlreadyExists)
+			got, err := store.GetOIDCAuthorization(ctx, "authz-1")
+			require.NoError(t, err)
+			require.Equal(t, request, got)
+
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-1", approveOIDC("code-1", 7))
+			require.ErrorIs(t, err, service.ErrOIDCGrant, "a stale revision does not decide")
+			approved, err := store.MutateOIDCAuthorization(ctx, "authz-1", approveOIDC("code-1", 1))
+			require.NoError(t, err)
+			require.Equal(t, service.OIDCAuthorizationApproved, approved.Status)
+			require.EqualValues(t, 2, approved.Revision)
+			stored, err := store.GetOIDCAuthorization(ctx, "authz-1")
+			require.NoError(t, err)
+			require.Equal(t, approved, stored)
+			require.Equal(t, []string{"pwd"}, stored.AMR)
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-1", approveOIDC("code-2", 2))
+			require.ErrorIs(t, err, service.ErrOIDCGrant, "a decision is terminal")
+
+			byCode, err := store.FindOIDCAuthorizationByCode(ctx, oidcDigest("code-1"))
+			require.NoError(t, err)
+			require.Equal(t, "authz-1", byCode.ID)
+			none, err := store.FindOIDCAuthorizationByCode(ctx, oidcDigest("code-unknown"))
+			require.NoError(t, err)
+			require.Nil(t, none)
+
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-1", redeemOIDC("code-wrong", "access-1", 3_000))
+			require.ErrorIs(t, err, service.ErrOIDCGrant)
+			redeemed, err := store.MutateOIDCAuthorization(ctx, "authz-1", redeemOIDC("code-1", "access-1", 3_000))
+			require.NoError(t, err)
+			require.EqualValues(t, 3_000, redeemed.CodeUsedAtMs)
+			require.EqualValues(t, 3_603_000, redeemed.RetainUntilMs)
+			byAccess, err := store.FindOIDCAuthorizationByAccessToken(ctx, oidcDigest("access-1"))
+			require.NoError(t, err)
+			require.Equal(t, "authz-1", byAccess.ID)
+			require.Zero(t, byAccess.RevokedAtMs)
+
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-1", redeemOIDC("code-1", "access-2", 4_000))
+			require.ErrorIs(t, err, service.ErrOIDCCodeReused)
+			reused, err := store.GetOIDCAuthorization(ctx, "authz-1")
+			require.NoError(t, err)
+			require.EqualValues(t, 4_000, reused.RevokedAtMs, "a reused code revokes what it issued")
+			require.Equal(t, oidcDigest("access-1"), reused.AccessTokenHash)
+		})
+
+		t.Run("DenyAndExpiry", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-deny", "oidc_a")))
+			denied, err := store.MutateOIDCAuthorization(ctx, "authz-deny", service.OIDCAuthorizationMutation{Operation: service.OIDCMutationDeny, AtMs: 2_000, ExpectedRevision: 1})
+			require.NoError(t, err)
+			require.Equal(t, service.OIDCAuthorizationDenied, denied.Status)
+
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-late", "oidc_a")))
+			late := approveOIDC("code-late", 1)
+			late.AtMs = 601_000
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-late", late)
+			require.ErrorIs(t, err, service.ErrOIDCGrant, "an expired request cannot be approved")
+
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-slow", "oidc_a")))
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-slow", approveOIDC("code-slow", 1))
+			require.NoError(t, err)
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-slow", redeemOIDC("code-slow", "access-slow", 62_000))
+			require.ErrorIs(t, err, service.ErrOIDCGrant, "an expired code cannot be redeemed")
+			slow, err := store.GetOIDCAuthorization(ctx, "authz-slow")
+			require.NoError(t, err)
+			require.Zero(t, slow.CodeUsedAtMs)
+
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-missing", approveOIDC("code-x", 1))
+			require.ErrorIs(t, err, service.ErrOIDCGrant)
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, &service.OIDCAuthorization{ID: "bad"}), service.ErrInvalidArgument)
+		})
+
+		t.Run("RevokeIsTerminalAndIdempotent", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-r", "oidc_a")))
+			_, err := store.MutateOIDCAuthorization(ctx, "authz-r", approveOIDC("code-r", 1))
+			require.NoError(t, err)
+			revoked, err := store.MutateOIDCAuthorization(ctx, "authz-r", service.OIDCAuthorizationMutation{Operation: service.OIDCMutationRevoke, AtMs: 2_500})
+			require.NoError(t, err)
+			require.EqualValues(t, 2_500, revoked.RevokedAtMs)
+			again, err := store.MutateOIDCAuthorization(ctx, "authz-r", service.OIDCAuthorizationMutation{Operation: service.OIDCMutationRevoke, AtMs: 9_000})
+			require.NoError(t, err)
+			require.EqualValues(t, 2_500, again.RevokedAtMs)
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-r", redeemOIDC("code-r", "access-r", 3_000))
+			require.ErrorIs(t, err, service.ErrOIDCGrant, "a revoked authorization redeems nothing")
+		})
+
+		t.Run("ConcurrentRedeemHasOneWinner", func(t *testing.T) {
+			runOIDCConcurrentRedeem(t, driver)
+		})
+
+		t.Run("UnknownClientRefused", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStore(t, driver.NewRepo(t))
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-orphan", "oidc_missing")), service.ErrNotFound)
+			require.ErrorIs(t, store.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_missing", ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 1}), service.ErrNotFound)
+			missing, err := store.GetOIDCAuthorization(ctx, "authz-orphan")
+			require.NoError(t, err)
+			require.Nil(t, missing)
+		})
+
+		t.Run("Consent", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			none, err := store.GetOIDCConsent(ctx, "user-1", "oidc_a")
+			require.NoError(t, err)
+			require.Nil(t, none)
+			consent := &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_a", ClientRevision: 1, Scopes: []string{"openid", "email"}, GrantedAtMs: 1_000}
+			require.NoError(t, store.PutOIDCConsent(ctx, consent))
+			consent.Scopes[1] = "mutated"
+			got, err := store.GetOIDCConsent(ctx, "user-1", "oidc_a")
+			require.NoError(t, err)
+			require.Equal(t, []string{"openid", "email"}, got.Scopes)
+			wider := &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_a", ClientRevision: 2, Scopes: []string{"openid", "email", "groups"}, GrantedAtMs: 2_000}
+			require.NoError(t, store.PutOIDCConsent(ctx, wider))
+			got, err = store.GetOIDCConsent(ctx, "user-1", "oidc_a")
+			require.NoError(t, err)
+			require.Equal(t, wider, got)
+			require.ErrorIs(t, store.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_a"}), service.ErrInvalidArgument)
+		})
+
+		t.Run("SweepDeletesOnlyWhatCannotBeUsed", func(t *testing.T) {
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-old", "oidc_a")))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-live", "oidc_a")))
+			_, err := store.MutateOIDCAuthorization(ctx, "authz-live", approveOIDC("code-live", 1))
+			require.NoError(t, err)
+			_, err = store.MutateOIDCAuthorization(ctx, "authz-live", redeemOIDC("code-live", "access-live", 3_000))
+			require.NoError(t, err)
+			require.ErrorIs(t, store.DeleteExpiredOIDCAuthorizations(ctx, 700_000, 0), service.ErrInvalidArgument)
+			require.NoError(t, store.DeleteExpiredOIDCAuthorizations(ctx, 700_000, 10))
+			gone, err := store.GetOIDCAuthorization(ctx, "authz-old")
+			require.NoError(t, err)
+			require.Nil(t, gone)
+			live, err := store.GetOIDCAuthorization(ctx, "authz-live")
+			require.NoError(t, err)
+			require.NotNil(t, live, "an access token still in date keeps its record")
+		})
+
+		t.Run("ProjectIsolation", func(t *testing.T) {
+			if driver.BindProject == nil {
+				t.Skip("driver has no project binding")
+			}
+			ctx := context.Background()
+			base := driver.NewRepo(t)
+			one := oidcStore(t, driver.BindProject(t, base, "oidc-project-one"))
+			two := oidcStore(t, driver.BindProject(t, base, "oidc-project-two"))
+			require.NoError(t, one.CreateOIDCClient(ctx, oidcClientRecord("oidc_same")))
+			got, err := two.GetOIDCClient(ctx, "oidc_same")
+			require.NoError(t, err)
+			require.Nil(t, got)
+			list, err := two.ListOIDCClients(ctx, "", 10)
+			require.NoError(t, err)
+			require.Empty(t, list)
+			require.NoError(t, two.CreateOIDCClient(ctx, oidcClientRecord("oidc_same")), "client ids are per project")
+			require.NoError(t, one.CreateOIDCClient(ctx, oidcClientRecord("oidc_only_one")))
+			require.ErrorIs(t, two.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-cross", "oidc_only_one")), service.ErrNotFound,
+				"an authorization cannot name another project's client")
+			require.ErrorIs(t, two.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_only_one", ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 1}), service.ErrNotFound,
+				"a consent cannot name another project's client")
+
+			require.NoError(t, one.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord("authz-iso", "oidc_same")))
+			_, err = one.MutateOIDCAuthorization(ctx, "authz-iso", approveOIDC("code-iso", 1))
+			require.NoError(t, err)
+			_, err = one.MutateOIDCAuthorization(ctx, "authz-iso", redeemOIDC("code-iso", "access-iso", 3_000))
+			require.NoError(t, err)
+			for _, find := range []func() (*service.OIDCAuthorization, error){
+				func() (*service.OIDCAuthorization, error) { return two.GetOIDCAuthorization(ctx, "authz-iso") },
+				func() (*service.OIDCAuthorization, error) {
+					return two.FindOIDCAuthorizationByCode(ctx, oidcDigest("code-iso"))
+				},
+				func() (*service.OIDCAuthorization, error) {
+					return two.FindOIDCAuthorizationByAccessToken(ctx, oidcDigest("access-iso"))
+				},
+			} {
+				found, err := find()
+				require.NoError(t, err)
+				require.Nil(t, found)
+			}
+			_, err = two.MutateOIDCAuthorization(ctx, "authz-iso", service.OIDCAuthorizationMutation{Operation: service.OIDCMutationRevoke, AtMs: 5_000})
+			require.ErrorIs(t, err, service.ErrOIDCGrant)
+			require.NoError(t, one.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_same", ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 1}))
+			consent, err := two.GetOIDCConsent(ctx, "user-1", "oidc_same")
+			require.NoError(t, err)
+			require.Nil(t, consent)
+			require.NoError(t, two.DeleteExpiredOIDCAuthorizations(ctx, 1<<62, 100))
+			kept, err := one.GetOIDCAuthorization(ctx, "authz-iso")
+			require.NoError(t, err)
+			require.NotNil(t, kept, "a sweep of one project leaves another's records")
+		})
 	})
 }

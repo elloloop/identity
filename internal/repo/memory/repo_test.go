@@ -19,6 +19,7 @@ func TestConformance(t *testing.T) {
 	t.Parallel()
 	conformance.RunConformance(t, memoryDriver())
 	conformance.RunNonHumanIdentityDelegationConformance(t, memoryDriver())
+	conformance.RunOIDCProviderConformance(t, memoryDriver())
 	conformance.RunNonHumanIdentityConformance(t, memoryDriver())
 }
 

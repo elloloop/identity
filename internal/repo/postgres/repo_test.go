@@ -146,6 +146,7 @@ func TestConformance(t *testing.T) {
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
+	conformance.RunOIDCProviderConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 

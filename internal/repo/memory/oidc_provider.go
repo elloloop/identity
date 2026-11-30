@@ -2,199 +2,169 @@ package memory
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"sort"
 
-	"github.com/elloloop/identity/pkg/oidcprovider"
+	"github.com/elloloop/identity/internal/service"
 )
 
-var _ oidcprovider.Store = (*Repo)(nil)
+var _ service.OIDCProviderRepository = (*Repo)(nil)
 
-func cloneOidcClient(c *oidcprovider.Client) *oidcprovider.Client {
-	cp := *c
-	cp.RedirectURIs = slices.Clone(c.RedirectURIs)
-	cp.PostLogoutURIs = slices.Clone(c.PostLogoutURIs)
-	cp.AllowedScopes = slices.Clone(c.AllowedScopes)
-	return &cp
-}
-
-func cloneOidcAuthCode(c *oidcprovider.AuthCode) *oidcprovider.AuthCode {
-	cp := *c
-	cp.Scopes = slices.Clone(c.Scopes)
-	return &cp
-}
-
-func cloneOidcConsent(c *oidcprovider.Consent) *oidcprovider.Consent {
-	cp := *c
-	cp.Scopes = slices.Clone(c.Scopes)
-	return &cp
-}
-
-func cloneOidcRefreshToken(rt *oidcprovider.RefreshToken) *oidcprovider.RefreshToken {
-	cp := *rt
-	cp.Scopes = slices.Clone(rt.Scopes)
-	return &cp
-}
-
-func (r *Repo) ensureOidcMaps() {
-	if r.oidcClients == nil {
-		r.oidcClients = make(map[string]*oidcprovider.Client)
-		r.oidcAuthCodes = make(map[string]*oidcprovider.AuthCode)
-		r.oidcConsents = make(map[[2]string]*oidcprovider.Consent)
-		r.oidcRefreshTokens = make(map[string]*oidcprovider.RefreshToken)
+func (r *Repo) CreateOIDCClient(_ context.Context, client *service.OIDCClient) error {
+	if err := service.ValidateNewOIDCClient(client); err != nil {
+		return err
 	}
-}
-
-func (r *Repo) CreateOidcClient(_ context.Context, client *oidcprovider.Client) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	if _, exists := r.oidcClients[client.ClientID]; exists {
-		return oidcprovider.ErrClientExists
+	if r.oidcClients[client.ID] != nil {
+		return service.ErrAlreadyExists
 	}
-	r.oidcClients[client.ClientID] = cloneOidcClient(client)
+	if len(r.oidcClients) >= service.MaxOIDCClientsPerProject {
+		return service.ErrOIDCClientLimit
+	}
+	r.oidcClients[client.ID] = client.Clone()
 	return nil
 }
 
-func (r *Repo) GetOidcClient(_ context.Context, clientID string) (*oidcprovider.Client, error) {
+func (r *Repo) GetOIDCClient(_ context.Context, id string) (*service.OIDCClient, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	c, ok := r.oidcClients[clientID]
-	if !ok {
-		return nil, oidcprovider.ErrClientNotFound
-	}
-	return cloneOidcClient(c), nil
+	return r.oidcClients[id].Clone(), nil
 }
 
-func (r *Repo) ListOidcClients(_ context.Context) ([]*oidcprovider.Client, error) {
+func (r *Repo) ListOIDCClients(_ context.Context, afterID string, limit int) ([]*service.OIDCClient, error) {
+	if err := service.ValidateOIDCClientPage(afterID, limit); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	out := make([]*oidcprovider.Client, 0, len(r.oidcClients))
-	for _, c := range r.oidcClients {
-		out = append(out, cloneOidcClient(c))
+	ids := make([]string, 0, len(r.oidcClients))
+	for id := range r.oidcClients {
+		if id > afterID {
+			ids = append(ids, id)
+		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ClientID < out[j].ClientID })
+	sort.Strings(ids)
+	if len(ids) > limit {
+		ids = ids[:limit]
+	}
+	out := make([]*service.OIDCClient, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, r.oidcClients[id].Clone())
+	}
 	return out, nil
 }
 
-func (r *Repo) UpdateOidcClient(_ context.Context, client *oidcprovider.Client) error {
+func (r *Repo) UpdateOIDCClient(_ context.Context, client *service.OIDCClient, expectedRevision int64) error {
+	if err := service.ValidateOIDCClientUpdate(client, expectedRevision); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	if _, exists := r.oidcClients[client.ClientID]; !exists {
-		return oidcprovider.ErrClientNotFound
+	stored := r.oidcClients[client.ID]
+	if stored == nil {
+		return service.ErrNotFound
 	}
-	r.oidcClients[client.ClientID] = cloneOidcClient(client)
+	if stored.Revision != expectedRevision {
+		return service.ErrOIDCClientRevision
+	}
+	if stored.Type != client.Type || stored.CreatedAtMs != client.CreatedAtMs {
+		return service.ErrInvalidArgument
+	}
+	r.oidcClients[client.ID] = client.Clone()
 	return nil
 }
 
-func (r *Repo) RevokeOidcClient(_ context.Context, clientID string, atMs int64) error {
+func (r *Repo) CreateOIDCAuthorization(_ context.Context, a *service.OIDCAuthorization) error {
+	if err := service.ValidateNewOIDCAuthorization(a); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	c, exists := r.oidcClients[clientID]
-	if !exists {
-		return oidcprovider.ErrClientNotFound
+	if r.oidcClients[a.ClientID] == nil {
+		return service.ErrNotFound
 	}
-	c.RevokedAtMs = atMs
-	c.UpdatedAtMs = atMs
+	if r.oidcAuthorizations[a.ID] != nil {
+		return service.ErrAlreadyExists
+	}
+	r.oidcAuthorizations[a.ID] = a.Clone()
 	return nil
 }
 
-func (r *Repo) CreateOidcAuthCode(_ context.Context, code *oidcprovider.AuthCode) error {
+func (r *Repo) GetOIDCAuthorization(_ context.Context, id string) (*service.OIDCAuthorization, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	r.oidcAuthCodes[code.CodeHash] = cloneOidcAuthCode(code)
-	return nil
+	return r.oidcAuthorizations[id].Clone(), nil
 }
 
-func (r *Repo) ConsumeOidcAuthCode(_ context.Context, codeHash string, nowMs int64) (*oidcprovider.AuthCode, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	c, ok := r.oidcAuthCodes[codeHash]
-	if !ok {
-		return nil, oidcprovider.ErrCodeNotFound
-	}
-	if c.ConsumedAtMs > 0 {
-		return cloneOidcAuthCode(c), oidcprovider.ErrCodeAlreadyUsed
-	}
-	if nowMs > c.ExpiresAtMs {
-		return nil, oidcprovider.ErrCodeExpired
-	}
-	c.ConsumedAtMs = nowMs
-	return cloneOidcAuthCode(c), nil
+func (r *Repo) FindOIDCAuthorizationByCode(_ context.Context, codeHash string) (*service.OIDCAuthorization, error) {
+	return r.findOIDCAuthorization(func(a *service.OIDCAuthorization) bool { return codeHash != "" && a.CodeHash == codeHash }), nil
 }
 
-func (r *Repo) GetOidcConsent(_ context.Context, userID, clientID string) (*oidcprovider.Consent, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	c, ok := r.oidcConsents[[2]string{userID, clientID}]
-	if !ok {
-		return nil, oidcprovider.ErrConsentNotFound
-	}
-	return cloneOidcConsent(c), nil
+func (r *Repo) FindOIDCAuthorizationByAccessToken(_ context.Context, accessTokenHash string) (*service.OIDCAuthorization, error) {
+	return r.findOIDCAuthorization(func(a *service.OIDCAuthorization) bool {
+		return accessTokenHash != "" && a.AccessTokenHash == accessTokenHash
+	}), nil
 }
 
-func (r *Repo) UpsertOidcConsent(_ context.Context, consent *oidcprovider.Consent) error {
+func (r *Repo) findOIDCAuthorization(match func(*service.OIDCAuthorization) bool) *service.OIDCAuthorization {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	r.oidcConsents[[2]string{consent.UserID, consent.ClientID}] = cloneOidcConsent(consent)
-	return nil
-}
-
-func (r *Repo) RevokeOidcConsent(_ context.Context, userID, clientID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	delete(r.oidcConsents, [2]string{userID, clientID})
-	return nil
-}
-
-func (r *Repo) CreateOidcRefreshToken(_ context.Context, rt *oidcprovider.RefreshToken) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	r.oidcRefreshTokens[rt.TokenHash] = cloneOidcRefreshToken(rt)
-	return nil
-}
-
-func (r *Repo) GetOidcRefreshToken(_ context.Context, tokenHash string) (*oidcprovider.RefreshToken, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	rt, ok := r.oidcRefreshTokens[tokenHash]
-	if !ok {
-		return nil, oidcprovider.ErrTokenNotFound
-	}
-	return cloneOidcRefreshToken(rt), nil
-}
-
-func (r *Repo) RevokeOidcRefreshToken(_ context.Context, tokenHash string, atMs int64) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	rt, ok := r.oidcRefreshTokens[tokenHash]
-	if !ok {
-		return oidcprovider.ErrTokenNotFound
-	}
-	rt.RevokedAtMs = atMs
-	return nil
-}
-
-func (r *Repo) RevokeOidcTokensByAuthCode(_ context.Context, codeHash string, atMs int64) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ensureOidcMaps()
-	for _, rt := range r.oidcRefreshTokens {
-		if rt.AuthCode == codeHash && rt.RevokedAtMs == 0 {
-			rt.RevokedAtMs = atMs
+	for _, a := range r.oidcAuthorizations {
+		if match(a) {
+			return a.Clone()
 		}
+	}
+	return nil
+}
+
+func (r *Repo) MutateOIDCAuthorization(_ context.Context, id string, m service.OIDCAuthorizationMutation) (*service.OIDCAuthorization, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next, err := service.ApplyOIDCAuthorizationMutation(r.oidcAuthorizations[id], m)
+	if next != nil && (err == nil || errors.Is(err, service.ErrOIDCCodeReused)) {
+		r.oidcAuthorizations[id] = next.Clone()
+	}
+	return next, err
+}
+
+func (r *Repo) GetOIDCConsent(_ context.Context, userID, clientID string) (*service.OIDCConsent, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.oidcConsents[[2]string{userID, clientID}].Clone(), nil
+}
+
+func (r *Repo) PutOIDCConsent(_ context.Context, consent *service.OIDCConsent) error {
+	if err := service.ValidateOIDCConsent(consent); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.oidcClients[consent.ClientID] == nil {
+		return service.ErrNotFound
+	}
+	r.oidcConsents[[2]string{consent.UserID, consent.ClientID}] = consent.Clone()
+	return nil
+}
+
+func (r *Repo) DeleteExpiredOIDCAuthorizations(_ context.Context, beforeMs int64, limit int) error {
+	if limit < 1 || limit > service.MaxUserListLimit {
+		return service.ErrInvalidArgument
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	expired := make([]string, 0)
+	for id, a := range r.oidcAuthorizations {
+		if a.RetainUntilMs < beforeMs {
+			expired = append(expired, id)
+		}
+	}
+	sort.Strings(expired)
+	if len(expired) > limit {
+		expired = expired[:limit]
+	}
+	for _, id := range expired {
+		delete(r.oidcAuthorizations, id)
 	}
 	return nil
 }

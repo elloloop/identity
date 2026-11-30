@@ -1154,10 +1154,6 @@ type Config struct {
 	// entityID, SSO URL, and a signing key + certificate are required
 	// (enforced by Validate). SLO URL is optional.
 
-	// OIDCProviderEnabled turns on the inbound OpenID Connect 1.0 Identity Provider
-	// surface (/.well-known/openid-configuration, /oidc/*). Default false (404).
-	OIDCProviderEnabled bool
-
 	// SAMLIDPEnabled turns on the SAML 2.0 IdP surface (default false).
 	SAMLIDPEnabled bool
 	// SAMLEntityID is the IdP entityID published in metadata (metadata URL).
@@ -1697,6 +1693,24 @@ type Config struct {
 	// 1200.
 	NonHumanIdentityDelegationIntrospectionPerIP int
 
+	// OIDCProviderEnabled lets projects act as an OpenID Connect provider for
+	// their own registered relying parties (ADR-0026): discovery,
+	// /oidc/authorize, /oidc/token, /oidc/userinfo and /oidc/end-session.
+	// Each project also turns it on with oidc_provider.enabled. Requires
+	// GATEWAY_REVOCATION_MODE=session and an HTTPS GATEWAY_JWT_ISSUER origin.
+	// GATEWAY_OIDC_PROVIDER_ENABLED defaults to false.
+	OIDCProviderEnabled bool
+	// OIDCProviderPerIP is the per-address budget, per rate-limit window, of
+	// the browser-facing OpenID Connect endpoints: authorize, userinfo and
+	// end-session. GATEWAY_OIDC_PROVIDER_PER_IP defaults to 60; zero selects
+	// the default and a negative value is refused.
+	OIDCProviderPerIP int
+	// OIDCProviderTokenPerIP is the per-address budget, per rate-limit
+	// window, of the OpenID Connect token endpoint, where a client secret or
+	// a code could be guessed. GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP defaults to
+	// 30; zero selects the default and a negative value is refused.
+	OIDCProviderTokenPerIP int
+
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
 	// tenants.self_service in their own config_json. Default OFF. Driven by
@@ -2049,8 +2063,7 @@ func loadFromEnv() *Config {
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
 
-		OIDCProviderEnabled: envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
-		SAMLIDPEnabled:      envBool("GATEWAY_SAML_IDP_ENABLED", false),
+		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
 		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
 		SAMLSSOURL:      envStr("GATEWAY_SAML_SSO_URL", ""),
 		SAMLSLOURL:      envStr("GATEWAY_SAML_SLO_URL", ""),
@@ -2181,6 +2194,9 @@ func loadFromEnv() *Config {
 		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
 		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
 		NonHumanIdentityDelegationEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", false),
+		OIDCProviderEnabled:                               envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
+		OIDCProviderPerIP:                                 envInt("GATEWAY_OIDC_PROVIDER_PER_IP", DefaultOIDCProviderPerIP),
+		OIDCProviderTokenPerIP:                            envInt("GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP", DefaultOIDCProviderTokenPerIP),
 		NonHumanIdentityDelegationAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", DefaultNonHumanIdentityDelegationAccessSeconds),
 		NonHumanIdentityDelegationConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", DefaultNonHumanIdentityDelegationConsentSeconds),
 		NonHumanIdentityDelegationRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityDelegationRefreshIdleSeconds),
@@ -2767,6 +2783,9 @@ func detectRemovedEnvVars() error {
 
 func (c *Config) Validate() error {
 	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
+		return err
+	}
+	if err := c.ValidateOIDCProvider(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {

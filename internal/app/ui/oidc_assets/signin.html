@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign in</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --sunken: #f1f2f5;
+  --line: #dde0e6;
+  --line-strong: #c2c7d0;
+  --text: #161a22;
+  --muted: #5a6373;
+  --accent: #0d6b63;
+  --accent-strong: #0a5750;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --danger-line: #f1b5b0;
+  --radius: 10px;
+  --radius-control: 7px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1015;
+    --surface: #151920;
+    --sunken: #1b2029;
+    --line: #272d38;
+    --line-strong: #3b4351;
+    --text: #e7eaf0;
+    --muted: #9ba4b3;
+    --accent: #4fc9ba;
+    --accent-strong: #6fd8cb;
+    --on-accent: #04211d;
+    --danger: #ff9389;
+    --danger-soft: #371a18;
+    --danger-line: #6e2f2a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); padding: 48px 16px; }
+main { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+h1 { font-size: 1.3rem; line-height: 1.3; margin: 0 0 6px; }
+p { margin: 0 0 16px; }
+.muted { color: var(--muted); font-size: 0.95rem; }
+[hidden] { display: none !important; }
+label { display: block; font-weight: 600; font-size: 0.9rem; margin: 14px 0 6px; }
+input { width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 9px 11px; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; font-weight: 600; border-radius: var(--radius-control); padding: 10px 14px; cursor: pointer; width: 100%; margin-top: 16px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+button.secondary { background: transparent; color: var(--text); border-color: var(--line-strong); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.oauth button { margin-top: 10px; background: var(--sunken); color: var(--text); border-color: var(--line-strong); }
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.85rem; margin: 20px 0 4px; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.error { background: var(--danger-soft); border: 1px solid var(--danger-line); color: var(--danger); border-radius: var(--radius-control); padding: 10px 12px; margin: 0 0 16px; }
+ul.scopes { list-style: none; padding: 0; margin: 0 0 8px; border: 1px solid var(--line); border-radius: var(--radius-control); }
+ul.scopes li { padding: 10px 12px; border-top: 1px solid var(--line); }
+ul.scopes li:first-child { border-top: 0; }
+.actions { display: flex; gap: 10px; }
+.actions button { flex: 1; }
+#captcha { margin-top: 14px; }
+</style>
+</head>
+<body>
+<!--IDENTITY_OIDC_CONFIG-->
+<main>
+  <p id="status" class="muted" role="status" aria-live="polite">Sign in to continue to the application.</p>
+  <div id="error" class="error" role="alert" hidden></div>
+
+  <section id="login-panel" aria-labelledby="login-title">
+    <h1 id="login-title" tabindex="-1">Sign in</h1>
+    <div id="oauth-buttons" class="oauth" hidden></div>
+    <template id="oauth-button-template"><button type="button"><span></span></button></template>
+    <div id="oauth-divider" class="divider" hidden>or</div>
+    <form id="login-form" novalidate>
+      <label id="identifier-label" for="identifier">Email</label>
+      <input id="identifier" name="identifier" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div id="captcha" hidden></div>
+      <button id="sign-in" type="submit">Sign in</button>
+    </form>
+    <form id="totp-form" novalidate hidden>
+      <label for="totp-code">Authenticator or recovery code</label>
+      <input id="totp-code" name="totp-code" inputmode="numeric" autocomplete="one-time-code" required>
+      <button id="verify-totp" type="submit">Verify</button>
+    </form>
+    <p id="no-login" class="muted" hidden>No sign-in method is available here. Contact your administrator.</p>
+  </section>
+
+  <section id="review-panel" aria-labelledby="review-title" hidden>
+    <h1 id="review-title" tabindex="-1"></h1>
+    <p class="muted">It is asking to see:</p>
+    <ul id="scopes" class="scopes"></ul>
+    <p id="request-expiry" class="muted"></p>
+    <div class="actions">
+      <button id="deny" type="button" class="secondary">Deny</button>
+      <button id="approve" type="button">Allow</button>
+    </div>
+  </section>
+
+  <section id="refused-panel" aria-labelledby="refused-title" hidden>
+    <h1 id="refused-title" tabindex="-1">You can't continue</h1>
+    <p id="refused-text">Your account can't sign in to this application.</p>
+    <button id="return" type="button" class="secondary">Return to the application</button>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const byId = (value) => document.getElementById(value);
+  let config = {};
+  try { config = JSON.parse(byId('oidc-config').textContent); } catch { config = {}; }
+  const query = new URLSearchParams(location.search);
+  const ids = query.getAll('request_id');
+  const projects = query.getAll('project_key');
+  const requestID = ids.length === 1 && ids[0].length > 0 && ids[0].length <= 128 ? ids[0] : '';
+  const projectKey = projects.length === 1 && projects[0].length > 0 && projects[0].length <= 256 ? projects[0] : '';
+  const loginIntentKey = 'identity.oidc-signin.login.v1';
+  const loginIntentLifetime = 15 * 60 * 1000;
+  const providerLabels = { google: 'Google', microsoft: 'Microsoft', github: 'GitHub', apple: 'Apple', oidc: 'single sign-on' };
+  const scopeText = {
+    openid: 'Know who you are (your account id)',
+    profile: 'Your name, username and picture',
+    email: 'Your email address and whether it is verified',
+    groups: 'The names of the groups you belong to in this project',
+    roles: 'Your role in this project and in each tenant you belong to',
+  };
+  const errorText = {
+    permission_denied: 'Your account can’t sign in to this application.',
+    failed_precondition: 'This request or your sign-in is no longer current. Start again from the application.',
+    not_found: 'This request is no longer available. Start again from the application.',
+    resource_exhausted: 'Too many attempts. Please wait and try again.',
+    aborted: 'This request changed. Start again from the application.',
+    invalid_argument: 'The request could not be completed. Start again from the application.',
+  };
+  const providerButtons = [];
+  const providerKeys = new Set();
+  let token = '', challenge = '', view = null, busy = false, captchaToken = '', captchaWidget = null, deciding = false;
+
+  function returnURL() {
+    const target = new URL(location.pathname, location.origin);
+    target.searchParams.set('request_id', requestID);
+    if (projectKey) target.searchParams.set('project_key', projectKey);
+    return target;
+  }
+  // A one-time sign-in code leaves the address bar before any await.
+  if (['code', 'error', 'login_state'].some(key => query.has(key)) && requestID) {
+    history.replaceState(null, '', returnURL().pathname + returnURL().search);
+  }
+
+  function showError(message) { byId('error').textContent = message; byId('error').hidden = false; }
+  function clearError() { byId('error').hidden = true; byId('error').textContent = ''; }
+  function setStatus(message) { byId('status').textContent = message; }
+  function show(panel) {
+    for (const id of ['login-panel', 'review-panel', 'refused-panel']) byId(id).hidden = id !== panel;
+    const heading = byId(panel).querySelector('h1');
+    if (heading) heading.focus();
+  }
+  function expired() { return !view || Date.now() >= Number(view.requestExpiresAtMs); }
+  function updateButtons() {
+    byId('approve').disabled = busy || expired();
+    byId('deny').disabled = busy || expired();
+    byId('return').disabled = busy || !token;
+    byId('sign-in').disabled = busy;
+    byId('verify-totp').disabled = busy;
+    for (const button of providerButtons) button.disabled = busy;
+  }
+
+  async function rpc(method, body, extra = {}) {
+    const headers = { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', ...extra };
+    if (projectKey) headers['X-Project-Key'] = projectKey;
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch('/identity.v1.IdentityService/' + method, {
+      method: 'POST', headers, body: JSON.stringify(body), credentials: 'omit', cache: 'no-store', redirect: 'error',
+    });
+    let data = {};
+    try { data = await response.json(); } catch { data = {}; }
+    if (!response.ok) {
+      const code = String(data.code || '');
+      const message = String(data.message || '');
+      const error = new Error(errorText[code] || 'The request could not be completed. Start again from the application.');
+      error.code = code;
+      error.reauthenticate = code === 'unauthenticated' || (code === 'failed_precondition' && message.startsWith('reauthentication_required:'));
+      throw error;
+    }
+    return data;
+  }
+
+  function forgetSignIn() {
+    token = ''; challenge = ''; resetCaptcha();
+    byId('password').value = ''; byId('totp-code').value = '';
+    byId('totp-form').hidden = true; byId('login-form').hidden = !config.passwordLoginEnabled;
+  }
+
+  async function action(work) {
+    if (busy) return;
+    busy = true; clearError(); updateButtons();
+    try { await work(); } catch (error) {
+      if (error.reauthenticate) {
+        forgetSignIn(); view = null; show('login-panel');
+        setStatus('Sign in again to continue. Nothing has been shared with the application.');
+        showError('Sign in again to continue.');
+      } else if (error.code === 'permission_denied' && token) {
+        show('refused-panel');
+        setStatus('Your account can’t sign in to this application.');
+      } else {
+        showError(error.message || 'Connection failed. Start again from the application.');
+      }
+    } finally { busy = false; updateButtons(); }
+  }
+
+  function safeRedirect(raw) {
+    let target;
+    try { target = new URL(raw); } catch { return null; }
+    const loopback = target.hostname === '127.0.0.1' || target.hostname === '[::1]';
+    if (target.username || target.password) return null;
+    if (target.protocol === 'https:' || (target.protocol === 'http:' && loopback)) return target;
+    return null;
+  }
+
+  async function decide(approve) {
+    // Approval needs the request as shown; a refusal needs only a signed-in
+    // human, so one the server refused can still send the application its
+    // access_denied.
+    if ((approve && expired()) || (!approve && !token) || deciding) return;
+    deciding = true;
+    try {
+      const result = await rpc('DecideOIDCAuthorization', { requestId: requestID, expectedRevision: view ? view.revision : '0', approve });
+      const target = safeRedirect(result.redirectUri);
+      if (!target) throw new Error('The application’s address could not be verified. Close this page and start again from the application.');
+      token = ''; challenge = '';
+      setStatus(approve ? 'Returning to the application…' : 'Not allowed. Returning to the application…');
+      location.assign(target.href);
+    } finally { deciding = false; }
+  }
+
+  function validView(data) {
+    return data && data.requestId === requestID && /^[1-9][0-9]{0,18}$/.test(String(data.revision || '')) &&
+      typeof data.clientId === 'string' && data.clientId !== '' && Array.isArray(data.scopes) && data.scopes.length > 0 &&
+      data.scopes.every(scope => typeof scope === 'string') && data.scopes.includes('openid') &&
+      Number.isFinite(Number(data.requestExpiresAtMs)) && Number(data.requestExpiresAtMs) > Date.now();
+  }
+
+  function renderReview() {
+    const name = view.clientName || view.clientId;
+    byId('review-title').textContent = name + ' wants to sign you in';
+    byId('scopes').replaceChildren();
+    for (const scope of view.scopes) {
+      const item = document.createElement('li');
+      item.textContent = scopeText[scope] || scope;
+      byId('scopes').append(item);
+    }
+    expiry();
+    show('review-panel');
+    setStatus('Signed in. Review what the application asks for before continuing.');
+  }
+
+  async function loadAuthorization() {
+    const data = await rpc('GetOIDCAuthorization', { requestId: requestID });
+    if (!validView(data)) throw new Error('This request could not be verified. Start again from the application.');
+    view = { requestId: data.requestId, revision: String(data.revision), clientId: data.clientId, clientName: typeof data.clientName === 'string' ? data.clientName : '', scopes: data.scopes, consentRequired: data.consentRequired === true, requestExpiresAtMs: Number(data.requestExpiresAtMs) };
+    if (view.consentRequired) { renderReview(); return; }
+    setStatus('Signed in. Returning to the application…');
+    await decide(true);
+  }
+
+  async function signedIn(data) {
+    if (!data || typeof data.accessToken !== 'string' || data.accessToken === '') throw new Error('Sign-in did not finish. Nothing has been shared with the application.');
+    token = data.accessToken; challenge = '';
+    byId('password').value = ''; byId('totp-code').value = '';
+    await loadAuthorization();
+  }
+
+  function expiry() {
+    if (!view || byId('review-panel').hidden) return;
+    const remaining = Number(view.requestExpiresAtMs) - Date.now();
+    const minutes = Math.ceil(remaining / 60000);
+    byId('request-expiry').textContent = remaining > 0
+      ? 'Decide within ' + minutes + (minutes === 1 ? ' minute.' : ' minutes.') + ' Nothing is shared until you choose Allow.'
+      : 'This request has expired. Start again from the application.';
+    updateButtons();
+  }
+
+  function resetCaptcha() {
+    captchaToken = '';
+    if (captchaWidget !== null && window.turnstile) window.turnstile.reset(captchaWidget);
+  }
+
+  function providerOrigin(provider) {
+    const origin = provider.startOrigin || location.origin;
+    try {
+      const parsed = new URL(origin);
+      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+      if (parsed.origin !== origin || !(parsed.protocol === 'https:' || (local && parsed.protocol === 'http:'))) return null;
+      return origin;
+    } catch { return null; }
+  }
+
+  async function loginContext(providerKey) {
+    const context = JSON.stringify([returnURL().href, providerKey]);
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(context));
+    return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function matchesLoginContext(context) {
+    for (const providerKey of providerKeys) {
+      if (context === await loginContext(providerKey)) return true;
+    }
+    return false;
+  }
+
+  function renderProviders() {
+    const providers = Array.isArray(config.oauthProviders) ? config.oauthProviders : [];
+    if (config.hostedOAuthEnabled) {
+      for (const provider of providers) {
+        if (!provider || typeof provider.key !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(provider.key) || (provider.needsProjectKey && !projectKey)) continue;
+        const origin = providerOrigin(provider);
+        if (!origin || providerKeys.has(provider.key)) continue;
+        const button = byId('oauth-button-template').content.firstElementChild.cloneNode(true);
+        button.querySelector('span').textContent = 'Continue with ' + (providerLabels[provider.key] || provider.key);
+        button.addEventListener('click', () => action(async () => {
+          const state = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+          const intent = { state, context: await loginContext(provider.key), expires: Date.now() + loginIntentLifetime };
+          try { sessionStorage.setItem(loginIntentKey, JSON.stringify(intent)); }
+          catch { throw new Error('This browser cannot keep the sign-in request. Allow session storage or use another browser.'); }
+          const target = returnURL(); target.searchParams.set('login_state', state);
+          const start = new URL('/oauth/start/' + encodeURIComponent(provider.key), origin);
+          start.searchParams.set('return_to', target.href);
+          if (projectKey) start.searchParams.set('project_key', projectKey);
+          location.assign(start.href);
+        }));
+        providerKeys.add(provider.key); providerButtons.push(button); byId('oauth-buttons').append(button);
+      }
+    }
+    byId('oauth-buttons').hidden = providerButtons.length === 0;
+    byId('oauth-divider').hidden = !config.passwordLoginEnabled || providerButtons.length === 0;
+    if (!config.passwordLoginEnabled && providerButtons.length === 0) {
+      byId('no-login').hidden = false;
+      if (providers.some(provider => provider && provider.needsProjectKey) && !projectKey) {
+        byId('no-login').textContent = 'Your organization’s sign-in needs the original link. Start again from the application.';
+      }
+    }
+    if (providers.length && !config.hostedOAuthEnabled) {
+      byId('no-login').hidden = false;
+      byId('no-login').textContent = 'Sign-in with another provider cannot return to this page under the server’s policy. Contact your administrator.';
+    }
+  }
+
+  async function resumeHostedLogin() {
+    const codes = query.getAll('code'), errors = query.getAll('error'), states = query.getAll('login_state');
+    if (!codes.length && !errors.length && !states.length) return;
+    let intent;
+    try {
+      const saved = sessionStorage.getItem(loginIntentKey);
+      sessionStorage.removeItem(loginIntentKey);
+      if (saved && saved.length <= 1024) intent = JSON.parse(saved);
+    } catch { throw new Error('This browser could not verify the sign-in return. Sign in again.'); }
+    if (states.length !== 1 || !/^[a-f0-9]{64}$/.test(states[0]) || !intent || intent.state !== states[0] ||
+        !await matchesLoginContext(intent.context) || !Number.isFinite(intent.expires) || intent.expires <= Date.now() ||
+        intent.expires > Date.now() + loginIntentLifetime || !providerButtons.length ||
+        codes.length + errors.length !== 1 || (codes.length && (!codes[0] || codes[0].length > 1024))) {
+      throw new Error('This sign-in return does not match this browser and request. Sign in again.');
+    }
+    if (errors.length) throw new Error('Sign-in was canceled or refused. Nothing has been shared with the application.');
+    await signedIn(await rpc('RedeemOAuthCode', { code: codes[0] }));
+  }
+
+  byId('login-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    action(async () => {
+      const extra = {};
+      if (config.captchaEnforceLogin) {
+        if (!captchaToken) throw new Error('Complete the verification before signing in. If it did not load, reload this page.');
+        const proof = await rpc('IssueAssuranceToken', { platform: 'web', webToken: captchaToken });
+        extra['X-Assurance-Token'] = proof.assuranceToken;
+      }
+      try {
+        const data = await rpc('PasswordLogin', { email: byId('identifier').value, password: byId('password').value }, extra);
+        byId('password').value = '';
+        if (data.totpRequired && data.loginChallengeId) {
+          challenge = data.loginChallengeId;
+          byId('login-form').hidden = true; byId('totp-form').hidden = false; byId('totp-code').focus();
+          setStatus('Enter your authenticator or recovery code to finish signing in.');
+        } else await signedIn(data);
+      } finally { resetCaptcha(); }
+    });
+  });
+  byId('totp-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    action(async () => { await signedIn(await rpc('VerifyTotp', { loginChallengeId: challenge, code: byId('totp-code').value })); });
+  });
+  byId('approve').addEventListener('click', () => action(() => decide(true)));
+  byId('deny').addEventListener('click', () => action(() => decide(false)));
+  byId('return').addEventListener('click', () => action(() => decide(false)));
+  window.addEventListener('pagehide', () => { token = ''; challenge = ''; captchaToken = ''; });
+
+  if (!requestID || projects.length > 1 || (projects.length === 1 && !projectKey)) {
+    try { sessionStorage.removeItem(loginIntentKey); } catch { /* storage unavailable */ }
+    byId('login-panel').hidden = true;
+    setStatus('');
+    showError('This sign-in link is incomplete. Start again from the application.');
+    return;
+  }
+  if (!config.passwordLoginEnabled) byId('login-form').hidden = true;
+  if (config.usernameLoginEnabled) { byId('identifier').type = 'text'; byId('identifier-label').textContent = 'Email or username'; }
+  renderProviders();
+  action(resumeHostedLogin);
+  if (config.captchaEnforceLogin && config.passwordLoginEnabled) {
+    byId('captcha').hidden = false;
+    if (config.captchaProvider !== 'turnstile' || !config.captchaSiteKey) {
+      byId('sign-in').disabled = true;
+      showError('Sign-in verification is unavailable. Contact your administrator.');
+      return;
+    }
+    const loader = document.createElement('script');
+    loader.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    loader.onload = () => {
+      captchaWidget = window.turnstile.render(byId('captcha'), {
+        sitekey: config.captchaSiteKey,
+        callback: (value) => { captchaToken = value; },
+        'expired-callback': () => { captchaToken = ''; },
+        'error-callback': () => { captchaToken = ''; },
+      });
+    };
+    loader.onerror = () => showError('Sign-in verification could not load. Check your connection and reload this page.');
+    document.head.append(loader);
+  }
+  setInterval(expiry, 1000);
+})();
+</script>
+</body>
+</html>

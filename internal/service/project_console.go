@@ -247,11 +247,14 @@ type ProjectConsoleService struct {
 	accounts           *AdminService
 	resets             PasswordResetSender
 	nonHumanIdentities *AuthService
-	repo               Repository
-	mailDelivers       bool
-	audit              *audit.Logger
-	logger             *zap.Logger
-	nowFunc            func() time.Time
+	// oidc runs the console's calls on a project's OpenID Connect clients
+	// (WithOIDCProvider); nil makes them ErrOIDCProviderDisabled.
+	oidc         *OIDCProviderService
+	repo         Repository
+	mailDelivers bool
+	audit        *audit.Logger
+	logger       *zap.Logger
+	nowFunc      func() time.Time
 }
 
 // NewProjectConsoleService wires the console service. A nil logger or audit

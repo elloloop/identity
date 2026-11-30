@@ -64,6 +64,8 @@ type DefaultProject struct {
 	Accounts service.ProjectAccountsConfig
 	// Tenants is the GATEWAY_SELF_SERVICE_TENANTS_ENABLED policy.
 	Tenants service.ProjectTenantsConfig
+	// OIDCProvider is the GATEWAY_OIDC_PROVIDER_ENABLED policy.
+	OIDCProvider service.ProjectOIDCProviderConfig
 }
 
 // NewProjectResolver builds the middleware. def describes the default
@@ -168,10 +170,11 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		// mode=open/allowlist/invite. Anonymous is likewise off until
 		// GATEWAY_ANONYMOUS_ENABLED says otherwise, and is deliberately NOT
 		// derived from Access — the two gate different things.
-		Access:    pr.def.Access,
-		Anonymous: pr.def.Anonymous,
-		Accounts:  pr.def.Accounts,
-		Tenants:   pr.def.Tenants,
+		Access:       pr.def.Access,
+		Anonymous:    pr.def.Anonymous,
+		Accounts:     pr.def.Accounts,
+		Tenants:      pr.def.Tenants,
+		OIDCProvider: pr.def.OIDCProvider,
 	}, true
 }
 

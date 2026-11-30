@@ -266,6 +266,18 @@ const (
 	IdentityService_BeginPasskeyEligibilityVerification_FullMethodName       = "/identity.v1.IdentityService/BeginPasskeyEligibilityVerification"
 	IdentityService_CompletePasskeyEligibilityVerification_FullMethodName    = "/identity.v1.IdentityService/CompletePasskeyEligibilityVerification"
 	IdentityService_GetProjectEmailDelivery_FullMethodName                   = "/identity.v1.IdentityService/GetProjectEmailDelivery"
+	IdentityService_GetOIDCAuthorization_FullMethodName                      = "/identity.v1.IdentityService/GetOIDCAuthorization"
+	IdentityService_DecideOIDCAuthorization_FullMethodName                   = "/identity.v1.IdentityService/DecideOIDCAuthorization"
+	IdentityService_AdminCreateOIDCClient_FullMethodName                     = "/identity.v1.IdentityService/AdminCreateOIDCClient"
+	IdentityService_AdminGetOIDCClient_FullMethodName                        = "/identity.v1.IdentityService/AdminGetOIDCClient"
+	IdentityService_AdminListOIDCClients_FullMethodName                      = "/identity.v1.IdentityService/AdminListOIDCClients"
+	IdentityService_AdminUpdateOIDCClient_FullMethodName                     = "/identity.v1.IdentityService/AdminUpdateOIDCClient"
+	IdentityService_AdminRotateOIDCClientSecret_FullMethodName               = "/identity.v1.IdentityService/AdminRotateOIDCClientSecret"
+	IdentityService_CreateProjectOIDCClient_FullMethodName                   = "/identity.v1.IdentityService/CreateProjectOIDCClient"
+	IdentityService_GetProjectOIDCClient_FullMethodName                      = "/identity.v1.IdentityService/GetProjectOIDCClient"
+	IdentityService_ListProjectOIDCClients_FullMethodName                    = "/identity.v1.IdentityService/ListProjectOIDCClients"
+	IdentityService_UpdateProjectOIDCClient_FullMethodName                   = "/identity.v1.IdentityService/UpdateProjectOIDCClient"
+	IdentityService_RotateProjectOIDCClientSecret_FullMethodName             = "/identity.v1.IdentityService/RotateProjectOIDCClientSecret"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -1521,6 +1533,58 @@ type IdentityServiceClient interface {
 	// Resolve the project exactly as for authentication and recovery calls.
 	// This request requires no user session or email address.
 	GetProjectEmailDelivery(ctx context.Context, in *GetProjectEmailDeliveryRequest, opts ...grpc.CallOption) (*GetProjectEmailDeliveryResponse, error)
+	// ── OpenID Connect provider (ADR-0026) ──
+	//
+	// The hosted sign-in page's calls. The caller is the human the page
+	// signed in, by their access token. Each needs a session the store still
+	// holds and a sign-in within the project's
+	// oidc_provider.sign_in_max_age_seconds and the request's max_age
+	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// recovery hold, and the human's admission to the project as a sign-in
+	// would judge it. A non-human identity, an anonymous account and a
+	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// decided or expired; FAILED_PRECONDITION when the server or the project
+	// does not serve the provider.
+	//
+	// GetOIDCAuthorization is what the page shows: the application, the
+	// scopes it asks for and whether the human must consent.
+	GetOIDCAuthorization(ctx context.Context, in *GetOIDCAuthorizationRequest, opts ...grpc.CallOption) (*GetOIDCAuthorizationResponse, error)
+	// DecideOIDCAuthorization records the human's decision and returns the
+	// application's redirect_uri with a single-use code, or with
+	// error=access_denied, and with state and iss either way. Approval
+	// records consent to the client's current revision for those scopes.
+	// ABORTED when expected_revision is not the request's.
+	DecideOIDCAuthorization(ctx context.Context, in *DecideOIDCAuthorizationRequest, opts ...grpc.CallOption) (*DecideOIDCAuthorizationResponse, error)
+	// The operator's calls on a project's OpenID Connect clients.
+	// Operator-only, like the other Admin* calls: the admin secret, or a
+	// platform admin's access token (ADR-0023), whose writes need a recent
+	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// client; FAILED_PRECONDITION when the server does not serve the provider.
+	// A client secret is returned only by the create and rotate calls, once;
+	// the server keeps its SHA-256 digest alone.
+	AdminCreateOIDCClient(ctx context.Context, in *AdminCreateOIDCClientRequest, opts ...grpc.CallOption) (*AdminCreateOIDCClientResponse, error)
+	AdminGetOIDCClient(ctx context.Context, in *AdminGetOIDCClientRequest, opts ...grpc.CallOption) (*AdminGetOIDCClientResponse, error)
+	AdminListOIDCClients(ctx context.Context, in *AdminListOIDCClientsRequest, opts ...grpc.CallOption) (*AdminListOIDCClientsResponse, error)
+	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
+	// is its revision (ABORTED otherwise). Every update asks every human for
+	// consent again and ends the access tokens issued before it.
+	AdminUpdateOIDCClient(ctx context.Context, in *AdminUpdateOIDCClientRequest, opts ...grpc.CallOption) (*AdminUpdateOIDCClientResponse, error)
+	// AdminRotateOIDCClientSecret gives a confidential client a new secret
+	// and ends the old one at once. FAILED_PRECONDITION for a public client.
+	AdminRotateOIDCClientSecret(ctx context.Context, in *AdminRotateOIDCClientSecretRequest, opts ...grpc.CallOption) (*AdminRotateOIDCClientSecretResponse, error)
+	// The console's calls on a project's OpenID Connect clients, for an owner
+	// or admin of the project in the developer project's control plane
+	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
+	// three that change a client need a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`). Each records its event in the audit log of
+	// the project acted on, with the console account as actor. UNIMPLEMENTED
+	// unless the console is served.
+	CreateProjectOIDCClient(ctx context.Context, in *CreateProjectOIDCClientRequest, opts ...grpc.CallOption) (*CreateProjectOIDCClientResponse, error)
+	GetProjectOIDCClient(ctx context.Context, in *GetProjectOIDCClientRequest, opts ...grpc.CallOption) (*GetProjectOIDCClientResponse, error)
+	ListProjectOIDCClients(ctx context.Context, in *ListProjectOIDCClientsRequest, opts ...grpc.CallOption) (*ListProjectOIDCClientsResponse, error)
+	UpdateProjectOIDCClient(ctx context.Context, in *UpdateProjectOIDCClientRequest, opts ...grpc.CallOption) (*UpdateProjectOIDCClientResponse, error)
+	RotateProjectOIDCClientSecret(ctx context.Context, in *RotateProjectOIDCClientSecretRequest, opts ...grpc.CallOption) (*RotateProjectOIDCClientSecretResponse, error)
 }
 
 type identityServiceClient struct {
@@ -4001,6 +4065,126 @@ func (c *identityServiceClient) GetProjectEmailDelivery(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *identityServiceClient) GetOIDCAuthorization(ctx context.Context, in *GetOIDCAuthorizationRequest, opts ...grpc.CallOption) (*GetOIDCAuthorizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetOIDCAuthorizationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetOIDCAuthorization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DecideOIDCAuthorization(ctx context.Context, in *DecideOIDCAuthorizationRequest, opts ...grpc.CallOption) (*DecideOIDCAuthorizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DecideOIDCAuthorizationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DecideOIDCAuthorization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminCreateOIDCClient(ctx context.Context, in *AdminCreateOIDCClientRequest, opts ...grpc.CallOption) (*AdminCreateOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminCreateOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminCreateOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminGetOIDCClient(ctx context.Context, in *AdminGetOIDCClientRequest, opts ...grpc.CallOption) (*AdminGetOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminGetOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminGetOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListOIDCClients(ctx context.Context, in *AdminListOIDCClientsRequest, opts ...grpc.CallOption) (*AdminListOIDCClientsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListOIDCClientsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListOIDCClients_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminUpdateOIDCClient(ctx context.Context, in *AdminUpdateOIDCClientRequest, opts ...grpc.CallOption) (*AdminUpdateOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminUpdateOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminUpdateOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateOIDCClientSecret(ctx context.Context, in *AdminRotateOIDCClientSecretRequest, opts ...grpc.CallOption) (*AdminRotateOIDCClientSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateOIDCClientSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateOIDCClientSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CreateProjectOIDCClient(ctx context.Context, in *CreateProjectOIDCClientRequest, opts ...grpc.CallOption) (*CreateProjectOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateProjectOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateProjectOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetProjectOIDCClient(ctx context.Context, in *GetProjectOIDCClientRequest, opts ...grpc.CallOption) (*GetProjectOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetProjectOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetProjectOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectOIDCClients(ctx context.Context, in *ListProjectOIDCClientsRequest, opts ...grpc.CallOption) (*ListProjectOIDCClientsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectOIDCClientsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectOIDCClients_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) UpdateProjectOIDCClient(ctx context.Context, in *UpdateProjectOIDCClientRequest, opts ...grpc.CallOption) (*UpdateProjectOIDCClientResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateProjectOIDCClientResponse)
+	err := c.cc.Invoke(ctx, IdentityService_UpdateProjectOIDCClient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateProjectOIDCClientSecret(ctx context.Context, in *RotateProjectOIDCClientSecretRequest, opts ...grpc.CallOption) (*RotateProjectOIDCClientSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateProjectOIDCClientSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateProjectOIDCClientSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -5254,6 +5438,58 @@ type IdentityServiceServer interface {
 	// Resolve the project exactly as for authentication and recovery calls.
 	// This request requires no user session or email address.
 	GetProjectEmailDelivery(context.Context, *GetProjectEmailDeliveryRequest) (*GetProjectEmailDeliveryResponse, error)
+	// ── OpenID Connect provider (ADR-0026) ──
+	//
+	// The hosted sign-in page's calls. The caller is the human the page
+	// signed in, by their access token. Each needs a session the store still
+	// holds and a sign-in within the project's
+	// oidc_provider.sign_in_max_age_seconds and the request's max_age
+	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// recovery hold, and the human's admission to the project as a sign-in
+	// would judge it. A non-human identity, an anonymous account and a
+	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// decided or expired; FAILED_PRECONDITION when the server or the project
+	// does not serve the provider.
+	//
+	// GetOIDCAuthorization is what the page shows: the application, the
+	// scopes it asks for and whether the human must consent.
+	GetOIDCAuthorization(context.Context, *GetOIDCAuthorizationRequest) (*GetOIDCAuthorizationResponse, error)
+	// DecideOIDCAuthorization records the human's decision and returns the
+	// application's redirect_uri with a single-use code, or with
+	// error=access_denied, and with state and iss either way. Approval
+	// records consent to the client's current revision for those scopes.
+	// ABORTED when expected_revision is not the request's.
+	DecideOIDCAuthorization(context.Context, *DecideOIDCAuthorizationRequest) (*DecideOIDCAuthorizationResponse, error)
+	// The operator's calls on a project's OpenID Connect clients.
+	// Operator-only, like the other Admin* calls: the admin secret, or a
+	// platform admin's access token (ADR-0023), whose writes need a recent
+	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// client; FAILED_PRECONDITION when the server does not serve the provider.
+	// A client secret is returned only by the create and rotate calls, once;
+	// the server keeps its SHA-256 digest alone.
+	AdminCreateOIDCClient(context.Context, *AdminCreateOIDCClientRequest) (*AdminCreateOIDCClientResponse, error)
+	AdminGetOIDCClient(context.Context, *AdminGetOIDCClientRequest) (*AdminGetOIDCClientResponse, error)
+	AdminListOIDCClients(context.Context, *AdminListOIDCClientsRequest) (*AdminListOIDCClientsResponse, error)
+	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
+	// is its revision (ABORTED otherwise). Every update asks every human for
+	// consent again and ends the access tokens issued before it.
+	AdminUpdateOIDCClient(context.Context, *AdminUpdateOIDCClientRequest) (*AdminUpdateOIDCClientResponse, error)
+	// AdminRotateOIDCClientSecret gives a confidential client a new secret
+	// and ends the old one at once. FAILED_PRECONDITION for a public client.
+	AdminRotateOIDCClientSecret(context.Context, *AdminRotateOIDCClientSecretRequest) (*AdminRotateOIDCClientSecretResponse, error)
+	// The console's calls on a project's OpenID Connect clients, for an owner
+	// or admin of the project in the developer project's control plane
+	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
+	// three that change a client need a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`). Each records its event in the audit log of
+	// the project acted on, with the console account as actor. UNIMPLEMENTED
+	// unless the console is served.
+	CreateProjectOIDCClient(context.Context, *CreateProjectOIDCClientRequest) (*CreateProjectOIDCClientResponse, error)
+	GetProjectOIDCClient(context.Context, *GetProjectOIDCClientRequest) (*GetProjectOIDCClientResponse, error)
+	ListProjectOIDCClients(context.Context, *ListProjectOIDCClientsRequest) (*ListProjectOIDCClientsResponse, error)
+	UpdateProjectOIDCClient(context.Context, *UpdateProjectOIDCClientRequest) (*UpdateProjectOIDCClientResponse, error)
+	RotateProjectOIDCClientSecret(context.Context, *RotateProjectOIDCClientSecretRequest) (*RotateProjectOIDCClientSecretResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -6004,6 +6240,42 @@ func (UnimplementedIdentityServiceServer) CompletePasskeyEligibilityVerification
 }
 func (UnimplementedIdentityServiceServer) GetProjectEmailDelivery(context.Context, *GetProjectEmailDeliveryRequest) (*GetProjectEmailDeliveryResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProjectEmailDelivery not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetOIDCAuthorization(context.Context, *GetOIDCAuthorizationRequest) (*GetOIDCAuthorizationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOIDCAuthorization not implemented")
+}
+func (UnimplementedIdentityServiceServer) DecideOIDCAuthorization(context.Context, *DecideOIDCAuthorizationRequest) (*DecideOIDCAuthorizationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DecideOIDCAuthorization not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminCreateOIDCClient(context.Context, *AdminCreateOIDCClientRequest) (*AdminCreateOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminGetOIDCClient(context.Context, *AdminGetOIDCClientRequest) (*AdminGetOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminGetOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListOIDCClients(context.Context, *AdminListOIDCClientsRequest) (*AdminListOIDCClientsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListOIDCClients not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminUpdateOIDCClient(context.Context, *AdminUpdateOIDCClientRequest) (*AdminUpdateOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateOIDCClientSecret(context.Context, *AdminRotateOIDCClientSecretRequest) (*AdminRotateOIDCClientSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateOIDCClientSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) CreateProjectOIDCClient(context.Context, *CreateProjectOIDCClientRequest) (*CreateProjectOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateProjectOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetProjectOIDCClient(context.Context, *GetProjectOIDCClientRequest) (*GetProjectOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetProjectOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectOIDCClients(context.Context, *ListProjectOIDCClientsRequest) (*ListProjectOIDCClientsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectOIDCClients not implemented")
+}
+func (UnimplementedIdentityServiceServer) UpdateProjectOIDCClient(context.Context, *UpdateProjectOIDCClientRequest) (*UpdateProjectOIDCClientResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateProjectOIDCClient not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateProjectOIDCClientSecret(context.Context, *RotateProjectOIDCClientSecretRequest) (*RotateProjectOIDCClientSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectOIDCClientSecret not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -10472,6 +10744,222 @@ func _IdentityService_GetProjectEmailDelivery_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_GetOIDCAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOIDCAuthorizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetOIDCAuthorization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetOIDCAuthorization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetOIDCAuthorization(ctx, req.(*GetOIDCAuthorizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DecideOIDCAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideOIDCAuthorizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DecideOIDCAuthorization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DecideOIDCAuthorization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DecideOIDCAuthorization(ctx, req.(*DecideOIDCAuthorizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminCreateOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCreateOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminCreateOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminCreateOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminCreateOIDCClient(ctx, req.(*AdminCreateOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminGetOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminGetOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminGetOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminGetOIDCClient(ctx, req.(*AdminGetOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListOIDCClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListOIDCClientsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListOIDCClients(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListOIDCClients_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListOIDCClients(ctx, req.(*AdminListOIDCClientsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminUpdateOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminUpdateOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminUpdateOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminUpdateOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminUpdateOIDCClient(ctx, req.(*AdminUpdateOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateOIDCClientSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateOIDCClientSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateOIDCClientSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateOIDCClientSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateOIDCClientSecret(ctx, req.(*AdminRotateOIDCClientSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CreateProjectOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateProjectOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateProjectOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateProjectOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateProjectOIDCClient(ctx, req.(*CreateProjectOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetProjectOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetProjectOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetProjectOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetProjectOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetProjectOIDCClient(ctx, req.(*GetProjectOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectOIDCClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectOIDCClientsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectOIDCClients(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectOIDCClients_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectOIDCClients(ctx, req.(*ListProjectOIDCClientsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_UpdateProjectOIDCClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProjectOIDCClientRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).UpdateProjectOIDCClient(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_UpdateProjectOIDCClient_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).UpdateProjectOIDCClient(ctx, req.(*UpdateProjectOIDCClientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateProjectOIDCClientSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateProjectOIDCClientSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateProjectOIDCClientSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateProjectOIDCClientSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateProjectOIDCClientSecret(ctx, req.(*RotateProjectOIDCClientSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -11466,6 +11954,54 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetProjectEmailDelivery",
 			Handler:    _IdentityService_GetProjectEmailDelivery_Handler,
+		},
+		{
+			MethodName: "GetOIDCAuthorization",
+			Handler:    _IdentityService_GetOIDCAuthorization_Handler,
+		},
+		{
+			MethodName: "DecideOIDCAuthorization",
+			Handler:    _IdentityService_DecideOIDCAuthorization_Handler,
+		},
+		{
+			MethodName: "AdminCreateOIDCClient",
+			Handler:    _IdentityService_AdminCreateOIDCClient_Handler,
+		},
+		{
+			MethodName: "AdminGetOIDCClient",
+			Handler:    _IdentityService_AdminGetOIDCClient_Handler,
+		},
+		{
+			MethodName: "AdminListOIDCClients",
+			Handler:    _IdentityService_AdminListOIDCClients_Handler,
+		},
+		{
+			MethodName: "AdminUpdateOIDCClient",
+			Handler:    _IdentityService_AdminUpdateOIDCClient_Handler,
+		},
+		{
+			MethodName: "AdminRotateOIDCClientSecret",
+			Handler:    _IdentityService_AdminRotateOIDCClientSecret_Handler,
+		},
+		{
+			MethodName: "CreateProjectOIDCClient",
+			Handler:    _IdentityService_CreateProjectOIDCClient_Handler,
+		},
+		{
+			MethodName: "GetProjectOIDCClient",
+			Handler:    _IdentityService_GetProjectOIDCClient_Handler,
+		},
+		{
+			MethodName: "ListProjectOIDCClients",
+			Handler:    _IdentityService_ListProjectOIDCClients_Handler,
+		},
+		{
+			MethodName: "UpdateProjectOIDCClient",
+			Handler:    _IdentityService_UpdateProjectOIDCClient_Handler,
+		},
+		{
+			MethodName: "RotateProjectOIDCClientSecret",
+			Handler:    _IdentityService_RotateProjectOIDCClientSecret_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

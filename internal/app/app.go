@@ -688,6 +688,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		limits = append(limits, middleware.PathLimit{PathPrefix: nonHumanIdentityDelegationIntrospectPath, Tag: "non_human_identity_delegation_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationIntrospectionPerIP, 0)})
 	}
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
+	limits = append(limits, oidcProviderRateLimits(window, cfg)...)
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
 		limits = append(limits, middleware.PathLimit{
@@ -960,6 +961,7 @@ func New(deps Deps) (*Built, error) {
 		logger,
 	)
 	configureNonHumanIdentityDelegationSweep(sweep, deps)
+	configureOIDCProviderSweep(sweep, deps)
 	configureNonHumanIdentitySweep(sweep, deps, authSvc)
 	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
 	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
@@ -1001,10 +1003,23 @@ func New(deps Deps) (*Built, error) {
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
+	var oidcProvider *service.OIDCProviderService
+	if deps.Config.OIDCProviderEnabled {
+		if oidcProvider, err = buildOIDCProvider(deps, authSvc, groupsSvc, membershipSvc); err != nil {
+			return nil, err
+		}
+	}
+	if controlAdminSvc != nil && oidcProvider != nil {
+		controlAdminSvc.WithOIDCProvider(oidcProvider, deps.ProjectScopes)
+	}
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
+	handler.WithOIDCProvider(oidcProvider)
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
+	if consoleSvc != nil && oidcProvider != nil {
+		consoleSvc.WithOIDCProvider(oidcProvider)
+	}
 	handler.WithProjectConsole(consoleSvc)
 	if consoleSvc != nil {
 		// An invitation that appoints a project's owner is accepted like any
@@ -1028,6 +1043,7 @@ func New(deps Deps) (*Built, error) {
 	// exactly the sign-in options the resolved project enables server-side.
 	mux.Handle("/auth/", ui.Handler(deps.Config, authSvc, returnAllow.Enabled()))
 	mountProjectConsole(mux, deps.Config, consoleSvc, authSvc)
+	mountOIDCProvider(mux, deps.Config, oidcProvider, authSvc, returnAllow)
 	logHostedOAuthFlow(logger, returnAllow)
 	(&hostedOAuthHandler{auth: authSvc, allowlist: returnAllow, logger: logger}).register(mux)
 
@@ -1045,7 +1061,6 @@ func New(deps Deps) (*Built, error) {
 		return nil, fmt.Errorf("saml issuer: %w", err)
 	}
 	(&samlHandler{issuer: samlIssuer, logger: logger}).register(mux)
-	(&oidcProviderHandler{cfg: deps.Config, repo: repo, groups: groupsSvc, signer: deps.Signer, logger: logger}).register(mux)
 
 	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
 	if err != nil {
@@ -1127,11 +1142,15 @@ func New(deps Deps) (*Built, error) {
 			Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
 			Accounts:  defaultAccounts,
 			Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
+			// The server switch is the default project's whole OpenID
+			// Connect configuration: it has no config_json to opt in with.
+			OIDCProvider: service.ProjectOIDCProviderConfig{Enabled: deps.Config.OIDCProviderEnabled},
 		},
 		projectResolver,
 		logger,
 	)(chain)
 	chain = nonHumanIdentityDelegationRequestBounds(deps.Config, chain)
+	chain = oidcProviderRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)

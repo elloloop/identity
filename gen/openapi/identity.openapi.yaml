@@ -638,6 +638,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminCreateNonHumanIdentityResponse'
+  /identity.v1.IdentityService/AdminCreateOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminCreateOIDCClient
+      description: |-
+        The operator's calls on a project's OpenID Connect clients.
+         Operator-only, like the other Admin* calls: the admin secret, or a
+         platform admin's access token (ADR-0023), whose writes need a recent
+         sign-in. Each names its project; NOT_FOUND for an unknown project or
+         client; FAILED_PRECONDITION when the server does not serve the provider.
+         A client secret is returned only by the create and rotate calls, once;
+         the server keeps its SHA-256 digest alone.
+      operationId: identity.v1.IdentityService.AdminCreateOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminCreateOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminCreateOIDCClientResponse'
   /identity.v1.IdentityService/AdminCreateProject:
     post:
       tags:
@@ -992,6 +1035,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminGetNonHumanIdentityResponse'
+  /identity.v1.IdentityService/AdminGetOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminGetOIDCClient
+      operationId: identity.v1.IdentityService.AdminGetOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminGetOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminGetOIDCClientResponse'
   /identity.v1.IdentityService/AdminGetProjectAssurance:
     post:
       tags:
@@ -1304,6 +1382,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListNonHumanIdentitySessionsResponse'
+  /identity.v1.IdentityService/AdminListOIDCClients:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListOIDCClients
+      operationId: identity.v1.IdentityService.AdminListOIDCClients
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListOIDCClientsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListOIDCClientsResponse'
   /identity.v1.IdentityService/AdminListPlatformAdmins:
     post:
       tags:
@@ -1842,6 +1955,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRevokeProjectCredentialResponse'
+  /identity.v1.IdentityService/AdminRotateOIDCClientSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRotateOIDCClientSecret
+      description: |-
+        AdminRotateOIDCClientSecret gives a confidential client a new secret
+         and ends the old one at once. FAILED_PRECONDITION for a public client.
+      operationId: identity.v1.IdentityService.AdminRotateOIDCClientSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRotateOIDCClientSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRotateOIDCClientSecretResponse'
   /identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks:
     post:
       tags:
@@ -2205,6 +2356,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminUpdateNonHumanIdentityResponse'
+  /identity.v1.IdentityService/AdminUpdateOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminUpdateOIDCClient
+      description: |-
+        AdminUpdateOIDCClient replaces a client's settings when expected_revision
+         is its revision (ABORTED otherwise). Every update asks every human for
+         consent again and ends the access tokens issued before it.
+      operationId: identity.v1.IdentityService.AdminUpdateOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminUpdateOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminUpdateOIDCClientResponse'
   /identity.v1.IdentityService/ApproveQrLogin:
     post:
       tags:
@@ -3376,6 +3566,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CreateProjectNonHumanIdentityResponse'
+  /identity.v1.IdentityService/CreateProjectOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: CreateProjectOIDCClient
+      description: |-
+        The console's calls on a project's OpenID Connect clients, for an owner
+         or admin of the project in the developer project's control plane
+         (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
+         three that change a client need a sign-in within
+         console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+         `reauthentication_required`). Each records its event in the audit log of
+         the project acted on, with the console account as actor. UNIMPLEMENTED
+         unless the console is served.
+      operationId: identity.v1.IdentityService.CreateProjectOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.CreateProjectOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.CreateProjectOIDCClientResponse'
   /identity.v1.IdentityService/CreateTenant:
     post:
       tags:
@@ -3745,6 +3979,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DecideNonHumanIdentityAuthorizationResponse'
+  /identity.v1.IdentityService/DecideOIDCAuthorization:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DecideOIDCAuthorization
+      description: |-
+        DecideOIDCAuthorization records the human's decision and returns the
+         application's redirect_uri with a single-use code, or with
+         error=access_denied, and with state and iss either way. Approval
+         records consent to the client's current revision for those scopes.
+         ABORTED when expected_revision is not the request's.
+      operationId: identity.v1.IdentityService.DecideOIDCAuthorization
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DecideOIDCAuthorizationRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DecideOIDCAuthorizationResponse'
   /identity.v1.IdentityService/DeclineNonHumanIdentityTransfer:
     post:
       tags:
@@ -4481,6 +4756,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.GetOAuthClientResponse'
+  /identity.v1.IdentityService/GetOIDCAuthorization:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ── OpenID Connect provider (ADR-0026) ──
+      description: |-
+        The hosted sign-in page's calls. The caller is the human the page
+         signed in, by their access token. Each needs a session the store still
+         holds and a sign-in within the project's
+         oidc_provider.sign_in_max_age_seconds and the request's max_age
+         (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+         recovery hold, and the human's admission to the project as a sign-in
+         would judge it. A non-human identity, an anonymous account and a
+         delegated token are refused. NOT_FOUND for a request that is unknown,
+         decided or expired; FAILED_PRECONDITION when the server or the project
+         does not serve the provider.
+
+         GetOIDCAuthorization is what the page shows: the application, the
+         scopes it asks for and whether the human must consent.
+      operationId: identity.v1.IdentityService.GetOIDCAuthorization
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.GetOIDCAuthorizationRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.GetOIDCAuthorizationResponse'
   /identity.v1.IdentityService/GetProjectConfig:
     post:
       tags:
@@ -4591,6 +4915,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.GetProjectNonHumanIdentityResponse'
+  /identity.v1.IdentityService/GetProjectOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: GetProjectOIDCClient
+      operationId: identity.v1.IdentityService.GetProjectOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.GetProjectOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.GetProjectOIDCClientResponse'
   /identity.v1.IdentityService/GetProjectSettings:
     post:
       tags:
@@ -5861,6 +6220,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentitySessionsResponse'
+  /identity.v1.IdentityService/ListProjectOIDCClients:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListProjectOIDCClients
+      operationId: identity.v1.IdentityService.ListProjectOIDCClients
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectOIDCClientsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListProjectOIDCClientsResponse'
   /identity.v1.IdentityService/ListProjectUsers:
     post:
       tags:
@@ -7907,6 +8301,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RotateNonHumanIdentityKeyResponse'
+  /identity.v1.IdentityService/RotateProjectOIDCClientSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RotateProjectOIDCClientSecret
+      operationId: identity.v1.IdentityService.RotateProjectOIDCClientSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RotateProjectOIDCClientSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RotateProjectOIDCClientSecretResponse'
   /identity.v1.IdentityService/SendEmailVerification:
     post:
       tags:
@@ -9181,6 +9610,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.UpdateProjectNonHumanIdentityResponse'
+  /identity.v1.IdentityService/UpdateProjectOIDCClient:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: UpdateProjectOIDCClient
+      operationId: identity.v1.IdentityService.UpdateProjectOIDCClient
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.UpdateProjectOIDCClientRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.UpdateProjectOIDCClientResponse'
   /identity.v1.IdentityService/UpdateProjectSettings:
     post:
       tags:
@@ -10309,6 +10773,34 @@ components:
       title: AdminCreateNonHumanIdentityResponse
       additionalProperties: false
       description: 'AdminCreateNonHumanIdentityResponse is AdminCreateNonHumanIdentity''s answer: what CreateNonHumanIdentityResponse carries.'
+    identity.v1.AdminCreateOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        type:
+          title: type
+          $ref: '#/components/schemas/identity.v1.OIDCClientType'
+        settings:
+          title: settings
+          $ref: '#/components/schemas/identity.v1.OIDCClientSettings'
+      title: AdminCreateOIDCClientRequest
+      additionalProperties: false
+    identity.v1.AdminCreateOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+        clientSecret:
+          type: string
+          title: client_secret
+          description: |-
+            client_secret is the confidential client's secret, shown this once;
+             empty for a public client.
+      title: AdminCreateOIDCClientResponse
+      additionalProperties: false
     identity.v1.AdminCreateProjectCredentialRequest:
       type: object
       properties:
@@ -10520,6 +11012,25 @@ components:
           $ref: '#/components/schemas/identity.v1.User'
       title: AdminGetNonHumanIdentityResponse
       additionalProperties: false
+    identity.v1.AdminGetOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+      title: AdminGetOIDCClientRequest
+      additionalProperties: false
+    identity.v1.AdminGetOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+      title: AdminGetOIDCClientResponse
+      additionalProperties: false
     identity.v1.AdminGetProjectAssuranceRequest:
       type: object
       properties:
@@ -10696,6 +11207,35 @@ components:
       title: AdminListNonHumanIdentitySessionsResponse
       additionalProperties: false
       description: 'AdminListNonHumanIdentitySessionsResponse is AdminListNonHumanIdentitySessions''s answer: what ListNonHumanIdentitySessionsResponse carries.'
+    identity.v1.AdminListOIDCClientsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        afterClientId:
+          type: string
+          title: after_client_id
+          description: |-
+            after_client_id is the last client_id of the page before; empty for
+             the first page.
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: 'limit is the page size: 50 when unset, 100 at most.'
+      title: AdminListOIDCClientsRequest
+      additionalProperties: false
+    identity.v1.AdminListOIDCClientsResponse:
+      type: object
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.OIDCClient'
+          title: clients
+      title: AdminListOIDCClientsResponse
+      additionalProperties: false
     identity.v1.AdminListPlatformAdminsRequest:
       type: object
       title: AdminListPlatformAdminsRequest
@@ -11069,6 +11609,35 @@ components:
       type: object
       title: AdminRevokeProjectCredentialResponse
       additionalProperties: false
+    identity.v1.AdminRotateOIDCClientSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+        expectedRevision:
+          type:
+            - integer
+            - string
+          title: expected_revision
+          format: int64
+      title: AdminRotateOIDCClientSecretRequest
+      additionalProperties: false
+    identity.v1.AdminRotateOIDCClientSecretResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+        clientSecret:
+          type: string
+          title: client_secret
+          description: client_secret is the new secret, shown this once.
+      title: AdminRotateOIDCClientSecretResponse
+      additionalProperties: false
     identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest:
       type: object
       properties:
@@ -11288,6 +11857,34 @@ components:
       title: AdminUpdateNonHumanIdentityResponse
       additionalProperties: false
       description: 'AdminUpdateNonHumanIdentityResponse is AdminUpdateNonHumanIdentity''s answer: what UpdateNonHumanIdentityResponse carries.'
+    identity.v1.AdminUpdateOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+        expectedRevision:
+          type:
+            - integer
+            - string
+          title: expected_revision
+          format: int64
+        settings:
+          title: settings
+          $ref: '#/components/schemas/identity.v1.OIDCClientSettings'
+      title: AdminUpdateOIDCClientRequest
+      additionalProperties: false
+    identity.v1.AdminUpdateOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+      title: AdminUpdateOIDCClientResponse
+      additionalProperties: false
     identity.v1.AgeBand:
       type: string
       title: AgeBand
@@ -12340,6 +12937,34 @@ components:
       title: CreateProjectNonHumanIdentityResponse
       additionalProperties: false
       description: 'CreateProjectNonHumanIdentityResponse is CreateProjectNonHumanIdentity''s answer: what CreateNonHumanIdentityResponse carries.'
+    identity.v1.CreateProjectOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        type:
+          title: type
+          $ref: '#/components/schemas/identity.v1.OIDCClientType'
+        settings:
+          title: settings
+          $ref: '#/components/schemas/identity.v1.OIDCClientSettings'
+      title: CreateProjectOIDCClientRequest
+      additionalProperties: false
+    identity.v1.CreateProjectOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+        clientSecret:
+          type: string
+          title: client_secret
+          description: |-
+            client_secret is the confidential client's secret, shown this once;
+             empty for a public client.
+      title: CreateProjectOIDCClientResponse
+      additionalProperties: false
     identity.v1.CreateProjectRequest:
       type: object
       properties:
@@ -12655,6 +13280,31 @@ components:
           title: redirect_uri
           description: Server-validated registered redirect with original state.
       title: DecideNonHumanIdentityAuthorizationResponse
+      additionalProperties: false
+    identity.v1.DecideOIDCAuthorizationRequest:
+      type: object
+      properties:
+        requestId:
+          type: string
+          title: request_id
+        expectedRevision:
+          type:
+            - integer
+            - string
+          title: expected_revision
+          format: int64
+        approve:
+          type: boolean
+          title: approve
+      title: DecideOIDCAuthorizationRequest
+      additionalProperties: false
+    identity.v1.DecideOIDCAuthorizationResponse:
+      type: object
+      properties:
+        redirectUri:
+          type: string
+          title: redirect_uri
+      title: DecideOIDCAuthorizationResponse
       additionalProperties: false
     identity.v1.DeclineNonHumanIdentityTransferRequest:
       type: object
@@ -13237,6 +13887,53 @@ components:
           $ref: '#/components/schemas/identity.v1.OAuthClient'
       title: GetOAuthClientResponse
       additionalProperties: false
+    identity.v1.GetOIDCAuthorizationRequest:
+      type: object
+      properties:
+        requestId:
+          type: string
+          title: request_id
+      title: GetOIDCAuthorizationRequest
+      additionalProperties: false
+    identity.v1.GetOIDCAuthorizationResponse:
+      type: object
+      properties:
+        requestId:
+          type: string
+          title: request_id
+        revision:
+          type:
+            - integer
+            - string
+          title: revision
+          format: int64
+        clientId:
+          type: string
+          title: client_id
+        clientName:
+          type: string
+          title: client_name
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+        consentRequired:
+          type: boolean
+          title: consent_required
+          description: |-
+            consent_required is whether the human must allow the application: the
+             client asks for consent and none covers these scopes at its revision,
+             or the request said prompt=consent. When false the page may decide at
+             once.
+        requestExpiresAtMs:
+          type:
+            - integer
+            - string
+          title: request_expires_at_ms
+          format: int64
+      title: GetOIDCAuthorizationResponse
+      additionalProperties: false
     identity.v1.GetProjectConfigRequest:
       type: object
       properties:
@@ -13302,6 +13999,25 @@ components:
           title: non_human_identity
           $ref: '#/components/schemas/identity.v1.User'
       title: GetProjectNonHumanIdentityResponse
+      additionalProperties: false
+    identity.v1.GetProjectOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+      title: GetProjectOIDCClientRequest
+      additionalProperties: false
+    identity.v1.GetProjectOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+      title: GetProjectOIDCClientResponse
       additionalProperties: false
     identity.v1.GetProjectSettingsRequest:
       type: object
@@ -14491,6 +15207,35 @@ components:
       title: ListProjectNonHumanIdentitySessionsResponse
       additionalProperties: false
       description: 'ListProjectNonHumanIdentitySessionsResponse is ListProjectNonHumanIdentitySessions''s answer: what ListNonHumanIdentitySessionsResponse carries.'
+    identity.v1.ListProjectOIDCClientsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        afterClientId:
+          type: string
+          title: after_client_id
+          description: |-
+            after_client_id is the last client_id of the page before; empty for
+             the first page.
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: 'limit is the page size: 50 when unset, 100 at most.'
+      title: ListProjectOIDCClientsRequest
+      additionalProperties: false
+    identity.v1.ListProjectOIDCClientsResponse:
+      type: object
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.OIDCClient'
+          title: clients
+      title: ListProjectOIDCClientsResponse
+      additionalProperties: false
     identity.v1.ListProjectUsersRequest:
       type: object
       properties:
@@ -15444,6 +16189,129 @@ components:
           description: Product whose current age/admission policy applies. Required for delegation.
       title: OAuthResourceBounds
       additionalProperties: false
+    identity.v1.OIDCClient:
+      type: object
+      properties:
+        clientId:
+          type: string
+          title: client_id
+        type:
+          title: type
+          $ref: '#/components/schemas/identity.v1.OIDCClientType'
+        settings:
+          title: settings
+          $ref: '#/components/schemas/identity.v1.OIDCClientSettings'
+        revision:
+          type:
+            - integer
+            - string
+          title: revision
+          format: int64
+          description: revision advances with every change; an update names the one it read.
+        createdAtMs:
+          type:
+            - integer
+            - string
+          title: created_at_ms
+          format: int64
+        updatedAtMs:
+          type:
+            - integer
+            - string
+          title: updated_at_ms
+          format: int64
+        secretRotatedAtMs:
+          type:
+            - integer
+            - string
+          title: secret_rotated_at_ms
+          format: int64
+          description: |-
+            secret_rotated_at_ms is when the current secret was issued; 0 for a
+             public client.
+      title: OIDCClient
+      additionalProperties: false
+      description: OIDCClient is a registered relying party. It never carries a secret.
+    identity.v1.OIDCClientSettings:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: |-
+            name is shown to humans on the sign-in page: 1-200 characters, trimmed,
+             with no control or invisible formatting character.
+        redirectUris:
+          type: array
+          items:
+            type: string
+          title: redirect_uris
+          description: |-
+            redirect_uris are matched exactly; 1-16 of them, each HTTPS or HTTP on
+             127.0.0.1 or [::1], with no fragment, user info or wildcard.
+        postLogoutRedirectUris:
+          type: array
+          items:
+            type: string
+          title: post_logout_redirect_uris
+          description: |-
+            post_logout_redirect_uris are where RP-initiated logout may return,
+             matched exactly, under the same rules; at most 16.
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+          description: |-
+            scopes are those the client may ask for: openid (required), profile,
+             email, groups and roles.
+        requirePkce:
+          type: boolean
+          title: require_pkce
+          description: |-
+            require_pkce refuses a request without an S256 code_challenge. A public
+             client must set it.
+        requireConsent:
+          type: boolean
+          title: require_consent
+          description: |-
+            require_consent shows the human the scopes and asks them to allow the
+             application once per client revision. Leave it off only for the
+             project's own applications.
+        accessTokenSeconds:
+          type:
+            - integer
+            - string
+          title: access_token_seconds
+          format: int64
+          description: |-
+            access_token_seconds is how long an access token lasts: 60 up to the
+             project's oidc_provider.max_access_token_seconds; 0 selects 3600 or that
+             ceiling, whichever is lower.
+        idTokenSeconds:
+          type:
+            - integer
+            - string
+          title: id_token_seconds
+          format: int64
+          description: 'id_token_seconds is how long an ID token lasts: 60-3600; 0 selects 300.'
+        disabled:
+          type: boolean
+          title: disabled
+          description: |-
+            disabled refuses every request for the client and ends its access
+             tokens.
+      title: OIDCClientSettings
+      additionalProperties: false
+      description: OIDCClientSettings is what a caller sets on a client.
+    identity.v1.OIDCClientType:
+      type: string
+      title: OIDCClientType
+      enum:
+        - OIDC_CLIENT_TYPE_UNSPECIFIED
+        - OIDC_CLIENT_TYPE_CONFIDENTIAL
+        - OIDC_CLIENT_TYPE_PUBLIC
+      description: OIDCClientType is how a client authenticates at the token endpoint.
     identity.v1.ParentalConsentVerificationFactor:
       type: string
       title: ParentalConsentVerificationFactor
@@ -17232,6 +18100,35 @@ components:
           $ref: '#/components/schemas/identity.v1.NonHumanIdentityKey'
       title: RotateNonHumanIdentityKeyResponse
       additionalProperties: false
+    identity.v1.RotateProjectOIDCClientSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+        expectedRevision:
+          type:
+            - integer
+            - string
+          title: expected_revision
+          format: int64
+      title: RotateProjectOIDCClientSecretRequest
+      additionalProperties: false
+    identity.v1.RotateProjectOIDCClientSecretResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+        clientSecret:
+          type: string
+          title: client_secret
+          description: client_secret is the new secret, shown this once.
+      title: RotateProjectOIDCClientSecretResponse
+      additionalProperties: false
     identity.v1.SendEmailVerificationRequest:
       type: object
       properties:
@@ -18359,6 +19256,34 @@ components:
       title: UpdateProjectNonHumanIdentityResponse
       additionalProperties: false
       description: 'UpdateProjectNonHumanIdentityResponse is UpdateProjectNonHumanIdentity''s answer: what UpdateNonHumanIdentityResponse carries.'
+    identity.v1.UpdateProjectOIDCClientRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        clientId:
+          type: string
+          title: client_id
+        expectedRevision:
+          type:
+            - integer
+            - string
+          title: expected_revision
+          format: int64
+        settings:
+          title: settings
+          $ref: '#/components/schemas/identity.v1.OIDCClientSettings'
+      title: UpdateProjectOIDCClientRequest
+      additionalProperties: false
+    identity.v1.UpdateProjectOIDCClientResponse:
+      type: object
+      properties:
+        client:
+          title: client
+          $ref: '#/components/schemas/identity.v1.OIDCClient'
+      title: UpdateProjectOIDCClientResponse
+      additionalProperties: false
     identity.v1.UpdateProjectSettingsRequest:
       type: object
       properties:

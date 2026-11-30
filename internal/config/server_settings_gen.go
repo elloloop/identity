@@ -1108,6 +1108,30 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OAuth",
 	},
 	{
+		Name:        "GATEWAY_OIDC_PROVIDER_ENABLED",
+		Value:       func(c *Config) any { return c.OIDCProviderEnabled },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets projects act as an OpenID Connect provider for their own registered relying parties (ADR-0026): discovery, /oidc/authorize, /oidc/token, /oidc/userinfo and /oidc/end-session.",
+		Category:    "OpenID Connect provider",
+	},
+	{
+		Name:        "GATEWAY_OIDC_PROVIDER_PER_IP",
+		Value:       func(c *Config) any { return c.OIDCProviderPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "60",
+		Description: "is the per-address budget, per rate-limit window, of the browser-facing OpenID Connect endpoints: authorize, userinfo and end-session.",
+		Category:    "OpenID Connect provider",
+	},
+	{
+		Name:        "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP",
+		Value:       func(c *Config) any { return c.OIDCProviderTokenPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "30",
+		Description: "is the per-address budget, per rate-limit window, of the OpenID Connect token endpoint, where a client secret or a code could be guessed.",
+		Category:    "OpenID Connect provider",
+	},
+	{
 		Name:        "GATEWAY_OTEL_DEPLOYMENT_ENV",
 		Value:       func(c *Config) any { return c.OTelDeploymentEnv },
 		Type:        SettingTypeString,
@@ -2263,6 +2287,9 @@ const (
 	EnvOauthOidcProviderKey                              = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
 	EnvOauthOidcScopes                                   = "GATEWAY_OAUTH_OIDC_SCOPES"
 	EnvOauthPrompt                                       = "GATEWAY_OAUTH_PROMPT"
+	EnvOidcProviderEnabled                               = "GATEWAY_OIDC_PROVIDER_ENABLED"
+	EnvOidcProviderPerIp                                 = "GATEWAY_OIDC_PROVIDER_PER_IP"
+	EnvOidcProviderTokenPerIp                            = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP"
 	EnvOtelDeploymentEnv                                 = "GATEWAY_OTEL_DEPLOYMENT_ENV"
 	EnvOtelEnabled                                       = "GATEWAY_OTEL_ENABLED"
 	EnvOtelExporterEndpoint                              = "GATEWAY_OTEL_EXPORTER_ENDPOINT"

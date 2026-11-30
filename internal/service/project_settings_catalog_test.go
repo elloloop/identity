@@ -636,6 +636,9 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"non_human_identities.dormant_suspend_days":              strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().Dormant/(24*time.Hour)), 10),
 		"non_human_identities.orphan_grace_days":                 strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().OrphanGrace/(24*time.Hour)), 10),
 
+		"oidc_provider.sign_in_max_age_seconds":  seconds(ProjectOIDCProviderConfig{}.signInMaxAge()),
+		"oidc_provider.max_access_token_seconds": strconv.FormatInt(ProjectOIDCProviderConfig{}.maxAccessTokenSeconds(), 10),
+
 		"console.max_projects_per_account":         strconv.Itoa(ProjectConsoleConfig{}.maxProjectsPerAccount()),
 		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
 		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
