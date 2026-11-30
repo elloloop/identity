@@ -69,12 +69,12 @@ func (s *ProjectConsoleService) admitNonHumanIdentities(ctx context.Context, cal
 	if err != nil {
 		return nil, NonHumanIdentityCaller{}, err
 	}
-	projectCtx, _, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
+	projectCtx, admitted, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
 	if err != nil {
 		return nil, NonHumanIdentityCaller{}, err
 	}
 	principal := consolePrincipal{
-		accountID: call.CallerID, reauthMaxAge: caller.settings.reauthenticationMaxAge(),
+		accountID: call.CallerID, projectRole: admitted.project.Role, reauthMaxAge: caller.settings.reauthenticationMaxAge(),
 		standing: func() error {
 			_, err := s.requireMember(ctx, call.CallerID, call.ProjectID)
 			return err

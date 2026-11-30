@@ -43,6 +43,9 @@ type NonHumanIdentityCaller struct {
 type consolePrincipal struct {
 	// accountID is the console account, the actor of the call's records.
 	accountID string
+	// projectRole is the account's role in the project it acts on
+	// (ProjectRoleOwner or ProjectRoleAdmin), the rank it answers with.
+	projectRole string
 	// sessionLive reports that the console session the call came from was
 	// read and is still held and unrevoked.
 	sessionLive bool
@@ -162,16 +165,18 @@ var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least t
 // mayExtendReach reports whether the caller may widen what identity can do:
 // add a key, hand it on, reactivate it, widen its networks or raise its role.
 // Nobody extends the reach of an identity whose effective role is above
-// their own: the operator may, and so may a console member, an owner or admin
-// of the project who holds no account in it to rank; anyone else must hold,
-// in the project and in every tenant where the identity holds an admin role,
-// a role at least the identity's. A caller below it may still narrow it: revoke a key, end a
-// session, suspend it.
+// their own, in the project or in any tenant where it holds an admin role.
+// Only the operator is exempt. A console member ranks in the project as its
+// membership role does, but holds no account in the project and so is a
+// member of none of its tenants: an identity that holds an admin role in a
+// tenant is beyond its reach, as it is beyond a project admin who is no
+// member of that tenant. A caller below the identity may still narrow it:
+// revoke a key, end a session, suspend it.
 func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
-	if a.isOperator() || a.isConsole() {
+	if a.isOperator() {
 		return true, nil
 	}
-	if roleRank(effectiveRole(ctx, a.account)) < roleRank(effectiveRole(ctx, identity)) {
+	if roleRank(a.projectRank(ctx)) < roleRank(effectiveRole(ctx, identity)) {
 		return false, nil
 	}
 	if !adminRolesAllowed(ctx) || s.tenantSelection == nil {
@@ -186,6 +191,9 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		if roleRank(t.Role) <= roleRank(RoleMember) {
 			continue
 		}
+		if a.account == nil {
+			return false, nil
+		}
 		mine, err := s.tenantSelection.GetActiveTenantForUser(ctx, projectID, t.TenantID, a.account.ID, emailDomain(a.account.Email))
 		if err != nil {
 			return false, fmt.Errorf("read the caller's tenant: %w", err)
@@ -195,6 +203,15 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		}
 	}
 	return true, nil
+}
+
+// projectRank is the role the caller ranks with in the project: its account's
+// effective role, or a console member's membership role.
+func (a nonHumanIdentityAuthority) projectRank(ctx context.Context) string {
+	if a.isConsole() {
+		return a.console.projectRole
+	}
+	return effectiveRole(ctx, a.account)
 }
 
 // requireReach refuses, audited, a caller who may not widen identity's reach.
