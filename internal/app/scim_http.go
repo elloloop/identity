@@ -439,8 +439,8 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 		fields["status"] = status
 	}
 	unverified := unverifyOnEmailChange(fields, existing, email)
-	if err := s.repo.UpdateUser(ctx, id, fields); err != nil {
-		return scim.User{}, mapStoreErr(err)
+	if err := s.writeUser(ctx, existing, fields, changesStatus); err != nil {
+		return scim.User{}, err
 	}
 	if unverified {
 		s.auditEmailUnverified(ctx, existing)
@@ -465,6 +465,25 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 	// and a true on a previously-deactivated account reactivates.
 	s.emitUserChange(ctx, !u.Active, changesStatus && u.Active, updated)
 	return toSCIMUser(updated), nil
+}
+
+// writeUser stores fields on existing, the account as the write read it. A
+// write that changes the account's status holds only while the account still
+// has the status the write decided from: another writer may have scheduled its
+// deletion, put it behind a parental-consent hold, merged it away or
+// deactivated it since, and a status written over that undoes it. A lost race
+// is scim.ErrChanged with nothing written, the same refusal the admin
+// reactivation gives. A write that leaves the status alone cannot undo a
+// status change, so it needs no such hold.
+func (s *repoSCIMStore) writeUser(ctx context.Context, existing *service.User, fields map[string]any, changesStatus bool) error {
+	if !changesStatus {
+		return mapStoreErr(s.repo.UpdateUser(ctx, existing.ID, fields))
+	}
+	err := s.repo.UpdateUserIfStatus(ctx, existing.ID, existing.Status, fields)
+	if errors.Is(err, service.ErrAccountChanged) {
+		return fmt.Errorf("%w: the account changed while it was being updated; read it again and retry", scim.ErrChanged)
+	}
+	return mapStoreErr(err)
 }
 
 // unverifyOnEmailChange marks the account's email unverified when a SCIM write
@@ -567,9 +586,10 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 		}
 		fields["name"] = name
 	}
-	deactivate, reactivating := false, false
+	deactivate, reactivating, changesStatus := false, false, false
 	if patch.Active != nil {
-		status, changesStatus := scimStatusChange(existing.Status, *patch.Active)
+		var status string
+		status, changesStatus = scimStatusChange(existing.Status, *patch.Active)
 		if changesStatus {
 			fields["status"] = status
 		}
@@ -579,8 +599,8 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 	// Stamp updated_at so meta.lastModified reflects the change.
 	fields["updated_at"] = time.Now().UnixMilli()
 
-	if err := s.repo.UpdateUser(ctx, id, fields); err != nil {
-		return scim.User{}, mapStoreErr(err)
+	if err := s.writeUser(ctx, existing, fields, changesStatus); err != nil {
+		return scim.User{}, err
 	}
 	if unverified {
 		s.auditEmailUnverified(ctx, existing)

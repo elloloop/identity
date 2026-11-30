@@ -42,6 +42,9 @@ type scimFakeRepo struct {
 	// updatedFields is what the last UpdateUser wrote, so a test can assert
 	// that a status was, or was not, part of it.
 	updatedFields map[string]any
+	// expectedStatus is the status the last status-changing write held to, nil
+	// when the write was unconditional.
+	expectedStatus *string
 }
 
 // WithProject keeps the injected values on the scoped repository.
@@ -62,6 +65,13 @@ func (r *scimFakeRepo) UpdateUser(_ context.Context, _ string, fields map[string
 	r.updateCalled = true
 	r.updatedFields = fields
 	return r.errUpdate
+}
+
+// UpdateUserIfStatus records the status the write held to, so a test can
+// assert a status change was conditional on the status SCIM read.
+func (r *scimFakeRepo) UpdateUserIfStatus(ctx context.Context, id, expectStatus string, fields map[string]any) error {
+	r.expectedStatus = &expectStatus
+	return r.UpdateUser(ctx, id, fields)
 }
 
 func (r *scimFakeRepo) DeleteUser(context.Context, string) error {
