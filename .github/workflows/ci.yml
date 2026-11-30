@@ -259,9 +259,12 @@ jobs:
           cache: true
 
       - name: go test -tags="integration sqlite"
+        # Every test boots a fresh SQLite database and applies every
+        # migration under -race; 300s, as the realpostgres suites have, since
+        # the 180s that fit v5's migrations no longer fits v6's.
         run: |
           if compgen -G "tests/integration/*.go" > /dev/null; then
-            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
+            go test -tags="integration sqlite" -race -timeout=300s ./tests/integration/...
           else
             echo "no integration tests under tests/integration — skipping"
           fi
