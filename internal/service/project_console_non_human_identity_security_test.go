@@ -195,3 +195,46 @@ func TestConsoleSession_ExpiredIsRefusedForKeyEnrollment(t *testing.T) {
 		t.Fatalf("an expired console session stored %d keys", len(keys))
 	}
 }
+
+// tenantRoles answers the tenants an account holds a role in, for the
+// reach rule: roles[userID][tenantID] is the account's role there.
+type tenantRoles map[string]map[string]string
+
+func (r tenantRoles) ListActiveTenantsForUser(_ context.Context, _, userID, _ string) ([]*UserTenant, error) {
+	var out []*UserTenant
+	for tenantID, role := range r[userID] {
+		out = append(out, &UserTenant{TenantID: tenantID, Role: role})
+	}
+	return out, nil
+}
+
+func (r tenantRoles) GetActiveTenantForUser(_ context.Context, _, tenantID, userID, _ string) (*UserTenant, error) {
+	role, ok := r[userID][tenantID]
+	if !ok {
+		return nil, nil
+	}
+	return &UserTenant{TenantID: tenantID, Role: role}, nil
+}
+
+// A console member answers for the project, not for the tenants in it: an
+// identity that is an owner or admin of a tenant the member is no member of
+// is beyond the member's reach, as it is beyond a project admin's. The
+// member may still narrow it (revoke its keys), and the operator alone may
+// widen it.
+func TestConsoleNonHumanIdentityReach_StopsAtATenantAdminIdentity(t *testing.T) {
+	f := newNonHumanIdentityConsoleFixture(t)
+	f.projects.byID[testUsersProject].NonHumanIdentities = ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
+	f.auth.WithTenantSelection(tenantRoles{f.identity.ID: {"tenant-customer": RoleOwner}})
+	f.openConsoleSession(true)
+
+	_, err := f.svc.AddProjectNonHumanIdentityKey(consoleCtx(), f.call(), NonHumanIdentityKeyRequest{
+		IdentityID: f.identity.ID, Name: "ci", Algorithm: NonHumanIdentityKeyEdDSA, PublicKey: f.publicKeyUnchecked(),
+	})
+	if err == nil {
+		t.Fatalf("a console member added a key to an identity that owns a tenant the member is no member of")
+	}
+	keys, _ := f.target.ListNonHumanIdentityKeys(consoleCtx(), f.identity.ID)
+	if len(keys) != 0 {
+		t.Fatalf("the refused enrollment stored %d keys", len(keys))
+	}
+}
