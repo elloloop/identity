@@ -91,7 +91,8 @@ func TestConsoleNonHumanIdentityReceipts_EndWithTheMembership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := f.members.RemoveProjectMember(ctx, testUsersProject, testConsoleSecond); err != nil {
+	// The operator ends the membership, the only way one ends.
+	if err := f.svc.removeMember(ctx, testUsersProject, testConsoleSecond, ""); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	if _, err := f.svc.CreateProjectNonHumanIdentity(ctx, f.callAs(testConsoleSecond), "Builder", "", testIdentityPeer, "kept-request"); err == nil {

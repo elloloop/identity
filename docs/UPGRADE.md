@@ -123,6 +123,16 @@ there is one authorization for all three.
   and the project's `non_human_identities.enrollment_reauth_max_age_seconds`.
   A console account without a second factor is refused with
   `second_factor_required`.
+- **On by default for owners.** Where the server enables non-human
+  identities (`GATEWAY_AGENTS_ENABLED`), every owner of a project gets every
+  one of the actions above except `delete` in its console until the host
+  narrows the list. To keep owners away from service credentials, set
+  `console.owner_non_human_identity_actions` in the developer project's
+  config to the actions to allow, or to `[]` for none.
+- **A console member's creation is re-checked in the write**, and a session
+  past a refresh token's life no longer enrolls a key, for a console member or
+  a person of the project: a session record carries no expiry, so it is held
+  to the life its grants are.
 - **Roles.** An identity's `User.effective_role` is the role it acts with in
   the project, filled on every identity a console RPC answers with. The page
   shows a held admin role the project does not allow as `admin (inactive)`.

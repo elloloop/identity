@@ -128,6 +128,17 @@ func (c NonHumanIdentityCaller) creationStanding() func() error {
 	return c.console.standing
 }
 
+// sessionPastLife reports a session older than a refresh token lives. A
+// session record carries no expiry and nothing revokes it when its refresh
+// chain lapses, so a store read that finds it unrevoked does not say it is
+// still held: the key enrollment, which a session's second factor approves
+// for good, holds it to the life a session's grants are held to
+// (AgentOAuthService.grantExpiry). A session whose start is unknown is not
+// judged by it.
+func (s *AuthService) sessionPastLife(session *SessionRecord) bool {
+	return session.CreatedAtMs > 0 && s.nowMs() >= session.CreatedAtMs+s.cfg.RefreshExpiry().Milliseconds()
+}
+
 // EndConsoleCreations ends the replay of the creations a console account made
 // in the request's project, when its membership of the project ends.
 func (s *AuthService) EndConsoleCreations(ctx context.Context, accountID string) error {

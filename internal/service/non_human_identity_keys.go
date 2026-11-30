@@ -133,7 +133,7 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 	if err != nil {
 		return fmt.Errorf("read the caller's session: %w", err)
 	}
-	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID {
+	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID || s.sessionPastLife(session) {
 		return refuse("session_ended", ErrNonHumanIdentityReauthenticationRequired)
 	}
 	if !signedInWithin(time.UnixMilli(s.nowMs()), c.SignIn.AuthTimeSec, maxAge) {
