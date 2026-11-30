@@ -39,6 +39,9 @@ type scimFakeRepo struct {
 	// did not, so asserting the error alone proves nothing.
 	updateCalled bool
 	deleteCalled bool
+	// updatedFields is what the last UpdateUser wrote, so a test can assert
+	// that a status was, or was not, part of it.
+	updatedFields map[string]any
 }
 
 // WithProject keeps the injected values on the scoped repository.
@@ -55,8 +58,9 @@ func (r *scimFakeRepo) CreateUser(context.Context, *service.User) (string, error
 	return "new-id", nil
 }
 
-func (r *scimFakeRepo) UpdateUser(context.Context, string, map[string]any) error {
+func (r *scimFakeRepo) UpdateUser(_ context.Context, _ string, fields map[string]any) error {
 	r.updateCalled = true
+	r.updatedFields = fields
 	return r.errUpdate
 }
 
