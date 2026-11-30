@@ -29,15 +29,13 @@ var projectSettingChanges = map[string]struct {
 	// console is read by the project console alone, from the developer
 	// project's config: what a project's owners may do there. No agent
 	// owner's admission, and no account's sign-in, reads it.
-	"console":        {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
-	"cors":           {`{"allowed_origins":["https://app.example.test"]}`, false},
-	"email_delivery": {`{"disabled":true}`, false},
-	"guardian":       {`{"require_step_up":true}`, false},
-	"jurisdictions":  {`{"default":"US"}`, true},
-	"login":          {`{"allowed_methods":"password"}`, true},
-	// non_human_identities is not yet exempted by a migration, so a change to
-	// it revokes the project's agent authorizations like any other setting.
-	"non_human_identities": {`{"max_per_owner":5}`, true},
+	"console":              {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
+	"cors":                 {`{"allowed_origins":["https://app.example.test"]}`, false},
+	"email_delivery":       {`{"disabled":true}`, false},
+	"guardian":             {`{"require_step_up":true}`, false},
+	"jurisdictions":        {`{"default":"US"}`, true},
+	"login":                {`{"allowed_methods":"password"}`, true},
+	"non_human_identities": {`{"max_per_owner":5}`, false},
 	"oauth":                {`{"google":{"client_id":"acme"}}`, true},
 	"passkey":              {`{"rp_id":"example.test"}`, true},
 	"phone":                {`{"allowed_calling_codes":["+1"]}`, false},
