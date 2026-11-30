@@ -142,10 +142,28 @@ factor, read from the store.
 - A session in a tenant ends with the identity's membership of it: whatever
   suspends or removes the member, or suspends or deletes the tenant, ends it
   in the same transaction (triggers on the memberships and tenants), and a
-  renewal checks the membership again.
-- An identity's token is refused on a human's own calls that would attach a
-  sign-in method or an address to it, or change or end the account; its
-  owner, a project admin or the operator change it through the calls below.
+  renewal checks the membership again. A session in a tenant opens only
+  while, in the transaction that stores it, the tenant may act and the
+  membership is active, both read with a share lock, the tenant first, as a
+  tenant's deletion takes them: a change that committed first is seen, and
+  one that comes later waits and then ends the new session. A sign-in that
+  meets a concurrent change Postgres had to break is refused like any other.
+- **The gate is default-deny.** An identity's access token reaches only a
+  short list of calls: its own (its sessions, sign-out, its tenants, the
+  assertion calls), a tenant admin's calls on members and invitations (which
+  the membership service judges again), and, while its role is admin, a
+  project admin's user and group calls that hand it no credential for
+  another account. Every other call, and any call added later, refuses it
+  before its handler runs, with `PERMISSION_DENIED` and a
+  `non_human_identity_call_refused` record naming the identity and the call
+  and nothing of the request. The gate reads the caller's kind and role only
+  from what the auth middleware verified, in the request's context, never
+  from a header; over native gRPC, from the account. It decides by kind: a
+  human's, or none (a human's token from before tokens carried one), passes;
+  a non-human identity's is held to the list; any other kind is refused. The
+  service refuses the human-only calls to an identity as well, should one
+  ever be reached. Its owner, a project admin or the operator change it
+  through the calls below.
 - Signing out and revoking sessions work as they do for a human: `Logout`,
   `RevokeSession`, `RevokeAllSessions` and `ListMySessions` serve the
   identity itself, and `ListNonHumanIdentitySessions` and
@@ -165,9 +183,15 @@ call that acts on one goes through it.
   controls they have over a human member: suspend, restore, remove, set its
   tenant role. They add X to the tenant by its id; there is no invitation,
   since X has no mailbox.
-- Groups take X by id. The admin user listing includes non-human identities
-  and filters by kind. The directory lookup and SCIM still leave them out:
-  they have no email.
+- Groups take X by id. The admin user listing filters by kind (humans, the
+  default; non-human identities; or every kind). The directory lookup and
+  SCIM still leave them out: they have no email.
+- Every change to X goes through the chokepoint, whichever call names it. A
+  project admin's generic user calls (deactivate, reactivate, delete, update,
+  quota) on X answer `FAILED_PRECONDITION` and point to X's own controls,
+  so the reach rule, X's audit events and its owner's notice always apply.
+- Responses that return X carry `effective_role`, the role it acts with
+  (below); a human's is always its role.
 
 **Nobody gives a role above their own.** The plan this ADR records let an
 owner set X's role as a project admin can. An owner who is an ordinary member
@@ -178,9 +202,16 @@ operator), and is refused for everyone unless the project's
 
 A non-human identity has authority over no other. It creates none, owns none,
 accepts no transfer, adds and revokes no key but by rotating its own, and is
-never a platform admin. As a tenant's owner or admin it acts on human members
+never a platform admin. No call, generic or not, lets a non-human caller act
+on a non-human target. As a tenant's owner or admin it acts on human members
 as a human admin does, but on no non-human identity, and it never moves the
-tenant's ownership.
+tenant's ownership. It is handed no credential for another account: it
+invites nobody, sets no temporary password and resets no password, and an
+invitation it issues as a tenant admin grants member alone.
+
+**No invitation grants ownership, or more than its inviter holds.** Ownership
+moves only by transfer. An invitation's role is at most the inviter's own,
+in the tenant and in the project alike.
 
 **An admin role holds only while it is allowed.** While the project's
 `allow_admin_roles` is off, an identity acts as a member everywhere, in every
@@ -217,7 +248,11 @@ authority and the human must still have it.
   for the project's `orphan_grace_days`, then is suspended unless someone has
   taken it over. A project admin's transfer of an unowned identity takes
   effect at once; any other transfer still needs the recipient's consent.
-- Suspending the owner does not suspend X. The kill switch does, when asked.
+- Suspending the owner does not suspend X, nor does a tenant's suspension,
+  removal or reset of an owner it manages. The kill switch does, when asked:
+  an owner or admin of the tenant that manages the owner may run the
+  owner-scoped kill switch for the identities that owner owns, recorded as
+  the other kill switches are.
 
 ### 10. Settings
 
