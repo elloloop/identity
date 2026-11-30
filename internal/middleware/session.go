@@ -386,6 +386,63 @@ func (r *RevokingSessionRepository) ApplyAccountMerge(ctx context.Context, m ser
 	return err
 }
 
+// refusedBeforeWriting reports whether a non-human identity store refused a
+// call before it wrote anything, so it ended no session.
+func refusedBeforeWriting(err error) bool {
+	return errors.Is(err, service.ErrNotFound) || errors.Is(err, service.ErrInvalidArgument)
+}
+
+// invalidateEnded drops the cached state of the sessions a call ended, or
+// every entry when the call failed after it may have written.
+func (r *RevokingSessionRepository) invalidateEnded(sids []string, err error) {
+	switch {
+	case err == nil:
+		for _, sid := range sids {
+			r.cache.Invalidate(sid)
+		}
+	case !refusedBeforeWriting(err):
+		r.cache.InvalidateAll()
+	}
+}
+
+// RevokeNonHumanIdentityKey ends the sessions the key opened with it, so it
+// drops their cache entries.
+func (r *RevokingSessionRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID, keyID, reason string) (service.NonHumanIdentityKeyRevocation, error) {
+	out, err := r.Repository.RevokeNonHumanIdentityKey(ctx, identityID, keyID, reason)
+	r.invalidateEnded(out.EndedSessions, err)
+	return out, err
+}
+
+// RevokeNonHumanIdentitySessions drops the cache entries of the sessions it
+// ended.
+func (r *RevokingSessionRepository) RevokeNonHumanIdentitySessions(ctx context.Context, identityID, sid string) ([]string, error) {
+	ended, err := r.Repository.RevokeNonHumanIdentitySessions(ctx, identityID, sid)
+	r.invalidateEnded(ended, err)
+	return ended, err
+}
+
+// SuspendNonHumanIdentities ends every session of the identities it
+// suspends, which it does not name one by one, so it drops every cached
+// entry when it suspended any.
+func (r *RevokingSessionRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string) ([]string, error) {
+	ids, err := r.Repository.SuspendNonHumanIdentities(ctx, ownerUserID)
+	if len(ids) > 0 || err != nil {
+		r.cache.InvalidateAll()
+	}
+	return ids, err
+}
+
+// SweepNonHumanIdentities ends the sessions of the identities it suspends
+// and deletes the session records of ended sessions, neither named one by
+// one, so it drops every cached entry unless it refused its arguments.
+func (r *RevokingSessionRepository) SweepNonHumanIdentities(ctx context.Context, policy service.NonHumanIdentitySweepPolicy, limit int) (service.NonHumanIdentitySweep, error) {
+	swept, err := r.Repository.SweepNonHumanIdentities(ctx, policy, limit)
+	if !refusedBeforeWriting(err) {
+		r.cache.InvalidateAll()
+	}
+	return swept, err
+}
+
 // SessionAuthMiddleware verifies JWT Bearer tokens AND consults the
 // session cache when the token carries a `sid` claim. This is the
 // drop-in replacement for AuthMiddleware when mode=session is on.
@@ -427,6 +484,9 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 						return
 					}
 					if err == nil {
+						if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
+							return
+						}
 						if claims.SID != "" {
 							state, lookupErr := cache.Lookup(r.Context(), claims.SID)
 							if lookupErr == nil && state == SessionStateActive {
@@ -455,6 +515,9 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 			claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 			if err != nil {
 				writeTokenRefusal(w, err)
+				return
+			}
+			if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
 				return
 			}
 			// A purpose token never authenticates a request:

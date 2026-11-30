@@ -35,6 +35,9 @@ import (
 // With age-gating disabled the market is stored and audited but has no status
 // effect, and no band is derived.
 func (s *AuthService) SetAccountMarket(ctx context.Context, userID, market string) (*User, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, err
+	}
 	if userID == "" {
 		return nil, ErrUnauthenticated
 	}

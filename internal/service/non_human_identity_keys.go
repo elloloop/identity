@@ -99,14 +99,15 @@ func (s *AuthService) keyLifetime(ctx context.Context, expiresAt time.Time) (tim
 }
 
 // requireEnrollmentSession holds a human's, a platform admin's or a console
-// member's key enrollment to the one approval a human gives (ADR-0025, G2):
-// no recovery hold on the session, a session the store still holds, a
-// sign-in within the project's enrollment_reauth_max_age_seconds, and a
-// second factor proved on that session. The admin secret, a machine
-// credential, is held to none of them; a platform admin's session was
-// already checked by authorize, and is held here to the project's window too,
-// the stricter of the two applying. A console member's session is read by the
-// console service (requireConsoleEnrollment).
+// member's key enrollment to the one approval a human gives (ADR-0025, G2),
+// beyond the recovery hold every change is held to
+// (admitNonHumanIdentityCaller): a session the store still holds, a sign-in
+// within the project's enrollment_reauth_max_age_seconds, and a second factor
+// proved on that session. The admin secret, a machine credential, is held to
+// none of them; a platform admin's session was already checked by authorize,
+// and is held here to the project's window too, the stricter of the two
+// applying. A console member's session is read by the console service
+// (requireConsoleEnrollment).
 func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanIdentityCaller, op agentOperation, identityID string) error {
 	if c.isOperator() && c.operator.staff == nil {
 		return nil
@@ -124,9 +125,6 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 	}
 	if c.isConsole() {
 		return s.requireConsoleEnrollment(ctx, c, op, identityID, maxAge)
-	}
-	if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
-		return refuse("recovery_hold", err)
 	}
 	if c.SignIn.SessionID == "" {
 		return refuse("no_session", ErrNonHumanIdentityReauthenticationRequired)
@@ -172,7 +170,7 @@ func (s *AuthService) requireConsoleEnrollment(ctx context.Context, c NonHumanId
 	return nil
 }
 
-var nonHumanIdentityOpAddKey = agentOperation{audit.EventNonHumanIdentityKeyAdded}
+var nonHumanIdentityOpAddKey = agentOperation{event: audit.EventNonHumanIdentityKeyAdded}
 
 // AddNonHumanIdentityKey adds a key a non-human identity will sign in with:
 // the one approval a human gives. Its owner, a project admin or the operator
@@ -186,6 +184,9 @@ func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIden
 		return nil, err
 	}
 	if err := s.requireEnrollmentSession(ctx, c, op, identity.ID); err != nil {
+		return nil, err
+	}
+	if err := s.requireReach(ctx, op, authority, identity); err != nil {
 		return nil, err
 	}
 	if !isActiveStatus(identity.Status) {
@@ -233,7 +234,7 @@ func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIden
 // ListNonHumanIdentityKeys returns an identity's keys, those that have
 // stopped included until the sweep deletes them, newest first.
 func (s *AuthService) ListNonHumanIdentityKeys(ctx context.Context, c NonHumanIdentityCaller, identityID string) ([]*NonHumanIdentityKey, error) {
-	op := agentOperation{audit.EventNonHumanIdentityKeysListed}
+	op := agentOperation{event: audit.EventNonHumanIdentityKeysListed, read: true}
 	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return nil, err
@@ -254,7 +255,7 @@ func (s *AuthService) ListNonHumanIdentityKeys(ctx context.Context, c NonHumanId
 // ends the sessions it opened. A key that has stopped keeps its time and
 // reason.
 func (s *AuthService) RevokeNonHumanIdentityKey(ctx context.Context, c NonHumanIdentityCaller, identityID, keyID, reason string) (*NonHumanIdentityKey, error) {
-	op := agentOperation{audit.EventNonHumanIdentityKeyRevoked}
+	op := agentOperation{event: audit.EventNonHumanIdentityKeyRevoked}
 	if reason == "" {
 		reason = NonHumanIdentityKeyRevoked
 	}

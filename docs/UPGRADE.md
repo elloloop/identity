@@ -2,6 +2,108 @@
 
 ## Next — v6.0.0: non-human identities sign in by themselves
 
+### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_AGENTS_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`**)
+
+A non-human identity (an agent account) holds its own keys, ES256 or EdDSA,
+and signs in with a one-minute assertion its key signs (ADR-0025). A human
+with authority over it approves each first key once; from then on it is an
+identity like any other, with its own sessions, status, role and
+memberships. There is no refresh token: it renews with a new signature.
+
+#### Before you upgrade
+
+1. **Where `GATEWAY_AGENTS_ENABLED=true`**, set
+   `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`. Without them
+   the server refuses to start.
+2. **Remove `GATEWAY_AGENTS_MAX_PER_OWNER`.** The cap is the project setting
+   `non_human_identities.max_per_owner` (default 25). A server that still
+   finds the variable refuses to start.
+3. **Plan the enrollment of a key for each identity.** The keys of v5's
+   provisioning service are dropped by the migration, with its approvals,
+   challenges and provisioner credentials; the accounts survive without
+   keys. A human with authority over each identity (its owner or a project
+   admin, signed in within `enrollment_reauth_max_age_seconds` with a second
+   factor), or the operator, adds its key with `AddNonHumanIdentityKey` or
+   `AdminAddNonHumanIdentityKey`. See `examples/non-human-identity`.
+4. **Check what reads a token's `kind`.** Every access token now carries
+   `kind`: `person` for a human and `agent` for a non-human identity. An
+   application that treats an absent `kind` as a human still reads a human's
+   token correctly.
+5. Apply the migrations and roll out the server.
+
+#### What changes
+
+- **The owner answers for an identity and does not run it.** Suspending,
+  deprovisioning or deleting the owner, or the owner's loss of email
+  verification, admission or identity verification, no longer ends or
+  refuses the identity's own sessions. Deleting the owner starts the
+  identity's `orphan_grace_days`, after which the sweep suspends it unless it
+  was transferred. The kill switch (`SuspendNonHumanIdentities`, owner scope)
+  suspends an owner's identities on request. Delegated OAuth still holds the
+  human to their standing.
+- **A non-human identity never holds a refresh-token session.** A refresh
+  token, or any human sign-in, into one is refused (`PERMISSION_DENIED`), and
+  its session is ended.
+- **Its token is refused on a human's own calls** that would attach a
+  sign-in method or an address, or change or end the account
+  (`FAILED_PRECONDITION`): ChangePassword, RequestEmailChange, passkey
+  registration, phone verification, DeleteMyAccount, UpdateProfile,
+  SetAccountMarket, LinkIdentity, BeginReauthentication,
+  CreateManagedChildAccount, GrantParentalConsent and SendEmailVerification.
+  Password reset sends nothing to one. ListMySessions, RevokeSession,
+  RevokeAllSessions (with no password) and Logout (the session its token
+  names) serve its own sessions.
+- **Its sessions in a tenant end with its membership**: a suspension or
+  removal of the member, or the tenant's suspension or deletion, ends them
+  in the same transaction.
+- **The operator reaches every control** through new `Admin*NonHumanIdentity*`
+  calls that name their project, admitted by the admin secret or a platform
+  admin's token.
+- **An admin role takes effect only while the project's `allow_admin_roles`
+  is on**; switched off, the identity acts, and is minted, as a member, and
+  its stored role is kept. Nobody gives a role above their own, and nobody
+  widens the reach of an identity whose role is above their own.
+
+#### What is added
+
+- **RPCs** on `IdentityService`: `SignInNonHumanIdentity`,
+  `RenewNonHumanIdentitySession` and `RotateNonHumanIdentityKey`, which an
+  assertion alone authenticates; `AddNonHumanIdentityKey`,
+  `ListNonHumanIdentityKeys`, `RevokeNonHumanIdentityKey`,
+  `ListNonHumanIdentitySessions`, `RevokeNonHumanIdentitySessions`,
+  `SetNonHumanIdentityRole`, `SetNonHumanIdentityAllowedNetworks`,
+  `SuspendNonHumanIdentities` and `AddNonHumanIdentityTenantMember`; and the
+  operator's `AdminCreateNonHumanIdentity`, `AdminListNonHumanIdentities`,
+  `AdminGetNonHumanIdentity`, `AdminUpdateNonHumanIdentity`,
+  `AdminDeactivateNonHumanIdentity`, `AdminReactivateNonHumanIdentity`,
+  `AdminDeleteNonHumanIdentity`, `AdminTransferNonHumanIdentity`,
+  `AdminAddNonHumanIdentityKey`, `AdminListNonHumanIdentityKeys`,
+  `AdminRevokeNonHumanIdentityKey`, `AdminListNonHumanIdentitySessions`,
+  `AdminRevokeNonHumanIdentitySessions`, `AdminSetNonHumanIdentityRole`,
+  `AdminSetNonHumanIdentityAllowedNetworks`,
+  `AdminSuspendNonHumanIdentities` and
+  `AdminAddNonHumanIdentityTenantMember`.
+- **Project settings**, section `non_human_identities`: `who_may_create`,
+  `max_per_owner`, `key_max_lifetime_days`, `self_rotation`,
+  `rotation_overlap_hours`, `enrollment_reauth_max_age_seconds`,
+  `access_token_seconds`, `dormant_suspend_days`, `orphan_grace_days` and
+  `allow_admin_roles`. A change to the section revokes no delegated grant.
+- **Server settings**: `GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP`
+  (default 120 per window, per call surface) and
+  `GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY` (default 30 per
+  window, counted once an assertion's signature verifies). Neither can be
+  switched off.
+- **Audit events**: `non_human_identity_key_added`,
+  `non_human_identity_key_revoked`, `non_human_identity_key_rotated`,
+  `non_human_identity_keys_listed`, `non_human_identity_signed_in`,
+  `non_human_identity_sign_in_refused`, `non_human_identity_session_renewed`,
+  `non_human_identity_sessions_listed`, `non_human_identity_sessions_revoked`,
+  `non_human_identity_role_set`, `non_human_identity_allowed_networks_set`,
+  `non_human_identities_suspended`, `non_human_identity_kill_switch` and
+  `tenant_admin_refused`.
+- **User fields** on a non-human identity: `allowed_networks`,
+  `unowned_since` and `last_active_at`.
+
 ### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
 
 A member of a project manages its non-human identities from the console:

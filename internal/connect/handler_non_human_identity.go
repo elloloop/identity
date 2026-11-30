@@ -118,6 +118,13 @@ func suspensionFromProto(m *identitypb.SuspendNonHumanIdentitiesRequest) service
 	}
 }
 
+// AccountKindAndRole is the kind and effective role of the caller's account,
+// for a transport that judges a non-human identity's call from the account
+// rather than a token (the native gRPC bridge).
+func (h *IdentityHandler) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
+	return h.auth.AccountKindAndRole(ctx, userID)
+}
+
 // AddNonHumanIdentityKey enrolls a key for an identity.
 func (h *IdentityHandler) AddNonHumanIdentityKey(ctx context.Context, req *connect.Request[identitypb.AddNonHumanIdentityKeyRequest]) (*connect.Response[identitypb.AddNonHumanIdentityKeyResponse], error) {
 	c, err := humanCaller(req.Header())

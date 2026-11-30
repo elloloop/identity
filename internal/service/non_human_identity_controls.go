@@ -54,7 +54,7 @@ func (s *AuthService) withNonHumanIdentityState(ctx context.Context, users ...*U
 // ListNonHumanIdentitySessions returns an identity's live sessions, newest
 // first.
 func (s *AuthService) ListNonHumanIdentitySessions(ctx context.Context, c NonHumanIdentityCaller, identityID string) ([]*NonHumanIdentitySession, error) {
-	op := agentOperation{audit.EventNonHumanIdentitySessionsListed}
+	op := agentOperation{event: audit.EventNonHumanIdentitySessionsListed, read: true}
 	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return nil, err
@@ -73,7 +73,7 @@ func (s *AuthService) ListNonHumanIdentitySessions(ctx context.Context, c NonHum
 // RevokeNonHumanIdentitySessions ends one of an identity's sessions, or all
 // of them when sid is empty, and returns how many it ended.
 func (s *AuthService) RevokeNonHumanIdentitySessions(ctx context.Context, c NonHumanIdentityCaller, identityID, sid string) (int, error) {
-	op := agentOperation{audit.EventNonHumanIdentitySessionsRevoked}
+	op := agentOperation{event: audit.EventNonHumanIdentitySessionsRevoked}
 	_, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return 0, err
@@ -91,7 +91,7 @@ func (s *AuthService) RevokeNonHumanIdentitySessions(ctx context.Context, c NonH
 // RoleAdmin. Nobody gives a role above their own: admin takes a project
 // admin or the operator, and the project's allow_admin_roles (ADR-0025, G6).
 func (s *AuthService) SetNonHumanIdentityRole(ctx context.Context, c NonHumanIdentityCaller, identityID, role string) (*User, error) {
-	op := agentOperation{audit.EventNonHumanIdentityRoleSet}
+	op := agentOperation{event: audit.EventNonHumanIdentityRoleSet}
 	role = strings.ToLower(strings.TrimSpace(role))
 	if role != RoleMember && role != RoleAdmin {
 		return nil, fmt.Errorf("%w: role must be %q or %q", ErrInvalidArgument, RoleMember, RoleAdmin)
@@ -100,8 +100,13 @@ func (s *AuthService) SetNonHumanIdentityRole(ctx context.Context, c NonHumanIde
 	if err != nil {
 		return nil, err
 	}
+	if roleRank(role) > roleRank(effectiveRole(ctx, identity)) {
+		if err := s.requireReach(ctx, op, authority, identity); err != nil {
+			return nil, err
+		}
+	}
 	if role == RoleAdmin {
-		if !nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).AllowAdminRoles {
+		if !adminRolesAllowed(ctx) {
 			s.auditAgentAction(ctx, op, c, identity.ID, false, map[string]any{"step": "admin_roles_off", "role": role})
 			return nil, fmt.Errorf("%w: the project does not let a non-human identity be an admin", ErrPermissionDenied)
 		}
@@ -147,16 +152,25 @@ func canonicalNetworks(networks []string) ([]string, error) {
 // SetNonHumanIdentityAllowedNetworks confines the networks an identity may
 // sign in, renew and rotate from; none lets it call from anywhere.
 func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c NonHumanIdentityCaller, identityID string, networks []string) (*User, error) {
-	op := agentOperation{audit.EventNonHumanIdentityAllowedNetworksSet}
+	op := agentOperation{event: audit.EventNonHumanIdentityAllowedNetworksSet}
 	networks, err := canonicalNetworks(networks)
 	if err != nil {
 		return nil, err
 	}
-	_, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
+	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, identityID)
 	if err != nil {
 		return nil, err
 	}
 	store := s.repo(ctx)
+	states, err := store.GetNonHumanIdentityStates(ctx, []string{identity.ID})
+	if err != nil {
+		return nil, fmt.Errorf("read identity state: %w", err)
+	}
+	if networksWiden(states[identity.ID].AllowedNetworks, networks) {
+		if err := s.requireReach(ctx, op, authority, identity); err != nil {
+			return nil, err
+		}
+	}
 	if err := store.SetNonHumanIdentityAllowedNetworks(ctx, identity.ID, networks); err != nil {
 		return nil, fmt.Errorf("set allowed networks: %w", err)
 	}
@@ -170,7 +184,7 @@ func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c 
 // owns, which that human may also do. It deactivates each and ends its
 // sessions, and returns their ids. Each is reactivated one by one.
 func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, ownerUserID, reason string) ([]string, error) {
-	op := agentOperation{audit.EventNonHumanIdentitiesSuspended}
+	op := agentOperation{event: audit.EventNonHumanIdentitiesSuspended}
 	reason = strings.TrimSpace(reason)
 	if utf8.RuneCountInString(reason) > nonHumanIdentitySuspendReasonMaxRunes {
 		return nil, fmt.Errorf("%w: reason is longer than %d characters", ErrInvalidArgument, nonHumanIdentitySuspendReasonMaxRunes)
@@ -196,6 +210,8 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 	for _, id := range suspended {
 		s.auditAgentAction(ctx, op, c, id, true, map[string]any{"scope": scope, "owner_user_id": ownerUserID, "reason": reason})
 	}
+	s.auditAgentAction(ctx, agentOperation{event: audit.EventNonHumanIdentityKillSwitch}, c, ownerUserID, true,
+		map[string]any{"scope": scope, "owner_user_id": ownerUserID, "suspended": len(suspended), "reason": reason})
 	return suspended, nil
 }
 
@@ -220,4 +236,34 @@ func (s *AuthService) SweepNonHumanIdentities(ctx context.Context) (NonHumanIden
 		}
 	}
 	return swept, nil
+}
+
+// networksWiden reports whether confining an identity to next lets it call
+// from an address current does not: next allows any address while current
+// does not, or names a network no network of current contains.
+func networksWiden(current, next []string) bool {
+	if len(current) == 0 {
+		return false
+	}
+	if len(next) == 0 {
+		return true
+	}
+	for _, n := range next {
+		inner, err := netip.ParsePrefix(n)
+		if err != nil {
+			return true
+		}
+		contained := false
+		for _, c := range current {
+			outer, err := netip.ParsePrefix(c)
+			if err == nil && outer.Bits() <= inner.Bits() && outer.Contains(inner.Addr()) {
+				contained = true
+				break
+			}
+		}
+		if !contained {
+			return true
+		}
+	}
+	return false
 }

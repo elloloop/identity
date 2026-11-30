@@ -33,21 +33,31 @@ func (s *MembershipService) authorizeTenantNonHumanIdentities(ctx context.Contex
 	if c.UserID == "" {
 		return ErrUnauthenticated
 	}
+	refuse := func(reason string, err error) error {
+		if s.audit != nil {
+			s.audit.Log(ctx, audit.EventTenantAdminRefused,
+				audit.WithActor(c.actorID()), audit.WithIP(c.IP), audit.WithUserAgent(c.UserAgent), audit.WithSuccess(false),
+				audit.WithDetails(map[string]any{"reason": reason, "tenant_id": tenantID}))
+		}
+		return err
+	}
 	caller, err := s.users.GetUserInProject(ctx, projectID, c.UserID)
 	if err != nil {
 		return err
 	}
 	if !isActivePerson(caller) {
-		return errNonHumanIdentityRefused
+		return refuse("caller_kind", errNonHumanIdentityRefused)
 	}
 	if err := s.refuseHeldSession(ctx, projectID, c.UserID, c.SignIn); err != nil {
-		return err
+		return refuse("recovery_hold", err)
 	}
 	if strings.EqualFold(caller.Role, RoleAdmin) {
 		return requireGovernableTenant(ctx, s.tenants, projectID, tenantID)
 	}
-	_, err = s.requireTenantAdmin(ctx, projectID, tenantID, c.UserID, c.SignIn)
-	return err
+	if _, err = s.requireTenantAdmin(ctx, projectID, tenantID, c.UserID, c.SignIn); err != nil {
+		return refuse("not_tenant_admin", err)
+	}
+	return nil
 }
 
 // tenantRef trims and requires a tenant id and the request's project.
@@ -85,6 +95,11 @@ func (s *MembershipService) AddNonHumanIdentityTenantMember(ctx context.Context,
 		return nil, err
 	}
 	if !identity.IsAgent() || !isActiveStatus(identity.Status) {
+		if s.audit != nil {
+			s.audit.Log(ctx, audit.EventTenantMemberAdded,
+				audit.WithActor(c.actorID()), audit.WithTarget(identityID), audit.WithSuccess(false),
+				audit.WithDetails(map[string]any{"step": "not_an_active_non_human_identity", "tenant_id": tenantID}))
+		}
 		return nil, errNotATenantNonHumanIdentity
 	}
 	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, identity.ID)
@@ -136,9 +151,14 @@ func (s *MembershipService) SuspendNonHumanIdentityMemberships(ctx context.Conte
 		if !member.IsAgent() {
 			continue
 		}
-		if _, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, m.UserID); err != nil {
+		_, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, m.UserID)
+		if err != nil {
 			return suspended, err
-		} else if !changed {
+		}
+		if s.sessions != nil {
+			s.sessions.InvalidateAll()
+		}
+		if !changed {
 			continue
 		}
 		suspended = append(suspended, m.UserID)
@@ -149,7 +169,32 @@ func (s *MembershipService) SuspendNonHumanIdentityMemberships(ctx context.Conte
 				audit.WithDetails(map[string]any{"scope": NonHumanIdentitySuspendedByTenant, "tenant_id": tenantID, "reason": reason}))
 		}
 	}
+	if s.audit != nil {
+		s.audit.Log(ctx, audit.EventNonHumanIdentityKillSwitch,
+			audit.WithActor(c.actorID()), audit.WithTarget(tenantID),
+			audit.WithIP(c.IP), audit.WithUserAgent(c.UserAgent), audit.WithSuccess(true),
+			audit.WithDetails(map[string]any{"scope": NonHumanIdentitySuspendedByTenant, "tenant_id": tenantID, "suspended": len(suspended), "reason": reason}))
+	}
 	return suspended, nil
+}
+
+// forgetNonHumanIdentityTenantSessions drops the session cache after a
+// write that ended userID's tenant membership, when userID is a non-human
+// identity: the store ended, in the same transaction, the sessions it signed
+// in to the tenant with, and does not name them, so every cached entry goes.
+// A human member's sessions are not tenant-bound, and the cache is left whole.
+func (s *MembershipService) forgetNonHumanIdentityTenantSessions(ctx context.Context, projectID, userID string) error {
+	if s.sessions == nil {
+		return nil
+	}
+	member, err := s.users.GetUserInProject(ctx, projectID, userID)
+	if err != nil {
+		return err
+	}
+	if member.IsAgent() {
+		s.sessions.InvalidateAll()
+	}
+	return nil
 }
 
 // eligibleTenantAdmin is requireEligibleTenantAdmin for u in the request's

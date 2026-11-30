@@ -93,6 +93,9 @@ func (s *AuthService) reauthenticationUser(ctx context.Context, userID string, s
 }
 
 func (s *AuthService) BeginReauthentication(ctx context.Context, userID string, signIn SessionSignIn, action, resourceID string) (string, string, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return "", "", err
+	}
 	if err := validateReauthenticationAction(action, resourceID); err != nil {
 		return "", "", err
 	}

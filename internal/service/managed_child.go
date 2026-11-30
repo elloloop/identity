@@ -153,6 +153,9 @@ func (s *AuthService) auditManagedChildFailure(ctx context.Context, actorID, ste
 func (s *AuthService) CreateManagedChildAccount(
 	ctx context.Context, callerUserID string, signIn SessionSignIn, req ManagedChildAccountRequest, ip, userAgent string,
 ) (*ManagedChildAccountResult, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), callerUserID); err != nil {
+		return nil, err
+	}
 	if callerUserID == "" {
 		return nil, ErrUnauthenticated
 	}

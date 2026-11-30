@@ -1,0 +1,105 @@
+package service
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/elloloop/identity/pkg/audit"
+	"github.com/elloloop/identity/pkg/jwt"
+)
+
+// A deployment with no membership store cannot tell whether an identity is
+// a member of the tenant its assertion names, so the sign-in is refused.
+func TestNonHumanIdentitySignIn_TenantFailsClosedWithoutMemberships(t *testing.T) {
+	f := newNHIFixture(t)
+	k := newNHIKey(t, false)
+	f.enroll(t, k)
+	_, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
+	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
+	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedTenant))
+}
+
+// An admin role takes effect only while the project allows it: off, the
+// identity acts and is minted as a member, and its stored role comes back
+// when the setting does.
+func TestNonHumanIdentity_AdminRoleOnlyWhileAllowed(t *testing.T) {
+	f := newNHIFixture(t)
+	f.scope.NonHumanIdentities.AllowAdminRoles = true
+	_, err := f.svc.SetNonHumanIdentityRole(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID, RoleAdmin)
+	require.NoError(t, err)
+	stored, err := f.repo.GetUser(f.ctx, f.identity.ID)
+	require.NoError(t, err)
+	assert.Equal(t, RoleAdmin, f.svc.accessTokenClaims(f.ctx, stored, 0).Role)
+
+	f.scope.NonHumanIdentities.AllowAdminRoles = false
+	assert.Equal(t, RoleMember, f.svc.accessTokenClaims(f.ctx, stored, 0).Role, "switched off: a member in its tokens")
+	assert.Equal(t, RoleMember, effectiveRole(f.ctx, stored))
+	assert.Equal(t, RoleAdmin, stored.Role, "the stored role is kept")
+	assert.Equal(t, RoleAdmin, effectiveRole(f.ctx, f.admin), "a human's role is its own")
+
+	f.scope.NonHumanIdentities.AllowAdminRoles = true
+	assert.Equal(t, RoleAdmin, effectiveRole(f.ctx, stored), "switched back on: the stored role again")
+}
+
+// A member who owns an identity with an admin role may narrow it, never
+// widen it.
+func TestNonHumanIdentity_NobodyWidensAnIdentityAboveThem(t *testing.T) {
+	f := newNHIFixture(t)
+	f.scope.NonHumanIdentities.AllowAdminRoles = true
+	k := newNHIKey(t, false)
+	f.enroll(t, k)
+	_, err := f.svc.SetNonHumanIdentityRole(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID, RoleAdmin)
+	require.NoError(t, err)
+	_, err = f.svc.SetNonHumanIdentityAllowedNetworks(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID, []string{"203.0.113.0/24"})
+	require.NoError(t, err)
+
+	owner := f.human(f.owner, nhiOwnerSID)
+	_, err = f.svc.AddNonHumanIdentityKey(f.ctx, owner, NonHumanIdentityKeyRequest{IdentityID: f.identity.ID, Name: "k", Algorithm: NonHumanIdentityKeyEdDSA, PublicKey: newNHIKey(t, true).der})
+	assert.ErrorIs(t, err, errReachAboveCaller, "no key")
+	_, err = f.svc.SetNonHumanIdentityAllowedNetworks(f.ctx, owner, f.identity.ID, nil)
+	assert.ErrorIs(t, err, errReachAboveCaller, "no wider networks")
+	_, err = f.svc.TransferAgent(f.ctx, owner, f.identity.ID, f.stranger.ID)
+	assert.ErrorIs(t, err, errReachAboveCaller, "no transfer")
+
+	_, err = f.svc.SetNonHumanIdentityAllowedNetworks(f.ctx, owner, f.identity.ID, []string{"203.0.113.128/25"})
+	assert.NoError(t, err, "narrower networks")
+	_, err = f.svc.RevokeNonHumanIdentityKey(f.ctx, owner, f.identity.ID, k.id, "")
+	assert.NoError(t, err, "a key revoked")
+	require.NoError(t, f.svc.DeactivateAgent(f.ctx, owner, f.identity.ID, "narrowing"))
+	assert.ErrorIs(t, f.svc.ReactivateAgent(f.ctx, owner, f.identity.ID), errReachAboveCaller, "no reactivation")
+	assert.NoError(t, f.svc.ReactivateAgent(f.ctx, f.human(f.admin, nhiAdminSID), f.identity.ID))
+	assert.Positive(t, f.writer.countByEventTypeAndDetail(string(audit.EventNonHumanIdentityKeyAdded), "step", "reach_above_caller"))
+}
+
+func TestNetworksWiden(t *testing.T) {
+	for _, c := range []struct {
+		current, next []string
+		widens        bool
+	}{
+		{nil, []string{"10.0.0.0/8"}, false},
+		{[]string{"10.0.0.0/8"}, nil, true},
+		{[]string{"10.0.0.0/8"}, []string{"10.1.0.0/16"}, false},
+		{[]string{"10.1.0.0/16"}, []string{"10.0.0.0/8"}, true},
+		{[]string{"10.0.0.0/8"}, []string{"10.1.0.0/16", "192.0.2.0/24"}, true},
+		{[]string{"2001:db8::/32", "10.0.0.0/8"}, []string{"2001:db8:1::/48"}, false},
+	} {
+		assert.Equal(t, c.widens, networksWiden(c.current, c.next), "%v -> %v", c.current, c.next)
+	}
+}
+
+// Every kill switch leaves one record of its own, even when it suspends
+// nothing.
+func TestNonHumanIdentitySuspend_RecordsEachKillSwitch(t *testing.T) {
+	f := newNHIFixture(t)
+	_, err := f.svc.SuspendNonHumanIdentities(f.ctx, f.human(f.stranger, ""), f.stranger.ID, "drill")
+	require.NoError(t, err)
+	ids, err := f.svc.SuspendNonHumanIdentities(f.ctx, f.human(f.admin, nhiAdminSID), "", "drill")
+	require.NoError(t, err)
+	assert.Len(t, ids, 1)
+	details := f.writer.detailsOf(string(audit.EventNonHumanIdentityKillSwitch))
+	require.Len(t, details, 2)
+	assert.EqualValues(t, 0, details[0]["suspended"])
+	assert.EqualValues(t, 1, details[1]["suspended"])
+}

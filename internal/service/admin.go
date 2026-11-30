@@ -160,7 +160,7 @@ func requireAdminActor(ctx context.Context, db DB, tenantID, actorID string) (*U
 		return nil, errors.New("actor user not found")
 	}
 	u := userFromNode(node)
-	if strings.ToLower(u.Role) != "admin" {
+	if !strings.EqualFold(effectiveRole(ctx, u), RoleAdmin) {
 		return nil, errors.New("admin role required")
 	}
 	return u, nil

@@ -238,6 +238,21 @@ func (s *AuthService) RenewNonHumanIdentitySession(ctx context.Context, compact,
 	if session == nil {
 		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedSessionEnded, ip, userAgent)
 	}
+	// A session in a tenant lasts only while the identity is an active
+	// member of it: a suspension or removal since the sign-in ends it here,
+	// whatever ended or failed to end it then.
+	if session.TenantID != "" {
+		member, err := s.nonHumanIdentityInTenant(ctx, a.identity, session.TenantID)
+		if err != nil {
+			return nil, err
+		}
+		if !member {
+			if _, err := a.store.RevokeNonHumanIdentitySessions(ctx, a.identity.ID, session.SID); err != nil {
+				return nil, fmt.Errorf("end session: %w", err)
+			}
+			return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+		}
+	}
 	token, err := s.nonHumanIdentityToken(ctx, a.identity, session)
 	if err != nil {
 		return nil, err

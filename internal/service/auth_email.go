@@ -374,6 +374,9 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 // (older tokens remain valid until their own expiry, on the principle that
 // we should never invalidate a token a user might have already clicked).
 func (s *AuthService) SendEmailVerification(ctx context.Context, userID string, params EmailLinkParams) error {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return err
+	}
 	link, err := s.checkEmailLinkParams(params)
 	if err != nil {
 		return err

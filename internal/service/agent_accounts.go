@@ -86,21 +86,24 @@ const agentRefusalNotAllowed = "caller may not manage this agent"
 // event it emits on success and on refusal.
 type agentOperation struct {
 	event audit.EventType
+	// read marks an operation that changes nothing, which a session a
+	// recovery hold binds may still make.
+	read bool
 }
 
 var (
-	agentOpCreate   = agentOperation{audit.EventAgentCreated}
-	agentOpUpdate   = agentOperation{audit.EventAgentUpdated}
-	agentOpTransfer = agentOperation{audit.EventAgentTransferred}
+	agentOpCreate   = agentOperation{event: audit.EventAgentCreated}
+	agentOpUpdate   = agentOperation{event: audit.EventAgentUpdated}
+	agentOpTransfer = agentOperation{event: audit.EventAgentTransferred}
 	// The offer, decline and cancel steps of a transfer; the transfer
 	// itself (an accepted offer, or an orphan reassigned) is agentOpTransfer.
-	agentOpTransferRequest = agentOperation{audit.EventAgentTransferRequested}
-	agentOpTransferDecline = agentOperation{audit.EventAgentTransferDeclined}
-	agentOpTransferCancel  = agentOperation{audit.EventAgentTransferCancelled}
-	agentOpDeactivate      = agentOperation{audit.EventAgentDeactivated}
-	agentOpReactivate      = agentOperation{audit.EventAgentReactivated}
-	agentOpDelete          = agentOperation{audit.EventAgentDeleted}
-	agentOpList            = agentOperation{audit.EventAgentsListed}
+	agentOpTransferRequest = agentOperation{event: audit.EventAgentTransferRequested}
+	agentOpTransferDecline = agentOperation{event: audit.EventAgentTransferDeclined}
+	agentOpTransferCancel  = agentOperation{event: audit.EventAgentTransferCancelled}
+	agentOpDeactivate      = agentOperation{event: audit.EventAgentDeactivated}
+	agentOpReactivate      = agentOperation{event: audit.EventAgentReactivated}
+	agentOpDelete          = agentOperation{event: audit.EventAgentDeleted}
+	agentOpList            = agentOperation{event: audit.EventAgentsListed, read: true}
 )
 
 // auditAgentAction records one operation on a non-human identity, with the
@@ -387,18 +390,15 @@ func (s *AuthService) UpdateAgent(ctx context.Context, c NonHumanIdentityCaller,
 // as it is.
 //
 // The recipient answers for the agent for good, so a human's session a
-// recovery hold binds, or whose recovery email is gone, may offer none
-// (refuseHeldSession).
+// recovery hold binds, or whose recovery email is gone, may offer none, and
+// nobody may offer an identity whose role is above their own
+// (mayExtendReach).
 func (s *AuthService) TransferAgent(ctx context.Context, c NonHumanIdentityCaller, agentID, newOwnerID string) (*User, error) {
-	// A console session lives in the developer project's store, which the
-	// console service has already checked for a hold.
-	if c.isHuman() {
-		if err := s.refuseHeldSession(ctx, c.UserID, c.SignIn); err != nil {
-			return nil, err
-		}
-	}
-	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpTransfer, c, agentID)
+	authority, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpTransfer, c, agentID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireReach(ctx, agentOpTransfer, authority, agent); err != nil {
 		return nil, err
 	}
 	newOwnerID = strings.TrimSpace(newOwnerID)
@@ -568,6 +568,9 @@ func (s *AuthService) AcceptAgentTransfer(ctx context.Context, c NonHumanIdentit
 		s.auditAgentAction(ctx, agentOpTransfer, c, agent.ID, false, map[string]any{"step": "limit_reached", "owner_user_id": caller.ID})
 		return nil, err
 	}
+	if err := s.requireReach(ctx, agentOpTransfer, nonHumanIdentityAuthority{NonHumanIdentityCaller: c, account: caller}, agent); err != nil {
+		return nil, err
+	}
 	now := s.nowMs()
 	if err := s.settleAgentTransfer(ctx, agentOpTransfer, c, agent, true, now); err != nil {
 		return nil, err
@@ -681,8 +684,11 @@ func (s *AuthService) DeactivateAgent(ctx context.Context, c NonHumanIdentityCal
 // dormancy period anew; an orphan reactivated without a transfer is
 // suspended again once its grace has run.
 func (s *AuthService) ReactivateAgent(ctx context.Context, c NonHumanIdentityCaller, agentID string) error {
-	_, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpReactivate, c, agentID)
+	authority, agent, err := s.authorizeNonHumanIdentity(ctx, agentOpReactivate, c, agentID)
 	if err != nil {
+		return err
+	}
+	if err := s.requireReach(ctx, agentOpReactivate, authority, agent); err != nil {
 		return err
 	}
 	status := strings.ToLower(agent.Status)

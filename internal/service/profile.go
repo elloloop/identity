@@ -137,6 +137,9 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	if user == nil {
 		return nil, errors.New("user not found")
 	}
+	if user.IsAgent() {
+		return nil, ErrAgentCredential
+	}
 
 	// Repository.UpdateUser takes field-name keys (matching the canonical
 	// Repository.UpdateUser pattern used by AuthService for OAuth upserts
@@ -183,6 +186,13 @@ func (s *ProfileService) ListMySessions(ctx context.Context, userID string) ([]*
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
+	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return nil, err
+	}
+	if identity != nil {
+		return s.listOwnNonHumanIdentitySessions(ctx, identity, "")
+	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken,
 		map[string]any{rfUserID: userID})
@@ -210,16 +220,27 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 	if sessionID == "" {
 		return errors.New("session_id is required")
 	}
+	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return err
+	}
+	if identity != nil {
+		ended, err := s.revokeOwnNonHumanIdentitySessions(ctx, identity, sessionID)
+		if err == nil && ended == 0 {
+			return fmt.Errorf("%w: session not found", ErrNotFound)
+		}
+		return err
+	}
 
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken, sessionID)
 	if err != nil {
 		return fmt.Errorf("fetch session: %w", err)
 	}
 	if node == nil {
-		return errors.New("session not found")
+		return fmt.Errorf("%w: session not found", ErrNotFound)
 	}
 	if pstr(node.Payload, rfUserID) != userID {
-		return errors.New("session does not belong to you")
+		return fmt.Errorf("%w: session not found", ErrNotFound)
 	}
 	if signIn.SessionID == "" || pstr(node.Payload, rfSID) != signIn.SessionID {
 		if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
@@ -245,19 +266,23 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 // password confirmation. Refused (RecoveryHoldError) to a session a recovery
 // hold binds, which may end only itself.
 func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, signIn SessionSignIn, password string) (int, error) {
-	if password == "" {
-		return 0, errors.New("password confirmation required")
-	}
 	if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
 		return 0, err
 	}
-
 	userNode, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return 0, fmt.Errorf("fetch user: %w", err)
 	}
 	if userNode == nil {
 		return 0, errors.New("user not found")
+	}
+	// A non-human identity has no password to confirm with; ending its own
+	// sessions gives nobody anything.
+	if caller := userFromNode(userNode); caller.IsAgent() {
+		return s.revokeOwnNonHumanIdentitySessions(ctx, caller, "")
+	}
+	if password == "" {
+		return 0, errors.New("password confirmation required")
 	}
 	pwHash := pstr(userNode.Payload, ufPasswordHash)
 	if pwHash == "" || !passwords.Verify(password, pwHash) {

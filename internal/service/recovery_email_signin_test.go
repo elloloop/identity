@@ -192,7 +192,7 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 			return f.svc.DeleteManagedChildAccount(f.ctx, userID, session, "child-1", "Str0ng!Pass1", nil, "", "")
 		},
 		"TransferAgent": func() error {
-			_, err := f.svc.TransferAgent(f.ctx, userID, session, "agent-1", "someone-else", "", "")
+			_, err := f.svc.TransferAgent(f.ctx, HumanCaller(userID, session, "", ""), "agent-1", "someone-else")
 			return err
 		},
 		"CreateTenantInvitation": func() error {
@@ -319,6 +319,7 @@ func (f *recoveryEmailFixture) heldSecurityChanges(userID string, session Sessio
 func TestRecoveryEmailSignIn_MarksTheSessionAndHoldsOnlyIt(t *testing.T) {
 	f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 	f.svc.cfg.SMSEnabled = true
+	f.svc.cfg.AgentsEnabled = true
 	user := seedVerified(f.repo, "owner@example.com", "")
 	f.add(t, user, "spare@example.net")
 	f.repo.mu.Lock()
@@ -403,6 +404,7 @@ func TestRecoveryHold_ARemovedAddressEndsItsSessionsChangesInEitherMode(t *testi
 			f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 			f.svc.cfg.RevocationMode = mode
 			f.svc.cfg.SMSEnabled = true
+			f.svc.cfg.AgentsEnabled = true
 			f.svc.cfg.AccountMergeEnabled = true
 			user := seedVerified(f.repo, "owner@example.com", "")
 			f.add(t, user, "spare@example.net")

@@ -41,6 +41,9 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 		return errors.New("user not found")
 	}
 	caller := userFromNode(userNode)
+	if caller.IsAgent() {
+		return ErrAgentCredential
+	}
 	if err := fenceManagedSession(ctx, s.repo(ctx), s.logger, caller, signIn, "change_password"); err != nil {
 		return err
 	}
@@ -112,7 +115,7 @@ func (s *ProfileService) ListAuditEvents(
 	if node == nil {
 		return nil, "", errors.New("actor user not found")
 	}
-	if strings.ToLower(pstr(node.Payload, ufRole)) != "admin" {
+	if !strings.EqualFold(effectiveRole(ctx, userFromNode(node)), RoleAdmin) {
 		return nil, "", errors.New("admin role required")
 	}
 

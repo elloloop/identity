@@ -23,6 +23,10 @@
 --     account: the networks it may sign in from, when it lost its owner, when
 --     it was last active and when it last rotated a key.
 --
+-- The rule that a tenant's sessions end with an identity's membership of it,
+-- or with the tenant, is Postgres-only, because only Postgres has tenants:
+-- tenant_id here is only an attribute of a session.
+--
 -- Users has a primary key of id alone here, so a unique index on
 -- (project_id, id) is what lets every identity column reference its account by
 -- project as well, as in Postgres: a row can name no account of another
