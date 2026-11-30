@@ -256,8 +256,10 @@ func (s *NonHumanIdentitySession) Within(nowMs int64) bool {
 // beside its account. AllowedNetworks are the canonical CIDRs it may sign in
 // from, none meaning any. UnownedSinceMs is when its owner's account was
 // deleted, zero while the account its OwnerUserID names exists.
-// LastActiveAtMs is its last accepted sign-in, renewal or rotation, or its
-// last reactivation, whichever is later; LastRotatedAtMs is its last
+// LastActiveAtMs is its last accepted sign-in, renewal or rotation, its last
+// reactivation, or its last delegated token issue or refresh (recorded at
+// most once in NonHumanIdentityDelegationActivityInterval), whichever is
+// later; LastRotatedAtMs is its last
 // rotation. Each is zero before the first. An identity a store holds nothing
 // about has the zero state, which still carries its IdentityID.
 type NonHumanIdentityState struct {

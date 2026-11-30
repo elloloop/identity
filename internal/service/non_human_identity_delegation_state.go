@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 const (
@@ -22,6 +23,13 @@ const (
 	NonHumanIdentityDelegationRevoke      = "revoke"
 	NonHumanIdentityDelegationValidate    = "validate"
 )
+
+// NonHumanIdentityDelegationActivityInterval is how often a delegated token
+// issue or refresh may move an identity's LastActiveAtMs: at most once in the
+// interval, so the busiest grant writes one row an hour and not one per
+// refresh, while an identity that uses a grant at least that often is never
+// dormant for the sweep.
+const NonHumanIdentityDelegationActivityInterval = time.Hour
 
 var (
 	ErrNonHumanIdentityDelegationGrant    = errors.New("invalid delegated grant")
@@ -124,6 +132,23 @@ type NonHumanIdentityDelegationMutation struct {
 	RefreshHash          string
 	NextRefreshHash      string
 	RefreshExpiresAtMs   int64
+	// ActivityIntervalMs is how much later than the identity's stored
+	// LastActiveAtMs AtMs must be for a Redeem or Rotate to move it (see
+	// RecordsActivity). Zero moves it whenever AtMs is not earlier.
+	ActivityIntervalMs int64
+}
+
+// RecordsActivity reports whether the mutation, when it succeeds, counts as
+// its identity's activity: the issue of a delegated token (Redeem) and its
+// refresh (Rotate) are the identity in use, as a sign-in is, and an identity
+// that works only through a delegated grant must not be suspended as dormant
+// while its owner's grant is in use. A store applies it in the transaction of
+// the mutation, so a refused or replayed one records nothing: it sets the
+// identity's LastActiveAtMs to AtMs, creating its state when it has none,
+// only when AtMs is at least ActivityIntervalMs later than the stored value.
+// It never moves LastActiveAtMs back.
+func (m NonHumanIdentityDelegationMutation) RecordsActivity() bool {
+	return m.Operation == NonHumanIdentityDelegationRedeem || m.Operation == NonHumanIdentityDelegationRotate
 }
 
 type NonHumanIdentityDelegationRefresh struct {
@@ -136,7 +161,9 @@ type NonHumanIdentityDelegationRefresh struct {
 // NonHumanIdentityDelegationRepository operations are project scoped. Mutate
 // re-reads and locks humans before non-human identities, client, human session
 // and authorization. It commits a replay-triggered revocation even though that
-// transition returns ErrNonHumanIdentityDelegationGrant.
+// transition returns ErrNonHumanIdentityDelegationGrant. A Redeem or Rotate
+// that succeeds also records the identity's activity, in the same transaction
+// (NonHumanIdentityDelegationMutation.RecordsActivity).
 type NonHumanIdentityDelegationRepository interface {
 	CreateNonHumanIdentityAuthorization(context.Context, *NonHumanIdentityAuthorization) error
 	GetNonHumanIdentityAuthorization(context.Context, string) (*NonHumanIdentityAuthorization, error)

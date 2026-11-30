@@ -509,7 +509,7 @@ func (s *NonHumanIdentityDelegationService) issue(ctx context.Context, request *
 	if err != nil {
 		return nil, err
 	}
-	m := NonHumanIdentityDelegationMutation{Operation: operation, AtMs: now, AuthorityFingerprint: authority.Fingerprint(), SessionID: sid}
+	m := NonHumanIdentityDelegationMutation{Operation: operation, AtMs: now, AuthorityFingerprint: authority.Fingerprint(), SessionID: sid, ActivityIntervalMs: NonHumanIdentityDelegationActivityInterval.Milliseconds()}
 	refresh := ""
 	if slices.Contains(authority.Client.Registration.GrantTypes, OAuthGrantRefreshToken) {
 		refresh = rand.Text()

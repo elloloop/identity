@@ -143,6 +143,48 @@ func RunNonHumanIdentityDelegationConformance(t *testing.T, driver Driver) {
 			require.NoError(t, err)
 			require.Nil(t, got)
 		})
+		t.Run("DelegatedUseIsActivity", func(t *testing.T) {
+			base := driver.NewRepo(t)
+			repo, r, approve := seedNonHumanIdentityDelegation(t, base)
+			ctx := context.Background()
+			const interval = 10_000
+			lastActive := func() int64 {
+				t.Helper()
+				states, err := base.GetNonHumanIdentityStates(ctx, []string{approve.NonHumanIdentityID})
+				require.NoError(t, err)
+				return states[approve.NonHumanIdentityID].LastActiveAtMs
+			}
+			_, err := repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, approve)
+			require.NoError(t, err)
+			require.Zero(t, lastActive(), "approval is the owner's act, not the identity's")
+
+			redeem := service.NonHumanIdentityDelegationMutation{Operation: service.NonHumanIdentityDelegationRedeem, AtMs: approve.AtMs + 1, AuthorityFingerprint: approve.AuthorityFingerprint, CodeHash: nonHumanIdentityDelegationHash("wrong"), SessionID: "delegated-sid", NextRefreshHash: nonHumanIdentityDelegationHash("refresh-1"), RefreshExpiresAtMs: approve.GrantExpiresAtMs, ActivityIntervalMs: interval}
+			_, err = repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, redeem)
+			require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
+			require.Zero(t, lastActive(), "a refused redeem is not activity")
+
+			redeem.CodeHash = approve.CodeHash
+			_, err = repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, redeem)
+			require.NoError(t, err)
+			require.Equal(t, redeem.AtMs, lastActive(), "the issue of a delegated token is the identity in use, and creates its state when it had none")
+
+			rotate := func(at int64, presented, next string) service.NonHumanIdentityDelegationMutation {
+				return service.NonHumanIdentityDelegationMutation{Operation: service.NonHumanIdentityDelegationRotate, AtMs: at, AuthorityFingerprint: approve.AuthorityFingerprint, RefreshHash: nonHumanIdentityDelegationHash(presented), NextRefreshHash: nonHumanIdentityDelegationHash(next), RefreshExpiresAtMs: approve.GrantExpiresAtMs, ActivityIntervalMs: interval}
+			}
+			_, err = repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, rotate(redeem.AtMs+interval-1, "refresh-1", "refresh-2"))
+			require.NoError(t, err)
+			require.Equal(t, redeem.AtMs, lastActive(), "a refresh within the interval of the last activity does not write")
+
+			at := redeem.AtMs + interval
+			_, err = repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, rotate(at, "refresh-2", "refresh-3"))
+			require.NoError(t, err)
+			require.Equal(t, at, lastActive(), "a refresh a full interval after the last activity records it")
+
+			replayed := rotate(at+interval, "refresh-2", "refresh-4")
+			_, err = repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, replayed)
+			require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
+			require.Equal(t, at, lastActive(), "a replayed refresh token revokes the grant and is not activity")
+		})
 		t.Run("ProjectIsolation", func(t *testing.T) {
 			if driver.BindProject == nil {
 				t.Skip("driver has no project binding")

@@ -30,6 +30,16 @@
 -- replaced, after every trigger and index that names one is dropped. The
 -- triggers and indexes are created again at the end.
 --
+-- A row v5's rules do not hold for is refused, not relabelled. Its CHECKs
+-- should make one impossible, but a table edited with checks off or restored
+-- from elsewhere may hold one, and the UPDATE below would then fail on a
+-- CHECK that names no row. The first statements of this file stop, with the
+-- query that finds the rows and what to do about them, if an account's kind
+-- is neither 'person' nor 'agent', an agent has no owner, or a person has an
+-- owner or a pending owner. The repair is the operator's to choose (give the
+-- agent its owner, or make it a person), so nothing is guessed. The same
+-- check in postgres 0082 behaves alike.
+--
 -- The runner applies SQLite migrations without a transaction of its own, so
 -- the file holds its own, and a failure rolls everything back.
 --
@@ -37,6 +47,18 @@
 -- writes kind = 'person', which the new CHECK refuses. Stop every v5 process
 -- before migrating.
 BEGIN;
+
+-- SQLite raises a message only from a trigger, so a temporary one, on a
+-- temporary table, carries it.
+CREATE TEMP TABLE non_human_identity_upgrade_refusal (refused INTEGER);
+CREATE TEMP TRIGGER non_human_identity_upgrade_refused AFTER INSERT ON non_human_identity_upgrade_refusal
+BEGIN
+ SELECT RAISE(ROLLBACK, 'accounts break the rules of the v5 account kinds (an agent has an owner, a person has none, and no other kind exists), so the upgrade will not relabel them. Find them with SELECT project_id, id, kind, owner_user_id, pending_owner_user_id FROM users WHERE kind NOT IN (''person'', ''agent'') OR (kind = ''agent'') <> (owner_user_id <> '''') OR (pending_owner_user_id <> '''' AND kind <> ''agent''). Give each agent its owner (UPDATE users SET owner_user_id = ''<owner id>'' ...) or make it a person (UPDATE users SET kind = ''person'', owner_user_id = '''', pending_owner_user_id = '''' ...), as you intend, then run `identity migrate force 39` and migrate again.');
+END;
+INSERT INTO non_human_identity_upgrade_refusal
+ SELECT 1 WHERE EXISTS (SELECT 1 FROM users WHERE kind NOT IN ('person', 'agent') OR (kind = 'agent') <> (owner_user_id <> '') OR (pending_owner_user_id <> '' AND kind <> 'agent'));
+DROP TRIGGER non_human_identity_upgrade_refused;
+DROP TABLE non_human_identity_upgrade_refusal;
 
 -- Every trigger that names a renamed table or column, or a column replaced
 -- below, goes first; a column a trigger names cannot be dropped.
@@ -79,6 +101,13 @@ CREATE INDEX users_project_owner_idx
 CREATE INDEX users_project_pending_owner_idx
     ON users (project_id, pending_owner_user_id)
     WHERE pending_owner_user_id <> '';
+
+-- The sweep of dormant and unowned identities runs every tick for every
+-- project and reads exactly the non-human identities, in id order; without
+-- this index each tick would scan the project's whole users table for them.
+CREATE INDEX users_project_non_human_idx
+    ON users (project_id, id)
+    WHERE kind = 'non_human';
 
 -- Tables and columns. A rename rewrites the references to the table in the
 -- foreign keys of the others.

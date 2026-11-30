@@ -54,7 +54,33 @@ translation of an old name on the wire.
 6. **Point links to the hosted consent page at its new path**,
    `/auth/non-human-identity-consent`. The authorization-server paths under
    `/oauth/` are unchanged.
-7. Apply the migrations and roll out the server.
+7. **Find any account that breaks v5's rules of the two kinds.** v5 added its
+   checks on `users.kind` without validating them (`NOT VALID`), so a table
+   edited by hand or restored from elsewhere may hold an agent with no owner,
+   a person with an owner or a pending owner, or a kind that is neither. The
+   upgrade does not guess: `0082` (SQLite `0040`) stops before it changes
+   anything, with an error that gives the number of accounts per project and
+   the query to find them. Run it in each project the error names (on
+   Postgres set `app.current_project_id` to the project first, as the error
+   says):
+
+   ```sql
+   SELECT project_id, id, kind, owner_user_id, pending_owner_user_id
+     FROM users
+    WHERE kind NOT IN ('person', 'agent')
+       OR (kind = 'agent') <> (owner_user_id <> '')
+       OR (pending_owner_user_id <> '' AND kind <> 'agent');
+   ```
+
+   For each row choose what it is. An agent that should stay one gets its
+   owner (`UPDATE users SET owner_user_id = '<human id>' ...`); an account
+   that is a human becomes a person with no owner
+   (`UPDATE users SET kind = 'person', owner_user_id = '', pending_owner_user_id = '' ...`).
+   Without the check an ownerless agent would be relabelled a human and escape
+   every control a non-human identity has. The failed migration leaves the
+   version dirty: run `identity migrate force 81` (SQLite: `force 39`), then
+   `identity migrate` again.
+8. Apply the migrations and roll out the server.
 
 #### What was renamed
 
@@ -108,9 +134,14 @@ of every stored receipt.
   actor (`system:agent_authority`) it was written with; only new events carry
   the new names. A query over both must name both until the old rows age out
   of retention.
+- **Accounts are relabelled by their kind alone.** `0082` and SQLite `0040`
+  relabel every `agent` as `non_human` and every `person` as `human`, after
+  refusing any row v5's rules forbid (see step 7 above). An agent with no
+  owner is never relabelled a human.
 - **Locks.** `0082` holds `ACCESS EXCLUSIVE` on `users` and on the three
   renamed tables until it commits, and rewrites only the non-human rows. The
-  re-created checks are added `NOT VALID`; `0083` builds the new partial index
+  re-created checks are added `NOT VALID`; `0083` builds the two partial
+  indexes of `users` (humans, and non-human identities, which the sweep reads)
   and validates them, in its own transaction, so the scan does not run under
   `0082`'s locks. Both set `lock_timeout` to ten seconds. After a timeout or
   any failure, `0082` rolls back and leaves version 82 dirty: run
@@ -286,6 +317,36 @@ memberships. There is no refresh token: it renews with a new signature.
   is on**; switched off, the identity acts, and is minted, as a member, and
   its stored role is kept. Nobody gives a role above their own, and nobody
   widens the reach of an identity whose role is above their own.
+- **A v5 agent keeps its place through the upgrade, and the first sweep
+  suspends none of them.** The sweep suspends an identity dormant for
+  `dormant_suspend_days` (default 90), measured from its last activity or,
+  when it has none, from its account's creation, and suspending one revokes
+  the delegated grants its owner approved, for good. A v5 agent has no
+  recorded activity, so without a record every agent created more than 90
+  days before the upgrade would be suspended by the first sweep. `0079`
+  (SQLite `0038`) writes a state for every existing agent with its last
+  activity set to the time of the migration: each has the full dormancy
+  period from the upgrade to sign in or be used. Run the upgrade, then
+  expect the first suspensions for dormancy no sooner than
+  `dormant_suspend_days` later.
+- **A delegated token issue or refresh is the identity's activity.** An
+  identity that works only through a grant its owner approved never signs in;
+  issuing it a token (the code exchange) or refreshing it now sets its last
+  activity, so a grant in use keeps its identity out of the dormant sweep. The
+  write is in the transaction of the exchange, and happens at most once an
+  hour per identity (a refresh within the hour of the last activity writes
+  nothing). A refused or replayed exchange is not activity.
+- **An identity orphaned under v5 meets the orphan rule.** An agent whose
+  owner's account was deleted before the upgrade still names it. The upgrade
+  stamps it as unowned from the time of the migration (`unowned_since`), so
+  `orphan_grace_days` runs for it as for one orphaned afterwards, and the
+  sweep suspends it at its end unless it is transferred. Without the stamp
+  nothing would ever start its grace.
+- **Rolling `0079` back ends the sessions of non-human identities.** The
+  down migration drops the table that records which session belongs to an
+  identity; it first revokes each such session's record (the one an access
+  token is checked against), in every project, so a token an identity was
+  issued stops authenticating instead of outliving the schema that knew it.
 
 #### What is added
 

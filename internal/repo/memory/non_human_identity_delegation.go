@@ -121,6 +121,12 @@ func (r *Repo) MutateNonHumanIdentityAuthorization(_ context.Context, id string,
 	if err == nil && m.NextRefreshHash != "" {
 		r.nonHumanIdentityDelegationRefresh[m.NextRefreshHash] = &service.NonHumanIdentityDelegationRefresh{Hash: m.NextRefreshHash, AuthorizationID: id, ExpiresAtMs: m.RefreshExpiresAtMs}
 	}
+	if err == nil && m.RecordsActivity() {
+		state := r.stateLocked(next.NonHumanIdentityID)
+		if state.LastActiveAtMs <= m.AtMs-m.ActivityIntervalMs {
+			state.LastActiveAtMs = m.AtMs
+		}
+	}
 	return next.Clone(), err
 }
 
