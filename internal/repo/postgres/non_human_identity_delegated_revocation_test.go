@@ -40,11 +40,26 @@ func TestDelegatedGrantsEndWithTheirHumansAuthority(t *testing.T) {
 	_, err = raw.Exec(ctx, `SELECT set_config('app.current_project_id',$1,false)`, project)
 	require.NoError(t, err)
 
-	for _, trigger := range []string{"agent_oauth_user_update", "agent_oauth_user_delete"} {
+	for _, trigger := range []string{"non_human_identity_delegation_user_update", "non_human_identity_delegation_user_delete"} {
 		var enabled string
 		require.NoError(t, raw.QueryRow(ctx, `SELECT tgenabled::text FROM pg_trigger WHERE tgrelid='users'::regclass AND tgname=$1`, trigger).Scan(&enabled), "trigger %s is gone", trigger)
 		require.Equal(t, "O", enabled, "trigger %s is disabled", trigger)
 	}
+	// A relabel of users.kind is not a change of authority: the owner column
+	// every kind check is tied to is what the triggers watch, so neither names
+	// kind, and a later swap of that column cannot drop them.
+	rows, err := raw.Query(ctx, `SELECT tgname, pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid='users'::regclass AND NOT tgisinternal AND tgname LIKE '%non\_human\_identity%'`)
+	require.NoError(t, err)
+	watched := 0
+	for rows.Next() {
+		var name, definition string
+		require.NoError(t, rows.Scan(&name, &definition))
+		require.NotContains(t, definition, "kind", "trigger %s watches users.kind", name)
+		watched++
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	require.NotZero(t, watched)
 
 	client := &service.OAuthClient{ID: "delegated-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: "urn:example:files", Product: "files", Scopes: []string{"read"}}}, GrantTypes: []string{service.OAuthGrantAuthorizationCode}}}
 	require.NoError(t, repo.CreateOAuthClient(ctx, client))
@@ -52,23 +67,23 @@ func TestDelegatedGrantsEndWithTheirHumansAuthority(t *testing.T) {
 	now := time.Now()
 	newPair := func(t *testing.T, label string) (human, identity string) {
 		t.Helper()
-		human, err := repo.CreateUser(ctx, &service.User{Email: label + "@example.test", Status: service.StatusActive, Kind: service.UserKindPerson, PasswordHash: "hash-1", CreatedAt: now, UpdatedAt: now})
+		human, err := repo.CreateUser(ctx, &service.User{Email: label + "@example.test", Status: service.StatusActive, Kind: service.UserKindHuman, PasswordHash: "hash-1", CreatedAt: now, UpdatedAt: now})
 		require.NoError(t, err)
-		identity, err = repo.CreateUser(ctx, &service.User{Name: "Build runner", Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: human, CreatedAt: now, UpdatedAt: now})
+		identity, err = repo.CreateUser(ctx, &service.User{Name: "Build runner", Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: human, CreatedAt: now, UpdatedAt: now})
 		require.NoError(t, err)
 		return human, identity
 	}
 	grant := func(t *testing.T, id, human, identity string) {
 		t.Helper()
-		request := &service.AgentAuthorization{ID: id, ClientID: client.ID, ClientRevision: 1, RedirectURI: client.Registration.RedirectURIs[0], Resource: "urn:example:files", Product: "files", Scopes: []string{"read"}, Challenge: strings.Repeat("a", 43), Decision: service.AgentAuthorizationPending, Revision: 1, CreatedAtMs: 1, ExpiresAtMs: now.Add(time.Hour).UnixMilli()}
-		require.NoError(t, repo.CreateAgentAuthorization(ctx, request))
-		_, err := raw.Exec(ctx, `UPDATE agent_authorizations SET owner_id=$2,agent_id=$3 WHERE project_id=$1 AND id=$4`, project, human, identity, id)
+		request := &service.NonHumanIdentityAuthorization{ID: id, ClientID: client.ID, ClientRevision: 1, RedirectURI: client.Registration.RedirectURIs[0], Resource: "urn:example:files", Product: "files", Scopes: []string{"read"}, Challenge: strings.Repeat("a", 43), Decision: service.NonHumanIdentityAuthorizationPending, Revision: 1, CreatedAtMs: 1, ExpiresAtMs: now.Add(time.Hour).UnixMilli()}
+		require.NoError(t, repo.CreateNonHumanIdentityAuthorization(ctx, request))
+		_, err := raw.Exec(ctx, `UPDATE non_human_identity_authorizations SET owner_id=$2,non_human_identity_id=$3 WHERE project_id=$1 AND id=$4`, project, human, identity, id)
 		require.NoError(t, err)
 	}
 	revoked := func(t *testing.T, id string) bool {
 		t.Helper()
 		var at int64
-		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM agent_authorizations WHERE project_id=$1 AND id=$2`, project, id).Scan(&at))
+		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM non_human_identity_authorizations WHERE project_id=$1 AND id=$2`, project, id).Scan(&at))
 		return at != 0
 	}
 
