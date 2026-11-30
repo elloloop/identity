@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,6 +60,37 @@ func TestNonHumanIdentitySignIn_MembershipEndedBeforeTheSessionIsStored(t *testi
 			assert.Empty(t, f.repo.nhiSessions)
 		})
 	}
+}
+
+// A refresh token found for a non-human identity, one no human session left
+// a session id on, renews nothing and is deleted, and the sessions the
+// identity's own key opened stay live: it is not theirs to end.
+func TestNonHumanIdentity_StrayRefreshTokenEndsNoSessionOfItsKey(t *testing.T) {
+	f := newNHIFixture(t)
+	k := newNHIKey(t, false)
+	f.enroll(t, k)
+	token := f.signIn(t, k)
+
+	const raw = "stray-refresh-token"
+	sum := sha256.Sum256([]byte(raw))
+	now := f.svc.nowMs()
+	_, err := f.repo.CreateRefreshToken(f.ctx, &RefreshTokenRecord{
+		TokenHash: hex.EncodeToString(sum[:]), UserID: f.identity.ID, ExpiresAt: now + time.Hour.Milliseconds(),
+		CreatedAt: now, LastUsedAt: now, SessionStartedAt: now,
+	})
+	require.NoError(t, err)
+
+	_, access, refresh, err := f.svc.RefreshToken(f.ctx, raw, "", "203.0.113.9", "ua")
+	require.ErrorIs(t, err, ErrNonHumanIdentitySignIn)
+	assert.Empty(t, access)
+	assert.Empty(t, refresh)
+	record, err := f.repo.GetSessionBySid(f.ctx, token.Session.SID)
+	require.NoError(t, err)
+	require.NotNil(t, record)
+	assert.Zero(t, record.RevokedAtMs, "the session the identity's key opened is still live")
+	_, _, _, err = f.svc.RefreshToken(f.ctx, raw, "", "203.0.113.9", "ua")
+	require.Error(t, err, "the stray token is gone")
+	assert.NotErrorIs(t, err, ErrNonHumanIdentitySignIn)
 }
 
 // A call refused to a non-human identity's token is recorded with the

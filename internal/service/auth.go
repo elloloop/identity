@@ -2984,10 +2984,14 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// A non-human identity renews only with a signature of its own key
 	// (RenewNonHumanIdentitySession); a refresh token is a bearer credential
 	// it never holds. One found here, on a corrupt or pre-upgrade row, renews
-	// nothing, and its session ends.
+	// nothing: it is deleted, and the session it names, if it names one,
+	// ends. The sessions the identity's own key opened are not its to end.
 	switch {
 	case timeoutUser.IsNonHumanIdentity():
-		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "non_human_identity_refresh")
+		_ = s.repo(ctx).DeleteRefreshToken(ctx, record.NodeID)
+		if record.SID != "" {
+			s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "non_human_identity_refresh")
+		}
 		return nil, "", "", s.refuseNonHumanIdentitySignIn(ctx, timeoutUser, ipAddr, userAgent)
 	case !timeoutUser.IsAnonymous:
 		if err := s.enforceAccountAccessLogin(ctx, timeoutUser); err != nil {
