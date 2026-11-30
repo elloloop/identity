@@ -33,8 +33,17 @@ import (
 // phase-2 security suites drive it over the wire.
 type nonHumanIdentityStack struct {
 	*RedesignHarness
-	store service.NonHumanIdentityRepository
-	users service.Repository
+	// Client calls on the project's branded host, as AuthedClient does: the
+	// default host is pinned to the env-configured default project, which
+	// reads none of the project settings the suites write.
+	Client identityconnectgen.IdentityServiceClient
+	store  service.NonHumanIdentityRepository
+	users  service.Repository
+}
+
+// AuthedClient is a client on the branded host carrying accessToken.
+func (s *nonHumanIdentityStack) AuthedClient(accessToken string) identityconnectgen.IdentityServiceClient {
+	return brandedClient(s.RedesignHarness, accessToken)
 }
 
 const nonHumanIdentityStackPassword = "Correct-Horse-Battery-Staple-9"
@@ -54,7 +63,7 @@ func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *n
 	if !ok {
 		t.Fatalf("%T does not implement service.NonHumanIdentityRepository", h.Stores.users)
 	}
-	return &nonHumanIdentityStack{RedesignHarness: h, store: store, users: h.Stores.users}
+	return &nonHumanIdentityStack{RedesignHarness: h, Client: brandedClient(h, ""), store: store, users: h.Stores.users}
 }
 
 // settings replaces the project's non_human_identities section, keeping its

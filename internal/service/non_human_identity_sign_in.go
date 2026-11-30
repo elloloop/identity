@@ -58,10 +58,10 @@ func (s *AuthService) WithNonHumanIdentityLimiter(l NonHumanIdentityLimiter) *Au
 }
 
 // NonHumanIdentityToken is what a sign-in and a renewal return: an access
-// token, how long it lasts, and the session it belongs to.
+// token, how many seconds it lasts, and the session it belongs to.
 type NonHumanIdentityToken struct {
 	AccessToken string
-	ExpiresIn   time.Duration
+	ExpiresIn   int32
 	Session     *NonHumanIdentitySession
 }
 
@@ -395,5 +395,5 @@ func (s *AuthService) nonHumanIdentityToken(ctx context.Context, identity *User,
 	if err != nil {
 		return nil, fmt.Errorf("creating access token: %w", err)
 	}
-	return &NonHumanIdentityToken{AccessToken: token, ExpiresIn: lifetime, Session: session}, nil
+	return &NonHumanIdentityToken{AccessToken: token, ExpiresIn: secondsToInt32(int(lifetime / time.Second)), Session: session}, nil
 }

@@ -30103,8 +30103,9 @@ type NonHumanIdentitySessionToken struct {
 	// access_token is an access token of the same profile as a human's, with
 	// kind "non_human".
 	AccessToken string `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	// expires_in is the access token's lifetime in seconds.
-	ExpiresIn uint64 `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	// expires_in is the access token's lifetime in seconds, as every token
+	// response's is.
+	ExpiresIn int32 `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
 	// token_type is "Bearer".
 	TokenType string `protobuf:"bytes,3,opt,name=token_type,json=tokenType,proto3" json:"token_type,omitempty"`
 	// session_id is the session the token belongs to: the sid to renew.
@@ -30155,7 +30156,7 @@ func (x *NonHumanIdentitySessionToken) GetAccessToken() string {
 	return ""
 }
 
-func (x *NonHumanIdentitySessionToken) GetExpiresIn() uint64 {
+func (x *NonHumanIdentitySessionToken) GetExpiresIn() int32 {
 	if x != nil {
 		return x.ExpiresIn
 	}
@@ -34671,7 +34672,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x1cNonHumanIdentitySessionToken\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x02 \x01(\x04R\texpiresIn\x12\x1d\n" +
+	"expires_in\x18\x02 \x01(\x05R\texpiresIn\x12\x1d\n" +
 	"\n" +
 	"token_type\x18\x03 \x01(\tR\ttokenType\x12\x1d\n" +
 	"\n" +

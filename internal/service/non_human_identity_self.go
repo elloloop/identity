@@ -14,22 +14,18 @@ import (
 // asks first whether its caller is one, and serves it from the identity's
 // own sessions.
 
-// selfNonHumanIdentity returns the caller's account when it is a non-human
-// identity, nil for any other caller.
-// A service built without a repository keeps no non-human identity, so it
-// finds none.
-func selfNonHumanIdentity(ctx context.Context, repo Repository, userID string) (*User, error) {
+// selfNonHumanIdentity returns the caller's account and true when it is a
+// non-human identity, and false for any other caller. A service built
+// without a repository keeps no non-human identity, so it finds none.
+func selfNonHumanIdentity(ctx context.Context, repo Repository, userID string) (*User, bool, error) {
 	if userID == "" || repo == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	u, err := repo.GetUser(ctx, userID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		return nil, fmt.Errorf("fetch caller: %w", err)
+		return nil, false, fmt.Errorf("fetch caller: %w", err)
 	}
-	if !u.IsNonHumanIdentity() {
-		return nil, nil
-	}
-	return u, nil
+	return u, u.IsNonHumanIdentity(), nil
 }
 
 // listOwnNonHumanIdentitySessions is ListMySessions for identity: its live
@@ -77,8 +73,8 @@ func (s *ProfileService) LogoutNonHumanIdentity(ctx context.Context, userID, sid
 	if sid == "" {
 		return nil
 	}
-	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
-	if err != nil || identity == nil {
+	identity, ok, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil || !ok {
 		return err
 	}
 	_, err = s.revokeOwnNonHumanIdentitySessions(ctx, identity, sid)

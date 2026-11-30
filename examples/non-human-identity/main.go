@@ -126,7 +126,7 @@ func writeKey(path string, key crypto.Signer) error {
 }
 
 func readKey(path string) (crypto.Signer, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the key file the operator names, read by its own tool.
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,9 @@ func lifecycle(ctx context.Context, client identityv1connect.IdentityServiceClie
 		return fmt.Errorf("sign in: %w", err)
 	}
 	token := signedIn.Msg.GetToken()
-	fmt.Fprintf(w, "signed in: session %s, access token for %ds, no refresh token\n", token.GetSessionId(), token.GetExpiresIn())
+	if _, err := fmt.Fprintf(w, "signed in: session %s, access token for %ds, no refresh token\n", token.GetSessionId(), token.GetExpiresIn()); err != nil {
+		return err
+	}
 
 	assertion, err = id.assertion(jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.SessionID = token.GetSessionId() })
 	if err != nil {
@@ -245,7 +247,9 @@ func lifecycle(ctx context.Context, client identityv1connect.IdentityServiceClie
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}
-	fmt.Fprintf(w, "renewed: session %s, idle until %s\n", renewed.Msg.GetToken().GetSessionId(), renewed.Msg.GetToken().GetIdleExpiresAt().AsTime().Format(time.RFC3339))
+	if _, err := fmt.Fprintf(w, "renewed: session %s, idle until %s\n", renewed.Msg.GetToken().GetSessionId(), renewed.Msg.GetToken().GetIdleExpiresAt().AsTime().Format(time.RFC3339)); err != nil {
+		return err
+	}
 
 	next, err := newKey("eddsa")
 	if err != nil {
@@ -268,8 +272,8 @@ func lifecycle(ctx context.Context, client identityv1connect.IdentityServiceClie
 	if err := writeKey(id.s.nextKeyFile, next); err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "rotated: new key %s (fingerprint %s); the old key works until %s\n",
+	_, err = fmt.Fprintf(w, "rotated: new key %s (fingerprint %s); the old key works until %s\n",
 		rotated.Msg.GetKey().GetKeyId(), rotated.Msg.GetKey().GetFingerprint(),
 		rotated.Msg.GetPreviousKey().GetExpiresAt().AsTime().Format(time.RFC3339))
-	return nil
+	return err
 }

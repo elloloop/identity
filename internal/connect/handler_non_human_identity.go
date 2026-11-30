@@ -3,7 +3,6 @@ package connect
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -93,7 +92,7 @@ func nonHumanIdentitySessionsToProto(sessions []*service.NonHumanIdentitySession
 
 func nonHumanIdentityTokenToProto(t *service.NonHumanIdentityToken) *identitypb.NonHumanIdentitySessionToken {
 	return &identitypb.NonHumanIdentitySessionToken{
-		AccessToken: t.AccessToken, ExpiresIn: uint64(t.ExpiresIn / time.Second), TokenType: bearerTokenType,
+		AccessToken: t.AccessToken, ExpiresIn: t.ExpiresIn, TokenType: bearerTokenType,
 		SessionId: t.Session.SID, IdleExpiresAt: optionalTimestamp(t.Session.IdleExpiresAtMs),
 		SessionExpiresAt: optionalTimestamp(t.Session.ExpiresAtMs),
 	}

@@ -22,7 +22,7 @@ const (
 	refusalNonHumanTarget = "non_human_target"
 	// refusalNonHumanCredential: a non-human identity asking for a password,
 	// a reset token or a link another account could sign in with.
-	refusalNonHumanCredential = "non_human_credential"
+	refusalNonHumanCredential = "non_human_credential" //nolint:gosec // G101: an audit reason that names a refusal, not a credential.
 )
 
 // humanAdminOnIdentity is what a human admin may do to a non-human identity

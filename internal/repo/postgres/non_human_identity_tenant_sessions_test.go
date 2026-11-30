@@ -101,15 +101,19 @@ func (f *tenantSessionFixture) live(t *testing.T, sids ...string) []bool {
 func TestNonHumanIdentityTenantSessions_EndWithTheMembership(t *testing.T) {
 	for name, end := range map[string]func(*testing.T, *tenantSessionFixture){
 		"membership suspended": func(t *testing.T, f *tenantSessionFixture) {
+			t.Helper()
 			f.exec(t, `UPDATE tenant_memberships SET status='suspended' WHERE tenant_id=$1 AND user_id IN ($2, $3)`, f.tenantA, f.identity, f.human)
 		},
 		"member removed": func(t *testing.T, f *tenantSessionFixture) {
+			t.Helper()
 			f.exec(t, `DELETE FROM tenant_memberships WHERE tenant_id=$1 AND user_id IN ($2, $3)`, f.tenantA, f.identity, f.human)
 		},
 		"tenant suspended": func(t *testing.T, f *tenantSessionFixture) {
+			t.Helper()
 			f.exec(t, `UPDATE tenants SET status='suspended' WHERE id=$1`, f.tenantA)
 		},
 		"tenant deleted": func(t *testing.T, f *tenantSessionFixture) {
+			t.Helper()
 			f.exec(t, `DELETE FROM tenants WHERE id=$1`, f.tenantA)
 		},
 	} {

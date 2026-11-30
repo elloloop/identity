@@ -130,7 +130,7 @@ func TestNonHumanIdentitySignIn_IssuesNoRefreshToken(t *testing.T) {
 	session := f.requireSignedIn(t, f.key.Sign(t, f.assertion(f.identity, f.key)))
 	assert.Equal(t, "Bearer", session.GetTokenType())
 	assert.NotEmpty(t, session.GetSessionId())
-	assert.LessOrEqual(t, session.GetExpiresIn(), uint64(900), "access_token_seconds is at most 900")
+	assert.LessOrEqual(t, session.GetExpiresIn(), int32(900), "access_token_seconds is at most 900")
 	assert.Zero(t, f.h.CountRefreshTokensForUser(t, f.identity), "a non-human identity holds no refresh token")
 
 	claims, err := jwt.VerifyAccessToken(session.GetAccessToken(), f.h.Signer, "", "", false)

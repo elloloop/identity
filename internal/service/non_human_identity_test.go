@@ -302,7 +302,7 @@ func TestNonHumanIdentitySignIn_IssuesAKindedTokenAndASession(t *testing.T) {
 	assert.Equal(t, f.identity.ID, claims.Sub)
 	assert.Equal(t, UserKindNonHuman, claims.Kind)
 	assert.Equal(t, token.Session.SID, claims.SID)
-	assert.Equal(t, 5*time.Minute, token.ExpiresIn, "the project's access_token_seconds")
+	assert.Equal(t, int32((5 * time.Minute).Seconds()), token.ExpiresIn, "the project's access_token_seconds")
 	assert.Equal(t, int64(5*60), claims.ExpiresAt-claims.IssuedAt)
 	record, err := f.repo.GetSessionBySid(context.Background(), token.Session.SID)
 	require.NoError(t, err)

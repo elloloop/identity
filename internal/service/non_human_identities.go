@@ -252,7 +252,7 @@ func (s *AuthService) CreateNonHumanIdentity(ctx context.Context, c NonHumanIden
 		return nil, err
 	}
 	if err := s.nonHumanIdentityOwnerStanding(ctx, owner); err != nil {
-		step, refusal := "owner_not_eligible", error(errNonHumanIdentityOwnerNotEligible)
+		step, refusal := "owner_not_eligible", errNonHumanIdentityOwnerNotEligible
 		if isManagedStandingUnread(err) {
 			step, refusal = "owner_standing_unread", err
 		} else if authority.account != nil && owner.ID == authority.account.ID {

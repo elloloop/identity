@@ -53,6 +53,7 @@ func (c nativeOAuthClient) GrantTypes() []oidc.GrantType {
 	}
 	return out
 }
+
 func (nativeOAuthClient) LoginURL(string) string              { return nonHumanIdentityDelegationConsentPath }
 func (nativeOAuthClient) AccessTokenType() op.AccessTokenType { return op.AccessTokenTypeJWT }
 func (nativeOAuthClient) IDTokenLifetime() time.Duration      { return 0 }

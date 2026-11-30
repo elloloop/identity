@@ -6144,8 +6144,9 @@ message NonHumanIdentitySessionToken {
   // access_token is an access token of the same profile as a human's, with
   // kind "non_human".
   string access_token = 1;
-  // expires_in is the access token's lifetime in seconds.
-  uint64 expires_in = 2;
+  // expires_in is the access token's lifetime in seconds, as every token
+  // response's is.
+  int32 expires_in = 2;
   // token_type is "Bearer".
   string token_type = 3;
   // session_id is the session the token belongs to: the sid to renew.

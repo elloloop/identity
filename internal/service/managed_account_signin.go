@@ -86,17 +86,6 @@ func (j managedStanding) refuse(ctx context.Context, projectID string, user *Use
 	return nil
 }
 
-// ownerStands is the one rule for whether owner may stand behind a non-human
-// identity now: an active permanent human (else
-// errNonHumanIdentityOwnerNotActive) who, when a tenant manages the account,
-// is in standing in it (managedStanding).
-func (j managedStanding) ownerStands(ctx context.Context, projectID string, owner *User, surface string) error {
-	if !isEligibleNonHumanIdentityOwner(owner) {
-		return errNonHumanIdentityOwnerNotActive
-	}
-	return j.refuse(ctx, projectID, owner, surface)
-}
-
 // WithManagedMemberships wires the readers that decide whether a managed
 // account may hold a session, and returns the service for chaining. Without
 // both, every managed account is refused a session.
@@ -138,12 +127,14 @@ func (s *AuthService) refuseManagedAccount(ctx context.Context, user *User, surf
 // only because its standing could not be read.
 func isManagedStandingUnread(err error) bool { return errors.Is(err, errManagedStandingUnread) }
 
-// nonHumanIdentityOwnerStanding is managedStanding.ownerStands in the
-// request's project, used at creation, transfer, every non-human identity
-// session and every non-human identity OAuth exchange; an owner this request
-// already admitted is not read again. So suspending or removing a managed
-// member stops their non-human identities at the next refresh or exchange, and
-// restoring them lets the non-human identities back.
+// nonHumanIdentityOwnerStanding is whether owner may answer for a non-human
+// identity in the request's project: an active permanent human (else
+// errNonHumanIdentityOwnerNotActive) who, when a tenant manages the account,
+// is in standing in it. It is asked when an identity is created, offered in a
+// transfer or taken in one, and at every delegated exchange, where the
+// identity borrows the human's authority; an owner this request already
+// admitted is not read again. An identity's own sessions never ask it
+// (ADR-0025 §9): an owner's standing is not the identity's.
 func (s *AuthService) nonHumanIdentityOwnerStanding(ctx context.Context, owner *User) error {
 	if !isEligibleNonHumanIdentityOwner(owner) {
 		return errNonHumanIdentityOwnerNotActive

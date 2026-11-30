@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -138,7 +139,7 @@ func (r *sqliteRepository) AddNonHumanIdentityKey(ctx context.Context, key *serv
 // keyInsertErr is err from insertNonHumanIdentityKey as the caller gets it:
 // the key limit as it is, anything else as the store's.
 func keyInsertErr(op string, err error) error {
-	if err == service.ErrNonHumanIdentityKeyLimit {
+	if errors.Is(err, service.ErrNonHumanIdentityKeyLimit) {
 		return err
 	}
 	return wrapErr(op, err)
@@ -338,7 +339,7 @@ func (r *sqliteRepository) RotateNonHumanIdentityKey(ctx context.Context, rotati
 	}
 	next, err := r.insertNonHumanIdentityKey(ctx, t, rotation.Next, rotation.Lifetime, nowMs)
 	switch {
-	case err == service.ErrNonHumanIdentityKeyLimit:
+	case errors.Is(err, service.ErrNonHumanIdentityKeyLimit):
 		return nil, service.NonHumanIdentityRefusedKeyLimit, nil
 	case held:
 		return nil, service.NonHumanIdentityRefusedKeyExists, nil

@@ -221,6 +221,3 @@ func TestNonHumanIdentityOwnerStanding_IsTheOneRule(t *testing.T) {
 	require.False(t, isNonHumanIdentityDelegationAdmissionRefusal(errManagedStandingUnread), "an unread standing does not end a grant")
 	require.True(t, isNonHumanIdentityDelegationAdmissionRefusal(ErrAccountNotActive))
 }
-
-// standsErr is the error of a standingBehind call.
-func standsErr(_ []*User, err error) error { return err }

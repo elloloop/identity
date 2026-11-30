@@ -62,6 +62,7 @@ func memoryDriver() conformance.Driver {
 	return conformance.Driver{
 		Name: "memory",
 		NewRepo: func(t *testing.T) service.Repository {
+			t.Helper()
 			clock := &fakeClock{now: time.Now()}
 			repo := memory.New(memory.WithClock(clock.Now))
 			mu.Lock()
@@ -72,6 +73,7 @@ func memoryDriver() conformance.Driver {
 		// Memory has no control plane, so binding a project is just the
 		// WithProject scope switch — each project gets its own isolated store.
 		BindProject: func(t *testing.T, base service.Repository, projectID string) service.Repository {
+			t.Helper()
 			bound := base.(interface {
 				WithProject(string) service.Repository
 			}).WithProject(projectID)
@@ -82,9 +84,11 @@ func memoryDriver() conformance.Driver {
 			return bound
 		},
 		Now: func(t *testing.T, repo service.Repository) int64 {
+			t.Helper()
 			return clockOf(t, repo).Now().UnixMilli()
 		},
 		Elapse: func(t *testing.T, repo service.Repository, d time.Duration) {
+			t.Helper()
 			clockOf(t, repo).elapse(d)
 		},
 	}

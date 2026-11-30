@@ -15236,12 +15236,12 @@ components:
             access_token is an access token of the same profile as a human's, with
              kind "non_human".
         expiresIn:
-          type:
-            - integer
-            - string
+          type: integer
           title: expires_in
-          format: int64
-          description: expires_in is the access token's lifetime in seconds.
+          format: int32
+          description: |-
+            expires_in is the access token's lifetime in seconds, as every token
+             response's is.
         tokenType:
           type: string
           title: token_type

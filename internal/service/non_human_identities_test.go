@@ -826,7 +826,7 @@ func TestDeactivateAndReactivateNonHumanIdentity(t *testing.T) {
 	// An active identity is refused, as ReactivateUser refuses an active
 	// user, and nothing is written: no change to the account, no event, no
 	// audit record.
-	updatedAt, published, audited :=stored.UpdatedAt, len(f.pub.all()), f.writer.countByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, nonHumanIdentity.ID)
+	updatedAt, published, audited := stored.UpdatedAt, len(f.pub.all()), f.writer.countByEventTypeActorTarget(string(audit.EventNonHumanIdentityReactivated), f.owner.ID, nonHumanIdentity.ID)
 	require.ErrorIs(t, f.svc.ReactivateNonHumanIdentity(ctx, HumanCaller(f.owner.ID, SessionSignIn{}, "", ""), nonHumanIdentity.ID), ErrAccountNotDeactivated)
 	stored, _ = f.repo.GetUser(ctx, nonHumanIdentity.ID)
 	assert.Equal(t, StatusActive, stored.Status)

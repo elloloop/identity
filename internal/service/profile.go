@@ -186,11 +186,11 @@ func (s *ProfileService) ListMySessions(ctx context.Context, userID string) ([]*
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
-	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	identity, ok, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
 	if err != nil {
 		return nil, err
 	}
-	if identity != nil {
+	if ok {
 		return s.listOwnNonHumanIdentitySessions(ctx, identity, "")
 	}
 
@@ -220,11 +220,11 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 	if sessionID == "" {
 		return errors.New("session_id is required")
 	}
-	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	identity, ok, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
 	if err != nil {
 		return err
 	}
-	if identity != nil {
+	if ok {
 		ended, err := s.revokeOwnNonHumanIdentitySessions(ctx, identity, sessionID)
 		if err == nil && ended == 0 {
 			return fmt.Errorf("%w: session not found", ErrNotFound)

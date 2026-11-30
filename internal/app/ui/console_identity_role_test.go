@@ -39,6 +39,7 @@ func TestConsoleShowsAnAdminRoleNotInUseAsInactive(t *testing.T) {
 		{"no effective role told", `{role: 'admin'}`, "admin"},
 	}
 	for _, tc := range cases {
+		//nolint:gosec // G204: node, found on PATH, runs the console's own function on this table's fixed inputs.
 		out, err := exec.Command(node, "-e", function+"\nprocess.stdout.write(identityRole("+tc.item+"));").CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: node: %v\n%s", tc.name, err, out)

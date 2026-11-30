@@ -376,6 +376,7 @@ func (e *nonHumanEnv) key(keyID string) *service.NonHumanIdentityKey {
 // ── Keys ──────────────────────────────────────────────────────────
 
 func runNonHumanKeys(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("AddAndRead", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
@@ -648,6 +649,7 @@ func runNonHumanKeys(t *testing.T, driver Driver) {
 // ── Assertions ────────────────────────────────────────────────────
 
 func runNonHumanAssertions(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("AcceptOnceAndRecord", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id, otherID := e.identity(), e.identity()
@@ -788,6 +790,7 @@ func (e *nonHumanEnv) rotate(rotation service.NonHumanIdentityKeyRotation) (*ser
 }
 
 func runNonHumanRotation(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("Accepted", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
@@ -1001,6 +1004,7 @@ func runNonHumanRotation(t *testing.T, driver Driver) {
 // ── Sessions ──────────────────────────────────────────────────────
 
 func runNonHumanSessions(t *testing.T, driver Driver) {
+	t.Helper()
 	limits := service.NonHumanIdentitySessionLimits{Idle: 20 * time.Minute, Absolute: 30 * time.Minute}
 
 	// A session opens only for an active non-human identity, judged in the
@@ -1361,6 +1365,7 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 // ── State ─────────────────────────────────────────────────────────
 
 func runNonHumanState(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("ZeroStateForEveryIdAskedFor", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		id := e.identity()
@@ -1424,6 +1429,7 @@ func runNonHumanState(t *testing.T, driver Driver) {
 // ── Orphans ───────────────────────────────────────────────────────
 
 func runNonHumanOrphans(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("DeletingTheOwnerStampsTheIdentitiesAndLeavesThem", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		owner, bystander := e.human(), e.human()
@@ -1562,6 +1568,7 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 // ── Reactivation and dormancy ─────────────────────────────────────
 
 func runNonHumanReactivation(t *testing.T, driver Driver) {
+	t.Helper()
 	dormant := service.NonHumanIdentitySweepPolicy{Dormant: 30 * 24 * time.Hour}
 	const day = 24 * time.Hour
 
@@ -1640,6 +1647,7 @@ func runNonHumanReactivation(t *testing.T, driver Driver) {
 // ── Suspension ────────────────────────────────────────────────────
 
 func runNonHumanSuspension(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("SuspendsTheActiveIdentitiesAndRevokesTheirSessions", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		ownerA, ownerB := e.human(), e.human()
@@ -1729,6 +1737,7 @@ func runNonHumanSuspension(t *testing.T, driver Driver) {
 // ── Sweep ─────────────────────────────────────────────────────────
 
 func runNonHumanSweep(t *testing.T, driver Driver) {
+	t.Helper()
 	const day = 24 * time.Hour
 
 	t.Run("LimitIsValidated", func(t *testing.T) {
@@ -1971,6 +1980,7 @@ func runNonHumanSweep(t *testing.T, driver Driver) {
 // ── Project isolation (R14) ───────────────────────────────────────
 
 func runNonHumanProjectIsolation(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("NothingOfOneProjectReachesAnother", func(t *testing.T) {
 		a := newNonHumanEnv(t, driver)
 		b := a.other("project-b")
@@ -2072,6 +2082,7 @@ func runNonHumanProjectIsolation(t *testing.T, driver Driver) {
 // ── Concurrency ───────────────────────────────────────────────────
 
 func runNonHumanConcurrency(t *testing.T, driver Driver) {
+	t.Helper()
 	t.Run("SweepsUsesRevocationsAndSuspensionsTogether", func(t *testing.T) {
 		e := newNonHumanEnv(t, driver)
 		const identities = 4

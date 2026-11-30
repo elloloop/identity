@@ -21,6 +21,17 @@ func configureNonHumanIdentitySweep(sweep *sweeper, deps Deps, auth *service.Aut
 	}
 }
 
+// configureNonHumanIdentityOperator gives the operator's surface the
+// non-human identity controls, which need the project scopes to resolve the
+// project each Admin* call names; without a control plane there is no
+// operator surface to give them to.
+func configureNonHumanIdentityOperator(operator *service.ControlPlaneAdminService, auth *service.AuthService, memberships *service.MembershipService, deps Deps) {
+	if operator == nil || deps.ProjectScopes == nil {
+		return
+	}
+	operator.WithNonHumanIdentities(auth, memberships, deps.ProjectScopes)
+}
+
 // sweepNonHumanIdentities sweeps each project under its own policy: every
 // active project of the control plane, or the default project alone on a
 // driver without one, whose policy is then the defaults. A project that

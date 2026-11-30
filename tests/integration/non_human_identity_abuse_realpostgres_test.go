@@ -290,7 +290,7 @@ func TestNonHumanIdentitySessions_RenewalEndsWithItsAuthority(t *testing.T) {
 	identity := s.identity(t, owner)
 	key := s.enroll(t, identity, newKey(t))
 	session := s.mustSignIn(t, identity, key)
-	assert.Equal(t, uint64(120), session.GetExpiresIn())
+	assert.Equal(t, int32(120), session.GetExpiresIn())
 	claims := tokenClaims(t, session.GetAccessToken())
 	assert.InDelta(t, 120, claims["exp"].(float64)-claims["iat"].(float64), 1)
 
