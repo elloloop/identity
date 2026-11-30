@@ -2942,6 +2942,7 @@ func RunConformance(t *testing.T, driver Driver) {
 	runNonHumanIdentityCreationConformance(t, driver)
 	runUserIDFormConformance(t, driver)
 	runOAuthClientsConformance(t, driver)
+	runOidcProviderConformance(t, driver)
 }
 
 // uniqueHash returns a per-call unique token-hash string. Tests use

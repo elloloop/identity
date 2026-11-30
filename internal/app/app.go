@@ -1045,6 +1045,7 @@ func New(deps Deps) (*Built, error) {
 		return nil, fmt.Errorf("saml issuer: %w", err)
 	}
 	(&samlHandler{issuer: samlIssuer, logger: logger}).register(mux)
+	(&oidcProviderHandler{cfg: deps.Config, repo: repo, groups: groupsSvc, signer: deps.Signer, logger: logger}).register(mux)
 
 	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
 	if err != nil {

@@ -1154,6 +1154,10 @@ type Config struct {
 	// entityID, SSO URL, and a signing key + certificate are required
 	// (enforced by Validate). SLO URL is optional.
 
+	// OIDCProviderEnabled turns on the inbound OpenID Connect 1.0 Identity Provider
+	// surface (/.well-known/openid-configuration, /oidc/*). Default false (404).
+	OIDCProviderEnabled bool
+
 	// SAMLIDPEnabled turns on the SAML 2.0 IdP surface (default false).
 	SAMLIDPEnabled bool
 	// SAMLEntityID is the IdP entityID published in metadata (metadata URL).
@@ -2045,7 +2049,8 @@ func loadFromEnv() *Config {
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
 
-		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
+		OIDCProviderEnabled: envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
+		SAMLIDPEnabled:      envBool("GATEWAY_SAML_IDP_ENABLED", false),
 		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
 		SAMLSSOURL:      envStr("GATEWAY_SAML_SSO_URL", ""),
 		SAMLSLOURL:      envStr("GATEWAY_SAML_SLO_URL", ""),

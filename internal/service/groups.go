@@ -273,3 +273,25 @@ func (s *GroupService) ListGroupMembers(ctx context.Context, actorID, groupID st
 	}
 	return users, nil
 }
+
+// ListUserGroupNames returns the names of all working groups userID belongs to.
+func (s *GroupService) ListUserGroupNames(ctx context.Context, userID string) ([]string, error) {
+	if userID == "" {
+		return nil, nil
+	}
+	edges, err := s.db(ctx).GetEdgesFrom(ctx, s.projectID(ctx), tenantAdminActor, userID, edgeMemberOf)
+	if err != nil {
+		return nil, fmt.Errorf("list user groups: %w", err)
+	}
+	names := make([]string, 0, len(edges))
+	for _, e := range edges {
+		node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeWorkingGroup, e.ToNodeID)
+		if err != nil || node == nil {
+			continue
+		}
+		if g := groupFromNode(node); g != nil && g.Name != "" {
+			names = append(names, g.Name)
+		}
+	}
+	return names, nil
+}

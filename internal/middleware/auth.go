@@ -193,6 +193,11 @@ var AuthExemptPaths = map[string]bool{
 // IdP's signing certificate and SSO/SLO endpoints.
 const SAMLMetadataPath = "/saml/metadata"
 
+// OIDCConfigurationPath is the OpenID Connect Discovery 1.0 document path.
+const OIDCConfigurationPath = "/.well-known/openid-configuration"
+
+const oidcProviderPrefix = "/oidc/"
+
 // scimMountPath is the root of the inbound SCIM 2.0 server, and
 // SCIMPathPrefix its subtree. A SCIM client authenticates with the
 // deployment's SCIM bearer token, which the SCIM handler verifies itself. That
@@ -228,7 +233,7 @@ const (
 // exact-match entry in AuthExemptPaths or any path under the hosted
 // OAuth, auth UI, console or SCIM prefix.
 func isAuthExempt(path string) bool {
-	return path == "/.well-known/oauth-authorization-server" || AuthExemptPaths[path] ||
+	return path == "/.well-known/oauth-authorization-server" || path == OIDCConfigurationPath || strings.HasPrefix(path, oidcProviderPrefix) || AuthExemptPaths[path] ||
 		strings.HasPrefix(path, hostedOAuthPrefix) ||
 		strings.HasPrefix(path, authUIPrefix) ||
 		path == consoleMountPath ||

@@ -22,6 +22,7 @@ import (
 	"github.com/elloloop/identity/internal/graph"
 
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/pkg/oidcprovider"
 )
 
 // Repo is the in-memory implementation of service.Repository.
@@ -46,6 +47,10 @@ type Repo struct {
 
 	seq                               int64
 	oauthClients                      map[string]*service.OAuthClient
+	oidcClients                       map[string]*oidcprovider.Client
+	oidcAuthCodes                     map[string]*oidcprovider.AuthCode
+	oidcConsents                      map[[2]string]*oidcprovider.Consent
+	oidcRefreshTokens                 map[string]*oidcprovider.RefreshToken
 	nonHumanIdentityAuthorizations    map[string]*service.NonHumanIdentityAuthorization
 	nonHumanIdentityDelegationCodes   map[string]string
 	nonHumanIdentityDelegationRefresh map[string]*service.NonHumanIdentityDelegationRefresh
