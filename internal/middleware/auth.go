@@ -350,9 +350,6 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 					claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 					switch {
 					case err == nil:
-						if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
-							return
-						}
 						setAuthHeaders(r, claims)
 					case errors.Is(err, errTokenTenantLookup):
 						writeTokenRefusal(w, err)
@@ -383,9 +380,6 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 			// from a bad token. The rule lives in the verifier so it holds on
 			// every transport, not only this middleware.
 
-			if refuseNonHumanIdentityCall(w, path, claims, tenants.Logger) {
-				return
-			}
 			setAuthHeaders(r, claims)
 			next.ServeHTTP(w, r)
 		})
@@ -428,6 +422,14 @@ const AuthenticatedAMRHeader = "X-Authenticated-Amr"
 // when the token has none.
 const AuthenticatedRecoveryEmailIDHeader = "X-Authenticated-Recovery-Email-Id"
 
+// AuthenticatedKindHeader and AuthenticatedRoleHeader carry the verified
+// `kind` and `role` claims to NonHumanIdentityGate, which holds a non-human
+// identity's token to the calls it may make. The handlers never read them.
+const (
+	AuthenticatedKindHeader = "X-Authenticated-Kind"
+	AuthenticatedRoleHeader = "X-Authenticated-Role"
+)
+
 // setAuthHeaders writes the verified identity headers from claims. Only
 // called after VerifyAccessToken succeeds, so the values are trusted.
 func setAuthHeaders(r *http.Request, claims *jwtpkg.Claims) {
@@ -450,6 +452,12 @@ func setAuthHeaders(r *http.Request, claims *jwtpkg.Claims) {
 	if claims.RecoveryEmailID != "" {
 		r.Header.Set(AuthenticatedRecoveryEmailIDHeader, claims.RecoveryEmailID)
 	}
+	if claims.Kind != "" {
+		r.Header.Set(AuthenticatedKindHeader, claims.Kind)
+	}
+	if claims.Role != "" {
+		r.Header.Set(AuthenticatedRoleHeader, claims.Role)
+	}
 }
 
 // clearAuthHeaders removes any inbound copies of the identity headers so
@@ -463,6 +471,8 @@ func clearAuthHeaders(r *http.Request) {
 	r.Header.Del(AuthenticatedSessionIDHeader)
 	r.Header.Del(AuthenticatedAMRHeader)
 	r.Header.Del(AuthenticatedRecoveryEmailIDHeader)
+	r.Header.Del(AuthenticatedKindHeader)
+	r.Header.Del(AuthenticatedRoleHeader)
 }
 
 // extractBearerToken returns the token portion of an "Authorization: Bearer <token>"

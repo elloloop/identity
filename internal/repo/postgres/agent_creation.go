@@ -85,3 +85,8 @@ func (r *pgRepository) CreateAgent(ctx context.Context, request service.AgentCre
 	agent.ID = id
 	return &agent, true, nil
 }
+
+func (r *pgRepository) InvalidateCallerAgentCreations(ctx context.Context, callerID string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE agent_creation_receipts SET invalidated=true WHERE project_id=$1 AND caller_id=$2`, r.projectID, callerID)
+	return err
+}

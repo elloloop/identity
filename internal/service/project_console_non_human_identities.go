@@ -73,7 +73,13 @@ func (s *ProjectConsoleService) admitNonHumanIdentities(ctx context.Context, cal
 	if err != nil {
 		return nil, NonHumanIdentityCaller{}, err
 	}
-	principal := consolePrincipal{accountID: call.CallerID, reauthMaxAge: caller.settings.reauthenticationMaxAge()}
+	principal := consolePrincipal{
+		accountID: call.CallerID, reauthMaxAge: caller.settings.reauthenticationMaxAge(),
+		standing: func() error {
+			_, err := s.requireMember(ctx, call.CallerID, call.ProjectID)
+			return err
+		},
+	}
 	if action != "" {
 		if !caller.settings.allowsNonHumanIdentityAction(action) {
 			return nil, NonHumanIdentityCaller{}, ErrOwnerNonHumanIdentityActionDisabled
@@ -132,6 +138,7 @@ func (s *ProjectConsoleService) ListProjectNonHumanIdentities(ctx context.Contex
 	if err := s.nonHumanIdentities.withNonHumanIdentityState(ctx, identities...); err != nil {
 		return nil, err
 	}
+	DescribeUsers(ctx, identities...)
 	s.nonHumanIdentities.auditAgentAction(ctx, agentOpList, c, "", true, nil)
 	settings, err := s.consoleSettings(ctx)
 	if err != nil {
@@ -154,7 +161,11 @@ func (s *ProjectConsoleService) GetProjectNonHumanIdentity(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return identity, s.nonHumanIdentities.withNonHumanIdentityState(ctx, identity)
+	if err := s.nonHumanIdentities.withNonHumanIdentityState(ctx, identity); err != nil {
+		return nil, err
+	}
+	DescribeUsers(ctx, identity)
+	return identity, nil
 }
 
 // CreateProjectNonHumanIdentity creates a non-human identity in projectID
@@ -165,7 +176,7 @@ func (s *ProjectConsoleService) CreateProjectNonHumanIdentity(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.CreateAgent(ctx, c, name, avatarURL, ownerUserID, clientRequestID)
+	return describedIn(ctx)(s.nonHumanIdentities.CreateAgent(ctx, c, name, avatarURL, ownerUserID, clientRequestID))
 }
 
 // UpdateProjectNonHumanIdentity replaces an identity's name and avatar.
@@ -174,7 +185,7 @@ func (s *ProjectConsoleService) UpdateProjectNonHumanIdentity(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.UpdateAgent(ctx, c, identityID, name, avatarURL)
+	return describedIn(ctx)(s.nonHumanIdentities.UpdateAgent(ctx, c, identityID, name, avatarURL))
 }
 
 // DeactivateProjectNonHumanIdentity suspends one identity and ends its
@@ -212,7 +223,7 @@ func (s *ProjectConsoleService) TransferProjectNonHumanIdentity(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.TransferAgent(ctx, c, identityID, newOwnerUserID)
+	return describedIn(ctx)(s.nonHumanIdentities.TransferAgent(ctx, c, identityID, newOwnerUserID))
 }
 
 // AddProjectNonHumanIdentityKey enrolls a public key for an identity
@@ -276,7 +287,7 @@ func (s *ProjectConsoleService) SetProjectNonHumanIdentityRole(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.SetNonHumanIdentityRole(ctx, c, identityID, role)
+	return describedIn(ctx)(s.nonHumanIdentities.SetNonHumanIdentityRole(ctx, c, identityID, role))
 }
 
 // SetProjectNonHumanIdentityAllowedNetworks confines the networks an
@@ -286,7 +297,7 @@ func (s *ProjectConsoleService) SetProjectNonHumanIdentityAllowedNetworks(ctx co
 	if err != nil {
 		return nil, err
 	}
-	return s.nonHumanIdentities.SetNonHumanIdentityAllowedNetworks(ctx, c, identityID, networks)
+	return describedIn(ctx)(s.nonHumanIdentities.SetNonHumanIdentityAllowedNetworks(ctx, c, identityID, networks))
 }
 
 // SuspendProjectNonHumanIdentities is the kill switch over projectID's
@@ -301,4 +312,16 @@ func (s *ProjectConsoleService) SuspendProjectNonHumanIdentities(ctx context.Con
 		return nil, err
 	}
 	return SuspendNonHumanIdentitiesIn(ctx, s.nonHumanIdentities, nil, c, scope)
+}
+
+// describedIn sets the effective role of the identity a call answers with, in
+// the project the call acted on, so the console shows the role the identity
+// acts with beside the one it holds.
+func describedIn(ctx context.Context) func(*User, error) (*User, error) {
+	return func(identity *User, err error) (*User, error) {
+		if err == nil {
+			DescribeUsers(ctx, identity)
+		}
+		return identity, err
+	}
 }

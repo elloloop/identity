@@ -2622,6 +2622,15 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return item.name || item.id;
   }
 
+  // The role an identity holds, marked inactive when it acts with another:
+  // an admin role is held but not in use while the project does not allow
+  // admin roles for its identities.
+  function identityRole(item) {
+    const held = item.role || 'member';
+    const acts = item.effectiveRole || held;
+    return acts === held ? held : held + ' (inactive)';
+  }
+
   function identityStatus(item) {
     return item.status === STATUS_DEACTIVATED ? 'Suspended' : (USER_STATUS[item.status] || 'Unknown');
   }
@@ -2642,7 +2651,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           h('span', { class: 'project-id', text: item.id })),
         h('span', { class: 'pill', text: IDENTITY_KIND[item.kind] || IDENTITY_KIND_OTHER }),
         h('span', { class: 'pill', text: identityStatus(item) }),
-        h('span', { class: 'pill', text: item.role || 'member' }),
+        h('span', { class: 'pill', text: identityRole(item) }),
         h('span', { class: 'actions' },
           !suspended && can(IDENTITY_ACTION.deactivate) &&
             act('Suspend', 'DeactivateProjectNonHumanIdentity', {}, () => name + ' was suspended and its sessions ended.'),
@@ -2826,7 +2835,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         [field('identity-name', 'Name', rename), h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Rename')]),
       can(IDENTITY_ACTION.role) && form(
         () => act('SetProjectNonHumanIdentityRole', { nonHumanIdentityId: item.id, role: role.value }, () => name + ' is now ' + role.value + '.'),
-        [field('identity-role', 'Role', role), h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Set role')]),
+        [field('identity-role', 'Role', role),
+          identityRole(item) !== (item.role || 'member') && h('p', { class: 'help', text: 'This role is held but not in use: the project does not allow admin roles, so ' + name + ' acts as ' + item.effectiveRole + '.' }),
+          h('button', { class: 'btn', type: 'submit', disabled: busy }, 'Set role')]),
       can(IDENTITY_ACTION.networks) && form(
         () => act('SetProjectNonHumanIdentityAllowedNetworks', {
           nonHumanIdentityId: item.id, allowedNetworks: networks.value.split(/[\s,]+/).filter(Boolean),

@@ -273,6 +273,7 @@ func (s *AuthService) CreateAgent(ctx context.Context, c NonHumanIdentityCaller,
 		CallerID: c.creationCallerID(authority.account), RequestID: clientRequestID,
 		Fingerprint: agentCreationFingerprint(name, avatarURL, owner.ID),
 		Agent:       agent, OwnerLimit: nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx)).maxPerOwner(),
+		CallerStanding: c.creationStanding(),
 	})
 	if err != nil {
 		step := "storage_failed"

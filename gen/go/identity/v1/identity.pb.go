@@ -1318,7 +1318,14 @@ type User struct {
 	// last_active_at is when it last signed in or renewed a session; unset
 	// before its first sign-in. A project suspends an identity that has been
 	// idle for dormant_suspend_days.
-	LastActiveAt  *timestamppb.Timestamp `protobuf:"bytes,38,opt,name=last_active_at,json=lastActiveAt,proto3" json:"last_active_at,omitempty"`
+	LastActiveAt *timestamppb.Timestamp `protobuf:"bytes,38,opt,name=last_active_at,json=lastActiveAt,proto3" json:"last_active_at,omitempty"`
+	// effective_role is the role the account acts with, output only. For a
+	// human it is always role. For a non-human identity it is role, except
+	// that while the project's non_human_identities.allow_admin_roles is off
+	// it is "member" whatever role holds: the stored role is kept, and acts
+	// again when the setting is turned back on. A role that differs from
+	// effective_role is one that does not act now.
+	EffectiveRole string `protobuf:"bytes,39,opt,name=effective_role,json=effectiveRole,proto3" json:"effective_role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1617,6 +1624,13 @@ func (x *User) GetLastActiveAt() *timestamppb.Timestamp {
 		return x.LastActiveAt
 	}
 	return nil
+}
+
+func (x *User) GetEffectiveRole() string {
+	if x != nil {
+		return x.EffectiveRole
+	}
+	return ""
 }
 
 type MergeUsersRequest struct {
@@ -31325,7 +31339,7 @@ var File_identity_v1_identity_proto protoreflect.FileDescriptor
 
 const file_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x1aidentity/v1/identity.proto\x12\videntity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x95\f\n" +
+	"\x1aidentity/v1/identity.proto\x12\videntity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbc\f\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
@@ -31370,7 +31384,8 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x15date_of_birth_unix_ms\x18# \x01(\x03H\x00R\x11dateOfBirthUnixMs\x88\x01\x01\x12)\n" +
 	"\x10allowed_networks\x18$ \x03(\tR\x0fallowedNetworks\x12?\n" +
 	"\runowned_since\x18% \x01(\v2\x1a.google.protobuf.TimestampR\funownedSince\x12@\n" +
-	"\x0elast_active_at\x18& \x01(\v2\x1a.google.protobuf.TimestampR\flastActiveAtB\x18\n" +
+	"\x0elast_active_at\x18& \x01(\v2\x1a.google.protobuf.TimestampR\flastActiveAt\x12%\n" +
+	"\x0eeffective_role\x18' \x01(\tR\reffectiveRoleB\x18\n" +
 	"\x16_date_of_birth_unix_ms\"\x84\x01\n" +
 	"\x11MergeUsersRequest\x12(\n" +
 	"\x10survivor_user_id\x18\x01 \x01(\tR\x0esurvivorUserId\x12\"\n" +

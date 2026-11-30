@@ -47,6 +47,10 @@ func (StubRepository) CreateAgent(context.Context, AgentCreation) (*User, bool, 
 	return nil, false, ErrServiceUnavailable
 }
 
+func (StubRepository) InvalidateCallerAgentCreations(context.Context, string) error {
+	return ErrServiceUnavailable
+}
+
 func (StubRepository) CreateUser(context.Context, *User) (string, error) {
 	return "", ErrServiceUnavailable
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // OperatorActorID is who a record names when the operator, by the admin
@@ -50,6 +52,9 @@ type consolePrincipal struct {
 	// (console.reauthentication_max_age_seconds). A key is enrolled within
 	// the stricter of it and the project's enrollment window.
 	reauthMaxAge time.Duration
+	// standing reads again whether the account is still a member of the
+	// project, for the write that must not outlive the membership.
+	standing func() error
 }
 
 // HumanCaller is the account userID acting from the session signIn
@@ -113,6 +118,22 @@ func (c NonHumanIdentityCaller) creationCallerID(account *User) string {
 	return account.ID
 }
 
+// creationStanding is what a repository reads again, inside the write
+// transaction, of a caller that has no account to read there: a console
+// account's membership of the project. Nil for every other caller.
+func (c NonHumanIdentityCaller) creationStanding() func() error {
+	if c.console == nil {
+		return nil
+	}
+	return c.console.standing
+}
+
+// EndConsoleCreations ends the replay of the creations a console account made
+// in the request's project, when its membership of the project ends.
+func (s *AuthService) EndConsoleCreations(ctx context.Context, accountID string) error {
+	return s.repo(ctx).InvalidateCallerAgentCreations(ctx, creationCallerConsole+accountID)
+}
+
 // nonHumanIdentityAuthority is what a caller was admitted as.
 type nonHumanIdentityAuthority struct {
 	NonHumanIdentityCaller
@@ -130,12 +151,13 @@ var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least t
 // mayExtendReach reports whether the caller may widen what identity can do:
 // add a key, hand it on, reactivate it, widen its networks or raise its role.
 // Nobody extends the reach of an identity whose effective role is above
-// their own: the operator may; anyone else must hold, in the project and in
-// every tenant where the identity holds an admin role, a role at least the
-// identity's. A caller below it may still narrow it: revoke a key, end a
+// their own: the operator may, and so may a console member, an owner or admin
+// of the project who holds no account in it to rank; anyone else must hold,
+// in the project and in every tenant where the identity holds an admin role,
+// a role at least the identity's. A caller below it may still narrow it: revoke a key, end a
 // session, suspend it.
 func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
-	if a.isOperator() {
+	if a.isOperator() || a.isConsole() {
 		return true, nil
 	}
 	if roleRank(effectiveRole(ctx, a.account)) < roleRank(effectiveRole(ctx, identity)) {
@@ -207,6 +229,16 @@ func effectiveRole(ctx context.Context, u *User) string {
 	return u.Role
 }
 
+// RecordRefusedNonHumanIdentityCall audits a non-human identity's token
+// refused on a call it may not make (G11): the identity, the call and why,
+// and nothing of the request.
+func (s *AuthService) RecordRefusedNonHumanIdentityCall(ctx context.Context, identityID, procedure, ip, userAgent string) {
+	s.audit.Log(ctx, audit.EventNonHumanIdentityCallRefused,
+		audit.WithActor(identityID), audit.WithTarget(identityID),
+		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false),
+		audit.WithDetails(map[string]any{"procedure": procedure, "reason": "call_not_allowed"}))
+}
+
 // AccountKindAndRole is the kind and effective role of userID's account in
 // the request's project, for a transport that judges a non-human identity's
 // call from the account rather than from a token's claims (the native gRPC
@@ -225,6 +257,16 @@ func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (ki
 		kind = UserKindAgent
 	}
 	return kind, effectiveRole(ctx, u), nil
+}
+
+// DescribeUsers sets each account's EffectiveRole for a response: the role
+// it acts with in the request's project.
+func DescribeUsers(ctx context.Context, users ...*User) {
+	for _, u := range users {
+		if u != nil {
+			u.EffectiveRole = effectiveRole(ctx, u)
+		}
+	}
 }
 
 // refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human

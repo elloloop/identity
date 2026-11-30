@@ -123,6 +123,15 @@ there is one authorization for all three.
   and the project's `non_human_identities.enrollment_reauth_max_age_seconds`.
   A console account without a second factor is refused with
   `second_factor_required`.
+- **Roles.** An identity's `User.effective_role` is the role it acts with in
+  the project, filled on every identity a console RPC answers with. The page
+  shows a held admin role the project does not allow as `admin (inactive)`.
+- **Idempotent creation.** A creation's `client_request_id` is the caller's
+  own: the console account that made it (`console:<account id>`), or, for the
+  operator, `operator:<platform admin id>` or `operator:admin-secret`. Two
+  callers that reuse an id each create an identity; neither is handed the
+  other's. A receipt the operator stored under the earlier shared caller is
+  not replayed by a retry; it creates once more.
 - **Nothing to do** for a server that does not set the new list. While
   `GATEWAY_AGENTS_ENABLED` is off, every one of the RPCs is refused, as the
   owner's and the operator's are.

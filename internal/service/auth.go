@@ -172,6 +172,10 @@ type User struct {
 	// when it was not read, and on a person. It is never written through
 	// the account.
 	NonHumanIdentityState *NonHumanIdentityState
+	// EffectiveRole is the role the account acts with in the request's
+	// project (effectiveRole), set by DescribeUsers for a response; empty
+	// when it was not described. Never written through the account.
+	EffectiveRole string
 	// ManagedByTenantID is the tenant that manages this account (see
 	// ManagedSetupStore), "" for a personal account. Fixed at creation.
 	ManagedByTenantID string
@@ -309,6 +313,13 @@ type Repository interface {
 	// CreateAgent atomically creates an agent and its scoped retry receipt, or
 	// returns the existing subject after rechecking current caller/owner authority.
 	CreateAgent(ctx context.Context, request AgentCreation) (*User, bool, error)
+
+	// InvalidateCallerAgentCreations ends the replay of every receipt callerID
+	// holds in the project, as a lifecycle change to an account does for the
+	// receipts it holds. A caller with no account in the project, a console
+	// account (AgentCreation.WithoutAccount), has no lifecycle there to do it:
+	// the end of its membership calls this.
+	InvalidateCallerAgentCreations(ctx context.Context, callerID string) error
 
 	// WithProject returns a Repository bound to projectID (its storage
 	// shard): every read and write through it carries that project's

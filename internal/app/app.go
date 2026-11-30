@@ -1078,6 +1078,7 @@ func New(deps Deps) (*Built, error) {
 	// Project-scope guard runs just after auth (which surfaces the verified
 	// project), rejecting an access token replayed across projects.
 	chain = middleware.NewProjectScopeGuard()(chain)
+	chain = middleware.NonHumanIdentityGate(authSvc)(chain)
 	chain = middleware.SessionAuthMiddleware(
 		deps.Signer, tenantGov.tokens, deps.Config.JWTAudience,
 		deps.Config.JWTRequireAudience, sessionCache,

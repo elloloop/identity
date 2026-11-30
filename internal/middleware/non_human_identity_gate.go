@@ -1,14 +1,12 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
-	"go.uber.org/zap"
-
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/service"
-	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
 
 // A non-human identity's access token reaches only the calls listed here;
@@ -96,16 +94,30 @@ func NonHumanIdentityMayCall(procedure, role string) bool {
 	return nonHumanIdentityAdminSet[procedure] && strings.EqualFold(role, service.RoleAdmin)
 }
 
-// refuseNonHumanIdentityCall answers 403 to a non-human identity's token on
-// a call it may not make, and reports whether it did. A human's token passes.
-func refuseNonHumanIdentityCall(w http.ResponseWriter, path string, claims *jwtpkg.Claims, logger *zap.Logger) bool {
-	if claims.Kind != service.UserKindAgent || NonHumanIdentityMayCall(path, claims.Role) {
-		return false
+// NonHumanIdentityRefusals records a non-human identity's token refused on
+// a call it may not make. service.AuthService is one.
+type NonHumanIdentityRefusals interface {
+	RecordRefusedNonHumanIdentityCall(ctx context.Context, identityID, procedure, ip, userAgent string)
+}
+
+// NonHumanIdentityGate refuses, with 403 and an audit record, a request
+// whose verified token is a non-human identity's on a call it may not make
+// (NonHumanIdentityMayCall), before the handler reads anything of it. It runs
+// inside the auth middleware, which sets the verified kind and role; a
+// request with no verified token, or a human's, passes.
+func NonHumanIdentityGate(refusals NonHumanIdentityRefusals) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get(AuthenticatedKindHeader) == service.UserKindAgent &&
+				!NonHumanIdentityMayCall(r.URL.Path, r.Header.Get(AuthenticatedRoleHeader)) {
+				if refusals != nil {
+					refusals.RecordRefusedNonHumanIdentityCall(r.Context(), r.Header.Get(AuthenticatedUserIDHeader), r.URL.Path, r.Header.Get(ClientIPHeader), r.UserAgent())
+				}
+				w.Header().Set("Content-Type", "application/json")
+				http.Error(w, `{"code":"permission_denied","message":"A non-human identity may not make this call"}`, http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
-	if logger != nil {
-		logger.Warn("non_human_identity_call_refused", zap.String("path", path), zap.String("user_id", claims.Sub))
-	}
-	w.Header().Set("Content-Type", "application/json")
-	http.Error(w, `{"code":"permission_denied","message":"A non-human identity may not make this call"}`, http.StatusForbidden)
-	return true
 }

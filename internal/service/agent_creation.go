@@ -18,6 +18,13 @@ type AgentCreation struct {
 	Fingerprint string
 	Agent       *User
 	OwnerLimit  int
+	// CallerStanding re-reads, for a caller that holds no account in the
+	// project to read, whether it may still create: a console account's
+	// membership of the project. A repository calls it inside the write
+	// transaction, before it looks up a receipt, with the owner it checks.
+	// A console caller must set it; the operator's standing is that of its
+	// credential, which the surface checked.
+	CallerStanding func() error
 }
 
 // AgentCreationReceipt survives subject erasure so a retry cannot recreate it.
@@ -67,17 +74,26 @@ const (
 // account in the project: the operator or a console account. The surface
 // that admitted it checked its authority.
 func (request AgentCreation) WithoutAccount() bool {
-	return strings.HasPrefix(request.CallerID, creationCallerOperator) || strings.HasPrefix(request.CallerID, creationCallerConsole)
+	return strings.HasPrefix(request.CallerID, creationCallerOperator) || request.byConsole()
+}
+
+// byConsole reports a creation made by a console account.
+func (request AgentCreation) byConsole() bool {
+	return strings.HasPrefix(request.CallerID, creationCallerConsole)
 }
 
 // CheckAgentCreationAuthority is checked again within the storage transaction:
 // the service's earlier reads cannot authorize a write after standing changes.
 // caller is the caller's account, nil for a caller with none
-// (request.WithoutAccount), whose authority the surface that admitted it
-// checked.
+// (request.WithoutAccount). The operator's authority is its credential's,
+// which the surface that admitted it checked; a console account's is its
+// membership of the project, which request.CallerStanding reads again here.
 func CheckAgentCreationAuthority(request AgentCreation, caller, owner *User) error {
 	if !isEligibleAgentOwner(owner) {
 		return errNonHumanIdentityRefused
+	}
+	if request.byConsole() {
+		return request.CallerStanding()
 	}
 	if request.WithoutAccount() {
 		return nil
@@ -118,7 +134,7 @@ func AgentCreationAuthorityLost(before, after *User) bool {
 // ValidateAgentCreation guards the atomic storage operation's invariants.
 func ValidateAgentCreation(request AgentCreation) error {
 	if request.Agent == nil || request.Agent.ID != "" || !request.Agent.IsAgent() || request.Agent.OwnerUserID == "" ||
-		request.CallerID == "" || len(request.Fingerprint) != hex.EncodedLen(sha256.Size) || request.OwnerLimit <= 0 {
+		request.CallerID == "" || (request.byConsole() && request.CallerStanding == nil) || len(request.Fingerprint) != hex.EncodedLen(sha256.Size) || request.OwnerLimit <= 0 {
 		return fmt.Errorf("%w: invalid agent creation receipt", ErrInvalidArgument)
 	}
 	return validateAgentCreationKey(request.RequestID)
