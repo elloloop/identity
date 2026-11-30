@@ -582,3 +582,105 @@ func TestNonHumanIdentityTenantSessions_SignInRacingASuspensionLeavesNoSession(t
 		}
 	}
 }
+
+// An admin-role identity's generic user-admin calls reach humans only: it
+// cannot reactivate an identity the kill switch suspended, nor deactivate
+// or delete another identity.
+func TestNonHumanIdentityAdmin_GenericUserAdminCannotReachOtherIdentities(t *testing.T) {
+	s := startNonHumanIdentityStack(t)
+	ctx := context.Background()
+	s.settings(t, map[string]any{"allow_admin_roles": true})
+	admin := s.human(t, "admin", "admin", true)
+	owner := s.human(t, "owner", "member", true)
+	actor := s.identity(t, admin)
+	require.NoError(t, setRole(admin, actor, "admin"))
+	c := s.AuthedClient(s.mustSignIn(t, actor, s.enroll(t, actor, newKey(t))).GetAccessToken())
+
+	killed, other := s.identity(t, owner), s.identity(t, owner)
+	_, err := owner.client.SuspendNonHumanIdentities(ctx, connect.NewRequest(&identitypb.SuspendNonHumanIdentitiesRequest{Scope: &identitypb.SuspendNonHumanIdentitiesRequest_OwnerUserId{OwnerUserId: owner.id}}))
+	require.NoError(t, err)
+	_, err = admin.client.ReactivateAgent(ctx, connect.NewRequest(&identitypb.ReactivateAgentRequest{AgentUserId: other}))
+	require.NoError(t, err)
+
+	_, err = c.ReactivateUser(ctx, connect.NewRequest(&identitypb.ReactivateUserRequest{UserId: killed}))
+	requireRefusedAs(t, "an identity reactivating one the kill switch suspended", err, connect.CodePermissionDenied)
+	_, err = c.DeactivateUser(ctx, connect.NewRequest(&identitypb.DeactivateUserRequest{UserId: other}))
+	requireRefusedAs(t, "an identity deactivating another", err, connect.CodePermissionDenied)
+	_, err = c.DeleteUser(ctx, connect.NewRequest(&identitypb.DeleteUserRequest{UserId: other}))
+	requireRefusedAs(t, "an identity deleting another", err, connect.CodePermissionDenied)
+
+	stillKilled, err := s.users.GetUser(ctx, killed)
+	require.NoError(t, err)
+	assert.NotEqual(t, "active", stillKilled.Status)
+	stillThere, err := s.users.GetUser(ctx, other)
+	require.NoError(t, err)
+	require.NotNil(t, stillThere)
+	assert.Equal(t, "active", stillThere.Status)
+}
+
+// An invitation never grants owner, and never a role above its inviter's
+// effective one; a non-human inviter invites only as member. The same holds
+// for a project's invitations (InviteUser).
+func TestInvitations_GrantNoRoleAboveTheInviters(t *testing.T) {
+	s := startNonHumanIdentityStack(t)
+	ctx := context.Background()
+	s.settings(t, map[string]any{"allow_admin_roles": true})
+	owner := s.human(t, "owner", "member", true)
+	tenant := tenantOf(t, owner, "acme-invites")
+	adminIdentity := s.identity(t, owner)
+	addToTenant(t, owner, tenant, adminIdentity)
+	_, err := owner.client.SetTenantMemberRole(ctx, connect.NewRequest(&identitypb.SetTenantMemberRoleRequest{TenantId: tenant, UserId: adminIdentity, Role: "admin"}))
+	require.NoError(t, err)
+	identity := s.AuthedClient(s.signInToTenant(t, adminIdentity, s.enroll(t, adminIdentity, newKey(t)), tenant).GetAccessToken())
+	invite := func(c interface {
+		CreateTenantInvitation(context.Context, *connect.Request[identitypb.CreateTenantInvitationRequest]) (*connect.Response[identitypb.CreateTenantInvitationResponse], error)
+	}, email, role string,
+	) error {
+		_, err := c.CreateTenantInvitation(ctx, connect.NewRequest(&identitypb.CreateTenantInvitationRequest{TenantId: tenant, Email: email, Role: role}))
+		return err
+	}
+
+	requireRefusedAs(t, "an identity inviting an owner", invite(identity, "a@example.test", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	requireRefusedAs(t, "an identity inviting an admin", invite(identity, "b@example.test", "admin"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	require.NoError(t, invite(identity, "c@example.test", "member"), "an identity tenant admin may invite a member")
+	requireRefusedAs(t, "the tenant's owner inviting an owner", invite(owner.client, "d@example.test", "owner"), connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	require.NoError(t, invite(owner.client, "e@example.test", "admin"), "the owner may invite an admin")
+
+	// The project's own invitations.
+	s.settings(t, map[string]any{"allow_admin_roles": true})
+	admin := s.human(t, "project-admin", "admin", true)
+	projectIdentity := s.identity(t, admin)
+	require.NoError(t, setRole(admin, projectIdentity, "admin"))
+	pc := s.AuthedClient(s.mustSignIn(t, projectIdentity, s.enroll(t, projectIdentity, newKey(t))).GetAccessToken())
+	_, err = pc.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "f@example.test", Role: "admin"}))
+	requireRefusedAs(t, "an admin identity inviting a project admin", err, connect.CodePermissionDenied, connect.CodeInvalidArgument)
+	member := s.human(t, "project-member", "member", true)
+	_, err = member.client.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "g@example.test", Role: "admin"}))
+	requireRefusedAs(t, "a member inviting an admin", err, connect.CodePermissionDenied)
+}
+
+// A machine issues no credential for a human: an admin identity gets no
+// password, reset token, sign-in link or session for another account.
+func TestNonHumanIdentityAdmin_IssuesNoCredentialForAHuman(t *testing.T) {
+	s := startNonHumanIdentityStack(t)
+	ctx := context.Background()
+	s.settings(t, map[string]any{"allow_admin_roles": true})
+	admin := s.human(t, "admin", "admin", true)
+	victim := s.human(t, "victim", "admin", false)
+	actor := s.identity(t, admin)
+	require.NoError(t, setRole(admin, actor, "admin"))
+	token := s.mustSignIn(t, actor, s.enroll(t, actor, newKey(t))).GetAccessToken()
+	c := s.AuthedClient(token)
+
+	for _, temp := range []bool{true, false} {
+		_, err := c.ResetUserPassword(ctx, connect.NewRequest(&identitypb.ResetUserPasswordRequest{UserId: victim.id, GenerateTempPassword: temp}))
+		requireRefusedAs(t, "an identity resetting a human's password", err, connect.CodePermissionDenied)
+	}
+	_, err := c.InviteUser(ctx, connect.NewRequest(&identitypb.InviteUserRequest{Email: "invitee@example.test", Role: "member", CreateImmediately: true}))
+	requireRefusedAs(t, "an identity creating an account with a password or setup link", err, connect.CodePermissionDenied)
+	got := s.rawCall(t, "/identity.v1.IdentityService/ResetUserPassword", map[string]any{"userId": victim.id, "generateTempPassword": true}, bearer(token))
+	require.NotEqual(t, 200, got.status)
+	assert.NotContains(t, got.body, "tempPassword")
+	_, err = victim.client.GetCurrentUser(ctx, connect.NewRequest(&identitypb.GetCurrentUserRequest{}))
+	require.NoError(t, err)
+}
