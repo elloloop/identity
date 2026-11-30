@@ -2,6 +2,29 @@
 
 ## Next — v6.0.0: non-human identities sign in by themselves
 
+### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
+
+A member of a project manages its non-human identities from the console:
+sixteen RPCs (`ListProjectNonHumanIdentities` and the fifteen that follow it
+in `proto/identity/v1/identity.proto`) and a switch on the Users page. They
+call the same service methods as the owner's and the operator's RPCs, so
+there is one authorization for all three.
+
+- **New setting.** `console.owner_non_human_identity_actions` in the
+  developer project's config lists what a member may do: `create`, `update`,
+  `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`,
+  `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. Unset
+  selects every action except `delete`. It is a list of its own so a host can
+  let members manage users and keep them away from service credentials.
+- **Adding a key** needs a console session that proved a second factor, and a
+  sign-in within the stricter of `console.reauthentication_max_age_seconds`
+  and the project's `non_human_identities.enrollment_reauth_max_age_seconds`.
+  A console account without a second factor is refused with
+  `second_factor_required`.
+- **Nothing to do** for a server that does not set the new list. While
+  `GATEWAY_AGENTS_ENABLED` is off, every one of the RPCs is refused, as the
+  owner's and the operator's are.
+
 ### Removed: agent machines (migration `0080_remove_agent_machines`, schema 80; SQLite `0039`; **breaking for a deployment that sets `GATEWAY_AGENT_MACHINE_ENABLED` or `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`: both settings are removed and refuse boot, nine RPCs leave `IdentityService`, the `agent_machine` grant type is refused, and every registered machine and the delegations it held are dropped**; delegated OAuth is unchanged)
 
 For a server that never set `GATEWAY_AGENT_MACHINE_ENABLED`, the migration

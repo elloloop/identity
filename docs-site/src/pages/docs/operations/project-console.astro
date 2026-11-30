@@ -436,9 +436,18 @@ curl -s https://auth.example.com/identity.v1.IdentityService/InviteProjectUser \
     <code>ABORTED</code> when the project's config has changed since, so two
     people editing at once cannot overwrite each other.
     <code>GetProjectSettings</code> also returns
-    <code>editableSections</code>, and <code>ListProjectUsers</code> returns
+    <code>editableSections</code>, and <code>ListProjectUsers</code> and
+    <code>ListProjectNonHumanIdentities</code> return
     <code>allowedActions</code>, so a client offers only what the server
     accepts.
+  </p>
+  <p>
+    A project's non-human identities are managed through the sixteen
+    <code>*ProjectNonHumanIdentity*</code> calls, which run the same code as
+    the owner's and the operator's. Adding a key needs a console session that
+    used a second factor and a recent sign-in, and takes the public half of
+    the key only: generate the key where the identity runs and send nothing
+    else.
   </p>
 
   <h2 id="audit">Audit</h2>
