@@ -206,9 +206,9 @@ type ManagedSetupStore interface {
 	// the domain and the inviter have passed, so they reveal nothing to a
 	// caller who could not use the address. A domain not verified for the
 	// tenant is ErrManagedDomainUnverified; an inviter who is not an active
-	// owner or admin (or owner, where needed) is ErrPermissionDenied;
-	// a role other than member, admin or owner is ErrInvalidArgument; limits
-	// refuse as CreateInvitation's do.
+	// owner or admin is ErrPermissionDenied; a role other than member or admin is
+	// ErrInvalidArgument, since no link gives ownership; limits refuse as
+	// CreateInvitation's do.
 	CreateManagedSetup(ctx context.Context, setup ManagedSetup) (*ManagedSetupIssued, error)
 	// CompleteManagedSetup sets the account's password from its pending,
 	// unexpired, current link: the account becomes active with its email
@@ -222,9 +222,10 @@ type ManagedSetupStore interface {
 	// waiting to be set up, ErrManagedSetupStale, a domain the tenant no
 	// longer verifies ErrManagedDomainUnverified, and a tenant that is not
 	// claimed or has no other active owner or admin ErrPermissionDenied. The
-	// link's issuer must still be an active owner or admin of the tenant, and
-	// an owner where the link grants the owner role (ErrPermissionDenied), as
-	// an ordinary invitation's must. An account removed from the tenant is
+	// link's issuer must still be an active owner or admin of the tenant, as
+	// an ordinary invitation's must, and a link that would grant the owner
+	// role is refused whoever issued it (ErrPermissionDenied): no link gives
+	// ownership. An account removed from the tenant is
 	// ErrRemovedFromTenant: an old link never brings it back. A TokenHash
 	// that is not the link's is ErrNotFound.
 	CompleteManagedSetup(ctx context.Context, c ManagedSetupCompletion) (*ManagedSetupCompleted, error)

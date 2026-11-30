@@ -78,6 +78,20 @@ func (f *managedFixture) setUpAccount(ctx context.Context, t *testing.T, role st
 	return issued.User.ID
 }
 
+// setUpOwner sets ann@acme.com up as a managed member and makes her an
+// owner beside f.other, as an operator's upsert does: no set-up link gives
+// ownership.
+func (f *managedFixture) setUpOwner(ctx context.Context, t *testing.T) string {
+	t.Helper()
+	ann := f.setUpAccount(ctx, t, service.RoleMember)
+	_, err := f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: ann,
+		Source: service.MembershipSourceInvited, Role: service.RoleOwner, Status: service.MembershipStatusActive,
+	})
+	require.NoError(t, err)
+	return ann
+}
+
 func (f *managedFixture) readUser(ctx context.Context, t *testing.T, id string) *service.User {
 	t.Helper()
 	u, err := f.accounts.GetUser(ctx, id)
@@ -232,10 +246,12 @@ func TestManagedSetup_CreateRefusals(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrPermissionDenied, "a non-member may not invite")
 
 	f.grant(ctx, t, f.user, service.RoleAdmin)
-	s = f.setup("bob@acme.com", "x@example.com", f.user)
-	s.Role = service.RoleOwner
-	_, err = f.is.CreateManagedSetup(ctx, s)
-	require.ErrorIs(t, err, service.ErrPermissionDenied, "only an owner issues an owner's link")
+	for _, by := range []string{f.user, f.other} {
+		s = f.setup("bob@acme.com", "x@example.com", by)
+		s.Role = service.RoleOwner
+		_, err = f.is.CreateManagedSetup(ctx, s)
+		require.ErrorIs(t, err, service.ErrInvalidArgument, "no link gives ownership, whoever issues it")
+	}
 
 	s = f.setup("bob@acme.com", "x@example.com", f.other)
 	s.Limits.MaxPerTenant = 0
@@ -261,16 +277,21 @@ func TestManagedSetup_CreateRefusals(t *testing.T) {
 	}
 }
 
-// TestManagedSetup_ResendOfOwnerLinkNeedsOwner: an admin may not replace
-// an owner's pending link.
-func TestManagedSetup_ResendOfOwnerLinkNeedsOwner(t *testing.T) {
+// TestManagedSetup_OwnerLinkIsNeverRedeemed: a link that would grant
+// ownership to an account with no membership, as one issued before 0081
+// would, sets nothing up whoever issued it: the account stays invited and
+// holds no membership.
+func TestManagedSetup_OwnerLinkIsNeverRedeemed(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	s := f.setup("ann@acme.com", "x@example.com", f.other)
-	s.Role = service.RoleOwner
-	f.create(ctx, t, s)
-	f.grant(ctx, t, f.user, service.RoleAdmin)
-	_, err := f.is.CreateManagedSetup(ctx, f.setup("ann@acme.com", "x@example.com", f.user))
+	issued := f.create(ctx, t, f.setup("ann@acme.com", "x@example.com", f.other))
+	_, err := f.ms.pool.Exec(ctx, `UPDATE tenant_invitations SET role = 'owner' WHERE project_id = $1 AND id = $2`, f.projectID, issued.Invitation.ID)
+	require.NoError(t, err)
+	_, err = f.complete(ctx, issued.Invitation)
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
+	assert.Equal(t, service.StatusInvited, f.readUser(ctx, t, issued.User.ID).Status)
+	held, err := f.ms.GetMembership(ctx, f.projectID, f.tenantID, issued.User.ID)
+	require.NoError(t, err)
+	assert.Nil(t, held)
 }
 
 // TestManagedSetup_CompleteRefusals: an expired link, a domain the tenant
@@ -425,7 +446,7 @@ func TestSuspendManaged(t *testing.T) {
 // suspended or removed.
 func TestSuspendManaged_KeepsAnOwner(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	ann := f.setUpAccount(ctx, t, service.RoleOwner)
+	ann := f.setUpOwner(ctx, t)
 	_, err := f.ms.RemoveMembership(ctx, f.projectID, f.tenantID, f.other)
 	require.NoError(t, err)
 	f.grant(ctx, t, f.user, service.RoleAdmin)
@@ -545,7 +566,7 @@ func TestResetManaged(t *testing.T) {
 // holds.
 func TestResetManaged_Refusals(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	ann := f.setUpAccount(ctx, t, service.RoleOwner)
+	ann := f.setUpOwner(ctx, t)
 
 	_, err := f.ms.ResetManaged(ctx, f.reset(ann, "x@example.com", f.user))
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
@@ -756,15 +777,17 @@ func TestManagedSetup_CompleteNeedsTheIssuer(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrPermissionDenied, "the issuer was removed")
 	assert.Equal(t, service.StatusInvited, f.readUser(ctx, t, byAdmin.User.ID).Status)
 
-	owner := f.accountWithID(ctx, t, "", "second.owner@acme.com")
-	f.grant(ctx, t, owner, service.RoleOwner)
-	s := f.setup("bob@acme.com", "x@example.com", owner)
-	s.Role = service.RoleOwner
-	ownerLink := f.create(ctx, t, s)
-	_, _, err = f.ms.TransferOwnership(ctx, f.projectID, f.tenantID, owner, f.other)
+	// An admin's link whose issuer was demoted to member is refused too.
+	demoted := f.accountWithID(ctx, t, "", "second.admin@acme.com")
+	f.grant(ctx, t, demoted, service.RoleAdmin)
+	byDemoted := f.create(ctx, t, f.setup("bob@acme.com", "x@example.com", demoted))
+	_, err = f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: demoted,
+		Source: service.MembershipSourceInvited, Role: service.RoleMember, Status: service.MembershipStatusActive,
+	})
 	require.NoError(t, err)
-	_, err = f.complete(ctx, ownerLink.Invitation)
-	require.ErrorIs(t, err, service.ErrPermissionDenied, "the issuer of an owner's link is no longer an owner")
+	_, err = f.complete(ctx, byDemoted.Invitation)
+	require.ErrorIs(t, err, service.ErrPermissionDenied, "the link's issuer is no longer an owner or admin")
 
 	byOther := f.create(ctx, t, f.setup("cy@acme.com", "x@example.com", f.other))
 	_, err = f.complete(ctx, &service.TenantInvitation{ID: byOther.Invitation.ID, TokenHash: "not-the-links-token"})

@@ -165,19 +165,33 @@ memberships. There is no refresh token: it renews with a new signature.
 - `conformance.Driver.AdmitToTenant` is new: a driver whose store keeps
   tenant memberships sets it.
 
-### Changed: no invitation gives ownership (no migration; **breaking: `CreateTenantInvitation` and a managed account's set-up refuse the role `owner` with `INVALID_ARGUMENT`, for every inviter**)
+### Changed: no invitation gives ownership (migration `0081_revoke_owner_invitations`, schema 81; Postgres only; **breaking: `CreateTenantInvitation` and a managed account's set-up refuse the role `owner` with `INVALID_ARGUMENT`, for every inviter**)
 
 Ownership of a tenant moves only by `TransferTenantOwnership`. An invitation,
 or a managed account's set-up, gives `member` or `admin`, at most the role
 its inviter holds in the tenant, and only `member` from a non-human
-identity. Before, an owner or admin could invite an owner. An ordinary
-invitation already sent as `owner` is refused when accepted
-(`PERMISSION_DENIED`, logged as `tenant_invitation_accept_refused` with
-reason `owner_invitation`) and grants nothing. A managed account's set-up link
-already sent as `owner` still sets its account up as an owner while its
-issuer is one: before the upgrade, list each tenant's pending invitations
-and revoke the owner links you do not want honoured
-(`RevokeTenantInvitation`).
+identity. Before, an owner or admin could invite an owner.
+
+- **Migration `0081_revoke_owner_invitations` (schema 81) revokes every
+  pending invitation and set-up link that would grant the owner role**, in
+  every project: an ordinary invitation sent as `owner`, and a managed
+  account's set-up link sent as `owner` to an account that holds no
+  membership of the tenant. A managed owner's reset link is kept: the account
+  keeps its own membership and role, and the link grants nothing. Accepted
+  invitations are not touched. The statement takes row locks on the rows it
+  revokes, bounded by a 10-second `lock_timeout`; on a timeout, run
+  `identity migrate force 80`, then `identity migrate` again. Rolling it back
+  changes no schema and restores none of the revoked rows.
+- **What to do instead.** Invite the person as an admin, or set the managed
+  account up as one, and once they have accepted, the tenant's owner hands
+  ownership on with `TransferTenantOwnership`. A recipient whose owner
+  invitation was revoked gets nothing; tell them to expect the new
+  invitation.
+- **Refused from now on**, besides at creation: accepting an ordinary
+  invitation sent as `owner` (`PERMISSION_DENIED`, logged as
+  `tenant_invitation_accept_refused` with reason `owner_invitation`), and
+  completing a set-up link that would grant ownership, whoever issued it
+  (`PERMISSION_DENIED`).
 
 ### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
 
