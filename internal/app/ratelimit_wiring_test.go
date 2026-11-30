@@ -433,7 +433,9 @@ func TestBuildRateLimits_WindowFromConfig(t *testing.T) {
 	assert.Equal(t, 90*time.Second, pl.Limiter.Window())
 	assert.Equal(t, 90, pl.RetryAfterSeconds())
 
-	assert.Equal(t, time.Minute, rateLimitWindow(&config.Config{}))
+	pl, ok = middleware.MatchPathLimit(buildRateLimits(&config.Config{RateLimitDirectoryPerIP: 1}), "/identity.v1.IdentityService/LookupUsers")
+	require.True(t, ok)
+	assert.Equal(t, time.Minute, pl.Limiter.Window(), "a window left at zero is the default minute")
 }
 
 // TestBuildRateLimits_UsernameSignupLimited asserts UsernameSignup is on the

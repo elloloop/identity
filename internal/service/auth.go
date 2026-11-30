@@ -1979,7 +1979,7 @@ func NewAuthServiceWithOAuth(
 		emailThrottle:          newKeyCooldown(int64(cfg.EmailSendCooldownSeconds)*1000, 0),
 		replayedRefusalAudits:  newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
 		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),
-		usernameProbes:         newProbeBudget(rateLimitWindowMs(cfg), cfg.RateLimitUsernameTakenPerIP),
+		usernameProbes:         newProbeBudget(cfg.RateLimitWindow().Milliseconds(), cfg.RateLimitUsernameTakenPerIP),
 		phoneThrottle:          newKeyCooldown(int64(cfg.PhoneCodeCooldownSeconds)*1000, 0),
 		nowFunc:                time.Now,
 	}
@@ -2546,7 +2546,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		DeviceName:                    devName,
 		IPAddress:                     ipAddr,
 		UserAgent:                     truncate(userAgent, maxStoredUserAgentBytes),
-		ExpiresAt:                     now + int64(s.cfg.RefreshExpirySeconds)*1000,
+		ExpiresAt:                     now + s.cfg.RefreshExpiry().Milliseconds(),
 		CreatedAt:                     now,
 		LastUsedAt:                    now,
 		SessionStartedAt:              sessionStart,
@@ -2581,9 +2581,9 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 			zap.String("user_id", user.ID), zap.Error(err))
 		return 0, false, err
 	}
-	if int(newCount) >= s.cfg.LoginMaxFailedAttempts {
+	if int(newCount) >= s.cfg.MaxFailedLogins() {
 		now := s.nowMs()
-		lockedUntil := now + int64(s.cfg.LoginLockoutSeconds)*1000
+		lockedUntil := now + s.cfg.LoginLockout().Milliseconds()
 		if lockErr := s.repo(ctx).SetUserLockedUntil(ctx, user.ID, lockedUntil); lockErr != nil {
 			s.logger.Warn("set_locked_until_failed",
 				zap.String("user_id", user.ID), zap.Error(lockErr))
@@ -2592,7 +2592,7 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 		s.logger.Warn(
 			"account_locked",
 			zap.String("user_id", user.ID),
-			zap.Int("lockout_seconds", s.cfg.LoginLockoutSeconds),
+			zap.Int("lockout_seconds", int(s.cfg.LoginLockout().Seconds())),
 		)
 		return newCount, true, nil
 	}
@@ -2677,7 +2677,7 @@ func (s *AuthService) issueLoginChallenge(ctx context.Context, userID, recoveryE
 		ChallengeID:     challengeID,
 		UserID:          userID,
 		RecoveryEmailID: recoveryEmailID,
-		ExpiresAt:       now + int64(s.cfg.LoginChallengeExpirySeconds)*1000,
+		ExpiresAt:       now + s.cfg.LoginChallengeExpiry().Milliseconds(),
 		CreatedAt:       now,
 	})
 	if err != nil {

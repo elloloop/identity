@@ -318,21 +318,11 @@ var TenantOperatorProcedures = []string{
 	identityconnectgen.IdentityServiceGetLoginPolicyProcedure,
 }
 
-// rateLimitWindow is the window every per-IP limiter counts over:
-// GATEWAY_RATE_LIMIT_WINDOW_SECONDS, or one minute when that is unset.
-func rateLimitWindow(cfg *config.Config) time.Duration {
-	window := time.Duration(cfg.RateLimitWindowSeconds) * time.Second
-	if window <= 0 {
-		return time.Minute
-	}
-	return window
-}
-
 // nonHumanIdentityLimiter is the budget of signed attempts per non-human
 // identity, over the same window as every per-address limit: a window left
 // unset is the default minute, never one that renews on every attempt.
 func nonHumanIdentityLimiter(cfg *config.Config) *middleware.FixedWindowLimiter {
-	return middleware.NewFixedWindowLimiter(rateLimitWindow(cfg), cfg.RateLimitNonHumanIdentityPerIdentity, 0)
+	return middleware.NewFixedWindowLimiter(cfg.RateLimitWindow(), cfg.RateLimitNonHumanIdentityPerIdentity, 0)
 }
 
 // buildRateLimits maps the unauthenticated, abuse-prone RPC paths to
@@ -340,7 +330,7 @@ func nonHumanIdentityLimiter(cfg *config.Config) *middleware.FixedWindowLimiter 
 // wiring (which path gets which quota) is unit-testable without standing up
 // the whole app.
 func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
-	window := rateLimitWindow(cfg)
+	window := cfg.RateLimitWindow()
 	// One limiter instance shared by every guardian-management path, so the
 	// budget is the surface's, not each RPC's. The login budget is the right
 	// analogue: the cost driver is the same password verification.
@@ -1550,7 +1540,7 @@ func buildMembershipService(deps Deps, accounts service.Repository, users servic
 		logger,
 	).WithAudit(auditLog).WithDomains(deps.DomainStore).WithAccounts(accounts).WithActiveProjects(deps.ActiveProjects).
 		WithManagedSetups(deps.ManagedSetups).
-		WithManagedAddressCheckBudget(deps.Config.RateLimitManagedAddressCheckPerTenant, rateLimitWindow(deps.Config).Milliseconds()).
+		WithManagedAddressCheckBudget(deps.Config.RateLimitManagedAddressCheckPerTenant, deps.Config.RateLimitWindow().Milliseconds()).
 		WithManagedMembers(deps.ManagedMembers, sessions)
 }
 
@@ -1709,7 +1699,7 @@ func buildAccountClassification(deps Deps, auth *service.AuthService, logger *za
 		logger.Info("account_classification_disabled", zap.String("hint", "ClassifyAccounts requires a project resolver and account_classifier credentials from the postgres control plane"))
 		return nil
 	}
-	logger.Info("account_classification_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitAccountClassificationPerIP), zap.Duration("rate_limit_window", rateLimitWindow(deps.Config)))
+	logger.Info("account_classification_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitAccountClassificationPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
 	return service.NewAccountClassificationService(deps.DirectoryCredentials, auth)
 }
 
@@ -1720,7 +1710,7 @@ func buildManagedChildAuthorization(deps Deps, auth *service.AuthService, logger
 		logger.Info("managed_child_authorization_disabled", zap.String("hint", "GetManagedChildAuthorization needs a project resolver and managed_child_reader credentials from the postgres control plane"))
 		return nil
 	}
-	logger.Info("managed_child_authorization_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitManagedChildAuthPerIP), zap.Duration("rate_limit_window", rateLimitWindow(deps.Config)))
+	logger.Info("managed_child_authorization_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitManagedChildAuthPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
 	return service.NewManagedChildAuthorizationService(deps.DirectoryCredentials, auth)
 }
 
@@ -1735,7 +1725,7 @@ func buildDirectoryService(deps Deps, users service.Repository, auditLog *audit.
 			zap.String("hint", "LookupUsers and MatchTenantMemberPhones need directory_reader credentials, which only the postgres driver's control plane holds"))
 		return nil
 	}
-	window := rateLimitWindow(deps.Config)
+	window := deps.Config.RateLimitWindow()
 	logger.Info("directory_lookup_enabled",
 		zap.Int("rate_limit_per_ip", deps.Config.RateLimitDirectoryPerIP),
 		zap.Duration("rate_limit_window", window),

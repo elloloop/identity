@@ -85,7 +85,7 @@ func (s *AuthService) BeginPasskeyRegistration(ctx context.Context, userID strin
 		Challenge:     challengeB64,
 		UserID:        userID,
 		ChallengeType: "registration",
-		ExpiresAt:     now + int64(s.cfg.PasskeyChallengeExpirySeconds)*1000,
+		ExpiresAt:     now + s.cfg.PasskeyChallengeExpiry().Milliseconds(),
 		CreatedAt:     now,
 	})
 	if err != nil {
@@ -345,7 +345,7 @@ func (s *AuthService) BeginPasskeyLogin(ctx context.Context, email string) (stri
 	nodeID, err := s.repo(ctx).CreatePasskeyChallenge(ctx, &PasskeyChallengeRecord{
 		Challenge:     challengeB64,
 		ChallengeType: "authentication",
-		ExpiresAt:     now + int64(s.cfg.PasskeyChallengeExpirySeconds)*1000,
+		ExpiresAt:     now + s.cfg.PasskeyChallengeExpiry().Milliseconds(),
 		CreatedAt:     now,
 	})
 	if err != nil {

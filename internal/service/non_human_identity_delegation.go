@@ -260,7 +260,7 @@ func (s *AuthService) admitNonHumanIdentityOwner(ctx context.Context, owner *Use
 }
 
 func (s *NonHumanIdentityDelegationService) grantExpiry(ctx context.Context, user *User, session *SessionRecord) (int64, error) {
-	expiry := min(s.auth.nowMs()+int64(s.auth.cfg.NonHumanIdentityDelegationConsentSeconds)*time.Second.Milliseconds(), session.CreatedAtMs+int64(s.auth.cfg.RefreshExpirySeconds)*time.Second.Milliseconds())
+	expiry := min(s.auth.nowMs()+int64(s.auth.cfg.NonHumanIdentityDelegationConsentSeconds)*time.Second.Milliseconds(), session.CreatedAtMs+s.auth.cfg.RefreshExpiry().Milliseconds())
 	_, policy, err := s.auth.governance.resolvePolicy(ctx, s.auth.projectID(ctx), s.auth.logger, user.Email)
 	if err != nil {
 		return 0, err

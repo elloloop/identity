@@ -332,6 +332,23 @@ const MaxTenantStatusCacheTTLSeconds = 300
 // statutory retention obligation.
 const DefaultAuditRetentionDays = 730
 
+// The defaults of the windows, lifetimes and lockout a Config built in code
+// leaves at zero, and the ones GATEWAY_* variables left unset get. A zero
+// never means "no limit" or "expires at once": the getters below answer the
+// default for it, and Validate refuses a negative value.
+const (
+	DefaultRateLimitWindowSeconds        = 60
+	DefaultJWTExpirySeconds              = 900
+	DefaultRefreshExpirySeconds          = 604800
+	DefaultPasswordResetExpirySeconds    = 900
+	DefaultLoginChallengeExpirySeconds   = 300
+	DefaultPasskeyChallengeExpirySeconds = 300
+	DefaultQRLoginExpirySeconds          = 300
+	DefaultLoginMaxFailedAttempts        = 5
+	DefaultLoginLockoutSeconds           = 900
+	DefaultHTTPMaxBodyBytes              = 1 << 20
+)
+
 // DefaultProjectIDFallback is the project id used when none is configured.
 // It is the env-loader default for GATEWAY_DEFAULT_PROJECT_ID and the value
 // app.New normalizes an empty DefaultProjectID to, so a directly-constructed
@@ -587,8 +604,10 @@ type Config struct {
 	JWTKMSKeys string
 	// JWTKMSAWSRegion is the AWS region for the "kms_aws" signer.
 	JWTKMSAWSRegion string
-	// JWTExpirySeconds is the access-token (JWT) lifetime in seconds; capped at
-	// 900 (RevocationModeTTLAccessTokenCap) under revocation mode "ttl".
+	// JWTExpirySeconds is the access-token (JWT) lifetime in seconds, where
+	// zero selects the default and a negative value is refused at boot. It is
+	// capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode
+	// "ttl". Read it through JWTExpiry.
 	JWTExpirySeconds int
 
 	// JWTAudience, when non-empty, is stamped on minted access tokens as the
@@ -608,7 +627,9 @@ type Config struct {
 	// then require that project as its audience with a standard aud check.
 	JWTProjectAudience bool
 
-	// RefreshExpirySeconds is the refresh-token lifetime in seconds (default 7 days).
+	// RefreshExpirySeconds is the refresh-token lifetime in seconds, where zero
+	// selects the default (7 days) and a negative value is refused at boot.
+	// Read it through RefreshExpiry.
 	RefreshExpirySeconds int
 
 	// RevocationMode selects how a DeleteRefreshTokensForUser propagates to
@@ -1018,7 +1039,9 @@ type Config struct {
 	// PasswordResetEnabled gates RequestPasswordReset; when false the RPC stays
 	// enumeration-safe but is a no-op (admin resets still work).
 	PasswordResetEnabled bool
-	// PasswordResetExpirySeconds is the recovery-email reset-link lifetime in seconds.
+	// PasswordResetExpirySeconds is the recovery-email reset-link lifetime in
+	// seconds, where zero selects the default and a negative value is refused
+	// at boot. Read it through PasswordResetExpiry.
 	PasswordResetExpirySeconds int
 
 	// GuardianStepUpAllowNoPassword weakens guardian step-up: a guardian whose
@@ -1121,7 +1144,9 @@ type Config struct {
 	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
 	PhoneCodeMaxAttempts int
-	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between phone-verification sends.
+	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between
+	// phone-verification sends. Zero turns the cooldown off; a negative value
+	// is refused at boot.
 	PhoneCodeCooldownSeconds int
 
 	// SAML 2.0 Identity Provider. Disabled by default; the server mounts no
@@ -1160,7 +1185,9 @@ type Config struct {
 	TOTPRecoveryPepper string
 
 	// LoginChallengeExpirySeconds is the window (seconds) after a password
-	// success in which the user must complete the 2FA challenge.
+	// success in which the user must complete the 2FA challenge, where zero
+	// selects the default and a negative value is refused at boot. Read it
+	// through LoginChallengeExpiry.
 	LoginChallengeExpirySeconds int
 
 	// WebAuthn / Passkeys.
@@ -1177,7 +1204,9 @@ type Config struct {
 	PasskeyRelyingPartiesJSON string
 	// passkeyRelyingParties is PasskeyRelyingPartiesJSON parsed, by host.
 	passkeyRelyingParties map[string]PasskeyRelyingParty
-	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration / login challenges.
+	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
+	// and login challenges, where zero selects the default and a negative
+	// value is refused at boot. Read it through PasskeyChallengeExpiry.
 	PasskeyChallengeExpirySeconds int
 	// PasskeySignupEnabled gates passkey-first signup (the unauthenticated
 	// BeginPasskeySignup / CompletePasskeySignup pair that creates a brand-new
@@ -1189,14 +1218,22 @@ type Config struct {
 
 	// QRLoginBaseURL is the base URL embedded in the cross-device login QR code.
 	QRLoginBaseURL string
-	// QRLoginExpirySeconds is the QR login-session lifetime in seconds.
+	// QRLoginExpirySeconds is the QR login-session lifetime in seconds, where
+	// zero selects the default and a negative value is refused at boot. Read
+	// it through QRLoginExpiry.
 	QRLoginExpirySeconds int
 
 	// Login security (failed-login lockout).
 
-	// LoginMaxFailedAttempts is the consecutive failed-login count that triggers a lockout.
+	// LoginMaxFailedAttempts is the consecutive failed-login count that
+	// triggers a lockout, where zero selects the default and a negative value
+	// is refused at boot; the lockout cannot be turned off. Read it through
+	// MaxFailedLogins.
 	LoginMaxFailedAttempts int
-	// LoginLockoutSeconds is how long (seconds) an account stays locked after the threshold is hit.
+	// LoginLockoutSeconds is how long (seconds) an account stays locked after
+	// the threshold is hit, where zero selects the default and a negative
+	// value is refused at boot; the lockout cannot be turned off. Read it
+	// through LoginLockout.
 	LoginLockoutSeconds int
 
 	// DefaultEmailDomain is the DEFAULT project's account domain: when set,
@@ -1386,14 +1423,16 @@ type Config struct {
 
 	// Per-recipient cooldown between transactional email sends. Defeats
 	// inbox-bombing via repeated unauthenticated RequestPasswordReset /
-	// SendEmailVerification calls. In-memory per replica.
+	// SendEmailVerification calls. In-memory per replica. Zero turns the
+	// cooldown off and a negative value is refused at boot.
 	EmailSendCooldownSeconds int // GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS (default 60)
 
 	// Per-email cooldown on PasswordSignup. Throttled signups return
 	// the same anti-enumeration decoy as a duplicate-email signup so the
 	// endpoint cannot be used to probe for which addresses are
 	// rate-limited (which would itself reveal recent attempts).
-	// Complements the per-IP rate limit at the middleware layer.
+	// Complements the per-IP rate limit at the middleware layer. Zero turns
+	// the cooldown off; a negative value is refused at boot.
 	SignupEmailCooldownSeconds int // GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS (default 60)
 
 	// Audit log queue depth for the async flusher. Drops happen if the
@@ -1403,7 +1442,9 @@ type Config struct {
 
 	// Maximum HTTP request body size in bytes, enforced via
 	// http.MaxBytesHandler so a slow-POST / oversize-payload attacker
-	// can't exhaust memory. Default 1 MiB — auth RPC bodies are tiny.
+	// can't exhaust memory. Default 1 MiB — auth RPC bodies are tiny. Zero
+	// selects the default, not a server that refuses every body, and a
+	// negative value is refused at boot; read it through MaxBodyBytes.
 	HTTPMaxBodyBytes int64 // GATEWAY_HTTP_MAX_BODY_BYTES (default 1048576)
 
 	// Trusted proxies: comma-separated list of CIDRs whose
@@ -1416,7 +1457,10 @@ type Config struct {
 	// IP; quotas are requests per window per IP. Set a quota to 0 to disable
 	// that per-endpoint limiter.
 
-	// RateLimitWindowSeconds is the sliding window length (seconds) for the per-IP limiter.
+	// RateLimitWindowSeconds is the window length (seconds) every rate limit
+	// counts over, where zero selects the default and a negative value is
+	// refused at boot; it is never a window that renews on every call. Read
+	// it through RateLimitWindow.
 	RateLimitWindowSeconds int
 	// RateLimitSignupPerIP is the per-IP request cap per window on the
 	// account-creating RPCs. PasswordSignup, UsernameSignup and
@@ -1808,7 +1852,7 @@ func Load() *Config {
 	// interpolating an undefined ${VAR}, a k8s `value: ""`, and a blank
 	// env_file line all produce exactly that input.
 	if v, ok := os.LookupEnv("GATEWAY_ANONYMOUS_RETENTION_DAYS"); !ok || strings.TrimSpace(v) == "" {
-		if refreshDays := c.RefreshExpirySeconds / secondsPerDay; c.AnonymousRetentionDays > 0 &&
+		if refreshDays := int(c.RefreshExpiry() / (secondsPerDay * time.Second)); c.AnonymousRetentionDays > 0 &&
 			c.AnonymousRetentionDays <= refreshDays {
 			c.AnonymousRetentionRaisedFrom = c.AnonymousRetentionDays
 			c.AnonymousRetentionDays = refreshDays + 1
@@ -1861,13 +1905,13 @@ func loadFromEnv() *Config {
 		JWTKeysFile:        envStr("GATEWAY_JWT_KEYS_FILE", ""),
 		JWTKMSKeys:         envStr("GATEWAY_JWT_KMS_KEYS", ""),
 		JWTKMSAWSRegion:    envStr("GATEWAY_JWT_KMS_AWS_REGION", ""),
-		JWTExpirySeconds:   envInt("GATEWAY_JWT_EXPIRY_SECONDS", 900),
+		JWTExpirySeconds:   envInt("GATEWAY_JWT_EXPIRY_SECONDS", DefaultJWTExpirySeconds),
 		JWTAudience:        envStr("GATEWAY_JWT_AUDIENCE", ""),
 		JWTRequireAudience: envBool("GATEWAY_JWT_REQUIRE_AUD", false),
 		JWTIssuer:          envStr("GATEWAY_JWT_ISSUER", ""),
 		JWTProjectAudience: envBool("GATEWAY_JWT_PROJECT_AUDIENCE", false),
 
-		RefreshExpirySeconds: envInt("GATEWAY_REFRESH_EXPIRY_SECONDS", 604800),
+		RefreshExpirySeconds: envInt("GATEWAY_REFRESH_EXPIRY_SECONDS", DefaultRefreshExpirySeconds),
 
 		RevocationMode:         revocationModeFromEnv("GATEWAY_REVOCATION_MODE", RevocationModeTTL),
 		SessionCacheTTLSeconds: envInt("GATEWAY_SESSION_CACHE_TTL_SECONDS", 60),
@@ -1967,7 +2011,7 @@ func loadFromEnv() *Config {
 		AccountMergeEnabled:             envBool("GATEWAY_ACCOUNT_MERGE_ENABLED", false),
 		AccountMergeReauthMaxAgeSeconds: envInt("GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS", DefaultAccountMergeReauthMaxAgeSeconds),
 		PasswordResetEnabled:            envBool("GATEWAY_PASSWORD_RESET_ENABLED", true),
-		PasswordResetExpirySeconds:      envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", 900),
+		PasswordResetExpirySeconds:      envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", DefaultPasswordResetExpirySeconds),
 
 		GuardianStepUpAllowNoPassword: envBool("GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD", false),
 
@@ -2010,20 +2054,20 @@ func loadFromEnv() *Config {
 		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", "Identity"),
 		TOTPRecoveryPepper: envStr("GATEWAY_TOTP_RECOVERY_PEPPER", ""),
 
-		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", 300),
+		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
 		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", "localhost"),
 		PasskeyRPName:                 envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
 		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", "http://localhost:9002"),
 		PasskeyRelyingPartiesJSON:     envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
-		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", 300),
+		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
 		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
-		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", 300),
+		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
-		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", 5),
-		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", 900),
+		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
+		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", DefaultLoginLockoutSeconds),
 
 		DefaultEmailDomain: envStr("GATEWAY_DEFAULT_EMAIL_DOMAIN", ""),
 		PublicEmailDomains: envStr("GATEWAY_PUBLIC_EMAIL_DOMAINS", ""),
@@ -2073,14 +2117,14 @@ func loadFromEnv() *Config {
 		TenantDomainAttemptsMaxPerTenant:      envInt("GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT", DefaultTenantDomainAttemptsMaxPerTenant),
 		TenantDomainAttemptsWindowSeconds:     envInt("GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS", DefaultTenantDomainAttemptsWindowSeconds),
 
-		HTTPMaxBodyBytes: int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
+		HTTPMaxBodyBytes: int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", DefaultHTTPMaxBodyBytes)),
 
 		TrustedProxies: envStr(
 			"GATEWAY_TRUSTED_PROXIES",
 			"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32,::1/128",
 		),
 
-		RateLimitWindowSeconds:                envInt("GATEWAY_RATE_LIMIT_WINDOW_SECONDS", 60),
+		RateLimitWindowSeconds:                envInt("GATEWAY_RATE_LIMIT_WINDOW_SECONDS", DefaultRateLimitWindowSeconds),
 		RateLimitSignupPerIP:                  envInt("GATEWAY_RATE_LIMIT_SIGNUP_PER_IP", 10),
 		RateLimitUsernameTakenPerIP:           envInt("GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP", 5),
 		RateLimitLoginPerIP:                   envInt("GATEWAY_RATE_LIMIT_LOGIN_PER_IP", 30),
@@ -2423,9 +2467,70 @@ func (c *Config) DefaultPrimaryAuthDomain() string {
 	return ""
 }
 
-// JWTExpiry returns the JWT expiry as a time.Duration.
+// secondsOrDefault is a configured number of seconds as a getter answers it:
+// def when the value is unset (0 or below), never a zero that would expire at
+// once or never.
+func secondsOrDefault(v, def int) time.Duration {
+	if v <= 0 {
+		v = def
+	}
+	return time.Duration(v) * time.Second
+}
+
+// JWTExpiry is the lifetime of an access token: the configured value, or the
+// default when unset.
 func (c *Config) JWTExpiry() time.Duration {
-	return time.Duration(c.JWTExpirySeconds) * time.Second
+	return secondsOrDefault(c.JWTExpirySeconds, DefaultJWTExpirySeconds)
+}
+
+// RateLimitWindow is the window every rate limit counts over: the configured
+// value, or the default when unset, never a window that renews on every call.
+func (c *Config) RateLimitWindow() time.Duration {
+	return secondsOrDefault(c.RateLimitWindowSeconds, DefaultRateLimitWindowSeconds)
+}
+
+// LoginChallengeExpiry is how long a user has to complete the second factor
+// after a password: the configured value, or the default when unset.
+func (c *Config) LoginChallengeExpiry() time.Duration {
+	return secondsOrDefault(c.LoginChallengeExpirySeconds, DefaultLoginChallengeExpirySeconds)
+}
+
+// PasskeyChallengeExpiry is the lifetime of a passkey registration or login
+// challenge: the configured value, or the default when unset.
+func (c *Config) PasskeyChallengeExpiry() time.Duration {
+	return secondsOrDefault(c.PasskeyChallengeExpirySeconds, DefaultPasskeyChallengeExpirySeconds)
+}
+
+// QRLoginExpiry is the lifetime of a QR login session: the configured value,
+// or the default when unset.
+func (c *Config) QRLoginExpiry() time.Duration {
+	return secondsOrDefault(c.QRLoginExpirySeconds, DefaultQRLoginExpirySeconds)
+}
+
+// LoginLockout is how long an account stays locked once it reaches
+// MaxFailedLogins: the configured value, or the default when unset, never a
+// lockout that ends the moment it starts.
+func (c *Config) LoginLockout() time.Duration {
+	return secondsOrDefault(c.LoginLockoutSeconds, DefaultLoginLockoutSeconds)
+}
+
+// MaxFailedLogins is the consecutive failed sign-ins that lock an account: the
+// configured value, or the default when unset, never one that locks it on the
+// first failure.
+func (c *Config) MaxFailedLogins() int {
+	if c.LoginMaxFailedAttempts <= 0 {
+		return DefaultLoginMaxFailedAttempts
+	}
+	return c.LoginMaxFailedAttempts
+}
+
+// MaxBodyBytes is the largest request body the server reads: the configured
+// value, or the default when unset, never one that refuses every body.
+func (c *Config) MaxBodyBytes() int64 {
+	if c.HTTPMaxBodyBytes <= 0 {
+		return DefaultHTTPMaxBodyBytes
+	}
+	return c.HTTPMaxBodyBytes
 }
 
 // ManagedAccessTokenExpiry is the lifetime of an access token issued to an
@@ -2470,14 +2575,16 @@ func (c *Config) AssuranceAndroidCertDigestList() []string {
 	return out
 }
 
-// RefreshExpiry returns the refresh token expiry as a time.Duration.
+// RefreshExpiry is the lifetime of a refresh token, and so of a session that
+// no tenant policy bounds: the configured value, or the default when unset.
 func (c *Config) RefreshExpiry() time.Duration {
-	return time.Duration(c.RefreshExpirySeconds) * time.Second
+	return secondsOrDefault(c.RefreshExpirySeconds, DefaultRefreshExpirySeconds)
 }
 
-// PasswordResetExpiry returns the password reset expiry as a time.Duration.
+// PasswordResetExpiry is the lifetime of a password-reset link: the configured
+// value, or the default when unset.
 func (c *Config) PasswordResetExpiry() time.Duration {
-	return time.Duration(c.PasswordResetExpirySeconds) * time.Second
+	return secondsOrDefault(c.PasswordResetExpirySeconds, DefaultPasswordResetExpirySeconds)
 }
 
 // EmailServiceAddress returns the host:port for the email service.
@@ -2690,6 +2797,9 @@ func (c *Config) Validate() error {
 	if err := c.validateStaff(); err != nil {
 		return err
 	}
+	if err := c.validateLifetimes(); err != nil {
+		return err
+	}
 
 	if err := c.validateRateLimits(); err != nil {
 		return err
@@ -2764,6 +2874,40 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// validateLifetimes refuses a negative window, lifetime, lockout or cooldown.
+// Zero is a choice for each: the default where the getter answers it (see
+// JWTExpiry), or off where the field says so (the cooldowns).
+func (c *Config) validateLifetimes() error {
+	for _, setting := range []struct {
+		env   string
+		value int64
+		note  string
+	}{
+		{EnvRateLimitWindowSeconds, int64(c.RateLimitWindowSeconds), defaultNote(DefaultRateLimitWindowSeconds)},
+		{EnvJwtExpirySeconds, int64(c.JWTExpirySeconds), defaultNote(DefaultJWTExpirySeconds)},
+		{EnvRefreshExpirySeconds, int64(c.RefreshExpirySeconds), defaultNote(DefaultRefreshExpirySeconds)},
+		{EnvPasswordResetExpirySeconds, int64(c.PasswordResetExpirySeconds), defaultNote(DefaultPasswordResetExpirySeconds)},
+		{EnvLoginChallengeExpirySeconds, int64(c.LoginChallengeExpirySeconds), defaultNote(DefaultLoginChallengeExpirySeconds)},
+		{EnvPasskeyChallengeExpirySeconds, int64(c.PasskeyChallengeExpirySeconds), defaultNote(DefaultPasskeyChallengeExpirySeconds)},
+		{EnvQrLoginExpirySeconds, int64(c.QRLoginExpirySeconds), defaultNote(DefaultQRLoginExpirySeconds)},
+		{EnvLoginMaxFailedAttempts, int64(c.LoginMaxFailedAttempts), defaultNote(DefaultLoginMaxFailedAttempts)},
+		{EnvLoginLockoutSeconds, int64(c.LoginLockoutSeconds), defaultNote(DefaultLoginLockoutSeconds)},
+		{EnvHttpMaxBodyBytes, c.HTTPMaxBodyBytes, defaultNote(DefaultHTTPMaxBodyBytes)},
+		{EnvEmailSendCooldownSeconds, int64(c.EmailSendCooldownSeconds), "0 turns it off"},
+		{EnvSignupEmailCooldownSeconds, int64(c.SignupEmailCooldownSeconds), "0 turns it off"},
+		{EnvPhoneCodeCooldownSeconds, int64(c.PhoneCodeCooldownSeconds), "0 turns it off"},
+	} {
+		if setting.value < 0 {
+			return fmt.Errorf("config: %s=%d must not be negative (%s)", setting.env, setting.value, setting.note)
+		}
+	}
+	return nil
+}
+
+func defaultNote(def int) string {
+	return fmt.Sprintf("0 selects the default, %d", def)
 }
 
 // validateEmailLinkBaseURL fails boot on a GATEWAY_EMAIL_LINK_BASE_URL that
@@ -3239,7 +3383,7 @@ func (c *Config) validateAnonymous() error {
 	// cannot re-establish under the same id.
 	if c.AnonymousRetentionDays > 0 {
 		retention := time.Duration(c.AnonymousRetentionDays) * 24 * time.Hour
-		refresh := time.Duration(c.RefreshExpirySeconds) * time.Second
+		refresh := c.RefreshExpiry()
 		if retention <= refresh {
 			return fmt.Errorf(
 				"config: GATEWAY_ANONYMOUS_RETENTION_DAYS (%s) must exceed GATEWAY_REFRESH_EXPIRY_SECONDS (%s) — "+
