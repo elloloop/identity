@@ -251,6 +251,9 @@ func normalizePhone(raw string) (string, bool) {
 // A number another account holds is sent a code like any other: whether a
 // number is taken is told only by VerifyPhoneCode, to whoever proves it.
 func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID string, signIn SessionSignIn, phoneNumber string) error {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return err
+	}
 	phoneCfg := phoneConfig(ProjectScopeFromContext(ctx))
 	if err := s.refusePhoneVerificationOff(ctx, phoneCfg); err != nil {
 		return err
@@ -357,6 +360,9 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 // its previous holder is told. Refused like RequestPhoneVerification during
 // a recovery hold.
 func (s *AuthService) VerifyPhoneCode(ctx context.Context, userID string, signIn SessionSignIn, phoneNumber, code string) (*User, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, err
+	}
 	phoneCfg := phoneConfig(ProjectScopeFromContext(ctx))
 	if err := s.refusePhoneVerificationOff(ctx, phoneCfg); err != nil {
 		return nil, err
@@ -472,6 +478,9 @@ func (s *AuthService) announcePhoneMoved(ctx context.Context, claimerID, previou
 // with no number gets their user back unchanged. Refused, like a change of
 // number, to a session a recovery hold binds (RecoveryHoldError).
 func (s *AuthService) RemovePhone(ctx context.Context, userID string, signIn SessionSignIn) (*User, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, err
+	}
 	if userID == "" {
 		return nil, fmt.Errorf("%w: missing user id", ErrUnauthenticated)
 	}

@@ -136,9 +136,14 @@ func (s *MembershipService) SuspendNonHumanIdentityMemberships(ctx context.Conte
 		if !member.IsAgent() {
 			continue
 		}
-		if _, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, m.UserID); err != nil {
+		_, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, m.UserID)
+		if err != nil {
 			return suspended, err
-		} else if !changed {
+		}
+		if err := s.endNonHumanIdentityTenantSessions(ctx, projectID, tenantID, m.UserID); err != nil {
+			return suspended, err
+		}
+		if !changed {
 			continue
 		}
 		suspended = append(suspended, m.UserID)
@@ -150,6 +155,36 @@ func (s *MembershipService) SuspendNonHumanIdentityMemberships(ctx context.Conte
 		}
 	}
 	return suspended, nil
+}
+
+// endNonHumanIdentityTenantSessions ends the sessions userID, when it is a
+// non-human identity, signed in to tenantID with: once its membership is
+// suspended or removed, nothing it opened in the tenant may go on. A human
+// member's sessions are not tenant-bound and are left alone. Without an
+// account store nothing is ended here, and renewal still refuses a session
+// whose tenant membership is gone.
+func (s *MembershipService) endNonHumanIdentityTenantSessions(ctx context.Context, projectID, tenantID, userID string) error {
+	if s.accounts == nil {
+		return nil
+	}
+	member, err := s.users.GetUserInProject(ctx, projectID, userID)
+	if err != nil || !member.IsAgent() {
+		return err
+	}
+	repo := s.accounts.WithProject(projectID)
+	sessions, err := repo.ListNonHumanIdentitySessions(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, session := range sessions {
+		if session.TenantID != tenantID {
+			continue
+		}
+		if _, err := repo.RevokeNonHumanIdentitySessions(ctx, userID, session.SID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // eligibleTenantAdmin is requireEligibleTenantAdmin for u in the request's

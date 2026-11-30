@@ -383,6 +383,33 @@ func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) 
 	return nil
 }
 
+// The non-human identity calls end the sessions of u1, standing in for an
+// identity's: the key's, the ones asked for, or a suspended identity's.
+
+func (r *fakeRepo) RevokeNonHumanIdentityKey(_ context.Context, identityID, keyID, _ string) (service.NonHumanIdentityKeyRevocation, error) {
+	r.inFlight()
+	r.revokeUser(identityID, 200)
+	return service.NonHumanIdentityKeyRevocation{Key: &service.NonHumanIdentityKey{ID: keyID}, Changed: true, EndedSessions: []string{"s1"}}, nil
+}
+
+func (r *fakeRepo) RevokeNonHumanIdentitySessions(_ context.Context, identityID, _ string) ([]string, error) {
+	r.inFlight()
+	r.revokeUser(identityID, 200)
+	return []string{"s1"}, nil
+}
+
+func (r *fakeRepo) SuspendNonHumanIdentities(context.Context, string) ([]string, error) {
+	r.inFlight()
+	r.revokeUser("u1", 200)
+	return []string{"u1"}, nil
+}
+
+func (r *fakeRepo) SweepNonHumanIdentities(context.Context, service.NonHumanIdentitySweepPolicy, int) (service.NonHumanIdentitySweep, error) {
+	r.inFlight()
+	r.revokeUser("u1", 200)
+	return service.NonHumanIdentitySweep{Orphaned: []string{"u1"}}, nil
+}
+
 func (r *fakeRepo) revokeUser(userID string, atMs int64) int {
 	r.stub.mu.Lock()
 	defer r.stub.mu.Unlock()
@@ -415,6 +442,22 @@ func TestRevokingSessionRepository_EveryWriteThatEndsSessionsInvalidates(t *test
 		},
 		"ApplyAccountMerge": func(ctx context.Context, r service.Repository) error {
 			return r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: "u2", OtherID: "u1", AtMs: 200})
+		},
+		"RevokeNonHumanIdentityKey": func(ctx context.Context, r service.Repository) error {
+			_, err := r.RevokeNonHumanIdentityKey(ctx, "u1", "k1", service.NonHumanIdentityKeyCompromised)
+			return err
+		},
+		"RevokeNonHumanIdentitySessions": func(ctx context.Context, r service.Repository) error {
+			_, err := r.RevokeNonHumanIdentitySessions(ctx, "u1", "")
+			return err
+		},
+		"SuspendNonHumanIdentities": func(ctx context.Context, r service.Repository) error {
+			_, err := r.SuspendNonHumanIdentities(ctx, "")
+			return err
+		},
+		"SweepNonHumanIdentities": func(ctx context.Context, r service.Repository) error {
+			_, err := r.SweepNonHumanIdentities(ctx, service.NonHumanIdentitySweepPolicy{}, 10)
+			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

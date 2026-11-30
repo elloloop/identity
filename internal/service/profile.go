@@ -121,6 +121,9 @@ func (s *ProfileService) db(ctx context.Context) DB {
 // implements fully) rather than the low-level DB.GetNode/ExecuteAtomic
 // pair (which the memory backend stubs out as ErrServiceUnavailable).
 func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatarURL string) (*User, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, err
+	}
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
@@ -183,6 +186,13 @@ func (s *ProfileService) ListMySessions(ctx context.Context, userID string) ([]*
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
+	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return nil, err
+	}
+	if identity != nil {
+		return s.listOwnNonHumanIdentitySessions(ctx, identity, "")
+	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken,
 		map[string]any{rfUserID: userID})
@@ -209,6 +219,17 @@ func (s *ProfileService) ListMySessions(ctx context.Context, userID string) ([]*
 func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signIn SessionSignIn, sessionID string) error {
 	if sessionID == "" {
 		return errors.New("session_id is required")
+	}
+	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return err
+	}
+	if identity != nil {
+		ended, err := s.revokeOwnNonHumanIdentitySessions(ctx, identity, sessionID)
+		if err == nil && ended == 0 {
+			return errors.New("session not found")
+		}
+		return err
 	}
 
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken, sessionID)
@@ -245,6 +266,15 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 // password confirmation. Refused (RecoveryHoldError) to a session a recovery
 // hold binds, which may end only itself.
 func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, signIn SessionSignIn, password string) (int, error) {
+	// A non-human identity has no password to confirm with; ending its own
+	// sessions gives nobody anything.
+	identity, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return 0, err
+	}
+	if identity != nil {
+		return s.revokeOwnNonHumanIdentitySessions(ctx, identity, "")
+	}
 	if password == "" {
 		return 0, errors.New("password confirmation required")
 	}
