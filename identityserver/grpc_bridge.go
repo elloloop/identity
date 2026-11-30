@@ -6,7 +6,6 @@ import (
 	"net"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -201,9 +200,9 @@ func (b *grpcBridge) clientIP(ctx context.Context) string {
 	if !ok || p.Addr == nil {
 		return ""
 	}
-	var xff string
+	var xff []string
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		xff = strings.Join(md.Get("x-forwarded-for"), ",")
+		xff = md.Get("x-forwarded-for")
 	}
 	return middleware.ResolveClientIP(p.Addr.String(), xff, b.trustedProxies)
 }

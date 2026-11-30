@@ -46,6 +46,7 @@ func TestGRPCBridge_ClientIP(t *testing.T) {
 		{"untrusted peer ignores x-forwarded-for", peerContext("198.51.100.4", xff), "198.51.100.4"},
 		{"trusted peer honours x-forwarded-for", peerContext("10.0.0.2", xff), "203.0.113.5"},
 		{"trusted peer without x-forwarded-for", peerContext("10.0.0.2", nil), "10.0.0.2"},
+		{"trusted peer reads every x-forwarded-for value", peerContext("10.0.0.2", metadata.Pairs("x-forwarded-for", "6.6.6.6", "x-forwarded-for", "203.0.113.5")), "203.0.113.5"},
 		{"no peer", context.Background(), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
