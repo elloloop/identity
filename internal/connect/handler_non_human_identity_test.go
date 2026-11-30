@@ -325,12 +325,12 @@ func TestNonHumanIdentityNativeBridgeCalls(t *testing.T) {
 	marks := r.signIn(t, r.owner.ID)
 	identityID := r.create(t, marks)
 
-	kind, role, err := r.h.AccountKindAndRole(r.ctx, identityID)
+	kind, role, err := r.h.VerifiedCaller(r.ctx, identityID, "")
 	require.NoError(t, err)
 	assert.Equal(t, service.UserKindNonHuman, kind)
 	assert.Equal(t, service.RoleMember, role)
 
-	kind, _, err = r.h.AccountKindAndRole(r.ctx, r.owner.ID)
+	kind, _, err = r.h.VerifiedCaller(r.ctx, r.owner.ID, "")
 	require.NoError(t, err)
 	assert.Equal(t, service.UserKindHuman, kind)
 
