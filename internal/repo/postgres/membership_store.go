@@ -163,8 +163,38 @@ var grantMembershipQuery = `
 // membership is service.ErrMemberSuspended and is left as it is. Returns
 // the surviving row, and whether the statement wrote it.
 func (s *MembershipStore) GrantMembership(ctx context.Context, m *service.TenantMembership) (*service.TenantMembership, bool, error) {
+	return s.grant(ctx, "GrantMembership", m, nil)
+}
+
+// GrantInvitedMembership grants userID the membership inv gives, as
+// GrantMembership does, in a transaction that first holds inv's inviter's
+// membership FOR SHARE and reads that the inviter is still an active owner or
+// admin whose role is at least inv.Role. A role change or a removal of the
+// inviter writes that row, so it either waits for the grant or is seen by it.
+// Without such an inviter the grant is service.ErrInviterMayNoLongerInvite
+// and nothing is written.
+func (s *MembershipStore) GrantInvitedMembership(ctx context.Context, inv *service.TenantInvitation, userID string) (*service.TenantMembership, bool, error) {
+	if inv == nil {
+		return nil, false, errors.New("postgres: GrantInvitedMembership: nil invitation")
+	}
+	m := &service.TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: service.MembershipSourceInvited, Role: inv.Role,
+	}
+	return s.grant(ctx, "GrantInvitedMembership", m, &inviterNeed{userID: inv.InvitedBy, role: inv.Role})
+}
+
+// inviterNeed is the standing a grant on an invitation needs of its inviter:
+// an active owner or admin membership of the tenant at role or higher. An
+// empty userID holds none, so an invitation that names no inviter grants
+// nothing.
+type inviterNeed struct{ userID, role string }
+
+// grant is GrantMembership's body; a non-nil need is checked in its
+// transaction.
+func (s *MembershipStore) grant(ctx context.Context, op string, m *service.TenantMembership, need *inviterNeed) (*service.TenantMembership, bool, error) {
 	if m == nil {
-		return nil, false, errors.New("postgres: GrantMembership: nil membership")
+		return nil, false, fmt.Errorf("postgres: %s: nil membership", op)
 	}
 	if m.ProjectID == "" || m.TenantID == "" || m.UserID == "" {
 		return nil, false, fmt.Errorf("%w: project_id, tenant_id and user_id are required", service.ErrInvalidArgument)
@@ -177,28 +207,52 @@ func (s *MembershipStore) GrantMembership(ctx context.Context, m *service.Tenant
 	if role == "" {
 		role = service.RoleMember
 	}
-	if err := refuseManagedElsewhere(ctx, s.pool, "GrantMembership", m.ProjectID, m.TenantID, m.UserID); err != nil {
+	if err := refuseManagedElsewhere(ctx, s.pool, op, m.ProjectID, m.TenantID, m.UserID); err != nil {
 		return nil, false, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, false, wrapPgErr("GrantMembership", err)
+		return nil, false, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockMembership(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID); err != nil {
+	if err := lockMembership(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID); err != nil {
 		return nil, false, err
 	}
-	if err := clearRemoval(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID, source); err != nil {
+	if need != nil {
+		if err := requireInviterHolds(ctx, tx, op, m.ProjectID, m.TenantID, need.userID, need.role); err != nil {
+			return nil, false, err
+		}
+	}
+	if err := clearRemoval(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID, source); err != nil {
 		return nil, false, err
 	}
-	granted, changed, err := grantIn(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID, source, role)
+	granted, changed, err := grantIn(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID, source, role)
 	if err != nil {
 		return nil, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, false, wrapPgErr("GrantMembership(commit)", err)
+		return nil, false, wrapPgErr(op+"(commit)", err)
 	}
 	return granted, changed, nil
+}
+
+// requireInviterHolds holds inviter's membership of the tenant FOR SHARE and
+// refuses with service.ErrInviterMayNoLongerInvite unless it is an active
+// owner or admin one at role needs or higher.
+func requireInviterHolds(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, inviter, needs string) error {
+	var held bool
+	err := tx.QueryRow(ctx, `SELECT TRUE FROM tenant_memberships
+		WHERE project_id = $1 AND tenant_id = $2 AND user_id = $3
+		  AND status = 'active' AND role IN ('owner', 'admin')
+		  AND `+fmt.Sprintf(membershipRoleRank, "role")+` >= `+fmt.Sprintf(membershipRoleRank, "$4::text")+`
+		FOR SHARE`, projectID, tenantID, inviter, needs).Scan(&held)
+	if noRows(err) {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err != nil {
+		return wrapPgErr(op+"(inviter)", err)
+	}
+	return nil
 }
 
 // grantIn runs grantMembershipQuery in tx and returns the surviving

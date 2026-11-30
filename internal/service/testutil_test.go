@@ -1468,11 +1468,21 @@ func seedUser(repo *fakeRepo, email, passwordHash, status string) *User {
 	return u
 }
 
+// seededInviterID is the active project admin seedInvitation names as the
+// inviter of an invitation that names none, as every real one has.
+const seededInviterID = "user-seeded-inviter"
+
 // seedInvitation creates an invitation directly in the fake repo.
 func seedInvitation(repo *fakeRepo, inv *InvitationRecord) {
 	repo.mu.Lock()
 	if inv.NodeID == "" {
 		inv.NodeID = nextNodeID()
+	}
+	if inv.InvitedBy == "" {
+		inv.InvitedBy = seededInviterID
+		if repo.users[seededInviterID] == nil {
+			repo.users[seededInviterID] = &User{ID: seededInviterID, Email: "inviter@example.com", Role: RoleAdmin, Status: StatusActive}
+		}
 	}
 	cp := *inv
 	repo.invitations[inv.NodeID] = &cp

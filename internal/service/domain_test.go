@@ -460,6 +460,21 @@ func (f *fakeMembershipStore) GrantMembership(ctx context.Context, m *TenantMemb
 	return out, err == nil, err
 }
 
+// GrantInvitedMembership mirrors the postgres store: the grant is made only
+// while the invitation's inviter is an active owner or admin of the tenant
+// whose role is at least the invitation's.
+func (f *fakeMembershipStore) GrantInvitedMembership(ctx context.Context, inv *TenantInvitation, userID string) (*TenantMembership, bool, error) {
+	inviter := f.byKey[f.key(inv.ProjectID, inv.TenantID, inv.InvitedBy)]
+	if inviter == nil || inviter.Status != MembershipStatusActive || !isAdminRole(inviter.Role) ||
+		fakeRoleRank[inviter.Role] < fakeRoleRank[inv.Role] {
+		return nil, false, ErrInviterMayNoLongerInvite
+	}
+	return f.GrantMembership(ctx, &TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: MembershipSourceInvited, Role: inv.Role, Status: MembershipStatusActive,
+	})
+}
+
 func (f *fakeMembershipStore) GetMembership(_ context.Context, projectID, tenantID, userID string) (*TenantMembership, error) {
 	if f.getErr != nil {
 		return nil, f.getErr

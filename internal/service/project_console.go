@@ -80,6 +80,15 @@ type OwnedProjectRequest struct {
 	NowMs int64
 }
 
+// ConsoleMemberRoles is what AcceptInvitation asks about the inviter of an
+// account invitation that is not an account of the project: a console
+// account that manages it. *ProjectConsoleService satisfies it.
+type ConsoleMemberRoles interface {
+	// ConsoleMemberRole returns the role userID holds in projectID
+	// (ProjectRoleOwner or ProjectRoleAdmin), or "" when they hold none.
+	ConsoleMemberRole(ctx context.Context, projectID, userID string) (string, error)
+}
+
 // ProjectMember is a console account's membership of a project.
 type ProjectMember struct {
 	ProjectID   string
@@ -566,4 +575,13 @@ func (s *ProjectConsoleService) auditProject(ctx context.Context, event audit.Ev
 		audit.WithIP(ip), audit.WithUserAgent(userAgent),
 		audit.WithSuccess(ok), audit.WithDetails(details),
 	)
+}
+
+// ConsoleMemberRole implements ConsoleMemberRoles.
+func (s *ProjectConsoleService) ConsoleMemberRole(ctx context.Context, projectID, userID string) (string, error) {
+	project, err := s.members.GetMemberProject(ctx, projectID, userID)
+	if err != nil || project == nil {
+		return "", err
+	}
+	return project.Role, nil
 }

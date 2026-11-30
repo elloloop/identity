@@ -158,6 +158,7 @@ func TestSignUpWithTenantInvitation_TheInvitationIsThenAccepted(t *testing.T) {
 	memberships := newFakeMembershipStore()
 	tenants := newFakeTenantStore()
 	tenants.ensure(mTestProject, mTestTenant)
+	seedInviterOwner(memberships)
 	members := NewMembershipService(f.invitations, memberships, tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
 	before, err := memberships.ListMembershipsForUser(ctx, mTestProject, res.User.ID)
 	require.NoError(t, err)
@@ -406,7 +407,9 @@ func TestSignUpWithTenantInvitation_RefusedWhenTheTokenLeftTheEmail(t *testing.T
 		require.NoError(t, err)
 		tenants := newFakeTenantStore()
 		tenants.ensure(mTestProject, mTestTenant)
-		members := NewMembershipService(f.invitations, newFakeMembershipStore(), tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
+		memberships := newFakeMembershipStore()
+		seedInviterOwner(memberships)
+		members := NewMembershipService(f.invitations, memberships, tenants, RepositoryUserDirectory(f.repo), &recordingMailer{}, true, &config.Config{}, nil)
 		m, err := members.AcceptTenantInvitation(ctx, id, token)
 		require.NoError(t, err)
 		require.Equal(t, mTestTenant, m.TenantID)
@@ -498,4 +501,14 @@ func TestSignUpWithTenantInvitation_LookupFailuresAreReturned(t *testing.T) {
 			f.requireNoAccount(t)
 		})
 	}
+}
+
+// seedInviterOwner makes the inviter of the fixture's invitations, who must
+// still hold the authority to invite when one is accepted, an owner of the
+// tenant.
+func seedInviterOwner(memberships *fakeMembershipStore) {
+	_, _ = memberships.UpsertMembership(context.Background(), &TenantMembership{
+		ProjectID: mTestProject, TenantID: mTestTenant, UserID: mAdminID,
+		Source: MembershipSourceAdded, Role: RoleOwner, Status: MembershipStatusActive,
+	})
 }

@@ -224,6 +224,15 @@ type MembershipStore interface {
 	// RestoreMembership, or an operator's UpsertMembership, lifts a
 	// suspension.
 	GrantMembership(ctx context.Context, m *TenantMembership) (granted *TenantMembership, changed bool, err error)
+	// GrantInvitedMembership is GrantMembership for userID accepting inv: an
+	// active membership at inv.Role from MembershipSourceInvited, written
+	// only while inv's inviter is still an active owner or admin of the
+	// tenant whose role is at least inv.Role, otherwise
+	// ErrInviterMayNoLongerInvite and nothing changes. The inviter's
+	// membership is read where the grant is written and held until it
+	// commits, so a demotion or a removal either waits for the grant or is
+	// seen by it.
+	GrantInvitedMembership(ctx context.Context, inv *TenantInvitation, userID string) (granted *TenantMembership, changed bool, err error)
 	// GetMembership returns the membership for (project, tenant, user), or
 	// (nil, nil).
 	GetMembership(ctx context.Context, projectID, tenantID, userID string) (*TenantMembership, error)

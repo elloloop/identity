@@ -482,8 +482,10 @@ func TestAcceptInvitation_OrdinaryInvitationIgnoresTheConsole(t *testing.T) {
 	repo := newFakeRepo()
 	auth := newTestAuthService(t, repo).WithOwnerInvitations(f.svc)
 	u := seedUser(repo, "member@example.com", "", StatusInvited)
+	inviter := seedUser(repo, "admin@example.com", "", StatusActive)
+	inviter.Role = RoleAdmin
 	seedInvitation(repo, &InvitationRecord{
-		TokenHash: hashInvitationToken("member-token"), Email: u.Email, UserID: u.ID, InvitedBy: "user-admin",
+		TokenHash: hashInvitationToken("member-token"), Email: u.Email, UserID: u.ID, InvitedBy: inviter.ID,
 		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
 	})
 	if _, err := auth.AcceptInvitation(context.Background(), "member-token", strongPW, "", "", ""); err != nil {

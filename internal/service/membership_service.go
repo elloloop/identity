@@ -64,6 +64,11 @@ var (
 	// by domain. Only RestoreTenantMember, or an operator's grant, lifts a
 	// suspension. Mapped to CodePermissionDenied.
 	ErrMemberSuspended = errors.New("your membership of this tenant is suspended; an owner or admin must restore it")
+	// ErrInviterMayNoLongerInvite refuses an invitation, to a tenant or to a
+	// project, whose inviter is gone or no longer holds a role that may give
+	// the invitation's role, so an invitation never gives more than the one
+	// who sent it still may. Mapped to CodePermissionDenied.
+	ErrInviterMayNoLongerInvite = fmt.Errorf("%w: the invitation's inviter may no longer give its role; ask an owner or admin to invite you again", ErrPermissionDenied)
 )
 
 // UserDirectory is the narrow user-lookup boundary MembershipService needs:
@@ -405,17 +410,13 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 		return nil, fmt.Errorf("%w: an invitation cannot give ownership; ask an owner to transfer it", ErrPermissionDenied)
 	}
 
-	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  inv.TenantID,
-		UserID:    callerID,
-		Source:    MembershipSourceInvited,
-		Role:      inv.Role,
-		Status:    MembershipStatusActive,
-	})
+	m, changed, err := s.memberships.GrantInvitedMembership(ctx, inv, callerID)
 	if err != nil {
-		if errors.Is(err, ErrMemberSuspended) {
+		switch {
+		case errors.Is(err, ErrMemberSuspended):
 			s.logAcceptRefused(ctx, projectID, callerID, inv, "member_suspended")
+		case errors.Is(err, ErrInviterMayNoLongerInvite):
+			s.logAcceptRefused(ctx, projectID, callerID, inv, "inviter_may_no_longer_invite")
 		}
 		return nil, err
 	}
