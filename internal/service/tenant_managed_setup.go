@@ -90,7 +90,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if err != nil {
 		return refuse("invalid_argument", err)
 	}
-	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role}); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role, credential: true}); err != nil {
 		return refuse("not_permitted", err)
 	}
 	scope := ProjectScopeFromContext(ctx)

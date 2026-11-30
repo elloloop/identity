@@ -951,14 +951,22 @@ func (s *MembershipService) requireTenantAdminOver(ctx context.Context, projectI
 
 // tenantAct is what a tenant-admin call does, for the rules that depend on
 // it: the member it acts on, if any, whether it moves the tenant's
-// ownership, and the role it gives an account, if it gives one.
+// ownership, the role it gives an account, if it gives one, and whether it
+// issues a credential. Every call that changes a role sets grant, and every
+// call that issues a credential sets credential, so the one check in
+// authorizeTenantAdmin covers each of them.
 type tenantAct struct {
 	member    string
 	ownership bool
 	// grant is the role the call gives (an invitation's, a managed
-	// account's): never above the caller's own, and a non-human identity
-	// gives only the member role.
+	// account's, a role change's): never above the caller's own, and a
+	// non-human identity gives only the member role.
 	grant string
+	// credential reports that the call creates, sends again, re-issues,
+	// resets or redirects a credential, link or token for another account (a
+	// managed account's set-up or reset link). A non-human identity issues
+	// none: whoever runs it would hold a human's sign-in.
+	credential bool
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -1103,6 +1111,8 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 	switch {
 	case !adminRolesAllowed(ctx):
 		return refuse("admin_roles_off")
+	case c.act.credential:
+		return refuse("non_human_credential")
 	case c.act.ownership:
 		return refuse("non_human_ownership")
 	case roleRank(c.act.grant) > roleRank(RoleMember):
