@@ -448,7 +448,11 @@ func TestNonHumanIdentityControls_KillSwitchScopes(t *testing.T) {
 
 	res, err = suspend(admin, true)
 	require.NoError(t, err)
-	assert.Equal(t, []string{bobs}, res.GetNonHumanIdentityIds())
+	// The project switch also takes the identity its owner had suspended: it is
+	// now held by the project admin, who outranks the owner.
+	assert.ElementsMatch(t, []string{alices, bobs}, res.GetNonHumanIdentityIds())
+	_, err = alice.client.ReactivateNonHumanIdentity(ctx, connect.NewRequest(&identitypb.ReactivateNonHumanIdentityRequest{NonHumanIdentityId: alices}))
+	requireRefusedAs(t, "an owner lifting a suspension a project admin raised", err, connect.CodePermissionDenied)
 	empty, err := suspend(admin, true)
 	require.NoError(t, err)
 	assert.Empty(t, empty.GetNonHumanIdentityIds())
