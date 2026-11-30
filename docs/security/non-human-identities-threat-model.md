@@ -65,7 +65,7 @@ Out of scope:
 | `RotateNonHumanIdentityKey` | A rotation assertion alone | As for sign-in. |
 | `AddNonHumanIdentityKey` | Bearer: owner, project admin; or operator | The one human approval (§4). |
 | Key, session, role, network, suspend and tenant RPCs | Bearer | Through one authorization chokepoint (§8). |
-| Operator `Admin*` RPCs on `ControlPlaneAdminService` | Operator credential | The operator's path. |
+| Operator `Admin*NonHumanIdentity*` RPCs | The admin secret, or a platform admin's token, checked in the handler | Exempt from the Bearer check; each names its project. |
 | Human sign-in paths | Varied | Each must refuse a non-human identity. |
 | The sweeper | None (internal) | Suspends dormant and orphaned identities, and deletes expired rows. |
 
@@ -76,8 +76,9 @@ failed and the defect was reported; the row holds once that test passes.
 **Fixed upstream** means the fix has landed but the suite that proves it
 has not run yet. **Was a finding** means the fix has landed and its tests
 pass.
-**awaiting** means the tests are written against a surface still being
-built; they skip or fail with the missing piece named.
+**awaiting** means the tests are written and wait for their run on the
+combined branch (the slow suites run once there), or for a surface still
+being built, which their skip or failure names.
 
 The tests live in these files:
 
@@ -87,7 +88,14 @@ The tests live in these files:
   named `NonHumanIdentitySecurity_*` under `TestConformance/<driver>/`;
 - `internal/service/non_human_identity_human_paths_security_test.go`;
 - `internal/middleware/non_human_identity_auth_security_test.go`;
-- `tests/integration/non_human_identity_security_test.go`.
+- `tests/integration/non_human_identity_security_test.go`;
+- `tests/integration/non_human_identity_*_realpostgres_test.go`: the whole
+  server over the wire (self-service, controls, operator, abuse);
+- `internal/service/non_human_identity_*security_test.go` and
+  `internal/service/non_human_identity_assertion_calls_fuzz_test.go`;
+- `pkg/jwt/non_human_identity_token_confusion_security_test.go` and
+  `pkg/jwt/non_human_identity_assertion_fuzz_test.go`;
+- `internal/repo/postgres/non_human_identity_delegated_revocation_test.go`.
 
 ### A. Forging an assertion (outsider, compromised key)
 
@@ -137,7 +145,7 @@ The tests live in these files:
 | D1 | The same assertion twice | The jti is single-use per identity, on the store | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity`, `TestNonHumanIdentitySignIn_ReplayIsRefused` | awaiting |
 | D2 | The same jti signed by the identity's other key | Keyed per identity, not per key | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity` | awaiting |
 | D3 | One identity spends another identity's jti | A use is per identity | `NonHumanIdentitySecurity_JTIIsSpentOncePerIdentity` | awaiting |
-| D4 | Concurrent uses of one jti | Exactly one winner | `NonHumanIdentitySecurity_ConcurrentReplaysHaveOneWinner` | awaiting |
+| D4 | Concurrent uses of one jti | Exactly one winner | `NonHumanIdentitySecurity_ConcurrentReplaysHaveOneWinner`, `TestNonHumanIdentitySignIn_OneAssertionHasOneWinner` | awaiting |
 | D5 | A rotation refused by its limits, then its jti reused | A refused rotation records nothing | `NonHumanIdentitySecurity_RefusedRotationLeavesItsJTIUnused` | awaiting |
 
 ### E. Parsing and encoding
@@ -156,7 +164,7 @@ The tests live in these files:
 
 | # | Attack | Defence | Tests | Status |
 |---|---|---|---|---|
-| F1 | An Ed25519 key of small order, which admits forged signatures under RFC 8032's cofactorless check | Small-order points refused at enrollment, at rotation and at verification | `TestEnrolledPublicKey_SmallOrderEd25519KeysAreRefused`, `TestNonHumanIdentityAssertion_SmallOrderKeyAdmitsNoForgery`, `TestEd25519_IdentityKeyAcceptsAForgeryForAnyMessage`, `TestNonHumanIdentityEnrollment_SmallOrderEd25519KeyIsRefused` | holds (was a finding); awaiting (service) |
+| F1 | An Ed25519 key of small order, which admits forged signatures under RFC 8032's cofactorless check | Small-order points refused at enrollment, at rotation and at verification | `TestEnrolledPublicKey_SmallOrderEd25519KeysAreRefused`, `TestNonHumanIdentityAssertion_SmallOrderKeyAdmitsNoForgery`, `TestEd25519_IdentityKeyAcceptsAForgeryForAnyMessage`, `TestNonHumanIdentityEnrollment_RefusesBadKeysAndAThirdKey/small_order_ed25519`, `TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant`, `TestNonHumanIdentityRotation_LimitsAndReplay` | holds (was a finding); awaiting (service) |
 | F2 | Ed25519 with a non-canonical y, or the identity with its sign bit set | Canonical point encoding | `TestEnrolledPublicKey_InvalidEd25519KeysAreRefused/non_canonical_*`, `/identity_with_the_sign_bit_set` | holds (was a finding) |
 | F3 | P-256 point off the curve, at infinity, all zero, coordinate = p, compressed, hybrid | A valid uncompressed point | `TestEnrolledPublicKey_InvalidP256KeysAreRefused` | holds |
 | F4 | Another curve (secp256k1, P-384, P-521), an RSA key, a key of the other algorithm, curve parameters missing | The key's algorithm exactly | `TestEnrolledPublicKey_InvalidP256KeysAreRefused`, `TestEnrolledPublicKey_InvalidEd25519KeysAreRefused` | holds |
@@ -164,7 +172,7 @@ The tests live in these files:
 | F6 | Non-canonical DER (long-form or indefinite length, a trailing byte), PEM, JWK, garbage | One canonical DER encoding, so uniqueness holds | `TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused` | holds |
 | F7 | A private key pasted as the public key | Refused; never stored (G1) | `TestEnrolledPublicKey_NonCanonicalEncodingsAreRefused/pkcs8_private_key` | holds |
 | F8 | The same public key enrolled for a second identity, or again after it was revoked | A public key is unique in the project for good | `NonHumanIdentitySecurity_PublicKeyIsEnrolledOnceForGood` | awaiting |
-| F9 | A third key, by sequential or concurrent adds | Two keys at most, counted in one step with the insert | `NonHumanIdentitySecurity_ConcurrentAddsCannotPassTheKeyLimit`, `…PublicKeyIsEnrolledOnceForGood` | awaiting |
+| F9 | A third key, by sequential or concurrent adds | Two keys at most, counted in one step with the insert | `NonHumanIdentitySecurity_ConcurrentAddsCannotPassTheKeyLimit`, `…PublicKeyIsEnrolledOnceForGood`, `TestNonHumanIdentityEnrollment_RefusesBadKeysAndAThirdKey`, `TestNonHumanIdentityEnrollment_ConcurrentAddsStayWithinTwoKeys` | awaiting |
 | F10 | Empty ids or a non-positive lifetime | `ErrInvalidArgument` | `NonHumanIdentitySecurity_AddRefusesWhatIsNotAKey` | awaiting |
 
 ### G. Rotation (compromised key)
@@ -172,17 +180,19 @@ The tests live in these files:
 | # | Attack | Defence | Tests | Status |
 |---|---|---|---|---|
 | G1 | A rotation that adds a key to another identity | Next.IdentityID = Next.CreatedBy = the signer | `NonHumanIdentitySecurity_RotationAddsAKeyOnlyToTheSigner` | awaiting |
-| G2 | Repeated rotation to multiply keys | Once in 24 h; never past two keys | `NonHumanIdentitySecurity_RotationIsRateLimited`, `…ConcurrentRotationsHaveOneWinner` | awaiting |
-| G3 | Rotation signed with a revoked or expired key, or while `self_rotation` is off | The signing key must work; the setting is checked | `TestNonHumanIdentityRotation_StoppedKeyOrSettingOffIsRefused` | awaiting |
+| G2 | Repeated rotation to multiply keys | Once in 24 h; never past two keys | `NonHumanIdentitySecurity_RotationIsRateLimited`, `…ConcurrentRotationsHaveOneWinner`, `TestNonHumanIdentityRotation_LimitsAndReplay`, `TestNonHumanIdentityRotation_ConcurrentRotationsHaveOneWinner` | awaiting |
+| G3 | Rotation signed with a revoked or expired key, or while `self_rotation` is off | The signing key must work; the setting is checked | `TestNonHumanIdentityRotation_StoppedKeyOrSettingOffIsRefused`, `TestNonHumanIdentityRotation_LimitsAndReplay` | awaiting |
 
 ### H. Sessions and renewal
 
 | # | Attack | Defence | Tests | Status |
 |---|---|---|---|---|
-| H1 | Renewing through a human refresh token | No refresh token; the human refresh path refuses a non-human identity | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew`, `TestNonHumanIdentitySignIn_IssuesNoRefreshToken` | finding; awaiting |
+| H1 | Renewing through a human refresh token | No refresh token; the human refresh path refuses a non-human identity | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew`, `TestNonHumanIdentitySignIn_IssuesNoRefreshToken` | finding (fixed upstream); awaiting |
 | H2 | Renewing another identity's sid | A session belongs to its identity | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
 | H3 | Renewing past the idle or absolute limit; a renewal moving the absolute deadline | Limits stored at creation; renewal never moves `ExpiresAtMs` | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
 | H4 | Renewing after the session was revoked as a human's is | Revoked `SessionRecord` ends it | `NonHumanIdentitySecurity_SessionBelongsToItsIdentityAndItsLimits` | awaiting |
+| H6 | Renewing after the key was revoked or the identity was killed; another identity's sid; an access token longer than the project allows | Renewal is checked as a sign-in is; `access_token_seconds` | `TestNonHumanIdentitySessions_RenewalEndsWithItsAuthority` | awaiting |
+| H7 | A revoked session served from the session cache until its entry expires | The revocation invalidates the cache | `TestNonHumanIdentitySessions_RevocationReachesACachingReplica` | finding (fixed upstream) |
 | H5 | Sessions outliving their key: the key revoked, expired, or revoked twice | Revoking a key ends its sessions whether or not it had stopped (R2) | `NonHumanIdentitySecurity_RevokingAStoppedKeyStillEndsItsSessions` | finding (fixed upstream) |
 
 ### I. Controls and escalation (malicious owner, tenant admin, other project)
@@ -193,7 +203,15 @@ The tests live in these files:
 | I2 | A kill switch reaching identities outside its scope, or the owner | Scoped by owner; the owner is untouched | `NonHumanIdentitySecurity_SuspensionEndsSessionsAndUseByOwner` | awaiting |
 | I3 | A suspended or inactive identity signing in or renewing | Only an active non-human identity signs | `NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns`, `…SuspensionEndsSessionsAndUseByOwner` | awaiting |
 | I4 | A key on a human's account | Signs nothing | `NonHumanIdentitySecurity_OnlyAnActiveNonHumanIdentitySigns` | awaiting |
-| I5 | An owner raising a role above their own; admin roles while `allow_admin_roles` is off; a non-human identity creating, owning or accepting identities; a tenant admin outside their tenant | One chokepoint (§8, G6) | Phase 2: `TestNonHumanIdentityControls_*` | awaiting |
+| I5 | An owner raising an identity's role above their own; admin while `allow_admin_roles` is off | Nobody gives a role above their own (G6) | `TestNonHumanIdentityControls_NobodyGivesARoleAboveTheirOwn` | awaiting |
+| I6 | An admin-role identity keeping admin power after `allow_admin_roles` is turned off | The setting is enforced at use: authorization and the token's role | `TestNonHumanIdentityControls_AllowAdminRolesIsEnforcedAtUse` | finding |
+| I7 | A caller below an identity's role extending its reach: a key, a transfer or its acceptance, a reactivation, wider networks | A lower role may only reduce its power | `TestNonHumanIdentityControls_LowerRoleCannotExtendReach` | finding |
+| I8 | A non-human identity acting on another: creating, keys, sessions, role, kill switch, deletion; a non-human tenant admin acting on identities or transferring the tenant | It has authority over no other (§8) | `TestNonHumanIdentityControls_NoAuthorityOverOtherIdentities`, `TestNonHumanIdentityTenantAdmin_HasNoAuthorityOverOtherIdentities` | finding |
+| I9 | Ids of another project on any call; the operator acting outside the project it names | Every id is checked against the project (R14) | `TestNonHumanIdentityOperator_StaysInTheProjectItNames`, `NonHumanIdentitySecurity_ForeignProjectIdentityIsNotFoundAnywhere` | awaiting |
+| I10 | A session opened by a recovery email changing a control | Recovery holds refuse every state change; reads stay | `TestNonHumanIdentityControls_RecoveryHoldRefusesStateChanges` | finding |
+| I11 | Enrolling without authority, without a second factor, from an ended or stale session; the owner not told | The one approval (§4, G2) | `TestNonHumanIdentityEnrollment_RequiresAuthorityAndAFreshSecondFactorSession`, `…_StaleSignInIsRefused`, `…_OwnerIsToldWhenSomeoneElseAddsAKey` | awaiting |
+| I12 | Kill switches reaching outside their scope; a run leaving no record of who ran it | Scope by project, owner or tenant; one record per run | `TestNonHumanIdentityControls_KillSwitchScopes` | finding (records) |
+| I13 | A tenant session outliving the membership or the tenant, by renewing or by racing the suspension | The membership ending ends the tenant's sessions in the same step; renewal re-checks | `TestNonHumanIdentityTenantSessions_EndWithTheMembership`, `TestNonHumanIdentityTenantSessions_SignInRacingASuspensionLeavesNoSession` | finding |
 
 ### J. Lifecycle sweeps
 
@@ -217,8 +235,8 @@ that holds a human credential.
 | K3 | Email code, magic link | `TestAgentSignIn_EmailCode`, `TestAgentSignIn_MagicLink` | holds |
 | K4 | Passkey, TOTP, QR, invitation | `TestAgentSignIn_Passkey`, `TestAgentSignIn_Totp`, `TestAgentSignIn_QR`, `TestAgentSignIn_Invitation` | holds |
 | K5 | Recovery email | `TestNonHumanIdentity_RecoveryEmailDoesNotSignIn` | holds |
-| K6 | A human refresh token | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew` | finding |
-| K7 | A password reset that would set a password | `TestNonHumanIdentity_PasswordResetSetsNoPassword` | finding |
+| K6 | A human refresh token | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew` | finding (fixed upstream) |
+| K7 | A password reset that would set a password | `TestNonHumanIdentity_PasswordResetSetsNoPassword` | finding (fixed upstream) |
 | K8 | Attaching a passkey, social link, phone, TOTP or identity verification | `TestAgentCredentialAttach_Refused` | holds |
 | K9 | SCIM: addressing or deprovisioning by id; the directory lookup | `TestRepoSCIMStore_AgentsHiddenAndCutOff`, `TestDirectory_NeverReturnsAgents` | holds |
 | K10 | SAML | Identity serves SAML IdP metadata only and has no SAML sign-in, so nothing can sign in this way. | n/a |
@@ -227,11 +245,30 @@ that holds a human credential.
 
 | # | Attack | Defence | Tests | Status |
 |---|---|---|---|---|
-| L1 | Calling a control RPC with no Bearer token | Only `SignInNonHumanIdentity`, `RenewNonHumanIdentitySession` and `RotateNonHumanIdentityKey` are exempt | `TestNonHumanIdentityRPCs_OnlySignInRenewAndRotateSkipTheBearer`, `TestNonHumanIdentityRPCs_RefuseAMissingBearerBeforeTheHandler` | awaiting (A4) |
+| L1 | Calling a control RPC with no Bearer token | Only `SignInNonHumanIdentity`, `RenewNonHumanIdentitySession` and `RotateNonHumanIdentityKey` are exempt | `TestNonHumanIdentityRPCs_OnlyAssertionAndOperatorCallsSkipTheBearer`, `TestNonHumanIdentityRPCs_RefuseAMissingBearerBeforeTheHandler`, `TestNonHumanIdentityOperator_RefusesEveryoneButTheOperator` | holds (middleware); awaiting (operator) |
 | L2 | Telling an unknown identity from a bad signature, revoked key, suspended identity, replay or wrong audience by the response | One code and one message for every refusal | `TestNonHumanIdentitySignIn_RefusalsAreUniform` | awaiting |
-| L3 | Brute force or flooding per identity and per address | Rate limits (G3, G13) | Phase 2: `TestNonHumanIdentitySignIn_RateLimited*` | awaiting |
-| L4 | Signing in from outside `allowed_networks`, or spoofing `X-Forwarded-For` through an untrusted proxy | Trusted client-IP resolution (G12) | Phase 2: `TestNonHumanIdentitySignIn_AllowedNetworks*` | awaiting |
-| L5 | Assertions, signatures or key material in audit records or logs | Only reasons and ids are recorded (G11) | Phase 2: `TestNonHumanIdentityAudit_*` | awaiting |
+| L3 | Brute force or flooding per identity and per address | Rate limits (G3, G13); a forgery spends nothing of the identity's budget | `TestNonHumanIdentitySignIn_RateLimitedPerIdentity`, `TestNonHumanIdentitySignIn_RateLimitedPerAddress` | awaiting |
+| L4 | Signing in from outside `allowed_networks`, or spoofing `X-Forwarded-For` through an untrusted proxy | Trusted client-IP resolution (G12) | `TestNonHumanIdentitySignIn_AllowedNetworksAndAnUntrustedProxy`, `TestNonHumanIdentitySignIn_AllowedNetworksThroughATrustedProxy` | awaiting |
+| L5 | Assertions, signatures or key material in audit records or logs | Only reasons and ids are recorded (G11) | `TestNonHumanIdentityAudit_RefusalsHaveReasonsAndNoSecrets` | awaiting |
+| L6 | Inputs nobody thought of, in the assertion, the key or the member names | Fuzzing against a strict reference | `FuzzVerifyNonHumanIdentityAssertion`, `FuzzParseNonHumanIdentityPublicKey`, `FuzzNonHumanIdentityAssertionMembers`, `FuzzNonHumanIdentityAssertionCalls` | holds (pkg/jwt); awaiting (service) |
+
+### M. The identity's own token
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| M1 | A non-human identity's access token on a human's own calls (password, email, phone, passkeys, TOTP, recovery email, linked identities, merge, deletion, tenants, projects…) | One default-deny refusal with an allowlist, before the request is read; walked from the descriptor | `TestNonHumanIdentityToken_RefusedOnHumanSelfService`, `TestNonHumanIdentityToken_RoleGatedListIsCurrent` | finding |
+| M2 | Its own session calls reaching another account's sessions | They serve its own sessions only | `TestNonHumanIdentitySessions_OwnSessionRPCsTouchOnlyItsOwn` | finding (NOT_FOUND code) |
+| M3 | A token without `kind` or `project`, or with them altered | Every token carries both, under the signature | `TestAccessTokens_CarryTheirKind`, `TestAccessToken_KindIsCoveredByTheSignature` | holds (pkg/jwt); awaiting |
+| M4 | A delegated token as a session token or the reverse; an identity's session standing as the delegating human; a delegated grant outliving its human's authority | Separate profiles; the human's own live, recent session; triggers on users | `TestDelegatedToken_IsNotASessionToken`, `TestNonHumanSessionToken_IsNotADelegatedToken`, `TestNonHumanIdentitySession_CannotActAsTheDelegatingHuman`, `TestDelegatingHuman_NeedsTheirOwnLiveRecentSession`, `TestDelegatedGrantsEndWithTheirHumansAuthority` | holds; awaiting (Postgres) |
+| M5 | An identity's token or assertion used in another project | The project guard and the audience | `TestNonHumanIdentityOperator_StaysInTheProjectItNames` | awaiting |
+
+### N. What v6.0.0 removed
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| N1 | Calling an agent-machine RPC or the v5 key service | They are gone (404) | `TestRemovedSurfaces_AreGone` | awaiting |
+| N2 | Booting with a removed variable and running without the setting it named | Boot refuses, naming the replacement | `TestRemovedEnvironmentVariables_RefuseBoot` | awaiting |
+| N3 | A relabel of `users.kind` revoking every delegated grant, or dropping the triggers that revoke them | The relabel leaves the triggers firing and the grants live | `TestDelegatedGrantsEndWithTheirHumansAuthority` | awaiting (step D) |
 
 ## Residual risks
 

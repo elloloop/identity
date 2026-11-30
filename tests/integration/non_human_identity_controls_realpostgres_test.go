@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -543,4 +544,41 @@ func TestNonHumanIdentityControls_RecoveryHoldRefusesStateChanges(t *testing.T) 
 		requireRefusedAs(t, name, call(), connect.CodeFailedPrecondition, connect.CodePermissionDenied)
 	}
 	s.mustSignIn(t, identity, key)
+}
+
+// A sign-in to a tenant racing the suspension of the identity's membership
+// there leaves no live session in the tenant once both have committed,
+// whichever ran first.
+func TestNonHumanIdentityTenantSessions_SignInRacingASuspensionLeavesNoSession(t *testing.T) {
+	s := startNonHumanIdentityStack(t)
+	ctx := context.Background()
+	owner := s.human(t, "owner", "member", true)
+	for round := range 10 {
+		tenant := tenantOf(t, owner, "race-"+strconv.Itoa(round))
+		identity := s.identity(t, owner)
+		addToTenant(t, owner, tenant, identity)
+		key := s.enroll(t, identity, newKey(t))
+		a := s.assertion(identity, key)
+		a.Claims["tenant"] = tenant
+		assertion := key.Sign(t, a)
+
+		var token *identitypb.NonHumanIdentitySessionToken
+		race(2, func(i int) error {
+			if i == 0 {
+				token, _ = s.signIn(assertion)
+				return nil
+			}
+			_, err := owner.client.SuspendTenantMember(ctx, connect.NewRequest(&identitypb.SuspendTenantMemberRequest{TenantId: tenant, UserId: identity}))
+			return err
+		})
+		sessions, err := s.store.ListNonHumanIdentitySessions(ctx, identity)
+		require.NoError(t, err)
+		for _, session := range sessions {
+			require.NotEqual(t, tenant, session.TenantID, "round %d: a session in the tenant outlived the suspension", round)
+		}
+		if token != nil {
+			_, err := s.AuthedClient(token.GetAccessToken()).GetCurrentUser(ctx, connect.NewRequest(&identitypb.GetCurrentUserRequest{}))
+			requireRefusedAs(t, "the racing sign-in's token", err, connect.CodeUnauthenticated, connect.CodePermissionDenied)
+		}
+	}
 }

@@ -22,22 +22,25 @@ import (
 // RPC added later is held to the rule without anyone listing it.
 
 // nonHumanIdentityOwnRPCs are what a non-human identity may call on its own
-// token: its own account and its own sessions (ADR-0025 §7).
+// token whatever its role: its own account and sessions (ADR-0025 §7) and
+// the tenants it belongs to. This is the allowlist of the default-deny
+// refusal, exactly.
 var nonHumanIdentityOwnRPCs = map[string]bool{
 	"GetCurrentUser":    true,
 	"ListMySessions":    true,
 	"Logout":            true,
 	"RevokeSession":     true,
 	"RevokeAllSessions": true,
+	"ListMyTenants":     true,
 }
 
 // roleGatedRPCs are the calls a role in the project or a tenant decides,
-// which an identity may hold while allow_admin_roles is on. For the member
-// identity these tests sign in, each must refuse, by whatever check comes
-// first. Every RPC not listed here, not the identity's own and not exempt
-// from the Bearer check is human self-service, and must refuse a non-human
-// identity's token outright, before it reads the request: a new RPC lands in
-// that strict set until someone decides otherwise here.
+// which an identity may make only while it holds that role, an admin one
+// only under allow_admin_roles. For the member identity these tests sign
+// in, each must refuse, by whatever check comes first. Every RPC not listed
+// here, not the identity's own and not exempt from the Bearer check is
+// refused to a non-human identity outright, before it reads the request: a
+// new RPC lands in that strict set until someone decides otherwise here.
 var roleGatedRPCs = map[string]bool{
 	"CreateOAuthClient": true, "GetOAuthClient": true, "UpdateOAuthClient": true, "ListOAuthClients": true,
 	"ListHelpRequests": true, "ResolveHelpRequest": true, "ListAuditEvents": true,
@@ -54,7 +57,6 @@ var roleGatedRPCs = map[string]bool{
 	"GetProjectSettings": true, "UpdateProjectSettings": true, "ListProjectUsers": true, "GetProjectUser": true,
 	"InviteProjectUser": true, "DeactivateProjectUser": true, "ReactivateProjectUser": true, "DeleteProjectUser": true,
 	"SendProjectUserPasswordReset": true, "SetProjectUserRole": true,
-	"ListMyTenants": true,
 }
 
 // nonHumanIdentityCredentialRefusal is the message of the refusal a human's
@@ -110,10 +112,14 @@ func TestNonHumanIdentityToken_RefusedOnHumanSelfService(t *testing.T) {
 		})
 	}
 
-	// Its own account still works.
+	// Its own account, sessions and tenants are served.
 	me, err := s.AuthedClient(token).GetCurrentUser(context.Background(), connect.NewRequest(&identitypb.GetCurrentUserRequest{}))
 	require.NoError(t, err)
 	assert.Equal(t, identity, me.Msg.GetUser().GetId())
+	for _, name := range []string{"ListMySessions", "ListMyTenants"} {
+		got := s.rawCall(t, "/identity.v1.IdentityService/"+name, map[string]any{}, bearer(token))
+		assert.Equal(t, 200, got.status, "%s refused the identity its own: %s", name, got.body)
+	}
 }
 
 // A role-gated RPC a member identity reaches must not succeed, and the
