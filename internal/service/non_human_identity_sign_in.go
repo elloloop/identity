@@ -363,7 +363,7 @@ func (s *AuthService) nonHumanIdentityInTenant(ctx context.Context, identity *Us
 // session. A policy that cannot be read refuses the sign-in rather than open
 // a session without its limits.
 func (s *AuthService) nonHumanIdentitySessionLimits(ctx context.Context, tenantID string) (NonHumanIdentitySessionLimits, error) {
-	limits := NonHumanIdentitySessionLimits{Idle: time.Duration(s.cfg.RefreshExpirySeconds) * time.Second}
+	limits := NonHumanIdentitySessionLimits{Idle: s.cfg.RefreshExpiry()}
 	if tenantID == "" || s.governance == nil || s.governance.Policies == nil {
 		return limits, nil
 	}

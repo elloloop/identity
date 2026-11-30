@@ -30,7 +30,7 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 	sessionID := generateSessionID()
 	pollSecret := randomToken(32)
 	now := s.nowMs()
-	expiresIn := secondsToInt32(s.cfg.QRLoginExpirySeconds)
+	expiresIn := secondsToInt32(int(s.cfg.QRLoginExpiry() / time.Second))
 	expiresAt := now + int64(expiresIn)*1000
 
 	_, err := s.repo(ctx).CreateQrLoginSession(ctx, &QrLoginSessionRecord{

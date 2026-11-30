@@ -140,6 +140,26 @@ message now names the release and, where there is one, its replacement:
 `GATEWAY_AGENTS_ENABLED (removed in v6.0.0; use
 GATEWAY_NON_HUMAN_IDENTITIES_ENABLED)`.
 
+#### Fixed: a window, lifetime or lockout set to zero is the default, and a negative one is refused
+
+A zero in these settings meant "no limit" in some places: a rate-limit
+window of zero renewed on every call, a lockout of zero seconds ended as it
+began, a zero failed-login threshold locked on the first failure, and a zero
+refresh lifetime left a non-human identity's session with no idle limit.
+Zero now selects the documented default in all of them:
+`GATEWAY_RATE_LIMIT_WINDOW_SECONDS` (60), `GATEWAY_JWT_EXPIRY_SECONDS` (900),
+`GATEWAY_REFRESH_EXPIRY_SECONDS` (7 days),
+`GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS` (900),
+`GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS` (300),
+`GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS` (300),
+`GATEWAY_QR_LOGIN_EXPIRY_SECONDS` (300), `GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS`
+(5), `GATEWAY_LOGIN_LOCKOUT_SECONDS` (900) and `GATEWAY_HTTP_MAX_BODY_BYTES`
+(1 MiB). A negative value in any of them, or in the two email cooldowns
+and the phone-code cooldown (where 0 still turns the cooldown off), now stops
+the server at boot, naming the variable. Unset a variable to take its default;
+a deployment that set one of these to zero expecting "off" now gets the
+default.
+
 
 ### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
 

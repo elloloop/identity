@@ -1,10 +1,6 @@
 package service
 
-import (
-	"sync"
-
-	"github.com/elloloop/identity/internal/config"
-)
+import "sync"
 
 // probeBudgetMaxSize bounds how many keys a probeBudget tracks.
 const probeBudgetMaxSize = 100_000
@@ -97,14 +93,4 @@ func (b *probeBudget) evictLocked(nowMs int64) {
 		delete(b.spent, k)
 		return
 	}
-}
-
-// rateLimitWindowMs is the per-IP rate-limit window, falling back to one
-// minute as the HTTP limiters do when GATEWAY_RATE_LIMIT_WINDOW_SECONDS is
-// not positive.
-func rateLimitWindowMs(cfg *config.Config) int64 {
-	if cfg.RateLimitWindowSeconds <= 0 {
-		return 60_000
-	}
-	return int64(cfg.RateLimitWindowSeconds) * 1000
 }

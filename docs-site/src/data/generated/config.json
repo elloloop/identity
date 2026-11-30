@@ -778,7 +778,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is the access-token (JWT) lifetime in seconds; capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode \"ttl\".",
+    "description": "is the access-token (JWT) lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
   },
@@ -850,7 +850,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the window (seconds) after a password success in which the user must complete the 2FA challenge.",
+    "description": "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -859,7 +859,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is how long (seconds) an account stays locked after the threshold is hit.",
+    "description": "is how long (seconds) an account stays locked after the threshold is hit, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -868,7 +868,7 @@
     "type": "integer",
     "default": "5",
     "required": false,
-    "description": "is the consecutive failed-login count that triggers a lockout.",
+    "description": "is the consecutive failed-login count that triggers a lockout, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -1372,7 +1372,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the lifetime in seconds of registration / login challenges.",
+    "description": "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
     "category": "Passkeys / WebAuthn",
     "anchor": "passkeys-webauthn"
   },
@@ -1471,7 +1471,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is the recovery-email reset-link lifetime in seconds.",
+    "description": "is the recovery-email reset-link lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -1597,7 +1597,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the QR login-session lifetime in seconds.",
+    "description": "is the QR login-session lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "QR cross-device login",
     "anchor": "qr-cross-device-login"
   },
@@ -1795,7 +1795,7 @@
     "type": "integer",
     "default": "60",
     "required": false,
-    "description": "is the sliding window length (seconds) for the per-IP limiter.",
+    "description": "is the window length (seconds) every rate limit counts over, where zero selects the default and a negative value is refused at boot; it is never a window that renews on every call.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1804,7 +1804,7 @@
     "type": "integer",
     "default": "604800",
     "required": false,
-    "description": "is the refresh-token lifetime in seconds.",
+    "description": "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
   },

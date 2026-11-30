@@ -675,7 +675,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.JWTExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is the access-token (JWT) lifetime in seconds; capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode \"ttl\".",
+		Description: "is the access-token (JWT) lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "JWT & tokens",
 	},
 	{
@@ -737,7 +737,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the window (seconds) after a password success in which the user must complete the 2FA challenge.",
+		Description: "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -745,7 +745,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginLockoutSeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is how long (seconds) an account stays locked after the threshold is hit.",
+		Description: "is how long (seconds) an account stays locked after the threshold is hit, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -753,7 +753,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginMaxFailedAttempts },
 		Type:        SettingTypeInteger,
 		Default:     "5",
-		Description: "is the consecutive failed-login count that triggers a lockout.",
+		Description: "is the consecutive failed-login count that triggers a lockout, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -1174,7 +1174,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PasskeyChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the lifetime in seconds of registration / login challenges.",
+		Description: "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Passkeys / WebAuthn",
 	},
 	{
@@ -1261,7 +1261,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PasswordResetExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is the recovery-email reset-link lifetime in seconds.",
+		Description: "is the recovery-email reset-link lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -1372,7 +1372,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.QRLoginExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the QR login-session lifetime in seconds.",
+		Description: "is the QR login-session lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "QR cross-device login",
 	},
 	{
@@ -1548,7 +1548,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitWindowSeconds },
 		Type:        SettingTypeInteger,
 		Default:     "60",
-		Description: "is the sliding window length (seconds) for the per-IP limiter.",
+		Description: "is the window length (seconds) every rate limit counts over, where zero selects the default and a negative value is refused at boot; it is never a window that renews on every call.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1556,7 +1556,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RefreshExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "604800",
-		Description: "is the refresh-token lifetime in seconds.",
+		Description: "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
 		Category:    "JWT & tokens",
 	},
 	{
