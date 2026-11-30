@@ -15,9 +15,10 @@ func TestClientIP(t *testing.T) {
 		hdr  http.Header
 		want string
 	}{
-		{"x-client-ip wins", http.Header{"X-Client-Ip": {"1.1.1.1"}, "X-Forwarded-For": {"2.2.2.2"}}, "1.1.1.1"},
-		{"forwarded-for fallback", http.Header{"X-Forwarded-For": {"2.2.2.2"}, "X-Real-Ip": {"3.3.3.3"}}, "2.2.2.2"},
-		{"real-ip last resort", http.Header{"X-Real-Ip": {"3.3.3.3"}}, "3.3.3.3"},
+		{"the resolved address", http.Header{"X-Client-Ip": {"1.1.1.1"}, "X-Forwarded-For": {"2.2.2.2"}}, "1.1.1.1"},
+		// The client sends these: without the middleware's address, nothing.
+		{"forwarded-for is the client's word", http.Header{"X-Forwarded-For": {"2.2.2.2"}, "X-Real-Ip": {"3.3.3.3"}}, ""},
+		{"real-ip is the client's word", http.Header{"X-Real-Ip": {"3.3.3.3"}}, ""},
 		{"none present", http.Header{}, ""},
 	}
 	for _, tc := range cases {

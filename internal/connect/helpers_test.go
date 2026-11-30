@@ -2247,9 +2247,10 @@ func authedReq[T any](r *connect.Request[T], userID string) *connect.Request[T] 
 	return r
 }
 
-// withClientHeaders attaches IP / UA headers (used by handlers that read them).
+// withClientHeaders attaches the client address the ClientIPMiddleware would
+// have resolved, which this harness does not run, and a user agent.
 func withClientHeaders[T any](r *connect.Request[T]) *connect.Request[T] {
-	r.Header().Set("X-Forwarded-For", "10.0.0.1")
+	r.Header().Set("X-Client-IP", "10.0.0.1")
 	r.Header().Set("User-Agent", "test-non-human-identity/1.0")
 	return r
 }

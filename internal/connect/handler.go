@@ -186,17 +186,13 @@ func authenticatedSignIn(headers headerReader) service.SessionSignIn {
 }
 
 // clientIP returns the client IP resolved by ClientIPMiddleware via the
-// trusted-proxy allowlist. Direct reads of X-Forwarded-For are not
-// trustworthy: anyone on the public internet can spoof that header.
+// trusted-proxy allowlist, or "" where it did not run. Nothing else is read:
+// X-Forwarded-For and X-Real-Ip come from the client, so a call that reached
+// a handler without the middleware would let the client choose its own
+// address for the per-address limits and an identity's allowed networks,
+// and "" is refused by both.
 func clientIP(headers headerReader) string {
-	if ip := headers.Get("X-Client-IP"); ip != "" {
-		return ip
-	}
-	// Fallbacks for tests / pre-middleware code paths.
-	if ip := headers.Get("X-Forwarded-For"); ip != "" {
-		return ip
-	}
-	return headers.Get("X-Real-Ip")
+	return headers.Get(middleware.ClientIPHeader)
 }
 
 // clientUserAgent extracts the User-Agent header.

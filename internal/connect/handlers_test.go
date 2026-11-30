@@ -144,7 +144,7 @@ func (m mapHeaders) Get(k string) string { return m[k] }
 func TestHeaderHelpers(t *testing.T) {
 	h := mapHeaders{
 		"X-Authenticated-User-Id": "u-1",
-		"X-Forwarded-For":         "1.2.3.4",
+		"X-Client-IP":             "1.2.3.4",
 		"User-Agent":              "ua/1",
 	}
 	if authenticatedUserID(h) != "u-1" {
@@ -157,10 +157,9 @@ func TestHeaderHelpers(t *testing.T) {
 		t.Fatal("ua mismatch")
 	}
 
-	// Fallback to X-Real-Ip when X-Forwarded-For absent.
-	h2 := mapHeaders{"X-Real-Ip": "9.9.9.9"}
-	if clientIP(h2) != "9.9.9.9" {
-		t.Fatal("clientIP X-Real-Ip fallback failed")
+	// The client's own X-Real-Ip is never its address.
+	if clientIP(mapHeaders{"X-Real-Ip": "9.9.9.9"}) != "" {
+		t.Fatal("clientIP read X-Real-Ip")
 	}
 	if clientIP(mapHeaders{}) != "" {
 		t.Fatal("empty headers should return empty IP")
