@@ -80,6 +80,9 @@ const roleGuest = "guest"
 // one an account may hold, admin, member or guest (member when unset). It
 // returns the role as it is stored.
 func (a accountActor) assignableRole(role string) (string, error) {
+	if a.nonHuman && roleRank(role) > roleRank(RoleMember) {
+		return "", fmt.Errorf("%w: a non-human identity gives no role above member", ErrPermissionDenied)
+	}
 	if roleRank(role) > roleRank(a.role) {
 		return "", fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
 	}

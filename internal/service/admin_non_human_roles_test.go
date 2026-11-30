@@ -45,7 +45,8 @@ func TestAccountActor_AssignableRole(t *testing.T) {
 		{"a console admin gives admin", staff, RoleAdmin, RoleAdmin, nil},
 		{"a console admin gives owner", staff, RoleOwner, "", ErrPermissionDenied},
 		{"an identity acts as a member while the project does not allow it", identity, RoleAdmin, "", ErrPermissionDenied},
-		{"an identity acts as an admin where the project allows it", trusted, RoleAdmin, RoleAdmin, nil},
+		{"an identity gives no role above member, even where it acts as an admin", trusted, RoleAdmin, "", ErrPermissionDenied},
+		{"an identity acting as an admin gives member", trusted, RoleMember, RoleMember, nil},
 		{"an identity still gives no owner", trusted, RoleOwner, "", ErrPermissionDenied},
 		{"an actor with no role is a member", accountActor{id: "x"}, RoleAdmin, "", ErrPermissionDenied},
 	} {

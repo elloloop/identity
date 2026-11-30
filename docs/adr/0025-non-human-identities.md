@@ -214,10 +214,17 @@ A non-human identity has authority over no other. It creates none, owns none,
 accepts no transfer, adds and revokes no key but by rotating its own, and is
 never a platform admin. No call, generic or not, lets a non-human caller act
 on a non-human target. As a tenant's owner or admin it acts on human members
-as a human admin does, but on no non-human identity, and it never moves the
-tenant's ownership. It is handed no credential for another account: it
-invites nobody, sets no temporary password and resets no password, and an
-invitation it issues as a tenant admin grants member alone.
+as a human admin does, except that it never gives a role above member and
+never issues a credential; it acts on no non-human identity, and it never
+moves the tenant's ownership. It gives no role above member by any call, in
+the project or a tenant: an invitation, a managed account's set-up, a role
+change, an account it creates. It issues no credential, link or token for
+another account by any call, and has none redirected: it invites nobody to
+the project, sets no temporary password, resets no password, and creates,
+sends again or resets no managed account's set-up link. Whoever runs it
+would otherwise hold a human's sign-in, outside every rule that holds a
+non-human identity. Its tenant invitations, which go only to the invitee's
+mailbox, grant member alone.
 
 **No invitation grants ownership, or more than its inviter holds.** Ownership
 moves only by transfer. An invitation's role is at most the inviter's own,
