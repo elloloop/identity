@@ -133,16 +133,16 @@ func (h *IdentityHandler) UpdateProjectSettings(
 
 func projectUserToProto(u *service.ProjectUser) *identitypb.ProjectUser {
 	pb := &identitypb.ProjectUser{
-		UserId:        u.ID,
-		Email:         u.Email,
-		Username:      u.Username,
-		Name:          u.Name,
-		Role:          u.Role,
-		Status:        userStatusToProto(u.Status),
-		EmailVerified: u.EmailVerified,
-		Agent:         u.Agent,
-		Child:         u.Child,
-		LastLoginAt:   msToTimestamp(u.LastLoginAtMs),
+		UserId:           u.ID,
+		Email:            u.Email,
+		Username:         u.Username,
+		Name:             u.Name,
+		Role:             u.Role,
+		Status:           userStatusToProto(u.Status),
+		EmailVerified:    u.EmailVerified,
+		NonHumanIdentity: u.NonHumanIdentity,
+		Child:            u.Child,
+		LastLoginAt:      msToTimestamp(u.LastLoginAtMs),
 	}
 	if !u.CreatedAt.IsZero() {
 		pb.CreatedAt = timestamppb.New(u.CreatedAt)

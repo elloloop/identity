@@ -53,7 +53,7 @@ func TestToConnectErrorAccessNotAllowed(t *testing.T) {
 }
 
 // TestToConnectErrorRemovedFromTenant proves a join by domain refused to a
-// person removed from the tenant maps to PermissionDenied, the code every
+// human removed from the tenant maps to PermissionDenied, the code every
 // other refused join returns, and keeps its message, which tells the caller
 // an invitation lets them back in.
 func TestToConnectErrorRemovedFromTenant(t *testing.T) {
@@ -272,6 +272,7 @@ func TestToConnectErrorUnavailable(t *testing.T) {
 func TestToConnectErrorSelfServiceTenants(t *testing.T) {
 	for err, want := range map[error]connect.Code{
 		service.ErrSelfServiceTenantsDisabled: connect.CodeFailedPrecondition,
+		service.ErrInviteRoleDiffers:          connect.CodeFailedPrecondition,
 		service.ErrTenantSelectionDisabled:    connect.CodeFailedPrecondition,
 		service.ErrTenantCreationLimited:      connect.CodeResourceExhausted,
 		service.ErrInvitationLimited:          connect.CodeResourceExhausted,

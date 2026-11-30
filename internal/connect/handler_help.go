@@ -97,16 +97,13 @@ func (h *IdentityHandler) ListAuditEvents(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	events, nextCursor, err := h.profile.ListAuditEvents(
-		ctx,
-		callerID,
-		req.Msg.TargetUserId,
-		req.Msg.EventType,
-		req.Msg.StartTimeMs,
-		req.Msg.EndTimeMs,
-		req.Msg.Cursor,
-		int(req.Msg.Limit),
-	)
+	events, nextCursor, err := h.profile.ListAuditEvents(ctx, callerID, service.AuditEventFilter{
+		ActorUserID:  req.Msg.ActorUserId,
+		TargetUserID: req.Msg.TargetUserId,
+		EventType:    req.Msg.EventType,
+		StartMs:      req.Msg.StartTimeMs,
+		EndMs:        req.Msg.EndTimeMs,
+	}, req.Msg.Cursor, int(req.Msg.Limit))
 	if err != nil {
 		return nil, toConnectError(err)
 	}

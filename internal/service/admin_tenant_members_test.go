@@ -11,7 +11,7 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 )
 
-// A key adds a person of its project as an active member, recorded as its
+// A key adds a human of its project as an active member, recorded as its
 // own with the operator's client; the admin secret does the same with no
 // actor.
 func TestAdminAddTenantMember_AddsAnActiveMember(t *testing.T) {
@@ -38,7 +38,7 @@ func TestAdminAddTenantMember_AddsAnActiveMember(t *testing.T) {
 	assert.Empty(t, records[1].actor, "the admin secret names no actor")
 }
 
-// A person who already holds an active membership keeps it, whatever its
+// A human who already holds an active membership keeps it, whatever its
 // role and source, and before their account is judged: the call returns it
 // and records nothing, so it never lowers a role and a retry gets the first
 // answer. gone, an owner since deactivated, gets the membership back too.
@@ -106,7 +106,7 @@ func TestAdminAddTenantMember_ASuspendedTenantTakesMembers(t *testing.T) {
 	assert.Equal(t, MembershipStatusActive, m.Status)
 }
 
-// The operator does not override the tenant's owners and admins: a person
+// The operator does not override the tenant's owners and admins: a human
 // they suspended or removed is refused, and the membership or removal stands.
 func TestAdminAddTenantMember_RefusesWhomTheTenantShutOut(t *testing.T) {
 	t.Parallel()
@@ -132,7 +132,7 @@ func TestAdminAddTenantMember_RefusesWhomTheTenantShutOut(t *testing.T) {
 	assert.Empty(t, f.records.byEvent(string(audit.EventTenantMemberAdded)))
 }
 
-// Only an active, signed-up person with a verified email of the project, on
+// Only an active, signed-up human with a verified email of the project, on
 // a tenant of the project that has been governed, is added.
 func TestAdminAddTenantMember_RefusesWhatItMayNotAdd(t *testing.T) {
 	t.Parallel()
@@ -140,7 +140,7 @@ func TestAdminAddTenantMember_RefusesWhatItMayNotAdd(t *testing.T) {
 	f := newTenantOperatorFixture(t, testAdminSecret)
 	f.users.set("proj", &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
 	f.users.set("proj", &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "heir", Status: StatusActive, EmailVerified: true})
+	f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "heir", Status: StatusActive, EmailVerified: true})
 	f.users.set("other", &User{ID: "outsider", Email: "o@example.test", Status: StatusActive, EmailVerified: true})
 	f.tenants.put(&Tenant{ID: "t-latent", ProjectID: "proj", Status: TenantStatusLatent})
 	f.tenants.put(&Tenant{ID: "t-other", ProjectID: "other", Status: TenantStatusClaimed})
@@ -151,7 +151,7 @@ func TestAdminAddTenantMember_RefusesWhatItMayNotAdd(t *testing.T) {
 	}{
 		"an unverified email":       {"t-2", "unverified", ErrIneligibleTenantMember},
 		"an anonymous account":      {"t-2", "anon", ErrIneligibleTenantMember},
-		"an agent":                  {"t-2", "bot", ErrIneligibleTenantMember},
+		"a non-human identity":      {"t-2", "bot", ErrIneligibleTenantMember},
 		"a deactivated account":     {"t-2", "gone", ErrIneligibleTenantMember},
 		"a latent tenant":           {"t-latent", "aide", ErrTenantStatusConflict},
 		"another project's tenant":  {"t-other", "aide", ErrNotFound},

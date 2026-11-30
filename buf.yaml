@@ -62,7 +62,43 @@ breaking:
       - proto/identity/v1/identity.proto
     ENUM_NO_DELETE:
       - proto/identity/v1/identity.proto
+    # TEMPORARY, for v6.0.0 only (ADR-0025). Delete this rule right after
+    # v6.0.0 is tagged, with whatever else of this block v6.0.0 still needs.
+    #
+    # v6.0.0 removes agent machines: nine calls leave IdentityService, which
+    # stays, with their messages and one enum, and NonHumanIdentityDelegation loses
+    # machine_id, whose number and name are reserved. A deleted call has no
+    # reserved-aware rule, and buf cannot waive a rule for one call, so while
+    # this stands a call deleted elsewhere in identity.proto goes unreported.
+    RPC_NO_DELETE:
+      - proto/identity/v1/identity.proto
     FIELD_SAME_NAME:
       - proto/identity/v1/identity.proto
     FIELD_SAME_JSON_NAME:
+      - proto/identity/v1/identity.proto
+    # TEMPORARY, for v6.0.0 only (ADR-0025). Delete these rules right after
+    # v6.0.0 is tagged.
+    #
+    # v6.0.0 renames the account kinds (USER_KIND_PERSON and USER_KIND_AGENT
+    # become USER_KIND_HUMAN and USER_KIND_NON_HUMAN, on the same numbers), and
+    # renames fields of the non-human identity surface with the same number
+    # and type (ListUsersRequest.include_agents,
+    # RestoreTenantMemberResponse.agents_left_deactivated). It also reshapes
+    # the key surface v5.0.0 shipped: the revocation reasons, the key message
+    # and the key revocation and listing messages. None of these carries an
+    # old name forward: serving one surface under two sets of names is the
+    # compatibility layer AGENTS.md §1 forbids. The rules are the ones those
+    # changes trip and no others; the field renames above are why a deleted
+    # field's name goes unreserved (the number is kept for its successor).
+    ENUM_VALUE_SAME_NAME:
+      - proto/identity/v1/identity.proto
+    ENUM_VALUE_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    FIELD_NO_DELETE_UNLESS_NAME_RESERVED:
+      - proto/identity/v1/identity.proto
+    FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED:
+      - proto/identity/v1/identity.proto
+    FIELD_SAME_TYPE:
+      - proto/identity/v1/identity.proto
+    FIELD_SAME_CARDINALITY:
       - proto/identity/v1/identity.proto

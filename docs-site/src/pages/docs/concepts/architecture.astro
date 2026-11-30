@@ -63,12 +63,12 @@ import { Code } from "astro-expressive-code/components";
     The chain is built in <code>internal/app/app.go</code> (the
     <code>New</code> function). Outermost runs first on the request path:
   </p>
-  <Code code={`logging -> recover -> health -> agent OAuth request bounds -> project -> CORS -> product -> client-IP -> rate-limit -> JWKS -> auth -> project-guard -> metrics -> mux`} lang="plaintext" />
+  <Code code={`logging -> recover -> health -> non-human identity OAuth request bounds -> project -> CORS -> product -> client-IP -> rate-limit -> JWKS -> auth -> project-guard -> metrics -> mux`} lang="plaintext" />
   <ul>
     <li><strong>logging</strong> — structured zap logs with request ID, latency, status.</li>
     <li><strong>recover</strong> — turns a panicking handler into a 500 instead of crashing the process.</li>
     <li><strong>health</strong> — answers <code>/health</code> and <code>/healthz</code> as the outermost functional hop, so liveness/readiness probes short-circuit before any per-request work (including the project resolver's Host lookup).</li>
-    <li><strong>agent OAuth request bounds</strong> — bounds requests to the delegated OAuth protocol endpoints when configured.</li>
+    <li><strong>non-human identity OAuth request bounds</strong> — bounds requests to the delegated OAuth protocol endpoints when configured.</li>
     <li><strong>project</strong> — the project resolver maps the request (by credential or Host) to a project and pins it into context. This is the entry point of the Project/Tenant isolation model; it pins the default project when no control-plane resolver is wired.</li>
     <li><strong>CORS</strong> — layers the resolved project's per-project allow-list on top of the global floor from <code>GATEWAY_ALLOWED_ORIGINS</code>, and short-circuits the OPTIONS preflight before rate-limit.</li>
     <li><strong>product</strong> — puts the product context used by session-issuing flows on the request.</li>

@@ -63,7 +63,7 @@ func TestRepairStoredEmails_RealPostgres(t *testing.T) {
 
 	r := built.Repository
 	create := func(email string) string {
-		id, err := r.CreateUser(ctx, &service.User{Email: email, Name: "Person", Status: service.StatusActive, EmailVerified: true})
+		id, err := r.CreateUser(ctx, &service.User{Email: email, Name: "Human", Status: service.StatusActive, EmailVerified: true})
 		require.NoError(t, err)
 		return id
 	}

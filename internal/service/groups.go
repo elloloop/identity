@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -158,30 +157,15 @@ func (s *GroupService) ListGroups(ctx context.Context, actorID, cursor string, l
 	if limit <= 0 {
 		limit = 20
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeWorkingGroup, nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("list groups: %w", err)
 	}
 
-	totalCount := len(nodes)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = nodes[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(nodes, cursor, limit)
+	if err != nil {
+		return nil, "", err
 	}
 
 	groups := make([]*Group, 0, len(page))
@@ -193,11 +177,15 @@ func (s *GroupService) ListGroups(ctx context.Context, actorID, cursor string, l
 
 // AddGroupMember creates a MEMBER_OF edge from user to group.
 func (s *GroupService) AddGroupMember(ctx context.Context, actorID, groupID, userID string) error {
-	if _, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID); err != nil {
+	admin, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID)
+	if err != nil {
 		return err
 	}
 	if groupID == "" || userID == "" {
 		return errors.New("group_id and user_id are required")
+	}
+	if err := s.refuseNonHumanActorOnNonHuman(ctx, admin, userID, "group_add_member"); err != nil {
+		return err
 	}
 
 	op := graph.Operation{
@@ -215,13 +203,34 @@ func (s *GroupService) AddGroupMember(ctx context.Context, actorID, groupID, use
 	return nil
 }
 
+// refuseNonHumanActorOnNonHuman refuses a non-human identity admin a change
+// to another non-human identity's groups. A human admin may place an identity
+// in a group: the memberships touch nothing its own controls guard.
+func (s *GroupService) refuseNonHumanActorOnNonHuman(ctx context.Context, admin *User, userID, action string) error {
+	if !admin.IsNonHumanIdentity() {
+		return nil
+	}
+	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeUser, userID)
+	if err != nil {
+		return fmt.Errorf("fetch user: %w", err)
+	}
+	if node == nil {
+		return nil
+	}
+	return refuseNonHumanTarget(ctx, s.audit, projectAdminActor(ctx, admin), userFromNode(node), action, humansMayAct)
+}
+
 // RemoveGroupMember deletes the MEMBER_OF edge from user to group.
 func (s *GroupService) RemoveGroupMember(ctx context.Context, actorID, groupID, userID string) error {
-	if _, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID); err != nil {
+	admin, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID)
+	if err != nil {
 		return err
 	}
 	if groupID == "" || userID == "" {
 		return errors.New("group_id and user_id are required")
+	}
+	if err := s.refuseNonHumanActorOnNonHuman(ctx, admin, userID, "group_remove_member"); err != nil {
+		return err
 	}
 
 	op := graph.Operation{

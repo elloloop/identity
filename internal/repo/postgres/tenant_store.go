@@ -290,23 +290,24 @@ func (s *TenantStore) CreateOwnedTenant(ctx context.Context, req service.OwnedTe
 	}
 
 	m := &service.TenantMembership{
-		ID:          newID(),
-		ProjectID:   req.ProjectID,
-		TenantID:    t.ID,
-		UserID:      req.OwnerID,
-		Source:      service.MembershipSourceCreated,
-		Role:        service.RoleOwner,
-		Status:      service.MembershipStatusActive,
-		CreatedAtMs: now,
-		UpdatedAtMs: now,
+		ID:            newID(),
+		ProjectID:     req.ProjectID,
+		TenantID:      t.ID,
+		UserID:        req.OwnerID,
+		Source:        service.MembershipSourceCreated,
+		Role:          service.RoleOwner,
+		RoleGrantedBy: req.OwnerID,
+		Status:        service.MembershipStatusActive,
+		CreatedAtMs:   now,
+		UpdatedAtMs:   now,
 	}
 	if _, err := tx.Exec(
 		ctx, `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
-		m.ID, m.ProjectID, m.TenantID, m.UserID, m.Source, m.Role, m.Status, now,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
+		m.ID, m.ProjectID, m.TenantID, m.UserID, m.Source, m.Role, m.RoleGrantedBy, m.Status, now,
 	); err != nil {
 		return nil, nil, wrapPgErr("CreateOwnedTenant(membership)", err)
 	}
@@ -462,17 +463,17 @@ func (s *DomainStore) GetVerifiedDomain(ctx context.Context, projectID, domain s
 	return d, nil
 }
 
-// SetDomainStatus transitions a domain's status and, when verifying,
-// stamps verified_at_ms (0 defaults to now on a verify). Unknown ids, and a
-// domain already in the status, are a no-op: a write on a verified domain
-// fires the agent-governance trigger (0046), so one that changes nothing
+// SetDomainStatus transitions a domain's status and, when verifying, stamps
+// verified_at_ms (0 defaults to now on a verify). Unknown ids, and a domain
+// already in the status, are a no-op: a write on a verified domain fires the
+// non-human-identity-governance trigger (0046), so one that changes nothing
 // must not be made. Nor is a verified domain moved to any other status: a
 // failed check racing a successful one must not un-verify it, and a domain
 // stops being verified only by being removed. Verifying a domain another row
 // of the project has verified breaks the verified-domain unique index, which
 // surfaces service.ErrAlreadyExists; the verify runs under the domain's
-// auto-formation lock, so it cannot interleave with the auto-former choosing
-// a tenant for the domain.
+// auto-formation lock, so it cannot interleave with the auto-former choosing a
+// tenant for the domain.
 func (s *DomainStore) SetDomainStatus(ctx context.Context, projectID, domainID, status string, verifiedAtMs int64) error {
 	if projectID == "" || domainID == "" {
 		return fmt.Errorf("%w: project_id and domain_id are required", service.ErrInvalidArgument)
@@ -543,12 +544,12 @@ func (s *DomainStore) ListDomainsByTenant(ctx context.Context, projectID, tenant
 	return out, nil
 }
 
-// SetDomainAllowJoin sets a domain's allow_join and returns the row as it
-// then stands, with whether this call changed it. It locks the row, so a
-// concurrent call waits and then sees this one's value; an unknown id is
-// (nil, false, nil). The update names neither status, tenant_id nor domain,
-// so the agent-governance trigger (0046), which fires on an update of those
-// columns, does not fire, and the row is written only when the value
+// SetDomainAllowJoin sets a domain's allow_join and returns the row as it then
+// stands, with whether this call changed it. It locks the row, so a concurrent
+// call waits and then sees this one's value; an unknown id is (nil, false,
+// nil). The update names neither status, tenant_id nor domain, so the
+// non-human-identity-governance trigger (0046), which fires on an update of
+// those columns, does not fire, and the row is written only when the value
 // differs.
 func (s *DomainStore) SetDomainAllowJoin(ctx context.Context, projectID, domainID string, allowJoin bool) (*service.Domain, bool, error) {
 	if projectID == "" || domainID == "" {

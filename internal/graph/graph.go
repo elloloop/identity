@@ -15,6 +15,11 @@
 // constants in internal/service and internal/repo/postgres.
 package graph
 
+import (
+	"errors"
+	"fmt"
+)
+
 // ── Node / Edge ─────────────────────────────────────────────────────
 
 // Node represents a graph node. Payload is keyed by proto field id
@@ -52,7 +57,15 @@ const (
 )
 
 // Operation is a single mutation applied atomically with its batch.
-// Data and Patch are keyed by proto field id (decimal string).
+// Data, Patch and Expect are keyed by proto field id (decimal string).
+//
+// Expect, on an OpUpdateNode, is the values the stored node must hold when
+// the patch is applied, checked in the same write: a node that holds others
+// (or is gone) fails the batch with ErrPreconditionFailed and nothing in it is
+// applied. It is how a caller that read a node, decided from what it read and
+// writes after, keeps a concurrent writer's change from being overwritten. A
+// field the node's type does not store is an error, never an unconditional
+// write.
 type Operation struct {
 	Type       OperationType  `json:"type"`
 	TypeID     int            `json:"type_id,omitempty"`
@@ -60,9 +73,60 @@ type Operation struct {
 	Alias      string         `json:"alias,omitempty"`
 	Data       map[string]any `json:"data,omitempty"`
 	Patch      map[string]any `json:"patch,omitempty"`
+	Expect     map[string]any `json:"expect,omitempty"`
 	EdgeTypeID int            `json:"edge_type_id,omitempty"`
 	FromNodeID string         `json:"from_node_id,omitempty"`
 	ToNodeID   string         `json:"to_node_id,omitempty"`
+}
+
+// ErrPreconditionFailed is returned by ExecuteAtomic when an operation's
+// Expect does not hold: the node changed since the caller read it. Nothing
+// in the batch was applied.
+var ErrPreconditionFailed = errors.New("graph: the node no longer holds the expected values")
+
+// CheckExpectations is ErrPreconditionFailed when an update among ops expects
+// values its node does not hold, or a node that is gone, as read by node. It
+// is for the stores that keep nodes as payload maps, run before any of the
+// batch is applied; the SQL driver states the same condition in its UPDATE.
+func CheckExpectations(ops []Operation, node func(typeID int, id string) *Node) error {
+	for _, op := range ops {
+		if op.Type != OpUpdateNode || len(op.Expect) == 0 {
+			continue
+		}
+		if n := node(op.TypeID, op.NodeID); n == nil || !op.expectationHolds(n.Payload) {
+			return ErrPreconditionFailed
+		}
+	}
+	return nil
+}
+
+// expectationHolds reports whether payload holds every value in o.Expect. A
+// field the payload does not carry holds its type's zero value, as a stored
+// column does.
+func (o Operation) expectationHolds(payload map[string]any) bool {
+	for field, want := range o.Expect {
+		got, ok := payload[field]
+		if !ok {
+			got = zeroOf(want)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			return false
+		}
+	}
+	return true
+}
+
+// zeroOf is the zero value of want's type.
+func zeroOf(want any) any {
+	switch want.(type) {
+	case string:
+		return ""
+	case bool:
+		return false
+	case int, int32, int64, float64:
+		return 0
+	}
+	return nil
 }
 
 // ── Commit result ───────────────────────────────────────────────────

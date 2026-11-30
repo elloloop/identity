@@ -58,7 +58,7 @@ func dryThenApply(t *testing.T, svc *AdminService) *EmailRepairReport {
 	return applied
 }
 
-// The case that splits one person into two accounts: a provider sign-up
+// The case that splits one human into two accounts: a provider sign-up
 // stored under a dotted Gmail spelling, then a code sign-up stored under the
 // canonical one.
 func TestRepairStoredEmails_MergesTwoAccountsOfOneMailbox(t *testing.T) {

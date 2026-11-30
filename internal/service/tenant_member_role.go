@@ -18,7 +18,7 @@ var (
 	ErrMemberIsOwner = errors.New("the member is an owner; an owner's role changes only by transferring the tenant's ownership")
 	// ErrIneligibleTenantAdmin is returned by SetTenantMemberRole for a
 	// promotion to admin of an account that may not be one: it is not an
-	// active, signed-up person, or its email is unverified
+	// active, signed-up human, or its email is unverified
 	// (requireEligibleTenantAdmin). Mapped to CodeFailedPrecondition.
 	ErrIneligibleTenantAdmin = errors.New("this account cannot be a tenant admin")
 	// ErrLastTenantGovernor is returned by SetTenantMemberRole for a change
@@ -43,12 +43,15 @@ var (
 // promotion to admin needs an account that may own a tenant
 // (requireEligibleTenantAdmin), since an admin sends the tenant's invitations
 // too, and no change may leave the tenant without an active owner or admin
-// (ErrLastTenantGovernor). A suspended member keeps the suspension. Setting
-// the role the member has returns the membership unchanged and records
-// nothing; a change is audited as EventTenantMemberRoleChanged with the role
-// it replaced. Each call logs one line: tenant_member_role_changed,
-// tenant_member_role_unchanged, or tenant_member_role_change_refused with the
-// reason.
+// (ErrLastTenantGovernor). Raising a non-human identity above member also
+// needs the authority over it that widening its reach asks for
+// (NonHumanIdentityReach), which an admin of the tenant does not have by
+// being one, and the project's allow_admin_roles. A suspended member keeps
+// the suspension. Setting the role the member has returns the membership
+// unchanged and records nothing; a change is audited as
+// EventTenantMemberRoleChanged with the role it replaced. Each call logs one
+// line: tenant_member_role_changed, tenant_member_role_unchanged, or
+// tenant_member_role_change_refused with the reason.
 func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, role, ip, userAgent string) (*TenantMembership, error) {
 	tenantID, targetUserID = strings.TrimSpace(tenantID), strings.TrimSpace(targetUserID)
 	projectID, err := s.requireProject(ctx)
@@ -81,7 +84,7 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 			ErrInvalidArgument, RoleAdmin, RoleMember))
 	}
 	fields = append(fields, zap.String("to_role", role))
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID, grant: role}); err != nil {
 		if !errors.Is(err, ErrPermissionDenied) {
 			return refuse("store_error", err)
 		}
@@ -94,7 +97,15 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 	if user == nil {
 		return refuse("not_found", fmt.Errorf("%w: the user is not a member of the tenant", ErrNotFound))
 	}
-	adminRefusal := requireEligibleTenantAdmin(user)
+	if user.IsNonHumanIdentity() && roleRank(role) > roleRank(RoleMember) {
+		if s.reach == nil {
+			return refuse("reach_unavailable", ErrServiceUnavailable)
+		}
+		if _, err := s.reach.AuthorizeTenantRoleRaise(ctx, HumanCaller(callerID, signIn, ip, userAgent), targetUserID); err != nil {
+			return refuse("no_authority_over_identity", err)
+		}
+	}
+	adminRefusal := eligibleTenantAdmin(ctx, user)
 	m, from, err := s.memberships.SetMemberRole(ctx, MemberRoleChange{
 		ProjectID:   projectID,
 		TenantID:    tenantID,
@@ -142,8 +153,8 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 // the tenant's invitations, as an owner does.
 func requireEligibleTenantAdmin(u *User) error {
 	switch judgeTenantOwner(u) {
-	case notAnActivePerson:
-		return fmt.Errorf("%w: the account is not an active person's", ErrIneligibleTenantAdmin)
+	case notAnActiveHuman:
+		return fmt.Errorf("%w: the account is not an active human's", ErrIneligibleTenantAdmin)
 	case ownerEmailUnverified:
 		return fmt.Errorf("%w: the account's email is unverified", ErrIneligibleTenantAdmin)
 	default:

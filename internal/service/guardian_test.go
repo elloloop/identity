@@ -132,7 +132,7 @@ func TestGrantParentalConsent_CreatesGuardianEdge(t *testing.T) {
 	adult := seedConsentingAdult(t, repo, "adult@example.com", hashPW(t, strongPW), adultFactors{phoneVerified: true})
 	child := seedChildPendingConsent(repo, "child@example.com")
 
-	if _, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, strongPW, nil, "1.2.3.4", "agent/1.0"); err != nil {
+	if _, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, strongPW, nil, "1.2.3.4", "non-human-identity/1.0"); err != nil {
 		t.Fatalf("GrantParentalConsent: %v", err)
 	}
 
@@ -411,8 +411,8 @@ func TestListManagedChildren_PagesAndBatches(t *testing.T) {
 	}
 
 	// An absent limit clamps to the default rather than returning everything
-	// unbounded, and a junk cursor starts from the beginning.
-	all, next, err := svc.ListManagedChildren(ctx, guardian.ID, 0, "not-a-cursor")
+	// unbounded.
+	all, next, err := svc.ListManagedChildren(ctx, guardian.ID, 0, "")
 	if err != nil {
 		t.Fatalf("default page: %v", err)
 	}
@@ -420,8 +420,15 @@ func TestListManagedChildren_PagesAndBatches(t *testing.T) {
 		t.Fatalf("default page = %d children next=%q, want %d and no next page", len(all), next, total)
 	}
 
+	// A cursor that is not an offset is refused, not read as the start.
+	for _, cursor := range []string{"not-a-cursor", "-1"} {
+		if _, _, err := svc.ListManagedChildren(ctx, guardian.ID, 0, cursor); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("cursor %q: err = %v, want ErrInvalidArgument", cursor, err)
+		}
+	}
+
 	// An over-large limit is clamped to the maximum, not honoured.
-	if size, _ := guardianPage(10_000, ""); size != maxGuardianPageSize {
+	if size, _, _ := guardianPage(10_000, ""); size != maxGuardianPageSize {
 		t.Fatalf("limit 10000 clamped to %d, want %d", size, maxGuardianPageSize)
 	}
 }

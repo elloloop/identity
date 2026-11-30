@@ -15,7 +15,7 @@ import (
 // CodePagePath is the hosted page an app that cannot take the hosted
 // callback's redirect (a CLI on a remote machine, say) names as return_to.
 // The callback lands the browser here with ?code=, and the page shows the
-// code for the person to copy into the app, which redeems it with its
+// code for the human to copy into the app, which redeems it with its
 // code_verifier. It is served only while the hosted flow is enabled, and it
 // shows a code only on a host whose allowlist entry names it exactly:
 // GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://auth.example.com/auth/code.
@@ -206,7 +206,7 @@ func signInRefusalMessage(code string) string {
 // Hex cannot spell a sentence, a phone number with separators or a domain,
 // and it cannot contain the '#' that separates the state from the code.
 // The hosted start checks it too, so an app learns of a state the page
-// would refuse before the person signs in.
+// would refuse before the human signs in.
 func ValidCodePageState(state string) bool {
 	if len(state) < CodePageStateMinLen || len(state) > CodePageStateMaxLen {
 		return false

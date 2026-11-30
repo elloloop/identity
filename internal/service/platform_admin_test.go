@@ -63,13 +63,13 @@ func (f *staffFixture) repoHolds(projectID, userID string) bool {
 	return err == nil && u != nil
 }
 
-// addStaffAccount adds an active, verified person to the staff project with
+// addStaffAccount adds an active, verified human to the staff project with
 // a session sid, opened with or without a second factor, and returns its id.
 func (f *staffFixture) addStaffAccount(t *testing.T, email, sid string, secondFactor bool) string {
 	t.Helper()
 	ctx := t.Context()
 	id, err := f.repo.CreateUser(ctx, &User{
-		Email: email, Status: StatusActive, Kind: UserKindPerson, EmailVerified: true,
+		Email: email, Status: StatusActive, Kind: UserKindHuman, EmailVerified: true,
 		PasswordHash: "bcrypt-hash", Role: RoleAdmin,
 	})
 	if err != nil {
@@ -208,9 +208,9 @@ func TestPlatformAdmin_Refusals(t *testing.T) {
 			},
 		},
 		{
-			name: "agent account", reason: staffRefusedNotEligible,
+			name: "non-human identity", reason: staffRefusedNotEligible,
 			prepare: func(_ *testing.T, f *staffFixture) (context.Context, OperatorCredentials) {
-				f.repo.users[f.adminID].Kind = UserKindAgent
+				f.repo.users[f.adminID].Kind = UserKindNonHuman
 				return staffCtx(), asStaff(f.adminID, testStaffSession)
 			},
 		},
@@ -483,7 +483,7 @@ func TestCreateFirstPlatformAdmin(t *testing.T) {
 			t.Fatalf("created = %+v, want the canonical email and a generated password", created)
 		}
 		u := f.repo.users[created.ID]
-		if u == nil || !u.EmailVerified || u.Role != RoleAdmin || !isActivePerson(u) || u.PasswordHash == "" || u.PasswordHash == created.GeneratedPassword {
+		if u == nil || !u.EmailVerified || u.Role != RoleAdmin || !isActiveHuman(u) || u.PasswordHash == "" || u.PasswordHash == created.GeneratedPassword {
 			t.Fatalf("account = %+v, want an active, verified, in-project admin with a hashed password", u)
 		}
 		if held, _ := f.admins.IsPlatformAdmin(ctx, testStaffProject, created.ID); !held {

@@ -113,7 +113,7 @@ func TestAppointOwner_ExistingAccount(t *testing.T) {
 	f.users.set(testConsoleProject, &User{ID: "user-unverified", Email: "unverified@example.com", Status: StatusActive})
 	f.users.set(testConsoleProject, &User{ID: "user-deactivated", Email: "gone@example.com", Status: StatusDeactivated, EmailVerified: true})
 	f.users.set(testConsoleProject, &User{ID: "user-managed", Email: "managed@example.com", Status: StatusActive, EmailVerified: true, ManagedByTenantID: "tenant-1"})
-	f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindAgent, Status: StatusActive, EmailVerified: true})
+	f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindNonHuman, Status: StatusActive, EmailVerified: true})
 	// An account of the appointed project itself is not a developer account.
 	f.users.put(testAppointedProject, "user-of-project", "member@example.com")
 
@@ -297,7 +297,7 @@ func TestAcceptInvitation_OwnerInvitation(t *testing.T) {
 	auth.nowFunc = func() time.Time { return f.now }
 	account, _ := ownerInvitation(t, f, repo, testAppointedProject, "owner-token")
 
-	result, err := auth.AcceptInvitation(developerCtx(), "owner-token", strongPW, "Ina Vitee", "203.0.113.9", "test-agent")
+	result, err := auth.AcceptInvitation(developerCtx(), "owner-token", strongPW, "Ina Vitee", "203.0.113.9", "test-non-human-identity")
 	if err != nil {
 		t.Fatalf("AcceptInvitation: %v", err)
 	}
@@ -482,8 +482,10 @@ func TestAcceptInvitation_OrdinaryInvitationIgnoresTheConsole(t *testing.T) {
 	repo := newFakeRepo()
 	auth := newTestAuthService(t, repo).WithOwnerInvitations(f.svc)
 	u := seedUser(repo, "member@example.com", "", StatusInvited)
+	inviter := seedUser(repo, "admin@example.com", "", StatusActive)
+	inviter.Role = RoleAdmin
 	seedInvitation(repo, &InvitationRecord{
-		TokenHash: hashInvitationToken("member-token"), Email: u.Email, UserID: u.ID, InvitedBy: "user-admin",
+		TokenHash: hashInvitationToken("member-token"), Email: u.Email, UserID: u.ID, InvitedBy: inviter.ID,
 		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
 	})
 	if _, err := auth.AcceptInvitation(context.Background(), "member-token", strongPW, "", "", ""); err != nil {

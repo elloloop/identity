@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -734,40 +735,48 @@ func newTestConfig() *config.Config {
 // flows. All operations are mutex-protected so tests using
 // t.Parallel() are race-free.
 type MemRepo struct {
+	// StubRepository answers the operations the in-memory harness does not
+	// drive, such as a non-human identity's keys and sessions.
+	service.StubRepository
+
 	oauthClients        map[string]*service.OAuthClient
 	attestedDevices     map[string]*service.AttestedDeviceRecord
 	assuranceChallenges map[string]*service.AssuranceChallengeRecord
 	mu                  sync.Mutex
 
-	seq                int64
-	users              map[string]*service.User
-	agentCreations     map[[2]string]service.AgentCreationReceipt
-	refreshTokens      map[string]*service.RefreshTokenRecord
-	passkeyCreds       map[string]*service.PasskeyCredRecord
-	passkeyChallenges  map[string]*service.PasskeyChallengeRecord
-	qrSessions         map[string]*service.QrLoginSessionRecord
-	oauthOneTimeCodes  map[string]*service.OAuthOneTimeCodeRecord
-	nativeRedemptions  map[string]*service.NativeTokenRedemptionRecord
-	emailLoginCodes    map[string]*service.EmailLoginCodeRecord
-	magicLinkTokens    map[string]*service.MagicLinkTokenRecord
-	phoneVerifyCodes   map[string]*service.PhoneVerificationCodeRecord
-	recoveryEmailCodes map[string]*service.RecoveryEmailCodeRecord
-	recoveryEmails     map[string][]*service.RecoveryEmail
-	phoneClaims        map[string]phoneClaim
-	totpCreds          map[string]*service.TotpCredRecord
-	recoveryCodes      map[string]*service.RecoveryCodeRecord
-	loginChallenges    map[string]*service.LoginChallengeRecord
-	invitations        map[string]*service.InvitationRecord
-	passwordResets     map[string]*service.PasswordResetToken
-	emailVerifications map[string]*service.EmailVerificationToken
-	emailChanges       map[string]*service.EmailChangeToken
-	oauthIdentities    map[string]*service.OAuthIdentity
-	idvRecords         map[string]*service.IdentityVerificationRecord
-	parentalConsents   map[string]*service.ParentalConsentRecord
-	guardianEdges      map[string]*service.GuardianEdge
-	guardianDeletions  map[[2]string]int64
-	sessions           map[string]*service.SessionRecord
-	auditEvents        []*service.AuditEvent
+	seq                       int64
+	users                     map[string]*service.User
+	nonHumanIdentityCreations map[[2]string]service.NonHumanIdentityCreationReceipt
+	refreshTokens             map[string]*service.RefreshTokenRecord
+	passkeyCreds              map[string]*service.PasskeyCredRecord
+	passkeyChallenges         map[string]*service.PasskeyChallengeRecord
+	qrSessions                map[string]*service.QrLoginSessionRecord
+	oauthOneTimeCodes         map[string]*service.OAuthOneTimeCodeRecord
+	nativeRedemptions         map[string]*service.NativeTokenRedemptionRecord
+	emailLoginCodes           map[string]*service.EmailLoginCodeRecord
+	magicLinkTokens           map[string]*service.MagicLinkTokenRecord
+	phoneVerifyCodes          map[string]*service.PhoneVerificationCodeRecord
+	recoveryEmailCodes        map[string]*service.RecoveryEmailCodeRecord
+	recoveryEmails            map[string][]*service.RecoveryEmail
+	phoneClaims               map[string]phoneClaim
+	totpCreds                 map[string]*service.TotpCredRecord
+	recoveryCodes             map[string]*service.RecoveryCodeRecord
+	loginChallenges           map[string]*service.LoginChallengeRecord
+	invitations               map[string]*service.InvitationRecord
+	passwordResets            map[string]*service.PasswordResetToken
+	emailVerifications        map[string]*service.EmailVerificationToken
+	emailChanges              map[string]*service.EmailChangeToken
+	oauthIdentities           map[string]*service.OAuthIdentity
+	idvRecords                map[string]*service.IdentityVerificationRecord
+	parentalConsents          map[string]*service.ParentalConsentRecord
+	guardianEdges             map[string]*service.GuardianEdge
+	guardianDeletions         map[[2]string]int64
+	sessions                  map[string]*service.SessionRecord
+	auditEvents               []*service.AuditEvent
+
+	// suspendedBy is the authority each suspended non-human identity was
+	// suspended with, as the stores record it beside the status.
+	suspendedBy map[string]service.NonHumanIdentityAuthority
 }
 
 // WithProject returns the repo itself: it is one store, so every project
@@ -777,33 +786,34 @@ func (r *MemRepo) WithProject(string) service.Repository { return r }
 // NewMemRepo returns an empty MemRepo.
 func NewMemRepo() *MemRepo {
 	return &MemRepo{
-		oauthClients:       make(map[string]*service.OAuthClient),
-		users:              make(map[string]*service.User),
-		agentCreations:     make(map[[2]string]service.AgentCreationReceipt),
-		refreshTokens:      make(map[string]*service.RefreshTokenRecord),
-		passkeyCreds:       make(map[string]*service.PasskeyCredRecord),
-		passkeyChallenges:  make(map[string]*service.PasskeyChallengeRecord),
-		qrSessions:         make(map[string]*service.QrLoginSessionRecord),
-		oauthOneTimeCodes:  make(map[string]*service.OAuthOneTimeCodeRecord),
-		nativeRedemptions:  make(map[string]*service.NativeTokenRedemptionRecord),
-		emailLoginCodes:    make(map[string]*service.EmailLoginCodeRecord),
-		magicLinkTokens:    make(map[string]*service.MagicLinkTokenRecord),
-		phoneVerifyCodes:   make(map[string]*service.PhoneVerificationCodeRecord),
-		recoveryEmailCodes: make(map[string]*service.RecoveryEmailCodeRecord),
-		recoveryEmails:     make(map[string][]*service.RecoveryEmail),
-		phoneClaims:        make(map[string]phoneClaim),
-		totpCreds:          make(map[string]*service.TotpCredRecord),
-		recoveryCodes:      make(map[string]*service.RecoveryCodeRecord),
-		loginChallenges:    make(map[string]*service.LoginChallengeRecord),
-		invitations:        make(map[string]*service.InvitationRecord),
-		passwordResets:     make(map[string]*service.PasswordResetToken),
-		emailVerifications: make(map[string]*service.EmailVerificationToken),
-		emailChanges:       make(map[string]*service.EmailChangeToken),
-		oauthIdentities:    make(map[string]*service.OAuthIdentity),
-		idvRecords:         make(map[string]*service.IdentityVerificationRecord),
-		parentalConsents:   make(map[string]*service.ParentalConsentRecord),
-		guardianEdges:      make(map[string]*service.GuardianEdge),
-		sessions:           make(map[string]*service.SessionRecord),
+		oauthClients:              make(map[string]*service.OAuthClient),
+		users:                     make(map[string]*service.User),
+		nonHumanIdentityCreations: make(map[[2]string]service.NonHumanIdentityCreationReceipt),
+		suspendedBy:               make(map[string]service.NonHumanIdentityAuthority),
+		refreshTokens:             make(map[string]*service.RefreshTokenRecord),
+		passkeyCreds:              make(map[string]*service.PasskeyCredRecord),
+		passkeyChallenges:         make(map[string]*service.PasskeyChallengeRecord),
+		qrSessions:                make(map[string]*service.QrLoginSessionRecord),
+		oauthOneTimeCodes:         make(map[string]*service.OAuthOneTimeCodeRecord),
+		nativeRedemptions:         make(map[string]*service.NativeTokenRedemptionRecord),
+		emailLoginCodes:           make(map[string]*service.EmailLoginCodeRecord),
+		magicLinkTokens:           make(map[string]*service.MagicLinkTokenRecord),
+		phoneVerifyCodes:          make(map[string]*service.PhoneVerificationCodeRecord),
+		recoveryEmailCodes:        make(map[string]*service.RecoveryEmailCodeRecord),
+		recoveryEmails:            make(map[string][]*service.RecoveryEmail),
+		phoneClaims:               make(map[string]phoneClaim),
+		totpCreds:                 make(map[string]*service.TotpCredRecord),
+		recoveryCodes:             make(map[string]*service.RecoveryCodeRecord),
+		loginChallenges:           make(map[string]*service.LoginChallengeRecord),
+		invitations:               make(map[string]*service.InvitationRecord),
+		passwordResets:            make(map[string]*service.PasswordResetToken),
+		emailVerifications:        make(map[string]*service.EmailVerificationToken),
+		emailChanges:              make(map[string]*service.EmailChangeToken),
+		oauthIdentities:           make(map[string]*service.OAuthIdentity),
+		idvRecords:                make(map[string]*service.IdentityVerificationRecord),
+		parentalConsents:          make(map[string]*service.ParentalConsentRecord),
+		guardianEdges:             make(map[string]*service.GuardianEdge),
+		sessions:                  make(map[string]*service.SessionRecord),
 	}
 }
 
@@ -996,7 +1006,7 @@ func (r *MemRepo) CreateUser(_ context.Context, u *service.User) (string, error)
 	}
 	u.ID = id
 	if u.Kind == "" {
-		u.Kind = service.UserKindPerson
+		u.Kind = service.UserKindHuman
 	}
 	cp := *u.Clone()
 	r.users[id] = &cp
@@ -1006,6 +1016,24 @@ func (r *MemRepo) CreateUser(_ context.Context, u *service.User) (string, error)
 func (r *MemRepo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+func (r *MemRepo) UpdateUserIfStatus(_ context.Context, userID, expectStatus string, fields map[string]any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[userID]
+	if !ok {
+		return fmt.Errorf("user %s: %w", userID, service.ErrNotFound)
+	}
+	if !strings.EqualFold(u.Status, expectStatus) || u.MergedIntoUserID != "" {
+		return fmt.Errorf("user %s: %w", userID, service.ErrAccountChanged)
+	}
+	return r.updateUserLocked(userID, fields)
+}
+
+// updateUserLocked is UpdateUser with r.mu held.
+func (r *MemRepo) updateUserLocked(userID string, fields map[string]any) error {
 	u, ok := r.users[userID]
 	if !ok {
 		return fmt.Errorf("user %s not found", userID)
@@ -1055,8 +1083,8 @@ func (r *MemRepo) UpdateUser(_ context.Context, userID string, fields map[string
 	}
 	before := *u
 	applyUserFields(u, fields)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return nil
 }
@@ -1070,7 +1098,7 @@ func (r *MemRepo) DeleteUser(_ context.Context, userID string) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	r.deleteUserRowsLocked(userID)
 	return nil
 }
@@ -1967,6 +1995,32 @@ func (r *MemRepo) UpdateInvitation(_ context.Context, nodeID string, fields map[
 	return nil
 }
 
+// AcceptInvitation mirrors the drivers: under one hold of the lock it checks
+// the inviter, activates the invitee and marks the invitation accepted.
+func (r *MemRepo) AcceptInvitation(_ context.Context, a service.InvitationAcceptance) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inv, ok := r.invitations[a.Invitation.NodeID]
+	if !ok {
+		return fmt.Errorf("invitation %s not found", a.Invitation.NodeID)
+	}
+	if inv.AcceptedAt > 0 {
+		return service.ErrInvitationUsed
+	}
+	var inviter *service.User
+	if u, ok := r.users[inv.InvitedBy]; ok {
+		inviter = u.Clone()
+	}
+	if !a.Inviter.Admits(inviter, "") {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err := r.updateUserLocked(a.UserID, a.Activation); err != nil {
+		return err
+	}
+	inv.AcceptedAt = a.AcceptedAtMs
+	return nil
+}
+
 // ── Password Reset Tokens ─────────────────────────────────────────
 
 func (r *MemRepo) CreatePasswordResetToken(_ context.Context, t *service.PasswordResetToken) error {
@@ -2383,8 +2437,8 @@ func (r *MemRepo) SetDateOfBirthOnce(_ context.Context, userID string, dobMs int
 		u.Status = status
 	}
 	u.UpdatedAt = time.UnixMilli(nowMs)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return true, nil
 }
@@ -3083,44 +3137,121 @@ func (r *MemRepo) AssignAccountAddress(_ context.Context, userID, address string
 	return address, nil
 }
 
-// SettleAgentTransfer settles the transfer under the store's lock, only
-// while it still waits on pendingOwnerID.
-func (r *MemRepo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("SettleAgentTransfer: missing agent or pending owner id")
+// SettleNonHumanIdentityTransfer settles the transfer under the store's lock,
+// only while it still waits on pendingOwnerID.
+func (r *MemRepo) SettleNonHumanIdentityTransfer(_ context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, []string, error) {
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, nil, errors.New("SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
-		return false, nil
+		return false, nil, nil
 	}
 	before := *u
-	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SettleNonHumanIdentityTransfer(pendingOwnerID, accept, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
+	return changed, nil, nil
+}
+
+// SetNonHumanIdentityOwnership writes the non-human identity's owners under
+// the store's lock, only while expectedOwnerID still owns it.
+func (r *MemRepo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, []string, error) {
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, nil, errors.New("SetNonHumanIdentityOwnership: missing non-human identity or owner id")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[nonHumanIdentityID]
+	if u == nil {
+		return false, nil, nil
+	}
+	before := *u
+	changed := u.SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
+	}
+	return changed, nil, nil
+}
+
+// suspendLocked is the suspension rule of the real stores: an active
+// non-human identity is deactivated and records by; a deactivated one keeps
+// its status and takes by only when that outranks the authority it was
+// suspended with.
+func (r *MemRepo) suspendLocked(id string, by service.NonHumanIdentityAuthority) bool {
+	u := r.users[id]
+	before := *u
+	switch {
+	case u.IsActiveNonHumanIdentity():
+		u.Status = service.StatusDeactivated
+	case !strings.EqualFold(u.Status, service.StatusDeactivated) || r.suspendedBy[id] == service.NonHumanIdentityAuthorityNone || !by.Outranks(r.suspendedBy[id]):
+		return false
+	}
+	r.suspendedBy[id] = by
+	r.invalidateCreationsIfAuthorityLost(&before, u)
+	return true
+}
+
+// SuspendNonHumanIdentities suspends every non-human identity of the owner
+// (of all owners when empty) with authority by.
+func (r *MemRepo) SuspendNonHumanIdentities(_ context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
+	if !by.Acts() {
+		return nil, fmt.Errorf("SuspendNonHumanIdentities: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var changed []string
+	for id, u := range r.users {
+		if u.IsNonHumanIdentity() && (ownerUserID == "" || u.OwnerUserID == ownerUserID) && r.suspendLocked(id, by) {
+			changed = append(changed, id)
+		}
+	}
+	sort.Strings(changed)
 	return changed, nil
 }
 
-// SetAgentOwnership writes the agent's owners under the store's lock, only
-// while expectedOwnerID still owns it.
-func (r *MemRepo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("SetAgentOwnership: missing agent or owner id")
+// SuspendNonHumanIdentity suspends one non-human identity with authority by.
+func (r *MemRepo) SuspendNonHumanIdentity(_ context.Context, id string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("SuspendNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
-	if u == nil {
+	if u := r.users[id]; u == nil || !u.IsNonHumanIdentity() {
+		return false, nil
+	}
+	return r.suspendLocked(id, by), nil
+}
+
+// ReactivateNonHumanIdentity reactivates a deactivated non-human identity
+// unless it was suspended with an authority above by.
+func (r *MemRepo) ReactivateNonHumanIdentity(_ context.Context, id string, by service.NonHumanIdentityAuthority) (bool, error) {
+	if !by.Acts() {
+		return false, fmt.Errorf("ReactivateNonHumanIdentity: authority %d: %w", by, service.ErrInvalidArgument)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.users[id]
+	if u == nil || !u.IsNonHumanIdentity() || !strings.EqualFold(u.Status, service.StatusDeactivated) || r.suspendedBy[id].Outranks(by) {
 		return false, nil
 	}
 	before := *u
-	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	u.Status = service.StatusActive
+	delete(r.suspendedBy, id)
+	r.invalidateCreationsIfAuthorityLost(&before, u)
+	return true, nil
+}
+
+// invalidateCreationsIfAuthorityLost drops the owner's creation receipts when
+// the write took away the identity's authority to have created them, as every
+// write of a non-human identity's status does.
+func (r *MemRepo) invalidateCreationsIfAuthorityLost(before, after *service.User) {
+	if service.NonHumanIdentityCreationAuthorityLost(before, after) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, after.ID)
 	}
-	return changed, nil
 }
 
 // ApplyAccountMerge is the merge under the store's lock: the records change
@@ -3129,16 +3260,16 @@ func (r *MemRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) e
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)
-	service.InvalidateAgentCreationReceipts(r.agentCreations, m.OtherID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, m.OtherID)
 	for _, u := range r.users {
 		before := *u
-		m.ApplyToAgent(u)
-		if service.AgentCreationAuthorityLost(&before, u) {
-			service.InvalidateAgentCreationReceipts(r.agentCreations, u.ID)
+		m.ApplyToNonHumanIdentity(u)
+		if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+			service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, u.ID)
 		}
 	}
 	for _, oi := range r.oauthIdentities {

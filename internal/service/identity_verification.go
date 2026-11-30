@@ -110,9 +110,9 @@ func (s *IdentityVerificationService) BeginIdentityVerification(
 				"hard-deleted by the anonymous retention sweep", ErrAnonymousMustUpgrade,
 		)
 	}
-	// An agent account is not a person, so there is no identity to verify.
-	if user.IsAgent() {
-		return nil, ErrAgentCredential
+	// A non-human identity is not a human, so there is no identity to verify.
+	if user.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 	// COPPA data-minimization: never collect identity documents from a
 	// CHILD-band account when minimization is enabled. No provider session

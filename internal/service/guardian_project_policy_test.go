@@ -135,9 +135,9 @@ func TestProjectGuardianPolicy_ManagementUsesBothGuards(t *testing.T) {
 	if _, err := f.svc.GetManagedChildProfile(ctx, f.guardian.ID, SessionSignIn{}, f.child.ID, strongPW, nil, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	f.guardian.Kind = UserKindAgent
+	f.guardian.Kind = UserKindNonHuman
 	if _, err := f.svc.GetManagedChildProfile(ctx, f.guardian.ID, SessionSignIn{}, f.child.ID, strongPW, nil, "", ""); !errors.Is(err, ErrPermissionDenied) {
-		t.Fatalf("agent profile: %v", err)
+		t.Fatalf("non-human identity profile: %v", err)
 	}
 }
 

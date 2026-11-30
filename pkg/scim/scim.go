@@ -107,6 +107,11 @@ type ListFilter struct {
 var (
 	ErrNotFound = errors.New("scim: resource not found")
 	ErrConflict = errors.New("scim: uniqueness conflict")
+	// ErrChanged marks a write refused because the resource changed after the
+	// request read it (RFC 7644 §3.12: 409, without the uniqueness scimType).
+	// Nothing was written; the client reads the resource again. Wrap it with
+	// the reason, which becomes the error detail.
+	ErrChanged = errors.New("scim: resource changed")
 	// ErrInvalidValue marks an attribute value the Store refuses; wrap it
 	// with the reason, which becomes the error detail.
 	ErrInvalidValue = errors.New("scim: invalid attribute value")

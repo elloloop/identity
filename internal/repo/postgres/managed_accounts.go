@@ -18,8 +18,7 @@ import (
 // users, sessions, refresh tokens and the credential tables are under
 // row-level security and these stores' pool is bound to the server's own
 // project. Every one takes its locks in the order service documents: the
-// membership's advisory lock, the account's users row (then its agents'
-// rows), the domain row and then the tenants row FOR SHARE where read, the
+// membership's advisory lock, the account's users row, the domain row and then the tenants row FOR SHARE where read, the
 // tenant's memberships in one ordered pass, then the tenant_invitations
 // rows.
 
@@ -52,18 +51,18 @@ func refuseManagedElsewhere(ctx context.Context, pool *tracedPool, op, projectID
 	return nil
 }
 
-// managingTenant returns the tenant that manages userID's account, or, for
-// an agent, its owner's; "" for a personal account, an agent a person owns,
-// or none.
+// managingTenant returns the tenant that manages userID's account, or, for a
+// non-human identity, its owner's; "" for a personal account, a non-human
+// identity a human owns, or none.
 func managingTenant(ctx context.Context, pool *tracedPool, op, projectID, userID string) (string, error) {
 	var managedBy string
 	err := pool.forProject(projectID).QueryRow(ctx, `
 		SELECT CASE WHEN u.managed_by_tenant_id <> '' THEN u.managed_by_tenant_id
 		            ELSE COALESCE(o.managed_by_tenant_id, '') END
 		FROM users u
-		LEFT JOIN users o ON u.kind = $3 AND u.owner_user_id <> ''
+		LEFT JOIN users o ON u.identity_kind = $3 AND u.owner_user_id <> ''
 		     AND o.project_id = u.project_id AND o.id = u.owner_user_id
-		WHERE u.project_id = $1 AND u.id = $2`, projectID, userID, service.UserKindAgent).Scan(&managedBy)
+		WHERE u.project_id = $1 AND u.id = $2`, projectID, userID, service.UserKindNonHuman).Scan(&managedBy)
 	if noRows(err) {
 		return "", nil
 	}
@@ -84,19 +83,6 @@ func lockUserRow(ctx context.Context, tx pgx.Tx, projectID, userID string) (*ser
 		return nil, nil
 	}
 	return u, err
-}
-
-// lockAgentRows holds the rows of ownerID's agent accounts FOR UPDATE, in id
-// order, and returns their ids.
-func lockAgentRows(ctx context.Context, tx pgx.Tx, projectID, ownerID string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT id FROM users
-		WHERE project_id = $1 AND owner_user_id <> '' AND owner_user_id = $2 AND kind = $3
-		ORDER BY id
-		FOR UPDATE`, projectID, ownerID, service.UserKindAgent)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // domainVerifiedFor reports whether domain is verified for tenantID, holding
@@ -153,30 +139,26 @@ func signOutEverywhere(ctx context.Context, tx pgx.Tx, projectID string, userIDs
 	return sids, nil
 }
 
-// deactivateAgents deactivates the agent accounts agentIDs that are not
-// deactivated yet and returns those it changed.
-func deactivateAgents(ctx context.Context, tx pgx.Tx, projectID string, agentIDs []string, nowMs int64) ([]string, error) {
-	if len(agentIDs) == 0 {
-		return nil, nil
-	}
-	rows, err := tx.Query(ctx, `UPDATE users SET status = $3, deactivated_at_ms = $4, updated_at_ms = $4
-		WHERE project_id = $1 AND id = ANY($2) AND status <> $3
-		RETURNING id`, projectID, agentIDs, service.StatusDeactivated, nowMs)
-	if err != nil {
-		return nil, err
-	}
-	changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	slices.Sort(changed)
-	return changed, nil
-}
-
 // revokePendingSetupLinks revokes every pending set-up link of userID.
 func revokePendingSetupLinks(ctx context.Context, tx pgx.Tx, projectID, userID string) error {
 	_, err := tx.Exec(ctx, `UPDATE tenant_invitations SET status = 'revoked'
 		WHERE project_id = $1 AND user_id = $2 AND status = 'pending'`, projectID, userID)
+	return err
+}
+
+// revokeSetupLinksBelowOwner revokes userID's pending set-up links in the
+// tenant that an owner did not issue: an issuer who is not an active owner
+// (an admin, a member, one removed or suspended) may not reset an owner
+// (governorOutranks), so such a link must not outlive the account's becoming
+// one. Every write that makes an account an owner runs it in its own
+// transaction, after the membership is written, so a link and an ownership
+// cannot both stand.
+func revokeSetupLinksBelowOwner(ctx context.Context, tx pgx.Tx, projectID, tenantID, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE tenant_invitations i SET status = 'revoked'
+		WHERE i.project_id = $1 AND i.tenant_id = $2 AND i.user_id = $3 AND i.status = 'pending'
+		  AND NOT EXISTS (SELECT 1 FROM tenant_memberships m
+		    WHERE m.project_id = i.project_id AND m.tenant_id = i.tenant_id AND m.user_id = i.invited_by
+		      AND m.status = 'active' AND m.role = 'owner')`, projectID, tenantID, userID)
 	return err
 }
 
@@ -300,8 +282,8 @@ func governorOf(held map[string]*service.TenantMembership, by string) (*service.
 // ── ManagedSetupStore ───────────────────────────────────────────────────
 
 // managedSetupRole checks setup's required fields and returns the role its
-// link grants: setup.Role, member by default, and only member, admin or
-// owner.
+// link grants: setup.Role, member by default, and only member or admin. No
+// link gives ownership: it moves only by TransferOwnership.
 func managedSetupRole(setup service.ManagedSetup) (string, error) {
 	if setup.ProjectID == "" || setup.TenantID == "" || setup.Address == "" || setup.Domain == "" ||
 		setup.DeliveryEmail == "" || setup.InvitedBy == "" || setup.TokenHash == "" || setup.ExpiresAtMs == 0 {
@@ -313,8 +295,10 @@ func managedSetupRole(setup service.ManagedSetup) (string, error) {
 	switch setup.Role {
 	case "":
 		return service.RoleMember, nil
-	case service.RoleMember, service.RoleAdmin, service.RoleOwner:
+	case service.RoleMember, service.RoleAdmin:
 		return setup.Role, nil
+	case service.RoleOwner:
+		return "", fmt.Errorf("%w: a set-up link cannot give ownership", service.ErrInvalidArgument)
 	}
 	return "", fmt.Errorf("%w: role %q", service.ErrInvalidArgument, setup.Role)
 }
@@ -362,8 +346,7 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 	if err != nil {
 		return nil, wrapPgErr(op+"(lock)", err)
 	}
-	inviter, err := governorOf(held, setup.InvitedBy)
-	if err != nil {
+	if _, err := governorOf(held, setup.InvitedBy); err != nil {
 		return nil, err
 	}
 	if holderRefusal != nil {
@@ -375,17 +358,6 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 		if account, err = createManagedAccount(ctx, tx, setup, now); err != nil {
 			return nil, err
 		}
-	}
-	var replacesOwnerLink bool
-	if !created {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
-			WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner')`,
-			setup.ProjectID, account.ID).Scan(&replacesOwnerLink); err != nil {
-			return nil, wrapPgErr(op+"(pending role)", err)
-		}
-	}
-	if (role == service.RoleOwner || replacesOwnerLink) && inviter.Role != service.RoleOwner {
-		return nil, fmt.Errorf("%w: only an owner may issue an owner's set-up link", service.ErrPermissionDenied)
 	}
 	if !created {
 		if account, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET setup_epoch = setup_epoch + 1, updated_at_ms = $3
@@ -455,7 +427,7 @@ func lockAddressHolder(ctx context.Context, tx pgx.Tx, setup service.ManagedSetu
 func createManagedAccount(ctx context.Context, tx pgx.Tx, setup service.ManagedSetup, now int64) (*service.User, error) {
 	account := &service.User{
 		Email: setup.Address, Name: setup.DisplayName, Status: service.StatusInvited,
-		Kind: service.UserKindPerson, ManagedByTenantID: setup.TenantID, SetupEpoch: 1,
+		Kind: service.UserKindHuman, ManagedByTenantID: setup.TenantID, SetupEpoch: 1,
 		CreatedAt: time.UnixMilli(now),
 	}
 	id, role, status := defaultNewUserFields(account)
@@ -522,20 +494,39 @@ func hasGovernorBesides(ctx context.Context, tx pgx.Tx, projectID, tenantID, use
 	return governed, err
 }
 
+// governorOutranks refuses, with service.ErrPermissionDenied, a reset of
+// target by by, an active owner or admin (governorOf), unless by's role is at
+// least target's: only an owner may reset an owner. ResetManaged applies it
+// when it issues a link and CompleteManagedSetup when the link is redeemed,
+// each against the roles as they stand under its locks.
+func governorOutranks(by, target *service.TenantMembership) error {
+	if target.Role == service.RoleOwner && by.Role != service.RoleOwner {
+		return fmt.Errorf("%w: only an owner may reset an owner", service.ErrPermissionDenied)
+	}
+	return nil
+}
+
 // issuerStillMayIssue refuses a set-up link whose issuer is no longer an
 // active owner or admin of its tenant, as an ordinary invitation's open read
-// refuses one, and an owner-role grant whose issuer is no longer an owner. A
-// grant is the link's role only where the account holds no membership yet.
+// refuses one, one whose issuer no longer outranks the account
+// (governorOutranks: the account may have become an owner since the link was
+// issued), and a link that would grant ownership, whoever issued it: no
+// link gives it (migration 0081 revoked those issued before). A grant is the
+// link's role only where the account holds no membership yet; a managed
+// owner's reset link keeps the owner's own membership and grants nothing.
 func issuerStillMayIssue(held map[string]*service.TenantMembership, link *service.TenantInvitation, accountID string) error {
 	issuer, err := governorOf(held, link.InvitedBy)
 	if err != nil {
 		return fmt.Errorf("%w: the link's issuer may no longer invite", service.ErrPermissionDenied)
 	}
-	grantsLinkRole := held[accountID] == nil
-	if grantsLinkRole && link.Role == service.RoleOwner && issuer.Role != service.RoleOwner {
-		return fmt.Errorf("%w: the link's issuer is no longer an owner", service.ErrPermissionDenied)
+	target := held[accountID]
+	if target == nil {
+		if link.Role == service.RoleOwner {
+			return fmt.Errorf("%w: a set-up link cannot give ownership", service.ErrPermissionDenied)
+		}
+		return nil
 	}
-	return nil
+	return governorOutranks(issuer, target)
 }
 
 // setUpState is what CompleteManagedSetup read under its locks, besides the
@@ -578,14 +569,14 @@ func keepOrGrantMembership(ctx context.Context, tx pgx.Tx, op string, link *serv
 	if held != nil && (held.Status == service.MembershipStatusActive || held.Status == service.MembershipStatusSuspended) {
 		return held, nil
 	}
-	role := link.Role
+	role, grantedBy := link.Role, link.InvitedBy
 	if held != nil {
-		role = held.Role
+		role, grantedBy = held.Role, held.RoleGrantedBy
 	}
 	if err := clearRemoval(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited); err != nil {
 		return nil, err
 	}
-	granted, _, err := grantIn(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited, role)
+	granted, _, err := grantIn(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited, role, grantedBy)
 	return granted, err
 }
 
@@ -839,47 +830,41 @@ func (s *InvitationStore) ManagedAddressHolders(ctx context.Context, projectID, 
 
 // lockedManagedMember takes a managed write's locks on userID, an account
 // tenantID manages, up to and including the membership pass: the
-// membership's lock, the account's row, its agents' rows, then the tenant's
-// governors with userID and by (lockGovernorsAnd). It refuses an account
-// tenantID does not manage with service.ErrNotFound and a by who is not an
-// active owner or admin with service.ErrPermissionDenied.
-func lockedManagedMember(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, by string) (account *service.User, agents []string, held map[string]*service.TenantMembership, err error) {
+// membership's lock, the account's row, then the tenant's governors with
+// userID and by (lockGovernorsAnd). It refuses an account tenantID does not
+// manage with service.ErrNotFound and a by who is not an active owner or
+// admin with service.ErrPermissionDenied.
+func lockedManagedMember(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, by string) (account *service.User, held map[string]*service.TenantMembership, err error) {
 	if err := bindProject(ctx, tx, projectID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(bind)", err)
+		return nil, nil, wrapPgErr(op+"(bind)", err)
 	}
 	if err := lockMembership(ctx, tx, op, projectID, tenantID, userID); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if account, err = lockUserRow(ctx, tx, projectID, userID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(account)", err)
+		return nil, nil, wrapPgErr(op+"(account)", err)
 	}
 	if account == nil || account.ManagedByTenantID != tenantID {
-		return nil, nil, nil, fmt.Errorf("%w: the account is not one the tenant manages", service.ErrNotFound)
-	}
-	if agents, err = lockAgentRows(ctx, tx, projectID, userID); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(agents)", err)
+		return nil, nil, fmt.Errorf("%w: the account is not one the tenant manages", service.ErrNotFound)
 	}
 	if held, err = lockGovernorsAnd(ctx, tx, projectID, tenantID, userID, by); err != nil {
-		return nil, nil, nil, wrapPgErr(op+"(lock)", err)
+		return nil, nil, wrapPgErr(op+"(lock)", err)
 	}
 	if _, err := governorOf(held, by); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	return account, agents, held, nil
+	return account, held, nil
 }
 
-// signOutAccountAndAgents revokes the sessions and refresh tokens of the
-// account and its agents and deactivates the agents.
-func signOutAccountAndAgents(ctx context.Context, tx pgx.Tx, op, projectID, userID string, agents []string, now int64, change *service.ManagedMemberChange) error {
-	sids, err := signOutEverywhere(ctx, tx, projectID, append([]string{userID}, agents...), now)
+// signOutAccount revokes the account's sessions and refresh tokens. Its
+// non-human identities keep theirs: an identity's standing is its own, not
+// its owner's.
+func signOutAccount(ctx context.Context, tx pgx.Tx, op, projectID, userID string, now int64, change *service.ManagedMemberChange) error {
+	sids, err := signOutEverywhere(ctx, tx, projectID, []string{userID}, now)
 	if err != nil {
 		return wrapPgErr(op+"(sign out)", err)
 	}
-	deactivated, err := deactivateAgents(ctx, tx, projectID, agents, now)
-	if err != nil {
-		return wrapPgErr(op+"(agents)", err)
-	}
-	change.RevokedSessionIDs, change.DeactivatedAgentIDs = sids, deactivated
+	change.RevokedSessionIDs = sids
 	return nil
 }
 
@@ -894,7 +879,7 @@ func (s *MembershipStore) SuspendManaged(ctx context.Context, projectID, tenantI
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, agents, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
+	_, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
 	if err != nil {
 		return nil, err
 	}
@@ -918,7 +903,7 @@ func (s *MembershipStore) SuspendManaged(ctx context.Context, projectID, tenantI
 		RETURNING `+membershipColumns, projectID, tenantID, userID, now)); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
-	if err := signOutAccountAndAgents(ctx, tx, op, projectID, userID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, projectID, userID, now, change); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -938,7 +923,7 @@ func (s *MembershipStore) RemoveManaged(ctx context.Context, projectID, tenantID
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, agents, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
+	_, held, err := lockedManagedMember(ctx, tx, op, projectID, tenantID, userID, by)
 	if err != nil {
 		return nil, err
 	}
@@ -966,7 +951,7 @@ func (s *MembershipStore) RemoveManaged(ctx context.Context, projectID, tenantID
 		return nil, wrapPgErr(op+"(deactivate)", err)
 	}
 	change := &service.ManagedMemberChange{Membership: target, Changed: true}
-	if err := signOutAccountAndAgents(ctx, tx, op, projectID, userID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, projectID, userID, now, change); err != nil {
 		return nil, err
 	}
 	if err := revokePendingSetupLinks(ctx, tx, projectID, userID); err != nil {
@@ -1052,7 +1037,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 		return nil, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	account, agents, held, err := lockedManagedMember(ctx, tx, op, reset.ProjectID, reset.TenantID, reset.UserID, reset.By)
+	account, held, err := lockedManagedMember(ctx, tx, op, reset.ProjectID, reset.TenantID, reset.UserID, reset.By)
 	if err != nil {
 		return nil, err
 	}
@@ -1061,8 +1046,8 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 		(target.Status != service.MembershipStatusActive && target.Status != service.MembershipStatusSuspended) {
 		return nil, fmt.Errorf("%w: the account has no active or suspended membership of the tenant", service.ErrNotFound)
 	}
-	if target.Role == service.RoleOwner && held[reset.By].Role != service.RoleOwner {
-		return nil, fmt.Errorf("%w: only an owner may reset an owner", service.ErrPermissionDenied)
+	if err := governorOutranks(held[reset.By], target); err != nil {
+		return nil, err
 	}
 	var elsewhere bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_memberships
@@ -1077,7 +1062,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 		return nil, wrapPgErr(op+"(notices)", err)
 	}
 	change := &service.ManagedMemberChange{}
-	if err := signOutAccountAndAgents(ctx, tx, op, reset.ProjectID, reset.UserID, agents, now, change); err != nil {
+	if err := signOutAccount(ctx, tx, op, reset.ProjectID, reset.UserID, now, change); err != nil {
 		return nil, err
 	}
 	if err := clearCredentials(ctx, tx, reset.ProjectID, reset.UserID, notices, now); err != nil {
@@ -1111,7 +1096,7 @@ func (s *MembershipStore) ResetManaged(ctx context.Context, reset service.Manage
 	}
 	return &service.ManagedResetDone{
 		User: account, Invitation: issued, NoticeEmails: notices,
-		RevokedSessionIDs: change.RevokedSessionIDs, DeactivatedAgentIDs: change.DeactivatedAgentIDs,
+		RevokedSessionIDs: change.RevokedSessionIDs,
 	}, nil
 }
 

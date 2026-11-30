@@ -54,7 +54,7 @@ import { Code } from "astro-expressive-code/components";
   <h2>The user pool is per Project; login is always by email</h2>
   <p>
     Users belong to a <strong>Project</strong>, not a Tenant. Uniqueness is
-    <code>(project_id, lower(email))</code> — exactly one identity per person
+    <code>(project_id, lower(email))</code> — exactly one identity per human
     per Project, no matter how many company domains they touch. Authentication
     always resolves the identity by <code>(project_id, email)</code> first; the
     user's Tenants are derived afterward from their memberships, a domain one
@@ -177,16 +177,19 @@ docker run ... \\
     owner may do it (<code>PERMISSION_DENIED</code> otherwise), to an active
     member (<code>NOT_FOUND</code> otherwise; a member through their email's
     domain only while the tenant verifies that domain) who could create a
-    tenant themselves: an active, signed-up person with a verified email
+    tenant themselves: an active, signed-up human with a verified email
     (<code>FAILED_PRECONDITION</code> otherwise). The last owner cannot be
     removed, even by two removals at once or a removal racing a transfer, so
     a tenant changes hands this way. The transfer is audited as
     <code>tenant_ownership_transferred</code>. A transfer is not idempotent:
     once it succeeds the caller is an admin, so a retry is
     <code>PERMISSION_DENIED</code>; a client that lost the response reads
-    <code>ListTenantMembers</code> to see where ownership stands. An admin
-    can still invite an owner, themselves included, so being the owner does
-    not yet keep a tenant from its admins (tracked in
+    <code>ListTenantMembers</code> to see where ownership stands. No
+    invitation gives ownership, whoever sends it
+    (<code>INVALID_ARGUMENT</code>); it moves only by transfer. An invitation
+    gives at most the role its inviter holds, and a non-human identity invites
+    only as a member.
+    An admin can still remove an owner who is not the last (tracked in
     <a href="https://github.com/elloloop/identity/issues/657">issue #657,
     admins can make themselves owners</a>).
   </p>
@@ -231,7 +234,7 @@ JoinTenantByDomain(tenant_id)
   </p>
   <p id="domain-join-sign-up">
     A project whose <code>access.mode</code> is <code>invite</code> refuses
-    self-signup, so a person on such a domain with no account yet cannot
+    self-signup, so a human on such a domain with no account yet cannot
     reach <code>JoinTenantByDomain</code> unless the project sets
     <code>access.admit_domain_join</code> (off by default; for the
     env-configured default project,
@@ -311,7 +314,7 @@ RestoreTenantMember(tenant_id, user_id)
   </p>
   <p>
     A suspension takes effect at the member's next refresh. It ends none of
-    their sessions and revokes none of the agent grants they made, and an
+    their sessions and revokes none of the non-human identity grants they made, and an
     access token that already names the tenant works until it expires. A
     suspension is audited as <code>tenant_member_suspended</code> and a
     restore as <code>tenant_member_restored</code>, each with the
@@ -324,8 +327,8 @@ RestoreTenantMember(tenant_id, user_id)
   <p>
     An account a tenant manages belongs to the tenant, so suspending or
     removing it acts on the account as well as the membership. Both end the
-    account's sessions and refresh tokens, and deactivate its agents, in the
-    same transaction, so its access tokens stop working on the next request
+    account's sessions and refresh tokens in the same transaction, so its
+    access tokens stop working on the next request
     (on another replica, within <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>).
     A removal also deactivates the account, keeping its id and address; a
     managed account cannot remove itself. When the account can no longer be
@@ -345,7 +348,7 @@ RestoreTenantMember(tenant_id, user_id)
     A reset signs the account out everywhere, spends its outstanding links
     and codes, clears its password, passkeys, linked providers, recovery
     emails, two-step methods, backup codes and phone, deactivates its
-    agents, and makes it <code>invited</code> with its membership unchanged.
+    non-human identities, and makes it <code>invited</code> with its membership unchanged.
     Every address it had is told, then a new set-up link with the member's
     role goes to <code>delivery_address</code>, and only that link sets the
     account up again. When an admin resets another admin, every active
@@ -356,14 +359,14 @@ RestoreTenantMember(tenant_id, user_id)
     address; once it cannot sign in, only its tenant brings it back.
   </p>
   <p>
-    So a person locked out of a managed account asks for help with
+    So a human locked out of a managed account asks for help with
     <code>RequestAdminHelp</code>, and the request goes to the tenant, not
     to the project's admins (unless the tenant has no active owner or admin
     to tell, or the lookup cannot run, when it is filed for the project's
     admins as any other): its active owners and admins are mailed a
     notice, "Ann (ann@acme.example.com) asked for help signing in.", naming
     the account by its stored name and address and carrying nothing the
-    person wrote, with an Open Members button to
+    human wrote, with an Open Members button to
     <code>GATEWAY_TENANT_MEMBERS_PAGE_URL</code><code>?tenant_id=…</code>
     when that is set; at most once a day per account and within the tenant's daily caps
     (<code>GATEWAY_MANAGED_HELP_MAX_PER_TENANT</code>,
@@ -378,7 +381,7 @@ RestoreTenantMember(tenant_id, user_id)
     code={`SetTenantMemberRole(tenant_id, user_id, role)   # role: "admin" | "member"
   -> membership { role, status, source }   # also if the member already holds role
   -> INVALID_ARGUMENT      # a missing id, or a role other than "admin" or "member"; "owner" moves by TransferTenantOwnership
-  -> FAILED_PRECONDITION   # user_id is an owner; a promotion of an account that is not an active, signed-up person's with a verified email; or no active owner or admin would be left
+  -> FAILED_PRECONDITION   # user_id is an owner; a promotion of an account that is not an active, signed-up human's with a verified email; or no active owner or admin would be left
   -> NOT_FOUND             # not an active or suspended member; a domain member off the tenant's verified domains
   -> PERMISSION_DENIED     # not an active owner or admin of tenant_id, or the tenant is suspended`}
     lang="bash"
@@ -391,9 +394,7 @@ RestoreTenantMember(tenant_id, user_id)
     succeed, and a caller suspended or made a member while their call is in
     flight changes nothing. An admin may change another admin's role, as an
     admin may suspend or remove one; an owner's role changes only by
-    <code>TransferTenantOwnership</code>. A promotion needs an account that
-    could own a tenant, since an admin sends the tenant's invitations, so an
-    agent account is never made an admin. A suspended member keeps the
+    <code>TransferTenantOwnership</code>. A promotion needs an account that could own a tenant, since an admin sends the tenant's invitations, so a non-human identity is made an admin only where the project's <a href="/identity/docs/auth/non-human-identities#role"><code>allow_admin_roles</code></a> is on, by someone who holds that role in the tenant, and acts as a member while the setting is off. A suspended member keeps the
     suspension with the new role. A member through their email's domain made
     an admin becomes an <code>added</code> member, as a transfer makes an
     owner, so the role does not end when the email leaves the domain.
@@ -591,11 +592,11 @@ RestoreTenantMember(tenant_id, user_id)
   <ul>
     <li>
       Only invitations from a claimed or latent tenant that was not made through
-      self-service <code>CreateTenant</code> count, so a person who makes a
+      self-service <code>CreateTenant</code> count, so a human who makes a
       tenant cannot invite others into the project. Tenants formed from an
       email domain and claimed by DNS verification do count: their owners and
       admins decide who gets in. The inviter must still be an active owner or
-      admin of the tenant, with an account that can sign in and is a person.
+      admin of the tenant, with an account that can sign in and is a human.
     </li>
     <li>
       <code>PasswordSignup</code>, a passkey sign-up and the anonymous-account
@@ -662,7 +663,7 @@ RestoreTenantMember(tenant_id, user_id)
       <code>FAILED_PRECONDITION</code>; one that does not count, or an address
       the deny layer refuses, <code>PERMISSION_DENIED</code>; an address an
       account holds, as its email or a recovery email,
-      <code>ALREADY_EXISTS</code> (the person signs in instead); a token no
+      <code>ALREADY_EXISTS</code> (the human signs in instead); a token no
       invitation has <code>NOT_FOUND</code>.
     </li>
     <li>
@@ -805,11 +806,7 @@ RestoreTenantMember(tenant_id, user_id)
     A managed account holds a session only while it is active, has been set
     up, its membership of the tenant that manages it is active, and that
     tenant is claimed or latent (a suspended tenant's accounts sign nothing
-    in). The same rule decides whether it may stand behind an agent: an agent
-    it owns gets no session, refresh, OAuth or machine exchange, and no
-    non-human identity token, while its owner, or the person who approved its
-    non-human identity key, is out of standing, and gets them again once that person
-    is restored. A standing that cannot be read refuses the token and leaves
+    in). The same rule decides whether it may stand behind a non-human identity in delegated access: a non-human identity it owns gets no OAuth exchange while its owner is out of standing, and gets it again once that human is restored. A non-human identity's own sign-in does not depend on its owner's standing. A standing that cannot be read refuses the token and leaves
     the grant in place for a retry. Every way
     of signing in, a two-step code and a refresh included, checks this when it
     mints tokens, whether or not <code>GATEWAY_MANAGED_ACCOUNTS_ENABLED</code>
@@ -826,7 +823,7 @@ RestoreTenantMember(tenant_id, user_id)
     account was when the token was minted: the account's record decides.
   </p>
   <p id="managed-account-refusals">
-    A managed account is the tenant's, so what only a person's own account
+    A managed account is the tenant's, so what only a human's own account
     may do is refused to it with <code>PERMISSION_DENIED</code>
     (<code>managed_account</code>), each logged as
     <code>managed_account_refused</code> with the <code>surface</code>: creating a tenant,
@@ -852,7 +849,7 @@ RestoreTenantMember(tenant_id, user_id)
     account back: another replica may still cache its session for up to
     <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>. So every call that
     attaches a way in (a passkey, two-step, a phone, a
-    provider link, a password, an agent) and every tenant-admin call reads the
+    provider link, a password, a non-human identity) and every tenant-admin call reads the
     account and the token's session from the store, not the cache, and
     refuses a managed caller whose account is not active
     (<code>FAILED_PRECONDITION</code>) or whose session has ended or is not
@@ -861,15 +858,15 @@ RestoreTenantMember(tenant_id, user_id)
     <code>GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS</code>, a minute by
     default and never longer, even with managed accounts switched off, so a service that verifies tokens itself stops honouring one
     within a minute of a suspension, removal or reset, and the refresh that
-    follows is refused. A managed account may own agents while it stands in its tenant (set
-    up, active, an active membership); an agent whose managed owner falls out
-    of standing holds no session, and a suspension, removal or reset
-    deactivates its agents. A restore does not reactivate them:
-    <code>RestoreTenantMember</code> answers how many stay off
-    (<code>agents_left_deactivated</code>, counted at the restore: every
-    agent of the account then deactivated), and the owner reactivates each,
-    which <code>ReactivateAgent</code> allows only while the owner stands in
-    its tenant, for the owner and for an admin alike.
+    follows is refused. A managed account may own non-human identities while
+    it stands in its tenant (set up, active, an active membership). Its
+    suspension, removal or reset does not stop them: an identity signs in by
+    its own key, and an owner's standing does not decide its sessions. What
+    stops them is the owner-scoped kill switch,
+    <code>SuspendNonHumanIdentities</code>, which the owner may run and so
+    may an active owner or admin of the tenant that manages the account.
+    Delegated access an identity holds for its owner (non-human identity OAuth) still
+    holds the owner to its standing.
   </p>
   <p>
     Switching <code>GATEWAY_MANAGED_ACCOUNTS_ENABLED</code> off stops new
@@ -968,7 +965,7 @@ Both:
     that chooses it is refused, its selected tokens are refused within the
     tenant-status cache TTL (<code>GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS</code>,
     30 seconds by default), and its owners and admins can no longer
-    administer it or transfer its ownership. The agent grants and machines of its members, in any
+    administer it or transfer its ownership. The non-human identity grants of its members, in any
     membership status, and of the accounts on its verified domains and its
     primary domain are revoked.
   </p>
@@ -982,7 +979,7 @@ Both:
   <p>
     Restoring it gives back administration at once and selection within the
     same cache TTL, and leaves sign-in as it was. Like any change of a
-    tenant's status, it revokes again the agent grants and machines of the
+    tenant's status, it revokes again the non-human identity grants of the
     same members and accounts, including any connected during the
     suspension; no grant comes back. Asking for the
     status a tenant already has returns it unchanged and records nothing, so a
@@ -1001,7 +998,7 @@ Both:
   <Code
     code={`AdminRecoverTenantOwnership(project_id, tenant_id, user_id, reason="owner left the company")
   -> { membership: { role: "owner", source: "added", ... } }   # an existing invited or created source is kept
-  -> FAILED_PRECONDITION   # an owner or admin who is a person can still sign in
+  -> FAILED_PRECONDITION   # an owner or admin who is a human can still sign in
                            #   and holds an active membership, the account
                            #   cannot own a tenant, or latent
   -> NOT_FOUND             # no such tenant or account
@@ -1015,9 +1012,9 @@ Both:
     lang="bash"
   />
   <p>
-    The account may be any person in the Project who could own a tenant,
+    The account may be any human in the Project who could own a tenant,
     member or not, and a suspended tenant can be recovered. While an owner
-    or an admin who is a person can still sign in and holds an active
+    or an admin who is a human can still sign in and holds an active
     membership, recovery is refused: an owner transfers, an admin invites. A
     suspended tenant refuses both, so the operator restores it first and
     they act then. So recovery never puts an outside account above people
@@ -1053,7 +1050,7 @@ Both:
     <code>tenant_operator</code> credential of that Project instead, which an
     operator mints with the secret. Whoever holds one can also create the
     Project's tenants, appoint their first owners, and add any signed-up
-    person of the Project as a member of any of its tenants, including
+    human of the Project as a member of any of its tenants, including
     tenants with owners of their own, so mint it only for a service trusted
     with that:
   </p>
@@ -1088,7 +1085,7 @@ Both:
 AdminAddTenantAdmin(project_id, tenant_id, user_id, role="owner")
   -> { membership: { role: "owner", source: "added", ... } }   # recorded as tenant_admin_added;
                                #   asked again, the same membership, recorded once
-  -> FAILED_PRECONDITION       # an owner or admin who is a person can still sign in
+  -> FAILED_PRECONDITION       # an owner or admin who is a human can still sign in
                                #   and holds an active membership, the account
                                #   cannot own a tenant, or latent
   -> NOT_FOUND                 # the tenant or the account is not the Project's
@@ -1097,8 +1094,8 @@ AdminAddTenantMember(project_id, tenant_id, user_id)
   -> { membership: { role: "member", source: "added", ... } }  # recorded as tenant_member_added;
                                #   an active member already, of any role: that
                                #   membership, unchanged, recorded nothing
-  -> FAILED_PRECONDITION       # the tenant suspended or removed the person, the
-                               #   account is not a person with a verified email,
+  -> FAILED_PRECONDITION       # the tenant suspended or removed the human, the
+                               #   account is not a human with a verified email,
                                #   or latent
   -> NOT_FOUND                 # the tenant or the account is not the Project's
   -> INVALID_ARGUMENT          # a blank id
@@ -1113,16 +1110,16 @@ All three:
   <p>
     The credential appoints only a tenant's first governor, under
     recovery's rules: the tenant is claimed or suspended, the account is a
-    person who could own a tenant, and nobody who can govern the tenant
+    human who could own a tenant, and nobody who can govern the tenant
     remains. It never overrides or lowers an owner or admin who can act;
-    further owners and admins come from the governor it appointed, by
-    invitation (an admin it appoints invites the owner). It adds members
+    further admins come from the governor it appointed, by invitation, and
+    ownership only by <code>TransferTenantOwnership</code>. It adds members
     itself, and unlike the appointment, an addition works on a tenant that
     already has its own owners and admins, without their invitation.
     <code>AdminAddTenantMember</code> returns a membership already active
     unchanged, whatever its role and source, so it cannot lower anyone, and
     one through the email's domain stays bound to it. It never lets back in a
-    person the tenant suspended or removed, whom only the tenant's owners and
+    human the tenant suspended or removed, whom only the tenant's owners and
     admins restore or invite. The admin secret's <code>AdminAddTenantMember</code>
     follows the same rules. Either account must already be one of the
     Project's, signed up with a verified email: find its id with
@@ -1136,7 +1133,7 @@ All three:
     A tenant it creates is trusted as one the admin secret creates. Its name
     appears in the tenant's invitation emails, and its primary domain is
     taken as given, unverified: a change of the tenant's status revokes the
-    agent grants and machines of the Project's accounts on that domain, as
+    non-human identity grants of the Project's accounts on that domain, as
     for any tenant. Nothing but the per-IP budget below bounds how many
     tenants it creates.
   </p>
@@ -1183,9 +1180,8 @@ All three:
       <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> window, across the nine
       calls and across HTTP and native gRPC, so a guessed secret cannot be
       tried at line rate. Calls made with the admin secret alone are not
-      counted. The setting is shared with the <code>LookupUsers</code>,
-      <code>MatchTenantMemberPhones</code> and <code>NonHumanIdentityKeyService</code>
-      budgets, which are counted separately:
+      counted. The setting is shared with the <code>LookupUsers</code>
+      and <code>MatchTenantMemberPhones</code> budgets, which are counted separately:
       raising it raises those too.
     </li>
     <li>

@@ -110,10 +110,10 @@ func tenantGovernorAccounts(ctx context.Context, tx pgx.Tx, projectID, tenantID,
 		FROM tenant_memberships m
 		JOIN users u ON u.project_id = m.project_id AND u.id = m.user_id
 		WHERE m.project_id = $1 AND m.tenant_id = $2 AND m.status = $3 AND m.role IN ($4, $5)
-		  AND u.id <> $6 AND u.status = $7 AND u.kind = $8 AND u.email <> ''
+		  AND u.id <> $6 AND u.status = $7 AND u.identity_kind = $8 AND u.email <> ''
 		ORDER BY u.id`,
 		projectID, tenantID, service.MembershipStatusActive, service.RoleOwner, service.RoleAdmin,
-		except, service.StatusActive, service.UserKindPerson)
+		except, service.StatusActive, service.UserKindHuman)
 	if err != nil {
 		return nil, err
 	}

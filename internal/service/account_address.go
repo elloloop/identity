@@ -23,13 +23,13 @@ import (
 //
 // When Domain is set, every permanent account in the project is given an
 // ACCOUNT ADDRESS on that domain: an address the project itself owns,
-// independent of whichever external mailbox (if any) the person signed up
+// independent of whichever external mailbox (if any) the human signed up
 // with. A project that runs mail for its domain can deliver to it; one that
 // does not still gets a stable, project-unique handle for each account. The
 // address is assigned once. Changing the project's domain later leaves it as
 // it was; it follows a change of the identifier it came from (a confirmed
 // email change, a guardian's rename), so it never goes on spelling out a name
-// or mailbox the person gave up. The address is a handle, not an identity:
+// or mailbox the human gave up. The address is a handle, not an identity:
 // a released address can later be issued to another account, so relying
 // parties key on the user id.
 type ProjectAccountsConfig struct {
@@ -38,7 +38,7 @@ type ProjectAccountsConfig struct {
 	Domain string `json:"domain"`
 
 	// EmailSignup says who creates accounts identified by an email address:
-	// "self" (the person signs up; the default), "admin" (only an admin
+	// "self" (the human signs up; the default), "admin" (only an admin
 	// creates them; people sign in to the account an admin made), or "off"
 	// (the project has no email accounts to create).
 	EmailSignup string `json:"email_signup"`
@@ -129,7 +129,7 @@ const maxAddressAttempts = 20
 //   - an email address keeps its whole spelling, with the '@' written as
 //     "-at-" ("bob@mail.example" → "bob-at-mail.example"), so two people
 //     with the same name at different providers get different addresses,
-//     and a native <username>@<domain> address stays free for the person to
+//     and a native <username>@<domain> address stays free for the human to
 //     claim later. An email on the account domain is no exception: the plain
 //     namespace is the usernames'.
 //
@@ -218,7 +218,7 @@ func ensureAccountAddress(ctx context.Context, repo Repository, logger *zap.Logg
 	idForm := idFormLocalPart(u, local)
 	candidates := make([]string, 0, maxAddressAttempts+1)
 	// A local part that is a role name, or a legacy username that spells
-	// another person's email-derived address, never takes its plain form or
+	// another human's email-derived address, never takes its plain form or
 	// a -N neighbour: it goes straight to the id form, which no other account
 	// can derive.
 	if !plainFormUnsafe(u, local) {
@@ -292,7 +292,7 @@ var reservedLocalParts = map[string]bool{
 // plainFormUnsafe reports whether local must not be issued as it stands: it
 // is a reserved role name, or it comes from a username (one stored before
 // today's username rules) that contains the email separator and so could
-// take an address another person's email derives to.
+// take an address another human's email derives to.
 func plainFormUnsafe(u *User, local string) bool {
 	if reservedLocalParts[local] {
 		return true
@@ -340,7 +340,7 @@ func ReissueAddressAfterEmailChange(ctx context.Context, repo Repository, logger
 // it came from changed: a confirmed email change for an email account, a
 // rename for a username account. An address that kept spelling the old
 // identifier would go on showing it (often a real name, or a mailbox the
-// person gave up) to everyone the account is visible to. Callers pass only
+// human gave up) to everyone the account is visible to. Callers pass only
 // accounts whose address came from the identifier that changed: a username
 // account's address does not follow its email.
 //

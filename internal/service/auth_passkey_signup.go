@@ -99,7 +99,7 @@ func (s *AuthService) BeginPasskeySignup(ctx context.Context, email, deviceName 
 		UserID:        newUserID,
 		ChallengeType: "registration",
 		Email:         email,
-		ExpiresAt:     now + int64(s.cfg.PasskeyChallengeExpirySeconds)*1000,
+		ExpiresAt:     now + s.cfg.PasskeyChallengeExpiry().Milliseconds(),
 		CreatedAt:     now,
 	})
 	if err != nil {

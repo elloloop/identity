@@ -29,7 +29,7 @@ const userColumns = `
 	is_anonymous, anonymous_last_seen_ms,
 	market, username, account_address, merged_into_user_id,
 	password_change_required,
-	kind, owner_user_id, pending_owner_user_id,
+	identity_kind, owner_user_id, pending_owner_user_id,
 	managed_by_tenant_id, set_up_at_ms, setup_epoch,
 	created_at_ms, updated_at_ms, date_of_birth_present`
 
@@ -257,8 +257,11 @@ func (r *sqliteRepository) userFilterWhere(filter service.UserListFilter) (where
 		// than by the caller so ListUsers and CountUsers agree.
 		where = append(where, "NOT is_anonymous")
 	}
-	if !filter.IncludeAgents {
-		where = append(where, "kind <> 'agent'")
+	switch filter.Kinds {
+	case service.UserKindsHuman:
+		where = append(where, "identity_kind <> 'non_human'")
+	case service.UserKindsNonHuman:
+		where = append(where, "identity_kind = 'non_human'")
 	}
 	if filter.OwnerUserID != "" {
 		// The redundant owner_user_id <> '' repeats the owner index's
@@ -292,7 +295,7 @@ const insertUserQuery = `
 		is_anonymous, anonymous_last_seen_ms,
 		market, username, account_address, merged_into_user_id,
 		password_change_required,
-		kind, owner_user_id, pending_owner_user_id,
+		identity_kind, owner_user_id, pending_owner_user_id,
 		managed_by_tenant_id, set_up_at_ms, setup_epoch,
 		created_at_ms, updated_at_ms, date_of_birth_present
 	) VALUES (
@@ -361,7 +364,7 @@ func defaultNewUserFields(u *service.User) (id, role, status string) {
 		status = "active"
 	}
 	if u.Kind == "" {
-		u.Kind = service.UserKindPerson
+		u.Kind = service.UserKindHuman
 	}
 	return id, role, status
 }
@@ -416,13 +419,12 @@ var userFieldColumns = map[string]struct {
 	"password_change_required": {"password_change_required", "bool"},
 }
 
-func (r *sqliteRepository) UpdateUser(ctx context.Context, userID string, fields map[string]any) error {
-	if userID == "" {
-		return errors.New("sqlite: UpdateUser: missing user id")
-	}
-	if len(fields) == 0 {
-		return nil
-	}
+// userUpdateStatement is the UPDATE that writes fields on userID of
+// projectID and its arguments, or "" when none of fields maps to a column.
+// UpdateUser runs it alone and AcceptInvitation inside its transaction. A
+// non-nil expectStatus adds the guard of UpdateUserIfStatus: the row must
+// still hold that status (case-insensitively) and not be merged away.
+func userUpdateStatement(projectID, userID string, expectStatus *string, fields map[string]any) (string, []any) {
 	sets := make([]string, 0, len(fields))
 	args := make([]any, 0, len(fields)+2)
 	idx := 1
@@ -460,16 +462,60 @@ func (r *sqliteRepository) UpdateUser(ctx context.Context, userID string, fields
 		idx++
 	}
 	if len(sets) == 0 {
+		return "", nil
+	}
+	args = append(args, projectID, userID)
+	where := fmt.Sprintf("project_id = $%d AND id = $%d", idx, idx+1)
+	if expectStatus != nil {
+		where += fmt.Sprintf(" AND lower(status) = lower($%d) AND merged_into_user_id = ''", idx+2)
+		args = append(args, *expectStatus)
+	}
+	return fmt.Sprintf(`UPDATE users SET %s WHERE %s`, strings.Join(sets, ", "), where), args
+}
+
+func (r *sqliteRepository) UpdateUser(ctx context.Context, userID string, fields map[string]any) error {
+	if userID == "" {
+		return errors.New("sqlite: UpdateUser: missing user id")
+	}
+	if len(fields) == 0 {
 		return nil
 	}
-	args = append(args, r.projectID, userID)
-	q := fmt.Sprintf(
-		`UPDATE users SET %s WHERE project_id = $%d AND id = $%d`,
-		strings.Join(sets, ", "), idx, idx+1,
-	)
+	q, args := userUpdateStatement(r.projectID, userID, nil, fields)
+	if q == "" {
+		return nil
+	}
 	email, _ := fields["email"].(string)
 	_, err := r.execHoldingAddress(ctx, "UpdateUser", email, q, args...)
 	return err
+}
+
+func (r *sqliteRepository) UpdateUserIfStatus(ctx context.Context, userID, expectStatus string, fields map[string]any) error {
+	if userID == "" {
+		return errors.New("sqlite: UpdateUserIfStatus: missing user id")
+	}
+	q, args := userUpdateStatement(r.projectID, userID, &expectStatus, fields)
+	if q == "" {
+		return errors.New("sqlite: UpdateUserIfStatus: no writable fields")
+	}
+	email, _ := fields["email"].(string)
+	tag, err := r.execHoldingAddress(ctx, "UpdateUserIfStatus", email, q, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// No row matched: the user is gone, or no longer holds the expectation.
+	var exists bool
+	if err := r.db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE project_id = $1 AND id = $2)`, r.projectID, userID,
+	).Scan(&exists); err != nil {
+		return wrapErr("UpdateUserIfStatus", err)
+	}
+	if !exists {
+		return fmt.Errorf("sqlite: UpdateUserIfStatus: user %s: %w", userID, service.ErrNotFound)
+	}
+	return fmt.Errorf("sqlite: UpdateUserIfStatus: user %s: %w", userID, service.ErrAccountChanged)
 }
 
 // userDeleteNonFKTables lists the user-keyed tables whose user_id column has
@@ -618,8 +664,8 @@ func (r *sqliteRepository) deleteUser(ctx context.Context, userID, guardianID st
  JOIN guardian_edges edge ON edge.project_id=child.project_id AND edge.child_user_id=child.id AND edge.guardian_user_id=guardian.id
  WHERE child.project_id=$1 AND child.id=$2
  AND lower(guardian.status) IN ('','active') AND lower(child.status) IN ('','active','deactivated','pending_deletion')
- AND NOT guardian.is_anonymous AND guardian.kind<>'agent' AND guardian.merged_into_user_id=''
- AND NOT child.is_anonymous AND child.kind<>'agent' AND child.merged_into_user_id='' `, r.projectID, userID, guardianID).Scan(&id)
+ AND NOT guardian.is_anonymous AND guardian.identity_kind<>'non_human' AND guardian.merged_into_user_id=''
+ AND NOT child.is_anonymous AND child.identity_kind<>'non_human' AND child.merged_into_user_id='' `, r.projectID, userID, guardianID).Scan(&id)
 		if noRows(err) {
 			return service.ErrPermissionDenied
 		}
@@ -845,9 +891,10 @@ func (r *sqliteRepository) AssignAccountAddress(ctx context.Context, userID, add
 	return current, nil
 }
 
-func (r *sqliteRepository) SettleAgentTransfer(ctx context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("sqlite: SettleAgentTransfer: missing agent or pending owner id")
+func (r *sqliteRepository) SettleNonHumanIdentityTransfer(ctx context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, []string, error) {
+	const op = "SettleNonHumanIdentityTransfer"
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, nil, errors.New("sqlite: SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	// One conditional statement: it settles only the transfer the caller
 	// read, so a cancel or a newer transfer that landed since wins.
@@ -856,31 +903,68 @@ func (r *sqliteRepository) SettleAgentTransfer(ctx context.Context, agentID, pen
 		   SET owner_user_id = CASE WHEN $4 THEN pending_owner_user_id ELSE owner_user_id END,
 		       pending_owner_user_id = '',
 		       updated_at_ms = $5
-		 WHERE project_id = $1 AND id = $2 AND kind = 'agent'
+		 WHERE project_id = $1 AND id = $2 AND identity_kind = 'non_human'
 		   AND pending_owner_user_id <> '' AND pending_owner_user_id = $3`
-	tag, err := r.db.Exec(ctx, q, r.projectID, agentID, pendingOwnerID, accept, atMs)
-	if err != nil {
-		return false, wrapErr("SettleAgentTransfer", err)
+	nextOwner := ""
+	if accept {
+		nextOwner = pendingOwnerID
 	}
-	return tag.RowsAffected() == 1, nil
+	return r.writeNonHumanIdentityOwnership(ctx, op, nonHumanIdentityID, nextOwner, q,
+		r.projectID, nonHumanIdentityID, pendingOwnerID, accept, atMs)
 }
 
-func (r *sqliteRepository) SetAgentOwnership(ctx context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("sqlite: SetAgentOwnership: missing agent or owner id")
+func (r *sqliteRepository) SetNonHumanIdentityOwnership(ctx context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, []string, error) {
+	const op = "SetNonHumanIdentityOwnership"
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, nil, errors.New("sqlite: SetNonHumanIdentityOwnership: missing non-human identity or owner id")
 	}
-	// One conditional statement: it writes only while the agent is still
-	// owned by the owner the caller authorized against.
+	// One conditional statement: it writes only while the non-human identity
+	// is still owned by the owner the caller authorized against.
 	const q = `
 		UPDATE users
 		   SET owner_user_id = $4, pending_owner_user_id = $5, updated_at_ms = $6
-		 WHERE project_id = $1 AND id = $2 AND kind = 'agent'
+		 WHERE project_id = $1 AND id = $2 AND identity_kind = 'non_human'
 		   AND owner_user_id <> '' AND owner_user_id = $3`
-	tag, err := r.db.Exec(ctx, q, r.projectID, agentID, expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	return r.writeNonHumanIdentityOwnership(ctx, op, nonHumanIdentityID, ownerID, q,
+		r.projectID, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID, atMs)
+}
+
+// writeNonHumanIdentityOwnership runs q, the one conditional statement of a
+// write to the identity's owners, in a transaction that holds the write lock.
+// nextOwner is the owner q writes, or "" when it leaves the owner as it is.
+// When q writes and that is not the owner the identity had, the same
+// transaction revokes the identity's keys and ends its sessions, so no key of
+// the previous owner outlives the change.
+func (r *sqliteRepository) writeNonHumanIdentityOwnership(ctx context.Context, op, identityID, nextOwner, q string, args ...any) (bool, []string, error) {
+	t, nowMs, err := r.beginNonHumanIdentityWrite(ctx)
 	if err != nil {
-		return false, wrapErr("SetAgentOwnership", err)
+		return false, nil, wrapErr(op, err)
 	}
-	return tag.RowsAffected() == 1, nil
+	defer func() { _ = t.Rollback(ctx) }()
+	previous, err := r.accountOwner(ctx, t, identityID)
+	if noRows(err) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return false, nil, wrapErr(op, err)
+	}
+	tag, err := t.Exec(ctx, q, args...)
+	if err != nil {
+		return false, nil, wrapErr(op, err)
+	}
+	if tag.RowsAffected() != 1 {
+		return false, nil, nil
+	}
+	var revoked []string
+	if nextOwner != "" && nextOwner != previous {
+		if revoked, err = r.revokeOwnerChangedKeys(ctx, t, nowMs, `$2`, identityID); err != nil {
+			return false, nil, wrapErr(op, err)
+		}
+	}
+	if err = t.Commit(ctx); err != nil {
+		return false, nil, wrapErr(op, err)
+	}
+	return true, revoked, nil
 }
 
 // mergeRow is the part of one account's row a merge reads and rewrites, its
@@ -899,7 +983,7 @@ func readMergeRow(ctx context.Context, t *tx, projectID, id string) (mergeRow, e
 		SELECT username, password_hash, email, email_verified, email_verified_at_ms, account_address,
 		       phone_number, phone_verified, phone_verified_at_ms
 		  FROM users
-		 WHERE project_id = $1 AND id = $2 AND status = 'active' AND merged_into_user_id = '' AND kind = 'person'`,
+		 WHERE project_id = $1 AND id = $2 AND status = 'active' AND merged_into_user_id = '' AND identity_kind = 'human'`,
 		projectID, id).
 		Scan(&row.username, &row.password, &row.email, &row.verified, &row.verifiedAt, &row.address,
 			&row.phone, &row.phoneVerified, &row.phoneVerifiedAt)
@@ -964,6 +1048,21 @@ func (r *sqliteRepository) checkMergeRecoveryEmails(ctx context.Context, t *tx, 
 	return nil
 }
 
+// checkMergeNonHumanIdentities refuses a merge that would leave the survivor
+// owning more non-human identities than m.NonHumanIdentitiesMax. The write
+// lock the transaction holds is the one CreateNonHumanIdentity counts under,
+// so a creation cannot slip past the cap between this count and the commit.
+func (r *sqliteRepository) checkMergeNonHumanIdentities(ctx context.Context, t *tx, m service.AccountMerge) error {
+	var survivorOwned, otherOwned int
+	if err := t.QueryRow(ctx, `
+		SELECT count(CASE WHEN owner_user_id = $2 THEN 1 END), count(CASE WHEN owner_user_id = $3 THEN 1 END)
+		  FROM users WHERE project_id = $1 AND identity_kind = 'non_human' AND owner_user_id IN ($2, $3)`,
+		r.projectID, m.SurvivorID, m.OtherID).Scan(&survivorOwned, &otherOwned); err != nil {
+		return wrapErr("ApplyAccountMerge(non-human identity cap)", err)
+	}
+	return m.NonHumanIdentityRefusal(survivorOwned, otherOwned)
+}
+
 // moveMergePhoneClaim gives the retired account's phone claim to the
 // survivor when m moves the number, and releases it otherwise.
 func (r *sqliteRepository) moveMergePhoneClaim(ctx context.Context, t *tx, m service.AccountMerge) error {
@@ -1005,11 +1104,14 @@ func (r *sqliteRepository) ApplyAccountMerge(ctx context.Context, m service.Acco
 	if err := r.checkMergeRecoveryEmails(ctx, tx, m); err != nil {
 		return err
 	}
+	if err := r.checkMergeNonHumanIdentities(ctx, tx, m); err != nil {
+		return err
+	}
 
 	// Retire first, releasing what the survivor takes (each is unique). Every
 	// write is guarded on the state read above, so a concurrent merge or
 	// deactivation that got in between makes this one a conflict.
-	const guard = ` AND status = 'active' AND merged_into_user_id = '' AND kind = 'person'`
+	const guard = ` AND status = 'active' AND merged_into_user_id = '' AND identity_kind = 'human'`
 	tag, err := tx.Exec(ctx, `
 		UPDATE users
 		   SET status = 'deactivated', merged_into_user_id = $3,
@@ -1056,23 +1158,34 @@ func (r *sqliteRepository) ApplyAccountMerge(ctx context.Context, m service.Acco
 	if err := r.moveMergePhoneClaim(ctx, tx, m); err != nil {
 		return err
 	}
-	// The survivor is the same person, so it owns the retired account's
-	// agents. owner_user_id <> '' matches the owner index's predicate.
+	// The survivor is the same human, so it owns the retired account's
+	// non-human identities. owner_user_id <> '' matches the owner index's
+	// predicate.
+	// The keys of the moved identities stop with the move, as with any other
+	// ownership change.
+	var nowMs int64
+	if err := tx.QueryRow(ctx, `SELECT `+nonHumanIdentityClock).Scan(&nowMs); err != nil {
+		return wrapErr("ApplyAccountMerge(non-human identity clock)", err)
+	}
+	if _, err := r.revokeOwnerChangedKeys(ctx, tx, nowMs,
+		`SELECT id FROM users WHERE project_id = $1 AND owner_user_id <> '' AND owner_user_id = $2`, m.OtherID); err != nil {
+		return wrapErr("ApplyAccountMerge(non-human identity keys)", err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET owner_user_id = $3 WHERE project_id = $1 AND owner_user_id <> '' AND owner_user_id = $2`,
 		r.projectID, m.OtherID, m.SurvivorID); err != nil {
-		return wrapErr("ApplyAccountMerge(agents)", err)
+		return wrapErr("ApplyAccountMerge(non-human identities)", err)
 	}
 	// A transfer waiting on the retired account waits on the survivor, unless
-	// the survivor now owns that agent, when there is nothing left to accept.
-	// The second arm drops the offer the retired account made to the
-	// survivor of an agent the survivor now owns.
+	// the survivor now owns that non-human identity, when there is nothing
+	// left to accept. The second arm drops the offer the retired account made
+	// to the survivor of a non-human identity the survivor now owns.
 	if _, err := tx.Exec(ctx, `
 		UPDATE users
 		   SET pending_owner_user_id = CASE WHEN owner_user_id = $3 THEN '' ELSE $3 END
 		 WHERE project_id = $1 AND pending_owner_user_id <> ''
 		   AND (pending_owner_user_id = $2 OR (pending_owner_user_id = $3 AND owner_user_id = $3))`,
 		r.projectID, m.OtherID, m.SurvivorID); err != nil {
-		return wrapErr("ApplyAccountMerge(agent transfers)", err)
+		return wrapErr("ApplyAccountMerge(non-human identity transfers)", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM refresh_tokens WHERE project_id = $1 AND user_id = $2`, r.projectID, m.OtherID); err != nil {
 		return wrapErr("ApplyAccountMerge(refresh tokens)", err)

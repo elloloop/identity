@@ -12,12 +12,12 @@ import (
 var (
 	// ErrIneligibleTenantOwner is returned when the account a tenant's
 	// ownership would go to may not own a tenant: it is not an active,
-	// signed-up person, or its email is unverified. Mapped to
+	// signed-up human, or its email is unverified. Mapped to
 	// CodeFailedPrecondition.
 	ErrIneligibleTenantOwner = errors.New("this account cannot own a tenant")
 	// ErrTenantStillGoverned is returned by AdminRecoverTenantOwnership,
 	// and by a tenant_operator credential's AdminAddTenantAdmin, while the
-	// tenant still has an owner or admin who is a person, can sign in and
+	// tenant still has an owner or admin who is a human, can sign in and
 	// holds an active membership: an owner transfers the ownership,
 	// and an admin invites a new owner, instead. A suspended tenant refuses
 	// both, so the operator restores it first. Mapped to
@@ -25,15 +25,15 @@ var (
 	ErrTenantStillGoverned = errors.New("the tenant still has an owner or admin who can sign in")
 	// ErrIneligibleTenantMember is returned by AdminAddTenantMember for an
 	// account that may not be added to a tenant: it is not an active,
-	// signed-up person, or its email is unverified
+	// signed-up human, or its email is unverified
 	// (requireEligibleTenantMember). Mapped to CodeFailedPrecondition.
 	ErrIneligibleTenantMember = errors.New("this account cannot be added to a tenant")
 	// ErrMemberRefusedByTenant is returned by AdminAddTenantMember for a
-	// person whose membership the tenant suspended, or whom its owners or
+	// human whose membership the tenant suspended, or whom its owners or
 	// admins removed: an operator's addition does not override them, and an
-	// owner or admin restores or invites the person instead. Mapped to
+	// owner or admin restores or invites the human instead. Mapped to
 	// CodeFailedPrecondition.
-	ErrMemberRefusedByTenant = errors.New("the tenant suspended or removed this person; an owner or admin must restore or invite them")
+	ErrMemberRefusedByTenant = errors.New("the tenant suspended or removed this human; an owner or admin must restore or invite them")
 )
 
 // OwnershipTransfer is the result of TransferTenantOwnership: the new
@@ -50,10 +50,13 @@ type OwnershipTransfer struct {
 // can step down. Only an owner may transfer, and only while the tenant may be
 // governed (not suspended); the tenant's status is read before the transfer's
 // own transaction, so a suspension that lands in between does not stop it.
-// The new owner must be an active, signed-up person with a verified email,
+// The new owner must be an active, signed-up human with a verified email,
 // as a tenant's creator must be, since an owner sends the tenant's
-// invitations; otherwise the transfer is ErrIneligibleTenantOwner. A member
-// only through their email's domain must still be one: a domain the tenant
+// invitations; otherwise the transfer is ErrIneligibleTenantOwner. The
+// service refuses such an account early, so the domain lookup below never
+// runs for it; the store applies the same rule again under the account's
+// lock and is the authority, so an account whose reset began after this
+// read (status invited) is refused too. A member only through their email's domain must still be one: a domain the tenant
 // no longer verifies makes them no member (ErrNotFound). The transfer is
 // audited with callerID as actor and newOwnerID as target.
 func (s *MembershipService) TransferTenantOwnership(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, newOwnerID, ip, userAgent string) (*OwnershipTransfer, error) {
@@ -78,7 +81,7 @@ func (s *MembershipService) TransferTenantOwnership(ctx context.Context, callerI
 	if newOwnerID == callerID {
 		return nil, fmt.Errorf("%w: user_id is the caller", ErrInvalidArgument)
 	}
-	caller, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn)
+	caller, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{ownership: true})
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +99,7 @@ func (s *MembershipService) TransferTenantOwnership(ctx context.Context, callerI
 	if err != nil {
 		return nil, err
 	}
-	if err := requireEligibleTenantOwner(user); err != nil {
+	if err := RequireEligibleTenantOwner(user); err != nil {
 		return nil, err
 	}
 	if target.Source == MembershipSourceDomain {
@@ -132,24 +135,24 @@ func (s *MembershipService) TransferTenantOwnership(ctx context.Context, callerI
 type tenantOwnerFitness int
 
 const (
-	// fitToOwnTenant is an active person with a verified email.
+	// fitToOwnTenant is an active human with a verified email.
 	fitToOwnTenant tenantOwnerFitness = iota
-	// notAnActivePerson is a missing account, or one that is not an active,
-	// permanent person (isActivePerson).
-	notAnActivePerson
-	// ownerEmailUnverified is an active person whose email nobody has proven.
+	// notAnActiveHuman is a missing account, or one that is not an active,
+	// permanent human (isActiveHuman).
+	notAnActiveHuman
+	// ownerEmailUnverified is an active human whose email nobody has proven.
 	ownerEmailUnverified
 )
 
 // judgeTenantOwner applies the one rule for who may own a tenant, or be made
-// its admin: an active, permanent person (an anonymous account is swept by
-// retention, an agent cannot hold what it would own, a merged account is
-// gone) whose email is verified, since an owner or admin sends the tenant's
-// invitations.
+// its admin: an active, permanent human (an anonymous account is swept by
+// retention, a non-human identity cannot hold what it would own, a merged
+// account is gone) whose email is verified, since an owner or admin sends the
+// tenant's invitations.
 func judgeTenantOwner(u *User) tenantOwnerFitness {
 	switch {
-	case !isActivePerson(u):
-		return notAnActivePerson
+	case !isActiveHuman(u):
+		return notAnActiveHuman
 	case !u.EmailVerified:
 		return ownerEmailUnverified
 	default:
@@ -159,14 +162,14 @@ func judgeTenantOwner(u *User) tenantOwnerFitness {
 
 // requireEligibleTenantMember refuses, with ErrIneligibleTenantMember, an
 // account an operator may not add to a tenant: one that is not an active,
-// permanent person (isActivePerson), since an anonymous account is swept by
-// retention and an agent acts through its owner, or one whose email is
-// unverified, since an operator finds the person by their address and an
-// address nobody has proven could put a stranger in the tenant.
+// permanent human (isActiveHuman), since an anonymous account is swept by
+// retention and a non-human identity acts through its owner, or one whose
+// email is unverified, since an operator finds the human by their address and
+// an address nobody has proven could put a stranger in the tenant.
 func requireEligibleTenantMember(u *User) error {
 	switch {
-	case !isActivePerson(u):
-		return fmt.Errorf("%w: the account is not an active person's", ErrIneligibleTenantMember)
+	case !isActiveHuman(u):
+		return fmt.Errorf("%w: the account is not an active human's", ErrIneligibleTenantMember)
 	case !u.EmailVerified:
 		return fmt.Errorf("%w: the account's email is unverified", ErrIneligibleTenantMember)
 	default:
@@ -174,12 +177,12 @@ func requireEligibleTenantMember(u *User) error {
 	}
 }
 
-// requireEligibleTenantOwner refuses, with ErrIneligibleTenantOwner, an
+// RequireEligibleTenantOwner refuses, with ErrIneligibleTenantOwner, an
 // account judgeTenantOwner does not find fit to own a tenant.
-func requireEligibleTenantOwner(u *User) error {
+func RequireEligibleTenantOwner(u *User) error {
 	switch judgeTenantOwner(u) {
-	case notAnActivePerson:
-		return fmt.Errorf("%w: the account is not an active person's", ErrIneligibleTenantOwner)
+	case notAnActiveHuman:
+		return fmt.Errorf("%w: the account is not an active human's", ErrIneligibleTenantOwner)
 	case ownerEmailUnverified:
 		return fmt.Errorf("%w: the account's email is unverified", ErrIneligibleTenantOwner)
 	default:
@@ -188,7 +191,7 @@ func requireEligibleTenantOwner(u *User) error {
 }
 
 // AdminRecoverTenantOwnership appoints userID an owner of a tenant that
-// nobody can govern any more: no owner or admin of it who is a person both
+// nobody can govern any more: no owner or admin of it who is a human both
 // can sign in and holds an active membership. reason, with the operator's
 // ip and ua, is kept in the audit trail.
 //
@@ -253,11 +256,12 @@ func (s *ControlPlaneAdminService) AdminRecoverTenantOwnership(ctx context.Conte
 		return nil, err
 	}
 	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  tenantID,
-		UserID:    userID,
-		Source:    MembershipSourceAdded,
-		Role:      RoleOwner,
+		ProjectID:     projectID,
+		TenantID:      tenantID,
+		UserID:        userID,
+		Source:        MembershipSourceAdded,
+		Role:          RoleOwner,
+		RoleGrantedBy: OperatorActorID,
 	})
 	if err != nil {
 		return nil, err
@@ -308,7 +312,7 @@ func governingAs(governors []*TenantMembership, userID, role string) *TenantMemb
 }
 
 // admitAppointment applies the rest of recovery's rules: userID must be an
-// account of projectID that may own a tenant (requireEligibleTenantOwner),
+// account of projectID that may own a tenant (RequireEligibleTenantOwner),
 // and none of governors may remain (ErrTenantStillGoverned), so an
 // appointment never overrides or lowers people who can act.
 func (s *ControlPlaneAdminService) admitAppointment(ctx context.Context, projectID string, governors []*TenantMembership, userID string) error {
@@ -316,7 +320,7 @@ func (s *ControlPlaneAdminService) admitAppointment(ctx context.Context, project
 	if err != nil {
 		return err
 	}
-	if err := requireEligibleTenantOwner(user); err != nil {
+	if err := RequireEligibleTenantOwner(user); err != nil {
 		return err
 	}
 	if len(governors) > 0 {
@@ -365,7 +369,7 @@ func (s *ControlPlaneAdminService) liftSuspension(ctx context.Context, op operat
 
 // governorsWhoCanSignIn returns the tenant's active owner and admin
 // memberships whose account can still sign in (statusCanSignIn, the rule
-// sign-in itself applies) and is a permanent person's. An owner or admin
+// sign-in itself applies) and is a permanent human's. An owner or admin
 // whose account was deleted has no membership left; one deactivated or
 // merged away keeps a membership nobody can use.
 func (s *ControlPlaneAdminService) governorsWhoCanSignIn(ctx context.Context, projectID, tenantID string) ([]*TenantMembership, error) {
@@ -382,7 +386,7 @@ func (s *ControlPlaneAdminService) governorsWhoCanSignIn(ctx context.Context, pr
 		if err != nil {
 			return nil, err
 		}
-		if isPermanentPerson(u) && statusCanSignIn(u.Status) {
+		if isPermanentHuman(u) && statusCanSignIn(u.Status) {
 			governors = append(governors, m)
 		}
 	}

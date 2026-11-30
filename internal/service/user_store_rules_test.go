@@ -8,8 +8,8 @@ import (
 )
 
 func TestUserListFilterMatches(t *testing.T) {
-	person := &User{Email: "Person@example.test", ExternalID: "directory-person"}
-	agent := &User{Kind: UserKindAgent, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}
+	human := &User{Email: "Human@example.test", ExternalID: "directory-human"}
+	nonHumanIdentity := &User{Kind: UserKindNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}
 	for _, tc := range []struct {
 		name   string
 		filter UserListFilter
@@ -17,22 +17,27 @@ func TestUserListFilterMatches(t *testing.T) {
 		want   bool
 	}{
 		{"missing", UserListFilter{}, nil, false},
-		{"person default", UserListFilter{}, person, true},
+		{"human default", UserListFilter{}, human, true},
 		{"anonymous default", UserListFilter{}, &User{IsAnonymous: true}, false},
 		{"anonymous included", UserListFilter{IncludeAnonymous: true}, &User{IsAnonymous: true}, true},
-		{"agent default", UserListFilter{}, agent, false},
-		{"agent included", UserListFilter{IncludeAgents: true}, agent, true},
-		{"email folded", UserListFilter{Email: "PERSON@EXAMPLE.TEST"}, person, true},
-		{"email mismatch", UserListFilter{Email: "other@example.test"}, person, false},
-		{"external exact", UserListFilter{ExternalID: "directory-person"}, person, true},
-		{"external case sensitive", UserListFilter{ExternalID: "DIRECTORY-PERSON"}, person, false},
-		{"owner still excludes agent", UserListFilter{OwnerUserID: "owner"}, agent, false},
-		{"owner", UserListFilter{IncludeAgents: true, OwnerUserID: "owner"}, agent, true},
-		{"different owner", UserListFilter{IncludeAgents: true, OwnerUserID: "other"}, agent, false},
-		{"pending", UserListFilter{IncludeAgents: true, PendingOwnerUserID: "recipient"}, agent, true},
-		{"different pending", UserListFilter{IncludeAgents: true, PendingOwnerUserID: "other"}, agent, false},
-		{"combined predicates", UserListFilter{IncludeAgents: true, OwnerUserID: "owner", PendingOwnerUserID: "other"}, agent, false},
-		{"pagination ignored", UserListFilter{Offset: 99, Limit: 1}, person, true},
+		{"non-human identity default", UserListFilter{}, nonHumanIdentity, false},
+		{"non-human identity human only", UserListFilter{Kinds: UserKindsHuman}, nonHumanIdentity, false},
+		{"human human only", UserListFilter{Kinds: UserKindsHuman}, human, true},
+		{"non-human identity non-human only", UserListFilter{Kinds: UserKindsNonHuman}, nonHumanIdentity, true},
+		{"human non-human only", UserListFilter{Kinds: UserKindsNonHuman}, human, false},
+		{"non-human identity all", UserListFilter{Kinds: UserKindsAll}, nonHumanIdentity, true},
+		{"human all", UserListFilter{Kinds: UserKindsAll}, human, true},
+		{"email folded", UserListFilter{Email: "HUMAN@EXAMPLE.TEST"}, human, true},
+		{"email mismatch", UserListFilter{Email: "other@example.test"}, human, false},
+		{"external exact", UserListFilter{ExternalID: "directory-human"}, human, true},
+		{"external case sensitive", UserListFilter{ExternalID: "DIRECTORY-HUMAN"}, human, false},
+		{"owner still excludes non-human identity", UserListFilter{OwnerUserID: "owner"}, nonHumanIdentity, false},
+		{"owner", UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: "owner"}, nonHumanIdentity, true},
+		{"different owner", UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: "other"}, nonHumanIdentity, false},
+		{"pending", UserListFilter{Kinds: UserKindsNonHuman, PendingOwnerUserID: "recipient"}, nonHumanIdentity, true},
+		{"different pending", UserListFilter{Kinds: UserKindsNonHuman, PendingOwnerUserID: "other"}, nonHumanIdentity, false},
+		{"combined predicates", UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "other"}, nonHumanIdentity, false},
+		{"pagination ignored", UserListFilter{Offset: 99, Limit: 1}, human, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) { require.Equal(t, tc.want, tc.filter.Matches(tc.user)) })
 	}
@@ -46,19 +51,19 @@ func TestUserAgentOwnershipRules(t *testing.T) {
 		want                 bool
 	}{
 		{"missing", nil, "owner", "next", "", false},
-		{"person", &User{OwnerUserID: "owner"}, "owner", "next", "", false},
-		{"stale owner", &User{Kind: UserKindAgent, OwnerUserID: "owner"}, "stale", "next", "", false},
-		{"empty expected", &User{Kind: UserKindAgent, OwnerUserID: "owner"}, "", "next", "", false},
-		{"empty next", &User{Kind: UserKindAgent, OwnerUserID: "owner"}, "owner", "", "", false},
-		{"offer", &User{Kind: UserKindAgent, OwnerUserID: "owner"}, "owner", "owner", "recipient", true},
-		{"reassign", &User{Kind: UserKindAgent, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "owner", "next", "", true},
+		{"human", &User{OwnerUserID: "owner"}, "owner", "next", "", false},
+		{"stale owner", &User{Kind: UserKindNonHuman, OwnerUserID: "owner"}, "stale", "next", "", false},
+		{"empty expected", &User{Kind: UserKindNonHuman, OwnerUserID: "owner"}, "", "next", "", false},
+		{"empty next", &User{Kind: UserKindNonHuman, OwnerUserID: "owner"}, "owner", "", "", false},
+		{"offer", &User{Kind: UserKindNonHuman, OwnerUserID: "owner"}, "owner", "owner", "recipient", true},
+		{"reassign", &User{Kind: UserKindNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "owner", "next", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var before User
 			if tc.user != nil {
 				before = *tc.user
 			}
-			require.Equal(t, tc.want, tc.user.SetAgentOwnership(tc.owner, tc.next, tc.pending, 1234))
+			require.Equal(t, tc.want, tc.user.SetNonHumanIdentityOwnership(tc.owner, tc.next, tc.pending, 1234))
 			if tc.want {
 				require.Equal(t, tc.next, tc.user.OwnerUserID)
 				require.Equal(t, tc.pending, tc.user.PendingOwnerUserID)
@@ -78,18 +83,18 @@ func TestUserAgentTransferRules(t *testing.T) {
 		accept, want bool
 	}{
 		{"missing", nil, "recipient", true, false},
-		{"person", &User{PendingOwnerUserID: "recipient"}, "recipient", true, false},
-		{"no offer", &User{Kind: UserKindAgent, OwnerUserID: "owner"}, "", true, false},
-		{"stale offer", &User{Kind: UserKindAgent, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "stale", true, false},
-		{"accept", &User{Kind: UserKindAgent, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "recipient", true, true},
-		{"decline", &User{Kind: UserKindAgent, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "recipient", false, true},
+		{"human", &User{PendingOwnerUserID: "recipient"}, "recipient", true, false},
+		{"no offer", &User{Kind: UserKindNonHuman, OwnerUserID: "owner"}, "", true, false},
+		{"stale offer", &User{Kind: UserKindNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "stale", true, false},
+		{"accept", &User{Kind: UserKindNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "recipient", true, true},
+		{"decline", &User{Kind: UserKindNonHuman, OwnerUserID: "owner", PendingOwnerUserID: "recipient"}, "recipient", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var before User
 			if tc.user != nil {
 				before = *tc.user
 			}
-			require.Equal(t, tc.want, tc.user.SettleAgentTransfer(tc.pending, tc.accept, 1234))
+			require.Equal(t, tc.want, tc.user.SettleNonHumanIdentityTransfer(tc.pending, tc.accept, 1234))
 			if tc.want {
 				owner := "owner"
 				if tc.accept {
@@ -98,7 +103,7 @@ func TestUserAgentTransferRules(t *testing.T) {
 				require.Equal(t, owner, tc.user.OwnerUserID)
 				require.Empty(t, tc.user.PendingOwnerUserID)
 				require.Equal(t, time.UnixMilli(1234), tc.user.UpdatedAt)
-				require.False(t, tc.user.SettleAgentTransfer(tc.pending, tc.accept, 5678))
+				require.False(t, tc.user.SettleNonHumanIdentityTransfer(tc.pending, tc.accept, 5678))
 				require.Equal(t, time.UnixMilli(1234), tc.user.UpdatedAt)
 			} else if tc.user != nil {
 				require.Equal(t, before, *tc.user)
@@ -107,9 +112,9 @@ func TestUserAgentTransferRules(t *testing.T) {
 	}
 }
 
-func TestAccountMergeApplyToAgent(t *testing.T) {
+func TestAccountMergeApplyToNonHumanIdentity(t *testing.T) {
 	m := AccountMerge{SurvivorID: "survivor", OtherID: "retired"}
-	m.ApplyToAgent(nil)
+	m.ApplyToNonHumanIdentity(nil)
 	for _, tc := range []struct{ owner, pending, wantOwner, wantPending string }{
 		{"retired", "", "survivor", ""},
 		{"retired", "survivor", "survivor", ""},
@@ -120,8 +125,8 @@ func TestAccountMergeApplyToAgent(t *testing.T) {
 		{"retired", "fourth", "survivor", "fourth"},
 		{"third", "fourth", "third", "fourth"},
 	} {
-		u := &User{Kind: UserKindAgent, OwnerUserID: tc.owner, PendingOwnerUserID: tc.pending}
-		m.ApplyToAgent(u)
+		u := &User{Kind: UserKindNonHuman, OwnerUserID: tc.owner, PendingOwnerUserID: tc.pending}
+		m.ApplyToNonHumanIdentity(u)
 		require.Equal(t, tc.wantOwner, u.OwnerUserID)
 		require.Equal(t, tc.wantPending, u.PendingOwnerUserID)
 	}

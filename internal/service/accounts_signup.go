@@ -12,7 +12,7 @@ import (
 // email "off" and usernames "admin", so every account is one its admins made,
 // with an address on the project's domain.
 const (
-	// SignupSelf lets a person create their own account of this kind.
+	// SignupSelf lets a human create their own account of this kind.
 	SignupSelf = "self"
 	// SignupAdmin lets only a project admin create accounts of this kind.
 	// People sign in to the accounts an admin made; self-signup is refused
@@ -40,7 +40,7 @@ func validateSignupMode(field, mode string) error {
 }
 
 // EmailAccountsOff reports whether the project has turned email accounts off
-// (accounts.email_signup "off"): no one, person or admin, creates one. The
+// (accounts.email_signup "off"): no one, human or admin, creates one. The
 // SCIM store, outside this package, refuses provisioning by it.
 func (a ProjectAccountsConfig) EmailAccountsOff() bool {
 	return a.emailSignup() == SignupOff
@@ -74,7 +74,7 @@ func accountsFor(scope *ProjectScope) ProjectAccountsConfig {
 	return scope.Accounts
 }
 
-// selfSignupRefusal is the refusal a person gets for creating their own
+// selfSignupRefusal is the refusal a human gets for creating their own
 // account of a kind whose mode is mode: none under "self", invitation-only
 // under "admin", and ErrAccountKindOff under "off".
 func selfSignupRefusal(mode string) error {

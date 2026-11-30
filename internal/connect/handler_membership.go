@@ -2,7 +2,6 @@ package connect
 
 import (
 	"context"
-	"math"
 
 	"connectrpc.com/connect"
 
@@ -73,7 +72,7 @@ func (h *IdentityHandler) AcceptTenantInvitation(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	m, err := h.members.AcceptTenantInvitation(ctx, userID, req.Msg.Token)
+	m, err := h.members.AcceptTenantInvitation(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.Token)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -211,14 +210,11 @@ func (h *IdentityHandler) RestoreTenantMember(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	restored, err := h.members.RestoreTenantMember(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.GetTenantId(), req.Msg.GetUserId(), clientIP(req.Header()), clientUserAgent(req.Header()))
+	membership, err := h.members.RestoreTenantMember(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.GetTenantId(), req.Msg.GetUserId(), clientIP(req.Header()), clientUserAgent(req.Header()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.RestoreTenantMemberResponse{
-		Membership:            membershipToProto(restored.Membership),
-		AgentsLeftDeactivated: int32(min(restored.AgentsLeftDeactivated, math.MaxInt32)), // #nosec G115 -- bounded above
-	}), nil
+	return connect.NewResponse(&identitypb.RestoreTenantMemberResponse{Membership: membershipToProto(membership)}), nil
 }
 
 // TransferTenantOwnership hands the caller's ownership of a tenant to another
@@ -412,7 +408,7 @@ func (h *IdentityHandler) JoinTenantByDomain(
 		return nil, toConnectError(service.ErrUnauthenticated)
 	}
 
-	m, err := h.members.JoinTenantByDomain(ctx, userID, req.Msg.GetTenantId(), clientIP(req.Header()), clientUserAgent(req.Header()))
+	m, err := h.members.JoinTenantByDomain(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.GetTenantId(), clientIP(req.Header()), clientUserAgent(req.Header()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}

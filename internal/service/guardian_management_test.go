@@ -364,7 +364,7 @@ func TestGetManagedChildProfile_ReturnsStoredAccount(t *testing.T) {
 	ctx := context.Background()
 	f := newGuardianFixture(ctx, t)
 
-	child, err := f.svc.GetManagedChildProfile(ctx, f.guardian.ID, SessionSignIn{}, f.child.ID, strongPW, nil, "1.2.3.4", "agent/1.0")
+	child, err := f.svc.GetManagedChildProfile(ctx, f.guardian.ID, SessionSignIn{}, f.child.ID, strongPW, nil, "1.2.3.4", "non-human-identity/1.0")
 	if err != nil {
 		t.Fatalf("GetManagedChildProfile: %v", err)
 	}

@@ -19,7 +19,7 @@ import (
 
 // MembershipService implements the redesign's tenant-membership and
 // invitation RPCs: a tenant owner/admin invites people by email, an invited
-// person redeems a token to become a member, and admins list/manage
+// human redeems a token to become a member, and admins list/manage
 // invitations and members.
 //
 // Like DomainService it is project-scoped governance: every operation
@@ -58,12 +58,17 @@ var (
 	// window (GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT). Mapped to
 	// CodeResourceExhausted.
 	ErrInvitationRecipientLimited = errors.New("this address has been invited too often recently; try again later")
-	// ErrMemberSuspended refuses a person whose membership of the tenant an
+	// ErrMemberSuspended refuses a human whose membership of the tenant an
 	// owner or admin suspended (SuspendTenantMember) the ways back in that
 	// would lift it: accepting an invitation to the tenant and joining it
 	// by domain. Only RestoreTenantMember, or an operator's grant, lifts a
 	// suspension. Mapped to CodePermissionDenied.
 	ErrMemberSuspended = errors.New("your membership of this tenant is suspended; an owner or admin must restore it")
+	// ErrInviterMayNoLongerInvite refuses an invitation, to a tenant or to a
+	// project, whose inviter is gone or no longer holds a role that may give
+	// the invitation's role, so an invitation never gives more than the one
+	// who sent it still may. Mapped to CodePermissionDenied.
+	ErrInviterMayNoLongerInvite = fmt.Errorf("%w: the invitation's inviter may no longer give its role; ask an owner or admin to invite you again", ErrPermissionDenied)
 )
 
 // UserDirectory is the narrow user-lookup boundary MembershipService needs:
@@ -136,6 +141,10 @@ type MembershipService struct {
 	// notices sends a reset's notices off the request path
 	// (WithNoticeDispatch); nil sends them inline.
 	notices noticeDispatcher
+	// reach is the authority over a non-human identity that adding it to a
+	// tenant or raising its role there also needs (WithNonHumanIdentityReach);
+	// nil refuses both with ErrServiceUnavailable.
+	reach   NonHumanIdentityReach
 	nowFunc func() time.Time
 }
 
@@ -236,7 +245,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		return nil, err
 	}
 
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role}); err != nil {
 		return nil, err
 	}
 	if err := s.refuseManagedAddress(ctx, projectID, tenantID, normEmail); err != nil {
@@ -326,13 +335,16 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 // never here: once it is accepted, accepting it again returns its own
 // account's membership and nothing else, and any other caller, or a link
 // still pending, is refused.
-func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID, rawToken string) (*TenantMembership, error) {
+func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID string, signIn SessionSignIn, rawToken string) (*TenantMembership, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if callerID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
+		return nil, err
 	}
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
@@ -398,18 +410,20 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 		}
 		return nil, err
 	}
+	// No invitation gives ownership; one sent as owner before that rule is
+	// refused rather than honoured. Ownership moves only by transfer.
+	if inv.Role == RoleOwner {
+		s.logAcceptRefused(ctx, projectID, callerID, inv, "owner_invitation")
+		return nil, fmt.Errorf("%w: an invitation cannot give ownership; ask an owner to transfer it", ErrPermissionDenied)
+	}
 
-	m, changed, err := s.memberships.GrantMembership(ctx, &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  inv.TenantID,
-		UserID:    callerID,
-		Source:    MembershipSourceInvited,
-		Role:      inv.Role,
-		Status:    MembershipStatusActive,
-	})
+	m, changed, err := s.memberships.GrantInvitedMembership(ctx, inv, callerID, tenantInviterRule(ctx, inv))
 	if err != nil {
-		if errors.Is(err, ErrMemberSuspended) {
+		switch {
+		case errors.Is(err, ErrMemberSuspended):
 			s.logAcceptRefused(ctx, projectID, callerID, inv, "member_suspended")
+		case errors.Is(err, ErrInviterMayNoLongerInvite):
+			s.logAcceptRefused(ctx, projectID, callerID, inv, "inviter_may_no_longer_invite")
 		}
 		return nil, err
 	}
@@ -582,9 +596,9 @@ func (s *MembershipService) ListTenantMembers(ctx context.Context, callerID stri
 //
 // An account the tenant manages is removed with its account
 // (ManagedMemberStore.RemoveManaged): it is deactivated, keeping its id and
-// address, signed out everywhere, its pending set-up links revoked and its
-// agents deactivated, in the same transaction, and the ended sessions are
-// dropped from the session cache after it commits. It cannot remove itself
+// address, signed out everywhere and its pending set-up links revoked, in the
+// same transaction, and the ended sessions are dropped from the session cache
+// after it commits. Its non-human identities are not touched. It cannot remove itself
 // (ErrManagedAccount): it exists only as the tenant's.
 func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) error {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
@@ -594,7 +608,7 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return err
 	}
 	if targetUserID == callerID {
@@ -613,6 +627,9 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 	removed, err := s.memberships.RemoveMembership(ctx, projectID, tenantID, targetUserID)
 	if err != nil || removed == nil {
 		// Removing a membership that does not exist is a no-op.
+		return err
+	}
+	if err := s.forgetNonHumanIdentityTenantSessions(ctx, projectID, targetUserID); err != nil {
 		return err
 	}
 	s.auditMemberChange(ctx, audit.EventTenantMemberRemoved, callerID, removed, ip, userAgent)
@@ -639,9 +656,9 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 // nothing; a suspension is audited as EventTenantMemberSuspended.
 //
 // An account the tenant manages is also signed out everywhere, its access
-// tokens included, and its agents deactivated, in the suspension's
-// transaction (ManagedMemberStore.SuspendManaged); the ended sessions are
-// dropped from the session cache after it commits.
+// tokens included, in the suspension's transaction
+// (ManagedMemberStore.SuspendManaged); the ended sessions are dropped from the
+// session cache after it commits. Its non-human identities are not touched.
 func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
 	if err != nil {
@@ -650,7 +667,7 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return nil, err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return nil, err
 	}
 	if targetUserID == callerID {
@@ -665,6 +682,9 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 	}
 	m, changed, err := s.memberships.SuspendMembership(ctx, projectID, tenantID, targetUserID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.forgetNonHumanIdentityTenantSessions(ctx, projectID, targetUserID); err != nil {
 		return nil, err
 	}
 	if changed {
@@ -685,7 +705,7 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 // that is not an active or suspended member is ErrNotFound. Restoring an
 // active member returns the membership unchanged and records nothing; a
 // restore is audited as EventTenantMemberRestored, with the status it left.
-func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*RestoredMember, error) {
+func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
 	if err != nil {
 		return nil, err
@@ -693,7 +713,7 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return nil, err
 	}
-	if _, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: targetUserID}); err != nil {
 		return nil, err
 	}
 	if targetUserID == callerID {
@@ -703,12 +723,6 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if err != nil {
 		return nil, err
 	}
-	offAgents := 0
-	if managed {
-		if offAgents, err = s.deactivatedAgentsOf(ctx, projectID, targetUserID); err != nil {
-			return nil, err
-		}
-	}
 	m, changed, err := s.memberships.RestoreMembership(ctx, projectID, tenantID, targetUserID, RestoredByMember(callerID))
 	if err != nil {
 		return nil, err
@@ -716,40 +730,13 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if changed && managed {
 		s.logger.Info("managed_account_restored",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
-			zap.String("user_id", targetUserID), zap.Int("agents_left_deactivated", offAgents))
+			zap.String("user_id", targetUserID))
 		s.auditMemberChangeWith(ctx, audit.EventTenantMemberRestored, callerID, m, ip, userAgent,
-			map[string]any{"managed": true, "agents_left_deactivated": offAgents})
+			map[string]any{"managed": true})
 	} else if changed {
 		s.auditMemberChange(ctx, audit.EventTenantMemberRestored, callerID, m, ip, userAgent)
 	}
-	return &RestoredMember{Membership: m, AgentsLeftDeactivated: offAgents}, nil
-}
-
-// RestoredMember is what RestoreTenantMember left: the membership, and how
-// many of the member's agents stay deactivated. A suspension, removal or
-// reset of an account the tenant manages deactivates its agents, and a
-// restore does not bring them back: their owner reactivates each.
-type RestoredMember struct {
-	Membership            *TenantMembership
-	AgentsLeftDeactivated int
-}
-
-// deactivatedAgentsOf counts userID's deactivated agents.
-func (s *MembershipService) deactivatedAgentsOf(ctx context.Context, projectID, userID string) (int, error) {
-	if s.accounts == nil {
-		return 0, fmt.Errorf("%w: the member's agents cannot be read", ErrServiceUnavailable)
-	}
-	agents, err := listOwnedAgents(ctx, s.accounts.WithProject(projectID), userID)
-	if err != nil {
-		return 0, err
-	}
-	off := 0
-	for _, a := range agents {
-		if a.Status == StatusDeactivated {
-			off++
-		}
-	}
-	return off, nil
+	return m, nil
 }
 
 // memberChangeRef checks an owner or admin's request to change a member:
@@ -955,11 +942,43 @@ func (s *MembershipService) refuseHeldSession(ctx context.Context, projectID, ca
 	return refuseHeldSessionInProject(ctx, s.accounts, s.logger, projectID, callerID, signIn, s.nowFunc().UnixMilli())
 }
 
-// requireTenantAdmin is authorizeTenantAdmin over this service's stores.
+// requireTenantAdmin is authorizeTenantAdmin over this service's stores,
+// for a call that names no member.
 func (s *MembershipService) requireTenantAdmin(ctx context.Context, projectID, tenantID, callerID string, signIn SessionSignIn) (*TenantMembership, error) {
+	return s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{})
+}
+
+// requireTenantAdminOver is authorizeTenantAdmin over this service's
+// stores, for a call that does act to a member or to the tenant's ownership.
+func (s *MembershipService) requireTenantAdminOver(ctx context.Context, projectID, tenantID, callerID string, signIn SessionSignIn, act tenantAct) (*TenantMembership, error) {
 	return authorizeTenantAdmin(ctx, tenantAdminCheck{
 		memberships: s.memberships, tenants: s.tenants, users: s.users, accounts: s.accounts, logger: s.logger,
+		audit: s.audit, act: act,
 	}, projectID, tenantID, callerID, signIn)
+}
+
+// tenantAct is what a tenant-admin call does, for the rules that depend on
+// it: the member it acts on, if any, whether it moves the tenant's
+// ownership, the role it gives an account, if it gives one, and whether it
+// issues a credential. Every call that changes a role sets grant, and every
+// call that issues a credential sets credential, so the one check in
+// authorizeTenantAdmin covers each of them.
+type tenantAct struct {
+	member    string
+	ownership bool
+	// grant is the role the call gives (an invitation's, a managed
+	// account's, a role change's): never above the caller's own, and a
+	// non-human identity gives only the member role.
+	grant string
+	// credential reports that the call creates, sends again, re-issues,
+	// resets or redirects a credential, link or token for another account (a
+	// managed account's set-up or reset link). A non-human identity issues
+	// none: whoever runs it would hold a human's sign-in.
+	credential bool
+	// domain reports that the call registers, verifies or sets the joining of
+	// a tenant's email domain, which decides who may belong to the tenant and,
+	// for a first verifier, who owns it. A non-human identity does none.
+	domain bool
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -971,6 +990,10 @@ type tenantAdminCheck struct {
 	users       UserDirectory
 	accounts    Repository
 	logger      *zap.Logger
+	// audit records a refusal of a non-human identity's authority; nil
+	// records nothing.
+	audit *audit.Logger
+	act   tenantAct
 }
 
 // authorizeTenantAdmin is the rule every tenant-admin RPC of both the
@@ -1000,6 +1023,12 @@ func authorizeTenantAdmin(ctx context.Context, c tenantAdminCheck, projectID, te
 	caller, err := c.users.GetUserInProject(ctx, projectID, callerID)
 	if err != nil {
 		return nil, err
+	}
+	if err := c.refuseNonHumanAuthority(ctx, projectID, tenantID, caller); err != nil {
+		return nil, err
+	}
+	if roleRank(c.act.grant) > roleRank(m.Role) {
+		return nil, fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
 	}
 	var sessions Repository
 	if c.accounts != nil {
@@ -1045,17 +1074,22 @@ func normalizeInvitationEmail(emailAddr string) (string, error) {
 	return e, nil
 }
 
-// normalizeInvitationRole defaults a blank role to member and rejects an
-// unknown one. Only the three known roles may be granted via an invitation.
+// normalizeInvitationRole defaults a blank role to member and rejects any
+// other than member or admin. No invitation, and no managed account's
+// set-up, gives ownership, whoever asks: it moves only by
+// TransferTenantOwnership. Which of the two the inviter may give is
+// tenantAct.grant's rule.
 func normalizeInvitationRole(role string) (string, error) {
 	switch r := strings.TrimSpace(strings.ToLower(role)); r {
 	case "":
 		return RoleMember, nil
-	case RoleMember, RoleAdmin, RoleOwner:
+	case RoleMember, RoleAdmin:
 		return r, nil
+	case RoleOwner:
+		return "", fmt.Errorf("%w: an invitation cannot give ownership; transfer it with TransferTenantOwnership", ErrInvalidArgument)
 	default:
-		return "", fmt.Errorf("%w: role %q (want %q, %q or %q)",
-			ErrInvalidArgument, role, RoleMember, RoleAdmin, RoleOwner)
+		return "", fmt.Errorf("%w: role %q (want %q or %q)",
+			ErrInvalidArgument, role, RoleMember, RoleAdmin)
 	}
 }
 
@@ -1067,4 +1101,45 @@ func invitationGreeting(emailAddr string) string {
 		return emailAddr[:i]
 	}
 	return "there"
+}
+
+// refuseNonHumanAuthority holds a non-human identity that is a tenant's
+// owner or admin to what ADR-0025 lets it do there (G6): it acts as a member
+// while its project does not allow it an admin role, it never moves the
+// tenant's ownership, and it has authority over no other non-human
+// identity. On human members it acts as a human admin does.
+func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID, tenantID string, caller *User) error {
+	if !caller.IsNonHumanIdentity() {
+		return nil
+	}
+	refuse := func(reason string) error {
+		if c.audit != nil {
+			c.audit.Log(ctx, audit.EventTenantAdminRefused,
+				audit.WithActor(caller.ID), audit.WithTarget(c.act.member), audit.WithSuccess(false),
+				audit.WithDetails(map[string]any{"reason": reason, "tenant_id": tenantID}))
+		}
+		return ErrPermissionDenied
+	}
+	switch {
+	case !adminRolesAllowed(ctx):
+		return refuse("admin_roles_off")
+	case c.act.credential:
+		return refuse("non_human_credential")
+	case c.act.domain:
+		return refuse("non_human_domain")
+	case c.act.ownership:
+		return refuse("non_human_ownership")
+	case roleRank(c.act.grant) > roleRank(RoleMember):
+		return refuse("non_human_grant")
+	case c.act.member == "":
+		return nil
+	}
+	target, err := c.users.GetUserInProject(ctx, projectID, c.act.member)
+	if err != nil {
+		return err
+	}
+	if target.IsNonHumanIdentity() {
+		return refuse("non_human_target")
+	}
+	return nil
 }

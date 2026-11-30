@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -21,7 +20,11 @@ import (
 // Username accounts sign in through PasswordLogin with the username as the
 // identifier, like managed child accounts.
 func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, signIn SessionSignIn, username, name, role string) (*InviteResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "create_username_user"); err != nil {
 		return nil, err
 	}
 	scope := ProjectScopeFromContext(ctx)
@@ -39,11 +42,14 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 	if err := validateUsernameFormat(username); err != nil {
 		return nil, err
 	}
-	role, err := normalizeAssignableRole(role)
+	role, err = projectAdminActor(ctx, admin).assignableRole(role)
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name, err = NormalizeHumanName("name", name)
+	if err != nil {
+		return nil, err
+	}
 	if name == "" {
 		name = username
 	}
@@ -94,17 +100,4 @@ func (s *AdminService) CreateUsernameUser(ctx context.Context, actorID string, s
 		audit.WithDetails(map[string]any{"username": username, "role": role}),
 	)
 	return &InviteResult{User: user, TemporaryPassword: tempPassword}, nil
-}
-
-// normalizeAssignableRole is the one rule for the role an admin gives an
-// account it creates: admin, member or guest, member when unset.
-func normalizeAssignableRole(role string) (string, error) {
-	role = strings.ToLower(strings.TrimSpace(role))
-	if role == "" {
-		return "member", nil
-	}
-	if role != "admin" && role != "member" && role != "guest" {
-		return "", fmt.Errorf("%w: role must be admin|member|guest", ErrInvalidArgument)
-	}
-	return role, nil
 }

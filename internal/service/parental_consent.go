@@ -21,7 +21,7 @@ import (
 // "household" or "family". The caller's *relationship* to the child is
 // established by whatever upstream system routes the request. What this
 // surface guarantees is that the consenting adult is who they claim to be, to
-// a standard proportionate to consenting on another person's behalf — closing
+// a standard proportionate to consenting on another human's behalf — closing
 // the "an authenticated session is enough to consent" spoofing risk. Two
 // independent, server-enforced checks are BOTH required to grant:
 //
@@ -182,6 +182,9 @@ func (s *AuthService) GrantParentalConsent(
 	ctx context.Context,
 	consentingUserID string, signIn SessionSignIn, childUserID, policyVersion, stepUpPassword string, stepUpPasskey *PasskeyReauthentication, ip, userAgent string,
 ) (*ParentalConsentRecord, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), consentingUserID); err != nil {
+		return nil, err
+	}
 	if consentingUserID == "" {
 		return nil, ErrUnauthenticated
 	}

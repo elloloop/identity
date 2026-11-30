@@ -139,6 +139,8 @@ type connectMembershipStore struct {
 	upserted *service.TenantMembership
 	// active is what ListActiveTenantsForUser returns.
 	active []*service.UserTenant
+	// listed is what ListMembershipsForTenant returns.
+	listed []*service.TenantMembership
 	// changeErr, when set, is the store's answer to a change of a
 	// membership's status.
 	changeErr error
@@ -161,6 +163,13 @@ func (s *connectMembershipStore) GrantMembership(_ context.Context, m *service.T
 	return &cp, true, nil
 }
 
+func (s *connectMembershipStore) GrantInvitedMembership(ctx context.Context, inv *service.TenantInvitation, userID string, _ service.TenantInviterRule) (*service.TenantMembership, bool, error) {
+	return s.GrantMembership(ctx, &service.TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: service.MembershipSourceInvited, Role: inv.Role,
+	})
+}
+
 func (s *connectMembershipStore) GetMembership(_ context.Context, _, _, _ string) (*service.TenantMembership, error) {
 	return s.member, nil
 }
@@ -170,7 +179,7 @@ func (s *connectMembershipStore) ListMembershipsForUser(context.Context, string,
 }
 
 func (s *connectMembershipStore) ListMembershipsForTenant(context.Context, string, string) ([]*service.TenantMembership, error) {
-	return nil, nil
+	return s.listed, nil
 }
 
 // RemoveMembership mirrors the postgres store's last-owner rule for the one
@@ -192,7 +201,7 @@ func (s *connectMembershipStore) JoinByDomain(ctx context.Context, projectID, te
 
 // AddMember adds userID as an active member, unless member stands for them,
 // which is returned unchanged; changeErr, when set, is what it returns.
-func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID string) (*service.TenantMembership, bool, error) {
+func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantID, userID, grantedBy string) (*service.TenantMembership, bool, error) {
 	if s.changeErr != nil {
 		return nil, false, s.changeErr
 	}
@@ -201,7 +210,7 @@ func (s *connectMembershipStore) AddMember(_ context.Context, projectID, tenantI
 	}
 	m := &service.TenantMembership{
 		ID: "mem-" + userID, ProjectID: projectID, TenantID: tenantID, UserID: userID,
-		Source: service.MembershipSourceAdded, Role: service.RoleMember, Status: service.MembershipStatusActive,
+		Source: service.MembershipSourceAdded, Role: service.RoleMember, RoleGrantedBy: grantedBy, Status: service.MembershipStatusActive,
 	}
 	s.upserted = m
 	return m, true, nil
@@ -265,6 +274,10 @@ func (s *connectMembershipStore) TransferOwnership(_ context.Context, projectID,
 
 func (s *connectMembershipStore) ListActiveTenantsForUser(context.Context, string, string, string) ([]*service.UserTenant, error) {
 	return s.active, nil
+}
+
+func (s *connectMembershipStore) ListTenantRolesForUser(context.Context, string, string) ([]*service.TenantRole, error) {
+	return nil, nil
 }
 
 // MatchTenantMemberPhones returns phoneMatches for the tenant phoneTenant,
@@ -438,8 +451,10 @@ func TestVerifyDomain_Handler_Success(t *testing.T) {
 	if resp.Msg.Domain.GetStatus() != service.DomainStatusVerified {
 		t.Fatalf("status = %q, want verified", resp.Msg.Domain.GetStatus())
 	}
-	if members.upserted == nil || members.upserted.Role != service.RoleOwner {
-		t.Fatalf("caller was not made an owner: %+v", members.upserted)
+	// The caller already owns the tenant, so verifying gives them nothing:
+	// ownership is granted only to the first verifier of a tenant with none.
+	if members.upserted != nil {
+		t.Fatalf("an existing owner's membership was rewritten: %+v", members.upserted)
 	}
 	if tenants.tenant.Status != service.TenantStatusClaimed {
 		t.Fatalf("tenant status = %q, want claimed", tenants.tenant.Status)

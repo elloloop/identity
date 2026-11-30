@@ -22,6 +22,9 @@ import (
 // recovery hold binds is refused (RecoveryHoldError): a passkey it
 // registered would outlast the hold.
 func (s *AuthService) BeginPasskeyRegistration(ctx context.Context, userID string, signIn SessionSignIn, deviceName string, enrolment bool) (string, string, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return "", "", err
+	}
 	// Refused at BEGIN, not only at completion: this call persists a
 	// challenge row, and the anonymous retention sweep does not reach the
 	// challenge tables (no FK to users), so an anonymous caller could
@@ -82,7 +85,7 @@ func (s *AuthService) BeginPasskeyRegistration(ctx context.Context, userID strin
 		Challenge:     challengeB64,
 		UserID:        userID,
 		ChallengeType: "registration",
-		ExpiresAt:     now + int64(s.cfg.PasskeyChallengeExpirySeconds)*1000,
+		ExpiresAt:     now + s.cfg.PasskeyChallengeExpiry().Milliseconds(),
 		CreatedAt:     now,
 	})
 	if err != nil {
@@ -128,6 +131,9 @@ func (s *AuthService) VerifyPasskeyEnrolmentTicket(ctx context.Context, ticket s
 // the response shape is exactly what a session-authenticated completion
 // returns. Refused like BeginPasskeyRegistration during a recovery hold.
 func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID string, signIn SessionSignIn, challengeID, credentialJSON, deviceName string, issueSession bool, ipAddr, userAgent string) (*PasskeyInfo, *LoginResult, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, nil, err
+	}
 	if challengeID == "" || credentialJSON == "" {
 		return nil, nil, fmt.Errorf("%w: challenge_id and credential_json are required", ErrInvalidArgument)
 	}
@@ -339,7 +345,7 @@ func (s *AuthService) BeginPasskeyLogin(ctx context.Context, email string) (stri
 	nodeID, err := s.repo(ctx).CreatePasskeyChallenge(ctx, &PasskeyChallengeRecord{
 		Challenge:     challengeB64,
 		ChallengeType: "authentication",
-		ExpiresAt:     now + int64(s.cfg.PasskeyChallengeExpirySeconds)*1000,
+		ExpiresAt:     now + s.cfg.PasskeyChallengeExpiry().Milliseconds(),
 		CreatedAt:     now,
 	})
 	if err != nil {

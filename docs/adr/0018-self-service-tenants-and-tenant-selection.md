@@ -350,9 +350,10 @@ ways, both audited; neither changes any other member's role.
   guard stops a removal, not an account being deleted, deactivated or merged
   away. A tenant whose owners cannot sign in has no owner, but it is still
   governed while an admin both can sign in and holds an active membership:
-  that admin can invite a new owner (`CreateTenantInvitation` with
-  `role = "owner"`). Once no owner or admin both can sign in and holds an
-  active membership, nobody can invite, register a domain or transfer.
+  that admin governs it, though it cannot make an owner, since no invitation
+  gives ownership. Once no owner or admin both can
+  sign in and holds an active membership, nobody can invite, register a
+  domain or transfer.
   `AdminRecoverTenantOwnership(project_id, tenant_id, user_id, reason)`,
   with the operator secret (or a `tenant_operator` credential of the
   tenant's project), makes an account that could own a tenant (the
@@ -411,9 +412,11 @@ retry, like the losing call of two racing transfers, is refused as the
 caller not being an owner; a client that lost the response reads the
 tenant's members to see where ownership stands.
 
-That only an owner may transfer does not yet keep the owner role from a
-tenant's admins: an admin can invite an owner, themselves included, and
-can remove an owner who is not the last (issue #657).
+No invitation, and no managed account's set-up, gives ownership, whoever
+sends it (`INVALID_ARGUMENT`): ownership moves only by
+`TransferTenantOwnership`. Either gives at most the role the inviter holds in
+the tenant, and a non-human identity gives only the member role. That an
+admin can remove an owner who is not the last is still open (issue #657).
 
 ### Joining by domain
 

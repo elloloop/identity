@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -27,15 +26,16 @@ import (
 // closed, an unset mode and any configured deny layer refuse with
 // ErrAccessNotAllowed.
 //
-// A username is a public handle the person chooses, so a taken one is
-// reported as taken (ErrAlreadyExists) rather than hidden behind a decoy:
-// the person has to pick another. That tells a caller whether a username
-// exists in the project, managed child usernames included, so how much anyone
-// can learn is bounded three ways: the per-IP signup limit, the per-username
-// throttle, and a per-IP budget of "taken" answers (GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP)
-// after which every UsernameSignup from that IP is refused as throttled,
-// available name or not, until the window ends. A date of birth that falls in the child
-// band is refused — a child's username account is a guardian's to create
+// A username is a public handle the human chooses, so a taken one is reported
+// as taken (ErrAlreadyExists) rather than hidden behind a decoy: the human has
+// to pick another. That tells a caller whether a username exists in the
+// project, managed child usernames included, so how much anyone can learn is
+// bounded three ways: the per-IP signup limit, the per-username throttle, and
+// a per-IP budget of "taken" answers
+// (GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP) after which every UsernameSignup
+// from that IP is refused as throttled, available name or not, until the
+// window ends. A date of birth that falls in the child band is refused — a
+// child's username account is a guardian's to create
 // (CreateManagedChildAccount), with consent.
 func (s *AuthService) UsernameSignup(ctx context.Context, username, password, name string, dateOfBirthMs *int64, market, ipAddr string) (*LoginResult, error) {
 	if !s.cfg.AuthAllowLocal {
@@ -53,6 +53,10 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	}
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
+	}
+	name, err := NormalizeHumanName("name", name)
+	if err != nil {
+		return nil, err
 	}
 	ctx, policyErr := s.activeProjectPolicyContext(ctx)
 	if policyErr != nil {
@@ -111,7 +115,6 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	if err != nil {
 		return nil, fmt.Errorf("hashing password: %w", err)
 	}
-	name = strings.TrimSpace(name)
 	if name == "" {
 		name = username
 	}

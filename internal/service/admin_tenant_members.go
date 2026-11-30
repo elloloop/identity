@@ -10,15 +10,15 @@ import (
 )
 
 // AdminAddTenantMember makes userID an active member of a tenant of the
-// project (role member, source added), as an operator adds a person without
+// project (role member, source added), as an operator adds a human without
 // an invitation. The tenant must be claimed or suspended (requireGovernable)
-// and userID an account of the project. A person who already holds an
+// and userID an account of the project. A human who already holds an
 // active membership, of any role and source, keeps it: it is returned
 // unchanged and nothing is recorded, before the account is judged, so the
 // call never lowers a role and a retry gets the first answer. A membership
 // through the email's domain therefore stays bound to that domain. Anyone
-// else must be an active, signed-up person with a verified email
-// (requireEligibleTenantMember). A person the tenant suspended or removed is
+// else must be an active, signed-up human with a verified email
+// (requireEligibleTenantMember). A human the tenant suspended or removed is
 // ErrMemberRefusedByTenant, decided where the membership is written
 // (MembershipStore.AddMember): an operator does not override the tenant's
 // owners and admins. caller presents the admin secret or a tenant_operator
@@ -60,7 +60,7 @@ func (s *ControlPlaneAdminService) AdminAddTenantMember(ctx context.Context, cal
 	if err := requireEligibleTenantMember(user); err != nil {
 		return nil, err
 	}
-	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, userID)
+	m, added, err := s.memberships.AddMember(ctx, projectID, tenantID, userID, OperatorActorID)
 	switch {
 	case errors.Is(err, ErrMemberSuspended), errors.Is(err, ErrRemovedFromTenant):
 		return nil, ErrMemberRefusedByTenant

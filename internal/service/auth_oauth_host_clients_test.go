@@ -82,7 +82,7 @@ func TestHostedOAuth_HostClient_StartAndCallbackUseTheSameClient(t *testing.T) {
 		assert.Contains(t, begin.AuthorizationURL, "client_id="+tc.clientID, tc.callback)
 
 		cb, err := svc.CompleteHostedOAuth(ctx, oauthProviderGitHub, "code-from-github",
-			stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+			stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 		require.NoError(t, err, tc.callback)
 		require.NotEmpty(t, cb.Code)
 

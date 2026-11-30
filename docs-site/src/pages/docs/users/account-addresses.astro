@@ -19,7 +19,7 @@ import { Code } from "astro-expressive-code/components";
   <h2>Which accounts a project has, and who creates them</h2>
   <p>
     A project has two kinds of sign-in account, and chooses for each who
-    creates it (<a href="/identity/docs/users/agent-accounts">agent accounts</a>,
+    creates it (<a href="/identity/docs/users/non-human-identities">non-human identities</a>,
     which cannot sign in, are created by their owner):
   </p>
   <ul>
@@ -122,7 +122,7 @@ import { Code } from "astro-expressive-code/components";
     <li>
       An admin creates one with <code>CreateUser</code>, setting
       <code>username</code> instead of <code>email</code>. The response carries
-      a temporary password to hand to the person.
+      a temporary password to hand to the human.
     </li>
     <li>
       A username is 3–32 lowercase letters, digits, <code>_</code>,
@@ -234,7 +234,7 @@ import { Code } from "astro-expressive-code/components";
     </li>
     <li>
       New usernames may not contain <code>-at-</code>, so no new username can
-      take the address another person's email derives to. Usernames created
+      take the address another human's email derives to. Usernames created
       before this rule keep working as they are.
     </li>
     <li>Anonymous accounts get no address until they are upgraded.</li>
@@ -246,7 +246,7 @@ import { Code } from "astro-expressive-code/components";
       derived from the account's id instead.
     </li>
     <li>
-      An email-derived address contains the person's email. Treat it with the
+      An email-derived address contains the human's email. Treat it with the
       same visibility rules as the email, and never as proof of it.
     </li>
   </ul>
@@ -268,8 +268,8 @@ import { Code } from "astro-expressive-code/components";
     replaced behind the account's back, and changing the project's domain
     leaves issued addresses as they were. An address does follow a change of
     the identifier it came from, so it never goes on spelling out a name or
-    mailbox the person gave up: an email account's follows a change of email
-    the person confirmed; one SCIM writes to another mailbox releases the
+    mailbox the human gave up: an email account's follows a change of email
+    the human confirmed; one SCIM writes to another mailbox releases the
     address, and the account gets the new one at its first session after the
     new email is verified; and a managed child's follows
     its guardian's rename. A project
@@ -280,7 +280,7 @@ import { Code } from "astro-expressive-code/components";
     at the next sign-in.
   </p>
   <p>
-    An <a href="/identity/docs/users/agent-accounts">agent account</a> never
+    An <a href="/identity/docs/users/non-human-identities">non-human identity</a> never
     gets an address: it has no email or username to spell one from, and it
     never signs in.
   </p>

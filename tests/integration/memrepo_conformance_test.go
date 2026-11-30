@@ -25,5 +25,14 @@ func TestMemRepo_Conformance(t *testing.T) {
 		NewRepo: func(t *testing.T) service.Repository {
 			return NewMemRepo()
 		},
+		SeedInvitation: func(t *testing.T, repo service.Repository, inv service.InvitationRecord) string {
+			t.Helper()
+			mem := repo.(*MemRepo)
+			mem.mu.Lock()
+			defer mem.mu.Unlock()
+			inv.NodeID = mem.nextID()
+			mem.invitations[inv.NodeID] = &inv
+			return inv.NodeID
+		},
 	})
 }

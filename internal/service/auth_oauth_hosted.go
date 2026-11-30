@@ -16,7 +16,7 @@ import (
 
 // OAuthOneTimeCodeTTL bounds how long the hosted-callback one-time code
 // is valid for. A web app redeems it on the very next page load after the
-// 302 to return_to; an app using the code page waits for the person to
+// 302 to return_to; an app using the code page waits for the human to
 // copy the code from the page and paste it in, which a minute covers when,
 // as intended, the browser and the app are on the same desk. A tight window
 // limits the replay surface. Not config-knobbed: a deployer-tunable here

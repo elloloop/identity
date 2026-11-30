@@ -115,7 +115,7 @@ suite (email, productivity tools).
 - An owner hands a tenant on to another member with
   `TransferTenantOwnership`, becoming an admin. When no owner can act but
   an admin both can sign in and holds an active membership, the admin
-  invites a new owner; once no owner or admin who is a person both can sign
+  invites a new owner; once no owner or admin who is a human both can sign
   in and holds an active membership, an operator appoints one with
   `AdminRecoverTenantOwnership` (ADR-0018, Ownership).
 - An owner or admin makes a member an admin, or an admin a member, with
@@ -136,13 +136,13 @@ suite (email, productivity tools).
   2. **Invitation** — a tenant admin invites someone by email
      (`InviteUser` / `AcceptInvitation`, backed by `tenant_invitations`).
   3. **Joining by domain** — once a tenant admin turns it on for a verified
-     domain (`SetDomainJoin`), a person on that domain who is in no tenant
+     domain (`SetDomainJoin`), a human on that domain who is in no tenant
      of it finds the tenant (`ListJoinableTenants`) and joins it as a
      domain member (`JoinTenantByDomain`) without an invitation: someone
      left in the domain's latent tenant when a different tenant verified
      the domain, someone whose email moved onto the domain after signup, or
      someone whose membership ended (ADR-0018, Joining by domain). A
-     person an owner or admin removed (`RemoveTenantMember`) cannot join
+     human an owner or admin removed (`RemoveTenantMember`) cannot join
      this way until an invitation or an operator's grant lets them back
      in (`tenant_member_removals`), and a suspended one cannot until they
      are restored.
@@ -256,7 +256,7 @@ an opaque cursor, 50 by default and at most 200), and suspended and restored
 with `AdminSuspendTenant` and `AdminRestoreTenant` (each with a reason the
 audit trail keeps), and given an owner again with
 `AdminRecoverTenantOwnership` once none of its owners or admins who is a
-person both can sign in and holds an active membership (also with a
+human both can sign in and holds an active membership (also with a
 reason). They authenticate via the `GATEWAY_ADMIN_API_SECRET`
 shared secret rather than a user token. With the secret empty (the default) those RPCs return
 `CodeUnimplemented`, so a deployer who never sets it cannot reach them. The
@@ -279,9 +279,9 @@ admin, under `AdminRecoverTenantOwnership`'s rules, so it never overrides or
 lowers people who can govern. `AdminAddTenantMember`, with either
 credential, adds an active member to any claimed or suspended tenant of the
 project, governed ones included, without their owners' invitation; it never
-changes a membership already active, nor lets back in a person the tenant
+changes a membership already active, nor lets back in a human the tenant
 suspended or removed. So whoever holds a credential can put any signed-up
-person of the project into any of its tenants: mint one only for a service
+human of the project into any of its tenants: mint one only for a service
 trusted with that, and revoke it if it leaks. A credential
 restores a suspended tenant a credential created even when nobody governs
 it; every other restore still needs a creator, owner or admin. It is read
@@ -453,7 +453,7 @@ all serving replicas before accepting presence-aware writes: older replicas
 interpret epoch zero as missing and cannot enforce its set-once semantics.
 Downgrading removes that marker and makes an epoch-zero DOB unknown again;
 stop completion/signup writes during rollback. Existing nonzero dates survive
-both directions. DOB presence changes revoke agent authority just like date
+both directions. DOB presence changes revoke non-human identity authority just like date
 changes.
 
 `GATEWAY_AGEGATE_REQUIRE_DOB` (with `GATEWAY_AGEGATE_ENABLED`) makes a date
@@ -900,10 +900,10 @@ account is a `users` row with `managed_by_tenant_id` set; its set-up link is a
 `tenant_invitations` row with its `user_id`, which never admits a sign-up or
 acceptance by email.
 
-A managed account's access tokens carry `managed: true` and, with every token of an agent it owns, last
+A managed account's access tokens carry `managed: true` and, with every token of a non-human identity it owns, last
 `GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS` (default 60, never more than 60
 whether or not managed accounts are enabled, never longer than
-`GATEWAY_JWT_EXPIRY_SECONDS`; an agent with no owner gets it too),
+`GATEWAY_JWT_EXPIRY_SECONDS`; a non-human identity with no owner gets it too),
 so a service that verifies access tokens itself stops honouring one within a
 minute of the account's suspension, removal or reset; the refresh that
 follows checks the account's standing in its tenant and is refused. Calls
@@ -939,10 +939,10 @@ its own admin UI on them without putting the secret in a browser.
 
 ## Project console
 
-A project's settings decide how its users authenticate, and the person who
-owns a project is often not the person who operates the server. The console
+A project's settings decide how its users authenticate, and the human who
+owns a project is often not the human who operates the server. The console
 ([ADR-0022](./adr/0022-project-console-and-project-members.md)) is how that
-person manages their project, and its users, without the admin secret, which
+human manages their project, and its users, without the admin secret, which
 reaches every project. It is off unless `GATEWAY_CONSOLE_ENABLED` is set,
 needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 
@@ -959,8 +959,8 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
     `login.require_2fa`) govern console accounts; there is no second sign-in
     system.
   - The console RPCs accept a token only on a request that resolved to the
-    developer project, and only from an active person with a verified email:
-    not an agent, an anonymous account or a tenant-managed one.
+    developer project, and only from an active human with a verified email:
+    not a non-human identity, an anonymous account or a tenant-managed one.
 - **The page** at `/console/` is served only on a request that resolved to
   the developer project: by its auth domain, or by `?project_key=` with its
   publishable key. Its options carry that key and it sends `X-Project-Key`
@@ -976,6 +976,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
   | `max_projects_per_account` | `10` | 1 to 100. |
   | `owner_admission` | `["invitation", "existing_account"]` | How an operator may appoint an owner: `invitation`, `verified_email`, `existing_account`. |
   | `owner_user_actions` | all except `delete` | What an owner may do to a project's users: `invite`, `deactivate`, `reactivate`, `send_password_reset`, `set_role`, `delete`. |
+  | `owner_non_human_identity_actions` | all except `delete` | What an owner may do to a project's non-human identities: `create`, `update`, `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`, `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. A list of its own, so a host can allow users and refuse credentials, or the reverse. |
   | `owner_editable_settings` | the list below | Sections owners may edit. Never `oauth`, `assurance` or `console`. |
   | `reauthentication_max_age_seconds` | `900` | 60 to 3600. |
 
@@ -997,7 +998,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
   removes either (`AdminRemoveProjectMember`). They authorize as every
   operator RPC does: the admin secret, or a platform admin's token, whose
   account is then the actor of what the call records.
-  - `existing_account`: an active, verified person of the developer project
+  - `existing_account`: an active, verified human of the developer project
     becomes an owner at once.
   - `invitation`: an account invitation of the developer project, the
     machinery `InviteUser` and `AcceptInvitation` already are, with a pending
@@ -1039,11 +1040,38 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
     password hash, a second-factor seed, a passkey or a provider's token. An
     account a guardian manages shows its id, username, role and status
     alone.
+- **Members manage the project's non-human identities**
+  (`ListProjectNonHumanIdentities`, `GetProjectNonHumanIdentity`,
+  `CreateProjectNonHumanIdentity`, `UpdateProjectNonHumanIdentity`,
+  `DeactivateProjectNonHumanIdentity`, `ReactivateProjectNonHumanIdentity`,
+  `DeleteProjectNonHumanIdentity`, `TransferProjectNonHumanIdentity`,
+  `AddProjectNonHumanIdentityKey`, `ListProjectNonHumanIdentityKeys`,
+  `RevokeProjectNonHumanIdentityKey`, `ListProjectNonHumanIdentitySessions`,
+  `RevokeProjectNonHumanIdentitySessions`, `SetProjectNonHumanIdentityRole`,
+  `SetProjectNonHumanIdentityAllowedNetworks`,
+  `SuspendProjectNonHumanIdentities`).
+  - Each calls the method the owner's and the operator's RPCs call, through
+    the same authorization (`authorizeNonHumanIdentity`), as a console
+    caller: membership of the target project is the authority, the audit
+    actor is the console account, and an identity is created for a human of
+    the project the call names (`owner_user_id` is required).
+  - A write needs its action in `owner_non_human_identity_actions` and a
+    sign-in within `reauthentication_max_age_seconds`. Adding a key also
+    needs a session that proved a second factor, a sign-in within the
+    stricter of that window and the project's
+    `non_human_identities.enrollment_reauth_max_age_seconds`, and no
+    recovery hold. The key is the public half only (PEM or base64 DER,
+    Ed25519 or ECDSA P-256); nothing a human could sign in with is ever
+    returned.
+  - The kill switch suspends the project's identities or one owner's; the
+    console never suspends a tenant's (`INVALID_ARGUMENT`).
+  - `ListProjectNonHumanIdentities` returns `allowed_actions`, so a client
+    offers only what the server accepts.
 - **The operator's path is unchanged.** `AdminCreateProject`,
   `UpsertProjectConfig` and the other admin-secret RPCs work as before, on
   every project, console-created ones and the developer project included.
-- **Agent authority.** A change to the `console` section revokes no agent
-  machine or agent authorization (postgres `0076`, SQLite `0037`): only the
+- **Non-human identity authority.** A change to the `console` section revokes no non-human identity
+  authorization (postgres `0076`, SQLite `0037`): only the
   console reads it.
 
 ## Recovery emails
@@ -1076,9 +1104,9 @@ default; a control-plane project's `config_json` only).
   factor or its recovery codes, a passkey or a linked identity provider,
   change the password or the primary email, end the account's other
   sessions, or delete the account. Nor does it hand out access that would
-  outlast the hold, from any seat the account holds: it connects no agent or
-  agent machine, approves no non-human identity key, registers or changes no
-  OAuth client, takes or uses no guardian's control over a child, gives no agent away,
+  outlast the hold, from any seat the account holds: it connects no non-human identity,
+  approves no non-human identity key, registers or changes no
+  OAuth client, takes or uses no guardian's control over a child, gives no non-human identity away,
   changes no tenant's members or roles (domains included), and, as a project
   admin, adds, merges or reactivates no account and sets no role or other
   account's password. So whoever got into one recovery mailbox can neither
@@ -1161,7 +1189,7 @@ credential has a budget per tenant
 ## Onboarding flows
 
 Every signup creates a `User` inside the resolved project's data plane,
-keyed by email (one identity per person per project — ADR-0003). The repo
+keyed by email (one identity per human per project — ADR-0003). The repo
 layer writes the user under the project scope; there is no separate
 storage-layer "tenant member" registration step in the redesigned model.
 
@@ -1180,16 +1208,16 @@ operator's `AdminAddTenantAdmin` grant, or by an operator's
 whose materialised `status` is authoritative over derived membership.
 The page a tenant invitation's email links to reads the invitation by its
 token with `GetTenantInvitation`, which needs no session and changes
-nothing, to say who invites the person where and whether their address
+nothing, to say who invites the human where and whether their address
 already has an account.
 Where a tenant admin has turned joining on for a verified domain
-(`SetDomainJoin`), a person on that domain who is in no tenant of it (left
+(`SetDomainJoin`), a human on that domain who is in no tenant of it (left
 in the domain's latent tenant when a different tenant verified the domain,
 moved onto the domain after signup, or whose membership ended) joins with
 `JoinTenantByDomain`, which writes a `domain` membership like the one
 signup would have. `RemoveTenantMember` records the removal in
 `tenant_member_removals`, and while that record stands neither a join nor
-auto-formation makes the person a member again; any of the explicit grants
+auto-formation makes the human a member again; any of the explicit grants
 above deletes it. `SuspendTenantMember` keeps the row at status `suspended`:
 neither a join nor an accepted invitation lifts that, and an email leaving
 the domain does not end it. `RestoreTenantMember`, checked against the
@@ -1548,7 +1576,7 @@ before you ship.
     - **An app may bind the one-time code with its own PKCE pair; the
       code page shows only bound codes.** An app that cannot take the
       redirect (a CLI on a remote server) returns to identity's own
-      `/auth/code`, which shows the code for the person to paste. A code
+      `/auth/code`, which shows the code for the human to paste. A code
       shown on a screen and copied through a clipboard is more exposed
       than one consumed by a redirect, so the app sends
       `code_challenge` (S256 only) to `/oauth/start`, the challenge rides
@@ -1561,7 +1589,7 @@ before you ship.
       or path variant led the browser there. The page sits on identity's
       origin and anyone can link to it, so it shows the app's `state`
       only as 16-64 lowercase hex characters, an alphabet no one can
-      write instructions in. Because a person is asked to hand over what
+      write instructions in. Because a human is asked to hand over what
       it shows, the page is opt-in by name, host by host: it shows a code
       only where an allowlist entry names it exactly for the scheme and
       host the request reached (an origin, prefix or wildcard entry that
@@ -1570,10 +1598,10 @@ before you ship.
       opt-in holds however `return_to` spelled the host and whichever
       host the sign-in started on. `/oauth/start` repeats the checks for
       a return to its own hostname so the app hears of a mistake before
-      the person signs in: the exact entry, a challenge, and a state the
+      the human signs in: the exact entry, a challenge, and a state the
       page shows. PKCE stops
       anyone who sees a code from using it, but not whoever started the
-      sign-in, who holds the verifier: a person talked into signing in
+      sign-in, who holds the verifier: a human talked into signing in
       through someone else's start URL and handing the code over gives
       away their account. That consent-phishing risk is the one every
       copy-and-paste or device-code sign-in carries. Its mitigations are
@@ -1612,9 +1640,9 @@ before you ship.
       the bridge a pure transport adapter rather than re-implementing the
       middleware twice. The exceptions are `GetManagedChildAuthorization` (its independent
       `GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP` budget), the directory reads
-      (`LookupUsers`, `MatchTenantMemberPhones`), the tenant
-      operations called with a `tenant_operator` credential, and the agent
-      machine calls (see `docs/embedding.md`): the bridge charges them
+      (`LookupUsers`, `MatchTenantMemberPhones`) and the tenant
+      operations called with a `tenant_operator` credential
+      (see `docs/embedding.md`): the bridge charges them
       against the same per-IP limiters the HTTP chain uses, so each budget
       holds whichever transport a caller picks.
 
@@ -1719,7 +1747,7 @@ before you ship.
       admin grant.** A passwordless login resolves into the request's
       project (the project-resolution middleware), so the auto-created
       user is created *inside that project's data plane* — one identity
-      per person per project (ADR-0003). Auto-create does **not** grant
+      per human per project (ADR-0003). Auto-create does **not** grant
       tenant membership: the user belongs to a Tenant only by deriving
       from a verified email domain (ADR-0004) or by a `tenant_memberships`
       row written via invitation (§13), admin grant or creating the tenant
@@ -1762,9 +1790,9 @@ If any of those needs to change, update this document in the same
 commit as the code change so the next reader sees them in sync.
 
 
-## Retry-safe agent creation
+## Retry-safe non-human identity creation
 
-An owner activating an agent may lose the `CreateAgent` response. Optional
+An owner activating a non-human identity may lose the `CreateNonHumanIdentity` response. Optional
 `client_request_id` on that RPC recovers the same subject instead of creating
 another. The request key is scoped by project and authenticated caller, and
 bound to the normalized name, avatar and resolved owner. Storage atomically

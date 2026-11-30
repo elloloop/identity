@@ -137,6 +137,9 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	if user == nil {
 		return nil, errors.New("user not found")
 	}
+	if user.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
+	}
 
 	// Repository.UpdateUser takes field-name keys (matching the canonical
 	// Repository.UpdateUser pattern used by AuthService for OAuth upserts
@@ -148,7 +151,11 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	minimizeChild := s.minorData.BlocksChildFor(ctx, user)
 
 	patch := map[string]any{"updated_at": s.nowMs()}
-	if n := strings.TrimSpace(name); n != "" {
+	n, err := NormalizeHumanName("name", name)
+	if err != nil {
+		return nil, err
+	}
+	if n != "" {
 		patch["name"] = n
 	}
 	if a := strings.TrimSpace(avatarURL); a != "" {
@@ -167,7 +174,7 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	if err != nil || updated == nil {
 		// Fallback: apply patch on the pre-update snapshot so callers
 		// still see their submitted values even if the re-fetch races.
-		if n := strings.TrimSpace(name); n != "" {
+		if n != "" {
 			user.Name = n
 		}
 		if a := strings.TrimSpace(avatarURL); a != "" && !minimizeChild {
@@ -182,6 +189,13 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 func (s *ProfileService) ListMySessions(ctx context.Context, userID string) ([]*Session, error) {
 	if userID == "" {
 		return nil, errors.New("user_id is required")
+	}
+	identity, ok, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return s.listOwnNonHumanIdentitySessions(ctx, identity, "")
 	}
 
 	nodes, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken,
@@ -210,16 +224,27 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 	if sessionID == "" {
 		return errors.New("session_id is required")
 	}
+	identity, ok, err := selfNonHumanIdentity(ctx, s.repo(ctx), userID)
+	if err != nil {
+		return err
+	}
+	if ok {
+		ended, err := s.revokeOwnNonHumanIdentitySessions(ctx, identity, sessionID)
+		if err == nil && ended == 0 {
+			return fmt.Errorf("%w: session not found", ErrNotFound)
+		}
+		return err
+	}
 
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeRefreshToken, sessionID)
 	if err != nil {
 		return fmt.Errorf("fetch session: %w", err)
 	}
 	if node == nil {
-		return errors.New("session not found")
+		return fmt.Errorf("%w: session not found", ErrNotFound)
 	}
 	if pstr(node.Payload, rfUserID) != userID {
-		return errors.New("session does not belong to you")
+		return fmt.Errorf("%w: session not found", ErrNotFound)
 	}
 	if signIn.SessionID == "" || pstr(node.Payload, rfSID) != signIn.SessionID {
 		if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
@@ -245,19 +270,23 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 // password confirmation. Refused (RecoveryHoldError) to a session a recovery
 // hold binds, which may end only itself.
 func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, signIn SessionSignIn, password string) (int, error) {
-	if password == "" {
-		return 0, errors.New("password confirmation required")
-	}
 	if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
 		return 0, err
 	}
-
 	userNode, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return 0, fmt.Errorf("fetch user: %w", err)
 	}
 	if userNode == nil {
 		return 0, errors.New("user not found")
+	}
+	// A non-human identity has no password to confirm with; ending its own
+	// sessions gives nobody anything.
+	if caller := userFromNode(userNode); caller.IsNonHumanIdentity() {
+		return s.revokeOwnNonHumanIdentitySessions(ctx, caller, "")
+	}
+	if password == "" {
+		return 0, errors.New("password confirmation required")
 	}
 	pwHash := pstr(userNode.Payload, ufPasswordHash)
 	if pwHash == "" || !passwords.Verify(password, pwHash) {
@@ -340,13 +369,12 @@ func (s *ProfileService) DeletePasskey(ctx context.Context, userID string, signI
 	if err != nil {
 		return fmt.Errorf("find passkey: %w", err)
 	}
-	if len(nodes) == 0 {
-		return errors.New("passkey not found")
+	// Another account's passkey reads exactly as one that does not exist,
+	// so the answer says nothing about whose a credential is.
+	if len(nodes) == 0 || pstr(nodes[0].Payload, pkfUserID) != userID {
+		return fmt.Errorf("%w: passkey not found", ErrNotFound)
 	}
 	cred := nodes[0]
-	if pstr(cred.Payload, pkfUserID) != userID {
-		return errors.New("passkey does not belong to you")
-	}
 
 	op := graph.Operation{Type: graph.OpDeleteNode, TypeID: typePasskeyCredCred, NodeID: cred.NodeID}
 	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), actorStr(userID), []graph.Operation{op}); err != nil {

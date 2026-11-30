@@ -39,7 +39,7 @@ func (s *ControlPlaneAdminService) AdminAppointProjectOwner(ctx context.Context,
 }
 
 // AdminListProjectMembers returns a project's console members and the
-// appointments still waiting on a person: invitations not yet accepted,
+// appointments still waiting on a human: invitations not yet accepted,
 // expired ones included, and claims nobody has redeemed.
 func (s *ControlPlaneAdminService) AdminListProjectMembers(ctx context.Context, caller OperatorCredentials, projectID string) ([]*ProjectMemberAccount, []*OwnerAdmission, error) {
 	ctx, err := s.authorizeProjectMembers(ctx, caller, operatorRead)
@@ -50,7 +50,7 @@ func (s *ControlPlaneAdminService) AdminListProjectMembers(ctx context.Context, 
 }
 
 // AdminRemoveProjectMember ends a console account's membership of a project
-// (userID), or withdraws an appointment still waiting on a person
+// (userID), or withdraws an appointment still waiting on a human
 // (admissionID); exactly one is named. A withdrawn invitation's link stops
 // working.
 func (s *ControlPlaneAdminService) AdminRemoveProjectMember(ctx context.Context, caller OperatorCredentials, projectID, userID, admissionID string) error {

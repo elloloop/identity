@@ -196,7 +196,7 @@ import { Code } from "astro-expressive-code/components";
   <h2 id="phone-match">Match phone numbers against a tenant's members</h2>
   <p>
     <code>MatchTenantMemberPhones</code> answers which members of a tenant
-    hold any of a set of phone numbers, such as a person's contacts, without
+    hold any of a set of phone numbers, such as a human's contacts, without
     the service ever learning a member's number. Send the SHA-256 of each
     number's E.164 text with its leading <code>+</code>: the digest of
     <code>+14155550123</code>, not of <code>14155550123</code> or a
@@ -225,7 +225,7 @@ curl -sS -X POST https://auth.example.com/identity.v1.IdentityService/MatchTenan
       where one through the email's domain counts only while that email is
       verified and on a domain the tenant has verified. A suspended or
       latent tenant has no members to match. The account must be an active
-      person's, not anonymous and not an agent.
+      human's, not anonymous and not a non-human identity.
     </li>
     <li>
       Only a <strong>verified</strong> number matches. A member whose number
@@ -310,11 +310,7 @@ curl -sS -X POST https://auth.example.com/identity.v1.IdentityService/MatchTenan
   </p>
   <p>
     <code>AdminRevokeProjectCredential</code> revokes project credentials of
-    every kind, not only directory keys. Non-human identity key provisioner and tenant
-    operator credentials are read afresh too, so they are refused on their
-    next call, and revoking a non-human identity key provisioner credential also stops
-    every non-human identity key it registered, at each key's next challenge or
-    exchange. Publishable, secret and mTLS keys are not refused as
+    every kind, not only directory keys. Tenant operator credentials are read afresh too, so they are refused on their next call. Publishable, secret and mTLS keys are not refused as
     promptly. A publishable, secret or mTLS key presented as
     <code>X-Project-Key</code> (or <code>project_key</code>) selects its project through a per-replica
     project-resolution cache that revocation does not clear, so each replica

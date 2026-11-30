@@ -420,9 +420,11 @@ func (s *Server) Handler() http.Handler {
 // — supply a server interceptor that verifies the bearer token and
 // forwards identity's expected metadata (see docs/embedding.md) — and for
 // every per-IP limit except those of the calls a machine credential makes
-// (the directory reads, the tenant operations and the agent machine
-// calls), which the bridge enforces from the same budgets as the HTTP
-// surface.
+// (the directory reads, the tenant operations and the account proofs),
+// which the bridge enforces from the same budgets as the HTTP surface.
+//
+// A panic in a handler is answered with codes.Internal and logged, not
+// propagated into the host's process.
 func (s *Server) RegisterGRPC(reg grpc.ServiceRegistrar) {
 	if (s.grpcTrust.authTime || s.grpcTrust.sessionID) && !s.grpcTrust.amr {
 		s.logger.Warn("grpc_amr_not_trusted",
@@ -431,7 +433,7 @@ func (s *Server) RegisterGRPC(reg grpc.ServiceRegistrar) {
 				"forward the token's amr as x-authenticated-amr and its recovery_email_id as "+
 				"x-authenticated-recovery-email-id and set GRPCTrustAMR (see the embedding guide)"))
 	}
-	identitypb.RegisterIdentityServiceServer(reg, newGRPCBridge(s.built, s.logger, s.grpcTrust))
+	identitypb.RegisterIdentityServiceServer(recoveringRegistrar{ServiceRegistrar: reg, logger: s.logger}, newGRPCBridge(s.built, s.logger, s.grpcTrust))
 }
 
 // Start launches the background workers: the async audit flusher, the

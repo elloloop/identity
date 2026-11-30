@@ -83,7 +83,7 @@ func (s *AuthService) reauthenticationUser(ctx context.Context, userID string, s
 	if err != nil {
 		return nil, nil, err
 	}
-	if user == nil || !s.isKnownAdultPerson(ctx, user) {
+	if user == nil || !s.isKnownAdultHuman(ctx, user) {
 		return nil, nil, errGuardianAdultProfileRequired
 	}
 	if err := s.checkAccountStatus(ctx, user, "", "", sessionGateSignIn); err != nil {
@@ -93,6 +93,9 @@ func (s *AuthService) reauthenticationUser(ctx context.Context, userID string, s
 }
 
 func (s *AuthService) BeginReauthentication(ctx context.Context, userID string, signIn SessionSignIn, action, resourceID string) (string, string, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return "", "", err
+	}
 	if err := validateReauthenticationAction(action, resourceID); err != nil {
 		return "", "", err
 	}
@@ -148,7 +151,7 @@ func (s *AuthService) VerifyReauthentication(ctx context.Context, userID string,
 }
 
 func (s *AuthService) verifyPasskeyReauthentication(ctx context.Context, user *User, proof *PasskeyReauthentication, action, resourceID string) error {
-	if !s.isKnownAdultPerson(ctx, user) {
+	if !s.isKnownAdultHuman(ctx, user) {
 		return ErrParentalConsentStepUpFailed
 	}
 	_, err := s.consumeBoundPasskeyAssertion(ctx, user, proof, action, resourceID, true)

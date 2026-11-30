@@ -94,6 +94,33 @@ type Driver struct {
 	// control plane (memory) just return base.WithProject(projectID).
 	// When nil, the cross-project isolation subtest skips for this driver.
 	BindProject func(t *testing.T, base service.Repository, projectID string) service.Repository
+
+	// Now reads the clock the store under test judges by, in epoch
+	// milliseconds: the database's, or the fake one a memory store was
+	// built with. The non-human identity store takes no time from its caller
+	// (R11), so the suite reads it here and asks Elapse to move it.
+	// Required by RunNonHumanIdentityConformance.
+	Now func(t *testing.T, repo service.Repository) int64
+
+	// Elapse makes d pass on that clock, for every project of the backing
+	// store. A fake clock is advanced; a database's cannot be, so the hook
+	// moves every stored time back by d instead, which no reading of the
+	// store can tell apart. Required by RunNonHumanIdentityConformance.
+	Elapse func(t *testing.T, repo service.Repository, d time.Duration)
+
+	// AdmitToTenant makes userID an active member of the tenant name stands
+	// for in repo's project, a tenant that may act, creating it if need be,
+	// and returns that tenant's id. A store that keeps tenant memberships
+	// opens a non-human identity's session in a tenant only for such a
+	// member; nil for a store that keeps none, whose tenant ids are the
+	// names themselves.
+	AdmitToTenant func(t *testing.T, repo service.Repository, name, userID string) string
+
+	// SeedInvitation stores inv as an account invitation of repo's project
+	// and returns its id. No Repository method creates one (they are made
+	// through the graph, which only some drivers serve), so each driver
+	// writes the row its own way. Required by runInvitationAcceptanceConformance.
+	SeedInvitation func(t *testing.T, repo service.Repository, inv service.InvitationRecord) string
 }
 
 // runSweepCase exercises one DeleteExpired* method. The caller
@@ -2904,13 +2931,16 @@ func RunConformance(t *testing.T, driver Driver) {
 	runEmailFoldConformance(t, driver)
 	runAccountAddressConformance(t, driver)
 	runMergedIntoConformance(t, driver)
+	runConditionalUpdateConformance(t, driver)
 	runRecoveryEmailConformance(t, driver)
 	runPhoneClaimConformance(t, driver)
 	runPasswordChangeRequiredConformance(t, driver)
+	runInvitationAcceptanceConformance(t, driver)
 	runManagedAccountConformance(t, driver)
 	runAccountMergeConformance(t, driver)
-	runAgentAccountsConformance(t, driver)
-	runAgentCreationConformance(t, driver)
+	runNonHumanIdentitiesConformance(t, driver)
+	runNonHumanIdentityCreationConformance(t, driver)
+	runUserIDFormConformance(t, driver)
 	runOAuthClientsConformance(t, driver)
 }
 

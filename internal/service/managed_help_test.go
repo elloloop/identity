@@ -48,7 +48,7 @@ func newManagedHelpFixture(t *testing.T) *managedHelpFixture {
 	svc.WithManagedHelp(store)
 	f := &managedHelpFixture{svc: svc, rec: rec, store: store, audit: w}
 	f.routed = func(address string) {
-		svc.RouteAdminHelp(context.Background(), address, "locked out", "203.0.113.7", "test-agent", func(context.Context) { f.filed++ })
+		svc.RouteAdminHelp(context.Background(), address, "locked out", "203.0.113.7", "test-non-human-identity", func(context.Context) { f.filed++ })
 	}
 	return f
 }
@@ -95,7 +95,7 @@ func TestRouteAdminHelp_ManagedAccountTellsItsTenant(t *testing.T) {
 		assert.Contains(t, m.Text, "Ann (ann@acme.example.com) asked for help signing in.")
 		assert.NotContains(t, m.Text, "Open Members", "no members page configured, no button")
 		assert.NotContains(t, m.Text, "203.0.113.7")
-		assert.NotContains(t, m.Text, "test-agent")
+		assert.NotContains(t, m.Text, "test-non-human-identity")
 		assert.NotContains(t, m.Text, "locked out", "the caller's reason stays in the audit entry")
 	}
 	assert.Contains(t, sent[0].Text, "Olive")
@@ -103,7 +103,7 @@ func TestRouteAdminHelp_ManagedAccountTellsItsTenant(t *testing.T) {
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(string(audit.EventManagedAccountHelpRequested), "", "u-ann"))
 	assert.Equal(t, []map[string]any{{"tenant_id": "t-acme", "outcome": ManagedHelpNotify, "recipients": float64(2), "reason": "locked out"}},
 		f.audit.detailsOf(string(audit.EventManagedAccountHelpRequested)))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(string(audit.EventManagedAccountHelpRequested)))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(string(audit.EventManagedAccountHelpRequested)))
 }
 
 func TestRouteAdminHelp_NoNoticeOutsideTheCaps(t *testing.T) {
@@ -174,7 +174,7 @@ func TestRouteAdminHelp_FilesAtOnceWhenTheProjectSendsNoEmail(t *testing.T) {
 		ProjectID: "p", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true},
 	})
 
-	f.svc.RouteAdminHelp(ctx, "ann@acme.example.com", "locked out", "203.0.113.7", "test-agent", func(context.Context) { f.filed++ })
+	f.svc.RouteAdminHelp(ctx, "ann@acme.example.com", "locked out", "203.0.113.7", "test-non-human-identity", func(context.Context) { f.filed++ })
 
 	assert.Equal(t, 1, f.filed)
 	assert.Empty(t, f.store.asked)
@@ -198,8 +198,8 @@ func TestHelpService_RequestAdminHelp_GoesThroughTheRouter(t *testing.T) {
 	router := &recordingRouter{}
 	svc := newTestHelpService(db).WithAdminHelpRouter(router)
 
-	require.NoError(t, svc.RequestAdminHelp(context.Background(), " Ann@Acme.Example.com ", "help me", "203.0.113.7", "test-agent"))
-	assert.Equal(t, []string{"ann@acme.example.com|help me|203.0.113.7|test-agent"}, router.calls)
+	require.NoError(t, svc.RequestAdminHelp(context.Background(), " Ann@Acme.Example.com ", "help me", "203.0.113.7", "test-non-human-identity"))
+	assert.Equal(t, []string{"ann@acme.example.com|help me|203.0.113.7|test-non-human-identity"}, router.calls)
 	nodes, _ := db.QueryNodes(context.Background(), "", "", typeAdminHelpReq, nil)
 	assert.Empty(t, nodes, "nothing is filed until the router says so")
 
@@ -322,7 +322,7 @@ func TestHelpReason(t *testing.T) {
 
 	db := newFakeDB()
 	svc := newTestHelpService(db)
-	require.NoError(t, svc.RequestAdminHelp(context.Background(), "ann@acme.example.com", "  locked out  ", "203.0.113.7", "test-agent"))
+	require.NoError(t, svc.RequestAdminHelp(context.Background(), "ann@acme.example.com", "  locked out  ", "203.0.113.7", "test-non-human-identity"))
 	nodes, err := db.QueryNodes(context.Background(), "", "", typeAdminHelpReq, nil)
 	require.NoError(t, err)
 	require.Len(t, nodes, 1)
@@ -330,6 +330,6 @@ func TestHelpReason(t *testing.T) {
 
 	router := &recordingRouter{}
 	svc = newTestHelpService(newFakeDB()).WithAdminHelpRouter(router)
-	require.NoError(t, svc.RequestAdminHelp(context.Background(), "ann@acme.example.com", "  locked out  ", "203.0.113.7", "test-agent"))
-	assert.Equal(t, []string{"ann@acme.example.com|locked out|203.0.113.7|test-agent"}, router.calls)
+	require.NoError(t, svc.RequestAdminHelp(context.Background(), "ann@acme.example.com", "  locked out  ", "203.0.113.7", "test-non-human-identity"))
+	assert.Equal(t, []string{"ann@acme.example.com|locked out|203.0.113.7|test-non-human-identity"}, router.calls)
 }

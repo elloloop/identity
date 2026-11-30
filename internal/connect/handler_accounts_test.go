@@ -11,7 +11,7 @@ import (
 )
 
 // With no project policy choosing them, username accounts are off: neither a
-// person nor an admin can create one.
+// human nor an admin can create one.
 func TestUsernameAccounts_OffByDefault(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

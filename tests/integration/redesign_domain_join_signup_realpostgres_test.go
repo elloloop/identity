@@ -97,7 +97,7 @@ func TestRedesign_InviteOnly_DomainJoinAdmitsAndJoinsOnlyByJoinTenantByDomain(t 
 	requireNoAccount(t, h, stranger)
 }
 
-// TestRedesign_InviteOnly_SelfServiceTenantDomainAdmitsNobody: a person who
+// TestRedesign_InviteOnly_SelfServiceTenantDomainAdmitsNobody: a human who
 // makes a tenant, verifies a domain they own and opens it to joining does not
 // let anyone on it into an invite-only project.
 func TestRedesign_InviteOnly_SelfServiceTenantDomainAdmitsNobody(t *testing.T) {

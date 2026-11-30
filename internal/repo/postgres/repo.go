@@ -26,7 +26,8 @@ type pgRepository struct {
 //
 //  1. Parse / validate cfg.
 //  2. Open a pgxpool with cfg.MaxConns, cfg.ConnTimeout.
-//  3. Optionally run pending migrations (cfg.AutoMigrate=true).
+//  3. Run pending migrations (cfg.AutoMigrate=true), or refuse a schema
+//     that is not at this binary's latest, clean version (ErrSchemaVersion).
 //  4. Ping to fail fast on a misconfigured DSN.
 //
 // The returned store implements both service.Repository and service.DB.
@@ -78,6 +79,9 @@ func New(ctx context.Context, cfg Config) (*pgRepository, error) {
 			pool.Close()
 			return nil, err
 		}
+	} else if err := verifySchemaVersion(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
 	}
 
 	return &pgRepository{

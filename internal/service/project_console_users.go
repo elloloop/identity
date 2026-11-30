@@ -26,10 +26,10 @@ var (
 	ErrOwnerActionDisabled = errors.New("owner_action_disabled: this server does not let a project's owners do this to its users")
 
 	// ErrConsoleReauthenticationRequired refuses an action on a project's
-	// users from a session whose sign-in is older than
-	// console.reauthentication_max_age_seconds. Mapped to
+	// users or non-human identities from a session whose sign-in is older
+	// than console.reauthentication_max_age_seconds. Mapped to
 	// CodeFailedPrecondition.
-	ErrConsoleReauthenticationRequired = errors.New("reauthentication_required: sign in again to manage this project's users")
+	ErrConsoleReauthenticationRequired = errors.New("reauthentication_required: sign in again to manage this project")
 
 	// ErrPasswordResetUnavailable refuses to mail a reset link to an account
 	// that cannot be sent one: it has no email address, or the server sends
@@ -51,8 +51,9 @@ type ProjectUser struct {
 	Status   string
 	// EmailVerified reports whether the account has proven its email.
 	EmailVerified bool
-	// Agent reports an agent account, which acts for the person who owns it.
-	Agent bool
+	// NonHumanIdentity reports a non-human identity, which acts for the
+	// human who owns it.
+	NonHumanIdentity bool
 	// Child reports an account a guardian manages. Such an account shows the
 	// minimum: its id, username, role and status, and nothing else about the
 	// child.
@@ -86,7 +87,7 @@ func projectUserView(u *User, child bool) *ProjectUser {
 	return &ProjectUser{
 		ID: u.ID, Email: u.Email, Username: u.Username, Name: u.Name,
 		Role: u.Role, Status: u.Status, EmailVerified: u.EmailVerified,
-		Agent: u.IsAgent(), CreatedAt: u.CreatedAt, LastLoginAtMs: u.LastLoginAtMs,
+		NonHumanIdentity: u.IsNonHumanIdentity(), CreatedAt: u.CreatedAt, LastLoginAtMs: u.LastLoginAtMs,
 	}
 }
 
@@ -122,7 +123,7 @@ func (s *ProjectConsoleService) admitProjectUsers(ctx context.Context, caller co
 	if err != nil {
 		return nil, projectUsersCall{}, err
 	}
-	return projectCtx, projectUsersCall{project: project, actor: projectOwnerActor(callerID), settings: caller.settings}, nil
+	return projectCtx, projectUsersCall{project: project, actor: projectOwnerActor(callerID, project.Role), settings: caller.settings}, nil
 }
 
 // readProjectUsers admits a console call that reads projectID's users, and
@@ -180,13 +181,13 @@ func (s *ProjectConsoleService) requireMailDelivery(ctx context.Context) error {
 }
 
 // ListProjectUsers returns one page of projectID's users whose email, name or
-// username contains query, after cursor. Agent accounts are left out.
+// username contains query, after cursor. Non-human identities are left out.
 func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, projectID, query, cursor string, limit int) (*ProjectUsersPage, error) {
 	ctx, call, err := s.readProjectUsers(ctx, callerID, projectID)
 	if err != nil {
 		return nil, err
 	}
-	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), false)
+	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), UserKindsHuman)
 	if err != nil {
 		return nil, err
 	}
@@ -325,10 +326,6 @@ func (s *ProjectConsoleService) SetProjectUserRole(ctx context.Context, callerID
 	}
 	if strings.TrimSpace(role) == "" {
 		return nil, fmt.Errorf("%w: missing role", ErrInvalidArgument)
-	}
-	role, err = normalizeAssignableRole(role)
-	if err != nil {
-		return nil, err
 	}
 	updated, err := s.accounts.updateAccount(ctx, call.actor, userID, "", role, "")
 	if err != nil {

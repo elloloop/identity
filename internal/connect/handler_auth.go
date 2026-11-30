@@ -334,10 +334,12 @@ func (h *IdentityHandler) VerifyEmailLoginCode(
 		return nil, toConnectError(err)
 	}
 	resp := &identitypb.VerifyEmailLoginCodeResponse{
-		User:         userToProto(result.User),
-		AccessToken:  result.AccessToken,
-		RefreshToken: result.RefreshToken,
-		ExpiresIn:    result.ExpiresIn,
+		User:             userToProto(result.User),
+		AccessToken:      result.AccessToken,
+		RefreshToken:     result.RefreshToken,
+		ExpiresIn:        result.ExpiresIn,
+		TotpRequired:     result.TotpRequired,
+		LoginChallengeId: result.LoginChallengeID,
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -373,11 +375,13 @@ func (h *IdentityHandler) RedeemMagicLink(
 		return nil, toConnectError(err)
 	}
 	resp := &identitypb.RedeemMagicLinkResponse{
-		User:         userToProto(result.User),
-		AccessToken:  result.AccessToken,
-		RefreshToken: result.RefreshToken,
-		ExpiresIn:    result.ExpiresIn,
-		ReturnTo:     result.ReturnTo,
+		User:             userToProto(result.User),
+		AccessToken:      result.AccessToken,
+		RefreshToken:     result.RefreshToken,
+		ExpiresIn:        result.ExpiresIn,
+		ReturnTo:         result.ReturnTo,
+		TotpRequired:     result.TotpRequired,
+		LoginChallengeId: result.LoginChallengeID,
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -602,7 +606,7 @@ func (h *IdentityHandler) GetCurrentUser(
 	}
 
 	resp := &identitypb.GetCurrentUserResponse{
-		User: userToProto(user),
+		User: userToProtoIn(ctx, user),
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -638,6 +642,13 @@ func (h *IdentityHandler) Logout(
 	err := h.auth.Logout(ctx, req.Msg.RefreshToken)
 	if err != nil {
 		return nil, toConnectError(err)
+	}
+	// A non-human identity holds no refresh token: its Logout ends the
+	// session its verified access token names.
+	if req.Msg.RefreshToken == "" {
+		if err := h.profile.LogoutNonHumanIdentity(ctx, authenticatedUserID(req.Header()), authenticatedSignIn(req.Header()).SessionID); err != nil {
+			return nil, toConnectError(err)
+		}
 	}
 
 	return connect.NewResponse(&identitypb.LogoutResponse{}), nil

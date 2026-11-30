@@ -18,9 +18,9 @@ func TestManagedChildAuthorization_LivePairAndProject(t *testing.T) {
 	enableAgeGate(t, auth, false)
 	svc := NewManagedChildAuthorizationService(f.store, auth)
 	key := f.mint(t, dirTestProjectA, CredentialKindManagedChildReader)
-	child := seedPerson(repo, "child@example.test")
+	child := seedHuman(repo, "child@example.test")
 	child.DateOfBirthMs = new(dobAgeMs(8))
-	guardian := seedPerson(repo, "guardian@example.test")
+	guardian := seedHuman(repo, "guardian@example.test")
 	guardian.DateOfBirthMs = new(dobAgeMs(35))
 	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
 	if err := repo.UpsertGuardianEdge(ctx, &GuardianEdge{ChildUserID: child.ID, GuardianUserID: guardian.ID}); err != nil {
@@ -68,12 +68,12 @@ func TestManagedChildAuthorization_LivePairAndProject(t *testing.T) {
 		check(false)
 		guardian.Status = StatusActive
 	}
-	child.Kind = UserKindAgent
+	child.Kind = UserKindNonHuman
 	check(false)
-	child.Kind = UserKindPerson
-	guardian.Kind = UserKindAgent
+	child.Kind = UserKindHuman
+	guardian.Kind = UserKindNonHuman
 	check(false)
-	guardian.Kind = UserKindPerson
+	guardian.Kind = UserKindHuman
 	child.IsAnonymous = true
 	check(false)
 	child.IsAnonymous = false
@@ -170,9 +170,9 @@ func TestManagedChildAuthorization_AuditScopeAndDecision(t *testing.T) {
 			})
 			svc := NewManagedChildAuthorizationService(f.store, auth)
 			minted := f.mint(t, dirTestProjectA, CredentialKindManagedChildReader)
-			child := seedPerson(repo, "child@example.test")
+			child := seedHuman(repo, "child@example.test")
 			child.DateOfBirthMs = new(dobAgeMs(8))
-			parent := seedPerson(repo, "parent@example.test")
+			parent := seedHuman(repo, "parent@example.test")
 			parent.DateOfBirthMs = new(dobAgeMs(35))
 			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
 			key := minted.RawKey

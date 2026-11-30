@@ -45,7 +45,7 @@ import { Code } from "astro-expressive-code/components";
   "role": "admin",             // "admin" | "member" | "guest"
   "sid": "sess_01HZ...",       // session ID
   "auth_time": 1730000000,     // sign-in time, kept across refreshes; absent when no sign-in opened the session (QR, anonymous, sessions older than this release)
-  "kind": "agent",             // only on an agent account's token; absent for a person
+  "kind": "human",            // "human" or "agent" (a non-human identity)
   "amr": ["recovery_email"],   // only on a session a recovery email opened; absent on every other token
   "recovery_email_id": "01HZ...", // beside that amr only: which recovery email opened the session, never the address
   "iat": 1730000000,
@@ -58,6 +58,12 @@ import { Code } from "astro-expressive-code/components";
     verification link, a passwordless email code or magic link, or a passkey
     sign-up code sent to it, or by signing in with a provider that asserts
     that same mailbox.
+  </p>
+  <p>
+    <code>kind</code> is <code>human</code> for a human and
+    <code>non_human</code> for a <a href="/identity/docs/auth/non-human-identities">non-human
+    identity</a>, whose tokens are otherwise of the same profile as a human's. An
+    application that must not serve non-human identities refuses on it.
   </p>
   <p>
     It is <code>false</code> for an address nobody has proven yet: a

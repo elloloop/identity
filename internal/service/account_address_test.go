@@ -304,7 +304,7 @@ func TestAccountAddress_NotIssuedToAnUnverifiedInvitee(t *testing.T) {
 
 func TestAccountAddress_IssuedToAManagedChild(t *testing.T) {
 	f := newManagedChildFixture(t, true)
-	res, err := f.svc.CreateManagedChildAccount(accountsScope(t, "accounts.example.com"), f.adult.ID, SessionSignIn{}, f.req(), "1.2.3.4", "agent/1.0")
+	res, err := f.svc.CreateManagedChildAccount(accountsScope(t, "accounts.example.com"), f.adult.ID, SessionSignIn{}, f.req(), "1.2.3.4", "non-human-identity/1.0")
 	require.NoError(t, err)
 	require.Equal(t, "kid.one@accounts.example.com", res.Child.AccountAddress)
 }

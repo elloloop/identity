@@ -25,7 +25,7 @@ func asTenantOperator(rawKey string) OperatorCredentials {
 // tenantOperatorFixture is an operator service configured with an admin
 // secret (possibly none) whose audit records keep the project they were
 // written under, holding a tenant_operator key of "proj", the recovery
-// fixture's tenant t-1 there, which a person created, t-2, a claimed tenant
+// fixture's tenant t-1 there, which a human created, t-2, a claimed tenant
 // nobody governs yet, as an operator's new tenant is, and "aide", an account
 // of "proj" that belongs to no tenant.
 type tenantOperatorFixture struct {
@@ -309,7 +309,7 @@ func TestTenantOperator_AddTenantAdminAppointsOnlyAFirstGovernor(t *testing.T) {
 	f.seedMembership("boss", MembershipSourceCreated, RoleOwner, MembershipStatusActive)
 	f.users.set("proj", &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
 	f.users.set("proj", &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "boss", Status: StatusActive, EmailVerified: true})
+	f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "boss", Status: StatusActive, EmailVerified: true})
 	f.tenants.put(&Tenant{ID: "t-latent", ProjectID: "proj", Status: TenantStatusLatent})
 
 	for name, tc := range map[string]struct {
@@ -321,7 +321,7 @@ func TestTenantOperator_AddTenantAdminAppointsOnlyAFirstGovernor(t *testing.T) {
 		"lowering the owner":         {"t-1", "boss", RoleAdmin, ErrTenantStillGoverned},
 		"an unverified email":        {"t-2", "unverified", RoleOwner, ErrIneligibleTenantOwner},
 		"an anonymous account":       {"t-2", "anon", RoleOwner, ErrIneligibleTenantOwner},
-		"an agent":                   {"t-2", "bot", RoleAdmin, ErrIneligibleTenantOwner},
+		"a non-human identity":       {"t-2", "bot", RoleAdmin, ErrIneligibleTenantOwner},
 		"a deactivated account":      {"t-2", "gone", RoleOwner, ErrIneligibleTenantOwner},
 		"a latent tenant":            {"t-latent", "aide", RoleOwner, ErrTenantStatusConflict},
 	} {

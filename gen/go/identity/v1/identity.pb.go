@@ -147,32 +147,35 @@ func (AgeBand) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{1}
 }
 
-// UserKind says what an account is. Every account is a PERSON unless it was
-// created as an AGENT: a non-human account a person owns (see CreateAgent).
+// UserKind says what an account is. Every account is a HUMAN unless it was
+// created as a NON_HUMAN identity: a non-human account a human owns (see
+// CreateNonHumanIdentity).
 type UserKind int32
 
 const (
-	// UNSPECIFIED is never sent by a server that knows about agents; a server
-	// that predates them leaves the field unset. Treat it as PERSON.
+	// UNSPECIFIED is never sent by a server that knows about non-human
+	// identities; a server that predates them leaves the field unset. Treat it
+	// as HUMAN.
 	UserKind_USER_KIND_UNSPECIFIED UserKind = 0
-	UserKind_USER_KIND_PERSON      UserKind = 1
-	// AGENT has no sign-in method of any kind and is usable only while its
-	// owner is an active person. A token issued to an agent carries the claim
-	// kind="agent".
-	UserKind_USER_KIND_AGENT UserKind = 2
+	UserKind_USER_KIND_HUMAN       UserKind = 1
+	// NON_HUMAN is a non-human identity: it signs in only with a key of its own
+	// (SignInNonHumanIdentity), never with a password, passkey, provider, code
+	// or refresh token. Its standing is its own: its owner's account does not
+	// decide whether it may act. A token issued to it carries kind="non_human".
+	UserKind_USER_KIND_NON_HUMAN UserKind = 2
 )
 
 // Enum value maps for UserKind.
 var (
 	UserKind_name = map[int32]string{
 		0: "USER_KIND_UNSPECIFIED",
-		1: "USER_KIND_PERSON",
-		2: "USER_KIND_AGENT",
+		1: "USER_KIND_HUMAN",
+		2: "USER_KIND_NON_HUMAN",
 	}
 	UserKind_value = map[string]int32{
 		"USER_KIND_UNSPECIFIED": 0,
-		"USER_KIND_PERSON":      1,
-		"USER_KIND_AGENT":       2,
+		"USER_KIND_HUMAN":       1,
+		"USER_KIND_NON_HUMAN":   2,
 	}
 )
 
@@ -201,6 +204,63 @@ func (x UserKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use UserKind.Descriptor instead.
 func (UserKind) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{2}
+}
+
+// UserKindFilter says which kinds of account an admin listing returns.
+type UserKindFilter int32
+
+const (
+	// UNSPECIFIED lists humans only.
+	UserKindFilter_USER_KIND_FILTER_UNSPECIFIED UserKindFilter = 0
+	// HUMAN lists humans only, as UNSPECIFIED does.
+	UserKindFilter_USER_KIND_FILTER_HUMAN UserKindFilter = 1
+	// NON_HUMAN lists non-human identities only.
+	UserKindFilter_USER_KIND_FILTER_NON_HUMAN UserKindFilter = 2
+	// ALL lists humans and non-human identities together.
+	UserKindFilter_USER_KIND_FILTER_ALL UserKindFilter = 3
+)
+
+// Enum value maps for UserKindFilter.
+var (
+	UserKindFilter_name = map[int32]string{
+		0: "USER_KIND_FILTER_UNSPECIFIED",
+		1: "USER_KIND_FILTER_HUMAN",
+		2: "USER_KIND_FILTER_NON_HUMAN",
+		3: "USER_KIND_FILTER_ALL",
+	}
+	UserKindFilter_value = map[string]int32{
+		"USER_KIND_FILTER_UNSPECIFIED": 0,
+		"USER_KIND_FILTER_HUMAN":       1,
+		"USER_KIND_FILTER_NON_HUMAN":   2,
+		"USER_KIND_FILTER_ALL":         3,
+	}
+)
+
+func (x UserKindFilter) Enum() *UserKindFilter {
+	p := new(UserKindFilter)
+	*p = x
+	return p
+}
+
+func (x UserKindFilter) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UserKindFilter) Descriptor() protoreflect.EnumDescriptor {
+	return file_identity_v1_identity_proto_enumTypes[3].Descriptor()
+}
+
+func (UserKindFilter) Type() protoreflect.EnumType {
+	return &file_identity_v1_identity_proto_enumTypes[3]
+}
+
+func (x UserKindFilter) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UserKindFilter.Descriptor instead.
+func (UserKindFilter) EnumDescriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{3}
 }
 
 // TenantSelectionRefusal says why RefreshToken refused a tenant selection.
@@ -271,11 +331,11 @@ func (x TenantSelectionRefusal) String() string {
 }
 
 func (TenantSelectionRefusal) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[3].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[4].Descriptor()
 }
 
 func (TenantSelectionRefusal) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[3]
+	return &file_identity_v1_identity_proto_enumTypes[4]
 }
 
 func (x TenantSelectionRefusal) Number() protoreflect.EnumNumber {
@@ -284,7 +344,7 @@ func (x TenantSelectionRefusal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TenantSelectionRefusal.Descriptor instead.
 func (TenantSelectionRefusal) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{3}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{4}
 }
 
 type IdentityVerificationStatus int32
@@ -329,11 +389,11 @@ func (x IdentityVerificationStatus) String() string {
 }
 
 func (IdentityVerificationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[4].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[5].Descriptor()
 }
 
 func (IdentityVerificationStatus) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[4]
+	return &file_identity_v1_identity_proto_enumTypes[5]
 }
 
 func (x IdentityVerificationStatus) Number() protoreflect.EnumNumber {
@@ -342,7 +402,7 @@ func (x IdentityVerificationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use IdentityVerificationStatus.Descriptor instead.
 func (IdentityVerificationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{4}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{5}
 }
 
 // ParentalConsentVerificationFactor is a strong, server-verified factor the
@@ -391,11 +451,11 @@ func (x ParentalConsentVerificationFactor) String() string {
 }
 
 func (ParentalConsentVerificationFactor) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[5].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[6].Descriptor()
 }
 
 func (ParentalConsentVerificationFactor) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[5]
+	return &file_identity_v1_identity_proto_enumTypes[6]
 }
 
 func (x ParentalConsentVerificationFactor) Number() protoreflect.EnumNumber {
@@ -404,7 +464,7 @@ func (x ParentalConsentVerificationFactor) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ParentalConsentVerificationFactor.Descriptor instead.
 func (ParentalConsentVerificationFactor) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{5}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{6}
 }
 
 type HelpRequestStatus int32
@@ -443,11 +503,11 @@ func (x HelpRequestStatus) String() string {
 }
 
 func (HelpRequestStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[6].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[7].Descriptor()
 }
 
 func (HelpRequestStatus) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[6]
+	return &file_identity_v1_identity_proto_enumTypes[7]
 }
 
 func (x HelpRequestStatus) Number() protoreflect.EnumNumber {
@@ -456,7 +516,7 @@ func (x HelpRequestStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HelpRequestStatus.Descriptor instead.
 func (HelpRequestStatus) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{6}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{7}
 }
 
 type QrLoginStatus int32
@@ -501,11 +561,11 @@ func (x QrLoginStatus) String() string {
 }
 
 func (QrLoginStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[7].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[8].Descriptor()
 }
 
 func (QrLoginStatus) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[7]
+	return &file_identity_v1_identity_proto_enumTypes[8]
 }
 
 func (x QrLoginStatus) Number() protoreflect.EnumNumber {
@@ -514,7 +574,7 @@ func (x QrLoginStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QrLoginStatus.Descriptor instead.
 func (QrLoginStatus) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{7}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{8}
 }
 
 // AccountKind says who controls an account.
@@ -522,7 +582,7 @@ type AccountKind int32
 
 const (
 	AccountKind_ACCOUNT_KIND_UNSPECIFIED AccountKind = 0
-	// The person's own account: they created it, or accepted an invitation
+	// The human's own account: they created it, or accepted an invitation
 	// with an address they hold.
 	AccountKind_ACCOUNT_KIND_PERSONAL AccountKind = 1
 	// An account a tenant manages: an owner or admin created it on a domain
@@ -555,11 +615,11 @@ func (x AccountKind) String() string {
 }
 
 func (AccountKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[8].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[9].Descriptor()
 }
 
 func (AccountKind) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[8]
+	return &file_identity_v1_identity_proto_enumTypes[9]
 }
 
 func (x AccountKind) Number() protoreflect.EnumNumber {
@@ -568,7 +628,7 @@ func (x AccountKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AccountKind.Descriptor instead.
 func (AccountKind) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{8}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{9}
 }
 
 // ManagedAccountRefusal says why a managed account was refused.
@@ -580,7 +640,7 @@ const (
 	// ALREADY_EXISTS. An ordinary invitation to such an address is refused
 	// with this reason too.
 	ManagedAccountRefusal_MANAGED_ACCOUNT_REFUSAL_MANAGED_BY_THIS_TENANT ManagedAccountRefusal = 1
-	// Something outside this tenant holds the address: a person's account,
+	// Something outside this tenant holds the address: a human's account,
 	// a recovery email or another tenant's managed account. Which one is not
 	// said. The code is ALREADY_EXISTS.
 	ManagedAccountRefusal_MANAGED_ACCOUNT_REFUSAL_ADDRESS_UNAVAILABLE ManagedAccountRefusal = 2
@@ -621,11 +681,11 @@ func (x ManagedAccountRefusal) String() string {
 }
 
 func (ManagedAccountRefusal) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[9].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[10].Descriptor()
 }
 
 func (ManagedAccountRefusal) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[9]
+	return &file_identity_v1_identity_proto_enumTypes[10]
 }
 
 func (x ManagedAccountRefusal) Number() protoreflect.EnumNumber {
@@ -634,7 +694,7 @@ func (x ManagedAccountRefusal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedAccountRefusal.Descriptor instead.
 func (ManagedAccountRefusal) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{9}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{10}
 }
 
 // ManagedAddressStatus is whether a managed account could be created at an
@@ -690,11 +750,11 @@ func (x ManagedAddressStatus) String() string {
 }
 
 func (ManagedAddressStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[10].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[11].Descriptor()
 }
 
 func (ManagedAddressStatus) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[10]
+	return &file_identity_v1_identity_proto_enumTypes[11]
 }
 
 func (x ManagedAddressStatus) Number() protoreflect.EnumNumber {
@@ -703,7 +763,7 @@ func (x ManagedAddressStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedAddressStatus.Descriptor instead.
 func (ManagedAddressStatus) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{10}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{11}
 }
 
 // EmailSendStatus says whether the server handed an email to a mail
@@ -751,11 +811,11 @@ func (x EmailSendStatus) String() string {
 }
 
 func (EmailSendStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[11].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[12].Descriptor()
 }
 
 func (EmailSendStatus) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[11]
+	return &file_identity_v1_identity_proto_enumTypes[12]
 }
 
 func (x EmailSendStatus) Number() protoreflect.EnumNumber {
@@ -764,7 +824,7 @@ func (x EmailSendStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EmailSendStatus.Descriptor instead.
 func (EmailSendStatus) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{11}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{12}
 }
 
 // SettingKind is the type of a setting's value.
@@ -817,11 +877,11 @@ func (x SettingKind) String() string {
 }
 
 func (SettingKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[12].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[13].Descriptor()
 }
 
 func (SettingKind) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[12]
+	return &file_identity_v1_identity_proto_enumTypes[13]
 }
 
 func (x SettingKind) Number() protoreflect.EnumNumber {
@@ -830,7 +890,7 @@ func (x SettingKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SettingKind.Descriptor instead.
 func (SettingKind) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{12}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{13}
 }
 
 // SettingFormat is the shape a string must have, where the server checks one
@@ -902,11 +962,11 @@ func (x SettingFormat) String() string {
 }
 
 func (SettingFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[13].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[14].Descriptor()
 }
 
 func (SettingFormat) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[13]
+	return &file_identity_v1_identity_proto_enumTypes[14]
 }
 
 func (x SettingFormat) Number() protoreflect.EnumNumber {
@@ -915,7 +975,7 @@ func (x SettingFormat) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SettingFormat.Descriptor instead.
 func (SettingFormat) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{13}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{14}
 }
 
 // AccountClassification is coarse live standing, never a consent or contact grant.
@@ -956,11 +1016,11 @@ func (x AccountClassification) String() string {
 }
 
 func (AccountClassification) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[14].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[15].Descriptor()
 }
 
 func (AccountClassification) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[14]
+	return &file_identity_v1_identity_proto_enumTypes[15]
 }
 
 func (x AccountClassification) Number() protoreflect.EnumNumber {
@@ -969,7 +1029,7 @@ func (x AccountClassification) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AccountClassification.Descriptor instead.
 func (AccountClassification) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{14}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{15}
 }
 
 // Explicit registration only: a public client id is never a credential.
@@ -1004,11 +1064,11 @@ func (x OAuthClientKind) String() string {
 }
 
 func (OAuthClientKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[15].Descriptor()
+	return file_identity_v1_identity_proto_enumTypes[16].Descriptor()
 }
 
 func (OAuthClientKind) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[15]
+	return &file_identity_v1_identity_proto_enumTypes[16]
 }
 
 func (x OAuthClientKind) Number() protoreflect.EnumNumber {
@@ -1017,148 +1077,105 @@ func (x OAuthClientKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use OAuthClientKind.Descriptor instead.
 func (OAuthClientKind) EnumDescriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{15}
-}
-
-type AgentAuthorizationDecision int32
-
-const (
-	AgentAuthorizationDecision_AGENT_AUTHORIZATION_DECISION_UNSPECIFIED AgentAuthorizationDecision = 0
-	AgentAuthorizationDecision_AGENT_AUTHORIZATION_DECISION_APPROVE     AgentAuthorizationDecision = 1
-	AgentAuthorizationDecision_AGENT_AUTHORIZATION_DECISION_DENY        AgentAuthorizationDecision = 2
-)
-
-// Enum value maps for AgentAuthorizationDecision.
-var (
-	AgentAuthorizationDecision_name = map[int32]string{
-		0: "AGENT_AUTHORIZATION_DECISION_UNSPECIFIED",
-		1: "AGENT_AUTHORIZATION_DECISION_APPROVE",
-		2: "AGENT_AUTHORIZATION_DECISION_DENY",
-	}
-	AgentAuthorizationDecision_value = map[string]int32{
-		"AGENT_AUTHORIZATION_DECISION_UNSPECIFIED": 0,
-		"AGENT_AUTHORIZATION_DECISION_APPROVE":     1,
-		"AGENT_AUTHORIZATION_DECISION_DENY":        2,
-	}
-)
-
-func (x AgentAuthorizationDecision) Enum() *AgentAuthorizationDecision {
-	p := new(AgentAuthorizationDecision)
-	*p = x
-	return p
-}
-
-func (x AgentAuthorizationDecision) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentAuthorizationDecision) Descriptor() protoreflect.EnumDescriptor {
-	return file_identity_v1_identity_proto_enumTypes[16].Descriptor()
-}
-
-func (AgentAuthorizationDecision) Type() protoreflect.EnumType {
-	return &file_identity_v1_identity_proto_enumTypes[16]
-}
-
-func (x AgentAuthorizationDecision) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentAuthorizationDecision.Descriptor instead.
-func (AgentAuthorizationDecision) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{16}
 }
 
-type AgentMachineOperation int32
+type NonHumanIdentityAuthorizationDecision int32
 
 const (
-	AgentMachineOperation_AGENT_MACHINE_OPERATION_UNSPECIFIED     AgentMachineOperation = 0
-	AgentMachineOperation_AGENT_MACHINE_OPERATION_ENROLL_AGENT    AgentMachineOperation = 1
-	AgentMachineOperation_AGENT_MACHINE_OPERATION_EXCHANGE_AGENT  AgentMachineOperation = 2
-	AgentMachineOperation_AGENT_MACHINE_OPERATION_LIST_AGENTS     AgentMachineOperation = 3
-	AgentMachineOperation_AGENT_MACHINE_OPERATION_INSPECT_MACHINE AgentMachineOperation = 4
+	NonHumanIdentityAuthorizationDecision_NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED NonHumanIdentityAuthorizationDecision = 0
+	NonHumanIdentityAuthorizationDecision_NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE     NonHumanIdentityAuthorizationDecision = 1
+	NonHumanIdentityAuthorizationDecision_NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY        NonHumanIdentityAuthorizationDecision = 2
 )
 
-// Enum value maps for AgentMachineOperation.
+// Enum value maps for NonHumanIdentityAuthorizationDecision.
 var (
-	AgentMachineOperation_name = map[int32]string{
-		0: "AGENT_MACHINE_OPERATION_UNSPECIFIED",
-		1: "AGENT_MACHINE_OPERATION_ENROLL_AGENT",
-		2: "AGENT_MACHINE_OPERATION_EXCHANGE_AGENT",
-		3: "AGENT_MACHINE_OPERATION_LIST_AGENTS",
-		4: "AGENT_MACHINE_OPERATION_INSPECT_MACHINE",
+	NonHumanIdentityAuthorizationDecision_name = map[int32]string{
+		0: "NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED",
+		1: "NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE",
+		2: "NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY",
 	}
-	AgentMachineOperation_value = map[string]int32{
-		"AGENT_MACHINE_OPERATION_UNSPECIFIED":     0,
-		"AGENT_MACHINE_OPERATION_ENROLL_AGENT":    1,
-		"AGENT_MACHINE_OPERATION_EXCHANGE_AGENT":  2,
-		"AGENT_MACHINE_OPERATION_LIST_AGENTS":     3,
-		"AGENT_MACHINE_OPERATION_INSPECT_MACHINE": 4,
+	NonHumanIdentityAuthorizationDecision_value = map[string]int32{
+		"NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED": 0,
+		"NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE":     1,
+		"NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY":        2,
 	}
 )
 
-func (x AgentMachineOperation) Enum() *AgentMachineOperation {
-	p := new(AgentMachineOperation)
+func (x NonHumanIdentityAuthorizationDecision) Enum() *NonHumanIdentityAuthorizationDecision {
+	p := new(NonHumanIdentityAuthorizationDecision)
 	*p = x
 	return p
 }
 
-func (x AgentMachineOperation) String() string {
+func (x NonHumanIdentityAuthorizationDecision) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (AgentMachineOperation) Descriptor() protoreflect.EnumDescriptor {
+func (NonHumanIdentityAuthorizationDecision) Descriptor() protoreflect.EnumDescriptor {
 	return file_identity_v1_identity_proto_enumTypes[17].Descriptor()
 }
 
-func (AgentMachineOperation) Type() protoreflect.EnumType {
+func (NonHumanIdentityAuthorizationDecision) Type() protoreflect.EnumType {
 	return &file_identity_v1_identity_proto_enumTypes[17]
 }
 
-func (x AgentMachineOperation) Number() protoreflect.EnumNumber {
+func (x NonHumanIdentityAuthorizationDecision) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use AgentMachineOperation.Descriptor instead.
-func (AgentMachineOperation) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use NonHumanIdentityAuthorizationDecision.Descriptor instead.
+func (NonHumanIdentityAuthorizationDecision) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{17}
 }
 
-// A non-human identity is an identity that is not a person; in this service
-// it is an agent account. A non-human identity key is a key registered for
-// one agent, which its holder exchanges for the agent's access tokens. A
-// person signed in to the project approves it:
-// CreateNonHumanIdentityKeyApproval records, under that person's session, a
-// single-use approval for the agent and a set of labels. A provisioning
-// service then registers, with that approval, the public half of a key pair;
-// whoever holds the private half proves it through
-// CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-// (non_human_identity_key_id) and receives a short access token for the
-// agent whose act.sub is the person who approved it.
+// A non-human identity is an account that is not a human's: a service, a
+// job, an automation. It has an owner, a human of the same project who
+// answers for it, and it signs in by itself with a key of its own. A human
+// with authority over it approves that key once (AddNonHumanIdentityKey);
+// from then on it is an identity like any other, with its own sessions,
+// status, role and memberships, and its tokens do not depend on its owner's
+// sign-in or standing.
 //
-// external_id and labels are the provisioning service's own values: identity
-// stores them and repeats them in the key's tokens, and cannot verify what
-// any of them stands for. external_id is its identifier for one
-// registration: the idempotency key, and the handle it revokes by. labels
-// say whatever else it has to say about the key.
+// Its only credentials are keys. Identity stores the public half; the
+// private half never leaves the identity's own runtime. It has no password,
+// no shared secret and no refresh token: every sign-in and every renewal is
+// a fresh signature.
 //
-// A key is bound to the agent's owner when the approval was given and to the
-// credential that registered it. It is exchanged for a token only while the
-// agent still has that owner, the owner and the person who approved are
-// admitted to the project as an agent's owner is on every other token an
-// agent gets (active, in standing in a tenant that manages the account,
-// email and identity verified where the deployment requires it, a date of
-// birth where the project does, and let in by the project's access mode and
-// deny list), and the registering credential is not revoked.
+// The assertion it signs is a JWT in compact form (a JWS). Its header:
+//
+//	alg  ES256 for an ECDSA P-256 key, the signature as R and S of 32 bytes
+//	     each (RFC 7518 section 3.4), or EdDSA for an Ed25519 key
+//	kid  the key_id of the key that signs
+//	typ  non-human-identity-assertion+jwt to sign in or renew,
+//	     non-human-identity-rotation+jwt to rotate
+//
+// Its claims:
+//
+//	iss, sub  the non-human identity's id, in both
+//	aud       one value, a string or an array of one: the issuer of
+//	          identity's tokens, then "/projects/", then the id of the
+//	          project the identity belongs to, exactly
+//	iat, exp  whole seconds; exp at most 60 seconds after iat
+//	jti       an id the identity has never used: 22 to 128 characters of
+//	          A-Z, a-z, 0-9, "-" and "_", carrying at least 128 random bits
+//	tenant    sign-in only, optional: a tenant the identity is an active
+//	          member of, to sign in to
+//	sid       renewal only: the session to renew
+//	new_key   rotation only: {"name", "alg", "public_key"}, the key to add,
+//	          its public key as unpadded base64url of the DER
+//	          SubjectPublicKeyInfo
+//
+// An nbf, when present, is honoured. The database's clock judges the
+// assertion: it is good from 10 seconds before its iat until its exp, and
+// its jti once. Sign a new assertion, with a new jti, for every call.
 type KeyAlgorithm int32
 
 const (
 	KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED KeyAlgorithm = 0
-	// Refused by RegisterNonHumanIdentityKey: non-human identity keys are ECDSA
-	// P-256.
-	//
-	// Deprecated: Marked as deprecated in identity/v1/identity.proto.
-	KeyAlgorithm_KEY_ALGORITHM_ED25519    KeyAlgorithm = 1
+	// Ed25519, signed as EdDSA.
+	KeyAlgorithm_KEY_ALGORITHM_ED25519 KeyAlgorithm = 1
+	// ECDSA over P-256 with SHA-256, signed as ES256.
 	KeyAlgorithm_KEY_ALGORITHM_ECDSA_P256 KeyAlgorithm = 2
 )
 
@@ -1203,49 +1220,40 @@ func (KeyAlgorithm) EnumDescriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{18}
 }
 
-// NonHumanIdentityKeyRevocationReason says why a key stopped. A provisioning
-// service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
-// RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
-// key; every reason stops the key in the same way.
+// NonHumanIdentityKeyRevocationReason says why a key stopped working.
 type NonHumanIdentityKeyRevocationReason int32
 
 const (
 	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED NonHumanIdentityKeyRevocationReason = 0
-	// The registration ended in the ordinary way: the agent no longer needs
-	// the key.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED NonHumanIdentityKeyRevocationReason = 1
-	// Whatever held the key was taken out of service.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED NonHumanIdentityKeyRevocationReason = 2
-	// The registration was removed for a reason the others do not name. Also
-	// the reason of a key a schema migration revoked because it could not say
-	// who approved it, who owned its agent or which credential registered it.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED NonHumanIdentityKeyRevocationReason = 3
-	// The provisioning service no longer trusts the key's holder to keep it
-	// private: the private key may have been exposed, or its holder no longer
-	// passes the provisioning service's own checks.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED NonHumanIdentityKeyRevocationReason = 4
-	// Set by StopNonHumanIdentityKey: the agent's owner or a project admin
-	// stopped the key. RevokeNonHumanIdentityKey refuses it as a reason.
-	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED NonHumanIdentityKeyRevocationReason = 5
+	// Someone with authority over the identity revoked it.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED NonHumanIdentityKeyRevocationReason = 1
+	// Revoked because its private half may have been exposed.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED NonHumanIdentityKeyRevocationReason = 2
+	// The key reached expires_at. Nothing is written when it does: revoked_at
+	// then reads expires_at.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED NonHumanIdentityKeyRevocationReason = 3
+	// The identity's owner changed (an accepted transfer, an orphan's
+	// reassignment or an account merge). The owner who enrolled the key no
+	// longer answers for the identity, so the key stops with the change and the
+	// new owner enrolls its own. Only the server sets it.
+	NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED NonHumanIdentityKeyRevocationReason = 4
 )
 
 // Enum value maps for NonHumanIdentityKeyRevocationReason.
 var (
 	NonHumanIdentityKeyRevocationReason_name = map[int32]string{
 		0: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED",
-		1: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED",
-		2: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED",
-		3: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED",
-		4: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED",
-		5: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED",
+		1: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED",
+		2: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED",
+		3: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED",
+		4: "NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED",
 	}
 	NonHumanIdentityKeyRevocationReason_value = map[string]int32{
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED":     0,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED":      1,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED":         2,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED":         3,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED": 4,
-		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED":         5,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED":   0,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED":       1,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED":   2,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED":       3,
+		"NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED": 4,
 	}
 )
 
@@ -1316,7 +1324,7 @@ type User struct {
 	// apply.
 	Market string `protobuf:"bytes,27,opt,name=market,proto3" json:"market,omitempty"`
 	// username is the project-unique handle identifying a username account:
-	// one a guardian made (CreateManagedChildAccount), a person signed up for
+	// one a guardian made (CreateManagedChildAccount), a human signed up for
 	// (UsernameSignup) or an admin created (CreateUser.username). Lowercase
 	// alphanumerics plus `_`/`-`/`.`, 3..32 chars, normalized to lowercase at
 	// write time. A new or renamed username may not contain `-at-`, start or
@@ -1350,23 +1358,45 @@ type User struct {
 	// PasswordLogin with it is refused `password_change_required` until the
 	// user chooses their own password through CompleteRequiredPasswordChange.
 	PasswordChangeRequired bool `protobuf:"varint,31,opt,name=password_change_required,json=passwordChangeRequired,proto3" json:"password_change_required,omitempty"`
-	// kind is PERSON for every account except an agent.
+	// kind is HUMAN for every account except a non-human identity.
 	Kind UserKind `protobuf:"varint,32,opt,name=kind,proto3,enum=identity.v1.UserKind" json:"kind,omitempty"`
-	// owner_user_id is set on an agent: the person in the same project who
-	// owns it. Empty on a person. It can name an account that no longer exists
-	// once the owner was deleted; such an agent (an orphan) is unusable until
-	// a project admin transfers it (TransferAgent) to a new owner.
+	// owner_user_id is set on a non-human identity: the human in the same
+	// project who owns it. Empty on a human. It can name an account that no
+	// longer exists once the owner was deleted; such a non-human identity (an
+	// orphan) is unusable until a project admin transfers it
+	// (TransferNonHumanIdentity) to a new owner.
 	OwnerUserId string `protobuf:"bytes,33,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
-	// pending_owner_user_id is set on an agent while a transfer to that
-	// person awaits their answer (AcceptAgentTransfer, DeclineAgentTransfer).
-	// The agent stays with owner_user_id until it is accepted. Empty when no
-	// transfer is pending, and always empty on a person.
+	// pending_owner_user_id is set on a non-human identity while a transfer to
+	// that human awaits their answer (AcceptNonHumanIdentityTransfer,
+	// DeclineNonHumanIdentityTransfer). The non-human identity stays with
+	// owner_user_id until it is accepted. Empty when no transfer is pending, and
+	// always empty on a human.
 	PendingOwnerUserId string `protobuf:"bytes,34,opt,name=pending_owner_user_id,json=pendingOwnerUserId,proto3" json:"pending_owner_user_id,omitempty"`
 	// Presence-aware UTC epoch milliseconds. Absent means unknown; zero is
 	// 1970-01-01 and negative timestamps represent earlier dates.
 	DateOfBirthUnixMs *int64 `protobuf:"varint,35,opt,name=date_of_birth_unix_ms,json=dateOfBirthUnixMs,proto3,oneof" json:"date_of_birth_unix_ms,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The three fields below are set only on a non-human identity.
+	//
+	// allowed_networks are the networks it may sign in from, as CIDRs; empty
+	// means any (SetNonHumanIdentityAllowedNetworks).
+	AllowedNetworks []string `protobuf:"bytes,36,rep,name=allowed_networks,json=allowedNetworks,proto3" json:"allowed_networks,omitempty"`
+	// unowned_since is when its owner's account was deleted. It is unset while
+	// it has an owner. An unowned identity is suspended once the project's
+	// orphan_grace_days have passed, unless it is transferred first.
+	UnownedSince *timestamppb.Timestamp `protobuf:"bytes,37,opt,name=unowned_since,json=unownedSince,proto3" json:"unowned_since,omitempty"`
+	// last_active_at is when it last signed in or renewed a session; unset
+	// before its first sign-in. A project suspends an identity that has been
+	// idle for dormant_suspend_days.
+	LastActiveAt *timestamppb.Timestamp `protobuf:"bytes,38,opt,name=last_active_at,json=lastActiveAt,proto3" json:"last_active_at,omitempty"`
+	// effective_role is the role the account acts with, output only. For a
+	// human it is always role. For a non-human identity it is role, except
+	// that while the project's non_human_identities.allow_admin_roles is off
+	// it is "member" whatever role holds: the stored role is kept, and acts
+	// again when the setting is turned back on. A role that differs from
+	// effective_role is one that does not act now.
+	EffectiveRole string `protobuf:"bytes,39,opt,name=effective_role,json=effectiveRole,proto3" json:"effective_role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -1644,6 +1674,34 @@ func (x *User) GetDateOfBirthUnixMs() int64 {
 	return 0
 }
 
+func (x *User) GetAllowedNetworks() []string {
+	if x != nil {
+		return x.AllowedNetworks
+	}
+	return nil
+}
+
+func (x *User) GetUnownedSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UnownedSince
+	}
+	return nil
+}
+
+func (x *User) GetLastActiveAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastActiveAt
+	}
+	return nil
+}
+
+func (x *User) GetEffectiveRole() string {
+	if x != nil {
+		return x.EffectiveRole
+	}
+	return ""
+}
+
 type MergeUsersRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SurvivorUserId string                 `protobuf:"bytes,1,opt,name=survivor_user_id,json=survivorUserId,proto3" json:"survivor_user_id,omitempty"`
@@ -1755,8 +1813,10 @@ type CreateUserRequest struct {
 	Email     string `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
 	Name      string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	AvatarUrl string `protobuf:"bytes,3,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
-	Role      string `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
-	TenantId  string `protobuf:"bytes,5,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// role is "admin", "member" or "guest"; empty is "member". A role above the
+	// caller's own is PERMISSION_DENIED, and any other value INVALID_ARGUMENT.
+	Role     string `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	TenantId string `protobuf:"bytes,5,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	// username identifies a username account instead of an email: lowercase
 	// letters, digits, '_', '-' and '.', 3..32 characters, no '-at-', no '.'
 	// at either end or twice in a row. Requires the project's
@@ -1843,7 +1903,7 @@ type CreateUserResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	// temporary_password is set only for a username account: the password the
-	// admin hands to the person, who signs in with PasswordLogin and the
+	// admin hands to the human, who signs in with PasswordLogin and the
 	// username. Email accounts get an invitation email instead.
 	TemporaryPassword string `protobuf:"bytes,2,opt,name=temporary_password,json=temporaryPassword,proto3" json:"temporary_password,omitempty"`
 	unknownFields     protoimpl.UnknownFields
@@ -1991,12 +2051,16 @@ func (x *GetUserResponse) GetUser() *User {
 }
 
 type UpdateUserRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	TenantId      string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	AvatarUrl     string                 `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
-	Role          string                 `protobuf:"bytes,5,opt,name=role,proto3" json:"role,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	UserId    string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	TenantId  string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	Name      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	AvatarUrl string                 `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	// role is "admin", "member" or "guest"; empty leaves the role as it is. A
+	// role above the caller's own is PERMISSION_DENIED, and any other value
+	// INVALID_ARGUMENT. A non-human identity's role is set with
+	// SetNonHumanIdentityRole, never here.
+	Role          string `protobuf:"bytes,5,opt,name=role,proto3" json:"role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2209,9 +2273,9 @@ type ListUsersRequest struct {
 	Limit        int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	StatusFilter UserStatus             `protobuf:"varint,4,opt,name=status_filter,json=statusFilter,proto3,enum=identity.v1.UserStatus" json:"status_filter,omitempty"` // USER_STATUS_UNSPECIFIED = no filter
 	Search       string                 `protobuf:"bytes,5,opt,name=search,proto3" json:"search,omitempty"`                                                              // optional substring match on email, name or username
-	// include_agents lists agent accounts too. Without it only people are
-	// listed.
-	IncludeAgents bool `protobuf:"varint,6,opt,name=include_agents,json=includeAgents,proto3" json:"include_agents,omitempty"`
+	// kind picks the kinds of account listed: humans by default, non-human
+	// identities only, or both. The total count follows the same filter.
+	Kind          UserKindFilter `protobuf:"varint,8,opt,name=kind,proto3,enum=identity.v1.UserKindFilter" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2281,11 +2345,11 @@ func (x *ListUsersRequest) GetSearch() string {
 	return ""
 }
 
-func (x *ListUsersRequest) GetIncludeAgents() bool {
+func (x *ListUsersRequest) GetKind() UserKindFilter {
 	if x != nil {
-		return x.IncludeAgents
+		return x.Kind
 	}
-	return false
+	return UserKindFilter_USER_KIND_FILTER_UNSPECIFIED
 }
 
 type ListUsersResponse struct {
@@ -4896,13 +4960,18 @@ func (x *VerifyEmailLoginCodeRequest) GetCode() string {
 }
 
 type VerifyEmailLoginCodeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	AccessToken   string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	RefreshToken  string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	ExpiresIn     int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	User         *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	AccessToken  string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`    // empty when totp_required=true
+	RefreshToken string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"` // empty when totp_required=true
+	ExpiresIn    int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	// totp_required is true when the account has TOTP enabled: the code proved
+	// the address, and the client completes the sign-in by calling VerifyTotp
+	// with login_challenge_id, as after PasswordLogin.
+	TotpRequired     bool   `protobuf:"varint,5,opt,name=totp_required,json=totpRequired,proto3" json:"totp_required,omitempty"`
+	LoginChallengeId string `protobuf:"bytes,6,opt,name=login_challenge_id,json=loginChallengeId,proto3" json:"login_challenge_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *VerifyEmailLoginCodeResponse) Reset() {
@@ -4961,6 +5030,20 @@ func (x *VerifyEmailLoginCodeResponse) GetExpiresIn() int32 {
 		return x.ExpiresIn
 	}
 	return 0
+}
+
+func (x *VerifyEmailLoginCodeResponse) GetTotpRequired() bool {
+	if x != nil {
+		return x.TotpRequired
+	}
+	return false
+}
+
+func (x *VerifyEmailLoginCodeResponse) GetLoginChallengeId() string {
+	if x != nil {
+		return x.LoginChallengeId
+	}
+	return ""
 }
 
 // RequestMagicLink emails a clickable single-use link. return_to is
@@ -5104,14 +5187,19 @@ func (x *RedeemMagicLinkRequest) GetToken() string {
 }
 
 type RedeemMagicLinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	AccessToken   string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	RefreshToken  string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	ExpiresIn     int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	ReturnTo      string                 `protobuf:"bytes,5,opt,name=return_to,json=returnTo,proto3" json:"return_to,omitempty"` // allowlist-validated app URL bound at request time
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	User         *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	AccessToken  string                 `protobuf:"bytes,2,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`    // empty when totp_required=true
+	RefreshToken string                 `protobuf:"bytes,3,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"` // empty when totp_required=true
+	ExpiresIn    int32                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	ReturnTo     string                 `protobuf:"bytes,5,opt,name=return_to,json=returnTo,proto3" json:"return_to,omitempty"` // allowlist-validated app URL bound at request time
+	// totp_required is true when the account has TOTP enabled: the link proved
+	// the address, and the client completes the sign-in by calling VerifyTotp
+	// with login_challenge_id, as after PasswordLogin.
+	TotpRequired     bool   `protobuf:"varint,6,opt,name=totp_required,json=totpRequired,proto3" json:"totp_required,omitempty"`
+	LoginChallengeId string `protobuf:"bytes,7,opt,name=login_challenge_id,json=loginChallengeId,proto3" json:"login_challenge_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RedeemMagicLinkResponse) Reset() {
@@ -5175,6 +5263,20 @@ func (x *RedeemMagicLinkResponse) GetExpiresIn() int32 {
 func (x *RedeemMagicLinkResponse) GetReturnTo() string {
 	if x != nil {
 		return x.ReturnTo
+	}
+	return ""
+}
+
+func (x *RedeemMagicLinkResponse) GetTotpRequired() bool {
+	if x != nil {
+		return x.TotpRequired
+	}
+	return false
+}
+
+func (x *RedeemMagicLinkResponse) GetLoginChallengeId() string {
+	if x != nil {
+		return x.LoginChallengeId
 	}
 	return ""
 }
@@ -5789,25 +5891,29 @@ func (x *ListRecoveryEmailsResponse) GetHoldUntil() int64 {
 // provider, change the password or the primary email, end another session
 // (RevokeSession of any session but its own, RevokeAllSessions,
 // SignOutEverywhere) or delete the account. Nor does it hand out access that
-// would outlast it, whatever the account's role: it cannot connect an agent
-// or an agent machine (GetAgentAuthorization, DecideAgentAuthorization,
-// RegisterAgentMachine, SelectAgentMachineAgents), approve a non-human
-// identity key for an agent (CreateNonHumanIdentityKeyApproval), register or
-// change an OAuth client, take or use a guardian's control over a child
-// (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
-// calls), give an agent to someone else (TransferAgent), change who belongs
-// to a tenant or with what role (CreateTenantInvitation,
-// RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
-// RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,
-// CreateDomain, VerifyDomain, SetDomainJoin), or, as a project admin, add,
-// merge or reactivate an account or set a role or another account's password
-// (InviteUser, CreateUser, UpdateUser, ResetUserPassword, MergeUsers,
-// ReactivateUser). So whoever got into a recovery mailbox cannot take the
-// rest of the account, take it from the owner, or hand out what removing the
-// address would not take back, before the owner has had the notice. It can
-// still sign itself out: Logout, or RevokeSession of its own session where
-// its token carries a `sid`. A session opened any other way is not held, and
-// removing every address whose hold is still in force
+// would outlast it, whatever the account's role: it cannot connect a non-human
+// identity (GetNonHumanIdentityAuthorization,
+// DecideNonHumanIdentityAuthorization), change a non-human identity in any way
+// (CreateNonHumanIdentity, UpdateNonHumanIdentity, TransferNonHumanIdentity
+// and the calls that answer or cancel a transfer, DeactivateNonHumanIdentity,
+// ReactivateNonHumanIdentity, DeleteNonHumanIdentity, AddNonHumanIdentityKey,
+// RevokeNonHumanIdentityKey, RevokeNonHumanIdentitySessions,
+// SetNonHumanIdentityRole, SetNonHumanIdentityAllowedNetworks,
+// SuspendNonHumanIdentities, AddNonHumanIdentityTenantMember; listing them
+// stays open), register or change an OAuth client, take or use a guardian's
+// control over a child (GrantParentalConsent, CreateManagedChildAccount and
+// the ManagedChild calls), change who belongs to a tenant or with what role
+// (CreateTenantInvitation, RevokeTenantInvitation, RemoveTenantMember,
+// SuspendTenantMember, RestoreTenantMember, TransferTenantOwnership,
+// SetTenantMemberRole, CreateDomain, VerifyDomain, SetDomainJoin), or, as a
+// project admin, add, merge or reactivate an account or set a role or another
+// account's password (InviteUser, CreateUser, UpdateUser, ResetUserPassword,
+// MergeUsers, ReactivateUser). So whoever got into a recovery mailbox cannot
+// take the rest of the account, take it from the owner, or hand out what
+// removing the address would not take back, before the owner has had the
+// notice. It can still sign itself out: Logout, or RevokeSession of its own
+// session where its token carries a `sid`. A session opened any other way is
+// not held, and removing every address whose hold is still in force
 // (RecoveryEmail.hold_started_at) ends the hold. Merging either account is
 // refused, whoever asks. Once its address is removed, such a session makes
 // none of these calls, hold or not, for as long as its access token lasts:
@@ -8187,14 +8293,14 @@ func (x *RevokeParentalConsentResponse) GetChildStatus() UserStatus {
 	return UserStatus_USER_STATUS_UNSPECIFIED
 }
 
-type CreateAgentRequest struct {
+type CreateNonHumanIdentityRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// name is the agent's display name. Required.
+	// name is the non-human identity's display name. Required.
 	Name      string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	AvatarUrl string `protobuf:"bytes,2,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
-	// owner_user_id names the person who will own the agent. Empty means the
-	// caller. Naming anyone else requires the admin role. The owner must be an
-	// active person, not an anonymous account.
+	// owner_user_id names the human who will own the non-human identity. Empty
+	// means the caller. Naming anyone else requires the admin role. The owner
+	// must be an active human, not an anonymous account.
 	OwnerUserId string `protobuf:"bytes,3,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	// Retries a lost creation response without provisioning another subject.
 	// Optional case-sensitive opaque key, at most 128 UTF-8 bytes without control
@@ -8208,20 +8314,20 @@ type CreateAgentRequest struct {
 	sizeCache       protoimpl.SizeCache
 }
 
-func (x *CreateAgentRequest) Reset() {
-	*x = CreateAgentRequest{}
+func (x *CreateNonHumanIdentityRequest) Reset() {
+	*x = CreateNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CreateAgentRequest) String() string {
+func (x *CreateNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CreateAgentRequest) ProtoMessage() {}
+func (*CreateNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8233,60 +8339,60 @@ func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateAgentRequest.ProtoReflect.Descriptor instead.
-func (*CreateAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*CreateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{115}
 }
 
-func (x *CreateAgentRequest) GetName() string {
+func (x *CreateNonHumanIdentityRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *CreateAgentRequest) GetAvatarUrl() string {
+func (x *CreateNonHumanIdentityRequest) GetAvatarUrl() string {
 	if x != nil {
 		return x.AvatarUrl
 	}
 	return ""
 }
 
-func (x *CreateAgentRequest) GetOwnerUserId() string {
+func (x *CreateNonHumanIdentityRequest) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
 	return ""
 }
 
-func (x *CreateAgentRequest) GetClientRequestId() string {
+func (x *CreateNonHumanIdentityRequest) GetClientRequestId() string {
 	if x != nil {
 		return x.ClientRequestId
 	}
 	return ""
 }
 
-type CreateAgentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type CreateNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *CreateAgentResponse) Reset() {
-	*x = CreateAgentResponse{}
+func (x *CreateNonHumanIdentityResponse) Reset() {
+	*x = CreateNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CreateAgentResponse) String() string {
+func (x *CreateNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CreateAgentResponse) ProtoMessage() {}
+func (*CreateNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *CreateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8298,41 +8404,41 @@ func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateAgentResponse.ProtoReflect.Descriptor instead.
-func (*CreateAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*CreateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{116}
 }
 
-func (x *CreateAgentResponse) GetAgent() *User {
+func (x *CreateNonHumanIdentityResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-type ListAgentsRequest struct {
+type ListNonHumanIdentitiesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// owner_user_id names the owner whose agents to list. Empty means the
-	// caller. Naming anyone else requires the admin role.
+	// owner_user_id names the owner whose non-human identities to list. Empty
+	// means the caller. Naming anyone else requires the admin role.
 	OwnerUserId   string `protobuf:"bytes,1,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListAgentsRequest) Reset() {
-	*x = ListAgentsRequest{}
+func (x *ListNonHumanIdentitiesRequest) Reset() {
+	*x = ListNonHumanIdentitiesRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListAgentsRequest) String() string {
+func (x *ListNonHumanIdentitiesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListAgentsRequest) ProtoMessage() {}
+func (*ListNonHumanIdentitiesRequest) ProtoMessage() {}
 
-func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8344,42 +8450,42 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
-func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{117}
 }
 
-func (x *ListAgentsRequest) GetOwnerUserId() string {
+func (x *ListNonHumanIdentitiesRequest) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
 	return ""
 }
 
-// ListAgentsResponse lists every agent of the owner. Creation stops at
-// GATEWAY_AGENTS_MAX_PER_OWNER, but a merge can carry an owner past it, so
-// the list is complete rather than capped.
-type ListAgentsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agents        []*User                `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// ListNonHumanIdentitiesResponse lists every non-human identity of the owner.
+// Creation stops at GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER, but a merge
+// can carry an owner past it, so the list is complete rather than capped.
+type ListNonHumanIdentitiesResponse struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentities []*User                `protobuf:"bytes,1,rep,name=non_human_identities,json=nonHumanIdentities,proto3" json:"non_human_identities,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *ListAgentsResponse) Reset() {
-	*x = ListAgentsResponse{}
+func (x *ListNonHumanIdentitiesResponse) Reset() {
+	*x = ListNonHumanIdentitiesResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListAgentsResponse) String() string {
+func (x *ListNonHumanIdentitiesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListAgentsResponse) ProtoMessage() {}
+func (*ListNonHumanIdentitiesResponse) ProtoMessage() {}
 
-func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8391,23 +8497,23 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
-func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{118}
 }
 
-func (x *ListAgentsResponse) GetAgents() []*User {
+func (x *ListNonHumanIdentitiesResponse) GetNonHumanIdentities() []*User {
 	if x != nil {
-		return x.Agents
+		return x.NonHumanIdentities
 	}
 	return nil
 }
 
-// UpdateAgentRequest replaces the agent's name and avatar. Both are written:
-// an empty avatar_url clears it.
-type UpdateAgentRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+// UpdateNonHumanIdentityRequest replaces the non-human identity's name and
+// avatar. Both are written: an empty avatar_url clears it.
+type UpdateNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
 	// name is required.
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	AvatarUrl     string `protobuf:"bytes,3,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
@@ -8415,20 +8521,20 @@ type UpdateAgentRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *UpdateAgentRequest) Reset() {
-	*x = UpdateAgentRequest{}
+func (x *UpdateNonHumanIdentityRequest) Reset() {
+	*x = UpdateNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *UpdateAgentRequest) String() string {
+func (x *UpdateNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*UpdateAgentRequest) ProtoMessage() {}
+func (*UpdateNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *UpdateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8440,53 +8546,53 @@ func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateAgentRequest.ProtoReflect.Descriptor instead.
-func (*UpdateAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*UpdateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{119}
 }
 
-func (x *UpdateAgentRequest) GetAgentUserId() string {
+func (x *UpdateNonHumanIdentityRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *UpdateAgentRequest) GetName() string {
+func (x *UpdateNonHumanIdentityRequest) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *UpdateAgentRequest) GetAvatarUrl() string {
+func (x *UpdateNonHumanIdentityRequest) GetAvatarUrl() string {
 	if x != nil {
 		return x.AvatarUrl
 	}
 	return ""
 }
 
-type UpdateAgentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type UpdateNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *UpdateAgentResponse) Reset() {
-	*x = UpdateAgentResponse{}
+func (x *UpdateNonHumanIdentityResponse) Reset() {
+	*x = UpdateNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *UpdateAgentResponse) String() string {
+func (x *UpdateNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*UpdateAgentResponse) ProtoMessage() {}
+func (*UpdateNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *UpdateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8498,52 +8604,54 @@ func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateAgentResponse.ProtoReflect.Descriptor instead.
-func (*UpdateAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use UpdateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*UpdateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{120}
 }
 
-func (x *UpdateAgentResponse) GetAgent() *User {
+func (x *UpdateNonHumanIdentityResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-// TransferAgentRequest offers the agent to another active person in the
-// same project. Ownership changes only when the recipient accepts
-// (AcceptAgentTransfer); until then the agent stays with its owner and
-// carries the recipient in pending_owner_user_id. A new offer replaces a
-// pending one. The recipient's per-owner cap is checked when they accept.
-// The offer is written only while the agent still has the owner the call
-// was authorized against; one that raced a change of owner is refused with
-// PERMISSION_DENIED, and the caller re-reads the agent.
+// TransferNonHumanIdentityRequest offers the non-human identity to another
+// active human in the same project. Ownership changes only when the recipient
+// accepts (AcceptNonHumanIdentityTransfer); until then the non-human identity
+// stays with its owner and carries the recipient in pending_owner_user_id. A
+// new offer replaces a pending one. The recipient's per-owner cap is checked
+// when they accept. The offer is written only while the non-human identity
+// still has the owner the call was authorized against; one that raced a change
+// of owner is refused with PERMISSION_DENIED, and the caller re-reads the
+// non-human identity.
 //
-// One exception: a project admin's transfer of an orphan (an agent whose
-// owner no longer exists) takes effect at once, under the recipient's cap,
-// because nobody is left to hand the agent over. Its sessions end.
-type TransferAgentRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId    string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	NewOwnerUserId string                 `protobuf:"bytes,2,opt,name=new_owner_user_id,json=newOwnerUserId,proto3" json:"new_owner_user_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+// One exception: a project admin's transfer of an orphan (a non-human identity
+// whose owner no longer exists) takes effect at once, under the recipient's
+// cap, because nobody is left to hand the non-human identity over. Its
+// sessions end.
+type TransferNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	NewOwnerUserId     string                 `protobuf:"bytes,2,opt,name=new_owner_user_id,json=newOwnerUserId,proto3" json:"new_owner_user_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *TransferAgentRequest) Reset() {
-	*x = TransferAgentRequest{}
+func (x *TransferNonHumanIdentityRequest) Reset() {
+	*x = TransferNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TransferAgentRequest) String() string {
+func (x *TransferNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TransferAgentRequest) ProtoMessage() {}
+func (*TransferNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *TransferAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *TransferNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8555,48 +8663,49 @@ func (x *TransferAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TransferAgentRequest.ProtoReflect.Descriptor instead.
-func (*TransferAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use TransferNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*TransferNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{121}
 }
 
-func (x *TransferAgentRequest) GetAgentUserId() string {
+func (x *TransferNonHumanIdentityRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *TransferAgentRequest) GetNewOwnerUserId() string {
+func (x *TransferNonHumanIdentityRequest) GetNewOwnerUserId() string {
 	if x != nil {
 		return x.NewOwnerUserId
 	}
 	return ""
 }
 
-// TransferAgentResponse returns the agent: with pending_owner_user_id set
-// for an offer, or with its new owner_user_id for an orphan's reassignment.
-type TransferAgentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// TransferNonHumanIdentityResponse returns the non-human identity: with
+// pending_owner_user_id set for an offer, or with its new owner_user_id for an
+// orphan's reassignment.
+type TransferNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *TransferAgentResponse) Reset() {
-	*x = TransferAgentResponse{}
+func (x *TransferNonHumanIdentityResponse) Reset() {
+	*x = TransferNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TransferAgentResponse) String() string {
+func (x *TransferNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TransferAgentResponse) ProtoMessage() {}
+func (*TransferNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *TransferAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *TransferNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8608,46 +8717,46 @@ func (x *TransferAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TransferAgentResponse.ProtoReflect.Descriptor instead.
-func (*TransferAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use TransferNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*TransferNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{122}
 }
 
-func (x *TransferAgentResponse) GetAgent() *User {
+func (x *TransferNonHumanIdentityResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-// AcceptAgentTransferRequest takes ownership of an agent offered to the
-// caller. Only the recipient may accept; an admin cannot accept on their
-// behalf. Refused with RESOURCE_EXHAUSTED when the caller already holds the
-// per-owner cap. An offer cancelled or replaced since the caller read it is
-// refused with PERMISSION_DENIED; re-list the incoming offers. The agent's
-// sessions end: whatever its previous owner
+// AcceptNonHumanIdentityTransferRequest takes ownership of a non-human
+// identity offered to the caller. Only the recipient may accept; an admin
+// cannot accept on their behalf. Refused with RESOURCE_EXHAUSTED when the
+// caller already holds the per-owner cap. An offer cancelled or replaced since
+// the caller read it is refused with PERMISSION_DENIED; re-list the incoming
+// offers. The non-human identity's sessions end: whatever its previous owner
 // approved for it does not carry over to the new one.
-type AcceptAgentTransferRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId   string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type AcceptNonHumanIdentityTransferRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *AcceptAgentTransferRequest) Reset() {
-	*x = AcceptAgentTransferRequest{}
+func (x *AcceptNonHumanIdentityTransferRequest) Reset() {
+	*x = AcceptNonHumanIdentityTransferRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AcceptAgentTransferRequest) String() string {
+func (x *AcceptNonHumanIdentityTransferRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AcceptAgentTransferRequest) ProtoMessage() {}
+func (*AcceptNonHumanIdentityTransferRequest) ProtoMessage() {}
 
-func (x *AcceptAgentTransferRequest) ProtoReflect() protoreflect.Message {
+func (x *AcceptNonHumanIdentityTransferRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8659,39 +8768,39 @@ func (x *AcceptAgentTransferRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AcceptAgentTransferRequest.ProtoReflect.Descriptor instead.
-func (*AcceptAgentTransferRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use AcceptNonHumanIdentityTransferRequest.ProtoReflect.Descriptor instead.
+func (*AcceptNonHumanIdentityTransferRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{123}
 }
 
-func (x *AcceptAgentTransferRequest) GetAgentUserId() string {
+func (x *AcceptNonHumanIdentityTransferRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type AcceptAgentTransferResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type AcceptNonHumanIdentityTransferResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *AcceptAgentTransferResponse) Reset() {
-	*x = AcceptAgentTransferResponse{}
+func (x *AcceptNonHumanIdentityTransferResponse) Reset() {
+	*x = AcceptNonHumanIdentityTransferResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AcceptAgentTransferResponse) String() string {
+func (x *AcceptNonHumanIdentityTransferResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AcceptAgentTransferResponse) ProtoMessage() {}
+func (*AcceptNonHumanIdentityTransferResponse) ProtoMessage() {}
 
-func (x *AcceptAgentTransferResponse) ProtoReflect() protoreflect.Message {
+func (x *AcceptNonHumanIdentityTransferResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8703,41 +8812,41 @@ func (x *AcceptAgentTransferResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AcceptAgentTransferResponse.ProtoReflect.Descriptor instead.
-func (*AcceptAgentTransferResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use AcceptNonHumanIdentityTransferResponse.ProtoReflect.Descriptor instead.
+func (*AcceptNonHumanIdentityTransferResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{124}
 }
 
-func (x *AcceptAgentTransferResponse) GetAgent() *User {
+func (x *AcceptNonHumanIdentityTransferResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-// DeclineAgentTransferRequest refuses an agent offered to the caller. The
-// agent stays with its owner.
-type DeclineAgentTransferRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId   string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// DeclineNonHumanIdentityTransferRequest refuses a non-human identity offered
+// to the caller. The non-human identity stays with its owner.
+type DeclineNonHumanIdentityTransferRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *DeclineAgentTransferRequest) Reset() {
-	*x = DeclineAgentTransferRequest{}
+func (x *DeclineNonHumanIdentityTransferRequest) Reset() {
+	*x = DeclineNonHumanIdentityTransferRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeclineAgentTransferRequest) String() string {
+func (x *DeclineNonHumanIdentityTransferRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeclineAgentTransferRequest) ProtoMessage() {}
+func (*DeclineNonHumanIdentityTransferRequest) ProtoMessage() {}
 
-func (x *DeclineAgentTransferRequest) ProtoReflect() protoreflect.Message {
+func (x *DeclineNonHumanIdentityTransferRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8749,39 +8858,39 @@ func (x *DeclineAgentTransferRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeclineAgentTransferRequest.ProtoReflect.Descriptor instead.
-func (*DeclineAgentTransferRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeclineNonHumanIdentityTransferRequest.ProtoReflect.Descriptor instead.
+func (*DeclineNonHumanIdentityTransferRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{125}
 }
 
-func (x *DeclineAgentTransferRequest) GetAgentUserId() string {
+func (x *DeclineNonHumanIdentityTransferRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type DeclineAgentTransferResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type DeclineNonHumanIdentityTransferResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *DeclineAgentTransferResponse) Reset() {
-	*x = DeclineAgentTransferResponse{}
+func (x *DeclineNonHumanIdentityTransferResponse) Reset() {
+	*x = DeclineNonHumanIdentityTransferResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeclineAgentTransferResponse) String() string {
+func (x *DeclineNonHumanIdentityTransferResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeclineAgentTransferResponse) ProtoMessage() {}
+func (*DeclineNonHumanIdentityTransferResponse) ProtoMessage() {}
 
-func (x *DeclineAgentTransferResponse) ProtoReflect() protoreflect.Message {
+func (x *DeclineNonHumanIdentityTransferResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8793,42 +8902,42 @@ func (x *DeclineAgentTransferResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeclineAgentTransferResponse.ProtoReflect.Descriptor instead.
-func (*DeclineAgentTransferResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeclineNonHumanIdentityTransferResponse.ProtoReflect.Descriptor instead.
+func (*DeclineNonHumanIdentityTransferResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{126}
 }
 
-func (x *DeclineAgentTransferResponse) GetAgent() *User {
+func (x *DeclineNonHumanIdentityTransferResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-// CancelAgentTransferRequest withdraws the agent's pending offer. The owner
-// or a project admin may cancel. An agent with no pending offer is returned
-// unchanged.
-type CancelAgentTransferRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId   string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// CancelNonHumanIdentityTransferRequest withdraws the non-human identity's
+// pending offer. The owner or a project admin may cancel. A non-human identity
+// with no pending offer is returned unchanged.
+type CancelNonHumanIdentityTransferRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *CancelAgentTransferRequest) Reset() {
-	*x = CancelAgentTransferRequest{}
+func (x *CancelNonHumanIdentityTransferRequest) Reset() {
+	*x = CancelNonHumanIdentityTransferRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelAgentTransferRequest) String() string {
+func (x *CancelNonHumanIdentityTransferRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelAgentTransferRequest) ProtoMessage() {}
+func (*CancelNonHumanIdentityTransferRequest) ProtoMessage() {}
 
-func (x *CancelAgentTransferRequest) ProtoReflect() protoreflect.Message {
+func (x *CancelNonHumanIdentityTransferRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8840,39 +8949,39 @@ func (x *CancelAgentTransferRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelAgentTransferRequest.ProtoReflect.Descriptor instead.
-func (*CancelAgentTransferRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelNonHumanIdentityTransferRequest.ProtoReflect.Descriptor instead.
+func (*CancelNonHumanIdentityTransferRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{127}
 }
 
-func (x *CancelAgentTransferRequest) GetAgentUserId() string {
+func (x *CancelNonHumanIdentityTransferRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type CancelAgentTransferResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agent         *User                  `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type CancelNonHumanIdentityTransferResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *CancelAgentTransferResponse) Reset() {
-	*x = CancelAgentTransferResponse{}
+func (x *CancelNonHumanIdentityTransferResponse) Reset() {
+	*x = CancelNonHumanIdentityTransferResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelAgentTransferResponse) String() string {
+func (x *CancelNonHumanIdentityTransferResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelAgentTransferResponse) ProtoMessage() {}
+func (*CancelNonHumanIdentityTransferResponse) ProtoMessage() {}
 
-func (x *CancelAgentTransferResponse) ProtoReflect() protoreflect.Message {
+func (x *CancelNonHumanIdentityTransferResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8884,40 +8993,40 @@ func (x *CancelAgentTransferResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelAgentTransferResponse.ProtoReflect.Descriptor instead.
-func (*CancelAgentTransferResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelNonHumanIdentityTransferResponse.ProtoReflect.Descriptor instead.
+func (*CancelNonHumanIdentityTransferResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{128}
 }
 
-func (x *CancelAgentTransferResponse) GetAgent() *User {
+func (x *CancelNonHumanIdentityTransferResponse) GetNonHumanIdentity() *User {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return nil
 }
 
-// ListIncomingAgentTransfersRequest lists the agents offered to the caller
-// and not yet answered.
-type ListIncomingAgentTransfersRequest struct {
+// ListIncomingNonHumanIdentityTransfersRequest lists the non-human identities
+// offered to the caller and not yet answered.
+type ListIncomingNonHumanIdentityTransfersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListIncomingAgentTransfersRequest) Reset() {
-	*x = ListIncomingAgentTransfersRequest{}
+func (x *ListIncomingNonHumanIdentityTransfersRequest) Reset() {
+	*x = ListIncomingNonHumanIdentityTransfersRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListIncomingAgentTransfersRequest) String() string {
+func (x *ListIncomingNonHumanIdentityTransfersRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListIncomingAgentTransfersRequest) ProtoMessage() {}
+func (*ListIncomingNonHumanIdentityTransfersRequest) ProtoMessage() {}
 
-func (x *ListIncomingAgentTransfersRequest) ProtoReflect() protoreflect.Message {
+func (x *ListIncomingNonHumanIdentityTransfersRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8929,32 +9038,32 @@ func (x *ListIncomingAgentTransfersRequest) ProtoReflect() protoreflect.Message 
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListIncomingAgentTransfersRequest.ProtoReflect.Descriptor instead.
-func (*ListIncomingAgentTransfersRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListIncomingNonHumanIdentityTransfersRequest.ProtoReflect.Descriptor instead.
+func (*ListIncomingNonHumanIdentityTransfersRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{129}
 }
 
-type ListIncomingAgentTransfersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agents        []*User                `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type ListIncomingNonHumanIdentityTransfersResponse struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentities []*User                `protobuf:"bytes,1,rep,name=non_human_identities,json=nonHumanIdentities,proto3" json:"non_human_identities,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *ListIncomingAgentTransfersResponse) Reset() {
-	*x = ListIncomingAgentTransfersResponse{}
+func (x *ListIncomingNonHumanIdentityTransfersResponse) Reset() {
+	*x = ListIncomingNonHumanIdentityTransfersResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListIncomingAgentTransfersResponse) String() string {
+func (x *ListIncomingNonHumanIdentityTransfersResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListIncomingAgentTransfersResponse) ProtoMessage() {}
+func (*ListIncomingNonHumanIdentityTransfersResponse) ProtoMessage() {}
 
-func (x *ListIncomingAgentTransfersResponse) ProtoReflect() protoreflect.Message {
+func (x *ListIncomingNonHumanIdentityTransfersResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -8966,43 +9075,43 @@ func (x *ListIncomingAgentTransfersResponse) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListIncomingAgentTransfersResponse.ProtoReflect.Descriptor instead.
-func (*ListIncomingAgentTransfersResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListIncomingNonHumanIdentityTransfersResponse.ProtoReflect.Descriptor instead.
+func (*ListIncomingNonHumanIdentityTransfersResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{130}
 }
 
-func (x *ListIncomingAgentTransfersResponse) GetAgents() []*User {
+func (x *ListIncomingNonHumanIdentityTransfersResponse) GetNonHumanIdentities() []*User {
 	if x != nil {
-		return x.Agents
+		return x.NonHumanIdentities
 	}
 	return nil
 }
 
-// DeactivateAgentRequest suspends the agent, reversibly, and ends its
-// sessions at once.
-type DeactivateAgentRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
+// DeactivateNonHumanIdentityRequest suspends the non-human identity,
+// reversibly, and ends its sessions at once.
+type DeactivateNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
 	// reason is optional free text, retained for the audit trail only.
 	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeactivateAgentRequest) Reset() {
-	*x = DeactivateAgentRequest{}
+func (x *DeactivateNonHumanIdentityRequest) Reset() {
+	*x = DeactivateNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeactivateAgentRequest) String() string {
+func (x *DeactivateNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeactivateAgentRequest) ProtoMessage() {}
+func (*DeactivateNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *DeactivateAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *DeactivateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9014,45 +9123,45 @@ func (x *DeactivateAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeactivateAgentRequest.ProtoReflect.Descriptor instead.
-func (*DeactivateAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeactivateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*DeactivateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{131}
 }
 
-func (x *DeactivateAgentRequest) GetAgentUserId() string {
+func (x *DeactivateNonHumanIdentityRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *DeactivateAgentRequest) GetReason() string {
+func (x *DeactivateNonHumanIdentityRequest) GetReason() string {
 	if x != nil {
 		return x.Reason
 	}
 	return ""
 }
 
-type DeactivateAgentResponse struct {
+type DeactivateNonHumanIdentityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeactivateAgentResponse) Reset() {
-	*x = DeactivateAgentResponse{}
+func (x *DeactivateNonHumanIdentityResponse) Reset() {
+	*x = DeactivateNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeactivateAgentResponse) String() string {
+func (x *DeactivateNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeactivateAgentResponse) ProtoMessage() {}
+func (*DeactivateNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *DeactivateAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *DeactivateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9064,34 +9173,34 @@ func (x *DeactivateAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeactivateAgentResponse.ProtoReflect.Descriptor instead.
-func (*DeactivateAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeactivateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*DeactivateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{132}
 }
 
-// ReactivateAgentRequest restores a deactivated agent. It is usable again
-// only while its owner is active.
-type ReactivateAgentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId   string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// ReactivateNonHumanIdentityRequest restores a deactivated non-human identity.
+// Its owner's standing does not decide it.
+type ReactivateNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *ReactivateAgentRequest) Reset() {
-	*x = ReactivateAgentRequest{}
+func (x *ReactivateNonHumanIdentityRequest) Reset() {
+	*x = ReactivateNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReactivateAgentRequest) String() string {
+func (x *ReactivateNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReactivateAgentRequest) ProtoMessage() {}
+func (*ReactivateNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *ReactivateAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *ReactivateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9103,38 +9212,38 @@ func (x *ReactivateAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReactivateAgentRequest.ProtoReflect.Descriptor instead.
-func (*ReactivateAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReactivateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*ReactivateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{133}
 }
 
-func (x *ReactivateAgentRequest) GetAgentUserId() string {
+func (x *ReactivateNonHumanIdentityRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type ReactivateAgentResponse struct {
+type ReactivateNonHumanIdentityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReactivateAgentResponse) Reset() {
-	*x = ReactivateAgentResponse{}
+func (x *ReactivateNonHumanIdentityResponse) Reset() {
+	*x = ReactivateNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReactivateAgentResponse) String() string {
+func (x *ReactivateNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReactivateAgentResponse) ProtoMessage() {}
+func (*ReactivateNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *ReactivateAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *ReactivateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9146,35 +9255,35 @@ func (x *ReactivateAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReactivateAgentResponse.ProtoReflect.Descriptor instead.
-func (*ReactivateAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReactivateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*ReactivateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{134}
 }
 
-// DeleteAgentRequest erases the agent the way DeleteUser erases an account:
-// its sessions end, then the account and what it holds are deleted. The
-// audit trail survives.
-type DeleteAgentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentUserId   string                 `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// DeleteNonHumanIdentityRequest erases the non-human identity the way
+// DeleteUser erases an account: its sessions end, then the account and what it
+// holds are deleted. The audit trail survives.
+type DeleteNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *DeleteAgentRequest) Reset() {
-	*x = DeleteAgentRequest{}
+func (x *DeleteNonHumanIdentityRequest) Reset() {
+	*x = DeleteNonHumanIdentityRequest{}
 	mi := &file_identity_v1_identity_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeleteAgentRequest) String() string {
+func (x *DeleteNonHumanIdentityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeleteAgentRequest) ProtoMessage() {}
+func (*DeleteNonHumanIdentityRequest) ProtoMessage() {}
 
-func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
+func (x *DeleteNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9186,38 +9295,38 @@ func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteAgentRequest.ProtoReflect.Descriptor instead.
-func (*DeleteAgentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*DeleteNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{135}
 }
 
-func (x *DeleteAgentRequest) GetAgentUserId() string {
+func (x *DeleteNonHumanIdentityRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type DeleteAgentResponse struct {
+type DeleteNonHumanIdentityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeleteAgentResponse) Reset() {
-	*x = DeleteAgentResponse{}
+func (x *DeleteNonHumanIdentityResponse) Reset() {
+	*x = DeleteNonHumanIdentityResponse{}
 	mi := &file_identity_v1_identity_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeleteAgentResponse) String() string {
+func (x *DeleteNonHumanIdentityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeleteAgentResponse) ProtoMessage() {}
+func (*DeleteNonHumanIdentityResponse) ProtoMessage() {}
 
-func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
+func (x *DeleteNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_identity_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9229,8 +9338,8 @@ func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteAgentResponse.ProtoReflect.Descriptor instead.
-func (*DeleteAgentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DeleteNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*DeleteNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_identity_proto_rawDescGZIP(), []int{136}
 }
 
@@ -14349,7 +14458,7 @@ type Domain struct {
 	VerifiedAt         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"`
 	CreatedAt          *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// allow_join lets a person whose verified email is on the domain join the
+	// allow_join lets a human whose verified email is on the domain join the
 	// tenant themselves with JoinTenantByDomain, while the domain is verified.
 	// False on a new domain; a tenant admin sets it with SetDomainJoin.
 	AllowJoin     bool `protobuf:"varint,9,opt,name=allow_join,json=allowJoin,proto3" json:"allow_join,omitempty"`
@@ -14859,7 +14968,7 @@ type TenantMembership struct {
 	Status    string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"` // "active" | "pending" | "inactive" | "suspended"
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// account_kind says whether the member's account is the person's own or
+	// account_kind says whether the member's account is the human's own or
 	// one the tenant manages. Set by ListTenantMembers; UNSPECIFIED elsewhere.
 	AccountKind   AccountKind `protobuf:"varint,9,opt,name=account_kind,json=accountKind,proto3,enum=identity.v1.AccountKind" json:"account_kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -15109,7 +15218,11 @@ type CreateTenantInvitationRequest struct {
 	// invitation it is also the account that may accept it; with
 	// account_username it is only where the set-up link goes.
 	Email string `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
-	Role  string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"` // "member" (default) | "admin" | "owner"
+	// role is "member" (the default) or "admin", at most the inviter's own
+	// role in the tenant, and "member" from a non-human identity. "owner" is
+	// INVALID_ARGUMENT for anyone: ownership moves only by
+	// TransferTenantOwnership.
+	Role string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
 	// account_username and account_domain, given together, ask for an account
 	// the tenant manages, <account_username>@<account_domain>, on a domain
 	// verified for tenant_id. A new account is created before its first
@@ -16598,15 +16711,9 @@ type RestoreTenantMemberResponse struct {
 	// membership is the member's membership as it now stands: status
 	// "active", or "inactive" for one through the email's domain whose email
 	// is not on a domain the tenant has verified when it is restored.
-	Membership *TenantMembership `protobuf:"bytes,1,opt,name=membership,proto3" json:"membership,omitempty"`
-	// agents_left_deactivated is how many of the member's agents stay
-	// deactivated: suspending, removing or resetting an account the tenant
-	// manages deactivates its agents, and a restore does not bring them back,
-	// so their owner reactivates each (ReactivateAgent). 0 for an account the
-	// tenant does not manage.
-	AgentsLeftDeactivated int32 `protobuf:"varint,2,opt,name=agents_left_deactivated,json=agentsLeftDeactivated,proto3" json:"agents_left_deactivated,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	Membership    *TenantMembership `protobuf:"bytes,1,opt,name=membership,proto3" json:"membership,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RestoreTenantMemberResponse) Reset() {
@@ -16644,13 +16751,6 @@ func (x *RestoreTenantMemberResponse) GetMembership() *TenantMembership {
 		return x.Membership
 	}
 	return nil
-}
-
-func (x *RestoreTenantMemberResponse) GetAgentsLeftDeactivated() int32 {
-	if x != nil {
-		return x.AgentsLeftDeactivated
-	}
-	return 0
 }
 
 // TransferTenantOwnershipRequest names the member the caller, an owner of
@@ -17466,10 +17566,7 @@ type AdminCreateProjectCredentialRequest struct {
 	// rights), "directory_reader" (a machine credential whose secret half is
 	// shown ONCE and which authorizes only reads of this project's directory,
 	// LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
-	// header), or "non_human_identity_key_provisioner" (a machine credential
-	// whose secret half is shown ONCE and which authorizes only
-	// RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
-	// project, presented in the X-Non-Human-Identity-Key-Provisioner-Key header),
+	// header),
 	// or "tenant_operator" (a machine credential whose secret half is shown
 	// ONCE and which authorizes only AdminGetTenant, AdminListTenants,
 	// AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
@@ -17592,14 +17689,10 @@ func (x *AdminCreateProjectCredentialResponse) GetRawKey() string {
 // AdminRevokeProjectCredentialRequest names the credential to revoke by the
 // credential_id AdminCreateProjectCredential returned, together with the
 // project it belongs to. A revoked directory_reader, managed_child_reader,
-// account_classifier, non_human_identity_key_provisioner or tenant_operator key
-// is refused on its next call; a revoked publishable, secret or mTLS key
-// stops selecting its project within
+// account_classifier or tenant_operator key is refused on its next call; a
+// revoked publishable, secret or mTLS key stops selecting its project within
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
-// which caches project resolution. Revoking an
-// non_human_identity_key_provisioner credential also stops every non-human
-// identity key it registered, at each key's next challenge or exchange. The
-// row is kept for audit.
+// which caches project resolution. The row is kept for audit.
 type AdminRevokeProjectCredentialRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
@@ -19126,7 +19219,7 @@ type AdminRecoverTenantOwnershipRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	TenantId  string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	// user_id is the account to appoint: an active, signed-up person of the
+	// user_id is the account to appoint: an active, signed-up human of the
 	// project with a verified email, a member of the tenant or not.
 	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// reason says why, in at most 500 characters.
@@ -21883,7 +21976,7 @@ func (x *UpdateProjectSettingsResponse) GetVersion() int64 {
 
 // ProjectUser is an account of a project as the project's members see it in
 // the console. It carries nothing that signs the account in, and nothing
-// about a person's age or guardian.
+// about a human's age or guardian.
 type ProjectUser struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	UserId   string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -21894,8 +21987,9 @@ type ProjectUser struct {
 	Role          string     `protobuf:"bytes,5,opt,name=role,proto3" json:"role,omitempty"`
 	Status        UserStatus `protobuf:"varint,6,opt,name=status,proto3,enum=identity.v1.UserStatus" json:"status,omitempty"`
 	EmailVerified bool       `protobuf:"varint,7,opt,name=email_verified,json=emailVerified,proto3" json:"email_verified,omitempty"`
-	// agent reports an agent account, which acts for the person who owns it.
-	Agent bool `protobuf:"varint,8,opt,name=agent,proto3" json:"agent,omitempty"`
+	// non-human identity reports a non-human identity, which acts for the human
+	// who owns it.
+	NonHumanIdentity bool `protobuf:"varint,8,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
 	// child reports an account a guardian manages. Such an account carries
 	// only user_id, username, role, status and created_at.
 	Child     bool                   `protobuf:"varint,9,opt,name=child,proto3" json:"child,omitempty"`
@@ -21985,9 +22079,9 @@ func (x *ProjectUser) GetEmailVerified() bool {
 	return false
 }
 
-func (x *ProjectUser) GetAgent() bool {
+func (x *ProjectUser) GetNonHumanIdentity() bool {
 	if x != nil {
-		return x.Agent
+		return x.NonHumanIdentity
 	}
 	return false
 }
@@ -22846,6 +22940,1596 @@ func (x *SetProjectUserRoleResponse) GetUser() *ProjectUser {
 	return nil
 }
 
+type ListProjectNonHumanIdentitiesRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// search keeps the identities whose name contains it, without regard to
+	// case. Empty lists every identity.
+	Search string `protobuf:"bytes,2,opt,name=search,proto3" json:"search,omitempty"`
+	// cursor is ListProjectNonHumanIdentitiesResponse.next_cursor of the page
+	// before; empty for the first page.
+	Cursor string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// limit is the page size: 50 when unset, 100 at most.
+	Limit         int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) Reset() {
+	*x = ListProjectNonHumanIdentitiesRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[370]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentitiesRequest) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[370]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{370}
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentitiesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListProjectNonHumanIdentitiesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// non_human_identities carry their state (allowed networks, last
+	// activity), and never anything that signs them in.
+	NonHumanIdentities []*User `protobuf:"bytes,1,rep,name=non_human_identities,json=nonHumanIdentities,proto3" json:"non_human_identities,omitempty"`
+	// next_cursor is empty on the last page.
+	NextCursor string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	// total_count is how many identities match search, across every page.
+	TotalCount int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	// allowed_actions are the actions the developer project's
+	// console.owner_non_human_identity_actions lets the caller take: any of
+	// "create", "update", "deactivate", "reactivate", "delete", "transfer",
+	// "add_key", "revoke_key", "revoke_sessions", "set_role",
+	// "set_allowed_networks" and "suspend_all". Each still needs a recent
+	// sign-in when it is taken.
+	AllowedActions []string `protobuf:"bytes,4,rep,name=allowed_actions,json=allowedActions,proto3" json:"allowed_actions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) Reset() {
+	*x = ListProjectNonHumanIdentitiesResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[371]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentitiesResponse) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[371]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{371}
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) GetNonHumanIdentities() []*User {
+	if x != nil {
+		return x.NonHumanIdentities
+	}
+	return nil
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) GetTotalCount() int32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+func (x *ListProjectNonHumanIdentitiesResponse) GetAllowedActions() []string {
+	if x != nil {
+		return x.AllowedActions
+	}
+	return nil
+}
+
+type GetProjectNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId          string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	NonHumanIdentityId string                 `protobuf:"bytes,2,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *GetProjectNonHumanIdentityRequest) Reset() {
+	*x = GetProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[372]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *GetProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[372]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*GetProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{372}
+}
+
+func (x *GetProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetProjectNonHumanIdentityRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+type GetProjectNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GetProjectNonHumanIdentityResponse) Reset() {
+	*x = GetProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[373]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *GetProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[373]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*GetProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{373}
+}
+
+func (x *GetProjectNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type CreateProjectNonHumanIdentityRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// request.owner_user_id is required: the console account owns nothing in
+	// the project, so it names the human of the project the identity acts for.
+	Request       *CreateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateProjectNonHumanIdentityRequest) Reset() {
+	*x = CreateProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[374]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *CreateProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[374]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*CreateProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{374}
+}
+
+func (x *CreateProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *CreateProjectNonHumanIdentityRequest) GetRequest() *CreateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// CreateProjectNonHumanIdentityResponse is CreateProjectNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+type CreateProjectNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *CreateProjectNonHumanIdentityResponse) Reset() {
+	*x = CreateProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[375]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *CreateProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[375]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*CreateProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{375}
+}
+
+func (x *CreateProjectNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type UpdateProjectNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *UpdateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateProjectNonHumanIdentityRequest) Reset() {
+	*x = UpdateProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[376]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *UpdateProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[376]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*UpdateProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{376}
+}
+
+func (x *UpdateProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *UpdateProjectNonHumanIdentityRequest) GetRequest() *UpdateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// UpdateProjectNonHumanIdentityResponse is UpdateProjectNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+type UpdateProjectNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateProjectNonHumanIdentityResponse) Reset() {
+	*x = UpdateProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[377]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *UpdateProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[377]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*UpdateProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{377}
+}
+
+func (x *UpdateProjectNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type DeactivateProjectNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	ProjectId     string                             `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *DeactivateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeactivateProjectNonHumanIdentityRequest) Reset() {
+	*x = DeactivateProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[378]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeactivateProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeactivateProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *DeactivateProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[378]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeactivateProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*DeactivateProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{378}
+}
+
+func (x *DeactivateProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *DeactivateProjectNonHumanIdentityRequest) GetRequest() *DeactivateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// DeactivateProjectNonHumanIdentityResponse is DeactivateProjectNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+type DeactivateProjectNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeactivateProjectNonHumanIdentityResponse) Reset() {
+	*x = DeactivateProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[379]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeactivateProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeactivateProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *DeactivateProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[379]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeactivateProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*DeactivateProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{379}
+}
+
+type ReactivateProjectNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	ProjectId     string                             `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ReactivateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReactivateProjectNonHumanIdentityRequest) Reset() {
+	*x = ReactivateProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[380]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReactivateProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReactivateProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *ReactivateProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[380]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReactivateProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*ReactivateProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{380}
+}
+
+func (x *ReactivateProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ReactivateProjectNonHumanIdentityRequest) GetRequest() *ReactivateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// ReactivateProjectNonHumanIdentityResponse is ReactivateProjectNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+type ReactivateProjectNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReactivateProjectNonHumanIdentityResponse) Reset() {
+	*x = ReactivateProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[381]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReactivateProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReactivateProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *ReactivateProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[381]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReactivateProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*ReactivateProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{381}
+}
+
+type DeleteProjectNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *DeleteNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteProjectNonHumanIdentityRequest) Reset() {
+	*x = DeleteProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[382]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *DeleteProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[382]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*DeleteProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{382}
+}
+
+func (x *DeleteProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *DeleteProjectNonHumanIdentityRequest) GetRequest() *DeleteNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// DeleteProjectNonHumanIdentityResponse is DeleteProjectNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+type DeleteProjectNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteProjectNonHumanIdentityResponse) Reset() {
+	*x = DeleteProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[383]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *DeleteProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[383]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*DeleteProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{383}
+}
+
+type TransferProjectNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState           `protogen:"open.v1"`
+	ProjectId     string                           `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *TransferNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferProjectNonHumanIdentityRequest) Reset() {
+	*x = TransferProjectNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[384]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferProjectNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferProjectNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *TransferProjectNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[384]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferProjectNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*TransferProjectNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{384}
+}
+
+func (x *TransferProjectNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *TransferProjectNonHumanIdentityRequest) GetRequest() *TransferNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// TransferProjectNonHumanIdentityResponse is TransferProjectNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+type TransferProjectNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *TransferProjectNonHumanIdentityResponse) Reset() {
+	*x = TransferProjectNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[385]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferProjectNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferProjectNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *TransferProjectNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[385]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferProjectNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*TransferProjectNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{385}
+}
+
+func (x *TransferProjectNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AddProjectNonHumanIdentityKeyRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *AddNonHumanIdentityKeyRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddProjectNonHumanIdentityKeyRequest) Reset() {
+	*x = AddProjectNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[386]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddProjectNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddProjectNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *AddProjectNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[386]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddProjectNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*AddProjectNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{386}
+}
+
+func (x *AddProjectNonHumanIdentityKeyRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AddProjectNonHumanIdentityKeyRequest) GetRequest() *AddNonHumanIdentityKeyRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AddProjectNonHumanIdentityKeyResponse is AddProjectNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+type AddProjectNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddProjectNonHumanIdentityKeyResponse) Reset() {
+	*x = AddProjectNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[387]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddProjectNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddProjectNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *AddProjectNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[387]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddProjectNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*AddProjectNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{387}
+}
+
+func (x *AddProjectNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+type ListProjectNonHumanIdentityKeysRequest struct {
+	state         protoimpl.MessageState           `protogen:"open.v1"`
+	ProjectId     string                           `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ListNonHumanIdentityKeysRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentityKeysRequest) Reset() {
+	*x = ListProjectNonHumanIdentityKeysRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[388]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentityKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentityKeysRequest) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentityKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[388]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentityKeysRequest.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentityKeysRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{388}
+}
+
+func (x *ListProjectNonHumanIdentityKeysRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentityKeysRequest) GetRequest() *ListNonHumanIdentityKeysRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// ListProjectNonHumanIdentityKeysResponse is ListProjectNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+type ListProjectNonHumanIdentityKeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// keys are the identity's keys, the ones that have stopped included until
+	// the sweeper deletes them, newest first.
+	Keys          []*NonHumanIdentityKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentityKeysResponse) Reset() {
+	*x = ListProjectNonHumanIdentityKeysResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[389]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentityKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentityKeysResponse) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentityKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[389]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentityKeysResponse.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentityKeysResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{389}
+}
+
+func (x *ListProjectNonHumanIdentityKeysResponse) GetKeys() []*NonHumanIdentityKey {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+type RevokeProjectNonHumanIdentityKeyRequest struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	ProjectId     string                            `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *RevokeNonHumanIdentityKeyRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyRequest) Reset() {
+	*x = RevokeProjectNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[390]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProjectNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *RevokeProjectNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[390]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProjectNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*RevokeProjectNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{390}
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyRequest) GetRequest() *RevokeNonHumanIdentityKeyRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// RevokeProjectNonHumanIdentityKeyResponse is RevokeProjectNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+type RevokeProjectNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyResponse) Reset() {
+	*x = RevokeProjectNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[391]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProjectNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *RevokeProjectNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[391]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProjectNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*RevokeProjectNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{391}
+}
+
+func (x *RevokeProjectNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+type ListProjectNonHumanIdentitySessionsRequest struct {
+	state         protoimpl.MessageState               `protogen:"open.v1"`
+	ProjectId     string                               `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ListNonHumanIdentitySessionsRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentitySessionsRequest) Reset() {
+	*x = ListProjectNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[392]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[392]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{392}
+}
+
+func (x *ListProjectNonHumanIdentitySessionsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListProjectNonHumanIdentitySessionsRequest) GetRequest() *ListNonHumanIdentitySessionsRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// ListProjectNonHumanIdentitySessionsResponse is ListProjectNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+type ListProjectNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// sessions are the identity's live sessions, newest first.
+	Sessions      []*NonHumanIdentitySession `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectNonHumanIdentitySessionsResponse) Reset() {
+	*x = ListProjectNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[393]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *ListProjectNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[393]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListProjectNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{393}
+}
+
+func (x *ListProjectNonHumanIdentitySessionsResponse) GetSessions() []*NonHumanIdentitySession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type RevokeProjectNonHumanIdentitySessionsRequest struct {
+	state         protoimpl.MessageState                 `protogen:"open.v1"`
+	ProjectId     string                                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *RevokeNonHumanIdentitySessionsRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsRequest) Reset() {
+	*x = RevokeProjectNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[394]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProjectNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *RevokeProjectNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[394]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProjectNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*RevokeProjectNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{394}
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsRequest) GetRequest() *RevokeNonHumanIdentitySessionsRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// RevokeProjectNonHumanIdentitySessionsResponse is RevokeProjectNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+type RevokeProjectNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// revoked is how many sessions the call ended.
+	Revoked       int32 `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsResponse) Reset() {
+	*x = RevokeProjectNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[395]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProjectNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *RevokeProjectNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[395]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProjectNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*RevokeProjectNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{395}
+}
+
+func (x *RevokeProjectNonHumanIdentitySessionsResponse) GetRevoked() int32 {
+	if x != nil {
+		return x.Revoked
+	}
+	return 0
+}
+
+type SetProjectNonHumanIdentityRoleRequest struct {
+	state         protoimpl.MessageState          `protogen:"open.v1"`
+	ProjectId     string                          `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *SetNonHumanIdentityRoleRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectNonHumanIdentityRoleRequest) Reset() {
+	*x = SetProjectNonHumanIdentityRoleRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[396]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectNonHumanIdentityRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectNonHumanIdentityRoleRequest) ProtoMessage() {}
+
+func (x *SetProjectNonHumanIdentityRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[396]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectNonHumanIdentityRoleRequest.ProtoReflect.Descriptor instead.
+func (*SetProjectNonHumanIdentityRoleRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{396}
+}
+
+func (x *SetProjectNonHumanIdentityRoleRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SetProjectNonHumanIdentityRoleRequest) GetRequest() *SetNonHumanIdentityRoleRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// SetProjectNonHumanIdentityRoleResponse is SetProjectNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+type SetProjectNonHumanIdentityRoleResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetProjectNonHumanIdentityRoleResponse) Reset() {
+	*x = SetProjectNonHumanIdentityRoleResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[397]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectNonHumanIdentityRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectNonHumanIdentityRoleResponse) ProtoMessage() {}
+
+func (x *SetProjectNonHumanIdentityRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[397]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectNonHumanIdentityRoleResponse.ProtoReflect.Descriptor instead.
+func (*SetProjectNonHumanIdentityRoleResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{397}
+}
+
+func (x *SetProjectNonHumanIdentityRoleResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type SetProjectNonHumanIdentityAllowedNetworksRequest struct {
+	state         protoimpl.MessageState                     `protogen:"open.v1"`
+	ProjectId     string                                     `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *SetNonHumanIdentityAllowedNetworksRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksRequest) Reset() {
+	*x = SetProjectNonHumanIdentityAllowedNetworksRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[398]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectNonHumanIdentityAllowedNetworksRequest) ProtoMessage() {}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[398]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectNonHumanIdentityAllowedNetworksRequest.ProtoReflect.Descriptor instead.
+func (*SetProjectNonHumanIdentityAllowedNetworksRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{398}
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksRequest) GetRequest() *SetNonHumanIdentityAllowedNetworksRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// SetProjectNonHumanIdentityAllowedNetworksResponse is SetProjectNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+type SetProjectNonHumanIdentityAllowedNetworksResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksResponse) Reset() {
+	*x = SetProjectNonHumanIdentityAllowedNetworksResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[399]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectNonHumanIdentityAllowedNetworksResponse) ProtoMessage() {}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[399]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectNonHumanIdentityAllowedNetworksResponse.ProtoReflect.Descriptor instead.
+func (*SetProjectNonHumanIdentityAllowedNetworksResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{399}
+}
+
+func (x *SetProjectNonHumanIdentityAllowedNetworksResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type SuspendProjectNonHumanIdentitiesRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// request.scope is the project or one owner; the console does not suspend
+	// a tenant's identities (INVALID_ARGUMENT).
+	Request       *SuspendNonHumanIdentitiesRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SuspendProjectNonHumanIdentitiesRequest) Reset() {
+	*x = SuspendProjectNonHumanIdentitiesRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[400]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendProjectNonHumanIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendProjectNonHumanIdentitiesRequest) ProtoMessage() {}
+
+func (x *SuspendProjectNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[400]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendProjectNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*SuspendProjectNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{400}
+}
+
+func (x *SuspendProjectNonHumanIdentitiesRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SuspendProjectNonHumanIdentitiesRequest) GetRequest() *SuspendNonHumanIdentitiesRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// SuspendProjectNonHumanIdentitiesResponse is SuspendProjectNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+type SuspendProjectNonHumanIdentitiesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// non_human_identity_ids are the identities the call suspended.
+	NonHumanIdentityIds []string `protobuf:"bytes,1,rep,name=non_human_identity_ids,json=nonHumanIdentityIds,proto3" json:"non_human_identity_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *SuspendProjectNonHumanIdentitiesResponse) Reset() {
+	*x = SuspendProjectNonHumanIdentitiesResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[401]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendProjectNonHumanIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendProjectNonHumanIdentitiesResponse) ProtoMessage() {}
+
+func (x *SuspendProjectNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[401]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendProjectNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*SuspendProjectNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{401}
+}
+
+func (x *SuspendProjectNonHumanIdentitiesResponse) GetNonHumanIdentityIds() []string {
+	if x != nil {
+		return x.NonHumanIdentityIds
+	}
+	return nil
+}
+
 // ProjectMember is a console account's membership of a project.
 type ProjectMember struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -22864,7 +24548,7 @@ type ProjectMember struct {
 
 func (x *ProjectMember) Reset() {
 	*x = ProjectMember{}
-	mi := &file_identity_v1_identity_proto_msgTypes[370]
+	mi := &file_identity_v1_identity_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22876,7 +24560,7 @@ func (x *ProjectMember) String() string {
 func (*ProjectMember) ProtoMessage() {}
 
 func (x *ProjectMember) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[370]
+	mi := &file_identity_v1_identity_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22889,7 +24573,7 @@ func (x *ProjectMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectMember.ProtoReflect.Descriptor instead.
 func (*ProjectMember) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{370}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *ProjectMember) GetProjectId() string {
@@ -22934,7 +24618,7 @@ func (x *ProjectMember) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// PendingProjectOwner is an appointment that waits on the person: an
+// PendingProjectOwner is an appointment that waits on the human: an
 // invitation not yet accepted, or a claim no account has redeemed.
 type PendingProjectOwner struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -22959,7 +24643,7 @@ type PendingProjectOwner struct {
 
 func (x *PendingProjectOwner) Reset() {
 	*x = PendingProjectOwner{}
-	mi := &file_identity_v1_identity_proto_msgTypes[371]
+	mi := &file_identity_v1_identity_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22971,7 +24655,7 @@ func (x *PendingProjectOwner) String() string {
 func (*PendingProjectOwner) ProtoMessage() {}
 
 func (x *PendingProjectOwner) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[371]
+	mi := &file_identity_v1_identity_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22984,7 +24668,7 @@ func (x *PendingProjectOwner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingProjectOwner.ProtoReflect.Descriptor instead.
 func (*PendingProjectOwner) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{371}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *PendingProjectOwner) GetAdmissionId() string {
@@ -23039,11 +24723,11 @@ func (x *PendingProjectOwner) GetCreatedAt() *timestamppb.Timestamp {
 type AdminAppointProjectOwnerRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	// method is how the person becomes an owner: "existing_account",
+	// method is how the human becomes an owner: "existing_account",
 	// "invitation" or "verified_email". It must be listed in the developer
 	// project's console.owner_admission.
 	Method string `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`
-	// email names the person. Required for "invitation" and "verified_email";
+	// email names the human. Required for "invitation" and "verified_email";
 	// for "existing_account" give it or user_id, not both.
 	Email string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
 	// user_id names a developer account, for "existing_account" only.
@@ -23054,7 +24738,7 @@ type AdminAppointProjectOwnerRequest struct {
 
 func (x *AdminAppointProjectOwnerRequest) Reset() {
 	*x = AdminAppointProjectOwnerRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[372]
+	mi := &file_identity_v1_identity_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23066,7 +24750,7 @@ func (x *AdminAppointProjectOwnerRequest) String() string {
 func (*AdminAppointProjectOwnerRequest) ProtoMessage() {}
 
 func (x *AdminAppointProjectOwnerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[372]
+	mi := &file_identity_v1_identity_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23079,7 +24763,7 @@ func (x *AdminAppointProjectOwnerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminAppointProjectOwnerRequest.ProtoReflect.Descriptor instead.
 func (*AdminAppointProjectOwnerRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{372}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{404}
 }
 
 func (x *AdminAppointProjectOwnerRequest) GetProjectId() string {
@@ -23115,7 +24799,7 @@ type AdminAppointProjectOwnerResponse struct {
 	// member is set when an account became an owner at once
 	// ("existing_account").
 	Member *ProjectMember `protobuf:"bytes,1,opt,name=member,proto3" json:"member,omitempty"`
-	// pending is set when the appointment waits on the person ("invitation",
+	// pending is set when the appointment waits on the human ("invitation",
 	// "verified_email").
 	Pending *PendingProjectOwner `protobuf:"bytes,2,opt,name=pending,proto3" json:"pending,omitempty"`
 	// email_sent reports whether an invitation's email was handed to the
@@ -23127,7 +24811,7 @@ type AdminAppointProjectOwnerResponse struct {
 
 func (x *AdminAppointProjectOwnerResponse) Reset() {
 	*x = AdminAppointProjectOwnerResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[373]
+	mi := &file_identity_v1_identity_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23139,7 +24823,7 @@ func (x *AdminAppointProjectOwnerResponse) String() string {
 func (*AdminAppointProjectOwnerResponse) ProtoMessage() {}
 
 func (x *AdminAppointProjectOwnerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[373]
+	mi := &file_identity_v1_identity_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23152,7 +24836,7 @@ func (x *AdminAppointProjectOwnerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminAppointProjectOwnerResponse.ProtoReflect.Descriptor instead.
 func (*AdminAppointProjectOwnerResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{373}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{405}
 }
 
 func (x *AdminAppointProjectOwnerResponse) GetMember() *ProjectMember {
@@ -23185,7 +24869,7 @@ type AdminListProjectMembersRequest struct {
 
 func (x *AdminListProjectMembersRequest) Reset() {
 	*x = AdminListProjectMembersRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[374]
+	mi := &file_identity_v1_identity_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23197,7 +24881,7 @@ func (x *AdminListProjectMembersRequest) String() string {
 func (*AdminListProjectMembersRequest) ProtoMessage() {}
 
 func (x *AdminListProjectMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[374]
+	mi := &file_identity_v1_identity_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23210,7 +24894,7 @@ func (x *AdminListProjectMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListProjectMembersRequest.ProtoReflect.Descriptor instead.
 func (*AdminListProjectMembersRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{374}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *AdminListProjectMembersRequest) GetProjectId() string {
@@ -23224,7 +24908,7 @@ type AdminListProjectMembersResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// members are the project's console members, oldest first.
 	Members []*ProjectMember `protobuf:"bytes,1,rep,name=members,proto3" json:"members,omitempty"`
-	// pending are the appointments still waiting on a person, oldest first.
+	// pending are the appointments still waiting on a human, oldest first.
 	Pending       []*PendingProjectOwner `protobuf:"bytes,2,rep,name=pending,proto3" json:"pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -23232,7 +24916,7 @@ type AdminListProjectMembersResponse struct {
 
 func (x *AdminListProjectMembersResponse) Reset() {
 	*x = AdminListProjectMembersResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[375]
+	mi := &file_identity_v1_identity_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23244,7 +24928,7 @@ func (x *AdminListProjectMembersResponse) String() string {
 func (*AdminListProjectMembersResponse) ProtoMessage() {}
 
 func (x *AdminListProjectMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[375]
+	mi := &file_identity_v1_identity_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23257,7 +24941,7 @@ func (x *AdminListProjectMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminListProjectMembersResponse.ProtoReflect.Descriptor instead.
 func (*AdminListProjectMembersResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{375}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *AdminListProjectMembersResponse) GetMembers() []*ProjectMember {
@@ -23288,7 +24972,7 @@ type AdminRemoveProjectMemberRequest struct {
 
 func (x *AdminRemoveProjectMemberRequest) Reset() {
 	*x = AdminRemoveProjectMemberRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[376]
+	mi := &file_identity_v1_identity_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23300,7 +24984,7 @@ func (x *AdminRemoveProjectMemberRequest) String() string {
 func (*AdminRemoveProjectMemberRequest) ProtoMessage() {}
 
 func (x *AdminRemoveProjectMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[376]
+	mi := &file_identity_v1_identity_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23313,7 +24997,7 @@ func (x *AdminRemoveProjectMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRemoveProjectMemberRequest.ProtoReflect.Descriptor instead.
 func (*AdminRemoveProjectMemberRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{376}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *AdminRemoveProjectMemberRequest) GetProjectId() string {
@@ -23345,7 +25029,7 @@ type AdminRemoveProjectMemberResponse struct {
 
 func (x *AdminRemoveProjectMemberResponse) Reset() {
 	*x = AdminRemoveProjectMemberResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[377]
+	mi := &file_identity_v1_identity_proto_msgTypes[409]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23357,7 +25041,7 @@ func (x *AdminRemoveProjectMemberResponse) String() string {
 func (*AdminRemoveProjectMemberResponse) ProtoMessage() {}
 
 func (x *AdminRemoveProjectMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[377]
+	mi := &file_identity_v1_identity_proto_msgTypes[409]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23370,7 +25054,7 @@ func (x *AdminRemoveProjectMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminRemoveProjectMemberResponse.ProtoReflect.Descriptor instead.
 func (*AdminRemoveProjectMemberResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{377}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{409}
 }
 
 // ProjectOAuthProviderConfig is one provider block of a project's hosted/native
@@ -23445,7 +25129,7 @@ type ProjectOAuthProviderConfig struct {
 
 func (x *ProjectOAuthProviderConfig) Reset() {
 	*x = ProjectOAuthProviderConfig{}
-	mi := &file_identity_v1_identity_proto_msgTypes[378]
+	mi := &file_identity_v1_identity_proto_msgTypes[410]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23457,7 +25141,7 @@ func (x *ProjectOAuthProviderConfig) String() string {
 func (*ProjectOAuthProviderConfig) ProtoMessage() {}
 
 func (x *ProjectOAuthProviderConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[378]
+	mi := &file_identity_v1_identity_proto_msgTypes[410]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23470,7 +25154,7 @@ func (x *ProjectOAuthProviderConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOAuthProviderConfig.ProtoReflect.Descriptor instead.
 func (*ProjectOAuthProviderConfig) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{378}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{410}
 }
 
 func (x *ProjectOAuthProviderConfig) GetProvider() string {
@@ -23648,7 +25332,7 @@ type AdminSetProjectOAuthProviderRequest struct {
 
 func (x *AdminSetProjectOAuthProviderRequest) Reset() {
 	*x = AdminSetProjectOAuthProviderRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[379]
+	mi := &file_identity_v1_identity_proto_msgTypes[411]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23660,7 +25344,7 @@ func (x *AdminSetProjectOAuthProviderRequest) String() string {
 func (*AdminSetProjectOAuthProviderRequest) ProtoMessage() {}
 
 func (x *AdminSetProjectOAuthProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[379]
+	mi := &file_identity_v1_identity_proto_msgTypes[411]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23673,7 +25357,7 @@ func (x *AdminSetProjectOAuthProviderRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use AdminSetProjectOAuthProviderRequest.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectOAuthProviderRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{379}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{411}
 }
 
 func (x *AdminSetProjectOAuthProviderRequest) GetProjectId() string {
@@ -23701,7 +25385,7 @@ type AdminSetProjectOAuthProviderResponse struct {
 
 func (x *AdminSetProjectOAuthProviderResponse) Reset() {
 	*x = AdminSetProjectOAuthProviderResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[380]
+	mi := &file_identity_v1_identity_proto_msgTypes[412]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23713,7 +25397,7 @@ func (x *AdminSetProjectOAuthProviderResponse) String() string {
 func (*AdminSetProjectOAuthProviderResponse) ProtoMessage() {}
 
 func (x *AdminSetProjectOAuthProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[380]
+	mi := &file_identity_v1_identity_proto_msgTypes[412]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23726,7 +25410,7 @@ func (x *AdminSetProjectOAuthProviderResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use AdminSetProjectOAuthProviderResponse.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectOAuthProviderResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{380}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{412}
 }
 
 func (x *AdminSetProjectOAuthProviderResponse) GetConfig() *ProjectOAuthProviderConfig {
@@ -23758,7 +25442,7 @@ type AdminSetProjectAssuranceRequest struct {
 
 func (x *AdminSetProjectAssuranceRequest) Reset() {
 	*x = AdminSetProjectAssuranceRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[381]
+	mi := &file_identity_v1_identity_proto_msgTypes[413]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23770,7 +25454,7 @@ func (x *AdminSetProjectAssuranceRequest) String() string {
 func (*AdminSetProjectAssuranceRequest) ProtoMessage() {}
 
 func (x *AdminSetProjectAssuranceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[381]
+	mi := &file_identity_v1_identity_proto_msgTypes[413]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23783,7 +25467,7 @@ func (x *AdminSetProjectAssuranceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminSetProjectAssuranceRequest.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectAssuranceRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{381}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{413}
 }
 
 func (x *AdminSetProjectAssuranceRequest) GetProjectId() string {
@@ -23811,7 +25495,7 @@ type AdminSetProjectAssuranceResponse struct {
 
 func (x *AdminSetProjectAssuranceResponse) Reset() {
 	*x = AdminSetProjectAssuranceResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[382]
+	mi := &file_identity_v1_identity_proto_msgTypes[414]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23823,7 +25507,7 @@ func (x *AdminSetProjectAssuranceResponse) String() string {
 func (*AdminSetProjectAssuranceResponse) ProtoMessage() {}
 
 func (x *AdminSetProjectAssuranceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[382]
+	mi := &file_identity_v1_identity_proto_msgTypes[414]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23836,7 +25520,7 @@ func (x *AdminSetProjectAssuranceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminSetProjectAssuranceResponse.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectAssuranceResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{382}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{414}
 }
 
 func (x *AdminSetProjectAssuranceResponse) GetConfig() *ProjectAssuranceConfig {
@@ -23874,7 +25558,7 @@ type ProjectAssuranceConfig struct {
 
 func (x *ProjectAssuranceConfig) Reset() {
 	*x = ProjectAssuranceConfig{}
-	mi := &file_identity_v1_identity_proto_msgTypes[383]
+	mi := &file_identity_v1_identity_proto_msgTypes[415]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23886,7 +25570,7 @@ func (x *ProjectAssuranceConfig) String() string {
 func (*ProjectAssuranceConfig) ProtoMessage() {}
 
 func (x *ProjectAssuranceConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[383]
+	mi := &file_identity_v1_identity_proto_msgTypes[415]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23899,7 +25583,7 @@ func (x *ProjectAssuranceConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectAssuranceConfig.ProtoReflect.Descriptor instead.
 func (*ProjectAssuranceConfig) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{383}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{415}
 }
 
 func (x *ProjectAssuranceConfig) GetIosTeamId() string {
@@ -23977,7 +25661,7 @@ type AdminGetProjectAssuranceRequest struct {
 
 func (x *AdminGetProjectAssuranceRequest) Reset() {
 	*x = AdminGetProjectAssuranceRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[384]
+	mi := &file_identity_v1_identity_proto_msgTypes[416]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23989,7 +25673,7 @@ func (x *AdminGetProjectAssuranceRequest) String() string {
 func (*AdminGetProjectAssuranceRequest) ProtoMessage() {}
 
 func (x *AdminGetProjectAssuranceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[384]
+	mi := &file_identity_v1_identity_proto_msgTypes[416]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24002,7 +25686,7 @@ func (x *AdminGetProjectAssuranceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminGetProjectAssuranceRequest.ProtoReflect.Descriptor instead.
 func (*AdminGetProjectAssuranceRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{384}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{416}
 }
 
 func (x *AdminGetProjectAssuranceRequest) GetProjectId() string {
@@ -24021,7 +25705,7 @@ type AdminGetProjectAssuranceResponse struct {
 
 func (x *AdminGetProjectAssuranceResponse) Reset() {
 	*x = AdminGetProjectAssuranceResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[385]
+	mi := &file_identity_v1_identity_proto_msgTypes[417]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24033,7 +25717,7 @@ func (x *AdminGetProjectAssuranceResponse) String() string {
 func (*AdminGetProjectAssuranceResponse) ProtoMessage() {}
 
 func (x *AdminGetProjectAssuranceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[385]
+	mi := &file_identity_v1_identity_proto_msgTypes[417]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24046,7 +25730,7 @@ func (x *AdminGetProjectAssuranceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminGetProjectAssuranceResponse.ProtoReflect.Descriptor instead.
 func (*AdminGetProjectAssuranceResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{385}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{417}
 }
 
 func (x *AdminGetProjectAssuranceResponse) GetConfig() *ProjectAssuranceConfig {
@@ -24070,7 +25754,7 @@ type AdminDeleteProjectOAuthProviderRequest struct {
 
 func (x *AdminDeleteProjectOAuthProviderRequest) Reset() {
 	*x = AdminDeleteProjectOAuthProviderRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[386]
+	mi := &file_identity_v1_identity_proto_msgTypes[418]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24082,7 +25766,7 @@ func (x *AdminDeleteProjectOAuthProviderRequest) String() string {
 func (*AdminDeleteProjectOAuthProviderRequest) ProtoMessage() {}
 
 func (x *AdminDeleteProjectOAuthProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[386]
+	mi := &file_identity_v1_identity_proto_msgTypes[418]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24095,7 +25779,7 @@ func (x *AdminDeleteProjectOAuthProviderRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use AdminDeleteProjectOAuthProviderRequest.ProtoReflect.Descriptor instead.
 func (*AdminDeleteProjectOAuthProviderRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{386}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{418}
 }
 
 func (x *AdminDeleteProjectOAuthProviderRequest) GetProjectId() string {
@@ -24120,7 +25804,7 @@ type AdminDeleteProjectOAuthProviderResponse struct {
 
 func (x *AdminDeleteProjectOAuthProviderResponse) Reset() {
 	*x = AdminDeleteProjectOAuthProviderResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[387]
+	mi := &file_identity_v1_identity_proto_msgTypes[419]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24132,7 +25816,7 @@ func (x *AdminDeleteProjectOAuthProviderResponse) String() string {
 func (*AdminDeleteProjectOAuthProviderResponse) ProtoMessage() {}
 
 func (x *AdminDeleteProjectOAuthProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[387]
+	mi := &file_identity_v1_identity_proto_msgTypes[419]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24145,7 +25829,7 @@ func (x *AdminDeleteProjectOAuthProviderResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use AdminDeleteProjectOAuthProviderResponse.ProtoReflect.Descriptor instead.
 func (*AdminDeleteProjectOAuthProviderResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{387}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{419}
 }
 
 // ProjectOAuthHostClient is the client one of a project's OAuth providers
@@ -24186,7 +25870,7 @@ type ProjectOAuthHostClient struct {
 
 func (x *ProjectOAuthHostClient) Reset() {
 	*x = ProjectOAuthHostClient{}
-	mi := &file_identity_v1_identity_proto_msgTypes[388]
+	mi := &file_identity_v1_identity_proto_msgTypes[420]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24198,7 +25882,7 @@ func (x *ProjectOAuthHostClient) String() string {
 func (*ProjectOAuthHostClient) ProtoMessage() {}
 
 func (x *ProjectOAuthHostClient) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[388]
+	mi := &file_identity_v1_identity_proto_msgTypes[420]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24211,7 +25895,7 @@ func (x *ProjectOAuthHostClient) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOAuthHostClient.ProtoReflect.Descriptor instead.
 func (*ProjectOAuthHostClient) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{388}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{420}
 }
 
 func (x *ProjectOAuthHostClient) GetProvider() string {
@@ -24261,7 +25945,7 @@ type AdminSetProjectOAuthHostClientRequest struct {
 
 func (x *AdminSetProjectOAuthHostClientRequest) Reset() {
 	*x = AdminSetProjectOAuthHostClientRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[389]
+	mi := &file_identity_v1_identity_proto_msgTypes[421]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24273,7 +25957,7 @@ func (x *AdminSetProjectOAuthHostClientRequest) String() string {
 func (*AdminSetProjectOAuthHostClientRequest) ProtoMessage() {}
 
 func (x *AdminSetProjectOAuthHostClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[389]
+	mi := &file_identity_v1_identity_proto_msgTypes[421]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24286,7 +25970,7 @@ func (x *AdminSetProjectOAuthHostClientRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use AdminSetProjectOAuthHostClientRequest.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectOAuthHostClientRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{389}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{421}
 }
 
 func (x *AdminSetProjectOAuthHostClientRequest) GetProjectId() string {
@@ -24313,7 +25997,7 @@ type AdminSetProjectOAuthHostClientResponse struct {
 
 func (x *AdminSetProjectOAuthHostClientResponse) Reset() {
 	*x = AdminSetProjectOAuthHostClientResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[390]
+	mi := &file_identity_v1_identity_proto_msgTypes[422]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24325,7 +26009,7 @@ func (x *AdminSetProjectOAuthHostClientResponse) String() string {
 func (*AdminSetProjectOAuthHostClientResponse) ProtoMessage() {}
 
 func (x *AdminSetProjectOAuthHostClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[390]
+	mi := &file_identity_v1_identity_proto_msgTypes[422]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24338,7 +26022,7 @@ func (x *AdminSetProjectOAuthHostClientResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use AdminSetProjectOAuthHostClientResponse.ProtoReflect.Descriptor instead.
 func (*AdminSetProjectOAuthHostClientResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{390}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{422}
 }
 
 func (x *AdminSetProjectOAuthHostClientResponse) GetClient() *ProjectOAuthHostClient {
@@ -24362,7 +26046,7 @@ type AdminDeleteProjectOAuthHostClientRequest struct {
 
 func (x *AdminDeleteProjectOAuthHostClientRequest) Reset() {
 	*x = AdminDeleteProjectOAuthHostClientRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[391]
+	mi := &file_identity_v1_identity_proto_msgTypes[423]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24374,7 +26058,7 @@ func (x *AdminDeleteProjectOAuthHostClientRequest) String() string {
 func (*AdminDeleteProjectOAuthHostClientRequest) ProtoMessage() {}
 
 func (x *AdminDeleteProjectOAuthHostClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[391]
+	mi := &file_identity_v1_identity_proto_msgTypes[423]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24387,7 +26071,7 @@ func (x *AdminDeleteProjectOAuthHostClientRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use AdminDeleteProjectOAuthHostClientRequest.ProtoReflect.Descriptor instead.
 func (*AdminDeleteProjectOAuthHostClientRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{391}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{423}
 }
 
 func (x *AdminDeleteProjectOAuthHostClientRequest) GetProjectId() string {
@@ -24419,7 +26103,7 @@ type AdminDeleteProjectOAuthHostClientResponse struct {
 
 func (x *AdminDeleteProjectOAuthHostClientResponse) Reset() {
 	*x = AdminDeleteProjectOAuthHostClientResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[392]
+	mi := &file_identity_v1_identity_proto_msgTypes[424]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24431,7 +26115,7 @@ func (x *AdminDeleteProjectOAuthHostClientResponse) String() string {
 func (*AdminDeleteProjectOAuthHostClientResponse) ProtoMessage() {}
 
 func (x *AdminDeleteProjectOAuthHostClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[392]
+	mi := &file_identity_v1_identity_proto_msgTypes[424]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24444,7 +26128,7 @@ func (x *AdminDeleteProjectOAuthHostClientResponse) ProtoReflect() protoreflect.
 
 // Deprecated: Use AdminDeleteProjectOAuthHostClientResponse.ProtoReflect.Descriptor instead.
 func (*AdminDeleteProjectOAuthHostClientResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{392}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{424}
 }
 
 type AdminListProjectOAuthProvidersRequest struct {
@@ -24456,7 +26140,7 @@ type AdminListProjectOAuthProvidersRequest struct {
 
 func (x *AdminListProjectOAuthProvidersRequest) Reset() {
 	*x = AdminListProjectOAuthProvidersRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[393]
+	mi := &file_identity_v1_identity_proto_msgTypes[425]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24468,7 +26152,7 @@ func (x *AdminListProjectOAuthProvidersRequest) String() string {
 func (*AdminListProjectOAuthProvidersRequest) ProtoMessage() {}
 
 func (x *AdminListProjectOAuthProvidersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[393]
+	mi := &file_identity_v1_identity_proto_msgTypes[425]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24481,7 +26165,7 @@ func (x *AdminListProjectOAuthProvidersRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use AdminListProjectOAuthProvidersRequest.ProtoReflect.Descriptor instead.
 func (*AdminListProjectOAuthProvidersRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{393}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{425}
 }
 
 func (x *AdminListProjectOAuthProvidersRequest) GetProjectId() string {
@@ -24505,7 +26189,7 @@ type AdminListProjectOAuthProvidersResponse struct {
 
 func (x *AdminListProjectOAuthProvidersResponse) Reset() {
 	*x = AdminListProjectOAuthProvidersResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[394]
+	mi := &file_identity_v1_identity_proto_msgTypes[426]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24517,7 +26201,7 @@ func (x *AdminListProjectOAuthProvidersResponse) String() string {
 func (*AdminListProjectOAuthProvidersResponse) ProtoMessage() {}
 
 func (x *AdminListProjectOAuthProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[394]
+	mi := &file_identity_v1_identity_proto_msgTypes[426]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24530,7 +26214,7 @@ func (x *AdminListProjectOAuthProvidersResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use AdminListProjectOAuthProvidersResponse.ProtoReflect.Descriptor instead.
 func (*AdminListProjectOAuthProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{394}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{426}
 }
 
 func (x *AdminListProjectOAuthProvidersResponse) GetProviders() []*ProjectOAuthProviderConfig {
@@ -24561,7 +26245,7 @@ type GetManagedChildAuthorizationRequest struct {
 
 func (x *GetManagedChildAuthorizationRequest) Reset() {
 	*x = GetManagedChildAuthorizationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[395]
+	mi := &file_identity_v1_identity_proto_msgTypes[427]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24573,7 +26257,7 @@ func (x *GetManagedChildAuthorizationRequest) String() string {
 func (*GetManagedChildAuthorizationRequest) ProtoMessage() {}
 
 func (x *GetManagedChildAuthorizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[395]
+	mi := &file_identity_v1_identity_proto_msgTypes[427]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24586,7 +26270,7 @@ func (x *GetManagedChildAuthorizationRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetManagedChildAuthorizationRequest.ProtoReflect.Descriptor instead.
 func (*GetManagedChildAuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{395}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{427}
 }
 
 func (x *GetManagedChildAuthorizationRequest) GetChildUserId() string {
@@ -24605,12 +26289,12 @@ func (x *GetManagedChildAuthorizationRequest) GetGuardianUserId() string {
 
 type GetManagedChildAuthorizationResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// True only for an active minor with a live edge to an active person with a known adult age band as
-	// guardian in this project. Missing, revoked, inactive, and adult targets
-	// all return false, as do unknown age bands and disabled age gating.
-	// No account profile or credentials are disclosed.
-	// JSON omits authorized when false; only an explicit true authorizes access.
-	// This is a point-in-time check, not a reusable authorization token.
+	// True only for an active minor with a live edge to an active human with a
+	// known adult age band as guardian in this project. Missing, revoked,
+	// inactive, and adult targets all return false, as do unknown age bands and
+	// disabled age gating. No account profile or credentials are disclosed. JSON
+	// omits authorized when false; only an explicit true authorizes access. This
+	// is a point-in-time check, not a reusable authorization token.
 	Authorized    bool `protobuf:"varint,1,opt,name=authorized,proto3" json:"authorized,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -24618,7 +26302,7 @@ type GetManagedChildAuthorizationResponse struct {
 
 func (x *GetManagedChildAuthorizationResponse) Reset() {
 	*x = GetManagedChildAuthorizationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[396]
+	mi := &file_identity_v1_identity_proto_msgTypes[428]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24630,7 +26314,7 @@ func (x *GetManagedChildAuthorizationResponse) String() string {
 func (*GetManagedChildAuthorizationResponse) ProtoMessage() {}
 
 func (x *GetManagedChildAuthorizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[396]
+	mi := &file_identity_v1_identity_proto_msgTypes[428]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24643,7 +26327,7 @@ func (x *GetManagedChildAuthorizationResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetManagedChildAuthorizationResponse.ProtoReflect.Descriptor instead.
 func (*GetManagedChildAuthorizationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{396}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{428}
 }
 
 func (x *GetManagedChildAuthorizationResponse) GetAuthorized() bool {
@@ -24663,7 +26347,7 @@ type ClassifyAccountsRequest struct {
 
 func (x *ClassifyAccountsRequest) Reset() {
 	*x = ClassifyAccountsRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[397]
+	mi := &file_identity_v1_identity_proto_msgTypes[429]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24675,7 +26359,7 @@ func (x *ClassifyAccountsRequest) String() string {
 func (*ClassifyAccountsRequest) ProtoMessage() {}
 
 func (x *ClassifyAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[397]
+	mi := &file_identity_v1_identity_proto_msgTypes[429]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24688,7 +26372,7 @@ func (x *ClassifyAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifyAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ClassifyAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{397}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{429}
 }
 
 func (x *ClassifyAccountsRequest) GetUserIds() []string {
@@ -24708,7 +26392,7 @@ type ClassifiedAccount struct {
 
 func (x *ClassifiedAccount) Reset() {
 	*x = ClassifiedAccount{}
-	mi := &file_identity_v1_identity_proto_msgTypes[398]
+	mi := &file_identity_v1_identity_proto_msgTypes[430]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24720,7 +26404,7 @@ func (x *ClassifiedAccount) String() string {
 func (*ClassifiedAccount) ProtoMessage() {}
 
 func (x *ClassifiedAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[398]
+	mi := &file_identity_v1_identity_proto_msgTypes[430]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24733,7 +26417,7 @@ func (x *ClassifiedAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifiedAccount.ProtoReflect.Descriptor instead.
 func (*ClassifiedAccount) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{398}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{430}
 }
 
 func (x *ClassifiedAccount) GetUserId() string {
@@ -24752,9 +26436,10 @@ func (x *ClassifiedAccount) GetClassification() AccountClassification {
 
 type ClassifyAccountsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One result per input, in the same order. Missing, foreign-project, unknown-age,
-	// non-person and inactive accounts are denied. No profile fields are returned.
-	// This is a live point-in-time read, not a token; errors must fail closed.
+	// One result per input, in the same order. Missing, foreign-project,
+	// unknown-age, non-human and inactive accounts are denied. No profile fields
+	// are returned. This is a live point-in-time read, not a token; errors must
+	// fail closed.
 	Accounts      []*ClassifiedAccount `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -24762,7 +26447,7 @@ type ClassifyAccountsResponse struct {
 
 func (x *ClassifyAccountsResponse) Reset() {
 	*x = ClassifyAccountsResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[399]
+	mi := &file_identity_v1_identity_proto_msgTypes[431]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24774,7 +26459,7 @@ func (x *ClassifyAccountsResponse) String() string {
 func (*ClassifyAccountsResponse) ProtoMessage() {}
 
 func (x *ClassifyAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[399]
+	mi := &file_identity_v1_identity_proto_msgTypes[431]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24787,7 +26472,7 @@ func (x *ClassifyAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifyAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ClassifyAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{399}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{431}
 }
 
 func (x *ClassifyAccountsResponse) GetAccounts() []*ClassifiedAccount {
@@ -24817,7 +26502,7 @@ type LookupUsersRequest struct {
 
 func (x *LookupUsersRequest) Reset() {
 	*x = LookupUsersRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[400]
+	mi := &file_identity_v1_identity_proto_msgTypes[432]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24829,7 +26514,7 @@ func (x *LookupUsersRequest) String() string {
 func (*LookupUsersRequest) ProtoMessage() {}
 
 func (x *LookupUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[400]
+	mi := &file_identity_v1_identity_proto_msgTypes[432]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24842,7 +26527,7 @@ func (x *LookupUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupUsersRequest.ProtoReflect.Descriptor instead.
 func (*LookupUsersRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{400}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{432}
 }
 
 func (x *LookupUsersRequest) GetEmails() []string {
@@ -24879,7 +26564,7 @@ type DirectoryUser struct {
 
 func (x *DirectoryUser) Reset() {
 	*x = DirectoryUser{}
-	mi := &file_identity_v1_identity_proto_msgTypes[401]
+	mi := &file_identity_v1_identity_proto_msgTypes[433]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24891,7 +26576,7 @@ func (x *DirectoryUser) String() string {
 func (*DirectoryUser) ProtoMessage() {}
 
 func (x *DirectoryUser) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[401]
+	mi := &file_identity_v1_identity_proto_msgTypes[433]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24904,7 +26589,7 @@ func (x *DirectoryUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectoryUser.ProtoReflect.Descriptor instead.
 func (*DirectoryUser) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{401}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{433}
 }
 
 func (x *DirectoryUser) GetId() string {
@@ -24966,7 +26651,7 @@ type LookupUsersResponse struct {
 
 func (x *LookupUsersResponse) Reset() {
 	*x = LookupUsersResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[402]
+	mi := &file_identity_v1_identity_proto_msgTypes[434]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24978,7 +26663,7 @@ func (x *LookupUsersResponse) String() string {
 func (*LookupUsersResponse) ProtoMessage() {}
 
 func (x *LookupUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[402]
+	mi := &file_identity_v1_identity_proto_msgTypes[434]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24991,7 +26676,7 @@ func (x *LookupUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupUsersResponse.ProtoReflect.Descriptor instead.
 func (*LookupUsersResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{402}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{434}
 }
 
 func (x *LookupUsersResponse) GetUsers() []*DirectoryUser {
@@ -25022,7 +26707,7 @@ type MatchTenantMemberPhonesRequest struct {
 
 func (x *MatchTenantMemberPhonesRequest) Reset() {
 	*x = MatchTenantMemberPhonesRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[403]
+	mi := &file_identity_v1_identity_proto_msgTypes[435]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25034,7 +26719,7 @@ func (x *MatchTenantMemberPhonesRequest) String() string {
 func (*MatchTenantMemberPhonesRequest) ProtoMessage() {}
 
 func (x *MatchTenantMemberPhonesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[403]
+	mi := &file_identity_v1_identity_proto_msgTypes[435]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25047,7 +26732,7 @@ func (x *MatchTenantMemberPhonesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchTenantMemberPhonesRequest.ProtoReflect.Descriptor instead.
 func (*MatchTenantMemberPhonesRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{403}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{435}
 }
 
 func (x *MatchTenantMemberPhonesRequest) GetTenantId() string {
@@ -25068,13 +26753,13 @@ type MatchTenantMemberPhonesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// user_ids are the accounts, in ascending order, that are members of the
 	// tenant and whose VERIFIED phone number hashes to one of the request's
-	// hashes. A member is one who may act in the tenant: an active membership
-	// of a claimed tenant, where one through the email's domain counts only
-	// while that email is verified and on a domain the tenant has verified,
-	// as ListMyTenants applies it; a suspended or latent tenant has none. The
-	// account must be an active person's (not anonymous, not an agent). An
-	// account whose number is unverified, or that has none, never matches,
-	// and the response does not say which hash matched which account.
+	// hashes. A member is one who may act in the tenant: an active membership of
+	// a claimed tenant, where one through the email's domain counts only while
+	// that email is verified and on a domain the tenant has verified, as
+	// ListMyTenants applies it; a suspended or latent tenant has none. The
+	// account must be an active human's (not anonymous, not a non-human
+	// identity). An account whose number is unverified, or that has none, never
+	// matches, and the response does not say which hash matched which account.
 	UserIds       []string `protobuf:"bytes,1,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -25082,7 +26767,7 @@ type MatchTenantMemberPhonesResponse struct {
 
 func (x *MatchTenantMemberPhonesResponse) Reset() {
 	*x = MatchTenantMemberPhonesResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[404]
+	mi := &file_identity_v1_identity_proto_msgTypes[436]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25094,7 +26779,7 @@ func (x *MatchTenantMemberPhonesResponse) String() string {
 func (*MatchTenantMemberPhonesResponse) ProtoMessage() {}
 
 func (x *MatchTenantMemberPhonesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[404]
+	mi := &file_identity_v1_identity_proto_msgTypes[436]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25107,7 +26792,7 @@ func (x *MatchTenantMemberPhonesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchTenantMemberPhonesResponse.ProtoReflect.Descriptor instead.
 func (*MatchTenantMemberPhonesResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{404}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{436}
 }
 
 func (x *MatchTenantMemberPhonesResponse) GetUserIds() []string {
@@ -25129,7 +26814,7 @@ type CreateAssuranceChallengeRequest struct {
 
 func (x *CreateAssuranceChallengeRequest) Reset() {
 	*x = CreateAssuranceChallengeRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[405]
+	mi := &file_identity_v1_identity_proto_msgTypes[437]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25141,7 +26826,7 @@ func (x *CreateAssuranceChallengeRequest) String() string {
 func (*CreateAssuranceChallengeRequest) ProtoMessage() {}
 
 func (x *CreateAssuranceChallengeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[405]
+	mi := &file_identity_v1_identity_proto_msgTypes[437]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25154,7 +26839,7 @@ func (x *CreateAssuranceChallengeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssuranceChallengeRequest.ProtoReflect.Descriptor instead.
 func (*CreateAssuranceChallengeRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{405}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{437}
 }
 
 func (x *CreateAssuranceChallengeRequest) GetPlatform() string {
@@ -25179,7 +26864,7 @@ type CreateAssuranceChallengeResponse struct {
 
 func (x *CreateAssuranceChallengeResponse) Reset() {
 	*x = CreateAssuranceChallengeResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[406]
+	mi := &file_identity_v1_identity_proto_msgTypes[438]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25191,7 +26876,7 @@ func (x *CreateAssuranceChallengeResponse) String() string {
 func (*CreateAssuranceChallengeResponse) ProtoMessage() {}
 
 func (x *CreateAssuranceChallengeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[406]
+	mi := &file_identity_v1_identity_proto_msgTypes[438]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25204,7 +26889,7 @@ func (x *CreateAssuranceChallengeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssuranceChallengeResponse.ProtoReflect.Descriptor instead.
 func (*CreateAssuranceChallengeResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{406}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{438}
 }
 
 func (x *CreateAssuranceChallengeResponse) GetChallengeId() string {
@@ -25247,7 +26932,7 @@ type IssueAssuranceTokenRequest struct {
 
 func (x *IssueAssuranceTokenRequest) Reset() {
 	*x = IssueAssuranceTokenRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[407]
+	mi := &file_identity_v1_identity_proto_msgTypes[439]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25259,7 +26944,7 @@ func (x *IssueAssuranceTokenRequest) String() string {
 func (*IssueAssuranceTokenRequest) ProtoMessage() {}
 
 func (x *IssueAssuranceTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[407]
+	mi := &file_identity_v1_identity_proto_msgTypes[439]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25272,7 +26957,7 @@ func (x *IssueAssuranceTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAssuranceTokenRequest.ProtoReflect.Descriptor instead.
 func (*IssueAssuranceTokenRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{407}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{439}
 }
 
 func (x *IssueAssuranceTokenRequest) GetPlatform() string {
@@ -25330,7 +27015,7 @@ type IssueAssuranceTokenResponse struct {
 
 func (x *IssueAssuranceTokenResponse) Reset() {
 	*x = IssueAssuranceTokenResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[408]
+	mi := &file_identity_v1_identity_proto_msgTypes[440]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25342,7 +27027,7 @@ func (x *IssueAssuranceTokenResponse) String() string {
 func (*IssueAssuranceTokenResponse) ProtoMessage() {}
 
 func (x *IssueAssuranceTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[408]
+	mi := &file_identity_v1_identity_proto_msgTypes[440]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25355,7 +27040,7 @@ func (x *IssueAssuranceTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAssuranceTokenResponse.ProtoReflect.Descriptor instead.
 func (*IssueAssuranceTokenResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{408}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{440}
 }
 
 func (x *IssueAssuranceTokenResponse) GetAssuranceToken() string {
@@ -25387,7 +27072,7 @@ type RefreshAssuranceTokenRequest struct {
 
 func (x *RefreshAssuranceTokenRequest) Reset() {
 	*x = RefreshAssuranceTokenRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[409]
+	mi := &file_identity_v1_identity_proto_msgTypes[441]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25399,7 +27084,7 @@ func (x *RefreshAssuranceTokenRequest) String() string {
 func (*RefreshAssuranceTokenRequest) ProtoMessage() {}
 
 func (x *RefreshAssuranceTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[409]
+	mi := &file_identity_v1_identity_proto_msgTypes[441]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25412,7 +27097,7 @@ func (x *RefreshAssuranceTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshAssuranceTokenRequest.ProtoReflect.Descriptor instead.
 func (*RefreshAssuranceTokenRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{409}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{441}
 }
 
 func (x *RefreshAssuranceTokenRequest) GetChallengeId() string {
@@ -25446,7 +27131,7 @@ type RefreshAssuranceTokenResponse struct {
 
 func (x *RefreshAssuranceTokenResponse) Reset() {
 	*x = RefreshAssuranceTokenResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[410]
+	mi := &file_identity_v1_identity_proto_msgTypes[442]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25458,7 +27143,7 @@ func (x *RefreshAssuranceTokenResponse) String() string {
 func (*RefreshAssuranceTokenResponse) ProtoMessage() {}
 
 func (x *RefreshAssuranceTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[410]
+	mi := &file_identity_v1_identity_proto_msgTypes[442]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25471,7 +27156,7 @@ func (x *RefreshAssuranceTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshAssuranceTokenResponse.ProtoReflect.Descriptor instead.
 func (*RefreshAssuranceTokenResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{410}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{442}
 }
 
 func (x *RefreshAssuranceTokenResponse) GetAssuranceToken() string {
@@ -25514,7 +27199,7 @@ type SignInAnonymouslyRequest struct {
 
 func (x *SignInAnonymouslyRequest) Reset() {
 	*x = SignInAnonymouslyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[411]
+	mi := &file_identity_v1_identity_proto_msgTypes[443]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25526,7 +27211,7 @@ func (x *SignInAnonymouslyRequest) String() string {
 func (*SignInAnonymouslyRequest) ProtoMessage() {}
 
 func (x *SignInAnonymouslyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[411]
+	mi := &file_identity_v1_identity_proto_msgTypes[443]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25539,7 +27224,7 @@ func (x *SignInAnonymouslyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInAnonymouslyRequest.ProtoReflect.Descriptor instead.
 func (*SignInAnonymouslyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{411}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{443}
 }
 
 type SignInAnonymouslyResponse struct {
@@ -25554,7 +27239,7 @@ type SignInAnonymouslyResponse struct {
 
 func (x *SignInAnonymouslyResponse) Reset() {
 	*x = SignInAnonymouslyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[412]
+	mi := &file_identity_v1_identity_proto_msgTypes[444]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25566,7 +27251,7 @@ func (x *SignInAnonymouslyResponse) String() string {
 func (*SignInAnonymouslyResponse) ProtoMessage() {}
 
 func (x *SignInAnonymouslyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[412]
+	mi := &file_identity_v1_identity_proto_msgTypes[444]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25579,7 +27264,7 @@ func (x *SignInAnonymouslyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInAnonymouslyResponse.ProtoReflect.Descriptor instead.
 func (*SignInAnonymouslyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{412}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{444}
 }
 
 func (x *SignInAnonymouslyResponse) GetUser() *User {
@@ -25648,7 +27333,7 @@ type UpgradeAnonymousAccountRequest struct {
 
 func (x *UpgradeAnonymousAccountRequest) Reset() {
 	*x = UpgradeAnonymousAccountRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[413]
+	mi := &file_identity_v1_identity_proto_msgTypes[445]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25660,7 +27345,7 @@ func (x *UpgradeAnonymousAccountRequest) String() string {
 func (*UpgradeAnonymousAccountRequest) ProtoMessage() {}
 
 func (x *UpgradeAnonymousAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[413]
+	mi := &file_identity_v1_identity_proto_msgTypes[445]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25673,7 +27358,7 @@ func (x *UpgradeAnonymousAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpgradeAnonymousAccountRequest.ProtoReflect.Descriptor instead.
 func (*UpgradeAnonymousAccountRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{413}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{445}
 }
 
 func (x *UpgradeAnonymousAccountRequest) GetCredential() isUpgradeAnonymousAccountRequest_Credential {
@@ -25730,7 +27415,7 @@ type PasswordCredential struct {
 
 func (x *PasswordCredential) Reset() {
 	*x = PasswordCredential{}
-	mi := &file_identity_v1_identity_proto_msgTypes[414]
+	mi := &file_identity_v1_identity_proto_msgTypes[446]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25742,7 +27427,7 @@ func (x *PasswordCredential) String() string {
 func (*PasswordCredential) ProtoMessage() {}
 
 func (x *PasswordCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[414]
+	mi := &file_identity_v1_identity_proto_msgTypes[446]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25755,7 +27440,7 @@ func (x *PasswordCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PasswordCredential.ProtoReflect.Descriptor instead.
 func (*PasswordCredential) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{414}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{446}
 }
 
 func (x *PasswordCredential) GetEmail() string {
@@ -25796,7 +27481,7 @@ type OAuthCredential struct {
 
 func (x *OAuthCredential) Reset() {
 	*x = OAuthCredential{}
-	mi := &file_identity_v1_identity_proto_msgTypes[415]
+	mi := &file_identity_v1_identity_proto_msgTypes[447]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25808,7 +27493,7 @@ func (x *OAuthCredential) String() string {
 func (*OAuthCredential) ProtoMessage() {}
 
 func (x *OAuthCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[415]
+	mi := &file_identity_v1_identity_proto_msgTypes[447]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25821,7 +27506,7 @@ func (x *OAuthCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthCredential.ProtoReflect.Descriptor instead.
 func (*OAuthCredential) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{415}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{447}
 }
 
 func (x *OAuthCredential) GetProvider() string {
@@ -25878,7 +27563,7 @@ type UpgradeAnonymousAccountResponse struct {
 
 func (x *UpgradeAnonymousAccountResponse) Reset() {
 	*x = UpgradeAnonymousAccountResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[416]
+	mi := &file_identity_v1_identity_proto_msgTypes[448]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25890,7 +27575,7 @@ func (x *UpgradeAnonymousAccountResponse) String() string {
 func (*UpgradeAnonymousAccountResponse) ProtoMessage() {}
 
 func (x *UpgradeAnonymousAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[416]
+	mi := &file_identity_v1_identity_proto_msgTypes[448]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25903,7 +27588,7 @@ func (x *UpgradeAnonymousAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpgradeAnonymousAccountResponse.ProtoReflect.Descriptor instead.
 func (*UpgradeAnonymousAccountResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{416}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{448}
 }
 
 func (x *UpgradeAnonymousAccountResponse) GetUser() *User {
@@ -25947,7 +27632,7 @@ type LinkedIdentity struct {
 
 func (x *LinkedIdentity) Reset() {
 	*x = LinkedIdentity{}
-	mi := &file_identity_v1_identity_proto_msgTypes[417]
+	mi := &file_identity_v1_identity_proto_msgTypes[449]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25959,7 +27644,7 @@ func (x *LinkedIdentity) String() string {
 func (*LinkedIdentity) ProtoMessage() {}
 
 func (x *LinkedIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[417]
+	mi := &file_identity_v1_identity_proto_msgTypes[449]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25972,7 +27657,7 @@ func (x *LinkedIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkedIdentity.ProtoReflect.Descriptor instead.
 func (*LinkedIdentity) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{417}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{449}
 }
 
 func (x *LinkedIdentity) GetProvider() string {
@@ -26011,7 +27696,7 @@ type ListLinkedIdentitiesRequest struct {
 
 func (x *ListLinkedIdentitiesRequest) Reset() {
 	*x = ListLinkedIdentitiesRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[418]
+	mi := &file_identity_v1_identity_proto_msgTypes[450]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26023,7 +27708,7 @@ func (x *ListLinkedIdentitiesRequest) String() string {
 func (*ListLinkedIdentitiesRequest) ProtoMessage() {}
 
 func (x *ListLinkedIdentitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[418]
+	mi := &file_identity_v1_identity_proto_msgTypes[450]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26036,7 +27721,7 @@ func (x *ListLinkedIdentitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLinkedIdentitiesRequest.ProtoReflect.Descriptor instead.
 func (*ListLinkedIdentitiesRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{418}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{450}
 }
 
 type ListLinkedIdentitiesResponse struct {
@@ -26048,7 +27733,7 @@ type ListLinkedIdentitiesResponse struct {
 
 func (x *ListLinkedIdentitiesResponse) Reset() {
 	*x = ListLinkedIdentitiesResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[419]
+	mi := &file_identity_v1_identity_proto_msgTypes[451]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26060,7 +27745,7 @@ func (x *ListLinkedIdentitiesResponse) String() string {
 func (*ListLinkedIdentitiesResponse) ProtoMessage() {}
 
 func (x *ListLinkedIdentitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[419]
+	mi := &file_identity_v1_identity_proto_msgTypes[451]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26073,7 +27758,7 @@ func (x *ListLinkedIdentitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLinkedIdentitiesResponse.ProtoReflect.Descriptor instead.
 func (*ListLinkedIdentitiesResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{419}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{451}
 }
 
 func (x *ListLinkedIdentitiesResponse) GetIdentities() []*LinkedIdentity {
@@ -26103,7 +27788,7 @@ type LinkIdentityRequest struct {
 
 func (x *LinkIdentityRequest) Reset() {
 	*x = LinkIdentityRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[420]
+	mi := &file_identity_v1_identity_proto_msgTypes[452]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26115,7 +27800,7 @@ func (x *LinkIdentityRequest) String() string {
 func (*LinkIdentityRequest) ProtoMessage() {}
 
 func (x *LinkIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[420]
+	mi := &file_identity_v1_identity_proto_msgTypes[452]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26128,7 +27813,7 @@ func (x *LinkIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkIdentityRequest.ProtoReflect.Descriptor instead.
 func (*LinkIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{420}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{452}
 }
 
 func (x *LinkIdentityRequest) GetCode() string {
@@ -26182,7 +27867,7 @@ type LinkIdentityResponse struct {
 
 func (x *LinkIdentityResponse) Reset() {
 	*x = LinkIdentityResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[421]
+	mi := &file_identity_v1_identity_proto_msgTypes[453]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26194,7 +27879,7 @@ func (x *LinkIdentityResponse) String() string {
 func (*LinkIdentityResponse) ProtoMessage() {}
 
 func (x *LinkIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[421]
+	mi := &file_identity_v1_identity_proto_msgTypes[453]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26207,7 +27892,7 @@ func (x *LinkIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkIdentityResponse.ProtoReflect.Descriptor instead.
 func (*LinkIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{421}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{453}
 }
 
 func (x *LinkIdentityResponse) GetIdentity() *LinkedIdentity {
@@ -26232,7 +27917,7 @@ type UnlinkIdentityRequest struct {
 
 func (x *UnlinkIdentityRequest) Reset() {
 	*x = UnlinkIdentityRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[422]
+	mi := &file_identity_v1_identity_proto_msgTypes[454]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26244,7 +27929,7 @@ func (x *UnlinkIdentityRequest) String() string {
 func (*UnlinkIdentityRequest) ProtoMessage() {}
 
 func (x *UnlinkIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[422]
+	mi := &file_identity_v1_identity_proto_msgTypes[454]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26257,7 +27942,7 @@ func (x *UnlinkIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkIdentityRequest.ProtoReflect.Descriptor instead.
 func (*UnlinkIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{422}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{454}
 }
 
 func (x *UnlinkIdentityRequest) GetProvider() string {
@@ -26282,7 +27967,7 @@ type UnlinkIdentityResponse struct {
 
 func (x *UnlinkIdentityResponse) Reset() {
 	*x = UnlinkIdentityResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[423]
+	mi := &file_identity_v1_identity_proto_msgTypes[455]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26294,7 +27979,7 @@ func (x *UnlinkIdentityResponse) String() string {
 func (*UnlinkIdentityResponse) ProtoMessage() {}
 
 func (x *UnlinkIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[423]
+	mi := &file_identity_v1_identity_proto_msgTypes[455]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26307,7 +27992,7 @@ func (x *UnlinkIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkIdentityResponse.ProtoReflect.Descriptor instead.
 func (*UnlinkIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{423}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{455}
 }
 
 type OAuthResourceBounds struct {
@@ -26322,7 +28007,7 @@ type OAuthResourceBounds struct {
 
 func (x *OAuthResourceBounds) Reset() {
 	*x = OAuthResourceBounds{}
-	mi := &file_identity_v1_identity_proto_msgTypes[424]
+	mi := &file_identity_v1_identity_proto_msgTypes[456]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26334,7 +28019,7 @@ func (x *OAuthResourceBounds) String() string {
 func (*OAuthResourceBounds) ProtoMessage() {}
 
 func (x *OAuthResourceBounds) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[424]
+	mi := &file_identity_v1_identity_proto_msgTypes[456]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26347,7 +28032,7 @@ func (x *OAuthResourceBounds) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthResourceBounds.ProtoReflect.Descriptor instead.
 func (*OAuthResourceBounds) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{424}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{456}
 }
 
 func (x *OAuthResourceBounds) GetResource() string {
@@ -26377,7 +28062,7 @@ type OAuthClientRegistration struct {
 	// HTTPS, or literal 127.0.0.1 / [::1] HTTP. Only a loopback port may vary.
 	RedirectUris []string               `protobuf:"bytes,2,rep,name=redirect_uris,json=redirectUris,proto3" json:"redirect_uris,omitempty"`
 	Resources    []*OAuthResourceBounds `protobuf:"bytes,3,rep,name=resources,proto3" json:"resources,omitempty"`
-	// authorization_code is required; refresh_token and agent_machine are optional. These bounds
+	// authorization_code is required; refresh_token is optional. These bounds
 	// do not advertise or enable either protocol flow.
 	GrantTypes    []string `protobuf:"bytes,4,rep,name=grant_types,json=grantTypes,proto3" json:"grant_types,omitempty"`
 	Disabled      bool     `protobuf:"varint,5,opt,name=disabled,proto3" json:"disabled,omitempty"`
@@ -26387,7 +28072,7 @@ type OAuthClientRegistration struct {
 
 func (x *OAuthClientRegistration) Reset() {
 	*x = OAuthClientRegistration{}
-	mi := &file_identity_v1_identity_proto_msgTypes[425]
+	mi := &file_identity_v1_identity_proto_msgTypes[457]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26399,7 +28084,7 @@ func (x *OAuthClientRegistration) String() string {
 func (*OAuthClientRegistration) ProtoMessage() {}
 
 func (x *OAuthClientRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[425]
+	mi := &file_identity_v1_identity_proto_msgTypes[457]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26412,7 +28097,7 @@ func (x *OAuthClientRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthClientRegistration.ProtoReflect.Descriptor instead.
 func (*OAuthClientRegistration) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{425}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{457}
 }
 
 func (x *OAuthClientRegistration) GetName() string {
@@ -26466,7 +28151,7 @@ type OAuthClient struct {
 
 func (x *OAuthClient) Reset() {
 	*x = OAuthClient{}
-	mi := &file_identity_v1_identity_proto_msgTypes[426]
+	mi := &file_identity_v1_identity_proto_msgTypes[458]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26478,7 +28163,7 @@ func (x *OAuthClient) String() string {
 func (*OAuthClient) ProtoMessage() {}
 
 func (x *OAuthClient) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[426]
+	mi := &file_identity_v1_identity_proto_msgTypes[458]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26491,7 +28176,7 @@ func (x *OAuthClient) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthClient.ProtoReflect.Descriptor instead.
 func (*OAuthClient) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{426}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{458}
 }
 
 func (x *OAuthClient) GetClientId() string {
@@ -26545,7 +28230,7 @@ type CreateOAuthClientRequest struct {
 
 func (x *CreateOAuthClientRequest) Reset() {
 	*x = CreateOAuthClientRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[427]
+	mi := &file_identity_v1_identity_proto_msgTypes[459]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26557,7 +28242,7 @@ func (x *CreateOAuthClientRequest) String() string {
 func (*CreateOAuthClientRequest) ProtoMessage() {}
 
 func (x *CreateOAuthClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[427]
+	mi := &file_identity_v1_identity_proto_msgTypes[459]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26570,7 +28255,7 @@ func (x *CreateOAuthClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOAuthClientRequest.ProtoReflect.Descriptor instead.
 func (*CreateOAuthClientRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{427}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{459}
 }
 
 func (x *CreateOAuthClientRequest) GetRegistration() *OAuthClientRegistration {
@@ -26589,7 +28274,7 @@ type CreateOAuthClientResponse struct {
 
 func (x *CreateOAuthClientResponse) Reset() {
 	*x = CreateOAuthClientResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[428]
+	mi := &file_identity_v1_identity_proto_msgTypes[460]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26601,7 +28286,7 @@ func (x *CreateOAuthClientResponse) String() string {
 func (*CreateOAuthClientResponse) ProtoMessage() {}
 
 func (x *CreateOAuthClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[428]
+	mi := &file_identity_v1_identity_proto_msgTypes[460]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26614,7 +28299,7 @@ func (x *CreateOAuthClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOAuthClientResponse.ProtoReflect.Descriptor instead.
 func (*CreateOAuthClientResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{428}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{460}
 }
 
 func (x *CreateOAuthClientResponse) GetClient() *OAuthClient {
@@ -26633,7 +28318,7 @@ type GetOAuthClientRequest struct {
 
 func (x *GetOAuthClientRequest) Reset() {
 	*x = GetOAuthClientRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[429]
+	mi := &file_identity_v1_identity_proto_msgTypes[461]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26645,7 +28330,7 @@ func (x *GetOAuthClientRequest) String() string {
 func (*GetOAuthClientRequest) ProtoMessage() {}
 
 func (x *GetOAuthClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[429]
+	mi := &file_identity_v1_identity_proto_msgTypes[461]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26658,7 +28343,7 @@ func (x *GetOAuthClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOAuthClientRequest.ProtoReflect.Descriptor instead.
 func (*GetOAuthClientRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{429}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{461}
 }
 
 func (x *GetOAuthClientRequest) GetClientId() string {
@@ -26677,7 +28362,7 @@ type GetOAuthClientResponse struct {
 
 func (x *GetOAuthClientResponse) Reset() {
 	*x = GetOAuthClientResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[430]
+	mi := &file_identity_v1_identity_proto_msgTypes[462]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26689,7 +28374,7 @@ func (x *GetOAuthClientResponse) String() string {
 func (*GetOAuthClientResponse) ProtoMessage() {}
 
 func (x *GetOAuthClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[430]
+	mi := &file_identity_v1_identity_proto_msgTypes[462]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26702,7 +28387,7 @@ func (x *GetOAuthClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOAuthClientResponse.ProtoReflect.Descriptor instead.
 func (*GetOAuthClientResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{430}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{462}
 }
 
 func (x *GetOAuthClientResponse) GetClient() *OAuthClient {
@@ -26723,7 +28408,7 @@ type UpdateOAuthClientRequest struct {
 
 func (x *UpdateOAuthClientRequest) Reset() {
 	*x = UpdateOAuthClientRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[431]
+	mi := &file_identity_v1_identity_proto_msgTypes[463]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26735,7 +28420,7 @@ func (x *UpdateOAuthClientRequest) String() string {
 func (*UpdateOAuthClientRequest) ProtoMessage() {}
 
 func (x *UpdateOAuthClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[431]
+	mi := &file_identity_v1_identity_proto_msgTypes[463]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26748,7 +28433,7 @@ func (x *UpdateOAuthClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOAuthClientRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOAuthClientRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{431}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{463}
 }
 
 func (x *UpdateOAuthClientRequest) GetClientId() string {
@@ -26781,7 +28466,7 @@ type UpdateOAuthClientResponse struct {
 
 func (x *UpdateOAuthClientResponse) Reset() {
 	*x = UpdateOAuthClientResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[432]
+	mi := &file_identity_v1_identity_proto_msgTypes[464]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26793,7 +28478,7 @@ func (x *UpdateOAuthClientResponse) String() string {
 func (*UpdateOAuthClientResponse) ProtoMessage() {}
 
 func (x *UpdateOAuthClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[432]
+	mi := &file_identity_v1_identity_proto_msgTypes[464]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26806,7 +28491,7 @@ func (x *UpdateOAuthClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOAuthClientResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOAuthClientResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{432}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{464}
 }
 
 func (x *UpdateOAuthClientResponse) GetClient() *OAuthClient {
@@ -26826,7 +28511,7 @@ type ListOAuthClientsRequest struct {
 
 func (x *ListOAuthClientsRequest) Reset() {
 	*x = ListOAuthClientsRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[433]
+	mi := &file_identity_v1_identity_proto_msgTypes[465]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26838,7 +28523,7 @@ func (x *ListOAuthClientsRequest) String() string {
 func (*ListOAuthClientsRequest) ProtoMessage() {}
 
 func (x *ListOAuthClientsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[433]
+	mi := &file_identity_v1_identity_proto_msgTypes[465]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26851,7 +28536,7 @@ func (x *ListOAuthClientsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOAuthClientsRequest.ProtoReflect.Descriptor instead.
 func (*ListOAuthClientsRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{433}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{465}
 }
 
 func (x *ListOAuthClientsRequest) GetAfterClientId() string {
@@ -26877,7 +28562,7 @@ type ListOAuthClientsResponse struct {
 
 func (x *ListOAuthClientsResponse) Reset() {
 	*x = ListOAuthClientsResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[434]
+	mi := &file_identity_v1_identity_proto_msgTypes[466]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26889,7 +28574,7 @@ func (x *ListOAuthClientsResponse) String() string {
 func (*ListOAuthClientsResponse) ProtoMessage() {}
 
 func (x *ListOAuthClientsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[434]
+	mi := &file_identity_v1_identity_proto_msgTypes[466]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26902,7 +28587,7 @@ func (x *ListOAuthClientsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOAuthClientsResponse.ProtoReflect.Descriptor instead.
 func (*ListOAuthClientsResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{434}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{466}
 }
 
 func (x *ListOAuthClientsResponse) GetClients() []*OAuthClient {
@@ -26912,29 +28597,29 @@ func (x *ListOAuthClientsResponse) GetClients() []*OAuthClient {
 	return nil
 }
 
-type GetAgentAuthorizationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	AgentOffset   int32                  `protobuf:"varint,2,opt,name=agent_offset,json=agentOffset,proto3" json:"agent_offset,omitempty"` // Bounded owner-choice pages; zero starts listing.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type GetNonHumanIdentityAuthorizationRequest struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	RequestId              string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	NonHumanIdentityOffset int32                  `protobuf:"varint,2,opt,name=non_human_identity_offset,json=nonHumanIdentityOffset,proto3" json:"non_human_identity_offset,omitempty"` // Bounded owner-choice pages; zero starts listing.
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
-func (x *GetAgentAuthorizationRequest) Reset() {
-	*x = GetAgentAuthorizationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[435]
+func (x *GetNonHumanIdentityAuthorizationRequest) Reset() {
+	*x = GetNonHumanIdentityAuthorizationRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[467]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetAgentAuthorizationRequest) String() string {
+func (x *GetNonHumanIdentityAuthorizationRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetAgentAuthorizationRequest) ProtoMessage() {}
+func (*GetNonHumanIdentityAuthorizationRequest) ProtoMessage() {}
 
-func (x *GetAgentAuthorizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[435]
+func (x *GetNonHumanIdentityAuthorizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[467]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26945,57 +28630,57 @@ func (x *GetAgentAuthorizationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetAgentAuthorizationRequest.ProtoReflect.Descriptor instead.
-func (*GetAgentAuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{435}
+// Deprecated: Use GetNonHumanIdentityAuthorizationRequest.ProtoReflect.Descriptor instead.
+func (*GetNonHumanIdentityAuthorizationRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{467}
 }
 
-func (x *GetAgentAuthorizationRequest) GetRequestId() string {
+func (x *GetNonHumanIdentityAuthorizationRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationRequest) GetAgentOffset() int32 {
+func (x *GetNonHumanIdentityAuthorizationRequest) GetNonHumanIdentityOffset() int32 {
 	if x != nil {
-		return x.AgentOffset
+		return x.NonHumanIdentityOffset
 	}
 	return 0
 }
 
-type GetAgentAuthorizationResponse struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	RequestId          string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Revision           int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	ClientId           string                 `protobuf:"bytes,3,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	ClientName         string                 `protobuf:"bytes,4,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
-	Resource           string                 `protobuf:"bytes,5,opt,name=resource,proto3" json:"resource,omitempty"`
-	Scopes             []string               `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	Product            string                 `protobuf:"bytes,7,opt,name=product,proto3" json:"product,omitempty"`
-	RequestExpiresAtMs int64                  `protobuf:"varint,8,opt,name=request_expires_at_ms,json=requestExpiresAtMs,proto3" json:"request_expires_at_ms,omitempty"`
-	GrantExpiresAtMs   int64                  `protobuf:"varint,9,opt,name=grant_expires_at_ms,json=grantExpiresAtMs,proto3" json:"grant_expires_at_ms,omitempty"`
-	Agents             []*User                `protobuf:"bytes,10,rep,name=agents,proto3" json:"agents,omitempty"`
-	NextAgentOffset    int32                  `protobuf:"varint,11,opt,name=next_agent_offset,json=nextAgentOffset,proto3" json:"next_agent_offset,omitempty"` // -1 ends the choices.
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+type GetNonHumanIdentityAuthorizationResponse struct {
+	state                      protoimpl.MessageState `protogen:"open.v1"`
+	RequestId                  string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Revision                   int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	ClientId                   string                 `protobuf:"bytes,3,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	ClientName                 string                 `protobuf:"bytes,4,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	Resource                   string                 `protobuf:"bytes,5,opt,name=resource,proto3" json:"resource,omitempty"`
+	Scopes                     []string               `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Product                    string                 `protobuf:"bytes,7,opt,name=product,proto3" json:"product,omitempty"`
+	RequestExpiresAtMs         int64                  `protobuf:"varint,8,opt,name=request_expires_at_ms,json=requestExpiresAtMs,proto3" json:"request_expires_at_ms,omitempty"`
+	GrantExpiresAtMs           int64                  `protobuf:"varint,9,opt,name=grant_expires_at_ms,json=grantExpiresAtMs,proto3" json:"grant_expires_at_ms,omitempty"`
+	NonHumanIdentities         []*User                `protobuf:"bytes,10,rep,name=non_human_identities,json=nonHumanIdentities,proto3" json:"non_human_identities,omitempty"`
+	NextNonHumanIdentityOffset int32                  `protobuf:"varint,11,opt,name=next_non_human_identity_offset,json=nextNonHumanIdentityOffset,proto3" json:"next_non_human_identity_offset,omitempty"` // -1 ends the choices.
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
-func (x *GetAgentAuthorizationResponse) Reset() {
-	*x = GetAgentAuthorizationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[436]
+func (x *GetNonHumanIdentityAuthorizationResponse) Reset() {
+	*x = GetNonHumanIdentityAuthorizationResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[468]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetAgentAuthorizationResponse) String() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetAgentAuthorizationResponse) ProtoMessage() {}
+func (*GetNonHumanIdentityAuthorizationResponse) ProtoMessage() {}
 
-func (x *GetAgentAuthorizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[436]
+func (x *GetNonHumanIdentityAuthorizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[468]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27006,113 +28691,113 @@ func (x *GetAgentAuthorizationResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetAgentAuthorizationResponse.ProtoReflect.Descriptor instead.
-func (*GetAgentAuthorizationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{436}
+// Deprecated: Use GetNonHumanIdentityAuthorizationResponse.ProtoReflect.Descriptor instead.
+func (*GetNonHumanIdentityAuthorizationResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{468}
 }
 
-func (x *GetAgentAuthorizationResponse) GetRequestId() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationResponse) GetRevision() int64 {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetRevision() int64 {
 	if x != nil {
 		return x.Revision
 	}
 	return 0
 }
 
-func (x *GetAgentAuthorizationResponse) GetClientId() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetClientId() string {
 	if x != nil {
 		return x.ClientId
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationResponse) GetClientName() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetClientName() string {
 	if x != nil {
 		return x.ClientName
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationResponse) GetResource() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetResource() string {
 	if x != nil {
 		return x.Resource
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationResponse) GetScopes() []string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
 	}
 	return nil
 }
 
-func (x *GetAgentAuthorizationResponse) GetProduct() string {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetProduct() string {
 	if x != nil {
 		return x.Product
 	}
 	return ""
 }
 
-func (x *GetAgentAuthorizationResponse) GetRequestExpiresAtMs() int64 {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetRequestExpiresAtMs() int64 {
 	if x != nil {
 		return x.RequestExpiresAtMs
 	}
 	return 0
 }
 
-func (x *GetAgentAuthorizationResponse) GetGrantExpiresAtMs() int64 {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetGrantExpiresAtMs() int64 {
 	if x != nil {
 		return x.GrantExpiresAtMs
 	}
 	return 0
 }
 
-func (x *GetAgentAuthorizationResponse) GetAgents() []*User {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetNonHumanIdentities() []*User {
 	if x != nil {
-		return x.Agents
+		return x.NonHumanIdentities
 	}
 	return nil
 }
 
-func (x *GetAgentAuthorizationResponse) GetNextAgentOffset() int32 {
+func (x *GetNonHumanIdentityAuthorizationResponse) GetNextNonHumanIdentityOffset() int32 {
 	if x != nil {
-		return x.NextAgentOffset
+		return x.NextNonHumanIdentityOffset
 	}
 	return 0
 }
 
-type DecideAgentAuthorizationRequest struct {
-	state            protoimpl.MessageState     `protogen:"open.v1"`
-	RequestId        string                     `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	ExpectedRevision int64                      `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	Decision         AgentAuthorizationDecision `protobuf:"varint,3,opt,name=decision,proto3,enum=identity.v1.AgentAuthorizationDecision" json:"decision,omitempty"`
-	AgentUserId      string                     `protobuf:"bytes,4,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"` // Only a currently owned active agent may be selected.
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+type DecideNonHumanIdentityAuthorizationRequest struct {
+	state              protoimpl.MessageState                `protogen:"open.v1"`
+	RequestId          string                                `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ExpectedRevision   int64                                 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Decision           NonHumanIdentityAuthorizationDecision `protobuf:"varint,3,opt,name=decision,proto3,enum=identity.v1.NonHumanIdentityAuthorizationDecision" json:"decision,omitempty"`
+	NonHumanIdentityId string                                `protobuf:"bytes,4,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"` // Only a currently owned active non-human identity may be selected.
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *DecideAgentAuthorizationRequest) Reset() {
-	*x = DecideAgentAuthorizationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[437]
+func (x *DecideNonHumanIdentityAuthorizationRequest) Reset() {
+	*x = DecideNonHumanIdentityAuthorizationRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[469]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DecideAgentAuthorizationRequest) String() string {
+func (x *DecideNonHumanIdentityAuthorizationRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DecideAgentAuthorizationRequest) ProtoMessage() {}
+func (*DecideNonHumanIdentityAuthorizationRequest) ProtoMessage() {}
 
-func (x *DecideAgentAuthorizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[437]
+func (x *DecideNonHumanIdentityAuthorizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[469]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27123,61 +28808,61 @@ func (x *DecideAgentAuthorizationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DecideAgentAuthorizationRequest.ProtoReflect.Descriptor instead.
-func (*DecideAgentAuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{437}
+// Deprecated: Use DecideNonHumanIdentityAuthorizationRequest.ProtoReflect.Descriptor instead.
+func (*DecideNonHumanIdentityAuthorizationRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{469}
 }
 
-func (x *DecideAgentAuthorizationRequest) GetRequestId() string {
+func (x *DecideNonHumanIdentityAuthorizationRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
 	}
 	return ""
 }
 
-func (x *DecideAgentAuthorizationRequest) GetExpectedRevision() int64 {
+func (x *DecideNonHumanIdentityAuthorizationRequest) GetExpectedRevision() int64 {
 	if x != nil {
 		return x.ExpectedRevision
 	}
 	return 0
 }
 
-func (x *DecideAgentAuthorizationRequest) GetDecision() AgentAuthorizationDecision {
+func (x *DecideNonHumanIdentityAuthorizationRequest) GetDecision() NonHumanIdentityAuthorizationDecision {
 	if x != nil {
 		return x.Decision
 	}
-	return AgentAuthorizationDecision_AGENT_AUTHORIZATION_DECISION_UNSPECIFIED
+	return NonHumanIdentityAuthorizationDecision_NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED
 }
 
-func (x *DecideAgentAuthorizationRequest) GetAgentUserId() string {
+func (x *DecideNonHumanIdentityAuthorizationRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-type DecideAgentAuthorizationResponse struct {
+type DecideNonHumanIdentityAuthorizationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RedirectUri   string                 `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"` // Server-validated registered redirect with original state.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DecideAgentAuthorizationResponse) Reset() {
-	*x = DecideAgentAuthorizationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[438]
+func (x *DecideNonHumanIdentityAuthorizationResponse) Reset() {
+	*x = DecideNonHumanIdentityAuthorizationResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[470]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DecideAgentAuthorizationResponse) String() string {
+func (x *DecideNonHumanIdentityAuthorizationResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DecideAgentAuthorizationResponse) ProtoMessage() {}
+func (*DecideNonHumanIdentityAuthorizationResponse) ProtoMessage() {}
 
-func (x *DecideAgentAuthorizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[438]
+func (x *DecideNonHumanIdentityAuthorizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[470]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27188,49 +28873,48 @@ func (x *DecideAgentAuthorizationResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DecideAgentAuthorizationResponse.ProtoReflect.Descriptor instead.
-func (*DecideAgentAuthorizationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{438}
+// Deprecated: Use DecideNonHumanIdentityAuthorizationResponse.ProtoReflect.Descriptor instead.
+func (*DecideNonHumanIdentityAuthorizationResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{470}
 }
 
-func (x *DecideAgentAuthorizationResponse) GetRedirectUri() string {
+func (x *DecideNonHumanIdentityAuthorizationResponse) GetRedirectUri() string {
 	if x != nil {
 		return x.RedirectUri
 	}
 	return ""
 }
 
-type AgentDelegation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DelegationId  string                 `protobuf:"bytes,1,opt,name=delegation_id,json=delegationId,proto3" json:"delegation_id,omitempty"`
-	AgentUserId   string                 `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	ClientId      string                 `protobuf:"bytes,3,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	Resource      string                 `protobuf:"bytes,4,opt,name=resource,proto3" json:"resource,omitempty"`
-	Scopes        []string               `protobuf:"bytes,5,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	Product       string                 `protobuf:"bytes,6,opt,name=product,proto3" json:"product,omitempty"`
-	ConsentedAtMs int64                  `protobuf:"varint,7,opt,name=consented_at_ms,json=consentedAtMs,proto3" json:"consented_at_ms,omitempty"`
-	ExpiresAtMs   int64                  `protobuf:"varint,8,opt,name=expires_at_ms,json=expiresAtMs,proto3" json:"expires_at_ms,omitempty"`
-	RevokedAtMs   int64                  `protobuf:"varint,9,opt,name=revoked_at_ms,json=revokedAtMs,proto3" json:"revoked_at_ms,omitempty"` // Terminal; reactivation requires fresh consent.
-	MachineId     string                 `protobuf:"bytes,10,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`         // Empty for browser OAuth grants; durable grants expire only on revocation.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type NonHumanIdentityDelegation struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	DelegationId       string                 `protobuf:"bytes,1,opt,name=delegation_id,json=delegationId,proto3" json:"delegation_id,omitempty"`
+	NonHumanIdentityId string                 `protobuf:"bytes,2,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	ClientId           string                 `protobuf:"bytes,3,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	Resource           string                 `protobuf:"bytes,4,opt,name=resource,proto3" json:"resource,omitempty"`
+	Scopes             []string               `protobuf:"bytes,5,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Product            string                 `protobuf:"bytes,6,opt,name=product,proto3" json:"product,omitempty"`
+	ConsentedAtMs      int64                  `protobuf:"varint,7,opt,name=consented_at_ms,json=consentedAtMs,proto3" json:"consented_at_ms,omitempty"`
+	ExpiresAtMs        int64                  `protobuf:"varint,8,opt,name=expires_at_ms,json=expiresAtMs,proto3" json:"expires_at_ms,omitempty"`
+	RevokedAtMs        int64                  `protobuf:"varint,9,opt,name=revoked_at_ms,json=revokedAtMs,proto3" json:"revoked_at_ms,omitempty"` // Terminal; reactivation requires fresh consent.
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
-func (x *AgentDelegation) Reset() {
-	*x = AgentDelegation{}
-	mi := &file_identity_v1_identity_proto_msgTypes[439]
+func (x *NonHumanIdentityDelegation) Reset() {
+	*x = NonHumanIdentityDelegation{}
+	mi := &file_identity_v1_identity_proto_msgTypes[471]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AgentDelegation) String() string {
+func (x *NonHumanIdentityDelegation) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AgentDelegation) ProtoMessage() {}
+func (*NonHumanIdentityDelegation) ProtoMessage() {}
 
-func (x *AgentDelegation) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[439]
+func (x *NonHumanIdentityDelegation) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[471]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27241,82 +28925,75 @@ func (x *AgentDelegation) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AgentDelegation.ProtoReflect.Descriptor instead.
-func (*AgentDelegation) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{439}
+// Deprecated: Use NonHumanIdentityDelegation.ProtoReflect.Descriptor instead.
+func (*NonHumanIdentityDelegation) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{471}
 }
 
-func (x *AgentDelegation) GetDelegationId() string {
+func (x *NonHumanIdentityDelegation) GetDelegationId() string {
 	if x != nil {
 		return x.DelegationId
 	}
 	return ""
 }
 
-func (x *AgentDelegation) GetAgentUserId() string {
+func (x *NonHumanIdentityDelegation) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *AgentDelegation) GetClientId() string {
+func (x *NonHumanIdentityDelegation) GetClientId() string {
 	if x != nil {
 		return x.ClientId
 	}
 	return ""
 }
 
-func (x *AgentDelegation) GetResource() string {
+func (x *NonHumanIdentityDelegation) GetResource() string {
 	if x != nil {
 		return x.Resource
 	}
 	return ""
 }
 
-func (x *AgentDelegation) GetScopes() []string {
+func (x *NonHumanIdentityDelegation) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
 	}
 	return nil
 }
 
-func (x *AgentDelegation) GetProduct() string {
+func (x *NonHumanIdentityDelegation) GetProduct() string {
 	if x != nil {
 		return x.Product
 	}
 	return ""
 }
 
-func (x *AgentDelegation) GetConsentedAtMs() int64 {
+func (x *NonHumanIdentityDelegation) GetConsentedAtMs() int64 {
 	if x != nil {
 		return x.ConsentedAtMs
 	}
 	return 0
 }
 
-func (x *AgentDelegation) GetExpiresAtMs() int64 {
+func (x *NonHumanIdentityDelegation) GetExpiresAtMs() int64 {
 	if x != nil {
 		return x.ExpiresAtMs
 	}
 	return 0
 }
 
-func (x *AgentDelegation) GetRevokedAtMs() int64 {
+func (x *NonHumanIdentityDelegation) GetRevokedAtMs() int64 {
 	if x != nil {
 		return x.RevokedAtMs
 	}
 	return 0
 }
 
-func (x *AgentDelegation) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-type ListAgentDelegationsRequest struct {
+type ListNonHumanIdentityDelegationsRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	AfterDelegationId string                 `protobuf:"bytes,1,opt,name=after_delegation_id,json=afterDelegationId,proto3" json:"after_delegation_id,omitempty"`
 	Limit             int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"` // 1..100; zero selects 50.
@@ -27324,21 +29001,21 @@ type ListAgentDelegationsRequest struct {
 	sizeCache         protoimpl.SizeCache
 }
 
-func (x *ListAgentDelegationsRequest) Reset() {
-	*x = ListAgentDelegationsRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[440]
+func (x *ListNonHumanIdentityDelegationsRequest) Reset() {
+	*x = ListNonHumanIdentityDelegationsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[472]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListAgentDelegationsRequest) String() string {
+func (x *ListNonHumanIdentityDelegationsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListAgentDelegationsRequest) ProtoMessage() {}
+func (*ListNonHumanIdentityDelegationsRequest) ProtoMessage() {}
 
-func (x *ListAgentDelegationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[440]
+func (x *ListNonHumanIdentityDelegationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[472]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27349,48 +29026,48 @@ func (x *ListAgentDelegationsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListAgentDelegationsRequest.ProtoReflect.Descriptor instead.
-func (*ListAgentDelegationsRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{440}
+// Deprecated: Use ListNonHumanIdentityDelegationsRequest.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentityDelegationsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{472}
 }
 
-func (x *ListAgentDelegationsRequest) GetAfterDelegationId() string {
+func (x *ListNonHumanIdentityDelegationsRequest) GetAfterDelegationId() string {
 	if x != nil {
 		return x.AfterDelegationId
 	}
 	return ""
 }
 
-func (x *ListAgentDelegationsRequest) GetLimit() int32 {
+func (x *ListNonHumanIdentityDelegationsRequest) GetLimit() int32 {
 	if x != nil {
 		return x.Limit
 	}
 	return 0
 }
 
-type ListAgentDelegationsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Delegations   []*AgentDelegation     `protobuf:"bytes,1,rep,name=delegations,proto3" json:"delegations,omitempty"`
-	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"` // Empty ends listing.
+type ListNonHumanIdentityDelegationsResponse struct {
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Delegations   []*NonHumanIdentityDelegation `protobuf:"bytes,1,rep,name=delegations,proto3" json:"delegations,omitempty"`
+	NextCursor    string                        `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"` // Empty ends listing.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListAgentDelegationsResponse) Reset() {
-	*x = ListAgentDelegationsResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[441]
+func (x *ListNonHumanIdentityDelegationsResponse) Reset() {
+	*x = ListNonHumanIdentityDelegationsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[473]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListAgentDelegationsResponse) String() string {
+func (x *ListNonHumanIdentityDelegationsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListAgentDelegationsResponse) ProtoMessage() {}
+func (*ListNonHumanIdentityDelegationsResponse) ProtoMessage() {}
 
-func (x *ListAgentDelegationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[441]
+func (x *ListNonHumanIdentityDelegationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[473]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27401,47 +29078,47 @@ func (x *ListAgentDelegationsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListAgentDelegationsResponse.ProtoReflect.Descriptor instead.
-func (*ListAgentDelegationsResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{441}
+// Deprecated: Use ListNonHumanIdentityDelegationsResponse.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentityDelegationsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{473}
 }
 
-func (x *ListAgentDelegationsResponse) GetDelegations() []*AgentDelegation {
+func (x *ListNonHumanIdentityDelegationsResponse) GetDelegations() []*NonHumanIdentityDelegation {
 	if x != nil {
 		return x.Delegations
 	}
 	return nil
 }
 
-func (x *ListAgentDelegationsResponse) GetNextCursor() string {
+func (x *ListNonHumanIdentityDelegationsResponse) GetNextCursor() string {
 	if x != nil {
 		return x.NextCursor
 	}
 	return ""
 }
 
-type RevokeAgentDelegationRequest struct {
+type RevokeNonHumanIdentityDelegationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DelegationId  string                 `protobuf:"bytes,1,opt,name=delegation_id,json=delegationId,proto3" json:"delegation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RevokeAgentDelegationRequest) Reset() {
-	*x = RevokeAgentDelegationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[442]
+func (x *RevokeNonHumanIdentityDelegationRequest) Reset() {
+	*x = RevokeNonHumanIdentityDelegationRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[474]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RevokeAgentDelegationRequest) String() string {
+func (x *RevokeNonHumanIdentityDelegationRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RevokeAgentDelegationRequest) ProtoMessage() {}
+func (*RevokeNonHumanIdentityDelegationRequest) ProtoMessage() {}
 
-func (x *RevokeAgentDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[442]
+func (x *RevokeNonHumanIdentityDelegationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[474]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27452,39 +29129,39 @@ func (x *RevokeAgentDelegationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeAgentDelegationRequest.ProtoReflect.Descriptor instead.
-func (*RevokeAgentDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{442}
+// Deprecated: Use RevokeNonHumanIdentityDelegationRequest.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityDelegationRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{474}
 }
 
-func (x *RevokeAgentDelegationRequest) GetDelegationId() string {
+func (x *RevokeNonHumanIdentityDelegationRequest) GetDelegationId() string {
 	if x != nil {
 		return x.DelegationId
 	}
 	return ""
 }
 
-type RevokeAgentDelegationResponse struct {
+type RevokeNonHumanIdentityDelegationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RevokeAgentDelegationResponse) Reset() {
-	*x = RevokeAgentDelegationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[443]
+func (x *RevokeNonHumanIdentityDelegationResponse) Reset() {
+	*x = RevokeNonHumanIdentityDelegationResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[475]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RevokeAgentDelegationResponse) String() string {
+func (x *RevokeNonHumanIdentityDelegationResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RevokeAgentDelegationResponse) ProtoMessage() {}
+func (*RevokeNonHumanIdentityDelegationResponse) ProtoMessage() {}
 
-func (x *RevokeAgentDelegationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[443]
+func (x *RevokeNonHumanIdentityDelegationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[475]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27495,1304 +29172,9 @@ func (x *RevokeAgentDelegationResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeAgentDelegationResponse.ProtoReflect.Descriptor instead.
-func (*RevokeAgentDelegationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{443}
-}
-
-// Durable machine authority is separate from a human browser session. Omission
-// of selection on registration selects all current and future owned agents;
-// resources still enforce their own current activation and service permissions.
-type AgentMachineSelection struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	AllAgents            bool                   `protobuf:"varint,1,opt,name=all_agents,json=allAgents,proto3" json:"all_agents,omitempty"`
-	AgentUserIds         []string               `protobuf:"bytes,2,rep,name=agent_user_ids,json=agentUserIds,proto3" json:"agent_user_ids,omitempty"`
-	ExcludedAgentUserIds []string               `protobuf:"bytes,3,rep,name=excluded_agent_user_ids,json=excludedAgentUserIds,proto3" json:"excluded_agent_user_ids,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *AgentMachineSelection) Reset() {
-	*x = AgentMachineSelection{}
-	mi := &file_identity_v1_identity_proto_msgTypes[444]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentMachineSelection) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentMachineSelection) ProtoMessage() {}
-
-func (x *AgentMachineSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[444]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentMachineSelection.ProtoReflect.Descriptor instead.
-func (*AgentMachineSelection) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{444}
-}
-
-func (x *AgentMachineSelection) GetAllAgents() bool {
-	if x != nil {
-		return x.AllAgents
-	}
-	return false
-}
-
-func (x *AgentMachineSelection) GetAgentUserIds() []string {
-	if x != nil {
-		return x.AgentUserIds
-	}
-	return nil
-}
-
-func (x *AgentMachineSelection) GetExcludedAgentUserIds() []string {
-	if x != nil {
-		return x.ExcludedAgentUserIds
-	}
-	return nil
-}
-
-type AgentMachine struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	MachineId       string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	OwnerUserId     string                 `protobuf:"bytes,2,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
-	ClientId        string                 `protobuf:"bytes,3,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	Resource        string                 `protobuf:"bytes,4,opt,name=resource,proto3" json:"resource,omitempty"`
-	Scopes          []string               `protobuf:"bytes,5,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	Product         string                 `protobuf:"bytes,6,opt,name=product,proto3" json:"product,omitempty"`
-	DisplayName     string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Selection       *AgentMachineSelection `protobuf:"bytes,8,opt,name=selection,proto3" json:"selection,omitempty"`
-	CreatedAtMs     int64                  `protobuf:"varint,9,opt,name=created_at_ms,json=createdAtMs,proto3" json:"created_at_ms,omitempty"`
-	Revision        int64                  `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
-	RevokedAtMs     int64                  `protobuf:"varint,11,opt,name=revoked_at_ms,json=revokedAtMs,proto3" json:"revoked_at_ms,omitempty"`
-	EnginePublicKey string                 `protobuf:"bytes,12,opt,name=engine_public_key,json=enginePublicKey,proto3" json:"engine_public_key,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *AgentMachine) Reset() {
-	*x = AgentMachine{}
-	mi := &file_identity_v1_identity_proto_msgTypes[445]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentMachine) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentMachine) ProtoMessage() {}
-
-func (x *AgentMachine) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[445]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentMachine.ProtoReflect.Descriptor instead.
-func (*AgentMachine) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{445}
-}
-
-func (x *AgentMachine) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetOwnerUserId() string {
-	if x != nil {
-		return x.OwnerUserId
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetClientId() string {
-	if x != nil {
-		return x.ClientId
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetResource() string {
-	if x != nil {
-		return x.Resource
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetScopes() []string {
-	if x != nil {
-		return x.Scopes
-	}
-	return nil
-}
-
-func (x *AgentMachine) GetProduct() string {
-	if x != nil {
-		return x.Product
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetDisplayName() string {
-	if x != nil {
-		return x.DisplayName
-	}
-	return ""
-}
-
-func (x *AgentMachine) GetSelection() *AgentMachineSelection {
-	if x != nil {
-		return x.Selection
-	}
-	return nil
-}
-
-func (x *AgentMachine) GetCreatedAtMs() int64 {
-	if x != nil {
-		return x.CreatedAtMs
-	}
-	return 0
-}
-
-func (x *AgentMachine) GetRevision() int64 {
-	if x != nil {
-		return x.Revision
-	}
-	return 0
-}
-
-func (x *AgentMachine) GetRevokedAtMs() int64 {
-	if x != nil {
-		return x.RevokedAtMs
-	}
-	return 0
-}
-
-func (x *AgentMachine) GetEnginePublicKey() string {
-	if x != nil {
-		return x.EnginePublicKey
-	}
-	return ""
-}
-
-type RegisterAgentMachineRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Persist this id and the engine's locally generated Ed25519 key pair before
-	// sending. Identical retries recover the same result. Private keys never leave
-	// the machine; only the canonical lowercase hex public key is registered.
-	MachineId       string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	ClientId        string                 `protobuf:"bytes,2,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	Resource        string                 `protobuf:"bytes,3,opt,name=resource,proto3" json:"resource,omitempty"`
-	Scopes          []string               `protobuf:"bytes,4,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	DisplayName     string                 `protobuf:"bytes,5,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	EnginePublicKey string                 `protobuf:"bytes,6,opt,name=engine_public_key,json=enginePublicKey,proto3" json:"engine_public_key,omitempty"` // Ed25519 public key, 64 lowercase hex characters.
-	Selection       *AgentMachineSelection `protobuf:"bytes,7,opt,name=selection,proto3" json:"selection,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *RegisterAgentMachineRequest) Reset() {
-	*x = RegisterAgentMachineRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[446]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterAgentMachineRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterAgentMachineRequest) ProtoMessage() {}
-
-func (x *RegisterAgentMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[446]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterAgentMachineRequest.ProtoReflect.Descriptor instead.
-func (*RegisterAgentMachineRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{446}
-}
-
-func (x *RegisterAgentMachineRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineRequest) GetClientId() string {
-	if x != nil {
-		return x.ClientId
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineRequest) GetResource() string {
-	if x != nil {
-		return x.Resource
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineRequest) GetScopes() []string {
-	if x != nil {
-		return x.Scopes
-	}
-	return nil
-}
-
-func (x *RegisterAgentMachineRequest) GetDisplayName() string {
-	if x != nil {
-		return x.DisplayName
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineRequest) GetEnginePublicKey() string {
-	if x != nil {
-		return x.EnginePublicKey
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineRequest) GetSelection() *AgentMachineSelection {
-	if x != nil {
-		return x.Selection
-	}
-	return nil
-}
-
-type RegisterAgentMachineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *AgentMachine          `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterAgentMachineResponse) Reset() {
-	*x = RegisterAgentMachineResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[447]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterAgentMachineResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterAgentMachineResponse) ProtoMessage() {}
-
-func (x *RegisterAgentMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[447]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterAgentMachineResponse.ProtoReflect.Descriptor instead.
-func (*RegisterAgentMachineResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{447}
-}
-
-func (x *RegisterAgentMachineResponse) GetMachine() *AgentMachine {
-	if x != nil {
-		return x.Machine
-	}
-	return nil
-}
-
-type ListAgentMachinesRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AfterMachineId string                 `protobuf:"bytes,1,opt,name=after_machine_id,json=afterMachineId,proto3" json:"after_machine_id,omitempty"`
-	Limit          int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *ListAgentMachinesRequest) Reset() {
-	*x = ListAgentMachinesRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[448]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentMachinesRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentMachinesRequest) ProtoMessage() {}
-
-func (x *ListAgentMachinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[448]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentMachinesRequest.ProtoReflect.Descriptor instead.
-func (*ListAgentMachinesRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{448}
-}
-
-func (x *ListAgentMachinesRequest) GetAfterMachineId() string {
-	if x != nil {
-		return x.AfterMachineId
-	}
-	return ""
-}
-
-func (x *ListAgentMachinesRequest) GetLimit() int32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-type ListAgentMachinesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machines      []*AgentMachine        `protobuf:"bytes,1,rep,name=machines,proto3" json:"machines,omitempty"`
-	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAgentMachinesResponse) Reset() {
-	*x = ListAgentMachinesResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[449]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentMachinesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentMachinesResponse) ProtoMessage() {}
-
-func (x *ListAgentMachinesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[449]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentMachinesResponse.ProtoReflect.Descriptor instead.
-func (*ListAgentMachinesResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{449}
-}
-
-func (x *ListAgentMachinesResponse) GetMachines() []*AgentMachine {
-	if x != nil {
-		return x.Machines
-	}
-	return nil
-}
-
-func (x *ListAgentMachinesResponse) GetNextCursor() string {
-	if x != nil {
-		return x.NextCursor
-	}
-	return ""
-}
-
-type SelectAgentMachineAgentsRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	MachineId        string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	ExpectedRevision int64                  `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	Selection        *AgentMachineSelection `protobuf:"bytes,3,opt,name=selection,proto3" json:"selection,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *SelectAgentMachineAgentsRequest) Reset() {
-	*x = SelectAgentMachineAgentsRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[450]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SelectAgentMachineAgentsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SelectAgentMachineAgentsRequest) ProtoMessage() {}
-
-func (x *SelectAgentMachineAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[450]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SelectAgentMachineAgentsRequest.ProtoReflect.Descriptor instead.
-func (*SelectAgentMachineAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{450}
-}
-
-func (x *SelectAgentMachineAgentsRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *SelectAgentMachineAgentsRequest) GetExpectedRevision() int64 {
-	if x != nil {
-		return x.ExpectedRevision
-	}
-	return 0
-}
-
-func (x *SelectAgentMachineAgentsRequest) GetSelection() *AgentMachineSelection {
-	if x != nil {
-		return x.Selection
-	}
-	return nil
-}
-
-type SelectAgentMachineAgentsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *AgentMachine          `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SelectAgentMachineAgentsResponse) Reset() {
-	*x = SelectAgentMachineAgentsResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[451]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SelectAgentMachineAgentsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SelectAgentMachineAgentsResponse) ProtoMessage() {}
-
-func (x *SelectAgentMachineAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[451]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SelectAgentMachineAgentsResponse.ProtoReflect.Descriptor instead.
-func (*SelectAgentMachineAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{451}
-}
-
-func (x *SelectAgentMachineAgentsResponse) GetMachine() *AgentMachine {
-	if x != nil {
-		return x.Machine
-	}
-	return nil
-}
-
-type RevokeAgentMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeAgentMachineRequest) Reset() {
-	*x = RevokeAgentMachineRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[452]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeAgentMachineRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeAgentMachineRequest) ProtoMessage() {}
-
-func (x *RevokeAgentMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[452]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeAgentMachineRequest.ProtoReflect.Descriptor instead.
-func (*RevokeAgentMachineRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{452}
-}
-
-func (x *RevokeAgentMachineRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-type RevokeAgentMachineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeAgentMachineResponse) Reset() {
-	*x = RevokeAgentMachineResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[453]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeAgentMachineResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeAgentMachineResponse) ProtoMessage() {}
-
-func (x *RevokeAgentMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[453]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeAgentMachineResponse.ProtoReflect.Descriptor instead.
-func (*RevokeAgentMachineResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{453}
-}
-
-type ExchangeAgentMachineCredentialRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	MachineId string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	// Signed by this agent's registered key, never the engine key. With
-	// non_human_identity_key_id, signed by that non-human identity key.
-	Proof       *AgentMachineProof `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
-	AgentUserId string             `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// A key RegisterNonHumanIdentityKey returned. Set it alone, without
-	// machine_id or agent_user_id; the token then names the key's agent,
-	// external_id and labels, all read from the key, never from this request.
-	NonHumanIdentityKeyId string `protobuf:"bytes,4,opt,name=non_human_identity_key_id,json=nonHumanIdentityKeyId,proto3" json:"non_human_identity_key_id,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) Reset() {
-	*x = ExchangeAgentMachineCredentialRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[454]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ExchangeAgentMachineCredentialRequest) ProtoMessage() {}
-
-func (x *ExchangeAgentMachineCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[454]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ExchangeAgentMachineCredentialRequest.ProtoReflect.Descriptor instead.
-func (*ExchangeAgentMachineCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{454}
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) GetProof() *AgentMachineProof {
-	if x != nil {
-		return x.Proof
-	}
-	return nil
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) GetAgentUserId() string {
-	if x != nil {
-		return x.AgentUserId
-	}
-	return ""
-}
-
-func (x *ExchangeAgentMachineCredentialRequest) GetNonHumanIdentityKeyId() string {
-	if x != nil {
-		return x.NonHumanIdentityKeyId
-	}
-	return ""
-}
-
-type ExchangeAgentMachineCredentialResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	ExpiresIn     uint64                 `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	Scope         string                 `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
-	TokenType     string                 `protobuf:"bytes,4,opt,name=token_type,json=tokenType,proto3" json:"token_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) Reset() {
-	*x = ExchangeAgentMachineCredentialResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[455]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ExchangeAgentMachineCredentialResponse) ProtoMessage() {}
-
-func (x *ExchangeAgentMachineCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[455]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ExchangeAgentMachineCredentialResponse.ProtoReflect.Descriptor instead.
-func (*ExchangeAgentMachineCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{455}
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) GetAccessToken() string {
-	if x != nil {
-		return x.AccessToken
-	}
-	return ""
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) GetExpiresIn() uint64 {
-	if x != nil {
-		return x.ExpiresIn
-	}
-	return 0
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) GetScope() string {
-	if x != nil {
-		return x.Scope
-	}
-	return ""
-}
-
-func (x *ExchangeAgentMachineCredentialResponse) GetTokenType() string {
-	if x != nil {
-		return x.TokenType
-	}
-	return ""
-}
-
-type ListAgentMachineAgentsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	Proof         *AgentMachineProof     `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
-	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAgentMachineAgentsRequest) Reset() {
-	*x = ListAgentMachineAgentsRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[456]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentMachineAgentsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentMachineAgentsRequest) ProtoMessage() {}
-
-func (x *ListAgentMachineAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[456]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentMachineAgentsRequest.ProtoReflect.Descriptor instead.
-func (*ListAgentMachineAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{456}
-}
-
-func (x *ListAgentMachineAgentsRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *ListAgentMachineAgentsRequest) GetProof() *AgentMachineProof {
-	if x != nil {
-		return x.Proof
-	}
-	return nil
-}
-
-func (x *ListAgentMachineAgentsRequest) GetOffset() int32 {
-	if x != nil {
-		return x.Offset
-	}
-	return 0
-}
-
-type ListAgentMachineAgentsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Agents        []*User                `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
-	NextOffset    int32                  `protobuf:"varint,2,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"` // -1 ends listing, including filtered empty pages.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAgentMachineAgentsResponse) Reset() {
-	*x = ListAgentMachineAgentsResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[457]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAgentMachineAgentsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAgentMachineAgentsResponse) ProtoMessage() {}
-
-func (x *ListAgentMachineAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[457]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAgentMachineAgentsResponse.ProtoReflect.Descriptor instead.
-func (*ListAgentMachineAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{457}
-}
-
-func (x *ListAgentMachineAgentsResponse) GetAgents() []*User {
-	if x != nil {
-		return x.Agents
-	}
-	return nil
-}
-
-func (x *ListAgentMachineAgentsResponse) GetNextOffset() int32 {
-	if x != nil {
-		return x.NextOffset
-	}
-	return 0
-}
-
-// A configured resource authenticates with its dedicated HTTP Basic credential
-// before any machine proof is examined. Introspect on every control request;
-// neither a public client ID, directory key nor human JWT substitutes for it.
-type IntrospectAgentMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	Proof         *AgentMachineProof     `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *IntrospectAgentMachineRequest) Reset() {
-	*x = IntrospectAgentMachineRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[458]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IntrospectAgentMachineRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IntrospectAgentMachineRequest) ProtoMessage() {}
-
-func (x *IntrospectAgentMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[458]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IntrospectAgentMachineRequest.ProtoReflect.Descriptor instead.
-func (*IntrospectAgentMachineRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{458}
-}
-
-func (x *IntrospectAgentMachineRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *IntrospectAgentMachineRequest) GetProof() *AgentMachineProof {
-	if x != nil {
-		return x.Proof
-	}
-	return nil
-}
-
-type IntrospectAgentMachineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Active        bool                   `protobuf:"varint,1,opt,name=active,proto3" json:"active,omitempty"`
-	Machine       *AgentMachine          `protobuf:"bytes,2,opt,name=machine,proto3" json:"machine,omitempty"` // Present only for this resource's active connection.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *IntrospectAgentMachineResponse) Reset() {
-	*x = IntrospectAgentMachineResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[459]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IntrospectAgentMachineResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IntrospectAgentMachineResponse) ProtoMessage() {}
-
-func (x *IntrospectAgentMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[459]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IntrospectAgentMachineResponse.ProtoReflect.Descriptor instead.
-func (*IntrospectAgentMachineResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{459}
-}
-
-func (x *IntrospectAgentMachineResponse) GetActive() bool {
-	if x != nil {
-		return x.Active
-	}
-	return false
-}
-
-func (x *IntrospectAgentMachineResponse) GetMachine() *AgentMachine {
-	if x != nil {
-		return x.Machine
-	}
-	return nil
-}
-
-type AgentMachineProof struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	ChallengeId string                 `protobuf:"bytes,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
-	// Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-	// non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
-	// digest.
-	Signature     []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentMachineProof) Reset() {
-	*x = AgentMachineProof{}
-	mi := &file_identity_v1_identity_proto_msgTypes[460]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentMachineProof) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentMachineProof) ProtoMessage() {}
-
-func (x *AgentMachineProof) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[460]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentMachineProof.ProtoReflect.Descriptor instead.
-func (*AgentMachineProof) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{460}
-}
-
-func (x *AgentMachineProof) GetChallengeId() string {
-	if x != nil {
-		return x.ChallengeId
-	}
-	return ""
-}
-
-func (x *AgentMachineProof) GetSignature() []byte {
-	if x != nil {
-		return x.Signature
-	}
-	return nil
-}
-
-type CreateAgentMachineChallengeRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	MachineId      string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	AgentUserId    string                 `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	Operation      AgentMachineOperation  `protobuf:"varint,3,opt,name=operation,proto3,enum=identity.v1.AgentMachineOperation" json:"operation,omitempty"`
-	AgentPublicKey string                 `protobuf:"bytes,4,opt,name=agent_public_key,json=agentPublicKey,proto3" json:"agent_public_key,omitempty"` // Enrollment only: 64 lowercase hex characters.
-	Offset         int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`                                        // Roster only: binds the proof to this page.
-	// Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-	// challenge is for this non-human identity key instead of a machine's agent.
-	NonHumanIdentityKeyId string `protobuf:"bytes,6,opt,name=non_human_identity_key_id,json=nonHumanIdentityKeyId,proto3" json:"non_human_identity_key_id,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
-}
-
-func (x *CreateAgentMachineChallengeRequest) Reset() {
-	*x = CreateAgentMachineChallengeRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[461]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateAgentMachineChallengeRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateAgentMachineChallengeRequest) ProtoMessage() {}
-
-func (x *CreateAgentMachineChallengeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[461]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateAgentMachineChallengeRequest.ProtoReflect.Descriptor instead.
-func (*CreateAgentMachineChallengeRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{461}
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetAgentUserId() string {
-	if x != nil {
-		return x.AgentUserId
-	}
-	return ""
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetOperation() AgentMachineOperation {
-	if x != nil {
-		return x.Operation
-	}
-	return AgentMachineOperation_AGENT_MACHINE_OPERATION_UNSPECIFIED
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetAgentPublicKey() string {
-	if x != nil {
-		return x.AgentPublicKey
-	}
-	return ""
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetOffset() int32 {
-	if x != nil {
-		return x.Offset
-	}
-	return 0
-}
-
-func (x *CreateAgentMachineChallengeRequest) GetNonHumanIdentityKeyId() string {
-	if x != nil {
-		return x.NonHumanIdentityKeyId
-	}
-	return ""
-}
-
-type CreateAgentMachineChallengeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChallengeId   string                 `protobuf:"bytes,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
-	Message       []byte                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"` // Exact UTF-8 document to sign; includes issuer and project.
-	ExpiresAtMs   int64                  `protobuf:"varint,3,opt,name=expires_at_ms,json=expiresAtMs,proto3" json:"expires_at_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateAgentMachineChallengeResponse) Reset() {
-	*x = CreateAgentMachineChallengeResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[462]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateAgentMachineChallengeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateAgentMachineChallengeResponse) ProtoMessage() {}
-
-func (x *CreateAgentMachineChallengeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[462]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateAgentMachineChallengeResponse.ProtoReflect.Descriptor instead.
-func (*CreateAgentMachineChallengeResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{462}
-}
-
-func (x *CreateAgentMachineChallengeResponse) GetChallengeId() string {
-	if x != nil {
-		return x.ChallengeId
-	}
-	return ""
-}
-
-func (x *CreateAgentMachineChallengeResponse) GetMessage() []byte {
-	if x != nil {
-		return x.Message
-	}
-	return nil
-}
-
-func (x *CreateAgentMachineChallengeResponse) GetExpiresAtMs() int64 {
-	if x != nil {
-		return x.ExpiresAtMs
-	}
-	return 0
-}
-
-type RegisterAgentMachineAgentKeyRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	MachineId      string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	AgentUserId    string                 `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	AgentPublicKey string                 `protobuf:"bytes,3,opt,name=agent_public_key,json=agentPublicKey,proto3" json:"agent_public_key,omitempty"`
-	Proof          *AgentMachineProof     `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"` // Signed by the registered engine key.
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) Reset() {
-	*x = RegisterAgentMachineAgentKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[463]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterAgentMachineAgentKeyRequest) ProtoMessage() {}
-
-func (x *RegisterAgentMachineAgentKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[463]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterAgentMachineAgentKeyRequest.ProtoReflect.Descriptor instead.
-func (*RegisterAgentMachineAgentKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{463}
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) GetMachineId() string {
-	if x != nil {
-		return x.MachineId
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) GetAgentUserId() string {
-	if x != nil {
-		return x.AgentUserId
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) GetAgentPublicKey() string {
-	if x != nil {
-		return x.AgentPublicKey
-	}
-	return ""
-}
-
-func (x *RegisterAgentMachineAgentKeyRequest) GetProof() *AgentMachineProof {
-	if x != nil {
-		return x.Proof
-	}
-	return nil
-}
-
-type RegisterAgentMachineAgentKeyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DelegationId  string                 `protobuf:"bytes,1,opt,name=delegation_id,json=delegationId,proto3" json:"delegation_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterAgentMachineAgentKeyResponse) Reset() {
-	*x = RegisterAgentMachineAgentKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[464]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterAgentMachineAgentKeyResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterAgentMachineAgentKeyResponse) ProtoMessage() {}
-
-func (x *RegisterAgentMachineAgentKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[464]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterAgentMachineAgentKeyResponse.ProtoReflect.Descriptor instead.
-func (*RegisterAgentMachineAgentKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{464}
-}
-
-func (x *RegisterAgentMachineAgentKeyResponse) GetDelegationId() string {
-	if x != nil {
-		return x.DelegationId
-	}
-	return ""
+// Deprecated: Use RevokeNonHumanIdentityDelegationResponse.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityDelegationResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{475}
 }
 
 type GetProjectEmailDeliveryRequest struct {
@@ -28803,7 +29185,7 @@ type GetProjectEmailDeliveryRequest struct {
 
 func (x *GetProjectEmailDeliveryRequest) Reset() {
 	*x = GetProjectEmailDeliveryRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[465]
+	mi := &file_identity_v1_identity_proto_msgTypes[476]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28815,7 +29197,7 @@ func (x *GetProjectEmailDeliveryRequest) String() string {
 func (*GetProjectEmailDeliveryRequest) ProtoMessage() {}
 
 func (x *GetProjectEmailDeliveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[465]
+	mi := &file_identity_v1_identity_proto_msgTypes[476]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28828,7 +29210,7 @@ func (x *GetProjectEmailDeliveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectEmailDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectEmailDeliveryRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{465}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{476}
 }
 
 type GetProjectEmailDeliveryResponse struct {
@@ -28842,7 +29224,7 @@ type GetProjectEmailDeliveryResponse struct {
 
 func (x *GetProjectEmailDeliveryResponse) Reset() {
 	*x = GetProjectEmailDeliveryResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[466]
+	mi := &file_identity_v1_identity_proto_msgTypes[477]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28854,7 +29236,7 @@ func (x *GetProjectEmailDeliveryResponse) String() string {
 func (*GetProjectEmailDeliveryResponse) ProtoMessage() {}
 
 func (x *GetProjectEmailDeliveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[466]
+	mi := &file_identity_v1_identity_proto_msgTypes[477]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28867,7 +29249,7 @@ func (x *GetProjectEmailDeliveryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectEmailDeliveryResponse.ProtoReflect.Descriptor instead.
 func (*GetProjectEmailDeliveryResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{466}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{477}
 }
 
 func (x *GetProjectEmailDeliveryResponse) GetDisabled() bool {
@@ -28889,7 +29271,7 @@ type PasskeyReauthentication struct {
 
 func (x *PasskeyReauthentication) Reset() {
 	*x = PasskeyReauthentication{}
-	mi := &file_identity_v1_identity_proto_msgTypes[467]
+	mi := &file_identity_v1_identity_proto_msgTypes[478]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28901,7 +29283,7 @@ func (x *PasskeyReauthentication) String() string {
 func (*PasskeyReauthentication) ProtoMessage() {}
 
 func (x *PasskeyReauthentication) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[467]
+	mi := &file_identity_v1_identity_proto_msgTypes[478]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28914,7 +29296,7 @@ func (x *PasskeyReauthentication) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PasskeyReauthentication.ProtoReflect.Descriptor instead.
 func (*PasskeyReauthentication) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{467}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{478}
 }
 
 func (x *PasskeyReauthentication) GetChallengeId() string {
@@ -28941,7 +29323,7 @@ type BeginReauthenticationRequest struct {
 
 func (x *BeginReauthenticationRequest) Reset() {
 	*x = BeginReauthenticationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[468]
+	mi := &file_identity_v1_identity_proto_msgTypes[479]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28953,7 +29335,7 @@ func (x *BeginReauthenticationRequest) String() string {
 func (*BeginReauthenticationRequest) ProtoMessage() {}
 
 func (x *BeginReauthenticationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[468]
+	mi := &file_identity_v1_identity_proto_msgTypes[479]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28966,7 +29348,7 @@ func (x *BeginReauthenticationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginReauthenticationRequest.ProtoReflect.Descriptor instead.
 func (*BeginReauthenticationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{468}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{479}
 }
 
 func (x *BeginReauthenticationRequest) GetAction() string {
@@ -28993,7 +29375,7 @@ type BeginReauthenticationResponse struct {
 
 func (x *BeginReauthenticationResponse) Reset() {
 	*x = BeginReauthenticationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[469]
+	mi := &file_identity_v1_identity_proto_msgTypes[480]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29005,7 +29387,7 @@ func (x *BeginReauthenticationResponse) String() string {
 func (*BeginReauthenticationResponse) ProtoMessage() {}
 
 func (x *BeginReauthenticationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[469]
+	mi := &file_identity_v1_identity_proto_msgTypes[480]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29018,7 +29400,7 @@ func (x *BeginReauthenticationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginReauthenticationResponse.ProtoReflect.Descriptor instead.
 func (*BeginReauthenticationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{469}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{480}
 }
 
 func (x *BeginReauthenticationResponse) GetOptionsJson() string {
@@ -29047,7 +29429,7 @@ type VerifyReauthenticationRequest struct {
 
 func (x *VerifyReauthenticationRequest) Reset() {
 	*x = VerifyReauthenticationRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[470]
+	mi := &file_identity_v1_identity_proto_msgTypes[481]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29059,7 +29441,7 @@ func (x *VerifyReauthenticationRequest) String() string {
 func (*VerifyReauthenticationRequest) ProtoMessage() {}
 
 func (x *VerifyReauthenticationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[470]
+	mi := &file_identity_v1_identity_proto_msgTypes[481]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29072,7 +29454,7 @@ func (x *VerifyReauthenticationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyReauthenticationRequest.ProtoReflect.Descriptor instead.
 func (*VerifyReauthenticationRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{470}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{481}
 }
 
 func (x *VerifyReauthenticationRequest) GetChallengeId() string {
@@ -29112,7 +29494,7 @@ type VerifyReauthenticationResponse struct {
 
 func (x *VerifyReauthenticationResponse) Reset() {
 	*x = VerifyReauthenticationResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[471]
+	mi := &file_identity_v1_identity_proto_msgTypes[482]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29124,7 +29506,7 @@ func (x *VerifyReauthenticationResponse) String() string {
 func (*VerifyReauthenticationResponse) ProtoMessage() {}
 
 func (x *VerifyReauthenticationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[471]
+	mi := &file_identity_v1_identity_proto_msgTypes[482]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29137,7 +29519,7 @@ func (x *VerifyReauthenticationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyReauthenticationResponse.ProtoReflect.Descriptor instead.
 func (*VerifyReauthenticationResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{471}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{482}
 }
 
 func (x *VerifyReauthenticationResponse) GetUserId() string {
@@ -29147,400 +29529,41 @@ func (x *VerifyReauthenticationResponse) GetUserId() string {
 	return ""
 }
 
-type CreateNonHumanIdentityKeyApprovalRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// agent_user_id is an active agent account of the caller's project that
-	// the caller owns, or any one when the caller is a project admin.
-	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// labels are what the person approves the key for, in the provisioning
-	// service's own terms. The approval registers a key only when the
-	// registration carries every one of them with the same value. At most 8
-	// labels; a name is 1 to 32 characters of a-z, 0-9 and "_" that start with
-	// a letter, and a value is 1 to 128 characters of A-Z, a-z, 0-9, "-" and
-	// "_".
-	Labels        map[string]string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalRequest) Reset() {
-	*x = CreateNonHumanIdentityKeyApprovalRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[472]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateNonHumanIdentityKeyApprovalRequest) ProtoMessage() {}
-
-func (x *CreateNonHumanIdentityKeyApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[472]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateNonHumanIdentityKeyApprovalRequest.ProtoReflect.Descriptor instead.
-func (*CreateNonHumanIdentityKeyApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{472}
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalRequest) GetAgentUserId() string {
-	if x != nil {
-		return x.AgentUserId
-	}
-	return ""
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalRequest) GetLabels() map[string]string {
-	if x != nil {
-		return x.Labels
-	}
-	return nil
-}
-
-type CreateNonHumanIdentityKeyApprovalResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalResponse) Reset() {
-	*x = CreateNonHumanIdentityKeyApprovalResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[473]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CreateNonHumanIdentityKeyApprovalResponse) ProtoMessage() {}
-
-func (x *CreateNonHumanIdentityKeyApprovalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[473]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CreateNonHumanIdentityKeyApprovalResponse.ProtoReflect.Descriptor instead.
-func (*CreateNonHumanIdentityKeyApprovalResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{473}
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalResponse) GetApprovalId() string {
-	if x != nil {
-		return x.ApprovalId
-	}
-	return ""
-}
-
-func (x *CreateNonHumanIdentityKeyApprovalResponse) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return nil
-}
-
-type RegisterNonHumanIdentityKeyRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// external_id is the provisioning service's identifier for this
-	// registration and its idempotency key: one key per external_id, for life.
-	// RevokeNonHumanIdentityKey names the key by it.
-	ExternalId string `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
-	// agent_user_id is an active agent account of the credential's project; it
-	// becomes the token's sub.
-	AgentUserId string `protobuf:"bytes,2,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// labels are the provisioning service's values for the key, under the
-	// limits of an approval's labels. They include every label of the
-	// approval, and may add others. They are copied into every token the key
-	// is exchanged for.
-	Labels map[string]string `protobuf:"bytes,3,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
-	PublicKey []byte       `protobuf:"bytes,5,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	Algorithm KeyAlgorithm `protobuf:"varint,6,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
-	// approval_id is an approval of the credential's project for this agent,
-	// unexpired, not used by another external_id, and made while the agent had
-	// the owner it has now. Its person becomes the act.sub of every token the
-	// key is exchanged for.
-	ApprovalId    string `protobuf:"bytes,7,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) Reset() {
-	*x = RegisterNonHumanIdentityKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[474]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterNonHumanIdentityKeyRequest) ProtoMessage() {}
-
-func (x *RegisterNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[474]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
-func (*RegisterNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{474}
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetExternalId() string {
-	if x != nil {
-		return x.ExternalId
-	}
-	return ""
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetAgentUserId() string {
-	if x != nil {
-		return x.AgentUserId
-	}
-	return ""
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetLabels() map[string]string {
-	if x != nil {
-		return x.Labels
-	}
-	return nil
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetPublicKey() []byte {
-	if x != nil {
-		return x.PublicKey
-	}
-	return nil
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetAlgorithm() KeyAlgorithm {
-	if x != nil {
-		return x.Algorithm
-	}
-	return KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED
-}
-
-func (x *RegisterNonHumanIdentityKeyRequest) GetApprovalId() string {
-	if x != nil {
-		return x.ApprovalId
-	}
-	return ""
-}
-
-type RegisterNonHumanIdentityKeyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterNonHumanIdentityKeyResponse) Reset() {
-	*x = RegisterNonHumanIdentityKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[475]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterNonHumanIdentityKeyResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterNonHumanIdentityKeyResponse) ProtoMessage() {}
-
-func (x *RegisterNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[475]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
-func (*RegisterNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{475}
-}
-
-func (x *RegisterNonHumanIdentityKeyResponse) GetKeyId() string {
-	if x != nil {
-		return x.KeyId
-	}
-	return ""
-}
-
-type RevokeNonHumanIdentityKeyRequest struct {
-	state      protoimpl.MessageState              `protogen:"open.v1"`
-	ExternalId string                              `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
-	Reason     NonHumanIdentityKeyRevocationReason `protobuf:"varint,2,opt,name=reason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"reason,omitempty"`
-	// deadline is when the key stops working, at most one hour after the call
-	// by the server's clock; unset or past means now. The server enforces it
-	// with no further call: from the deadline every challenge and exchange is
-	// refused, and a token issued after this call expires at the deadline at
-	// the latest. A token issued before this call keeps its own expiry, at most
-	// 300 seconds later. A later call can bring the deadline forward, never
-	// move it back.
-	Deadline      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=deadline,proto3" json:"deadline,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeNonHumanIdentityKeyRequest) Reset() {
-	*x = RevokeNonHumanIdentityKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[476]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeNonHumanIdentityKeyRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeNonHumanIdentityKeyRequest) ProtoMessage() {}
-
-func (x *RevokeNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[476]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
-func (*RevokeNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{476}
-}
-
-func (x *RevokeNonHumanIdentityKeyRequest) GetExternalId() string {
-	if x != nil {
-		return x.ExternalId
-	}
-	return ""
-}
-
-func (x *RevokeNonHumanIdentityKeyRequest) GetReason() NonHumanIdentityKeyRevocationReason {
-	if x != nil {
-		return x.Reason
-	}
-	return NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
-}
-
-func (x *RevokeNonHumanIdentityKeyRequest) GetDeadline() *timestamppb.Timestamp {
-	if x != nil {
-		return x.Deadline
-	}
-	return nil
-}
-
-type RevokeNonHumanIdentityKeyResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// revoked_at is when the key stops working, after this call; unset when
-	// the external_id has no key.
-	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeNonHumanIdentityKeyResponse) Reset() {
-	*x = RevokeNonHumanIdentityKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[477]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeNonHumanIdentityKeyResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeNonHumanIdentityKeyResponse) ProtoMessage() {}
-
-func (x *RevokeNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[477]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
-func (*RevokeNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{477}
-}
-
-func (x *RevokeNonHumanIdentityKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.RevokedAt
-	}
-	return nil
-}
-
-// NonHumanIdentityKey is one registered key as the agent's owner or a project
-// admin sees it.
+// NonHumanIdentityKey is one public key a non-human identity signs with.
 type NonHumanIdentityKey struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	KeyId       string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	ExternalId  string                 `protobuf:"bytes,2,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
-	AgentUserId string                 `protobuf:"bytes,3,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	Labels      map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// approved_by_user_id is the person whose approval the key was registered
-	// with: act.sub of every token the key is exchanged for.
-	ApprovedByUserId string `protobuf:"bytes,6,opt,name=approved_by_user_id,json=approvedByUserId,proto3" json:"approved_by_user_id,omitempty"`
-	// owner_user_id is the agent's owner when the approval was given. The key
-	// is exchanged for a token only while the agent still has this owner.
-	OwnerUserId string                 `protobuf:"bytes,7,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
-	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// revoked_at is when the key stops working: past for a key that has
-	// stopped, ahead for one that is draining, unset while nothing revoked it.
-	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	KeyId              string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	NonHumanIdentityId string                 `protobuf:"bytes,2,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	// name is a label a human chose for it: 1 to 64 characters.
+	Name      string       `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Algorithm KeyAlgorithm `protobuf:"varint,4,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
+	// public_key is the DER SubjectPublicKeyInfo.
+	PublicKey []byte `protobuf:"bytes,5,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	// fingerprint is the SHA-256 of public_key, as 64 lower-case hex
+	// characters.
+	Fingerprint string `protobuf:"bytes,6,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// created_by is the user who added the key, "operator" for a key the
+	// operator added, or the identity's own id for a key it rotated to.
+	CreatedBy string                 `protobuf:"bytes,7,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// expires_at is when the key stops working if nothing ends it sooner. A
+	// rotation brings the previous key's forward.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// last_used_at is the key's last accepted assertion; unset before its
+	// first.
+	LastUsedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
+	// revoked_at is when the key stopped working; for a key that expired it
+	// is expires_at. Unset while the key works.
+	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
 	// revocation_reason is set whenever revoked_at is.
-	RevocationReason NonHumanIdentityKeyRevocationReason `protobuf:"varint,10,opt,name=revocation_reason,json=revocationReason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"revocation_reason,omitempty"`
+	RevocationReason NonHumanIdentityKeyRevocationReason `protobuf:"varint,12,opt,name=revocation_reason,json=revocationReason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"revocation_reason,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NonHumanIdentityKey) Reset() {
 	*x = NonHumanIdentityKey{}
-	mi := &file_identity_v1_identity_proto_msgTypes[478]
+	mi := &file_identity_v1_identity_proto_msgTypes[483]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29552,7 +29575,7 @@ func (x *NonHumanIdentityKey) String() string {
 func (*NonHumanIdentityKey) ProtoMessage() {}
 
 func (x *NonHumanIdentityKey) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[478]
+	mi := &file_identity_v1_identity_proto_msgTypes[483]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29565,7 +29588,7 @@ func (x *NonHumanIdentityKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NonHumanIdentityKey.ProtoReflect.Descriptor instead.
 func (*NonHumanIdentityKey) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{478}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{483}
 }
 
 func (x *NonHumanIdentityKey) GetKeyId() string {
@@ -29575,37 +29598,44 @@ func (x *NonHumanIdentityKey) GetKeyId() string {
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetExternalId() string {
+func (x *NonHumanIdentityKey) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.ExternalId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetAgentUserId() string {
+func (x *NonHumanIdentityKey) GetName() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.Name
 	}
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetLabels() map[string]string {
+func (x *NonHumanIdentityKey) GetAlgorithm() KeyAlgorithm {
 	if x != nil {
-		return x.Labels
+		return x.Algorithm
+	}
+	return KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED
+}
+
+func (x *NonHumanIdentityKey) GetPublicKey() []byte {
+	if x != nil {
+		return x.PublicKey
 	}
 	return nil
 }
 
-func (x *NonHumanIdentityKey) GetApprovedByUserId() string {
+func (x *NonHumanIdentityKey) GetFingerprint() string {
 	if x != nil {
-		return x.ApprovedByUserId
+		return x.Fingerprint
 	}
 	return ""
 }
 
-func (x *NonHumanIdentityKey) GetOwnerUserId() string {
+func (x *NonHumanIdentityKey) GetCreatedBy() string {
 	if x != nil {
-		return x.OwnerUserId
+		return x.CreatedBy
 	}
 	return ""
 }
@@ -29613,6 +29643,20 @@ func (x *NonHumanIdentityKey) GetOwnerUserId() string {
 func (x *NonHumanIdentityKey) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentityKey) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentityKey) GetLastUsedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsedAt
 	}
 	return nil
 }
@@ -29631,22 +29675,141 @@ func (x *NonHumanIdentityKey) GetRevocationReason() NonHumanIdentityKeyRevocatio
 	return NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
 }
 
-type ListNonHumanIdentityKeysRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// agent_user_id is an agent account of the caller's project that the
-	// caller owns, or any one when the caller is a project admin.
-	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// after_key_id is the previous page's next_cursor; empty starts the list.
-	AfterKeyId string `protobuf:"bytes,2,opt,name=after_key_id,json=afterKeyId,proto3" json:"after_key_id,omitempty"`
-	// limit is at most 100; zero means 50.
-	Limit         int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+type AddNonHumanIdentityKeyRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	Name               string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Algorithm          KeyAlgorithm           `protobuf:"varint,3,opt,name=algorithm,proto3,enum=identity.v1.KeyAlgorithm" json:"algorithm,omitempty"`
+	// public_key is the DER SubjectPublicKeyInfo of an ECDSA P-256 key, in
+	// its canonical encoding, or of an Ed25519 key.
+	PublicKey []byte `protobuf:"bytes,4,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	// expires_at is when the key stops working. Unset asks for the project's
+	// longest (non_human_identities.key_max_lifetime_days); otherwise it is
+	// at least an hour ahead and no later than that.
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *AddNonHumanIdentityKeyRequest) Reset() {
+	*x = AddNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[484]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *AddNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[484]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*AddNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{484}
+}
+
+func (x *AddNonHumanIdentityKeyRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+func (x *AddNonHumanIdentityKeyRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AddNonHumanIdentityKeyRequest) GetAlgorithm() KeyAlgorithm {
+	if x != nil {
+		return x.Algorithm
+	}
+	return KeyAlgorithm_KEY_ALGORITHM_UNSPECIFIED
+}
+
+func (x *AddNonHumanIdentityKeyRequest) GetPublicKey() []byte {
+	if x != nil {
+		return x.PublicKey
+	}
+	return nil
+}
+
+func (x *AddNonHumanIdentityKeyRequest) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type AddNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddNonHumanIdentityKeyResponse) Reset() {
+	*x = AddNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[485]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *AddNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[485]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*AddNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{485}
+}
+
+func (x *AddNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+type ListNonHumanIdentityKeysRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
 func (x *ListNonHumanIdentityKeysRequest) Reset() {
 	*x = ListNonHumanIdentityKeysRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[479]
+	mi := &file_identity_v1_identity_proto_msgTypes[486]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29658,7 +29821,7 @@ func (x *ListNonHumanIdentityKeysRequest) String() string {
 func (*ListNonHumanIdentityKeysRequest) ProtoMessage() {}
 
 func (x *ListNonHumanIdentityKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[479]
+	mi := &file_identity_v1_identity_proto_msgTypes[486]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29671,44 +29834,28 @@ func (x *ListNonHumanIdentityKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNonHumanIdentityKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListNonHumanIdentityKeysRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{479}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{486}
 }
 
-func (x *ListNonHumanIdentityKeysRequest) GetAgentUserId() string {
+func (x *ListNonHumanIdentityKeysRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
-}
-
-func (x *ListNonHumanIdentityKeysRequest) GetAfterKeyId() string {
-	if x != nil {
-		return x.AfterKeyId
-	}
-	return ""
-}
-
-func (x *ListNonHumanIdentityKeysRequest) GetLimit() int32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
 }
 
 type ListNonHumanIdentityKeysResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// keys are the agent's non-human identity keys in key_id order. A revoked
-	// key stays listed until the sweeper deletes it, a year after it stopped.
-	Keys []*NonHumanIdentityKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
-	// next_cursor is the last key_id of this page; empty when the page is.
-	NextCursor    string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	// keys are the identity's keys, the ones that have stopped included until
+	// the sweeper deletes them, newest first.
+	Keys          []*NonHumanIdentityKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListNonHumanIdentityKeysResponse) Reset() {
 	*x = ListNonHumanIdentityKeysResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[480]
+	mi := &file_identity_v1_identity_proto_msgTypes[487]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29720,7 +29867,7 @@ func (x *ListNonHumanIdentityKeysResponse) String() string {
 func (*ListNonHumanIdentityKeysResponse) ProtoMessage() {}
 
 func (x *ListNonHumanIdentityKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[480]
+	mi := &file_identity_v1_identity_proto_msgTypes[487]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29733,7 +29880,7 @@ func (x *ListNonHumanIdentityKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNonHumanIdentityKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListNonHumanIdentityKeysResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{480}
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{487}
 }
 
 func (x *ListNonHumanIdentityKeysResponse) GetKeys() []*NonHumanIdentityKey {
@@ -29743,38 +29890,31 @@ func (x *ListNonHumanIdentityKeysResponse) GetKeys() []*NonHumanIdentityKey {
 	return nil
 }
 
-func (x *ListNonHumanIdentityKeysResponse) GetNextCursor() string {
-	if x != nil {
-		return x.NextCursor
-	}
-	return ""
-}
-
-type StopNonHumanIdentityKeyRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// agent_user_id is the agent account the key belongs to.
-	AgentUserId string `protobuf:"bytes,1,opt,name=agent_user_id,json=agentUserId,proto3" json:"agent_user_id,omitempty"`
-	// key_id is a key_id ListNonHumanIdentityKeys returned for that agent.
-	KeyId         string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+type RevokeNonHumanIdentityKeyRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	KeyId              string                 `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	// reason is REVOKED or COMPROMISED; unspecified means REVOKED.
+	Reason        NonHumanIdentityKeyRevocationReason `protobuf:"varint,3,opt,name=reason,proto3,enum=identity.v1.NonHumanIdentityKeyRevocationReason" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StopNonHumanIdentityKeyRequest) Reset() {
-	*x = StopNonHumanIdentityKeyRequest{}
-	mi := &file_identity_v1_identity_proto_msgTypes[481]
+func (x *RevokeNonHumanIdentityKeyRequest) Reset() {
+	*x = RevokeNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[488]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StopNonHumanIdentityKeyRequest) String() string {
+func (x *RevokeNonHumanIdentityKeyRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StopNonHumanIdentityKeyRequest) ProtoMessage() {}
+func (*RevokeNonHumanIdentityKeyRequest) ProtoMessage() {}
 
-func (x *StopNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[481]
+func (x *RevokeNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[488]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29785,49 +29925,54 @@ func (x *StopNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StopNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
-func (*StopNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{481}
+// Deprecated: Use RevokeNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{488}
 }
 
-func (x *StopNonHumanIdentityKeyRequest) GetAgentUserId() string {
+func (x *RevokeNonHumanIdentityKeyRequest) GetNonHumanIdentityId() string {
 	if x != nil {
-		return x.AgentUserId
+		return x.NonHumanIdentityId
 	}
 	return ""
 }
 
-func (x *StopNonHumanIdentityKeyRequest) GetKeyId() string {
+func (x *RevokeNonHumanIdentityKeyRequest) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-type StopNonHumanIdentityKeyResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// revoked_at is when the key stopped working: this call, or the earlier
-	// time something else stopped it.
-	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+func (x *RevokeNonHumanIdentityKeyRequest) GetReason() NonHumanIdentityKeyRevocationReason {
+	if x != nil {
+		return x.Reason
+	}
+	return NonHumanIdentityKeyRevocationReason_NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED
+}
+
+type RevokeNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StopNonHumanIdentityKeyResponse) Reset() {
-	*x = StopNonHumanIdentityKeyResponse{}
-	mi := &file_identity_v1_identity_proto_msgTypes[482]
+func (x *RevokeNonHumanIdentityKeyResponse) Reset() {
+	*x = RevokeNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[489]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StopNonHumanIdentityKeyResponse) String() string {
+func (x *RevokeNonHumanIdentityKeyResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StopNonHumanIdentityKeyResponse) ProtoMessage() {}
+func (*RevokeNonHumanIdentityKeyResponse) ProtoMessage() {}
 
-func (x *StopNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_identity_v1_identity_proto_msgTypes[482]
+func (x *RevokeNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[489]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29838,14 +29983,2765 @@ func (x *StopNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StopNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
-func (*StopNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
-	return file_identity_v1_identity_proto_rawDescGZIP(), []int{482}
+// Deprecated: Use RevokeNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{489}
 }
 
-func (x *StopNonHumanIdentityKeyResponse) GetRevokedAt() *timestamppb.Timestamp {
+func (x *RevokeNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
 	if x != nil {
-		return x.RevokedAt
+		return x.Key
+	}
+	return nil
+}
+
+type RotateNonHumanIdentityKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// assertion is a non-human-identity-rotation+jwt signed with a key the
+	// identity holds now, carrying the key to add in new_key.
+	Assertion     string `protobuf:"bytes,1,opt,name=assertion,proto3" json:"assertion,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateNonHumanIdentityKeyRequest) Reset() {
+	*x = RotateNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[490]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *RotateNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[490]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*RotateNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{490}
+}
+
+func (x *RotateNonHumanIdentityKeyRequest) GetAssertion() string {
+	if x != nil {
+		return x.Assertion
+	}
+	return ""
+}
+
+type RotateNonHumanIdentityKeyResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// key is the key added.
+	Key *NonHumanIdentityKey `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// previous_key is the key that signed, its expires_at brought forward.
+	PreviousKey   *NonHumanIdentityKey `protobuf:"bytes,2,opt,name=previous_key,json=previousKey,proto3" json:"previous_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateNonHumanIdentityKeyResponse) Reset() {
+	*x = RotateNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[491]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *RotateNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[491]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*RotateNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{491}
+}
+
+func (x *RotateNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+func (x *RotateNonHumanIdentityKeyResponse) GetPreviousKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.PreviousKey
+	}
+	return nil
+}
+
+type SignInNonHumanIdentityRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// assertion is a non-human-identity-assertion+jwt with no sid.
+	Assertion     string `protobuf:"bytes,1,opt,name=assertion,proto3" json:"assertion,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInNonHumanIdentityRequest) Reset() {
+	*x = SignInNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[492]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *SignInNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[492]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*SignInNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{492}
+}
+
+func (x *SignInNonHumanIdentityRequest) GetAssertion() string {
+	if x != nil {
+		return x.Assertion
+	}
+	return ""
+}
+
+// NonHumanIdentitySessionToken is what a sign-in and a renewal return. There
+// is no refresh token: when the access token nears its end, renew with a new
+// assertion.
+type NonHumanIdentitySessionToken struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// access_token is an access token of the same profile as a human's, with
+	// kind "non_human".
+	AccessToken string `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	// expires_in is the access token's lifetime in seconds, as every token
+	// response's is.
+	ExpiresIn int32 `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	// token_type is "Bearer".
+	TokenType string `protobuf:"bytes,3,opt,name=token_type,json=tokenType,proto3" json:"token_type,omitempty"`
+	// session_id is the session the token belongs to: the sid to renew.
+	SessionId string `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// idle_expires_at is when the session ends unless it is renewed first.
+	IdleExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=idle_expires_at,json=idleExpiresAt,proto3" json:"idle_expires_at,omitempty"`
+	// session_expires_at is when the session ends whatever happens; sign in
+	// again after it.
+	SessionExpiresAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=session_expires_at,json=sessionExpiresAt,proto3" json:"session_expires_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *NonHumanIdentitySessionToken) Reset() {
+	*x = NonHumanIdentitySessionToken{}
+	mi := &file_identity_v1_identity_proto_msgTypes[493]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NonHumanIdentitySessionToken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NonHumanIdentitySessionToken) ProtoMessage() {}
+
+func (x *NonHumanIdentitySessionToken) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[493]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NonHumanIdentitySessionToken.ProtoReflect.Descriptor instead.
+func (*NonHumanIdentitySessionToken) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{493}
+}
+
+func (x *NonHumanIdentitySessionToken) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySessionToken) GetExpiresIn() int32 {
+	if x != nil {
+		return x.ExpiresIn
+	}
+	return 0
+}
+
+func (x *NonHumanIdentitySessionToken) GetTokenType() string {
+	if x != nil {
+		return x.TokenType
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySessionToken) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySessionToken) GetIdleExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IdleExpiresAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentitySessionToken) GetSessionExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SessionExpiresAt
+	}
+	return nil
+}
+
+type SignInNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Token         *NonHumanIdentitySessionToken `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInNonHumanIdentityResponse) Reset() {
+	*x = SignInNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[494]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *SignInNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[494]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*SignInNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{494}
+}
+
+func (x *SignInNonHumanIdentityResponse) GetToken() *NonHumanIdentitySessionToken {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+type RenewNonHumanIdentitySessionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// assertion is a non-human-identity-assertion+jwt whose sid is the
+	// session to renew.
+	Assertion     string `protobuf:"bytes,1,opt,name=assertion,proto3" json:"assertion,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenewNonHumanIdentitySessionRequest) Reset() {
+	*x = RenewNonHumanIdentitySessionRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[495]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenewNonHumanIdentitySessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenewNonHumanIdentitySessionRequest) ProtoMessage() {}
+
+func (x *RenewNonHumanIdentitySessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[495]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenewNonHumanIdentitySessionRequest.ProtoReflect.Descriptor instead.
+func (*RenewNonHumanIdentitySessionRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{495}
+}
+
+func (x *RenewNonHumanIdentitySessionRequest) GetAssertion() string {
+	if x != nil {
+		return x.Assertion
+	}
+	return ""
+}
+
+type RenewNonHumanIdentitySessionResponse struct {
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Token         *NonHumanIdentitySessionToken `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenewNonHumanIdentitySessionResponse) Reset() {
+	*x = RenewNonHumanIdentitySessionResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[496]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenewNonHumanIdentitySessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenewNonHumanIdentitySessionResponse) ProtoMessage() {}
+
+func (x *RenewNonHumanIdentitySessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[496]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenewNonHumanIdentitySessionResponse.ProtoReflect.Descriptor instead.
+func (*RenewNonHumanIdentitySessionResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{496}
+}
+
+func (x *RenewNonHumanIdentitySessionResponse) GetToken() *NonHumanIdentitySessionToken {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+// NonHumanIdentitySession is one session of a non-human identity.
+type NonHumanIdentitySession struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// key_id is the key that signed in.
+	KeyId string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	// tenant_id is the tenant it signed in to; empty for none.
+	TenantId      string                 `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	IpAddress     string                 `protobuf:"bytes,4,opt,name=ip_address,json=ipAddress,proto3" json:"ip_address,omitempty"`
+	UserAgent     string                 `protobuf:"bytes,5,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	RenewedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=renewed_at,json=renewedAt,proto3" json:"renewed_at,omitempty"`
+	IdleExpiresAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=idle_expires_at,json=idleExpiresAt,proto3" json:"idle_expires_at,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NonHumanIdentitySession) Reset() {
+	*x = NonHumanIdentitySession{}
+	mi := &file_identity_v1_identity_proto_msgTypes[497]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NonHumanIdentitySession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NonHumanIdentitySession) ProtoMessage() {}
+
+func (x *NonHumanIdentitySession) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[497]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NonHumanIdentitySession.ProtoReflect.Descriptor instead.
+func (*NonHumanIdentitySession) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{497}
+}
+
+func (x *NonHumanIdentitySession) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySession) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySession) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySession) GetIpAddress() string {
+	if x != nil {
+		return x.IpAddress
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySession) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+func (x *NonHumanIdentitySession) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentitySession) GetRenewedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RenewedAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentitySession) GetIdleExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IdleExpiresAt
+	}
+	return nil
+}
+
+func (x *NonHumanIdentitySession) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type ListNonHumanIdentitySessionsRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ListNonHumanIdentitySessionsRequest) Reset() {
+	*x = ListNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[498]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *ListNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[498]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{498}
+}
+
+func (x *ListNonHumanIdentitySessionsRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+type ListNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// sessions are the identity's live sessions, newest first.
+	Sessions      []*NonHumanIdentitySession `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNonHumanIdentitySessionsResponse) Reset() {
+	*x = ListNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[499]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *ListNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[499]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{499}
+}
+
+func (x *ListNonHumanIdentitySessionsResponse) GetSessions() []*NonHumanIdentitySession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type RevokeNonHumanIdentitySessionsRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	// session_id is the one session to end; empty ends them all.
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeNonHumanIdentitySessionsRequest) Reset() {
+	*x = RevokeNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[500]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *RevokeNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[500]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{500}
+}
+
+func (x *RevokeNonHumanIdentitySessionsRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+func (x *RevokeNonHumanIdentitySessionsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type RevokeNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// revoked is how many sessions the call ended.
+	Revoked       int32 `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeNonHumanIdentitySessionsResponse) Reset() {
+	*x = RevokeNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[501]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *RevokeNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[501]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*RevokeNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{501}
+}
+
+func (x *RevokeNonHumanIdentitySessionsResponse) GetRevoked() int32 {
+	if x != nil {
+		return x.Revoked
+	}
+	return 0
+}
+
+type SetNonHumanIdentityRoleRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	// role is "member" or "admin".
+	Role          string `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetNonHumanIdentityRoleRequest) Reset() {
+	*x = SetNonHumanIdentityRoleRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[502]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNonHumanIdentityRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNonHumanIdentityRoleRequest) ProtoMessage() {}
+
+func (x *SetNonHumanIdentityRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[502]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNonHumanIdentityRoleRequest.ProtoReflect.Descriptor instead.
+func (*SetNonHumanIdentityRoleRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{502}
+}
+
+func (x *SetNonHumanIdentityRoleRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+func (x *SetNonHumanIdentityRoleRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+type SetNonHumanIdentityRoleResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetNonHumanIdentityRoleResponse) Reset() {
+	*x = SetNonHumanIdentityRoleResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[503]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNonHumanIdentityRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNonHumanIdentityRoleResponse) ProtoMessage() {}
+
+func (x *SetNonHumanIdentityRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[503]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNonHumanIdentityRoleResponse.ProtoReflect.Descriptor instead.
+func (*SetNonHumanIdentityRoleResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{503}
+}
+
+func (x *SetNonHumanIdentityRoleResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type SetNonHumanIdentityAllowedNetworksRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentityId string                 `protobuf:"bytes,1,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	// allowed_networks are up to 32 CIDRs, IPv4 or IPv6, in canonical form;
+	// empty lets it sign in from anywhere.
+	AllowedNetworks []string `protobuf:"bytes,2,rep,name=allowed_networks,json=allowedNetworks,proto3" json:"allowed_networks,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksRequest) Reset() {
+	*x = SetNonHumanIdentityAllowedNetworksRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[504]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNonHumanIdentityAllowedNetworksRequest) ProtoMessage() {}
+
+func (x *SetNonHumanIdentityAllowedNetworksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[504]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNonHumanIdentityAllowedNetworksRequest.ProtoReflect.Descriptor instead.
+func (*SetNonHumanIdentityAllowedNetworksRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{504}
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksRequest) GetAllowedNetworks() []string {
+	if x != nil {
+		return x.AllowedNetworks
+	}
+	return nil
+}
+
+type SetNonHumanIdentityAllowedNetworksResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksResponse) Reset() {
+	*x = SetNonHumanIdentityAllowedNetworksResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[505]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNonHumanIdentityAllowedNetworksResponse) ProtoMessage() {}
+
+func (x *SetNonHumanIdentityAllowedNetworksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[505]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNonHumanIdentityAllowedNetworksResponse.ProtoReflect.Descriptor instead.
+func (*SetNonHumanIdentityAllowedNetworksResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{505}
+}
+
+func (x *SetNonHumanIdentityAllowedNetworksResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type SuspendNonHumanIdentitiesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Scope:
+	//
+	//	*SuspendNonHumanIdentitiesRequest_Project
+	//	*SuspendNonHumanIdentitiesRequest_OwnerUserId
+	//	*SuspendNonHumanIdentitiesRequest_TenantId
+	Scope isSuspendNonHumanIdentitiesRequest_Scope `protobuf_oneof:"scope"`
+	// reason is recorded with each suspension: up to 256 characters.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) Reset() {
+	*x = SuspendNonHumanIdentitiesRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[506]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendNonHumanIdentitiesRequest) ProtoMessage() {}
+
+func (x *SuspendNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[506]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*SuspendNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{506}
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) GetScope() isSuspendNonHumanIdentitiesRequest_Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) GetProject() bool {
+	if x != nil {
+		if x, ok := x.Scope.(*SuspendNonHumanIdentitiesRequest_Project); ok {
+			return x.Project
+		}
+	}
+	return false
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) GetOwnerUserId() string {
+	if x != nil {
+		if x, ok := x.Scope.(*SuspendNonHumanIdentitiesRequest_OwnerUserId); ok {
+			return x.OwnerUserId
+		}
+	}
+	return ""
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) GetTenantId() string {
+	if x != nil {
+		if x, ok := x.Scope.(*SuspendNonHumanIdentitiesRequest_TenantId); ok {
+			return x.TenantId
+		}
+	}
+	return ""
+}
+
+func (x *SuspendNonHumanIdentitiesRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type isSuspendNonHumanIdentitiesRequest_Scope interface {
+	isSuspendNonHumanIdentitiesRequest_Scope()
+}
+
+type SuspendNonHumanIdentitiesRequest_Project struct {
+	// project suspends every non-human identity of the caller's project.
+	Project bool `protobuf:"varint,1,opt,name=project,proto3,oneof"`
+}
+
+type SuspendNonHumanIdentitiesRequest_OwnerUserId struct {
+	// owner_user_id suspends every non-human identity that human owns.
+	OwnerUserId string `protobuf:"bytes,2,opt,name=owner_user_id,json=ownerUserId,proto3,oneof"`
+}
+
+type SuspendNonHumanIdentitiesRequest_TenantId struct {
+	// tenant_id suspends the membership of every non-human identity in
+	// that tenant.
+	TenantId string `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3,oneof"`
+}
+
+func (*SuspendNonHumanIdentitiesRequest_Project) isSuspendNonHumanIdentitiesRequest_Scope() {}
+
+func (*SuspendNonHumanIdentitiesRequest_OwnerUserId) isSuspendNonHumanIdentitiesRequest_Scope() {}
+
+func (*SuspendNonHumanIdentitiesRequest_TenantId) isSuspendNonHumanIdentitiesRequest_Scope() {}
+
+type SuspendNonHumanIdentitiesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// non_human_identity_ids are the identities the call suspended.
+	NonHumanIdentityIds []string `protobuf:"bytes,1,rep,name=non_human_identity_ids,json=nonHumanIdentityIds,proto3" json:"non_human_identity_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *SuspendNonHumanIdentitiesResponse) Reset() {
+	*x = SuspendNonHumanIdentitiesResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[507]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendNonHumanIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendNonHumanIdentitiesResponse) ProtoMessage() {}
+
+func (x *SuspendNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[507]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*SuspendNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{507}
+}
+
+func (x *SuspendNonHumanIdentitiesResponse) GetNonHumanIdentityIds() []string {
+	if x != nil {
+		return x.NonHumanIdentityIds
+	}
+	return nil
+}
+
+type AddNonHumanIdentityTenantMemberRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	TenantId           string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	NonHumanIdentityId string                 `protobuf:"bytes,2,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AddNonHumanIdentityTenantMemberRequest) Reset() {
+	*x = AddNonHumanIdentityTenantMemberRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[508]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddNonHumanIdentityTenantMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddNonHumanIdentityTenantMemberRequest) ProtoMessage() {}
+
+func (x *AddNonHumanIdentityTenantMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[508]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddNonHumanIdentityTenantMemberRequest.ProtoReflect.Descriptor instead.
+func (*AddNonHumanIdentityTenantMemberRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{508}
+}
+
+func (x *AddNonHumanIdentityTenantMemberRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *AddNonHumanIdentityTenantMemberRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+type AddNonHumanIdentityTenantMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Membership    *TenantMembership      `protobuf:"bytes,1,opt,name=membership,proto3" json:"membership,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddNonHumanIdentityTenantMemberResponse) Reset() {
+	*x = AddNonHumanIdentityTenantMemberResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[509]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddNonHumanIdentityTenantMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddNonHumanIdentityTenantMemberResponse) ProtoMessage() {}
+
+func (x *AddNonHumanIdentityTenantMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[509]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddNonHumanIdentityTenantMemberResponse.ProtoReflect.Descriptor instead.
+func (*AddNonHumanIdentityTenantMemberResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{509}
+}
+
+func (x *AddNonHumanIdentityTenantMemberResponse) GetMembership() *TenantMembership {
+	if x != nil {
+		return x.Membership
+	}
+	return nil
+}
+
+type AdminCreateNonHumanIdentityRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// request.owner_user_id is required: the operator owns nothing.
+	Request       *CreateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminCreateNonHumanIdentityRequest) Reset() {
+	*x = AdminCreateNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[510]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminCreateNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminCreateNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminCreateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[510]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminCreateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminCreateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{510}
+}
+
+func (x *AdminCreateNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminCreateNonHumanIdentityRequest) GetRequest() *CreateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminCreateNonHumanIdentityResponse is AdminCreateNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+type AdminCreateNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminCreateNonHumanIdentityResponse) Reset() {
+	*x = AdminCreateNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[511]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminCreateNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminCreateNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminCreateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[511]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminCreateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminCreateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{511}
+}
+
+func (x *AdminCreateNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminListNonHumanIdentitiesRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// request.owner_user_id is required.
+	Request       *ListNonHumanIdentitiesRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentitiesRequest) Reset() {
+	*x = AdminListNonHumanIdentitiesRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[512]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentitiesRequest) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[512]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{512}
+}
+
+func (x *AdminListNonHumanIdentitiesRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminListNonHumanIdentitiesRequest) GetRequest() *ListNonHumanIdentitiesRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminListNonHumanIdentitiesResponse is AdminListNonHumanIdentities's answer: what ListNonHumanIdentitiesResponse carries.
+type AdminListNonHumanIdentitiesResponse struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentities []*User                `protobuf:"bytes,1,rep,name=non_human_identities,json=nonHumanIdentities,proto3" json:"non_human_identities,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentitiesResponse) Reset() {
+	*x = AdminListNonHumanIdentitiesResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[513]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentitiesResponse) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[513]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{513}
+}
+
+func (x *AdminListNonHumanIdentitiesResponse) GetNonHumanIdentities() []*User {
+	if x != nil {
+		return x.NonHumanIdentities
+	}
+	return nil
+}
+
+type AdminGetNonHumanIdentityRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId          string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	NonHumanIdentityId string                 `protobuf:"bytes,2,opt,name=non_human_identity_id,json=nonHumanIdentityId,proto3" json:"non_human_identity_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AdminGetNonHumanIdentityRequest) Reset() {
+	*x = AdminGetNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[514]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminGetNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[514]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminGetNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{514}
+}
+
+func (x *AdminGetNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminGetNonHumanIdentityRequest) GetNonHumanIdentityId() string {
+	if x != nil {
+		return x.NonHumanIdentityId
+	}
+	return ""
+}
+
+type AdminGetNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminGetNonHumanIdentityResponse) Reset() {
+	*x = AdminGetNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[515]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminGetNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminGetNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminGetNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[515]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminGetNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminGetNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{515}
+}
+
+func (x *AdminGetNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminUpdateNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *UpdateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminUpdateNonHumanIdentityRequest) Reset() {
+	*x = AdminUpdateNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[516]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminUpdateNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminUpdateNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminUpdateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[516]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminUpdateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminUpdateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{516}
+}
+
+func (x *AdminUpdateNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminUpdateNonHumanIdentityRequest) GetRequest() *UpdateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminUpdateNonHumanIdentityResponse is AdminUpdateNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+type AdminUpdateNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminUpdateNonHumanIdentityResponse) Reset() {
+	*x = AdminUpdateNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[517]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminUpdateNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminUpdateNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminUpdateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[517]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminUpdateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminUpdateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{517}
+}
+
+func (x *AdminUpdateNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminDeactivateNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	ProjectId     string                             `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *DeactivateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminDeactivateNonHumanIdentityRequest) Reset() {
+	*x = AdminDeactivateNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[518]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminDeactivateNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminDeactivateNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminDeactivateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[518]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminDeactivateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminDeactivateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{518}
+}
+
+func (x *AdminDeactivateNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminDeactivateNonHumanIdentityRequest) GetRequest() *DeactivateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminDeactivateNonHumanIdentityResponse is AdminDeactivateNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+type AdminDeactivateNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminDeactivateNonHumanIdentityResponse) Reset() {
+	*x = AdminDeactivateNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[519]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminDeactivateNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminDeactivateNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminDeactivateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[519]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminDeactivateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminDeactivateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{519}
+}
+
+type AdminReactivateNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	ProjectId     string                             `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ReactivateNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminReactivateNonHumanIdentityRequest) Reset() {
+	*x = AdminReactivateNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[520]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminReactivateNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminReactivateNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminReactivateNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[520]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminReactivateNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminReactivateNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{520}
+}
+
+func (x *AdminReactivateNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminReactivateNonHumanIdentityRequest) GetRequest() *ReactivateNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminReactivateNonHumanIdentityResponse is AdminReactivateNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+type AdminReactivateNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminReactivateNonHumanIdentityResponse) Reset() {
+	*x = AdminReactivateNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[521]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminReactivateNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminReactivateNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminReactivateNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[521]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminReactivateNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminReactivateNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{521}
+}
+
+type AdminDeleteNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *DeleteNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminDeleteNonHumanIdentityRequest) Reset() {
+	*x = AdminDeleteNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[522]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminDeleteNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminDeleteNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminDeleteNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[522]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminDeleteNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminDeleteNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{522}
+}
+
+func (x *AdminDeleteNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminDeleteNonHumanIdentityRequest) GetRequest() *DeleteNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminDeleteNonHumanIdentityResponse is AdminDeleteNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+type AdminDeleteNonHumanIdentityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminDeleteNonHumanIdentityResponse) Reset() {
+	*x = AdminDeleteNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[523]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminDeleteNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminDeleteNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminDeleteNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[523]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminDeleteNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminDeleteNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{523}
+}
+
+type AdminTransferNonHumanIdentityRequest struct {
+	state         protoimpl.MessageState           `protogen:"open.v1"`
+	ProjectId     string                           `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *TransferNonHumanIdentityRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminTransferNonHumanIdentityRequest) Reset() {
+	*x = AdminTransferNonHumanIdentityRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[524]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminTransferNonHumanIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminTransferNonHumanIdentityRequest) ProtoMessage() {}
+
+func (x *AdminTransferNonHumanIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[524]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminTransferNonHumanIdentityRequest.ProtoReflect.Descriptor instead.
+func (*AdminTransferNonHumanIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{524}
+}
+
+func (x *AdminTransferNonHumanIdentityRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminTransferNonHumanIdentityRequest) GetRequest() *TransferNonHumanIdentityRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminTransferNonHumanIdentityResponse is AdminTransferNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+type AdminTransferNonHumanIdentityResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminTransferNonHumanIdentityResponse) Reset() {
+	*x = AdminTransferNonHumanIdentityResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[525]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminTransferNonHumanIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminTransferNonHumanIdentityResponse) ProtoMessage() {}
+
+func (x *AdminTransferNonHumanIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[525]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminTransferNonHumanIdentityResponse.ProtoReflect.Descriptor instead.
+func (*AdminTransferNonHumanIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{525}
+}
+
+func (x *AdminTransferNonHumanIdentityResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminAddNonHumanIdentityKeyRequest struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	ProjectId     string                         `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *AddNonHumanIdentityKeyRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminAddNonHumanIdentityKeyRequest) Reset() {
+	*x = AdminAddNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[526]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminAddNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminAddNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *AdminAddNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[526]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminAddNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*AdminAddNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{526}
+}
+
+func (x *AdminAddNonHumanIdentityKeyRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminAddNonHumanIdentityKeyRequest) GetRequest() *AddNonHumanIdentityKeyRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminAddNonHumanIdentityKeyResponse is AdminAddNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+type AdminAddNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminAddNonHumanIdentityKeyResponse) Reset() {
+	*x = AdminAddNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[527]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminAddNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminAddNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *AdminAddNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[527]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminAddNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*AdminAddNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{527}
+}
+
+func (x *AdminAddNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+type AdminListNonHumanIdentityKeysRequest struct {
+	state         protoimpl.MessageState           `protogen:"open.v1"`
+	ProjectId     string                           `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ListNonHumanIdentityKeysRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentityKeysRequest) Reset() {
+	*x = AdminListNonHumanIdentityKeysRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[528]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentityKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentityKeysRequest) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentityKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[528]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentityKeysRequest.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentityKeysRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{528}
+}
+
+func (x *AdminListNonHumanIdentityKeysRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminListNonHumanIdentityKeysRequest) GetRequest() *ListNonHumanIdentityKeysRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminListNonHumanIdentityKeysResponse is AdminListNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+type AdminListNonHumanIdentityKeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// keys are the identity's keys, the ones that have stopped included until
+	// the sweeper deletes them, newest first.
+	Keys          []*NonHumanIdentityKey `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentityKeysResponse) Reset() {
+	*x = AdminListNonHumanIdentityKeysResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[529]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentityKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentityKeysResponse) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentityKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[529]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentityKeysResponse.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentityKeysResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{529}
+}
+
+func (x *AdminListNonHumanIdentityKeysResponse) GetKeys() []*NonHumanIdentityKey {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+type AdminRevokeNonHumanIdentityKeyRequest struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	ProjectId     string                            `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *RevokeNonHumanIdentityKeyRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyRequest) Reset() {
+	*x = AdminRevokeNonHumanIdentityKeyRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[530]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRevokeNonHumanIdentityKeyRequest) ProtoMessage() {}
+
+func (x *AdminRevokeNonHumanIdentityKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[530]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRevokeNonHumanIdentityKeyRequest.ProtoReflect.Descriptor instead.
+func (*AdminRevokeNonHumanIdentityKeyRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{530}
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyRequest) GetRequest() *RevokeNonHumanIdentityKeyRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminRevokeNonHumanIdentityKeyResponse is AdminRevokeNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+type AdminRevokeNonHumanIdentityKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           *NonHumanIdentityKey   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyResponse) Reset() {
+	*x = AdminRevokeNonHumanIdentityKeyResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[531]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRevokeNonHumanIdentityKeyResponse) ProtoMessage() {}
+
+func (x *AdminRevokeNonHumanIdentityKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[531]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRevokeNonHumanIdentityKeyResponse.ProtoReflect.Descriptor instead.
+func (*AdminRevokeNonHumanIdentityKeyResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{531}
+}
+
+func (x *AdminRevokeNonHumanIdentityKeyResponse) GetKey() *NonHumanIdentityKey {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
+type AdminListNonHumanIdentitySessionsRequest struct {
+	state         protoimpl.MessageState               `protogen:"open.v1"`
+	ProjectId     string                               `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *ListNonHumanIdentitySessionsRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentitySessionsRequest) Reset() {
+	*x = AdminListNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[532]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[532]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{532}
+}
+
+func (x *AdminListNonHumanIdentitySessionsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminListNonHumanIdentitySessionsRequest) GetRequest() *ListNonHumanIdentitySessionsRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminListNonHumanIdentitySessionsResponse is AdminListNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+type AdminListNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// sessions are the identity's live sessions, newest first.
+	Sessions      []*NonHumanIdentitySession `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminListNonHumanIdentitySessionsResponse) Reset() {
+	*x = AdminListNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[533]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminListNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminListNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *AdminListNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[533]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminListNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*AdminListNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{533}
+}
+
+func (x *AdminListNonHumanIdentitySessionsResponse) GetSessions() []*NonHumanIdentitySession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type AdminRevokeNonHumanIdentitySessionsRequest struct {
+	state         protoimpl.MessageState                 `protogen:"open.v1"`
+	ProjectId     string                                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *RevokeNonHumanIdentitySessionsRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsRequest) Reset() {
+	*x = AdminRevokeNonHumanIdentitySessionsRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[534]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRevokeNonHumanIdentitySessionsRequest) ProtoMessage() {}
+
+func (x *AdminRevokeNonHumanIdentitySessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[534]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRevokeNonHumanIdentitySessionsRequest.ProtoReflect.Descriptor instead.
+func (*AdminRevokeNonHumanIdentitySessionsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{534}
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsRequest) GetRequest() *RevokeNonHumanIdentitySessionsRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminRevokeNonHumanIdentitySessionsResponse is AdminRevokeNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+type AdminRevokeNonHumanIdentitySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// revoked is how many sessions the call ended.
+	Revoked       int32 `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsResponse) Reset() {
+	*x = AdminRevokeNonHumanIdentitySessionsResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[535]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminRevokeNonHumanIdentitySessionsResponse) ProtoMessage() {}
+
+func (x *AdminRevokeNonHumanIdentitySessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[535]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminRevokeNonHumanIdentitySessionsResponse.ProtoReflect.Descriptor instead.
+func (*AdminRevokeNonHumanIdentitySessionsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{535}
+}
+
+func (x *AdminRevokeNonHumanIdentitySessionsResponse) GetRevoked() int32 {
+	if x != nil {
+		return x.Revoked
+	}
+	return 0
+}
+
+type AdminSetNonHumanIdentityRoleRequest struct {
+	state         protoimpl.MessageState          `protogen:"open.v1"`
+	ProjectId     string                          `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *SetNonHumanIdentityRoleRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSetNonHumanIdentityRoleRequest) Reset() {
+	*x = AdminSetNonHumanIdentityRoleRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[536]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetNonHumanIdentityRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetNonHumanIdentityRoleRequest) ProtoMessage() {}
+
+func (x *AdminSetNonHumanIdentityRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[536]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetNonHumanIdentityRoleRequest.ProtoReflect.Descriptor instead.
+func (*AdminSetNonHumanIdentityRoleRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{536}
+}
+
+func (x *AdminSetNonHumanIdentityRoleRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminSetNonHumanIdentityRoleRequest) GetRequest() *SetNonHumanIdentityRoleRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminSetNonHumanIdentityRoleResponse is AdminSetNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+type AdminSetNonHumanIdentityRoleResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminSetNonHumanIdentityRoleResponse) Reset() {
+	*x = AdminSetNonHumanIdentityRoleResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[537]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetNonHumanIdentityRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetNonHumanIdentityRoleResponse) ProtoMessage() {}
+
+func (x *AdminSetNonHumanIdentityRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[537]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetNonHumanIdentityRoleResponse.ProtoReflect.Descriptor instead.
+func (*AdminSetNonHumanIdentityRoleResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{537}
+}
+
+func (x *AdminSetNonHumanIdentityRoleResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminSetNonHumanIdentityAllowedNetworksRequest struct {
+	state         protoimpl.MessageState                     `protogen:"open.v1"`
+	ProjectId     string                                     `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *SetNonHumanIdentityAllowedNetworksRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksRequest) Reset() {
+	*x = AdminSetNonHumanIdentityAllowedNetworksRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[538]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetNonHumanIdentityAllowedNetworksRequest) ProtoMessage() {}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[538]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetNonHumanIdentityAllowedNetworksRequest.ProtoReflect.Descriptor instead.
+func (*AdminSetNonHumanIdentityAllowedNetworksRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{538}
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksRequest) GetRequest() *SetNonHumanIdentityAllowedNetworksRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminSetNonHumanIdentityAllowedNetworksResponse is AdminSetNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+type AdminSetNonHumanIdentityAllowedNetworksResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NonHumanIdentity *User                  `protobuf:"bytes,1,opt,name=non_human_identity,json=nonHumanIdentity,proto3" json:"non_human_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksResponse) Reset() {
+	*x = AdminSetNonHumanIdentityAllowedNetworksResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[539]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSetNonHumanIdentityAllowedNetworksResponse) ProtoMessage() {}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[539]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSetNonHumanIdentityAllowedNetworksResponse.ProtoReflect.Descriptor instead.
+func (*AdminSetNonHumanIdentityAllowedNetworksResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{539}
+}
+
+func (x *AdminSetNonHumanIdentityAllowedNetworksResponse) GetNonHumanIdentity() *User {
+	if x != nil {
+		return x.NonHumanIdentity
+	}
+	return nil
+}
+
+type AdminSuspendNonHumanIdentitiesRequest struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	ProjectId     string                            `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *SuspendNonHumanIdentitiesRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSuspendNonHumanIdentitiesRequest) Reset() {
+	*x = AdminSuspendNonHumanIdentitiesRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[540]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSuspendNonHumanIdentitiesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSuspendNonHumanIdentitiesRequest) ProtoMessage() {}
+
+func (x *AdminSuspendNonHumanIdentitiesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[540]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSuspendNonHumanIdentitiesRequest.ProtoReflect.Descriptor instead.
+func (*AdminSuspendNonHumanIdentitiesRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{540}
+}
+
+func (x *AdminSuspendNonHumanIdentitiesRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminSuspendNonHumanIdentitiesRequest) GetRequest() *SuspendNonHumanIdentitiesRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminSuspendNonHumanIdentitiesResponse is AdminSuspendNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+type AdminSuspendNonHumanIdentitiesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// non_human_identity_ids are the identities the call suspended.
+	NonHumanIdentityIds []string `protobuf:"bytes,1,rep,name=non_human_identity_ids,json=nonHumanIdentityIds,proto3" json:"non_human_identity_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AdminSuspendNonHumanIdentitiesResponse) Reset() {
+	*x = AdminSuspendNonHumanIdentitiesResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[541]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSuspendNonHumanIdentitiesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSuspendNonHumanIdentitiesResponse) ProtoMessage() {}
+
+func (x *AdminSuspendNonHumanIdentitiesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[541]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSuspendNonHumanIdentitiesResponse.ProtoReflect.Descriptor instead.
+func (*AdminSuspendNonHumanIdentitiesResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{541}
+}
+
+func (x *AdminSuspendNonHumanIdentitiesResponse) GetNonHumanIdentityIds() []string {
+	if x != nil {
+		return x.NonHumanIdentityIds
+	}
+	return nil
+}
+
+type AdminAddNonHumanIdentityTenantMemberRequest struct {
+	state         protoimpl.MessageState                  `protogen:"open.v1"`
+	ProjectId     string                                  `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Request       *AddNonHumanIdentityTenantMemberRequest `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberRequest) Reset() {
+	*x = AdminAddNonHumanIdentityTenantMemberRequest{}
+	mi := &file_identity_v1_identity_proto_msgTypes[542]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminAddNonHumanIdentityTenantMemberRequest) ProtoMessage() {}
+
+func (x *AdminAddNonHumanIdentityTenantMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[542]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminAddNonHumanIdentityTenantMemberRequest.ProtoReflect.Descriptor instead.
+func (*AdminAddNonHumanIdentityTenantMemberRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{542}
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberRequest) GetRequest() *AddNonHumanIdentityTenantMemberRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+// AdminAddNonHumanIdentityTenantMemberResponse is AdminAddNonHumanIdentityTenantMember's answer: what AddNonHumanIdentityTenantMemberResponse carries.
+type AdminAddNonHumanIdentityTenantMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Membership    *TenantMembership      `protobuf:"bytes,1,opt,name=membership,proto3" json:"membership,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberResponse) Reset() {
+	*x = AdminAddNonHumanIdentityTenantMemberResponse{}
+	mi := &file_identity_v1_identity_proto_msgTypes[543]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminAddNonHumanIdentityTenantMemberResponse) ProtoMessage() {}
+
+func (x *AdminAddNonHumanIdentityTenantMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_identity_proto_msgTypes[543]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminAddNonHumanIdentityTenantMemberResponse.ProtoReflect.Descriptor instead.
+func (*AdminAddNonHumanIdentityTenantMemberResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_identity_proto_rawDescGZIP(), []int{543}
+}
+
+func (x *AdminAddNonHumanIdentityTenantMemberResponse) GetMembership() *TenantMembership {
+	if x != nil {
+		return x.Membership
 	}
 	return nil
 }
@@ -29854,8 +32750,7 @@ var File_identity_v1_identity_proto protoreflect.FileDescriptor
 
 const file_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x1aidentity/v1/identity.proto\x12\videntity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe7\n" +
-	"\n" +
+	"\x1aidentity/v1/identity.proto\x12\videntity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbc\f\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
@@ -29897,7 +32792,11 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x04kind\x18  \x01(\x0e2\x15.identity.v1.UserKindR\x04kind\x12\"\n" +
 	"\rowner_user_id\x18! \x01(\tR\vownerUserId\x121\n" +
 	"\x15pending_owner_user_id\x18\" \x01(\tR\x12pendingOwnerUserId\x125\n" +
-	"\x15date_of_birth_unix_ms\x18# \x01(\x03H\x00R\x11dateOfBirthUnixMs\x88\x01\x01B\x18\n" +
+	"\x15date_of_birth_unix_ms\x18# \x01(\x03H\x00R\x11dateOfBirthUnixMs\x88\x01\x01\x12)\n" +
+	"\x10allowed_networks\x18$ \x03(\tR\x0fallowedNetworks\x12?\n" +
+	"\runowned_since\x18% \x01(\v2\x1a.google.protobuf.TimestampR\funownedSince\x12@\n" +
+	"\x0elast_active_at\x18& \x01(\v2\x1a.google.protobuf.TimestampR\flastActiveAt\x12%\n" +
+	"\x0eeffective_role\x18' \x01(\tR\reffectiveRoleB\x18\n" +
 	"\x16_date_of_birth_unix_ms\"\x84\x01\n" +
 	"\x11MergeUsersRequest\x12(\n" +
 	"\x10survivor_user_id\x18\x01 \x01(\tR\x0esurvivorUserId\x12\"\n" +
@@ -29933,14 +32832,14 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x11DeleteUserRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\"\x14\n" +
-	"\x12DeleteUserResponse\"\xda\x01\n" +
+	"\x12DeleteUserResponse\"\x8d\x02\n" +
 	"\x10ListUsersRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12<\n" +
 	"\rstatus_filter\x18\x04 \x01(\x0e2\x17.identity.v1.UserStatusR\fstatusFilter\x12\x16\n" +
-	"\x06search\x18\x05 \x01(\tR\x06search\x12%\n" +
-	"\x0einclude_agents\x18\x06 \x01(\bR\rincludeAgents\"~\n" +
+	"\x06search\x18\x05 \x01(\tR\x06search\x12/\n" +
+	"\x04kind\x18\b \x01(\x0e2\x1b.identity.v1.UserKindFilterR\x04kindJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x0einclude_agentsR\vkind_filter\"~\n" +
 	"\x11ListUsersResponse\x12'\n" +
 	"\x05users\x18\x01 \x03(\v2\x11.identity.v1.UserR\x05users\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
@@ -30127,26 +33026,30 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x1dRequestEmailLoginCodeResponse\"G\n" +
 	"\x1bVerifyEmailLoginCodeRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\xac\x01\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\xff\x01\n" +
 	"\x1cVerifyEmailLoginCodeResponse\x12%\n" +
 	"\x04user\x18\x01 \x01(\v2\x11.identity.v1.UserR\x04user\x12!\n" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\x12#\n" +
 	"\rrefresh_token\x18\x03 \x01(\tR\frefreshToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x04 \x01(\x05R\texpiresIn\"a\n" +
+	"expires_in\x18\x04 \x01(\x05R\texpiresIn\x12#\n" +
+	"\rtotp_required\x18\x05 \x01(\bR\ftotpRequired\x12,\n" +
+	"\x12login_challenge_id\x18\x06 \x01(\tR\x10loginChallengeId\"a\n" +
 	"\x17RequestMagicLinkRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1b\n" +
 	"\treturn_to\x18\x02 \x01(\tR\breturnToJ\x04\b\x03\x10\x04R\rcaptcha_token\"\x1a\n" +
 	"\x18RequestMagicLinkResponse\".\n" +
 	"\x16RedeemMagicLinkRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\xc4\x01\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\x97\x02\n" +
 	"\x17RedeemMagicLinkResponse\x12%\n" +
 	"\x04user\x18\x01 \x01(\v2\x11.identity.v1.UserR\x04user\x12!\n" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\x12#\n" +
 	"\rrefresh_token\x18\x03 \x01(\tR\frefreshToken\x12\x1d\n" +
 	"\n" +
 	"expires_in\x18\x04 \x01(\x05R\texpiresIn\x12\x1b\n" +
-	"\treturn_to\x18\x05 \x01(\tR\breturnTo\"D\n" +
+	"\treturn_to\x18\x05 \x01(\tR\breturnTo\x12#\n" +
+	"\rtotp_required\x18\x06 \x01(\bR\ftotpRequired\x12,\n" +
+	"\x12login_challenge_id\x18\a \x01(\tR\x10loginChallengeId\"D\n" +
 	"\x1fRequestPhoneVerificationRequest\x12!\n" +
 	"\fphone_number\x18\x01 \x01(\tR\vphoneNumber\"\"\n" +
 	" RequestPhoneVerificationResponse\"O\n" +
@@ -30312,56 +33215,56 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x8f\x01\n" +
 	"\x1dRevokeParentalConsentResponse\x122\n" +
 	"\x06record\x18\x01 \x01(\v2\x1a.identity.v1.ConsentRecordR\x06record\x12:\n" +
-	"\fchild_status\x18\x02 \x01(\x0e2\x17.identity.v1.UserStatusR\vchildStatus\"\x97\x01\n" +
-	"\x12CreateAgentRequest\x12\x12\n" +
+	"\fchild_status\x18\x02 \x01(\x0e2\x17.identity.v1.UserStatusR\vchildStatus\"\xa2\x01\n" +
+	"\x1dCreateNonHumanIdentityRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"avatar_url\x18\x02 \x01(\tR\tavatarUrl\x12\"\n" +
 	"\rowner_user_id\x18\x03 \x01(\tR\vownerUserId\x12*\n" +
-	"\x11client_request_id\x18\x04 \x01(\tR\x0fclientRequestId\">\n" +
-	"\x13CreateAgentResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"7\n" +
-	"\x11ListAgentsRequest\x12\"\n" +
-	"\rowner_user_id\x18\x01 \x01(\tR\vownerUserId\"?\n" +
-	"\x12ListAgentsResponse\x12)\n" +
-	"\x06agents\x18\x01 \x03(\v2\x11.identity.v1.UserR\x06agents\"k\n" +
-	"\x12UpdateAgentRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x12\n" +
+	"\x11client_request_id\x18\x04 \x01(\tR\x0fclientRequestId\"a\n" +
+	"\x1eCreateNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"C\n" +
+	"\x1dListNonHumanIdentitiesRequest\x12\"\n" +
+	"\rowner_user_id\x18\x01 \x01(\tR\vownerUserId\"e\n" +
+	"\x1eListNonHumanIdentitiesResponse\x12C\n" +
+	"\x14non_human_identities\x18\x01 \x03(\v2\x11.identity.v1.UserR\x12nonHumanIdentities\"\x85\x01\n" +
+	"\x1dUpdateNonHumanIdentityRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"avatar_url\x18\x03 \x01(\tR\tavatarUrl\">\n" +
-	"\x13UpdateAgentResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"e\n" +
-	"\x14TransferAgentRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12)\n" +
-	"\x11new_owner_user_id\x18\x02 \x01(\tR\x0enewOwnerUserId\"@\n" +
-	"\x15TransferAgentResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"@\n" +
-	"\x1aAcceptAgentTransferRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\"F\n" +
-	"\x1bAcceptAgentTransferResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"A\n" +
-	"\x1bDeclineAgentTransferRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\"G\n" +
-	"\x1cDeclineAgentTransferResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"@\n" +
-	"\x1aCancelAgentTransferRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\"F\n" +
-	"\x1bCancelAgentTransferResponse\x12'\n" +
-	"\x05agent\x18\x01 \x01(\v2\x11.identity.v1.UserR\x05agent\"#\n" +
-	"!ListIncomingAgentTransfersRequest\"O\n" +
-	"\"ListIncomingAgentTransfersResponse\x12)\n" +
-	"\x06agents\x18\x01 \x03(\v2\x11.identity.v1.UserR\x06agents\"T\n" +
-	"\x16DeactivateAgentRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x19\n" +
-	"\x17DeactivateAgentResponse\"<\n" +
-	"\x16ReactivateAgentRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\"\x19\n" +
-	"\x17ReactivateAgentResponse\"8\n" +
-	"\x12DeleteAgentRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\"\x15\n" +
-	"\x13DeleteAgentResponse\"J\n" +
+	"avatar_url\x18\x03 \x01(\tR\tavatarUrl\"a\n" +
+	"\x1eUpdateNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x7f\n" +
+	"\x1fTransferNonHumanIdentityRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12)\n" +
+	"\x11new_owner_user_id\x18\x02 \x01(\tR\x0enewOwnerUserId\"c\n" +
+	" TransferNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"Z\n" +
+	"%AcceptNonHumanIdentityTransferRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"i\n" +
+	"&AcceptNonHumanIdentityTransferResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"[\n" +
+	"&DeclineNonHumanIdentityTransferRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"j\n" +
+	"'DeclineNonHumanIdentityTransferResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"Z\n" +
+	"%CancelNonHumanIdentityTransferRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"i\n" +
+	"&CancelNonHumanIdentityTransferResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\".\n" +
+	",ListIncomingNonHumanIdentityTransfersRequest\"t\n" +
+	"-ListIncomingNonHumanIdentityTransfersResponse\x12C\n" +
+	"\x14non_human_identities\x18\x01 \x03(\v2\x11.identity.v1.UserR\x12nonHumanIdentities\"n\n" +
+	"!DeactivateNonHumanIdentityRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"$\n" +
+	"\"DeactivateNonHumanIdentityResponse\"V\n" +
+	"!ReactivateNonHumanIdentityRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"$\n" +
+	"\"ReactivateNonHumanIdentityResponse\"R\n" +
+	"\x1dDeleteNonHumanIdentityRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\" \n" +
+	"\x1eDeleteNonHumanIdentityResponse\"J\n" +
 	"\x1aListManagedChildrenRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"m\n" +
@@ -30884,12 +33787,11 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"membership\"R\n" +
 	"\x1aRestoreTenantMemberRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x94\x01\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"{\n" +
 	"\x1bRestoreTenantMemberResponse\x12=\n" +
 	"\n" +
 	"membership\x18\x01 \x01(\v2\x1d.identity.v1.TenantMembershipR\n" +
-	"membership\x126\n" +
-	"\x17agents_left_deactivated\x18\x02 \x01(\x05R\x15agentsLeftDeactivated\"V\n" +
+	"membershipJ\x04\b\x02\x10\x03R\x17agents_left_deactivated\"V\n" +
 	"\x1eTransferTenantOwnershipRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x9c\x01\n" +
@@ -31255,7 +34157,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x10expected_version\x18\x03 \x01(\x03R\x0fexpectedVersion\"^\n" +
 	"\x1dUpdateProjectSettingsResponse\x12#\n" +
 	"\rsettings_json\x18\x01 \x01(\tR\fsettingsJson\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x03R\aversion\"\xff\x02\n" +
+	"\aversion\x18\x02 \x01(\x03R\aversion\"\x97\x03\n" +
 	"\vProjectUser\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n" +
@@ -31263,8 +34165,8 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x12\n" +
 	"\x04role\x18\x05 \x01(\tR\x04role\x12/\n" +
 	"\x06status\x18\x06 \x01(\x0e2\x17.identity.v1.UserStatusR\x06status\x12%\n" +
-	"\x0eemail_verified\x18\a \x01(\bR\remailVerified\x12\x14\n" +
-	"\x05agent\x18\b \x01(\bR\x05agent\x12\x14\n" +
+	"\x0eemail_verified\x18\a \x01(\bR\remailVerified\x12,\n" +
+	"\x12non_human_identity\x18\b \x01(\bR\x10nonHumanIdentity\x12\x14\n" +
 	"\x05child\x18\t \x01(\bR\x05child\x129\n" +
 	"\n" +
 	"created_at\x18\n" +
@@ -31326,7 +34228,107 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04role\x18\x03 \x01(\tR\x04role\"J\n" +
 	"\x1aSetProjectUserRoleResponse\x12,\n" +
-	"\x04user\x18\x01 \x01(\v2\x18.identity.v1.ProjectUserR\x04user\"\xc0\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x18.identity.v1.ProjectUserR\x04user\"\x8b\x01\n" +
+	"$ListProjectNonHumanIdentitiesRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x16\n" +
+	"\x06search\x18\x02 \x01(\tR\x06search\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xd7\x01\n" +
+	"%ListProjectNonHumanIdentitiesResponse\x12C\n" +
+	"\x14non_human_identities\x18\x01 \x03(\v2\x11.identity.v1.UserR\x12nonHumanIdentities\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\x12\x1f\n" +
+	"\vtotal_count\x18\x03 \x01(\x05R\n" +
+	"totalCount\x12'\n" +
+	"\x0fallowed_actions\x18\x04 \x03(\tR\x0eallowedActions\"u\n" +
+	"!GetProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x121\n" +
+	"\x15non_human_identity_id\x18\x02 \x01(\tR\x12nonHumanIdentityId\"e\n" +
+	"\"GetProjectNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x8b\x01\n" +
+	"$CreateProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.CreateNonHumanIdentityRequestR\arequest\"h\n" +
+	"%CreateProjectNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x8b\x01\n" +
+	"$UpdateProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.UpdateNonHumanIdentityRequestR\arequest\"h\n" +
+	"%UpdateProjectNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x93\x01\n" +
+	"(DeactivateProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12H\n" +
+	"\arequest\x18\x02 \x01(\v2..identity.v1.DeactivateNonHumanIdentityRequestR\arequest\"+\n" +
+	")DeactivateProjectNonHumanIdentityResponse\"\x93\x01\n" +
+	"(ReactivateProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12H\n" +
+	"\arequest\x18\x02 \x01(\v2..identity.v1.ReactivateNonHumanIdentityRequestR\arequest\"+\n" +
+	")ReactivateProjectNonHumanIdentityResponse\"\x8b\x01\n" +
+	"$DeleteProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.DeleteNonHumanIdentityRequestR\arequest\"'\n" +
+	"%DeleteProjectNonHumanIdentityResponse\"\x8f\x01\n" +
+	"&TransferProjectNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12F\n" +
+	"\arequest\x18\x02 \x01(\v2,.identity.v1.TransferNonHumanIdentityRequestR\arequest\"j\n" +
+	"'TransferProjectNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x8b\x01\n" +
+	"$AddProjectNonHumanIdentityKeyRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.AddNonHumanIdentityKeyRequestR\arequest\"[\n" +
+	"%AddProjectNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"\x8f\x01\n" +
+	"&ListProjectNonHumanIdentityKeysRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12F\n" +
+	"\arequest\x18\x02 \x01(\v2,.identity.v1.ListNonHumanIdentityKeysRequestR\arequest\"_\n" +
+	"'ListProjectNonHumanIdentityKeysResponse\x124\n" +
+	"\x04keys\x18\x01 \x03(\v2 .identity.v1.NonHumanIdentityKeyR\x04keys\"\x91\x01\n" +
+	"'RevokeProjectNonHumanIdentityKeyRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12G\n" +
+	"\arequest\x18\x02 \x01(\v2-.identity.v1.RevokeNonHumanIdentityKeyRequestR\arequest\"^\n" +
+	"(RevokeProjectNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"\x97\x01\n" +
+	"*ListProjectNonHumanIdentitySessionsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12J\n" +
+	"\arequest\x18\x02 \x01(\v20.identity.v1.ListNonHumanIdentitySessionsRequestR\arequest\"o\n" +
+	"+ListProjectNonHumanIdentitySessionsResponse\x12@\n" +
+	"\bsessions\x18\x01 \x03(\v2$.identity.v1.NonHumanIdentitySessionR\bsessions\"\x9b\x01\n" +
+	",RevokeProjectNonHumanIdentitySessionsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12L\n" +
+	"\arequest\x18\x02 \x01(\v22.identity.v1.RevokeNonHumanIdentitySessionsRequestR\arequest\"I\n" +
+	"-RevokeProjectNonHumanIdentitySessionsResponse\x12\x18\n" +
+	"\arevoked\x18\x01 \x01(\x05R\arevoked\"\x8d\x01\n" +
+	"%SetProjectNonHumanIdentityRoleRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12E\n" +
+	"\arequest\x18\x02 \x01(\v2+.identity.v1.SetNonHumanIdentityRoleRequestR\arequest\"i\n" +
+	"&SetProjectNonHumanIdentityRoleResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\xa3\x01\n" +
+	"0SetProjectNonHumanIdentityAllowedNetworksRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12P\n" +
+	"\arequest\x18\x02 \x01(\v26.identity.v1.SetNonHumanIdentityAllowedNetworksRequestR\arequest\"t\n" +
+	"1SetProjectNonHumanIdentityAllowedNetworksResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x91\x01\n" +
+	"'SuspendProjectNonHumanIdentitiesRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12G\n" +
+	"\arequest\x18\x02 \x01(\v2-.identity.v1.SuspendNonHumanIdentitiesRequestR\arequest\"_\n" +
+	"(SuspendProjectNonHumanIdentitiesResponse\x123\n" +
+	"\x16non_human_identity_ids\x18\x01 \x03(\tR\x13nonHumanIdentityIds\"\xc0\x01\n" +
 	"\rProjectMember\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x17\n" +
@@ -31598,12 +34600,12 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x0fafter_client_id\x18\x01 \x01(\tR\rafterClientId\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\"N\n" +
 	"\x18ListOAuthClientsResponse\x122\n" +
-	"\aclients\x18\x01 \x03(\v2\x18.identity.v1.OAuthClientR\aclients\"`\n" +
-	"\x1cGetAgentAuthorizationRequest\x12\x1d\n" +
+	"\aclients\x18\x01 \x03(\v2\x18.identity.v1.OAuthClientR\aclients\"\x83\x01\n" +
+	"'GetNonHumanIdentityAuthorizationRequest\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12!\n" +
-	"\fagent_offset\x18\x02 \x01(\x05R\vagentOffset\"\x9f\x03\n" +
-	"\x1dGetAgentAuthorizationResponse\x12\x1d\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x129\n" +
+	"\x19non_human_identity_offset\x18\x02 \x01(\x05R\x16nonHumanIdentityOffset\"\xdc\x03\n" +
+	"(GetNonHumanIdentityAuthorizationResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1b\n" +
@@ -31614,142 +34616,40 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x06scopes\x18\x06 \x03(\tR\x06scopes\x12\x18\n" +
 	"\aproduct\x18\a \x01(\tR\aproduct\x121\n" +
 	"\x15request_expires_at_ms\x18\b \x01(\x03R\x12requestExpiresAtMs\x12-\n" +
-	"\x13grant_expires_at_ms\x18\t \x01(\x03R\x10grantExpiresAtMs\x12)\n" +
-	"\x06agents\x18\n" +
-	" \x03(\v2\x11.identity.v1.UserR\x06agents\x12*\n" +
-	"\x11next_agent_offset\x18\v \x01(\x05R\x0fnextAgentOffset\"\xd6\x01\n" +
-	"\x1fDecideAgentAuthorizationRequest\x12\x1d\n" +
+	"\x13grant_expires_at_ms\x18\t \x01(\x03R\x10grantExpiresAtMs\x12C\n" +
+	"\x14non_human_identities\x18\n" +
+	" \x03(\v2\x11.identity.v1.UserR\x12nonHumanIdentities\x12B\n" +
+	"\x1enext_non_human_identity_offset\x18\v \x01(\x05R\x1anextNonHumanIdentityOffset\"\xfb\x01\n" +
+	"*DecideNonHumanIdentityAuthorizationRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12+\n" +
-	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\x12C\n" +
-	"\bdecision\x18\x03 \x01(\x0e2'.identity.v1.AgentAuthorizationDecisionR\bdecision\x12\"\n" +
-	"\ragent_user_id\x18\x04 \x01(\tR\vagentUserId\"E\n" +
-	" DecideAgentAuthorizationResponse\x12!\n" +
-	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUri\"\xd4\x02\n" +
-	"\x0fAgentDelegation\x12#\n" +
-	"\rdelegation_id\x18\x01 \x01(\tR\fdelegationId\x12\"\n" +
-	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12\x1b\n" +
+	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\x12N\n" +
+	"\bdecision\x18\x03 \x01(\x0e22.identity.v1.NonHumanIdentityAuthorizationDecisionR\bdecision\x121\n" +
+	"\x15non_human_identity_id\x18\x04 \x01(\tR\x12nonHumanIdentityId\"P\n" +
+	"+DecideNonHumanIdentityAuthorizationResponse\x12!\n" +
+	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUri\"\xe1\x02\n" +
+	"\x1aNonHumanIdentityDelegation\x12#\n" +
+	"\rdelegation_id\x18\x01 \x01(\tR\fdelegationId\x121\n" +
+	"\x15non_human_identity_id\x18\x02 \x01(\tR\x12nonHumanIdentityId\x12\x1b\n" +
 	"\tclient_id\x18\x03 \x01(\tR\bclientId\x12\x1a\n" +
 	"\bresource\x18\x04 \x01(\tR\bresource\x12\x16\n" +
 	"\x06scopes\x18\x05 \x03(\tR\x06scopes\x12\x18\n" +
 	"\aproduct\x18\x06 \x01(\tR\aproduct\x12&\n" +
 	"\x0fconsented_at_ms\x18\a \x01(\x03R\rconsentedAtMs\x12\"\n" +
 	"\rexpires_at_ms\x18\b \x01(\x03R\vexpiresAtMs\x12\"\n" +
-	"\rrevoked_at_ms\x18\t \x01(\x03R\vrevokedAtMs\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\n" +
-	" \x01(\tR\tmachineId\"c\n" +
-	"\x1bListAgentDelegationsRequest\x12.\n" +
+	"\rrevoked_at_ms\x18\t \x01(\x03R\vrevokedAtMsJ\x04\b\n" +
+	"\x10\vR\n" +
+	"machine_id\"n\n" +
+	"&ListNonHumanIdentityDelegationsRequest\x12.\n" +
 	"\x13after_delegation_id\x18\x01 \x01(\tR\x11afterDelegationId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\x7f\n" +
-	"\x1cListAgentDelegationsResponse\x12>\n" +
-	"\vdelegations\x18\x01 \x03(\v2\x1c.identity.v1.AgentDelegationR\vdelegations\x12\x1f\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\x95\x01\n" +
+	"'ListNonHumanIdentityDelegationsResponse\x12I\n" +
+	"\vdelegations\x18\x01 \x03(\v2'.identity.v1.NonHumanIdentityDelegationR\vdelegations\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"C\n" +
-	"\x1cRevokeAgentDelegationRequest\x12#\n" +
-	"\rdelegation_id\x18\x01 \x01(\tR\fdelegationId\"\x1f\n" +
-	"\x1dRevokeAgentDelegationResponse\"\x93\x01\n" +
-	"\x15AgentMachineSelection\x12\x1d\n" +
-	"\n" +
-	"all_agents\x18\x01 \x01(\bR\tallAgents\x12$\n" +
-	"\x0eagent_user_ids\x18\x02 \x03(\tR\fagentUserIds\x125\n" +
-	"\x17excluded_agent_user_ids\x18\x03 \x03(\tR\x14excludedAgentUserIds\"\xb1\x03\n" +
-	"\fAgentMachine\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\"\n" +
-	"\rowner_user_id\x18\x02 \x01(\tR\vownerUserId\x12\x1b\n" +
-	"\tclient_id\x18\x03 \x01(\tR\bclientId\x12\x1a\n" +
-	"\bresource\x18\x04 \x01(\tR\bresource\x12\x16\n" +
-	"\x06scopes\x18\x05 \x03(\tR\x06scopes\x12\x18\n" +
-	"\aproduct\x18\x06 \x01(\tR\aproduct\x12!\n" +
-	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x12@\n" +
-	"\tselection\x18\b \x01(\v2\".identity.v1.AgentMachineSelectionR\tselection\x12\"\n" +
-	"\rcreated_at_ms\x18\t \x01(\x03R\vcreatedAtMs\x12\x1a\n" +
-	"\brevision\x18\n" +
-	" \x01(\x03R\brevision\x12\"\n" +
-	"\rrevoked_at_ms\x18\v \x01(\x03R\vrevokedAtMs\x12*\n" +
-	"\x11engine_public_key\x18\f \x01(\tR\x0fenginePublicKey\"\x9e\x02\n" +
-	"\x1bRegisterAgentMachineRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1b\n" +
-	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12\x1a\n" +
-	"\bresource\x18\x03 \x01(\tR\bresource\x12\x16\n" +
-	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12!\n" +
-	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\x12*\n" +
-	"\x11engine_public_key\x18\x06 \x01(\tR\x0fenginePublicKey\x12@\n" +
-	"\tselection\x18\a \x01(\v2\".identity.v1.AgentMachineSelectionR\tselection\"S\n" +
-	"\x1cRegisterAgentMachineResponse\x123\n" +
-	"\amachine\x18\x01 \x01(\v2\x19.identity.v1.AgentMachineR\amachine\"Z\n" +
-	"\x18ListAgentMachinesRequest\x12(\n" +
-	"\x10after_machine_id\x18\x01 \x01(\tR\x0eafterMachineId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"s\n" +
-	"\x19ListAgentMachinesResponse\x125\n" +
-	"\bmachines\x18\x01 \x03(\v2\x19.identity.v1.AgentMachineR\bmachines\x12\x1f\n" +
-	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xaf\x01\n" +
-	"\x1fSelectAgentMachineAgentsRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x12+\n" +
-	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\x12@\n" +
-	"\tselection\x18\x03 \x01(\v2\".identity.v1.AgentMachineSelectionR\tselection\"W\n" +
-	" SelectAgentMachineAgentsResponse\x123\n" +
-	"\amachine\x18\x01 \x01(\v2\x19.identity.v1.AgentMachineR\amachine\":\n" +
-	"\x19RevokeAgentMachineRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\"\x1c\n" +
-	"\x1aRevokeAgentMachineResponse\"\xda\x01\n" +
-	"%ExchangeAgentMachineCredentialRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x124\n" +
-	"\x05proof\x18\x02 \x01(\v2\x1e.identity.v1.AgentMachineProofR\x05proof\x12\"\n" +
-	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x128\n" +
-	"\x19non_human_identity_key_id\x18\x04 \x01(\tR\x15nonHumanIdentityKeyId\"\x9f\x01\n" +
-	"&ExchangeAgentMachineCredentialResponse\x12!\n" +
-	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
-	"\n" +
-	"expires_in\x18\x02 \x01(\x04R\texpiresIn\x12\x14\n" +
-	"\x05scope\x18\x03 \x01(\tR\x05scope\x12\x1d\n" +
-	"\n" +
-	"token_type\x18\x04 \x01(\tR\ttokenType\"\x8c\x01\n" +
-	"\x1dListAgentMachineAgentsRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x124\n" +
-	"\x05proof\x18\x02 \x01(\v2\x1e.identity.v1.AgentMachineProofR\x05proof\x12\x16\n" +
-	"\x06offset\x18\x03 \x01(\x05R\x06offset\"l\n" +
-	"\x1eListAgentMachineAgentsResponse\x12)\n" +
-	"\x06agents\x18\x01 \x03(\v2\x11.identity.v1.UserR\x06agents\x12\x1f\n" +
-	"\vnext_offset\x18\x02 \x01(\x05R\n" +
-	"nextOffset\"t\n" +
-	"\x1dIntrospectAgentMachineRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x124\n" +
-	"\x05proof\x18\x02 \x01(\v2\x1e.identity.v1.AgentMachineProofR\x05proof\"m\n" +
-	"\x1eIntrospectAgentMachineResponse\x12\x16\n" +
-	"\x06active\x18\x01 \x01(\bR\x06active\x123\n" +
-	"\amachine\x18\x02 \x01(\v2\x19.identity.v1.AgentMachineR\amachine\"T\n" +
-	"\x11AgentMachineProof\x12!\n" +
-	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xa5\x02\n" +
-	"\"CreateAgentMachineChallengeRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\"\n" +
-	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12@\n" +
-	"\toperation\x18\x03 \x01(\x0e2\".identity.v1.AgentMachineOperationR\toperation\x12(\n" +
-	"\x10agent_public_key\x18\x04 \x01(\tR\x0eagentPublicKey\x12\x16\n" +
-	"\x06offset\x18\x05 \x01(\x05R\x06offset\x128\n" +
-	"\x19non_human_identity_key_id\x18\x06 \x01(\tR\x15nonHumanIdentityKeyId\"\x86\x01\n" +
-	"#CreateAgentMachineChallengeResponse\x12!\n" +
-	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\fR\amessage\x12\"\n" +
-	"\rexpires_at_ms\x18\x03 \x01(\x03R\vexpiresAtMs\"\xc8\x01\n" +
-	"#RegisterAgentMachineAgentKeyRequest\x12\x1d\n" +
-	"\n" +
-	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\"\n" +
-	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12(\n" +
-	"\x10agent_public_key\x18\x03 \x01(\tR\x0eagentPublicKey\x124\n" +
-	"\x05proof\x18\x04 \x01(\v2\x1e.identity.v1.AgentMachineProofR\x05proof\"K\n" +
-	"$RegisterAgentMachineAgentKeyResponse\x12#\n" +
-	"\rdelegation_id\x18\x01 \x01(\tR\fdelegationId\" \n" +
+	"nextCursor\"N\n" +
+	"'RevokeNonHumanIdentityDelegationRequest\x12#\n" +
+	"\rdelegation_id\x18\x01 \x01(\tR\fdelegationId\"*\n" +
+	"(RevokeNonHumanIdentityDelegationResponse\" \n" +
 	"\x1eGetProjectEmailDeliveryRequest\"=\n" +
 	"\x1fGetProjectEmailDeliveryResponse\x12\x1a\n" +
 	"\bdisabled\x18\x01 \x01(\bR\bdisabled\"e\n" +
@@ -31770,73 +34670,222 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\vresource_id\x18\x04 \x01(\tR\n" +
 	"resourceId\"9\n" +
 	"\x1eVerifyReauthenticationResponse\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xe4\x01\n" +
-	"(CreateNonHumanIdentityKeyApprovalRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12Y\n" +
-	"\x06labels\x18\x02 \x03(\v2A.identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntryR\x06labels\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x87\x01\n" +
-	")CreateNonHumanIdentityKeyApprovalResponse\x12\x1f\n" +
-	"\vapproval_id\x18\x01 \x01(\tR\n" +
-	"approvalId\x129\n" +
-	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xf2\x02\n" +
-	"\"RegisterNonHumanIdentityKeyRequest\x12\x1f\n" +
-	"\vexternal_id\x18\x01 \x01(\tR\n" +
-	"externalId\x12\"\n" +
-	"\ragent_user_id\x18\x02 \x01(\tR\vagentUserId\x12S\n" +
-	"\x06labels\x18\x03 \x03(\v2;.identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntryR\x06labels\x12\x1d\n" +
-	"\n" +
-	"public_key\x18\x05 \x01(\fR\tpublicKey\x127\n" +
-	"\talgorithm\x18\x06 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x1f\n" +
-	"\vapproval_id\x18\a \x01(\tR\n" +
-	"approvalId\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
-	"#RegisterNonHumanIdentityKeyResponse\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\xc5\x01\n" +
-	" RevokeNonHumanIdentityKeyRequest\x12\x1f\n" +
-	"\vexternal_id\x18\x01 \x01(\tR\n" +
-	"externalId\x12H\n" +
-	"\x06reason\x18\x02 \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x06reason\x126\n" +
-	"\bdeadline\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"^\n" +
-	"!RevokeNonHumanIdentityKeyResponse\x129\n" +
-	"\n" +
-	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\x9a\x04\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xda\x04\n" +
 	"\x13NonHumanIdentityKey\x12\x15\n" +
-	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x1f\n" +
-	"\vexternal_id\x18\x02 \x01(\tR\n" +
-	"externalId\x12\"\n" +
-	"\ragent_user_id\x18\x03 \x01(\tR\vagentUserId\x12D\n" +
-	"\x06labels\x18\x04 \x03(\v2,.identity.v1.NonHumanIdentityKey.LabelsEntryR\x06labels\x12-\n" +
-	"\x13approved_by_user_id\x18\x06 \x01(\tR\x10approvedByUserId\x12\"\n" +
-	"\rowner_user_id\x18\a \x01(\tR\vownerUserId\x129\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x121\n" +
+	"\x15non_human_identity_id\x18\x02 \x01(\tR\x12nonHumanIdentityId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x127\n" +
+	"\talgorithm\x18\x04 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x05 \x01(\fR\tpublicKey\x12 \n" +
+	"\vfingerprint\x18\x06 \x01(\tR\vfingerprint\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\a \x01(\tR\tcreatedBy\x129\n" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12]\n" +
-	"\x11revocation_reason\x18\n" +
-	" \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x10revocationReason\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"}\n" +
-	"\x1fListNonHumanIdentityKeysRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12 \n" +
-	"\fafter_key_id\x18\x02 \x01(\tR\n" +
-	"afterKeyId\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\x05R\x05limit\"y\n" +
-	" ListNonHumanIdentityKeysResponse\x124\n" +
-	"\x04keys\x18\x01 \x03(\v2 .identity.v1.NonHumanIdentityKeyR\x04keys\x12\x1f\n" +
-	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"[\n" +
-	"\x1eStopNonHumanIdentityKeyRequest\x12\"\n" +
-	"\ragent_user_id\x18\x01 \x01(\tR\vagentUserId\x12\x15\n" +
-	"\x06key_id\x18\x02 \x01(\tR\x05keyId\"\\\n" +
-	"\x1fStopNonHumanIdentityKeyResponse\x129\n" +
+	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12<\n" +
+	"\flast_used_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastUsedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt*\xde\x01\n" +
+	"revoked_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12]\n" +
+	"\x11revocation_reason\x18\f \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x10revocationReason\"\xf9\x01\n" +
+	"\x1dAddNonHumanIdentityKeyRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +
+	"\talgorithm\x18\x03 \x01(\x0e2\x19.identity.v1.KeyAlgorithmR\talgorithm\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x04 \x01(\fR\tpublicKey\x129\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"T\n" +
+	"\x1eAddNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"T\n" +
+	"\x1fListNonHumanIdentityKeysRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"X\n" +
+	" ListNonHumanIdentityKeysResponse\x124\n" +
+	"\x04keys\x18\x01 \x03(\v2 .identity.v1.NonHumanIdentityKeyR\x04keys\"\xb6\x01\n" +
+	" RevokeNonHumanIdentityKeyRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x15\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x12H\n" +
+	"\x06reason\x18\x03 \x01(\x0e20.identity.v1.NonHumanIdentityKeyRevocationReasonR\x06reason\"W\n" +
+	"!RevokeNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"@\n" +
+	" RotateNonHumanIdentityKeyRequest\x12\x1c\n" +
+	"\tassertion\x18\x01 \x01(\tR\tassertion\"\x9c\x01\n" +
+	"!RotateNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\x12C\n" +
+	"\fprevious_key\x18\x02 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\vpreviousKey\"=\n" +
+	"\x1dSignInNonHumanIdentityRequest\x12\x1c\n" +
+	"\tassertion\x18\x01 \x01(\tR\tassertion\"\xac\x02\n" +
+	"\x1cNonHumanIdentitySessionToken\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
+	"\n" +
+	"expires_in\x18\x02 \x01(\x05R\texpiresIn\x12\x1d\n" +
+	"\n" +
+	"token_type\x18\x03 \x01(\tR\ttokenType\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x04 \x01(\tR\tsessionId\x12B\n" +
+	"\x0fidle_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\ridleExpiresAt\x12H\n" +
+	"\x12session_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionExpiresAt\"a\n" +
+	"\x1eSignInNonHumanIdentityResponse\x12?\n" +
+	"\x05token\x18\x01 \x01(\v2).identity.v1.NonHumanIdentitySessionTokenR\x05token\"C\n" +
+	"#RenewNonHumanIdentitySessionRequest\x12\x1c\n" +
+	"\tassertion\x18\x01 \x01(\tR\tassertion\"g\n" +
+	"$RenewNonHumanIdentitySessionResponse\x12?\n" +
+	"\x05token\x18\x01 \x01(\v2).identity.v1.NonHumanIdentitySessionTokenR\x05token\"\x9f\x03\n" +
+	"\x17NonHumanIdentitySession\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x15\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x12\x1b\n" +
+	"\ttenant_id\x18\x03 \x01(\tR\btenantId\x12\x1d\n" +
+	"\n" +
+	"ip_address\x18\x04 \x01(\tR\tipAddress\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\x05 \x01(\tR\tuserAgent\x129\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"renewed_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\trenewedAt\x12B\n" +
+	"\x0fidle_expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\ridleExpiresAt\x129\n" +
+	"\n" +
+	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"X\n" +
+	"#ListNonHumanIdentitySessionsRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\"h\n" +
+	"$ListNonHumanIdentitySessionsResponse\x12@\n" +
+	"\bsessions\x18\x01 \x03(\v2$.identity.v1.NonHumanIdentitySessionR\bsessions\"y\n" +
+	"%RevokeNonHumanIdentitySessionsRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"B\n" +
+	"&RevokeNonHumanIdentitySessionsResponse\x12\x18\n" +
+	"\arevoked\x18\x01 \x01(\x05R\arevoked\"g\n" +
+	"\x1eSetNonHumanIdentityRoleRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12\x12\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\"b\n" +
+	"\x1fSetNonHumanIdentityRoleResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x89\x01\n" +
+	")SetNonHumanIdentityAllowedNetworksRequest\x121\n" +
+	"\x15non_human_identity_id\x18\x01 \x01(\tR\x12nonHumanIdentityId\x12)\n" +
+	"\x10allowed_networks\x18\x02 \x03(\tR\x0fallowedNetworks\"m\n" +
+	"*SetNonHumanIdentityAllowedNetworksResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\xa4\x01\n" +
+	" SuspendNonHumanIdentitiesRequest\x12\x1a\n" +
+	"\aproject\x18\x01 \x01(\bH\x00R\aproject\x12$\n" +
+	"\rowner_user_id\x18\x02 \x01(\tH\x00R\vownerUserId\x12\x1d\n" +
+	"\ttenant_id\x18\x03 \x01(\tH\x00R\btenantId\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reasonB\a\n" +
+	"\x05scope\"X\n" +
+	"!SuspendNonHumanIdentitiesResponse\x123\n" +
+	"\x16non_human_identity_ids\x18\x01 \x03(\tR\x13nonHumanIdentityIds\"x\n" +
+	"&AddNonHumanIdentityTenantMemberRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x121\n" +
+	"\x15non_human_identity_id\x18\x02 \x01(\tR\x12nonHumanIdentityId\"h\n" +
+	"'AddNonHumanIdentityTenantMemberResponse\x12=\n" +
+	"\n" +
+	"membership\x18\x01 \x01(\v2\x1d.identity.v1.TenantMembershipR\n" +
+	"membership\"\x89\x01\n" +
+	"\"AdminCreateNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.CreateNonHumanIdentityRequestR\arequest\"f\n" +
+	"#AdminCreateNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x89\x01\n" +
+	"\"AdminListNonHumanIdentitiesRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.ListNonHumanIdentitiesRequestR\arequest\"j\n" +
+	"#AdminListNonHumanIdentitiesResponse\x12C\n" +
+	"\x14non_human_identities\x18\x01 \x03(\v2\x11.identity.v1.UserR\x12nonHumanIdentities\"s\n" +
+	"\x1fAdminGetNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x121\n" +
+	"\x15non_human_identity_id\x18\x02 \x01(\tR\x12nonHumanIdentityId\"c\n" +
+	" AdminGetNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x89\x01\n" +
+	"\"AdminUpdateNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.UpdateNonHumanIdentityRequestR\arequest\"f\n" +
+	"#AdminUpdateNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x91\x01\n" +
+	"&AdminDeactivateNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12H\n" +
+	"\arequest\x18\x02 \x01(\v2..identity.v1.DeactivateNonHumanIdentityRequestR\arequest\")\n" +
+	"'AdminDeactivateNonHumanIdentityResponse\"\x91\x01\n" +
+	"&AdminReactivateNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12H\n" +
+	"\arequest\x18\x02 \x01(\v2..identity.v1.ReactivateNonHumanIdentityRequestR\arequest\")\n" +
+	"'AdminReactivateNonHumanIdentityResponse\"\x89\x01\n" +
+	"\"AdminDeleteNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.DeleteNonHumanIdentityRequestR\arequest\"%\n" +
+	"#AdminDeleteNonHumanIdentityResponse\"\x8d\x01\n" +
+	"$AdminTransferNonHumanIdentityRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12F\n" +
+	"\arequest\x18\x02 \x01(\v2,.identity.v1.TransferNonHumanIdentityRequestR\arequest\"h\n" +
+	"%AdminTransferNonHumanIdentityResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x89\x01\n" +
+	"\"AdminAddNonHumanIdentityKeyRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12D\n" +
+	"\arequest\x18\x02 \x01(\v2*.identity.v1.AddNonHumanIdentityKeyRequestR\arequest\"Y\n" +
+	"#AdminAddNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"\x8d\x01\n" +
+	"$AdminListNonHumanIdentityKeysRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12F\n" +
+	"\arequest\x18\x02 \x01(\v2,.identity.v1.ListNonHumanIdentityKeysRequestR\arequest\"]\n" +
+	"%AdminListNonHumanIdentityKeysResponse\x124\n" +
+	"\x04keys\x18\x01 \x03(\v2 .identity.v1.NonHumanIdentityKeyR\x04keys\"\x8f\x01\n" +
+	"%AdminRevokeNonHumanIdentityKeyRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12G\n" +
+	"\arequest\x18\x02 \x01(\v2-.identity.v1.RevokeNonHumanIdentityKeyRequestR\arequest\"\\\n" +
+	"&AdminRevokeNonHumanIdentityKeyResponse\x122\n" +
+	"\x03key\x18\x01 \x01(\v2 .identity.v1.NonHumanIdentityKeyR\x03key\"\x95\x01\n" +
+	"(AdminListNonHumanIdentitySessionsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12J\n" +
+	"\arequest\x18\x02 \x01(\v20.identity.v1.ListNonHumanIdentitySessionsRequestR\arequest\"m\n" +
+	")AdminListNonHumanIdentitySessionsResponse\x12@\n" +
+	"\bsessions\x18\x01 \x03(\v2$.identity.v1.NonHumanIdentitySessionR\bsessions\"\x99\x01\n" +
+	"*AdminRevokeNonHumanIdentitySessionsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12L\n" +
+	"\arequest\x18\x02 \x01(\v22.identity.v1.RevokeNonHumanIdentitySessionsRequestR\arequest\"G\n" +
+	"+AdminRevokeNonHumanIdentitySessionsResponse\x12\x18\n" +
+	"\arevoked\x18\x01 \x01(\x05R\arevoked\"\x8b\x01\n" +
+	"#AdminSetNonHumanIdentityRoleRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12E\n" +
+	"\arequest\x18\x02 \x01(\v2+.identity.v1.SetNonHumanIdentityRoleRequestR\arequest\"g\n" +
+	"$AdminSetNonHumanIdentityRoleResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\xa1\x01\n" +
+	".AdminSetNonHumanIdentityAllowedNetworksRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12P\n" +
+	"\arequest\x18\x02 \x01(\v26.identity.v1.SetNonHumanIdentityAllowedNetworksRequestR\arequest\"r\n" +
+	"/AdminSetNonHumanIdentityAllowedNetworksResponse\x12?\n" +
+	"\x12non_human_identity\x18\x01 \x01(\v2\x11.identity.v1.UserR\x10nonHumanIdentity\"\x8f\x01\n" +
+	"%AdminSuspendNonHumanIdentitiesRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12G\n" +
+	"\arequest\x18\x02 \x01(\v2-.identity.v1.SuspendNonHumanIdentitiesRequestR\arequest\"]\n" +
+	"&AdminSuspendNonHumanIdentitiesResponse\x123\n" +
+	"\x16non_human_identity_ids\x18\x01 \x03(\tR\x13nonHumanIdentityIds\"\x9b\x01\n" +
+	"+AdminAddNonHumanIdentityTenantMemberRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12M\n" +
+	"\arequest\x18\x02 \x01(\v23.identity.v1.AddNonHumanIdentityTenantMemberRequestR\arequest\"m\n" +
+	",AdminAddNonHumanIdentityTenantMemberResponse\x12=\n" +
+	"\n" +
+	"membership\x18\x01 \x01(\v2\x1d.identity.v1.TenantMembershipR\n" +
+	"membership*\xde\x01\n" +
 	"\n" +
 	"UserStatus\x12\x1b\n" +
 	"\x17USER_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -31850,11 +34899,16 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x14AGE_BAND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eAGE_BAND_CHILD\x10\x01\x12\x11\n" +
 	"\rAGE_BAND_TEEN\x10\x02\x12\x12\n" +
-	"\x0eAGE_BAND_ADULT\x10\x03*P\n" +
+	"\x0eAGE_BAND_ADULT\x10\x03*S\n" +
 	"\bUserKind\x12\x19\n" +
-	"\x15USER_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10USER_KIND_PERSON\x10\x01\x12\x13\n" +
-	"\x0fUSER_KIND_AGENT\x10\x02*\xa6\x02\n" +
+	"\x15USER_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fUSER_KIND_HUMAN\x10\x01\x12\x17\n" +
+	"\x13USER_KIND_NON_HUMAN\x10\x02*\x88\x01\n" +
+	"\x0eUserKindFilter\x12 \n" +
+	"\x1cUSER_KIND_FILTER_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16USER_KIND_FILTER_HUMAN\x10\x01\x12\x1e\n" +
+	"\x1aUSER_KIND_FILTER_NON_HUMAN\x10\x02\x12\x18\n" +
+	"\x14USER_KIND_FILTER_ALL\x10\x03*\xa6\x02\n" +
 	"\x16TenantSelectionRefusal\x12(\n" +
 	"$TENANT_SELECTION_REFUSAL_UNSPECIFIED\x10\x00\x12(\n" +
 	"$TENANT_SELECTION_REFUSAL_NOT_ENABLED\x10\x01\x12)\n" +
@@ -31932,42 +34986,26 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	")ACCOUNT_CLASSIFICATION_ACTIVE_KNOWN_MINOR\x10\x03*[\n" +
 	"\x0fOAuthClientKind\x12\"\n" +
 	"\x1eO_AUTH_CLIENT_KIND_UNSPECIFIED\x10\x00\x12$\n" +
-	" O_AUTH_CLIENT_KIND_NATIVE_PUBLIC\x10\x01*\x9b\x01\n" +
-	"\x1aAgentAuthorizationDecision\x12,\n" +
-	"(AGENT_AUTHORIZATION_DECISION_UNSPECIFIED\x10\x00\x12(\n" +
-	"$AGENT_AUTHORIZATION_DECISION_APPROVE\x10\x01\x12%\n" +
-	"!AGENT_AUTHORIZATION_DECISION_DENY\x10\x02*\xec\x01\n" +
-	"\x15AgentMachineOperation\x12'\n" +
-	"#AGENT_MACHINE_OPERATION_UNSPECIFIED\x10\x00\x12(\n" +
-	"$AGENT_MACHINE_OPERATION_ENROLL_AGENT\x10\x01\x12*\n" +
-	"&AGENT_MACHINE_OPERATION_EXCHANGE_AGENT\x10\x02\x12'\n" +
-	"#AGENT_MACHINE_OPERATION_LIST_AGENTS\x10\x03\x12+\n" +
-	"'AGENT_MACHINE_OPERATION_INSPECT_MACHINE\x10\x04*j\n" +
+	" O_AUTH_CLIENT_KIND_NATIVE_PUBLIC\x10\x01*\xcd\x01\n" +
+	"%NonHumanIdentityAuthorizationDecision\x129\n" +
+	"5NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED\x10\x00\x125\n" +
+	"1NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE\x10\x01\x122\n" +
+	".NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY\x10\x02*f\n" +
 	"\fKeyAlgorithm\x12\x1d\n" +
-	"\x19KEY_ALGORITHM_UNSPECIFIED\x10\x00\x12\x1d\n" +
-	"\x15KEY_ALGORITHM_ED25519\x10\x01\x1a\x02\b\x01\x12\x1c\n" +
-	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xf8\x02\n" +
+	"\x19KEY_ALGORITHM_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15KEY_ALGORITHM_ED25519\x10\x01\x12\x1c\n" +
+	"\x18KEY_ALGORITHM_ECDSA_P256\x10\x02*\xc1\x02\n" +
 	"#NonHumanIdentityKeyRevocationReason\x128\n" +
-	"4NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED\x10\x00\x127\n" +
-	"3NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED\x10\x01\x124\n" +
-	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED\x10\x02\x124\n" +
-	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED\x10\x03\x12<\n" +
-	"8NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED\x10\x04\x124\n" +
-	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED\x10\x052\xef\xac\x01\n" +
-	"\x0fIdentityService\x12\x80\x01\n" +
-	"\x1bCreateAgentMachineChallenge\x12/.identity.v1.CreateAgentMachineChallengeRequest\x1a0.identity.v1.CreateAgentMachineChallengeResponse\x12\x83\x01\n" +
-	"\x1cRegisterAgentMachineAgentKey\x120.identity.v1.RegisterAgentMachineAgentKeyRequest\x1a1.identity.v1.RegisterAgentMachineAgentKeyResponse\x12q\n" +
-	"\x16IntrospectAgentMachine\x12*.identity.v1.IntrospectAgentMachineRequest\x1a+.identity.v1.IntrospectAgentMachineResponse\x12k\n" +
-	"\x14RegisterAgentMachine\x12(.identity.v1.RegisterAgentMachineRequest\x1a).identity.v1.RegisterAgentMachineResponse\x12b\n" +
-	"\x11ListAgentMachines\x12%.identity.v1.ListAgentMachinesRequest\x1a&.identity.v1.ListAgentMachinesResponse\x12w\n" +
-	"\x18SelectAgentMachineAgents\x12,.identity.v1.SelectAgentMachineAgentsRequest\x1a-.identity.v1.SelectAgentMachineAgentsResponse\x12e\n" +
-	"\x12RevokeAgentMachine\x12&.identity.v1.RevokeAgentMachineRequest\x1a'.identity.v1.RevokeAgentMachineResponse\x12\x89\x01\n" +
-	"\x1eExchangeAgentMachineCredential\x122.identity.v1.ExchangeAgentMachineCredentialRequest\x1a3.identity.v1.ExchangeAgentMachineCredentialResponse\x12q\n" +
-	"\x16ListAgentMachineAgents\x12*.identity.v1.ListAgentMachineAgentsRequest\x1a+.identity.v1.ListAgentMachineAgentsResponse\x12n\n" +
-	"\x15GetAgentAuthorization\x12).identity.v1.GetAgentAuthorizationRequest\x1a*.identity.v1.GetAgentAuthorizationResponse\x12w\n" +
-	"\x18DecideAgentAuthorization\x12,.identity.v1.DecideAgentAuthorizationRequest\x1a-.identity.v1.DecideAgentAuthorizationResponse\x12k\n" +
-	"\x14ListAgentDelegations\x12(.identity.v1.ListAgentDelegationsRequest\x1a).identity.v1.ListAgentDelegationsResponse\x12n\n" +
-	"\x15RevokeAgentDelegation\x12).identity.v1.RevokeAgentDelegationRequest\x1a*.identity.v1.RevokeAgentDelegationResponse\x12b\n" +
+	"4NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED\x10\x00\x124\n" +
+	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED\x10\x01\x128\n" +
+	"4NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED\x10\x02\x124\n" +
+	"0NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED\x10\x03\x12:\n" +
+	"6NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED\x10\x042\xbb\xd9\x01\n" +
+	"\x0fIdentityService\x12\x8f\x01\n" +
+	" GetNonHumanIdentityAuthorization\x124.identity.v1.GetNonHumanIdentityAuthorizationRequest\x1a5.identity.v1.GetNonHumanIdentityAuthorizationResponse\x12\x98\x01\n" +
+	"#DecideNonHumanIdentityAuthorization\x127.identity.v1.DecideNonHumanIdentityAuthorizationRequest\x1a8.identity.v1.DecideNonHumanIdentityAuthorizationResponse\x12\x8c\x01\n" +
+	"\x1fListNonHumanIdentityDelegations\x123.identity.v1.ListNonHumanIdentityDelegationsRequest\x1a4.identity.v1.ListNonHumanIdentityDelegationsResponse\x12\x8f\x01\n" +
+	" RevokeNonHumanIdentityDelegation\x124.identity.v1.RevokeNonHumanIdentityDelegationRequest\x1a5.identity.v1.RevokeNonHumanIdentityDelegationResponse\x12b\n" +
 	"\x11CreateOAuthClient\x12%.identity.v1.CreateOAuthClientRequest\x1a&.identity.v1.CreateOAuthClientResponse\x12Y\n" +
 	"\x0eGetOAuthClient\x12\".identity.v1.GetOAuthClientRequest\x1a#.identity.v1.GetOAuthClientResponse\x12b\n" +
 	"\x11UpdateOAuthClient\x12%.identity.v1.UpdateOAuthClientRequest\x1a&.identity.v1.UpdateOAuthClientResponse\x12_\n" +
@@ -32025,19 +35063,47 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x1aRevokeManagedChildSessions\x12..identity.v1.RevokeManagedChildSessionsRequest\x1a/.identity.v1.RevokeManagedChildSessionsResponse\x12\x86\x01\n" +
 	"\x1dDeactivateManagedChildAccount\x121.identity.v1.DeactivateManagedChildAccountRequest\x1a2.identity.v1.DeactivateManagedChildAccountResponse\x12\x86\x01\n" +
 	"\x1dReactivateManagedChildAccount\x121.identity.v1.ReactivateManagedChildAccountRequest\x1a2.identity.v1.ReactivateManagedChildAccountResponse\x12z\n" +
-	"\x19DeleteManagedChildAccount\x12-.identity.v1.DeleteManagedChildAccountRequest\x1a..identity.v1.DeleteManagedChildAccountResponse\x12P\n" +
-	"\vCreateAgent\x12\x1f.identity.v1.CreateAgentRequest\x1a .identity.v1.CreateAgentResponse\x12M\n" +
-	"\n" +
-	"ListAgents\x12\x1e.identity.v1.ListAgentsRequest\x1a\x1f.identity.v1.ListAgentsResponse\x12P\n" +
-	"\vUpdateAgent\x12\x1f.identity.v1.UpdateAgentRequest\x1a .identity.v1.UpdateAgentResponse\x12V\n" +
-	"\rTransferAgent\x12!.identity.v1.TransferAgentRequest\x1a\".identity.v1.TransferAgentResponse\x12h\n" +
-	"\x13AcceptAgentTransfer\x12'.identity.v1.AcceptAgentTransferRequest\x1a(.identity.v1.AcceptAgentTransferResponse\x12k\n" +
-	"\x14DeclineAgentTransfer\x12(.identity.v1.DeclineAgentTransferRequest\x1a).identity.v1.DeclineAgentTransferResponse\x12h\n" +
-	"\x13CancelAgentTransfer\x12'.identity.v1.CancelAgentTransferRequest\x1a(.identity.v1.CancelAgentTransferResponse\x12}\n" +
-	"\x1aListIncomingAgentTransfers\x12..identity.v1.ListIncomingAgentTransfersRequest\x1a/.identity.v1.ListIncomingAgentTransfersResponse\x12\\\n" +
-	"\x0fDeactivateAgent\x12#.identity.v1.DeactivateAgentRequest\x1a$.identity.v1.DeactivateAgentResponse\x12\\\n" +
-	"\x0fReactivateAgent\x12#.identity.v1.ReactivateAgentRequest\x1a$.identity.v1.ReactivateAgentResponse\x12P\n" +
-	"\vDeleteAgent\x12\x1f.identity.v1.DeleteAgentRequest\x1a .identity.v1.DeleteAgentResponse\x12_\n" +
+	"\x19DeleteManagedChildAccount\x12-.identity.v1.DeleteManagedChildAccountRequest\x1a..identity.v1.DeleteManagedChildAccountResponse\x12q\n" +
+	"\x16CreateNonHumanIdentity\x12*.identity.v1.CreateNonHumanIdentityRequest\x1a+.identity.v1.CreateNonHumanIdentityResponse\x12q\n" +
+	"\x16ListNonHumanIdentities\x12*.identity.v1.ListNonHumanIdentitiesRequest\x1a+.identity.v1.ListNonHumanIdentitiesResponse\x12q\n" +
+	"\x16UpdateNonHumanIdentity\x12*.identity.v1.UpdateNonHumanIdentityRequest\x1a+.identity.v1.UpdateNonHumanIdentityResponse\x12w\n" +
+	"\x18TransferNonHumanIdentity\x12,.identity.v1.TransferNonHumanIdentityRequest\x1a-.identity.v1.TransferNonHumanIdentityResponse\x12\x89\x01\n" +
+	"\x1eAcceptNonHumanIdentityTransfer\x122.identity.v1.AcceptNonHumanIdentityTransferRequest\x1a3.identity.v1.AcceptNonHumanIdentityTransferResponse\x12\x8c\x01\n" +
+	"\x1fDeclineNonHumanIdentityTransfer\x123.identity.v1.DeclineNonHumanIdentityTransferRequest\x1a4.identity.v1.DeclineNonHumanIdentityTransferResponse\x12\x89\x01\n" +
+	"\x1eCancelNonHumanIdentityTransfer\x122.identity.v1.CancelNonHumanIdentityTransferRequest\x1a3.identity.v1.CancelNonHumanIdentityTransferResponse\x12\x9e\x01\n" +
+	"%ListIncomingNonHumanIdentityTransfers\x129.identity.v1.ListIncomingNonHumanIdentityTransfersRequest\x1a:.identity.v1.ListIncomingNonHumanIdentityTransfersResponse\x12}\n" +
+	"\x1aDeactivateNonHumanIdentity\x12..identity.v1.DeactivateNonHumanIdentityRequest\x1a/.identity.v1.DeactivateNonHumanIdentityResponse\x12}\n" +
+	"\x1aReactivateNonHumanIdentity\x12..identity.v1.ReactivateNonHumanIdentityRequest\x1a/.identity.v1.ReactivateNonHumanIdentityResponse\x12q\n" +
+	"\x16DeleteNonHumanIdentity\x12*.identity.v1.DeleteNonHumanIdentityRequest\x1a+.identity.v1.DeleteNonHumanIdentityResponse\x12q\n" +
+	"\x16AddNonHumanIdentityKey\x12*.identity.v1.AddNonHumanIdentityKeyRequest\x1a+.identity.v1.AddNonHumanIdentityKeyResponse\x12|\n" +
+	"\x18ListNonHumanIdentityKeys\x12,.identity.v1.ListNonHumanIdentityKeysRequest\x1a-.identity.v1.ListNonHumanIdentityKeysResponse\"\x03\x90\x02\x01\x12z\n" +
+	"\x19RevokeNonHumanIdentityKey\x12-.identity.v1.RevokeNonHumanIdentityKeyRequest\x1a..identity.v1.RevokeNonHumanIdentityKeyResponse\x12z\n" +
+	"\x19RotateNonHumanIdentityKey\x12-.identity.v1.RotateNonHumanIdentityKeyRequest\x1a..identity.v1.RotateNonHumanIdentityKeyResponse\x12q\n" +
+	"\x16SignInNonHumanIdentity\x12*.identity.v1.SignInNonHumanIdentityRequest\x1a+.identity.v1.SignInNonHumanIdentityResponse\x12\x83\x01\n" +
+	"\x1cRenewNonHumanIdentitySession\x120.identity.v1.RenewNonHumanIdentitySessionRequest\x1a1.identity.v1.RenewNonHumanIdentitySessionResponse\x12\x88\x01\n" +
+	"\x1cListNonHumanIdentitySessions\x120.identity.v1.ListNonHumanIdentitySessionsRequest\x1a1.identity.v1.ListNonHumanIdentitySessionsResponse\"\x03\x90\x02\x01\x12\x89\x01\n" +
+	"\x1eRevokeNonHumanIdentitySessions\x122.identity.v1.RevokeNonHumanIdentitySessionsRequest\x1a3.identity.v1.RevokeNonHumanIdentitySessionsResponse\x12t\n" +
+	"\x17SetNonHumanIdentityRole\x12+.identity.v1.SetNonHumanIdentityRoleRequest\x1a,.identity.v1.SetNonHumanIdentityRoleResponse\x12\x95\x01\n" +
+	"\"SetNonHumanIdentityAllowedNetworks\x126.identity.v1.SetNonHumanIdentityAllowedNetworksRequest\x1a7.identity.v1.SetNonHumanIdentityAllowedNetworksResponse\x12z\n" +
+	"\x19SuspendNonHumanIdentities\x12-.identity.v1.SuspendNonHumanIdentitiesRequest\x1a..identity.v1.SuspendNonHumanIdentitiesResponse\x12\x8c\x01\n" +
+	"\x1fAddNonHumanIdentityTenantMember\x123.identity.v1.AddNonHumanIdentityTenantMemberRequest\x1a4.identity.v1.AddNonHumanIdentityTenantMemberResponse\x12\x80\x01\n" +
+	"\x1bAdminCreateNonHumanIdentity\x12/.identity.v1.AdminCreateNonHumanIdentityRequest\x1a0.identity.v1.AdminCreateNonHumanIdentityResponse\x12\x85\x01\n" +
+	"\x1bAdminListNonHumanIdentities\x12/.identity.v1.AdminListNonHumanIdentitiesRequest\x1a0.identity.v1.AdminListNonHumanIdentitiesResponse\"\x03\x90\x02\x01\x12|\n" +
+	"\x18AdminGetNonHumanIdentity\x12,.identity.v1.AdminGetNonHumanIdentityRequest\x1a-.identity.v1.AdminGetNonHumanIdentityResponse\"\x03\x90\x02\x01\x12\x80\x01\n" +
+	"\x1bAdminUpdateNonHumanIdentity\x12/.identity.v1.AdminUpdateNonHumanIdentityRequest\x1a0.identity.v1.AdminUpdateNonHumanIdentityResponse\x12\x8c\x01\n" +
+	"\x1fAdminDeactivateNonHumanIdentity\x123.identity.v1.AdminDeactivateNonHumanIdentityRequest\x1a4.identity.v1.AdminDeactivateNonHumanIdentityResponse\x12\x8c\x01\n" +
+	"\x1fAdminReactivateNonHumanIdentity\x123.identity.v1.AdminReactivateNonHumanIdentityRequest\x1a4.identity.v1.AdminReactivateNonHumanIdentityResponse\x12\x80\x01\n" +
+	"\x1bAdminDeleteNonHumanIdentity\x12/.identity.v1.AdminDeleteNonHumanIdentityRequest\x1a0.identity.v1.AdminDeleteNonHumanIdentityResponse\x12\x86\x01\n" +
+	"\x1dAdminTransferNonHumanIdentity\x121.identity.v1.AdminTransferNonHumanIdentityRequest\x1a2.identity.v1.AdminTransferNonHumanIdentityResponse\x12\x80\x01\n" +
+	"\x1bAdminAddNonHumanIdentityKey\x12/.identity.v1.AdminAddNonHumanIdentityKeyRequest\x1a0.identity.v1.AdminAddNonHumanIdentityKeyResponse\x12\x8b\x01\n" +
+	"\x1dAdminListNonHumanIdentityKeys\x121.identity.v1.AdminListNonHumanIdentityKeysRequest\x1a2.identity.v1.AdminListNonHumanIdentityKeysResponse\"\x03\x90\x02\x01\x12\x89\x01\n" +
+	"\x1eAdminRevokeNonHumanIdentityKey\x122.identity.v1.AdminRevokeNonHumanIdentityKeyRequest\x1a3.identity.v1.AdminRevokeNonHumanIdentityKeyResponse\x12\x97\x01\n" +
+	"!AdminListNonHumanIdentitySessions\x125.identity.v1.AdminListNonHumanIdentitySessionsRequest\x1a6.identity.v1.AdminListNonHumanIdentitySessionsResponse\"\x03\x90\x02\x01\x12\x98\x01\n" +
+	"#AdminRevokeNonHumanIdentitySessions\x127.identity.v1.AdminRevokeNonHumanIdentitySessionsRequest\x1a8.identity.v1.AdminRevokeNonHumanIdentitySessionsResponse\x12\x83\x01\n" +
+	"\x1cAdminSetNonHumanIdentityRole\x120.identity.v1.AdminSetNonHumanIdentityRoleRequest\x1a1.identity.v1.AdminSetNonHumanIdentityRoleResponse\x12\xa4\x01\n" +
+	"'AdminSetNonHumanIdentityAllowedNetworks\x12;.identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest\x1a<.identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse\x12\x89\x01\n" +
+	"\x1eAdminSuspendNonHumanIdentities\x122.identity.v1.AdminSuspendNonHumanIdentitiesRequest\x1a3.identity.v1.AdminSuspendNonHumanIdentitiesResponse\x12\x9b\x01\n" +
+	"$AdminAddNonHumanIdentityTenantMember\x128.identity.v1.AdminAddNonHumanIdentityTenantMemberRequest\x1a9.identity.v1.AdminAddNonHumanIdentityTenantMemberResponse\x12_\n" +
 	"\x10RequestAdminHelp\x12$.identity.v1.RequestAdminHelpRequest\x1a%.identity.v1.RequestAdminHelpResponse\x12_\n" +
 	"\x10ListHelpRequests\x12$.identity.v1.ListHelpRequestsRequest\x1a%.identity.v1.ListHelpRequestsResponse\x12e\n" +
 	"\x12ResolveHelpRequest\x12&.identity.v1.ResolveHelpRequestRequest\x1a'.identity.v1.ResolveHelpRequestResponse\x12w\n" +
@@ -32153,7 +35219,23 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x15ReactivateProjectUser\x12).identity.v1.ReactivateProjectUserRequest\x1a*.identity.v1.ReactivateProjectUserResponse\x12b\n" +
 	"\x11DeleteProjectUser\x12%.identity.v1.DeleteProjectUserRequest\x1a&.identity.v1.DeleteProjectUserResponse\x12\x83\x01\n" +
 	"\x1cSendProjectUserPasswordReset\x120.identity.v1.SendProjectUserPasswordResetRequest\x1a1.identity.v1.SendProjectUserPasswordResetResponse\x12e\n" +
-	"\x12SetProjectUserRole\x12&.identity.v1.SetProjectUserRoleRequest\x1a'.identity.v1.SetProjectUserRoleResponse\x12w\n" +
+	"\x12SetProjectUserRole\x12&.identity.v1.SetProjectUserRoleRequest\x1a'.identity.v1.SetProjectUserRoleResponse\x12\x86\x01\n" +
+	"\x1dListProjectNonHumanIdentities\x121.identity.v1.ListProjectNonHumanIdentitiesRequest\x1a2.identity.v1.ListProjectNonHumanIdentitiesResponse\x12}\n" +
+	"\x1aGetProjectNonHumanIdentity\x12..identity.v1.GetProjectNonHumanIdentityRequest\x1a/.identity.v1.GetProjectNonHumanIdentityResponse\x12\x86\x01\n" +
+	"\x1dCreateProjectNonHumanIdentity\x121.identity.v1.CreateProjectNonHumanIdentityRequest\x1a2.identity.v1.CreateProjectNonHumanIdentityResponse\x12\x86\x01\n" +
+	"\x1dUpdateProjectNonHumanIdentity\x121.identity.v1.UpdateProjectNonHumanIdentityRequest\x1a2.identity.v1.UpdateProjectNonHumanIdentityResponse\x12\x92\x01\n" +
+	"!DeactivateProjectNonHumanIdentity\x125.identity.v1.DeactivateProjectNonHumanIdentityRequest\x1a6.identity.v1.DeactivateProjectNonHumanIdentityResponse\x12\x92\x01\n" +
+	"!ReactivateProjectNonHumanIdentity\x125.identity.v1.ReactivateProjectNonHumanIdentityRequest\x1a6.identity.v1.ReactivateProjectNonHumanIdentityResponse\x12\x86\x01\n" +
+	"\x1dDeleteProjectNonHumanIdentity\x121.identity.v1.DeleteProjectNonHumanIdentityRequest\x1a2.identity.v1.DeleteProjectNonHumanIdentityResponse\x12\x8c\x01\n" +
+	"\x1fTransferProjectNonHumanIdentity\x123.identity.v1.TransferProjectNonHumanIdentityRequest\x1a4.identity.v1.TransferProjectNonHumanIdentityResponse\x12\x86\x01\n" +
+	"\x1dAddProjectNonHumanIdentityKey\x121.identity.v1.AddProjectNonHumanIdentityKeyRequest\x1a2.identity.v1.AddProjectNonHumanIdentityKeyResponse\x12\x8c\x01\n" +
+	"\x1fListProjectNonHumanIdentityKeys\x123.identity.v1.ListProjectNonHumanIdentityKeysRequest\x1a4.identity.v1.ListProjectNonHumanIdentityKeysResponse\x12\x8f\x01\n" +
+	" RevokeProjectNonHumanIdentityKey\x124.identity.v1.RevokeProjectNonHumanIdentityKeyRequest\x1a5.identity.v1.RevokeProjectNonHumanIdentityKeyResponse\x12\x98\x01\n" +
+	"#ListProjectNonHumanIdentitySessions\x127.identity.v1.ListProjectNonHumanIdentitySessionsRequest\x1a8.identity.v1.ListProjectNonHumanIdentitySessionsResponse\x12\x9e\x01\n" +
+	"%RevokeProjectNonHumanIdentitySessions\x129.identity.v1.RevokeProjectNonHumanIdentitySessionsRequest\x1a:.identity.v1.RevokeProjectNonHumanIdentitySessionsResponse\x12\x89\x01\n" +
+	"\x1eSetProjectNonHumanIdentityRole\x122.identity.v1.SetProjectNonHumanIdentityRoleRequest\x1a3.identity.v1.SetProjectNonHumanIdentityRoleResponse\x12\xaa\x01\n" +
+	")SetProjectNonHumanIdentityAllowedNetworks\x12=.identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest\x1a>.identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse\x12\x8f\x01\n" +
+	" SuspendProjectNonHumanIdentities\x124.identity.v1.SuspendProjectNonHumanIdentitiesRequest\x1a5.identity.v1.SuspendProjectNonHumanIdentitiesResponse\x12w\n" +
 	"\x18AdminAppointProjectOwner\x12,.identity.v1.AdminAppointProjectOwnerRequest\x1a-.identity.v1.AdminAppointProjectOwnerResponse\x12t\n" +
 	"\x17AdminListProjectMembers\x12+.identity.v1.AdminListProjectMembersRequest\x1a,.identity.v1.AdminListProjectMembersResponse\x12w\n" +
 	"\x18AdminRemoveProjectMember\x12,.identity.v1.AdminRemoveProjectMemberRequest\x1a-.identity.v1.AdminRemoveProjectMemberResponse\x12\x83\x01\n" +
@@ -32174,13 +35256,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x16VerifyReauthentication\x12*.identity.v1.VerifyReauthenticationRequest\x1a+.identity.v1.VerifyReauthenticationResponse\x12\x98\x01\n" +
 	"#BeginPasskeyEligibilityVerification\x127.identity.v1.BeginPasskeyEligibilityVerificationRequest\x1a8.identity.v1.BeginPasskeyEligibilityVerificationResponse\x12\xa1\x01\n" +
 	"&CompletePasskeyEligibilityVerification\x12:.identity.v1.CompletePasskeyEligibilityVerificationRequest\x1a;.identity.v1.CompletePasskeyEligibilityVerificationResponse\x12y\n" +
-	"\x17GetProjectEmailDelivery\x12+.identity.v1.GetProjectEmailDeliveryRequest\x1a,.identity.v1.GetProjectEmailDeliveryResponse\"\x03\x90\x02\x012\x9f\x05\n" +
-	"\x1aNonHumanIdentityKeyService\x12\x92\x01\n" +
-	"!CreateNonHumanIdentityKeyApproval\x125.identity.v1.CreateNonHumanIdentityKeyApprovalRequest\x1a6.identity.v1.CreateNonHumanIdentityKeyApprovalResponse\x12\x80\x01\n" +
-	"\x1bRegisterNonHumanIdentityKey\x12/.identity.v1.RegisterNonHumanIdentityKeyRequest\x1a0.identity.v1.RegisterNonHumanIdentityKeyResponse\x12z\n" +
-	"\x19RevokeNonHumanIdentityKey\x12-.identity.v1.RevokeNonHumanIdentityKeyRequest\x1a..identity.v1.RevokeNonHumanIdentityKeyResponse\x12w\n" +
-	"\x18ListNonHumanIdentityKeys\x12,.identity.v1.ListNonHumanIdentityKeysRequest\x1a-.identity.v1.ListNonHumanIdentityKeysResponse\x12t\n" +
-	"\x17StopNonHumanIdentityKey\x12+.identity.v1.StopNonHumanIdentityKeyRequest\x1a,.identity.v1.StopNonHumanIdentityKeyResponseB<Z:github.com/elloloop/identity/gen/go/identity/v1;identityv1b\x06proto3"
+	"\x17GetProjectEmailDelivery\x12+.identity.v1.GetProjectEmailDeliveryRequest\x1a,.identity.v1.GetProjectEmailDeliveryResponse\"\x03\x90\x02\x01B<Z:github.com/elloloop/identity/gen/go/identity/v1;identityv1b\x06proto3"
 
 var (
 	file_identity_v1_identity_proto_rawDescOnce sync.Once
@@ -32195,1200 +35271,1376 @@ func file_identity_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
-var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 486)
+var file_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 544)
 var file_identity_v1_identity_proto_goTypes = []any{
-	(UserStatus)(0),                                        // 0: identity.v1.UserStatus
-	(AgeBand)(0),                                           // 1: identity.v1.AgeBand
-	(UserKind)(0),                                          // 2: identity.v1.UserKind
-	(TenantSelectionRefusal)(0),                            // 3: identity.v1.TenantSelectionRefusal
-	(IdentityVerificationStatus)(0),                        // 4: identity.v1.IdentityVerificationStatus
-	(ParentalConsentVerificationFactor)(0),                 // 5: identity.v1.ParentalConsentVerificationFactor
-	(HelpRequestStatus)(0),                                 // 6: identity.v1.HelpRequestStatus
-	(QrLoginStatus)(0),                                     // 7: identity.v1.QrLoginStatus
-	(AccountKind)(0),                                       // 8: identity.v1.AccountKind
-	(ManagedAccountRefusal)(0),                             // 9: identity.v1.ManagedAccountRefusal
-	(ManagedAddressStatus)(0),                              // 10: identity.v1.ManagedAddressStatus
-	(EmailSendStatus)(0),                                   // 11: identity.v1.EmailSendStatus
-	(SettingKind)(0),                                       // 12: identity.v1.SettingKind
-	(SettingFormat)(0),                                     // 13: identity.v1.SettingFormat
-	(AccountClassification)(0),                             // 14: identity.v1.AccountClassification
-	(OAuthClientKind)(0),                                   // 15: identity.v1.OAuthClientKind
-	(AgentAuthorizationDecision)(0),                        // 16: identity.v1.AgentAuthorizationDecision
-	(AgentMachineOperation)(0),                             // 17: identity.v1.AgentMachineOperation
-	(KeyAlgorithm)(0),                                      // 18: identity.v1.KeyAlgorithm
-	(NonHumanIdentityKeyRevocationReason)(0),               // 19: identity.v1.NonHumanIdentityKeyRevocationReason
-	(*User)(nil),                                           // 20: identity.v1.User
-	(*MergeUsersRequest)(nil),                              // 21: identity.v1.MergeUsersRequest
-	(*MergeUsersResponse)(nil),                             // 22: identity.v1.MergeUsersResponse
-	(*CreateUserRequest)(nil),                              // 23: identity.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),                             // 24: identity.v1.CreateUserResponse
-	(*GetUserRequest)(nil),                                 // 25: identity.v1.GetUserRequest
-	(*GetUserResponse)(nil),                                // 26: identity.v1.GetUserResponse
-	(*UpdateUserRequest)(nil),                              // 27: identity.v1.UpdateUserRequest
-	(*UpdateUserResponse)(nil),                             // 28: identity.v1.UpdateUserResponse
-	(*DeleteUserRequest)(nil),                              // 29: identity.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),                             // 30: identity.v1.DeleteUserResponse
-	(*ListUsersRequest)(nil),                               // 31: identity.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),                              // 32: identity.v1.ListUsersResponse
-	(*Group)(nil),                                          // 33: identity.v1.Group
-	(*CreateGroupRequest)(nil),                             // 34: identity.v1.CreateGroupRequest
-	(*CreateGroupResponse)(nil),                            // 35: identity.v1.CreateGroupResponse
-	(*UpdateGroupRequest)(nil),                             // 36: identity.v1.UpdateGroupRequest
-	(*UpdateGroupResponse)(nil),                            // 37: identity.v1.UpdateGroupResponse
-	(*DeleteGroupRequest)(nil),                             // 38: identity.v1.DeleteGroupRequest
-	(*DeleteGroupResponse)(nil),                            // 39: identity.v1.DeleteGroupResponse
-	(*ListGroupsRequest)(nil),                              // 40: identity.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),                             // 41: identity.v1.ListGroupsResponse
-	(*AddGroupMemberRequest)(nil),                          // 42: identity.v1.AddGroupMemberRequest
-	(*AddGroupMemberResponse)(nil),                         // 43: identity.v1.AddGroupMemberResponse
-	(*RemoveGroupMemberRequest)(nil),                       // 44: identity.v1.RemoveGroupMemberRequest
-	(*RemoveGroupMemberResponse)(nil),                      // 45: identity.v1.RemoveGroupMemberResponse
-	(*ListGroupMembersRequest)(nil),                        // 46: identity.v1.ListGroupMembersRequest
-	(*ListGroupMembersResponse)(nil),                       // 47: identity.v1.ListGroupMembersResponse
-	(*BeginOAuthLoginRequest)(nil),                         // 48: identity.v1.BeginOAuthLoginRequest
-	(*BeginOAuthLoginResponse)(nil),                        // 49: identity.v1.BeginOAuthLoginResponse
-	(*OAuthLoginRequest)(nil),                              // 50: identity.v1.OAuthLoginRequest
-	(*OAuthLoginResponse)(nil),                             // 51: identity.v1.OAuthLoginResponse
-	(*NativeOAuthLoginRequest)(nil),                        // 52: identity.v1.NativeOAuthLoginRequest
-	(*NativeOAuthLoginResponse)(nil),                       // 53: identity.v1.NativeOAuthLoginResponse
-	(*RedeemOAuthCodeRequest)(nil),                         // 54: identity.v1.RedeemOAuthCodeRequest
-	(*RedeemOAuthCodeResponse)(nil),                        // 55: identity.v1.RedeemOAuthCodeResponse
-	(*PasswordSignupRequest)(nil),                          // 56: identity.v1.PasswordSignupRequest
-	(*PasswordSignupResponse)(nil),                         // 57: identity.v1.PasswordSignupResponse
-	(*UsernameSignupRequest)(nil),                          // 58: identity.v1.UsernameSignupRequest
-	(*UsernameSignupResponse)(nil),                         // 59: identity.v1.UsernameSignupResponse
-	(*MergeAccountsRequest)(nil),                           // 60: identity.v1.MergeAccountsRequest
-	(*MergeAccountsResponse)(nil),                          // 61: identity.v1.MergeAccountsResponse
-	(*PasswordLoginRequest)(nil),                           // 62: identity.v1.PasswordLoginRequest
-	(*PasswordLoginResponse)(nil),                          // 63: identity.v1.PasswordLoginResponse
-	(*DOBRequiredDetails)(nil),                             // 64: identity.v1.DOBRequiredDetails
-	(*SubmitDateOfBirthRequest)(nil),                       // 65: identity.v1.SubmitDateOfBirthRequest
-	(*SubmitDateOfBirthResponse)(nil),                      // 66: identity.v1.SubmitDateOfBirthResponse
-	(*PasswordChangeRequiredDetails)(nil),                  // 67: identity.v1.PasswordChangeRequiredDetails
-	(*CompleteRequiredPasswordChangeRequest)(nil),          // 68: identity.v1.CompleteRequiredPasswordChangeRequest
-	(*CompleteRequiredPasswordChangeResponse)(nil),         // 69: identity.v1.CompleteRequiredPasswordChangeResponse
-	(*RequestEmailLoginCodeRequest)(nil),                   // 70: identity.v1.RequestEmailLoginCodeRequest
-	(*RequestEmailLoginCodeResponse)(nil),                  // 71: identity.v1.RequestEmailLoginCodeResponse
-	(*VerifyEmailLoginCodeRequest)(nil),                    // 72: identity.v1.VerifyEmailLoginCodeRequest
-	(*VerifyEmailLoginCodeResponse)(nil),                   // 73: identity.v1.VerifyEmailLoginCodeResponse
-	(*RequestMagicLinkRequest)(nil),                        // 74: identity.v1.RequestMagicLinkRequest
-	(*RequestMagicLinkResponse)(nil),                       // 75: identity.v1.RequestMagicLinkResponse
-	(*RedeemMagicLinkRequest)(nil),                         // 76: identity.v1.RedeemMagicLinkRequest
-	(*RedeemMagicLinkResponse)(nil),                        // 77: identity.v1.RedeemMagicLinkResponse
-	(*RequestPhoneVerificationRequest)(nil),                // 78: identity.v1.RequestPhoneVerificationRequest
-	(*RequestPhoneVerificationResponse)(nil),               // 79: identity.v1.RequestPhoneVerificationResponse
-	(*VerifyPhoneCodeRequest)(nil),                         // 80: identity.v1.VerifyPhoneCodeRequest
-	(*VerifyPhoneCodeResponse)(nil),                        // 81: identity.v1.VerifyPhoneCodeResponse
-	(*RemovePhoneRequest)(nil),                             // 82: identity.v1.RemovePhoneRequest
-	(*RemovePhoneResponse)(nil),                            // 83: identity.v1.RemovePhoneResponse
-	(*RecoveryEmail)(nil),                                  // 84: identity.v1.RecoveryEmail
-	(*RequestRecoveryEmailRequest)(nil),                    // 85: identity.v1.RequestRecoveryEmailRequest
-	(*RequestRecoveryEmailResponse)(nil),                   // 86: identity.v1.RequestRecoveryEmailResponse
-	(*VerifyRecoveryEmailRequest)(nil),                     // 87: identity.v1.VerifyRecoveryEmailRequest
-	(*VerifyRecoveryEmailResponse)(nil),                    // 88: identity.v1.VerifyRecoveryEmailResponse
-	(*ListRecoveryEmailsRequest)(nil),                      // 89: identity.v1.ListRecoveryEmailsRequest
-	(*ListRecoveryEmailsResponse)(nil),                     // 90: identity.v1.ListRecoveryEmailsResponse
-	(*RecoveryHoldDetails)(nil),                            // 91: identity.v1.RecoveryHoldDetails
-	(*RemoveRecoveryEmailRequest)(nil),                     // 92: identity.v1.RemoveRecoveryEmailRequest
-	(*RemoveRecoveryEmailResponse)(nil),                    // 93: identity.v1.RemoveRecoveryEmailResponse
-	(*GetCurrentUserRequest)(nil),                          // 94: identity.v1.GetCurrentUserRequest
-	(*GetCurrentUserResponse)(nil),                         // 95: identity.v1.GetCurrentUserResponse
-	(*RefreshTokenRequest)(nil),                            // 96: identity.v1.RefreshTokenRequest
-	(*RefreshTokenResponse)(nil),                           // 97: identity.v1.RefreshTokenResponse
-	(*TenantSelectionRefusedDetails)(nil),                  // 98: identity.v1.TenantSelectionRefusedDetails
-	(*LogoutRequest)(nil),                                  // 99: identity.v1.LogoutRequest
-	(*LogoutResponse)(nil),                                 // 100: identity.v1.LogoutResponse
-	(*UpdateProfileRequest)(nil),                           // 101: identity.v1.UpdateProfileRequest
-	(*UpdateProfileResponse)(nil),                          // 102: identity.v1.UpdateProfileResponse
-	(*ChangePasswordRequest)(nil),                          // 103: identity.v1.ChangePasswordRequest
-	(*ChangePasswordResponse)(nil),                         // 104: identity.v1.ChangePasswordResponse
-	(*DeleteMyAccountRequest)(nil),                         // 105: identity.v1.DeleteMyAccountRequest
-	(*DeleteMyAccountResponse)(nil),                        // 106: identity.v1.DeleteMyAccountResponse
-	(*CancelAccountDeletionRequest)(nil),                   // 107: identity.v1.CancelAccountDeletionRequest
-	(*CancelAccountDeletionResponse)(nil),                  // 108: identity.v1.CancelAccountDeletionResponse
-	(*ExportMyDataRequest)(nil),                            // 109: identity.v1.ExportMyDataRequest
-	(*ExportMyDataResponse)(nil),                           // 110: identity.v1.ExportMyDataResponse
-	(*RequestPasswordResetRequest)(nil),                    // 111: identity.v1.RequestPasswordResetRequest
-	(*RequestPasswordResetResponse)(nil),                   // 112: identity.v1.RequestPasswordResetResponse
-	(*ConfirmPasswordResetRequest)(nil),                    // 113: identity.v1.ConfirmPasswordResetRequest
-	(*ConfirmPasswordResetResponse)(nil),                   // 114: identity.v1.ConfirmPasswordResetResponse
-	(*SendEmailVerificationRequest)(nil),                   // 115: identity.v1.SendEmailVerificationRequest
-	(*SendEmailVerificationResponse)(nil),                  // 116: identity.v1.SendEmailVerificationResponse
-	(*VerifyEmailRequest)(nil),                             // 117: identity.v1.VerifyEmailRequest
-	(*VerifyEmailResponse)(nil),                            // 118: identity.v1.VerifyEmailResponse
-	(*RequestEmailChangeRequest)(nil),                      // 119: identity.v1.RequestEmailChangeRequest
-	(*RequestEmailChangeResponse)(nil),                     // 120: identity.v1.RequestEmailChangeResponse
-	(*ConfirmEmailChangeRequest)(nil),                      // 121: identity.v1.ConfirmEmailChangeRequest
-	(*ConfirmEmailChangeResponse)(nil),                     // 122: identity.v1.ConfirmEmailChangeResponse
-	(*IdentityVerification)(nil),                           // 123: identity.v1.IdentityVerification
-	(*BeginIdentityVerificationRequest)(nil),               // 124: identity.v1.BeginIdentityVerificationRequest
-	(*BeginIdentityVerificationResponse)(nil),              // 125: identity.v1.BeginIdentityVerificationResponse
-	(*GetIdentityVerificationStatusRequest)(nil),           // 126: identity.v1.GetIdentityVerificationStatusRequest
-	(*GetIdentityVerificationStatusResponse)(nil),          // 127: identity.v1.GetIdentityVerificationStatusResponse
-	(*ConsentRecord)(nil),                                  // 128: identity.v1.ConsentRecord
-	(*SetAccountMarketRequest)(nil),                        // 129: identity.v1.SetAccountMarketRequest
-	(*SetAccountMarketResponse)(nil),                       // 130: identity.v1.SetAccountMarketResponse
-	(*GrantParentalConsentRequest)(nil),                    // 131: identity.v1.GrantParentalConsentRequest
-	(*GrantParentalConsentResponse)(nil),                   // 132: identity.v1.GrantParentalConsentResponse
-	(*RevokeParentalConsentRequest)(nil),                   // 133: identity.v1.RevokeParentalConsentRequest
-	(*RevokeParentalConsentResponse)(nil),                  // 134: identity.v1.RevokeParentalConsentResponse
-	(*CreateAgentRequest)(nil),                             // 135: identity.v1.CreateAgentRequest
-	(*CreateAgentResponse)(nil),                            // 136: identity.v1.CreateAgentResponse
-	(*ListAgentsRequest)(nil),                              // 137: identity.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),                             // 138: identity.v1.ListAgentsResponse
-	(*UpdateAgentRequest)(nil),                             // 139: identity.v1.UpdateAgentRequest
-	(*UpdateAgentResponse)(nil),                            // 140: identity.v1.UpdateAgentResponse
-	(*TransferAgentRequest)(nil),                           // 141: identity.v1.TransferAgentRequest
-	(*TransferAgentResponse)(nil),                          // 142: identity.v1.TransferAgentResponse
-	(*AcceptAgentTransferRequest)(nil),                     // 143: identity.v1.AcceptAgentTransferRequest
-	(*AcceptAgentTransferResponse)(nil),                    // 144: identity.v1.AcceptAgentTransferResponse
-	(*DeclineAgentTransferRequest)(nil),                    // 145: identity.v1.DeclineAgentTransferRequest
-	(*DeclineAgentTransferResponse)(nil),                   // 146: identity.v1.DeclineAgentTransferResponse
-	(*CancelAgentTransferRequest)(nil),                     // 147: identity.v1.CancelAgentTransferRequest
-	(*CancelAgentTransferResponse)(nil),                    // 148: identity.v1.CancelAgentTransferResponse
-	(*ListIncomingAgentTransfersRequest)(nil),              // 149: identity.v1.ListIncomingAgentTransfersRequest
-	(*ListIncomingAgentTransfersResponse)(nil),             // 150: identity.v1.ListIncomingAgentTransfersResponse
-	(*DeactivateAgentRequest)(nil),                         // 151: identity.v1.DeactivateAgentRequest
-	(*DeactivateAgentResponse)(nil),                        // 152: identity.v1.DeactivateAgentResponse
-	(*ReactivateAgentRequest)(nil),                         // 153: identity.v1.ReactivateAgentRequest
-	(*ReactivateAgentResponse)(nil),                        // 154: identity.v1.ReactivateAgentResponse
-	(*DeleteAgentRequest)(nil),                             // 155: identity.v1.DeleteAgentRequest
-	(*DeleteAgentResponse)(nil),                            // 156: identity.v1.DeleteAgentResponse
-	(*ListManagedChildrenRequest)(nil),                     // 157: identity.v1.ListManagedChildrenRequest
-	(*ListManagedChildrenResponse)(nil),                    // 158: identity.v1.ListManagedChildrenResponse
-	(*GetGuardiansRequest)(nil),                            // 159: identity.v1.GetGuardiansRequest
-	(*GetGuardiansResponse)(nil),                           // 160: identity.v1.GetGuardiansResponse
-	(*CreateManagedChildAccountRequest)(nil),               // 161: identity.v1.CreateManagedChildAccountRequest
-	(*CreateManagedChildAccountResponse)(nil),              // 162: identity.v1.CreateManagedChildAccountResponse
-	(*GetManagedChildProfileRequest)(nil),                  // 163: identity.v1.GetManagedChildProfileRequest
-	(*GetManagedChildProfileResponse)(nil),                 // 164: identity.v1.GetManagedChildProfileResponse
-	(*SetManagedChildPasswordRequest)(nil),                 // 165: identity.v1.SetManagedChildPasswordRequest
-	(*SetManagedChildPasswordResponse)(nil),                // 166: identity.v1.SetManagedChildPasswordResponse
-	(*SetManagedChildUsernameRequest)(nil),                 // 167: identity.v1.SetManagedChildUsernameRequest
-	(*SetManagedChildUsernameResponse)(nil),                // 168: identity.v1.SetManagedChildUsernameResponse
-	(*RevokeManagedChildSessionsRequest)(nil),              // 169: identity.v1.RevokeManagedChildSessionsRequest
-	(*RevokeManagedChildSessionsResponse)(nil),             // 170: identity.v1.RevokeManagedChildSessionsResponse
-	(*DeactivateManagedChildAccountRequest)(nil),           // 171: identity.v1.DeactivateManagedChildAccountRequest
-	(*DeactivateManagedChildAccountResponse)(nil),          // 172: identity.v1.DeactivateManagedChildAccountResponse
-	(*ReactivateManagedChildAccountRequest)(nil),           // 173: identity.v1.ReactivateManagedChildAccountRequest
-	(*ReactivateManagedChildAccountResponse)(nil),          // 174: identity.v1.ReactivateManagedChildAccountResponse
-	(*DeleteManagedChildAccountRequest)(nil),               // 175: identity.v1.DeleteManagedChildAccountRequest
-	(*DeleteManagedChildAccountResponse)(nil),              // 176: identity.v1.DeleteManagedChildAccountResponse
-	(*AdminHelpRequest)(nil),                               // 177: identity.v1.AdminHelpRequest
-	(*RequestAdminHelpRequest)(nil),                        // 178: identity.v1.RequestAdminHelpRequest
-	(*RequestAdminHelpResponse)(nil),                       // 179: identity.v1.RequestAdminHelpResponse
-	(*ListHelpRequestsRequest)(nil),                        // 180: identity.v1.ListHelpRequestsRequest
-	(*ListHelpRequestsResponse)(nil),                       // 181: identity.v1.ListHelpRequestsResponse
-	(*ResolveHelpRequestRequest)(nil),                      // 182: identity.v1.ResolveHelpRequestRequest
-	(*ResolveHelpRequestResponse)(nil),                     // 183: identity.v1.ResolveHelpRequestResponse
-	(*PasskeyCredentialInfo)(nil),                          // 184: identity.v1.PasskeyCredentialInfo
-	(*BeginPasskeyEligibilityVerificationRequest)(nil),     // 185: identity.v1.BeginPasskeyEligibilityVerificationRequest
-	(*BeginPasskeyEligibilityVerificationResponse)(nil),    // 186: identity.v1.BeginPasskeyEligibilityVerificationResponse
-	(*CompletePasskeyEligibilityVerificationRequest)(nil),  // 187: identity.v1.CompletePasskeyEligibilityVerificationRequest
-	(*CompletePasskeyEligibilityVerificationResponse)(nil), // 188: identity.v1.CompletePasskeyEligibilityVerificationResponse
-	(*BeginPasskeyRegistrationRequest)(nil),                // 189: identity.v1.BeginPasskeyRegistrationRequest
-	(*BeginPasskeyRegistrationResponse)(nil),               // 190: identity.v1.BeginPasskeyRegistrationResponse
-	(*CompletePasskeyRegistrationRequest)(nil),             // 191: identity.v1.CompletePasskeyRegistrationRequest
-	(*CompletePasskeyRegistrationResponse)(nil),            // 192: identity.v1.CompletePasskeyRegistrationResponse
-	(*BeginPasskeyLoginRequest)(nil),                       // 193: identity.v1.BeginPasskeyLoginRequest
-	(*BeginPasskeyLoginResponse)(nil),                      // 194: identity.v1.BeginPasskeyLoginResponse
-	(*CompletePasskeyLoginRequest)(nil),                    // 195: identity.v1.CompletePasskeyLoginRequest
-	(*CompletePasskeyLoginResponse)(nil),                   // 196: identity.v1.CompletePasskeyLoginResponse
-	(*BeginPasskeySignupRequest)(nil),                      // 197: identity.v1.BeginPasskeySignupRequest
-	(*BeginPasskeySignupResponse)(nil),                     // 198: identity.v1.BeginPasskeySignupResponse
-	(*CompletePasskeySignupRequest)(nil),                   // 199: identity.v1.CompletePasskeySignupRequest
-	(*CompletePasskeySignupResponse)(nil),                  // 200: identity.v1.CompletePasskeySignupResponse
-	(*ListPasskeysRequest)(nil),                            // 201: identity.v1.ListPasskeysRequest
-	(*ListPasskeysResponse)(nil),                           // 202: identity.v1.ListPasskeysResponse
-	(*DeletePasskeyRequest)(nil),                           // 203: identity.v1.DeletePasskeyRequest
-	(*DeletePasskeyResponse)(nil),                          // 204: identity.v1.DeletePasskeyResponse
-	(*InitiateQrLoginRequest)(nil),                         // 205: identity.v1.InitiateQrLoginRequest
-	(*InitiateQrLoginResponse)(nil),                        // 206: identity.v1.InitiateQrLoginResponse
-	(*GetQrLoginSessionRequest)(nil),                       // 207: identity.v1.GetQrLoginSessionRequest
-	(*GetQrLoginSessionResponse)(nil),                      // 208: identity.v1.GetQrLoginSessionResponse
-	(*ApproveQrLoginRequest)(nil),                          // 209: identity.v1.ApproveQrLoginRequest
-	(*ApproveQrLoginResponse)(nil),                         // 210: identity.v1.ApproveQrLoginResponse
-	(*PollQrLoginRequest)(nil),                             // 211: identity.v1.PollQrLoginRequest
-	(*PollQrLoginResponse)(nil),                            // 212: identity.v1.PollQrLoginResponse
-	(*BeginTotpSetupRequest)(nil),                          // 213: identity.v1.BeginTotpSetupRequest
-	(*BeginTotpSetupResponse)(nil),                         // 214: identity.v1.BeginTotpSetupResponse
-	(*VerifyTotpSetupRequest)(nil),                         // 215: identity.v1.VerifyTotpSetupRequest
-	(*VerifyTotpSetupResponse)(nil),                        // 216: identity.v1.VerifyTotpSetupResponse
-	(*DisableTotpRequest)(nil),                             // 217: identity.v1.DisableTotpRequest
-	(*DisableTotpResponse)(nil),                            // 218: identity.v1.DisableTotpResponse
-	(*VerifyTotpRequest)(nil),                              // 219: identity.v1.VerifyTotpRequest
-	(*VerifyTotpResponse)(nil),                             // 220: identity.v1.VerifyTotpResponse
-	(*RegenerateRecoveryCodesRequest)(nil),                 // 221: identity.v1.RegenerateRecoveryCodesRequest
-	(*RegenerateRecoveryCodesResponse)(nil),                // 222: identity.v1.RegenerateRecoveryCodesResponse
-	(*Session)(nil),                                        // 223: identity.v1.Session
-	(*ListMySessionsRequest)(nil),                          // 224: identity.v1.ListMySessionsRequest
-	(*ListMySessionsResponse)(nil),                         // 225: identity.v1.ListMySessionsResponse
-	(*RevokeSessionRequest)(nil),                           // 226: identity.v1.RevokeSessionRequest
-	(*RevokeSessionResponse)(nil),                          // 227: identity.v1.RevokeSessionResponse
-	(*RevokeAllSessionsRequest)(nil),                       // 228: identity.v1.RevokeAllSessionsRequest
-	(*RevokeAllSessionsResponse)(nil),                      // 229: identity.v1.RevokeAllSessionsResponse
-	(*SignOutEverywhereRequest)(nil),                       // 230: identity.v1.SignOutEverywhereRequest
-	(*SignOutEverywhereResponse)(nil),                      // 231: identity.v1.SignOutEverywhereResponse
-	(*AuditEvent)(nil),                                     // 232: identity.v1.AuditEvent
-	(*ListAuditEventsRequest)(nil),                         // 233: identity.v1.ListAuditEventsRequest
-	(*ListAuditEventsResponse)(nil),                        // 234: identity.v1.ListAuditEventsResponse
-	(*InviteUserRequest)(nil),                              // 235: identity.v1.InviteUserRequest
-	(*InviteUserResponse)(nil),                             // 236: identity.v1.InviteUserResponse
-	(*AcceptInvitationRequest)(nil),                        // 237: identity.v1.AcceptInvitationRequest
-	(*AcceptInvitationResponse)(nil),                       // 238: identity.v1.AcceptInvitationResponse
-	(*DeactivateUserRequest)(nil),                          // 239: identity.v1.DeactivateUserRequest
-	(*DeactivateUserResponse)(nil),                         // 240: identity.v1.DeactivateUserResponse
-	(*ReactivateUserRequest)(nil),                          // 241: identity.v1.ReactivateUserRequest
-	(*ReactivateUserResponse)(nil),                         // 242: identity.v1.ReactivateUserResponse
-	(*ResetUserPasswordRequest)(nil),                       // 243: identity.v1.ResetUserPasswordRequest
-	(*ResetUserPasswordResponse)(nil),                      // 244: identity.v1.ResetUserPasswordResponse
-	(*SetUserQuotaRequest)(nil),                            // 245: identity.v1.SetUserQuotaRequest
-	(*SetUserQuotaResponse)(nil),                           // 246: identity.v1.SetUserQuotaResponse
-	(*Domain)(nil),                                         // 247: identity.v1.Domain
-	(*CreateDomainRequest)(nil),                            // 248: identity.v1.CreateDomainRequest
-	(*CreateDomainResponse)(nil),                           // 249: identity.v1.CreateDomainResponse
-	(*VerifyDomainRequest)(nil),                            // 250: identity.v1.VerifyDomainRequest
-	(*VerifyDomainResponse)(nil),                           // 251: identity.v1.VerifyDomainResponse
-	(*ListTenantDomainsRequest)(nil),                       // 252: identity.v1.ListTenantDomainsRequest
-	(*ListTenantDomainsResponse)(nil),                      // 253: identity.v1.ListTenantDomainsResponse
-	(*SetDomainJoinRequest)(nil),                           // 254: identity.v1.SetDomainJoinRequest
-	(*SetDomainJoinResponse)(nil),                          // 255: identity.v1.SetDomainJoinResponse
-	(*TenantMembership)(nil),                               // 256: identity.v1.TenantMembership
-	(*TenantInvitation)(nil),                               // 257: identity.v1.TenantInvitation
-	(*CreateTenantInvitationRequest)(nil),                  // 258: identity.v1.CreateTenantInvitationRequest
-	(*ManagedAccountRefusedDetails)(nil),                   // 259: identity.v1.ManagedAccountRefusedDetails
-	(*CheckManagedAddressesRequest)(nil),                   // 260: identity.v1.CheckManagedAddressesRequest
-	(*ManagedAddress)(nil),                                 // 261: identity.v1.ManagedAddress
-	(*CheckManagedAddressesResponse)(nil),                  // 262: identity.v1.CheckManagedAddressesResponse
-	(*ManagedAddressCheck)(nil),                            // 263: identity.v1.ManagedAddressCheck
-	(*CreateTenantInvitationResponse)(nil),                 // 264: identity.v1.CreateTenantInvitationResponse
-	(*GetTenantInvitationRequest)(nil),                     // 265: identity.v1.GetTenantInvitationRequest
-	(*GetTenantInvitationResponse)(nil),                    // 266: identity.v1.GetTenantInvitationResponse
-	(*SignUpWithTenantInvitationRequest)(nil),              // 267: identity.v1.SignUpWithTenantInvitationRequest
-	(*SignUpWithTenantInvitationResponse)(nil),             // 268: identity.v1.SignUpWithTenantInvitationResponse
-	(*AcceptTenantInvitationRequest)(nil),                  // 269: identity.v1.AcceptTenantInvitationRequest
-	(*AcceptTenantInvitationResponse)(nil),                 // 270: identity.v1.AcceptTenantInvitationResponse
-	(*ListTenantInvitationsRequest)(nil),                   // 271: identity.v1.ListTenantInvitationsRequest
-	(*ListTenantInvitationsResponse)(nil),                  // 272: identity.v1.ListTenantInvitationsResponse
-	(*RevokeTenantInvitationRequest)(nil),                  // 273: identity.v1.RevokeTenantInvitationRequest
-	(*RevokeTenantInvitationResponse)(nil),                 // 274: identity.v1.RevokeTenantInvitationResponse
-	(*ListTenantMembersRequest)(nil),                       // 275: identity.v1.ListTenantMembersRequest
-	(*ResetManagedAccountRequest)(nil),                     // 276: identity.v1.ResetManagedAccountRequest
-	(*ResetManagedAccountResponse)(nil),                    // 277: identity.v1.ResetManagedAccountResponse
-	(*ListTenantMembersResponse)(nil),                      // 278: identity.v1.ListTenantMembersResponse
-	(*RemoveTenantMemberRequest)(nil),                      // 279: identity.v1.RemoveTenantMemberRequest
-	(*RemoveTenantMemberResponse)(nil),                     // 280: identity.v1.RemoveTenantMemberResponse
-	(*SuspendTenantMemberRequest)(nil),                     // 281: identity.v1.SuspendTenantMemberRequest
-	(*SuspendTenantMemberResponse)(nil),                    // 282: identity.v1.SuspendTenantMemberResponse
-	(*RestoreTenantMemberRequest)(nil),                     // 283: identity.v1.RestoreTenantMemberRequest
-	(*RestoreTenantMemberResponse)(nil),                    // 284: identity.v1.RestoreTenantMemberResponse
-	(*TransferTenantOwnershipRequest)(nil),                 // 285: identity.v1.TransferTenantOwnershipRequest
-	(*TransferTenantOwnershipResponse)(nil),                // 286: identity.v1.TransferTenantOwnershipResponse
-	(*SetTenantMemberRoleRequest)(nil),                     // 287: identity.v1.SetTenantMemberRoleRequest
-	(*SetTenantMemberRoleResponse)(nil),                    // 288: identity.v1.SetTenantMemberRoleResponse
-	(*ListJoinableTenantsRequest)(nil),                     // 289: identity.v1.ListJoinableTenantsRequest
-	(*JoinableTenant)(nil),                                 // 290: identity.v1.JoinableTenant
-	(*ListJoinableTenantsResponse)(nil),                    // 291: identity.v1.ListJoinableTenantsResponse
-	(*JoinTenantByDomainRequest)(nil),                      // 292: identity.v1.JoinTenantByDomainRequest
-	(*JoinTenantByDomainResponse)(nil),                     // 293: identity.v1.JoinTenantByDomainResponse
-	(*CreateTenantRequest)(nil),                            // 294: identity.v1.CreateTenantRequest
-	(*CreateTenantResponse)(nil),                           // 295: identity.v1.CreateTenantResponse
-	(*UserTenant)(nil),                                     // 296: identity.v1.UserTenant
-	(*ListMyTenantsRequest)(nil),                           // 297: identity.v1.ListMyTenantsRequest
-	(*ListMyTenantsResponse)(nil),                          // 298: identity.v1.ListMyTenantsResponse
-	(*AdminCreateProjectRequest)(nil),                      // 299: identity.v1.AdminCreateProjectRequest
-	(*AdminCreateProjectResponse)(nil),                     // 300: identity.v1.AdminCreateProjectResponse
-	(*AdminCreateProjectCredentialRequest)(nil),            // 301: identity.v1.AdminCreateProjectCredentialRequest
-	(*AdminCreateProjectCredentialResponse)(nil),           // 302: identity.v1.AdminCreateProjectCredentialResponse
-	(*AdminRevokeProjectCredentialRequest)(nil),            // 303: identity.v1.AdminRevokeProjectCredentialRequest
-	(*AdminRevokeProjectCredentialResponse)(nil),           // 304: identity.v1.AdminRevokeProjectCredentialResponse
-	(*AdminAddProjectAuthDomainRequest)(nil),               // 305: identity.v1.AdminAddProjectAuthDomainRequest
-	(*AdminAddProjectAuthDomainResponse)(nil),              // 306: identity.v1.AdminAddProjectAuthDomainResponse
-	(*ProjectAuthDomain)(nil),                              // 307: identity.v1.ProjectAuthDomain
-	(*AddProjectAuthDomainRequest)(nil),                    // 308: identity.v1.AddProjectAuthDomainRequest
-	(*AddProjectAuthDomainResponse)(nil),                   // 309: identity.v1.AddProjectAuthDomainResponse
-	(*VerifyProjectAuthDomainRequest)(nil),                 // 310: identity.v1.VerifyProjectAuthDomainRequest
-	(*VerifyProjectAuthDomainResponse)(nil),                // 311: identity.v1.VerifyProjectAuthDomainResponse
-	(*ListProjectAuthDomainsRequest)(nil),                  // 312: identity.v1.ListProjectAuthDomainsRequest
-	(*ListProjectAuthDomainsResponse)(nil),                 // 313: identity.v1.ListProjectAuthDomainsResponse
-	(*SetPrimaryAuthDomainRequest)(nil),                    // 314: identity.v1.SetPrimaryAuthDomainRequest
-	(*SetPrimaryAuthDomainResponse)(nil),                   // 315: identity.v1.SetPrimaryAuthDomainResponse
-	(*AdminCreateTenantRequest)(nil),                       // 316: identity.v1.AdminCreateTenantRequest
-	(*AdminCreateTenantResponse)(nil),                      // 317: identity.v1.AdminCreateTenantResponse
-	(*AdminAddTenantAdminRequest)(nil),                     // 318: identity.v1.AdminAddTenantAdminRequest
-	(*AdminAddTenantAdminResponse)(nil),                    // 319: identity.v1.AdminAddTenantAdminResponse
-	(*AdminAddTenantMemberRequest)(nil),                    // 320: identity.v1.AdminAddTenantMemberRequest
-	(*AdminAddTenantMemberResponse)(nil),                   // 321: identity.v1.AdminAddTenantMemberResponse
-	(*Tenant)(nil),                                         // 322: identity.v1.Tenant
-	(*AdminGetTenantRequest)(nil),                          // 323: identity.v1.AdminGetTenantRequest
-	(*AdminGetTenantResponse)(nil),                         // 324: identity.v1.AdminGetTenantResponse
-	(*AdminListTenantsRequest)(nil),                        // 325: identity.v1.AdminListTenantsRequest
-	(*AdminListTenantsResponse)(nil),                       // 326: identity.v1.AdminListTenantsResponse
-	(*AdminSuspendTenantRequest)(nil),                      // 327: identity.v1.AdminSuspendTenantRequest
-	(*AdminSuspendTenantResponse)(nil),                     // 328: identity.v1.AdminSuspendTenantResponse
-	(*AdminRestoreTenantRequest)(nil),                      // 329: identity.v1.AdminRestoreTenantRequest
-	(*AdminRestoreTenantResponse)(nil),                     // 330: identity.v1.AdminRestoreTenantResponse
-	(*AdminRecoverTenantOwnershipRequest)(nil),             // 331: identity.v1.AdminRecoverTenantOwnershipRequest
-	(*AdminRecoverTenantOwnershipResponse)(nil),            // 332: identity.v1.AdminRecoverTenantOwnershipResponse
-	(*CreateFirstPlatformAdminRequest)(nil),                // 333: identity.v1.CreateFirstPlatformAdminRequest
-	(*CreateFirstPlatformAdminResponse)(nil),               // 334: identity.v1.CreateFirstPlatformAdminResponse
-	(*AdminGrantPlatformAdminRequest)(nil),                 // 335: identity.v1.AdminGrantPlatformAdminRequest
-	(*AdminGrantPlatformAdminResponse)(nil),                // 336: identity.v1.AdminGrantPlatformAdminResponse
-	(*AdminRevokePlatformAdminRequest)(nil),                // 337: identity.v1.AdminRevokePlatformAdminRequest
-	(*AdminRevokePlatformAdminResponse)(nil),               // 338: identity.v1.AdminRevokePlatformAdminResponse
-	(*AdminListPlatformAdminsRequest)(nil),                 // 339: identity.v1.AdminListPlatformAdminsRequest
-	(*PlatformAdmin)(nil),                                  // 340: identity.v1.PlatformAdmin
-	(*AdminListPlatformAdminsResponse)(nil),                // 341: identity.v1.AdminListPlatformAdminsResponse
-	(*LoginPolicy)(nil),                                    // 342: identity.v1.LoginPolicy
-	(*UpsertLoginPolicyRequest)(nil),                       // 343: identity.v1.UpsertLoginPolicyRequest
-	(*UpsertLoginPolicyResponse)(nil),                      // 344: identity.v1.UpsertLoginPolicyResponse
-	(*GetLoginPolicyRequest)(nil),                          // 345: identity.v1.GetLoginPolicyRequest
-	(*GetLoginPolicyResponse)(nil),                         // 346: identity.v1.GetLoginPolicyResponse
-	(*DeleteLoginPolicyRequest)(nil),                       // 347: identity.v1.DeleteLoginPolicyRequest
-	(*DeleteLoginPolicyResponse)(nil),                      // 348: identity.v1.DeleteLoginPolicyResponse
-	(*UpsertProjectConfigRequest)(nil),                     // 349: identity.v1.UpsertProjectConfigRequest
-	(*UpsertProjectConfigResponse)(nil),                    // 350: identity.v1.UpsertProjectConfigResponse
-	(*GetProjectConfigRequest)(nil),                        // 351: identity.v1.GetProjectConfigRequest
-	(*GetProjectConfigResponse)(nil),                       // 352: identity.v1.GetProjectConfigResponse
-	(*AdminDescribeProjectSettingsRequest)(nil),            // 353: identity.v1.AdminDescribeProjectSettingsRequest
-	(*AdminDescribeProjectSettingsResponse)(nil),           // 354: identity.v1.AdminDescribeProjectSettingsResponse
-	(*ProjectSettingsSection)(nil),                         // 355: identity.v1.ProjectSettingsSection
-	(*ProjectSettingKey)(nil),                              // 356: identity.v1.ProjectSettingKey
-	(*ProjectSettingDescriptor)(nil),                       // 357: identity.v1.ProjectSettingDescriptor
-	(*AdminGetServerSettingsRequest)(nil),                  // 358: identity.v1.AdminGetServerSettingsRequest
-	(*AdminGetServerSettingsResponse)(nil),                 // 359: identity.v1.AdminGetServerSettingsResponse
-	(*ServerSetting)(nil),                                  // 360: identity.v1.ServerSetting
-	(*AdminListProjectsRequest)(nil),                       // 361: identity.v1.AdminListProjectsRequest
-	(*AdminListProjectsResponse)(nil),                      // 362: identity.v1.AdminListProjectsResponse
-	(*AdminProjectSummary)(nil),                            // 363: identity.v1.AdminProjectSummary
-	(*ConsoleProject)(nil),                                 // 364: identity.v1.ConsoleProject
-	(*CreateProjectRequest)(nil),                           // 365: identity.v1.CreateProjectRequest
-	(*CreateProjectResponse)(nil),                          // 366: identity.v1.CreateProjectResponse
-	(*ListMyProjectsRequest)(nil),                          // 367: identity.v1.ListMyProjectsRequest
-	(*ListMyProjectsResponse)(nil),                         // 368: identity.v1.ListMyProjectsResponse
-	(*GetProjectSettingsRequest)(nil),                      // 369: identity.v1.GetProjectSettingsRequest
-	(*GetProjectSettingsResponse)(nil),                     // 370: identity.v1.GetProjectSettingsResponse
-	(*UpdateProjectSettingsRequest)(nil),                   // 371: identity.v1.UpdateProjectSettingsRequest
-	(*UpdateProjectSettingsResponse)(nil),                  // 372: identity.v1.UpdateProjectSettingsResponse
-	(*ProjectUser)(nil),                                    // 373: identity.v1.ProjectUser
-	(*ListProjectUsersRequest)(nil),                        // 374: identity.v1.ListProjectUsersRequest
-	(*ListProjectUsersResponse)(nil),                       // 375: identity.v1.ListProjectUsersResponse
-	(*GetProjectUserRequest)(nil),                          // 376: identity.v1.GetProjectUserRequest
-	(*GetProjectUserResponse)(nil),                         // 377: identity.v1.GetProjectUserResponse
-	(*InviteProjectUserRequest)(nil),                       // 378: identity.v1.InviteProjectUserRequest
-	(*InviteProjectUserResponse)(nil),                      // 379: identity.v1.InviteProjectUserResponse
-	(*DeactivateProjectUserRequest)(nil),                   // 380: identity.v1.DeactivateProjectUserRequest
-	(*DeactivateProjectUserResponse)(nil),                  // 381: identity.v1.DeactivateProjectUserResponse
-	(*ReactivateProjectUserRequest)(nil),                   // 382: identity.v1.ReactivateProjectUserRequest
-	(*ReactivateProjectUserResponse)(nil),                  // 383: identity.v1.ReactivateProjectUserResponse
-	(*DeleteProjectUserRequest)(nil),                       // 384: identity.v1.DeleteProjectUserRequest
-	(*DeleteProjectUserResponse)(nil),                      // 385: identity.v1.DeleteProjectUserResponse
-	(*SendProjectUserPasswordResetRequest)(nil),            // 386: identity.v1.SendProjectUserPasswordResetRequest
-	(*SendProjectUserPasswordResetResponse)(nil),           // 387: identity.v1.SendProjectUserPasswordResetResponse
-	(*SetProjectUserRoleRequest)(nil),                      // 388: identity.v1.SetProjectUserRoleRequest
-	(*SetProjectUserRoleResponse)(nil),                     // 389: identity.v1.SetProjectUserRoleResponse
-	(*ProjectMember)(nil),                                  // 390: identity.v1.ProjectMember
-	(*PendingProjectOwner)(nil),                            // 391: identity.v1.PendingProjectOwner
-	(*AdminAppointProjectOwnerRequest)(nil),                // 392: identity.v1.AdminAppointProjectOwnerRequest
-	(*AdminAppointProjectOwnerResponse)(nil),               // 393: identity.v1.AdminAppointProjectOwnerResponse
-	(*AdminListProjectMembersRequest)(nil),                 // 394: identity.v1.AdminListProjectMembersRequest
-	(*AdminListProjectMembersResponse)(nil),                // 395: identity.v1.AdminListProjectMembersResponse
-	(*AdminRemoveProjectMemberRequest)(nil),                // 396: identity.v1.AdminRemoveProjectMemberRequest
-	(*AdminRemoveProjectMemberResponse)(nil),               // 397: identity.v1.AdminRemoveProjectMemberResponse
-	(*ProjectOAuthProviderConfig)(nil),                     // 398: identity.v1.ProjectOAuthProviderConfig
-	(*AdminSetProjectOAuthProviderRequest)(nil),            // 399: identity.v1.AdminSetProjectOAuthProviderRequest
-	(*AdminSetProjectOAuthProviderResponse)(nil),           // 400: identity.v1.AdminSetProjectOAuthProviderResponse
-	(*AdminSetProjectAssuranceRequest)(nil),                // 401: identity.v1.AdminSetProjectAssuranceRequest
-	(*AdminSetProjectAssuranceResponse)(nil),               // 402: identity.v1.AdminSetProjectAssuranceResponse
-	(*ProjectAssuranceConfig)(nil),                         // 403: identity.v1.ProjectAssuranceConfig
-	(*AdminGetProjectAssuranceRequest)(nil),                // 404: identity.v1.AdminGetProjectAssuranceRequest
-	(*AdminGetProjectAssuranceResponse)(nil),               // 405: identity.v1.AdminGetProjectAssuranceResponse
-	(*AdminDeleteProjectOAuthProviderRequest)(nil),         // 406: identity.v1.AdminDeleteProjectOAuthProviderRequest
-	(*AdminDeleteProjectOAuthProviderResponse)(nil),        // 407: identity.v1.AdminDeleteProjectOAuthProviderResponse
-	(*ProjectOAuthHostClient)(nil),                         // 408: identity.v1.ProjectOAuthHostClient
-	(*AdminSetProjectOAuthHostClientRequest)(nil),          // 409: identity.v1.AdminSetProjectOAuthHostClientRequest
-	(*AdminSetProjectOAuthHostClientResponse)(nil),         // 410: identity.v1.AdminSetProjectOAuthHostClientResponse
-	(*AdminDeleteProjectOAuthHostClientRequest)(nil),       // 411: identity.v1.AdminDeleteProjectOAuthHostClientRequest
-	(*AdminDeleteProjectOAuthHostClientResponse)(nil),      // 412: identity.v1.AdminDeleteProjectOAuthHostClientResponse
-	(*AdminListProjectOAuthProvidersRequest)(nil),          // 413: identity.v1.AdminListProjectOAuthProvidersRequest
-	(*AdminListProjectOAuthProvidersResponse)(nil),         // 414: identity.v1.AdminListProjectOAuthProvidersResponse
-	(*GetManagedChildAuthorizationRequest)(nil),            // 415: identity.v1.GetManagedChildAuthorizationRequest
-	(*GetManagedChildAuthorizationResponse)(nil),           // 416: identity.v1.GetManagedChildAuthorizationResponse
-	(*ClassifyAccountsRequest)(nil),                        // 417: identity.v1.ClassifyAccountsRequest
-	(*ClassifiedAccount)(nil),                              // 418: identity.v1.ClassifiedAccount
-	(*ClassifyAccountsResponse)(nil),                       // 419: identity.v1.ClassifyAccountsResponse
-	(*LookupUsersRequest)(nil),                             // 420: identity.v1.LookupUsersRequest
-	(*DirectoryUser)(nil),                                  // 421: identity.v1.DirectoryUser
-	(*LookupUsersResponse)(nil),                            // 422: identity.v1.LookupUsersResponse
-	(*MatchTenantMemberPhonesRequest)(nil),                 // 423: identity.v1.MatchTenantMemberPhonesRequest
-	(*MatchTenantMemberPhonesResponse)(nil),                // 424: identity.v1.MatchTenantMemberPhonesResponse
-	(*CreateAssuranceChallengeRequest)(nil),                // 425: identity.v1.CreateAssuranceChallengeRequest
-	(*CreateAssuranceChallengeResponse)(nil),               // 426: identity.v1.CreateAssuranceChallengeResponse
-	(*IssueAssuranceTokenRequest)(nil),                     // 427: identity.v1.IssueAssuranceTokenRequest
-	(*IssueAssuranceTokenResponse)(nil),                    // 428: identity.v1.IssueAssuranceTokenResponse
-	(*RefreshAssuranceTokenRequest)(nil),                   // 429: identity.v1.RefreshAssuranceTokenRequest
-	(*RefreshAssuranceTokenResponse)(nil),                  // 430: identity.v1.RefreshAssuranceTokenResponse
-	(*SignInAnonymouslyRequest)(nil),                       // 431: identity.v1.SignInAnonymouslyRequest
-	(*SignInAnonymouslyResponse)(nil),                      // 432: identity.v1.SignInAnonymouslyResponse
-	(*UpgradeAnonymousAccountRequest)(nil),                 // 433: identity.v1.UpgradeAnonymousAccountRequest
-	(*PasswordCredential)(nil),                             // 434: identity.v1.PasswordCredential
-	(*OAuthCredential)(nil),                                // 435: identity.v1.OAuthCredential
-	(*UpgradeAnonymousAccountResponse)(nil),                // 436: identity.v1.UpgradeAnonymousAccountResponse
-	(*LinkedIdentity)(nil),                                 // 437: identity.v1.LinkedIdentity
-	(*ListLinkedIdentitiesRequest)(nil),                    // 438: identity.v1.ListLinkedIdentitiesRequest
-	(*ListLinkedIdentitiesResponse)(nil),                   // 439: identity.v1.ListLinkedIdentitiesResponse
-	(*LinkIdentityRequest)(nil),                            // 440: identity.v1.LinkIdentityRequest
-	(*LinkIdentityResponse)(nil),                           // 441: identity.v1.LinkIdentityResponse
-	(*UnlinkIdentityRequest)(nil),                          // 442: identity.v1.UnlinkIdentityRequest
-	(*UnlinkIdentityResponse)(nil),                         // 443: identity.v1.UnlinkIdentityResponse
-	(*OAuthResourceBounds)(nil),                            // 444: identity.v1.OAuthResourceBounds
-	(*OAuthClientRegistration)(nil),                        // 445: identity.v1.OAuthClientRegistration
-	(*OAuthClient)(nil),                                    // 446: identity.v1.OAuthClient
-	(*CreateOAuthClientRequest)(nil),                       // 447: identity.v1.CreateOAuthClientRequest
-	(*CreateOAuthClientResponse)(nil),                      // 448: identity.v1.CreateOAuthClientResponse
-	(*GetOAuthClientRequest)(nil),                          // 449: identity.v1.GetOAuthClientRequest
-	(*GetOAuthClientResponse)(nil),                         // 450: identity.v1.GetOAuthClientResponse
-	(*UpdateOAuthClientRequest)(nil),                       // 451: identity.v1.UpdateOAuthClientRequest
-	(*UpdateOAuthClientResponse)(nil),                      // 452: identity.v1.UpdateOAuthClientResponse
-	(*ListOAuthClientsRequest)(nil),                        // 453: identity.v1.ListOAuthClientsRequest
-	(*ListOAuthClientsResponse)(nil),                       // 454: identity.v1.ListOAuthClientsResponse
-	(*GetAgentAuthorizationRequest)(nil),                   // 455: identity.v1.GetAgentAuthorizationRequest
-	(*GetAgentAuthorizationResponse)(nil),                  // 456: identity.v1.GetAgentAuthorizationResponse
-	(*DecideAgentAuthorizationRequest)(nil),                // 457: identity.v1.DecideAgentAuthorizationRequest
-	(*DecideAgentAuthorizationResponse)(nil),               // 458: identity.v1.DecideAgentAuthorizationResponse
-	(*AgentDelegation)(nil),                                // 459: identity.v1.AgentDelegation
-	(*ListAgentDelegationsRequest)(nil),                    // 460: identity.v1.ListAgentDelegationsRequest
-	(*ListAgentDelegationsResponse)(nil),                   // 461: identity.v1.ListAgentDelegationsResponse
-	(*RevokeAgentDelegationRequest)(nil),                   // 462: identity.v1.RevokeAgentDelegationRequest
-	(*RevokeAgentDelegationResponse)(nil),                  // 463: identity.v1.RevokeAgentDelegationResponse
-	(*AgentMachineSelection)(nil),                          // 464: identity.v1.AgentMachineSelection
-	(*AgentMachine)(nil),                                   // 465: identity.v1.AgentMachine
-	(*RegisterAgentMachineRequest)(nil),                    // 466: identity.v1.RegisterAgentMachineRequest
-	(*RegisterAgentMachineResponse)(nil),                   // 467: identity.v1.RegisterAgentMachineResponse
-	(*ListAgentMachinesRequest)(nil),                       // 468: identity.v1.ListAgentMachinesRequest
-	(*ListAgentMachinesResponse)(nil),                      // 469: identity.v1.ListAgentMachinesResponse
-	(*SelectAgentMachineAgentsRequest)(nil),                // 470: identity.v1.SelectAgentMachineAgentsRequest
-	(*SelectAgentMachineAgentsResponse)(nil),               // 471: identity.v1.SelectAgentMachineAgentsResponse
-	(*RevokeAgentMachineRequest)(nil),                      // 472: identity.v1.RevokeAgentMachineRequest
-	(*RevokeAgentMachineResponse)(nil),                     // 473: identity.v1.RevokeAgentMachineResponse
-	(*ExchangeAgentMachineCredentialRequest)(nil),          // 474: identity.v1.ExchangeAgentMachineCredentialRequest
-	(*ExchangeAgentMachineCredentialResponse)(nil),         // 475: identity.v1.ExchangeAgentMachineCredentialResponse
-	(*ListAgentMachineAgentsRequest)(nil),                  // 476: identity.v1.ListAgentMachineAgentsRequest
-	(*ListAgentMachineAgentsResponse)(nil),                 // 477: identity.v1.ListAgentMachineAgentsResponse
-	(*IntrospectAgentMachineRequest)(nil),                  // 478: identity.v1.IntrospectAgentMachineRequest
-	(*IntrospectAgentMachineResponse)(nil),                 // 479: identity.v1.IntrospectAgentMachineResponse
-	(*AgentMachineProof)(nil),                              // 480: identity.v1.AgentMachineProof
-	(*CreateAgentMachineChallengeRequest)(nil),             // 481: identity.v1.CreateAgentMachineChallengeRequest
-	(*CreateAgentMachineChallengeResponse)(nil),            // 482: identity.v1.CreateAgentMachineChallengeResponse
-	(*RegisterAgentMachineAgentKeyRequest)(nil),            // 483: identity.v1.RegisterAgentMachineAgentKeyRequest
-	(*RegisterAgentMachineAgentKeyResponse)(nil),           // 484: identity.v1.RegisterAgentMachineAgentKeyResponse
-	(*GetProjectEmailDeliveryRequest)(nil),                 // 485: identity.v1.GetProjectEmailDeliveryRequest
-	(*GetProjectEmailDeliveryResponse)(nil),                // 486: identity.v1.GetProjectEmailDeliveryResponse
-	(*PasskeyReauthentication)(nil),                        // 487: identity.v1.PasskeyReauthentication
-	(*BeginReauthenticationRequest)(nil),                   // 488: identity.v1.BeginReauthenticationRequest
-	(*BeginReauthenticationResponse)(nil),                  // 489: identity.v1.BeginReauthenticationResponse
-	(*VerifyReauthenticationRequest)(nil),                  // 490: identity.v1.VerifyReauthenticationRequest
-	(*VerifyReauthenticationResponse)(nil),                 // 491: identity.v1.VerifyReauthenticationResponse
-	(*CreateNonHumanIdentityKeyApprovalRequest)(nil),       // 492: identity.v1.CreateNonHumanIdentityKeyApprovalRequest
-	(*CreateNonHumanIdentityKeyApprovalResponse)(nil),      // 493: identity.v1.CreateNonHumanIdentityKeyApprovalResponse
-	(*RegisterNonHumanIdentityKeyRequest)(nil),             // 494: identity.v1.RegisterNonHumanIdentityKeyRequest
-	(*RegisterNonHumanIdentityKeyResponse)(nil),            // 495: identity.v1.RegisterNonHumanIdentityKeyResponse
-	(*RevokeNonHumanIdentityKeyRequest)(nil),               // 496: identity.v1.RevokeNonHumanIdentityKeyRequest
-	(*RevokeNonHumanIdentityKeyResponse)(nil),              // 497: identity.v1.RevokeNonHumanIdentityKeyResponse
-	(*NonHumanIdentityKey)(nil),                            // 498: identity.v1.NonHumanIdentityKey
-	(*ListNonHumanIdentityKeysRequest)(nil),                // 499: identity.v1.ListNonHumanIdentityKeysRequest
-	(*ListNonHumanIdentityKeysResponse)(nil),               // 500: identity.v1.ListNonHumanIdentityKeysResponse
-	(*StopNonHumanIdentityKeyRequest)(nil),                 // 501: identity.v1.StopNonHumanIdentityKeyRequest
-	(*StopNonHumanIdentityKeyResponse)(nil),                // 502: identity.v1.StopNonHumanIdentityKeyResponse
-	nil,                                                    // 503: identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry
-	nil,                                                    // 504: identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry
-	nil,                                                    // 505: identity.v1.NonHumanIdentityKey.LabelsEntry
-	(*timestamppb.Timestamp)(nil),                          // 506: google.protobuf.Timestamp
+	(UserStatus)(0),                                           // 0: identity.v1.UserStatus
+	(AgeBand)(0),                                              // 1: identity.v1.AgeBand
+	(UserKind)(0),                                             // 2: identity.v1.UserKind
+	(UserKindFilter)(0),                                       // 3: identity.v1.UserKindFilter
+	(TenantSelectionRefusal)(0),                               // 4: identity.v1.TenantSelectionRefusal
+	(IdentityVerificationStatus)(0),                           // 5: identity.v1.IdentityVerificationStatus
+	(ParentalConsentVerificationFactor)(0),                    // 6: identity.v1.ParentalConsentVerificationFactor
+	(HelpRequestStatus)(0),                                    // 7: identity.v1.HelpRequestStatus
+	(QrLoginStatus)(0),                                        // 8: identity.v1.QrLoginStatus
+	(AccountKind)(0),                                          // 9: identity.v1.AccountKind
+	(ManagedAccountRefusal)(0),                                // 10: identity.v1.ManagedAccountRefusal
+	(ManagedAddressStatus)(0),                                 // 11: identity.v1.ManagedAddressStatus
+	(EmailSendStatus)(0),                                      // 12: identity.v1.EmailSendStatus
+	(SettingKind)(0),                                          // 13: identity.v1.SettingKind
+	(SettingFormat)(0),                                        // 14: identity.v1.SettingFormat
+	(AccountClassification)(0),                                // 15: identity.v1.AccountClassification
+	(OAuthClientKind)(0),                                      // 16: identity.v1.OAuthClientKind
+	(NonHumanIdentityAuthorizationDecision)(0),                // 17: identity.v1.NonHumanIdentityAuthorizationDecision
+	(KeyAlgorithm)(0),                                         // 18: identity.v1.KeyAlgorithm
+	(NonHumanIdentityKeyRevocationReason)(0),                  // 19: identity.v1.NonHumanIdentityKeyRevocationReason
+	(*User)(nil),                                              // 20: identity.v1.User
+	(*MergeUsersRequest)(nil),                                 // 21: identity.v1.MergeUsersRequest
+	(*MergeUsersResponse)(nil),                                // 22: identity.v1.MergeUsersResponse
+	(*CreateUserRequest)(nil),                                 // 23: identity.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),                                // 24: identity.v1.CreateUserResponse
+	(*GetUserRequest)(nil),                                    // 25: identity.v1.GetUserRequest
+	(*GetUserResponse)(nil),                                   // 26: identity.v1.GetUserResponse
+	(*UpdateUserRequest)(nil),                                 // 27: identity.v1.UpdateUserRequest
+	(*UpdateUserResponse)(nil),                                // 28: identity.v1.UpdateUserResponse
+	(*DeleteUserRequest)(nil),                                 // 29: identity.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),                                // 30: identity.v1.DeleteUserResponse
+	(*ListUsersRequest)(nil),                                  // 31: identity.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),                                 // 32: identity.v1.ListUsersResponse
+	(*Group)(nil),                                             // 33: identity.v1.Group
+	(*CreateGroupRequest)(nil),                                // 34: identity.v1.CreateGroupRequest
+	(*CreateGroupResponse)(nil),                               // 35: identity.v1.CreateGroupResponse
+	(*UpdateGroupRequest)(nil),                                // 36: identity.v1.UpdateGroupRequest
+	(*UpdateGroupResponse)(nil),                               // 37: identity.v1.UpdateGroupResponse
+	(*DeleteGroupRequest)(nil),                                // 38: identity.v1.DeleteGroupRequest
+	(*DeleteGroupResponse)(nil),                               // 39: identity.v1.DeleteGroupResponse
+	(*ListGroupsRequest)(nil),                                 // 40: identity.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),                                // 41: identity.v1.ListGroupsResponse
+	(*AddGroupMemberRequest)(nil),                             // 42: identity.v1.AddGroupMemberRequest
+	(*AddGroupMemberResponse)(nil),                            // 43: identity.v1.AddGroupMemberResponse
+	(*RemoveGroupMemberRequest)(nil),                          // 44: identity.v1.RemoveGroupMemberRequest
+	(*RemoveGroupMemberResponse)(nil),                         // 45: identity.v1.RemoveGroupMemberResponse
+	(*ListGroupMembersRequest)(nil),                           // 46: identity.v1.ListGroupMembersRequest
+	(*ListGroupMembersResponse)(nil),                          // 47: identity.v1.ListGroupMembersResponse
+	(*BeginOAuthLoginRequest)(nil),                            // 48: identity.v1.BeginOAuthLoginRequest
+	(*BeginOAuthLoginResponse)(nil),                           // 49: identity.v1.BeginOAuthLoginResponse
+	(*OAuthLoginRequest)(nil),                                 // 50: identity.v1.OAuthLoginRequest
+	(*OAuthLoginResponse)(nil),                                // 51: identity.v1.OAuthLoginResponse
+	(*NativeOAuthLoginRequest)(nil),                           // 52: identity.v1.NativeOAuthLoginRequest
+	(*NativeOAuthLoginResponse)(nil),                          // 53: identity.v1.NativeOAuthLoginResponse
+	(*RedeemOAuthCodeRequest)(nil),                            // 54: identity.v1.RedeemOAuthCodeRequest
+	(*RedeemOAuthCodeResponse)(nil),                           // 55: identity.v1.RedeemOAuthCodeResponse
+	(*PasswordSignupRequest)(nil),                             // 56: identity.v1.PasswordSignupRequest
+	(*PasswordSignupResponse)(nil),                            // 57: identity.v1.PasswordSignupResponse
+	(*UsernameSignupRequest)(nil),                             // 58: identity.v1.UsernameSignupRequest
+	(*UsernameSignupResponse)(nil),                            // 59: identity.v1.UsernameSignupResponse
+	(*MergeAccountsRequest)(nil),                              // 60: identity.v1.MergeAccountsRequest
+	(*MergeAccountsResponse)(nil),                             // 61: identity.v1.MergeAccountsResponse
+	(*PasswordLoginRequest)(nil),                              // 62: identity.v1.PasswordLoginRequest
+	(*PasswordLoginResponse)(nil),                             // 63: identity.v1.PasswordLoginResponse
+	(*DOBRequiredDetails)(nil),                                // 64: identity.v1.DOBRequiredDetails
+	(*SubmitDateOfBirthRequest)(nil),                          // 65: identity.v1.SubmitDateOfBirthRequest
+	(*SubmitDateOfBirthResponse)(nil),                         // 66: identity.v1.SubmitDateOfBirthResponse
+	(*PasswordChangeRequiredDetails)(nil),                     // 67: identity.v1.PasswordChangeRequiredDetails
+	(*CompleteRequiredPasswordChangeRequest)(nil),             // 68: identity.v1.CompleteRequiredPasswordChangeRequest
+	(*CompleteRequiredPasswordChangeResponse)(nil),            // 69: identity.v1.CompleteRequiredPasswordChangeResponse
+	(*RequestEmailLoginCodeRequest)(nil),                      // 70: identity.v1.RequestEmailLoginCodeRequest
+	(*RequestEmailLoginCodeResponse)(nil),                     // 71: identity.v1.RequestEmailLoginCodeResponse
+	(*VerifyEmailLoginCodeRequest)(nil),                       // 72: identity.v1.VerifyEmailLoginCodeRequest
+	(*VerifyEmailLoginCodeResponse)(nil),                      // 73: identity.v1.VerifyEmailLoginCodeResponse
+	(*RequestMagicLinkRequest)(nil),                           // 74: identity.v1.RequestMagicLinkRequest
+	(*RequestMagicLinkResponse)(nil),                          // 75: identity.v1.RequestMagicLinkResponse
+	(*RedeemMagicLinkRequest)(nil),                            // 76: identity.v1.RedeemMagicLinkRequest
+	(*RedeemMagicLinkResponse)(nil),                           // 77: identity.v1.RedeemMagicLinkResponse
+	(*RequestPhoneVerificationRequest)(nil),                   // 78: identity.v1.RequestPhoneVerificationRequest
+	(*RequestPhoneVerificationResponse)(nil),                  // 79: identity.v1.RequestPhoneVerificationResponse
+	(*VerifyPhoneCodeRequest)(nil),                            // 80: identity.v1.VerifyPhoneCodeRequest
+	(*VerifyPhoneCodeResponse)(nil),                           // 81: identity.v1.VerifyPhoneCodeResponse
+	(*RemovePhoneRequest)(nil),                                // 82: identity.v1.RemovePhoneRequest
+	(*RemovePhoneResponse)(nil),                               // 83: identity.v1.RemovePhoneResponse
+	(*RecoveryEmail)(nil),                                     // 84: identity.v1.RecoveryEmail
+	(*RequestRecoveryEmailRequest)(nil),                       // 85: identity.v1.RequestRecoveryEmailRequest
+	(*RequestRecoveryEmailResponse)(nil),                      // 86: identity.v1.RequestRecoveryEmailResponse
+	(*VerifyRecoveryEmailRequest)(nil),                        // 87: identity.v1.VerifyRecoveryEmailRequest
+	(*VerifyRecoveryEmailResponse)(nil),                       // 88: identity.v1.VerifyRecoveryEmailResponse
+	(*ListRecoveryEmailsRequest)(nil),                         // 89: identity.v1.ListRecoveryEmailsRequest
+	(*ListRecoveryEmailsResponse)(nil),                        // 90: identity.v1.ListRecoveryEmailsResponse
+	(*RecoveryHoldDetails)(nil),                               // 91: identity.v1.RecoveryHoldDetails
+	(*RemoveRecoveryEmailRequest)(nil),                        // 92: identity.v1.RemoveRecoveryEmailRequest
+	(*RemoveRecoveryEmailResponse)(nil),                       // 93: identity.v1.RemoveRecoveryEmailResponse
+	(*GetCurrentUserRequest)(nil),                             // 94: identity.v1.GetCurrentUserRequest
+	(*GetCurrentUserResponse)(nil),                            // 95: identity.v1.GetCurrentUserResponse
+	(*RefreshTokenRequest)(nil),                               // 96: identity.v1.RefreshTokenRequest
+	(*RefreshTokenResponse)(nil),                              // 97: identity.v1.RefreshTokenResponse
+	(*TenantSelectionRefusedDetails)(nil),                     // 98: identity.v1.TenantSelectionRefusedDetails
+	(*LogoutRequest)(nil),                                     // 99: identity.v1.LogoutRequest
+	(*LogoutResponse)(nil),                                    // 100: identity.v1.LogoutResponse
+	(*UpdateProfileRequest)(nil),                              // 101: identity.v1.UpdateProfileRequest
+	(*UpdateProfileResponse)(nil),                             // 102: identity.v1.UpdateProfileResponse
+	(*ChangePasswordRequest)(nil),                             // 103: identity.v1.ChangePasswordRequest
+	(*ChangePasswordResponse)(nil),                            // 104: identity.v1.ChangePasswordResponse
+	(*DeleteMyAccountRequest)(nil),                            // 105: identity.v1.DeleteMyAccountRequest
+	(*DeleteMyAccountResponse)(nil),                           // 106: identity.v1.DeleteMyAccountResponse
+	(*CancelAccountDeletionRequest)(nil),                      // 107: identity.v1.CancelAccountDeletionRequest
+	(*CancelAccountDeletionResponse)(nil),                     // 108: identity.v1.CancelAccountDeletionResponse
+	(*ExportMyDataRequest)(nil),                               // 109: identity.v1.ExportMyDataRequest
+	(*ExportMyDataResponse)(nil),                              // 110: identity.v1.ExportMyDataResponse
+	(*RequestPasswordResetRequest)(nil),                       // 111: identity.v1.RequestPasswordResetRequest
+	(*RequestPasswordResetResponse)(nil),                      // 112: identity.v1.RequestPasswordResetResponse
+	(*ConfirmPasswordResetRequest)(nil),                       // 113: identity.v1.ConfirmPasswordResetRequest
+	(*ConfirmPasswordResetResponse)(nil),                      // 114: identity.v1.ConfirmPasswordResetResponse
+	(*SendEmailVerificationRequest)(nil),                      // 115: identity.v1.SendEmailVerificationRequest
+	(*SendEmailVerificationResponse)(nil),                     // 116: identity.v1.SendEmailVerificationResponse
+	(*VerifyEmailRequest)(nil),                                // 117: identity.v1.VerifyEmailRequest
+	(*VerifyEmailResponse)(nil),                               // 118: identity.v1.VerifyEmailResponse
+	(*RequestEmailChangeRequest)(nil),                         // 119: identity.v1.RequestEmailChangeRequest
+	(*RequestEmailChangeResponse)(nil),                        // 120: identity.v1.RequestEmailChangeResponse
+	(*ConfirmEmailChangeRequest)(nil),                         // 121: identity.v1.ConfirmEmailChangeRequest
+	(*ConfirmEmailChangeResponse)(nil),                        // 122: identity.v1.ConfirmEmailChangeResponse
+	(*IdentityVerification)(nil),                              // 123: identity.v1.IdentityVerification
+	(*BeginIdentityVerificationRequest)(nil),                  // 124: identity.v1.BeginIdentityVerificationRequest
+	(*BeginIdentityVerificationResponse)(nil),                 // 125: identity.v1.BeginIdentityVerificationResponse
+	(*GetIdentityVerificationStatusRequest)(nil),              // 126: identity.v1.GetIdentityVerificationStatusRequest
+	(*GetIdentityVerificationStatusResponse)(nil),             // 127: identity.v1.GetIdentityVerificationStatusResponse
+	(*ConsentRecord)(nil),                                     // 128: identity.v1.ConsentRecord
+	(*SetAccountMarketRequest)(nil),                           // 129: identity.v1.SetAccountMarketRequest
+	(*SetAccountMarketResponse)(nil),                          // 130: identity.v1.SetAccountMarketResponse
+	(*GrantParentalConsentRequest)(nil),                       // 131: identity.v1.GrantParentalConsentRequest
+	(*GrantParentalConsentResponse)(nil),                      // 132: identity.v1.GrantParentalConsentResponse
+	(*RevokeParentalConsentRequest)(nil),                      // 133: identity.v1.RevokeParentalConsentRequest
+	(*RevokeParentalConsentResponse)(nil),                     // 134: identity.v1.RevokeParentalConsentResponse
+	(*CreateNonHumanIdentityRequest)(nil),                     // 135: identity.v1.CreateNonHumanIdentityRequest
+	(*CreateNonHumanIdentityResponse)(nil),                    // 136: identity.v1.CreateNonHumanIdentityResponse
+	(*ListNonHumanIdentitiesRequest)(nil),                     // 137: identity.v1.ListNonHumanIdentitiesRequest
+	(*ListNonHumanIdentitiesResponse)(nil),                    // 138: identity.v1.ListNonHumanIdentitiesResponse
+	(*UpdateNonHumanIdentityRequest)(nil),                     // 139: identity.v1.UpdateNonHumanIdentityRequest
+	(*UpdateNonHumanIdentityResponse)(nil),                    // 140: identity.v1.UpdateNonHumanIdentityResponse
+	(*TransferNonHumanIdentityRequest)(nil),                   // 141: identity.v1.TransferNonHumanIdentityRequest
+	(*TransferNonHumanIdentityResponse)(nil),                  // 142: identity.v1.TransferNonHumanIdentityResponse
+	(*AcceptNonHumanIdentityTransferRequest)(nil),             // 143: identity.v1.AcceptNonHumanIdentityTransferRequest
+	(*AcceptNonHumanIdentityTransferResponse)(nil),            // 144: identity.v1.AcceptNonHumanIdentityTransferResponse
+	(*DeclineNonHumanIdentityTransferRequest)(nil),            // 145: identity.v1.DeclineNonHumanIdentityTransferRequest
+	(*DeclineNonHumanIdentityTransferResponse)(nil),           // 146: identity.v1.DeclineNonHumanIdentityTransferResponse
+	(*CancelNonHumanIdentityTransferRequest)(nil),             // 147: identity.v1.CancelNonHumanIdentityTransferRequest
+	(*CancelNonHumanIdentityTransferResponse)(nil),            // 148: identity.v1.CancelNonHumanIdentityTransferResponse
+	(*ListIncomingNonHumanIdentityTransfersRequest)(nil),      // 149: identity.v1.ListIncomingNonHumanIdentityTransfersRequest
+	(*ListIncomingNonHumanIdentityTransfersResponse)(nil),     // 150: identity.v1.ListIncomingNonHumanIdentityTransfersResponse
+	(*DeactivateNonHumanIdentityRequest)(nil),                 // 151: identity.v1.DeactivateNonHumanIdentityRequest
+	(*DeactivateNonHumanIdentityResponse)(nil),                // 152: identity.v1.DeactivateNonHumanIdentityResponse
+	(*ReactivateNonHumanIdentityRequest)(nil),                 // 153: identity.v1.ReactivateNonHumanIdentityRequest
+	(*ReactivateNonHumanIdentityResponse)(nil),                // 154: identity.v1.ReactivateNonHumanIdentityResponse
+	(*DeleteNonHumanIdentityRequest)(nil),                     // 155: identity.v1.DeleteNonHumanIdentityRequest
+	(*DeleteNonHumanIdentityResponse)(nil),                    // 156: identity.v1.DeleteNonHumanIdentityResponse
+	(*ListManagedChildrenRequest)(nil),                        // 157: identity.v1.ListManagedChildrenRequest
+	(*ListManagedChildrenResponse)(nil),                       // 158: identity.v1.ListManagedChildrenResponse
+	(*GetGuardiansRequest)(nil),                               // 159: identity.v1.GetGuardiansRequest
+	(*GetGuardiansResponse)(nil),                              // 160: identity.v1.GetGuardiansResponse
+	(*CreateManagedChildAccountRequest)(nil),                  // 161: identity.v1.CreateManagedChildAccountRequest
+	(*CreateManagedChildAccountResponse)(nil),                 // 162: identity.v1.CreateManagedChildAccountResponse
+	(*GetManagedChildProfileRequest)(nil),                     // 163: identity.v1.GetManagedChildProfileRequest
+	(*GetManagedChildProfileResponse)(nil),                    // 164: identity.v1.GetManagedChildProfileResponse
+	(*SetManagedChildPasswordRequest)(nil),                    // 165: identity.v1.SetManagedChildPasswordRequest
+	(*SetManagedChildPasswordResponse)(nil),                   // 166: identity.v1.SetManagedChildPasswordResponse
+	(*SetManagedChildUsernameRequest)(nil),                    // 167: identity.v1.SetManagedChildUsernameRequest
+	(*SetManagedChildUsernameResponse)(nil),                   // 168: identity.v1.SetManagedChildUsernameResponse
+	(*RevokeManagedChildSessionsRequest)(nil),                 // 169: identity.v1.RevokeManagedChildSessionsRequest
+	(*RevokeManagedChildSessionsResponse)(nil),                // 170: identity.v1.RevokeManagedChildSessionsResponse
+	(*DeactivateManagedChildAccountRequest)(nil),              // 171: identity.v1.DeactivateManagedChildAccountRequest
+	(*DeactivateManagedChildAccountResponse)(nil),             // 172: identity.v1.DeactivateManagedChildAccountResponse
+	(*ReactivateManagedChildAccountRequest)(nil),              // 173: identity.v1.ReactivateManagedChildAccountRequest
+	(*ReactivateManagedChildAccountResponse)(nil),             // 174: identity.v1.ReactivateManagedChildAccountResponse
+	(*DeleteManagedChildAccountRequest)(nil),                  // 175: identity.v1.DeleteManagedChildAccountRequest
+	(*DeleteManagedChildAccountResponse)(nil),                 // 176: identity.v1.DeleteManagedChildAccountResponse
+	(*AdminHelpRequest)(nil),                                  // 177: identity.v1.AdminHelpRequest
+	(*RequestAdminHelpRequest)(nil),                           // 178: identity.v1.RequestAdminHelpRequest
+	(*RequestAdminHelpResponse)(nil),                          // 179: identity.v1.RequestAdminHelpResponse
+	(*ListHelpRequestsRequest)(nil),                           // 180: identity.v1.ListHelpRequestsRequest
+	(*ListHelpRequestsResponse)(nil),                          // 181: identity.v1.ListHelpRequestsResponse
+	(*ResolveHelpRequestRequest)(nil),                         // 182: identity.v1.ResolveHelpRequestRequest
+	(*ResolveHelpRequestResponse)(nil),                        // 183: identity.v1.ResolveHelpRequestResponse
+	(*PasskeyCredentialInfo)(nil),                             // 184: identity.v1.PasskeyCredentialInfo
+	(*BeginPasskeyEligibilityVerificationRequest)(nil),        // 185: identity.v1.BeginPasskeyEligibilityVerificationRequest
+	(*BeginPasskeyEligibilityVerificationResponse)(nil),       // 186: identity.v1.BeginPasskeyEligibilityVerificationResponse
+	(*CompletePasskeyEligibilityVerificationRequest)(nil),     // 187: identity.v1.CompletePasskeyEligibilityVerificationRequest
+	(*CompletePasskeyEligibilityVerificationResponse)(nil),    // 188: identity.v1.CompletePasskeyEligibilityVerificationResponse
+	(*BeginPasskeyRegistrationRequest)(nil),                   // 189: identity.v1.BeginPasskeyRegistrationRequest
+	(*BeginPasskeyRegistrationResponse)(nil),                  // 190: identity.v1.BeginPasskeyRegistrationResponse
+	(*CompletePasskeyRegistrationRequest)(nil),                // 191: identity.v1.CompletePasskeyRegistrationRequest
+	(*CompletePasskeyRegistrationResponse)(nil),               // 192: identity.v1.CompletePasskeyRegistrationResponse
+	(*BeginPasskeyLoginRequest)(nil),                          // 193: identity.v1.BeginPasskeyLoginRequest
+	(*BeginPasskeyLoginResponse)(nil),                         // 194: identity.v1.BeginPasskeyLoginResponse
+	(*CompletePasskeyLoginRequest)(nil),                       // 195: identity.v1.CompletePasskeyLoginRequest
+	(*CompletePasskeyLoginResponse)(nil),                      // 196: identity.v1.CompletePasskeyLoginResponse
+	(*BeginPasskeySignupRequest)(nil),                         // 197: identity.v1.BeginPasskeySignupRequest
+	(*BeginPasskeySignupResponse)(nil),                        // 198: identity.v1.BeginPasskeySignupResponse
+	(*CompletePasskeySignupRequest)(nil),                      // 199: identity.v1.CompletePasskeySignupRequest
+	(*CompletePasskeySignupResponse)(nil),                     // 200: identity.v1.CompletePasskeySignupResponse
+	(*ListPasskeysRequest)(nil),                               // 201: identity.v1.ListPasskeysRequest
+	(*ListPasskeysResponse)(nil),                              // 202: identity.v1.ListPasskeysResponse
+	(*DeletePasskeyRequest)(nil),                              // 203: identity.v1.DeletePasskeyRequest
+	(*DeletePasskeyResponse)(nil),                             // 204: identity.v1.DeletePasskeyResponse
+	(*InitiateQrLoginRequest)(nil),                            // 205: identity.v1.InitiateQrLoginRequest
+	(*InitiateQrLoginResponse)(nil),                           // 206: identity.v1.InitiateQrLoginResponse
+	(*GetQrLoginSessionRequest)(nil),                          // 207: identity.v1.GetQrLoginSessionRequest
+	(*GetQrLoginSessionResponse)(nil),                         // 208: identity.v1.GetQrLoginSessionResponse
+	(*ApproveQrLoginRequest)(nil),                             // 209: identity.v1.ApproveQrLoginRequest
+	(*ApproveQrLoginResponse)(nil),                            // 210: identity.v1.ApproveQrLoginResponse
+	(*PollQrLoginRequest)(nil),                                // 211: identity.v1.PollQrLoginRequest
+	(*PollQrLoginResponse)(nil),                               // 212: identity.v1.PollQrLoginResponse
+	(*BeginTotpSetupRequest)(nil),                             // 213: identity.v1.BeginTotpSetupRequest
+	(*BeginTotpSetupResponse)(nil),                            // 214: identity.v1.BeginTotpSetupResponse
+	(*VerifyTotpSetupRequest)(nil),                            // 215: identity.v1.VerifyTotpSetupRequest
+	(*VerifyTotpSetupResponse)(nil),                           // 216: identity.v1.VerifyTotpSetupResponse
+	(*DisableTotpRequest)(nil),                                // 217: identity.v1.DisableTotpRequest
+	(*DisableTotpResponse)(nil),                               // 218: identity.v1.DisableTotpResponse
+	(*VerifyTotpRequest)(nil),                                 // 219: identity.v1.VerifyTotpRequest
+	(*VerifyTotpResponse)(nil),                                // 220: identity.v1.VerifyTotpResponse
+	(*RegenerateRecoveryCodesRequest)(nil),                    // 221: identity.v1.RegenerateRecoveryCodesRequest
+	(*RegenerateRecoveryCodesResponse)(nil),                   // 222: identity.v1.RegenerateRecoveryCodesResponse
+	(*Session)(nil),                                           // 223: identity.v1.Session
+	(*ListMySessionsRequest)(nil),                             // 224: identity.v1.ListMySessionsRequest
+	(*ListMySessionsResponse)(nil),                            // 225: identity.v1.ListMySessionsResponse
+	(*RevokeSessionRequest)(nil),                              // 226: identity.v1.RevokeSessionRequest
+	(*RevokeSessionResponse)(nil),                             // 227: identity.v1.RevokeSessionResponse
+	(*RevokeAllSessionsRequest)(nil),                          // 228: identity.v1.RevokeAllSessionsRequest
+	(*RevokeAllSessionsResponse)(nil),                         // 229: identity.v1.RevokeAllSessionsResponse
+	(*SignOutEverywhereRequest)(nil),                          // 230: identity.v1.SignOutEverywhereRequest
+	(*SignOutEverywhereResponse)(nil),                         // 231: identity.v1.SignOutEverywhereResponse
+	(*AuditEvent)(nil),                                        // 232: identity.v1.AuditEvent
+	(*ListAuditEventsRequest)(nil),                            // 233: identity.v1.ListAuditEventsRequest
+	(*ListAuditEventsResponse)(nil),                           // 234: identity.v1.ListAuditEventsResponse
+	(*InviteUserRequest)(nil),                                 // 235: identity.v1.InviteUserRequest
+	(*InviteUserResponse)(nil),                                // 236: identity.v1.InviteUserResponse
+	(*AcceptInvitationRequest)(nil),                           // 237: identity.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),                          // 238: identity.v1.AcceptInvitationResponse
+	(*DeactivateUserRequest)(nil),                             // 239: identity.v1.DeactivateUserRequest
+	(*DeactivateUserResponse)(nil),                            // 240: identity.v1.DeactivateUserResponse
+	(*ReactivateUserRequest)(nil),                             // 241: identity.v1.ReactivateUserRequest
+	(*ReactivateUserResponse)(nil),                            // 242: identity.v1.ReactivateUserResponse
+	(*ResetUserPasswordRequest)(nil),                          // 243: identity.v1.ResetUserPasswordRequest
+	(*ResetUserPasswordResponse)(nil),                         // 244: identity.v1.ResetUserPasswordResponse
+	(*SetUserQuotaRequest)(nil),                               // 245: identity.v1.SetUserQuotaRequest
+	(*SetUserQuotaResponse)(nil),                              // 246: identity.v1.SetUserQuotaResponse
+	(*Domain)(nil),                                            // 247: identity.v1.Domain
+	(*CreateDomainRequest)(nil),                               // 248: identity.v1.CreateDomainRequest
+	(*CreateDomainResponse)(nil),                              // 249: identity.v1.CreateDomainResponse
+	(*VerifyDomainRequest)(nil),                               // 250: identity.v1.VerifyDomainRequest
+	(*VerifyDomainResponse)(nil),                              // 251: identity.v1.VerifyDomainResponse
+	(*ListTenantDomainsRequest)(nil),                          // 252: identity.v1.ListTenantDomainsRequest
+	(*ListTenantDomainsResponse)(nil),                         // 253: identity.v1.ListTenantDomainsResponse
+	(*SetDomainJoinRequest)(nil),                              // 254: identity.v1.SetDomainJoinRequest
+	(*SetDomainJoinResponse)(nil),                             // 255: identity.v1.SetDomainJoinResponse
+	(*TenantMembership)(nil),                                  // 256: identity.v1.TenantMembership
+	(*TenantInvitation)(nil),                                  // 257: identity.v1.TenantInvitation
+	(*CreateTenantInvitationRequest)(nil),                     // 258: identity.v1.CreateTenantInvitationRequest
+	(*ManagedAccountRefusedDetails)(nil),                      // 259: identity.v1.ManagedAccountRefusedDetails
+	(*CheckManagedAddressesRequest)(nil),                      // 260: identity.v1.CheckManagedAddressesRequest
+	(*ManagedAddress)(nil),                                    // 261: identity.v1.ManagedAddress
+	(*CheckManagedAddressesResponse)(nil),                     // 262: identity.v1.CheckManagedAddressesResponse
+	(*ManagedAddressCheck)(nil),                               // 263: identity.v1.ManagedAddressCheck
+	(*CreateTenantInvitationResponse)(nil),                    // 264: identity.v1.CreateTenantInvitationResponse
+	(*GetTenantInvitationRequest)(nil),                        // 265: identity.v1.GetTenantInvitationRequest
+	(*GetTenantInvitationResponse)(nil),                       // 266: identity.v1.GetTenantInvitationResponse
+	(*SignUpWithTenantInvitationRequest)(nil),                 // 267: identity.v1.SignUpWithTenantInvitationRequest
+	(*SignUpWithTenantInvitationResponse)(nil),                // 268: identity.v1.SignUpWithTenantInvitationResponse
+	(*AcceptTenantInvitationRequest)(nil),                     // 269: identity.v1.AcceptTenantInvitationRequest
+	(*AcceptTenantInvitationResponse)(nil),                    // 270: identity.v1.AcceptTenantInvitationResponse
+	(*ListTenantInvitationsRequest)(nil),                      // 271: identity.v1.ListTenantInvitationsRequest
+	(*ListTenantInvitationsResponse)(nil),                     // 272: identity.v1.ListTenantInvitationsResponse
+	(*RevokeTenantInvitationRequest)(nil),                     // 273: identity.v1.RevokeTenantInvitationRequest
+	(*RevokeTenantInvitationResponse)(nil),                    // 274: identity.v1.RevokeTenantInvitationResponse
+	(*ListTenantMembersRequest)(nil),                          // 275: identity.v1.ListTenantMembersRequest
+	(*ResetManagedAccountRequest)(nil),                        // 276: identity.v1.ResetManagedAccountRequest
+	(*ResetManagedAccountResponse)(nil),                       // 277: identity.v1.ResetManagedAccountResponse
+	(*ListTenantMembersResponse)(nil),                         // 278: identity.v1.ListTenantMembersResponse
+	(*RemoveTenantMemberRequest)(nil),                         // 279: identity.v1.RemoveTenantMemberRequest
+	(*RemoveTenantMemberResponse)(nil),                        // 280: identity.v1.RemoveTenantMemberResponse
+	(*SuspendTenantMemberRequest)(nil),                        // 281: identity.v1.SuspendTenantMemberRequest
+	(*SuspendTenantMemberResponse)(nil),                       // 282: identity.v1.SuspendTenantMemberResponse
+	(*RestoreTenantMemberRequest)(nil),                        // 283: identity.v1.RestoreTenantMemberRequest
+	(*RestoreTenantMemberResponse)(nil),                       // 284: identity.v1.RestoreTenantMemberResponse
+	(*TransferTenantOwnershipRequest)(nil),                    // 285: identity.v1.TransferTenantOwnershipRequest
+	(*TransferTenantOwnershipResponse)(nil),                   // 286: identity.v1.TransferTenantOwnershipResponse
+	(*SetTenantMemberRoleRequest)(nil),                        // 287: identity.v1.SetTenantMemberRoleRequest
+	(*SetTenantMemberRoleResponse)(nil),                       // 288: identity.v1.SetTenantMemberRoleResponse
+	(*ListJoinableTenantsRequest)(nil),                        // 289: identity.v1.ListJoinableTenantsRequest
+	(*JoinableTenant)(nil),                                    // 290: identity.v1.JoinableTenant
+	(*ListJoinableTenantsResponse)(nil),                       // 291: identity.v1.ListJoinableTenantsResponse
+	(*JoinTenantByDomainRequest)(nil),                         // 292: identity.v1.JoinTenantByDomainRequest
+	(*JoinTenantByDomainResponse)(nil),                        // 293: identity.v1.JoinTenantByDomainResponse
+	(*CreateTenantRequest)(nil),                               // 294: identity.v1.CreateTenantRequest
+	(*CreateTenantResponse)(nil),                              // 295: identity.v1.CreateTenantResponse
+	(*UserTenant)(nil),                                        // 296: identity.v1.UserTenant
+	(*ListMyTenantsRequest)(nil),                              // 297: identity.v1.ListMyTenantsRequest
+	(*ListMyTenantsResponse)(nil),                             // 298: identity.v1.ListMyTenantsResponse
+	(*AdminCreateProjectRequest)(nil),                         // 299: identity.v1.AdminCreateProjectRequest
+	(*AdminCreateProjectResponse)(nil),                        // 300: identity.v1.AdminCreateProjectResponse
+	(*AdminCreateProjectCredentialRequest)(nil),               // 301: identity.v1.AdminCreateProjectCredentialRequest
+	(*AdminCreateProjectCredentialResponse)(nil),              // 302: identity.v1.AdminCreateProjectCredentialResponse
+	(*AdminRevokeProjectCredentialRequest)(nil),               // 303: identity.v1.AdminRevokeProjectCredentialRequest
+	(*AdminRevokeProjectCredentialResponse)(nil),              // 304: identity.v1.AdminRevokeProjectCredentialResponse
+	(*AdminAddProjectAuthDomainRequest)(nil),                  // 305: identity.v1.AdminAddProjectAuthDomainRequest
+	(*AdminAddProjectAuthDomainResponse)(nil),                 // 306: identity.v1.AdminAddProjectAuthDomainResponse
+	(*ProjectAuthDomain)(nil),                                 // 307: identity.v1.ProjectAuthDomain
+	(*AddProjectAuthDomainRequest)(nil),                       // 308: identity.v1.AddProjectAuthDomainRequest
+	(*AddProjectAuthDomainResponse)(nil),                      // 309: identity.v1.AddProjectAuthDomainResponse
+	(*VerifyProjectAuthDomainRequest)(nil),                    // 310: identity.v1.VerifyProjectAuthDomainRequest
+	(*VerifyProjectAuthDomainResponse)(nil),                   // 311: identity.v1.VerifyProjectAuthDomainResponse
+	(*ListProjectAuthDomainsRequest)(nil),                     // 312: identity.v1.ListProjectAuthDomainsRequest
+	(*ListProjectAuthDomainsResponse)(nil),                    // 313: identity.v1.ListProjectAuthDomainsResponse
+	(*SetPrimaryAuthDomainRequest)(nil),                       // 314: identity.v1.SetPrimaryAuthDomainRequest
+	(*SetPrimaryAuthDomainResponse)(nil),                      // 315: identity.v1.SetPrimaryAuthDomainResponse
+	(*AdminCreateTenantRequest)(nil),                          // 316: identity.v1.AdminCreateTenantRequest
+	(*AdminCreateTenantResponse)(nil),                         // 317: identity.v1.AdminCreateTenantResponse
+	(*AdminAddTenantAdminRequest)(nil),                        // 318: identity.v1.AdminAddTenantAdminRequest
+	(*AdminAddTenantAdminResponse)(nil),                       // 319: identity.v1.AdminAddTenantAdminResponse
+	(*AdminAddTenantMemberRequest)(nil),                       // 320: identity.v1.AdminAddTenantMemberRequest
+	(*AdminAddTenantMemberResponse)(nil),                      // 321: identity.v1.AdminAddTenantMemberResponse
+	(*Tenant)(nil),                                            // 322: identity.v1.Tenant
+	(*AdminGetTenantRequest)(nil),                             // 323: identity.v1.AdminGetTenantRequest
+	(*AdminGetTenantResponse)(nil),                            // 324: identity.v1.AdminGetTenantResponse
+	(*AdminListTenantsRequest)(nil),                           // 325: identity.v1.AdminListTenantsRequest
+	(*AdminListTenantsResponse)(nil),                          // 326: identity.v1.AdminListTenantsResponse
+	(*AdminSuspendTenantRequest)(nil),                         // 327: identity.v1.AdminSuspendTenantRequest
+	(*AdminSuspendTenantResponse)(nil),                        // 328: identity.v1.AdminSuspendTenantResponse
+	(*AdminRestoreTenantRequest)(nil),                         // 329: identity.v1.AdminRestoreTenantRequest
+	(*AdminRestoreTenantResponse)(nil),                        // 330: identity.v1.AdminRestoreTenantResponse
+	(*AdminRecoverTenantOwnershipRequest)(nil),                // 331: identity.v1.AdminRecoverTenantOwnershipRequest
+	(*AdminRecoverTenantOwnershipResponse)(nil),               // 332: identity.v1.AdminRecoverTenantOwnershipResponse
+	(*CreateFirstPlatformAdminRequest)(nil),                   // 333: identity.v1.CreateFirstPlatformAdminRequest
+	(*CreateFirstPlatformAdminResponse)(nil),                  // 334: identity.v1.CreateFirstPlatformAdminResponse
+	(*AdminGrantPlatformAdminRequest)(nil),                    // 335: identity.v1.AdminGrantPlatformAdminRequest
+	(*AdminGrantPlatformAdminResponse)(nil),                   // 336: identity.v1.AdminGrantPlatformAdminResponse
+	(*AdminRevokePlatformAdminRequest)(nil),                   // 337: identity.v1.AdminRevokePlatformAdminRequest
+	(*AdminRevokePlatformAdminResponse)(nil),                  // 338: identity.v1.AdminRevokePlatformAdminResponse
+	(*AdminListPlatformAdminsRequest)(nil),                    // 339: identity.v1.AdminListPlatformAdminsRequest
+	(*PlatformAdmin)(nil),                                     // 340: identity.v1.PlatformAdmin
+	(*AdminListPlatformAdminsResponse)(nil),                   // 341: identity.v1.AdminListPlatformAdminsResponse
+	(*LoginPolicy)(nil),                                       // 342: identity.v1.LoginPolicy
+	(*UpsertLoginPolicyRequest)(nil),                          // 343: identity.v1.UpsertLoginPolicyRequest
+	(*UpsertLoginPolicyResponse)(nil),                         // 344: identity.v1.UpsertLoginPolicyResponse
+	(*GetLoginPolicyRequest)(nil),                             // 345: identity.v1.GetLoginPolicyRequest
+	(*GetLoginPolicyResponse)(nil),                            // 346: identity.v1.GetLoginPolicyResponse
+	(*DeleteLoginPolicyRequest)(nil),                          // 347: identity.v1.DeleteLoginPolicyRequest
+	(*DeleteLoginPolicyResponse)(nil),                         // 348: identity.v1.DeleteLoginPolicyResponse
+	(*UpsertProjectConfigRequest)(nil),                        // 349: identity.v1.UpsertProjectConfigRequest
+	(*UpsertProjectConfigResponse)(nil),                       // 350: identity.v1.UpsertProjectConfigResponse
+	(*GetProjectConfigRequest)(nil),                           // 351: identity.v1.GetProjectConfigRequest
+	(*GetProjectConfigResponse)(nil),                          // 352: identity.v1.GetProjectConfigResponse
+	(*AdminDescribeProjectSettingsRequest)(nil),               // 353: identity.v1.AdminDescribeProjectSettingsRequest
+	(*AdminDescribeProjectSettingsResponse)(nil),              // 354: identity.v1.AdminDescribeProjectSettingsResponse
+	(*ProjectSettingsSection)(nil),                            // 355: identity.v1.ProjectSettingsSection
+	(*ProjectSettingKey)(nil),                                 // 356: identity.v1.ProjectSettingKey
+	(*ProjectSettingDescriptor)(nil),                          // 357: identity.v1.ProjectSettingDescriptor
+	(*AdminGetServerSettingsRequest)(nil),                     // 358: identity.v1.AdminGetServerSettingsRequest
+	(*AdminGetServerSettingsResponse)(nil),                    // 359: identity.v1.AdminGetServerSettingsResponse
+	(*ServerSetting)(nil),                                     // 360: identity.v1.ServerSetting
+	(*AdminListProjectsRequest)(nil),                          // 361: identity.v1.AdminListProjectsRequest
+	(*AdminListProjectsResponse)(nil),                         // 362: identity.v1.AdminListProjectsResponse
+	(*AdminProjectSummary)(nil),                               // 363: identity.v1.AdminProjectSummary
+	(*ConsoleProject)(nil),                                    // 364: identity.v1.ConsoleProject
+	(*CreateProjectRequest)(nil),                              // 365: identity.v1.CreateProjectRequest
+	(*CreateProjectResponse)(nil),                             // 366: identity.v1.CreateProjectResponse
+	(*ListMyProjectsRequest)(nil),                             // 367: identity.v1.ListMyProjectsRequest
+	(*ListMyProjectsResponse)(nil),                            // 368: identity.v1.ListMyProjectsResponse
+	(*GetProjectSettingsRequest)(nil),                         // 369: identity.v1.GetProjectSettingsRequest
+	(*GetProjectSettingsResponse)(nil),                        // 370: identity.v1.GetProjectSettingsResponse
+	(*UpdateProjectSettingsRequest)(nil),                      // 371: identity.v1.UpdateProjectSettingsRequest
+	(*UpdateProjectSettingsResponse)(nil),                     // 372: identity.v1.UpdateProjectSettingsResponse
+	(*ProjectUser)(nil),                                       // 373: identity.v1.ProjectUser
+	(*ListProjectUsersRequest)(nil),                           // 374: identity.v1.ListProjectUsersRequest
+	(*ListProjectUsersResponse)(nil),                          // 375: identity.v1.ListProjectUsersResponse
+	(*GetProjectUserRequest)(nil),                             // 376: identity.v1.GetProjectUserRequest
+	(*GetProjectUserResponse)(nil),                            // 377: identity.v1.GetProjectUserResponse
+	(*InviteProjectUserRequest)(nil),                          // 378: identity.v1.InviteProjectUserRequest
+	(*InviteProjectUserResponse)(nil),                         // 379: identity.v1.InviteProjectUserResponse
+	(*DeactivateProjectUserRequest)(nil),                      // 380: identity.v1.DeactivateProjectUserRequest
+	(*DeactivateProjectUserResponse)(nil),                     // 381: identity.v1.DeactivateProjectUserResponse
+	(*ReactivateProjectUserRequest)(nil),                      // 382: identity.v1.ReactivateProjectUserRequest
+	(*ReactivateProjectUserResponse)(nil),                     // 383: identity.v1.ReactivateProjectUserResponse
+	(*DeleteProjectUserRequest)(nil),                          // 384: identity.v1.DeleteProjectUserRequest
+	(*DeleteProjectUserResponse)(nil),                         // 385: identity.v1.DeleteProjectUserResponse
+	(*SendProjectUserPasswordResetRequest)(nil),               // 386: identity.v1.SendProjectUserPasswordResetRequest
+	(*SendProjectUserPasswordResetResponse)(nil),              // 387: identity.v1.SendProjectUserPasswordResetResponse
+	(*SetProjectUserRoleRequest)(nil),                         // 388: identity.v1.SetProjectUserRoleRequest
+	(*SetProjectUserRoleResponse)(nil),                        // 389: identity.v1.SetProjectUserRoleResponse
+	(*ListProjectNonHumanIdentitiesRequest)(nil),              // 390: identity.v1.ListProjectNonHumanIdentitiesRequest
+	(*ListProjectNonHumanIdentitiesResponse)(nil),             // 391: identity.v1.ListProjectNonHumanIdentitiesResponse
+	(*GetProjectNonHumanIdentityRequest)(nil),                 // 392: identity.v1.GetProjectNonHumanIdentityRequest
+	(*GetProjectNonHumanIdentityResponse)(nil),                // 393: identity.v1.GetProjectNonHumanIdentityResponse
+	(*CreateProjectNonHumanIdentityRequest)(nil),              // 394: identity.v1.CreateProjectNonHumanIdentityRequest
+	(*CreateProjectNonHumanIdentityResponse)(nil),             // 395: identity.v1.CreateProjectNonHumanIdentityResponse
+	(*UpdateProjectNonHumanIdentityRequest)(nil),              // 396: identity.v1.UpdateProjectNonHumanIdentityRequest
+	(*UpdateProjectNonHumanIdentityResponse)(nil),             // 397: identity.v1.UpdateProjectNonHumanIdentityResponse
+	(*DeactivateProjectNonHumanIdentityRequest)(nil),          // 398: identity.v1.DeactivateProjectNonHumanIdentityRequest
+	(*DeactivateProjectNonHumanIdentityResponse)(nil),         // 399: identity.v1.DeactivateProjectNonHumanIdentityResponse
+	(*ReactivateProjectNonHumanIdentityRequest)(nil),          // 400: identity.v1.ReactivateProjectNonHumanIdentityRequest
+	(*ReactivateProjectNonHumanIdentityResponse)(nil),         // 401: identity.v1.ReactivateProjectNonHumanIdentityResponse
+	(*DeleteProjectNonHumanIdentityRequest)(nil),              // 402: identity.v1.DeleteProjectNonHumanIdentityRequest
+	(*DeleteProjectNonHumanIdentityResponse)(nil),             // 403: identity.v1.DeleteProjectNonHumanIdentityResponse
+	(*TransferProjectNonHumanIdentityRequest)(nil),            // 404: identity.v1.TransferProjectNonHumanIdentityRequest
+	(*TransferProjectNonHumanIdentityResponse)(nil),           // 405: identity.v1.TransferProjectNonHumanIdentityResponse
+	(*AddProjectNonHumanIdentityKeyRequest)(nil),              // 406: identity.v1.AddProjectNonHumanIdentityKeyRequest
+	(*AddProjectNonHumanIdentityKeyResponse)(nil),             // 407: identity.v1.AddProjectNonHumanIdentityKeyResponse
+	(*ListProjectNonHumanIdentityKeysRequest)(nil),            // 408: identity.v1.ListProjectNonHumanIdentityKeysRequest
+	(*ListProjectNonHumanIdentityKeysResponse)(nil),           // 409: identity.v1.ListProjectNonHumanIdentityKeysResponse
+	(*RevokeProjectNonHumanIdentityKeyRequest)(nil),           // 410: identity.v1.RevokeProjectNonHumanIdentityKeyRequest
+	(*RevokeProjectNonHumanIdentityKeyResponse)(nil),          // 411: identity.v1.RevokeProjectNonHumanIdentityKeyResponse
+	(*ListProjectNonHumanIdentitySessionsRequest)(nil),        // 412: identity.v1.ListProjectNonHumanIdentitySessionsRequest
+	(*ListProjectNonHumanIdentitySessionsResponse)(nil),       // 413: identity.v1.ListProjectNonHumanIdentitySessionsResponse
+	(*RevokeProjectNonHumanIdentitySessionsRequest)(nil),      // 414: identity.v1.RevokeProjectNonHumanIdentitySessionsRequest
+	(*RevokeProjectNonHumanIdentitySessionsResponse)(nil),     // 415: identity.v1.RevokeProjectNonHumanIdentitySessionsResponse
+	(*SetProjectNonHumanIdentityRoleRequest)(nil),             // 416: identity.v1.SetProjectNonHumanIdentityRoleRequest
+	(*SetProjectNonHumanIdentityRoleResponse)(nil),            // 417: identity.v1.SetProjectNonHumanIdentityRoleResponse
+	(*SetProjectNonHumanIdentityAllowedNetworksRequest)(nil),  // 418: identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest
+	(*SetProjectNonHumanIdentityAllowedNetworksResponse)(nil), // 419: identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse
+	(*SuspendProjectNonHumanIdentitiesRequest)(nil),           // 420: identity.v1.SuspendProjectNonHumanIdentitiesRequest
+	(*SuspendProjectNonHumanIdentitiesResponse)(nil),          // 421: identity.v1.SuspendProjectNonHumanIdentitiesResponse
+	(*ProjectMember)(nil),                                     // 422: identity.v1.ProjectMember
+	(*PendingProjectOwner)(nil),                               // 423: identity.v1.PendingProjectOwner
+	(*AdminAppointProjectOwnerRequest)(nil),                   // 424: identity.v1.AdminAppointProjectOwnerRequest
+	(*AdminAppointProjectOwnerResponse)(nil),                  // 425: identity.v1.AdminAppointProjectOwnerResponse
+	(*AdminListProjectMembersRequest)(nil),                    // 426: identity.v1.AdminListProjectMembersRequest
+	(*AdminListProjectMembersResponse)(nil),                   // 427: identity.v1.AdminListProjectMembersResponse
+	(*AdminRemoveProjectMemberRequest)(nil),                   // 428: identity.v1.AdminRemoveProjectMemberRequest
+	(*AdminRemoveProjectMemberResponse)(nil),                  // 429: identity.v1.AdminRemoveProjectMemberResponse
+	(*ProjectOAuthProviderConfig)(nil),                        // 430: identity.v1.ProjectOAuthProviderConfig
+	(*AdminSetProjectOAuthProviderRequest)(nil),               // 431: identity.v1.AdminSetProjectOAuthProviderRequest
+	(*AdminSetProjectOAuthProviderResponse)(nil),              // 432: identity.v1.AdminSetProjectOAuthProviderResponse
+	(*AdminSetProjectAssuranceRequest)(nil),                   // 433: identity.v1.AdminSetProjectAssuranceRequest
+	(*AdminSetProjectAssuranceResponse)(nil),                  // 434: identity.v1.AdminSetProjectAssuranceResponse
+	(*ProjectAssuranceConfig)(nil),                            // 435: identity.v1.ProjectAssuranceConfig
+	(*AdminGetProjectAssuranceRequest)(nil),                   // 436: identity.v1.AdminGetProjectAssuranceRequest
+	(*AdminGetProjectAssuranceResponse)(nil),                  // 437: identity.v1.AdminGetProjectAssuranceResponse
+	(*AdminDeleteProjectOAuthProviderRequest)(nil),            // 438: identity.v1.AdminDeleteProjectOAuthProviderRequest
+	(*AdminDeleteProjectOAuthProviderResponse)(nil),           // 439: identity.v1.AdminDeleteProjectOAuthProviderResponse
+	(*ProjectOAuthHostClient)(nil),                            // 440: identity.v1.ProjectOAuthHostClient
+	(*AdminSetProjectOAuthHostClientRequest)(nil),             // 441: identity.v1.AdminSetProjectOAuthHostClientRequest
+	(*AdminSetProjectOAuthHostClientResponse)(nil),            // 442: identity.v1.AdminSetProjectOAuthHostClientResponse
+	(*AdminDeleteProjectOAuthHostClientRequest)(nil),          // 443: identity.v1.AdminDeleteProjectOAuthHostClientRequest
+	(*AdminDeleteProjectOAuthHostClientResponse)(nil),         // 444: identity.v1.AdminDeleteProjectOAuthHostClientResponse
+	(*AdminListProjectOAuthProvidersRequest)(nil),             // 445: identity.v1.AdminListProjectOAuthProvidersRequest
+	(*AdminListProjectOAuthProvidersResponse)(nil),            // 446: identity.v1.AdminListProjectOAuthProvidersResponse
+	(*GetManagedChildAuthorizationRequest)(nil),               // 447: identity.v1.GetManagedChildAuthorizationRequest
+	(*GetManagedChildAuthorizationResponse)(nil),              // 448: identity.v1.GetManagedChildAuthorizationResponse
+	(*ClassifyAccountsRequest)(nil),                           // 449: identity.v1.ClassifyAccountsRequest
+	(*ClassifiedAccount)(nil),                                 // 450: identity.v1.ClassifiedAccount
+	(*ClassifyAccountsResponse)(nil),                          // 451: identity.v1.ClassifyAccountsResponse
+	(*LookupUsersRequest)(nil),                                // 452: identity.v1.LookupUsersRequest
+	(*DirectoryUser)(nil),                                     // 453: identity.v1.DirectoryUser
+	(*LookupUsersResponse)(nil),                               // 454: identity.v1.LookupUsersResponse
+	(*MatchTenantMemberPhonesRequest)(nil),                    // 455: identity.v1.MatchTenantMemberPhonesRequest
+	(*MatchTenantMemberPhonesResponse)(nil),                   // 456: identity.v1.MatchTenantMemberPhonesResponse
+	(*CreateAssuranceChallengeRequest)(nil),                   // 457: identity.v1.CreateAssuranceChallengeRequest
+	(*CreateAssuranceChallengeResponse)(nil),                  // 458: identity.v1.CreateAssuranceChallengeResponse
+	(*IssueAssuranceTokenRequest)(nil),                        // 459: identity.v1.IssueAssuranceTokenRequest
+	(*IssueAssuranceTokenResponse)(nil),                       // 460: identity.v1.IssueAssuranceTokenResponse
+	(*RefreshAssuranceTokenRequest)(nil),                      // 461: identity.v1.RefreshAssuranceTokenRequest
+	(*RefreshAssuranceTokenResponse)(nil),                     // 462: identity.v1.RefreshAssuranceTokenResponse
+	(*SignInAnonymouslyRequest)(nil),                          // 463: identity.v1.SignInAnonymouslyRequest
+	(*SignInAnonymouslyResponse)(nil),                         // 464: identity.v1.SignInAnonymouslyResponse
+	(*UpgradeAnonymousAccountRequest)(nil),                    // 465: identity.v1.UpgradeAnonymousAccountRequest
+	(*PasswordCredential)(nil),                                // 466: identity.v1.PasswordCredential
+	(*OAuthCredential)(nil),                                   // 467: identity.v1.OAuthCredential
+	(*UpgradeAnonymousAccountResponse)(nil),                   // 468: identity.v1.UpgradeAnonymousAccountResponse
+	(*LinkedIdentity)(nil),                                    // 469: identity.v1.LinkedIdentity
+	(*ListLinkedIdentitiesRequest)(nil),                       // 470: identity.v1.ListLinkedIdentitiesRequest
+	(*ListLinkedIdentitiesResponse)(nil),                      // 471: identity.v1.ListLinkedIdentitiesResponse
+	(*LinkIdentityRequest)(nil),                               // 472: identity.v1.LinkIdentityRequest
+	(*LinkIdentityResponse)(nil),                              // 473: identity.v1.LinkIdentityResponse
+	(*UnlinkIdentityRequest)(nil),                             // 474: identity.v1.UnlinkIdentityRequest
+	(*UnlinkIdentityResponse)(nil),                            // 475: identity.v1.UnlinkIdentityResponse
+	(*OAuthResourceBounds)(nil),                               // 476: identity.v1.OAuthResourceBounds
+	(*OAuthClientRegistration)(nil),                           // 477: identity.v1.OAuthClientRegistration
+	(*OAuthClient)(nil),                                       // 478: identity.v1.OAuthClient
+	(*CreateOAuthClientRequest)(nil),                          // 479: identity.v1.CreateOAuthClientRequest
+	(*CreateOAuthClientResponse)(nil),                         // 480: identity.v1.CreateOAuthClientResponse
+	(*GetOAuthClientRequest)(nil),                             // 481: identity.v1.GetOAuthClientRequest
+	(*GetOAuthClientResponse)(nil),                            // 482: identity.v1.GetOAuthClientResponse
+	(*UpdateOAuthClientRequest)(nil),                          // 483: identity.v1.UpdateOAuthClientRequest
+	(*UpdateOAuthClientResponse)(nil),                         // 484: identity.v1.UpdateOAuthClientResponse
+	(*ListOAuthClientsRequest)(nil),                           // 485: identity.v1.ListOAuthClientsRequest
+	(*ListOAuthClientsResponse)(nil),                          // 486: identity.v1.ListOAuthClientsResponse
+	(*GetNonHumanIdentityAuthorizationRequest)(nil),           // 487: identity.v1.GetNonHumanIdentityAuthorizationRequest
+	(*GetNonHumanIdentityAuthorizationResponse)(nil),          // 488: identity.v1.GetNonHumanIdentityAuthorizationResponse
+	(*DecideNonHumanIdentityAuthorizationRequest)(nil),        // 489: identity.v1.DecideNonHumanIdentityAuthorizationRequest
+	(*DecideNonHumanIdentityAuthorizationResponse)(nil),       // 490: identity.v1.DecideNonHumanIdentityAuthorizationResponse
+	(*NonHumanIdentityDelegation)(nil),                        // 491: identity.v1.NonHumanIdentityDelegation
+	(*ListNonHumanIdentityDelegationsRequest)(nil),            // 492: identity.v1.ListNonHumanIdentityDelegationsRequest
+	(*ListNonHumanIdentityDelegationsResponse)(nil),           // 493: identity.v1.ListNonHumanIdentityDelegationsResponse
+	(*RevokeNonHumanIdentityDelegationRequest)(nil),           // 494: identity.v1.RevokeNonHumanIdentityDelegationRequest
+	(*RevokeNonHumanIdentityDelegationResponse)(nil),          // 495: identity.v1.RevokeNonHumanIdentityDelegationResponse
+	(*GetProjectEmailDeliveryRequest)(nil),                    // 496: identity.v1.GetProjectEmailDeliveryRequest
+	(*GetProjectEmailDeliveryResponse)(nil),                   // 497: identity.v1.GetProjectEmailDeliveryResponse
+	(*PasskeyReauthentication)(nil),                           // 498: identity.v1.PasskeyReauthentication
+	(*BeginReauthenticationRequest)(nil),                      // 499: identity.v1.BeginReauthenticationRequest
+	(*BeginReauthenticationResponse)(nil),                     // 500: identity.v1.BeginReauthenticationResponse
+	(*VerifyReauthenticationRequest)(nil),                     // 501: identity.v1.VerifyReauthenticationRequest
+	(*VerifyReauthenticationResponse)(nil),                    // 502: identity.v1.VerifyReauthenticationResponse
+	(*NonHumanIdentityKey)(nil),                               // 503: identity.v1.NonHumanIdentityKey
+	(*AddNonHumanIdentityKeyRequest)(nil),                     // 504: identity.v1.AddNonHumanIdentityKeyRequest
+	(*AddNonHumanIdentityKeyResponse)(nil),                    // 505: identity.v1.AddNonHumanIdentityKeyResponse
+	(*ListNonHumanIdentityKeysRequest)(nil),                   // 506: identity.v1.ListNonHumanIdentityKeysRequest
+	(*ListNonHumanIdentityKeysResponse)(nil),                  // 507: identity.v1.ListNonHumanIdentityKeysResponse
+	(*RevokeNonHumanIdentityKeyRequest)(nil),                  // 508: identity.v1.RevokeNonHumanIdentityKeyRequest
+	(*RevokeNonHumanIdentityKeyResponse)(nil),                 // 509: identity.v1.RevokeNonHumanIdentityKeyResponse
+	(*RotateNonHumanIdentityKeyRequest)(nil),                  // 510: identity.v1.RotateNonHumanIdentityKeyRequest
+	(*RotateNonHumanIdentityKeyResponse)(nil),                 // 511: identity.v1.RotateNonHumanIdentityKeyResponse
+	(*SignInNonHumanIdentityRequest)(nil),                     // 512: identity.v1.SignInNonHumanIdentityRequest
+	(*NonHumanIdentitySessionToken)(nil),                      // 513: identity.v1.NonHumanIdentitySessionToken
+	(*SignInNonHumanIdentityResponse)(nil),                    // 514: identity.v1.SignInNonHumanIdentityResponse
+	(*RenewNonHumanIdentitySessionRequest)(nil),               // 515: identity.v1.RenewNonHumanIdentitySessionRequest
+	(*RenewNonHumanIdentitySessionResponse)(nil),              // 516: identity.v1.RenewNonHumanIdentitySessionResponse
+	(*NonHumanIdentitySession)(nil),                           // 517: identity.v1.NonHumanIdentitySession
+	(*ListNonHumanIdentitySessionsRequest)(nil),               // 518: identity.v1.ListNonHumanIdentitySessionsRequest
+	(*ListNonHumanIdentitySessionsResponse)(nil),              // 519: identity.v1.ListNonHumanIdentitySessionsResponse
+	(*RevokeNonHumanIdentitySessionsRequest)(nil),             // 520: identity.v1.RevokeNonHumanIdentitySessionsRequest
+	(*RevokeNonHumanIdentitySessionsResponse)(nil),            // 521: identity.v1.RevokeNonHumanIdentitySessionsResponse
+	(*SetNonHumanIdentityRoleRequest)(nil),                    // 522: identity.v1.SetNonHumanIdentityRoleRequest
+	(*SetNonHumanIdentityRoleResponse)(nil),                   // 523: identity.v1.SetNonHumanIdentityRoleResponse
+	(*SetNonHumanIdentityAllowedNetworksRequest)(nil),         // 524: identity.v1.SetNonHumanIdentityAllowedNetworksRequest
+	(*SetNonHumanIdentityAllowedNetworksResponse)(nil),        // 525: identity.v1.SetNonHumanIdentityAllowedNetworksResponse
+	(*SuspendNonHumanIdentitiesRequest)(nil),                  // 526: identity.v1.SuspendNonHumanIdentitiesRequest
+	(*SuspendNonHumanIdentitiesResponse)(nil),                 // 527: identity.v1.SuspendNonHumanIdentitiesResponse
+	(*AddNonHumanIdentityTenantMemberRequest)(nil),            // 528: identity.v1.AddNonHumanIdentityTenantMemberRequest
+	(*AddNonHumanIdentityTenantMemberResponse)(nil),           // 529: identity.v1.AddNonHumanIdentityTenantMemberResponse
+	(*AdminCreateNonHumanIdentityRequest)(nil),                // 530: identity.v1.AdminCreateNonHumanIdentityRequest
+	(*AdminCreateNonHumanIdentityResponse)(nil),               // 531: identity.v1.AdminCreateNonHumanIdentityResponse
+	(*AdminListNonHumanIdentitiesRequest)(nil),                // 532: identity.v1.AdminListNonHumanIdentitiesRequest
+	(*AdminListNonHumanIdentitiesResponse)(nil),               // 533: identity.v1.AdminListNonHumanIdentitiesResponse
+	(*AdminGetNonHumanIdentityRequest)(nil),                   // 534: identity.v1.AdminGetNonHumanIdentityRequest
+	(*AdminGetNonHumanIdentityResponse)(nil),                  // 535: identity.v1.AdminGetNonHumanIdentityResponse
+	(*AdminUpdateNonHumanIdentityRequest)(nil),                // 536: identity.v1.AdminUpdateNonHumanIdentityRequest
+	(*AdminUpdateNonHumanIdentityResponse)(nil),               // 537: identity.v1.AdminUpdateNonHumanIdentityResponse
+	(*AdminDeactivateNonHumanIdentityRequest)(nil),            // 538: identity.v1.AdminDeactivateNonHumanIdentityRequest
+	(*AdminDeactivateNonHumanIdentityResponse)(nil),           // 539: identity.v1.AdminDeactivateNonHumanIdentityResponse
+	(*AdminReactivateNonHumanIdentityRequest)(nil),            // 540: identity.v1.AdminReactivateNonHumanIdentityRequest
+	(*AdminReactivateNonHumanIdentityResponse)(nil),           // 541: identity.v1.AdminReactivateNonHumanIdentityResponse
+	(*AdminDeleteNonHumanIdentityRequest)(nil),                // 542: identity.v1.AdminDeleteNonHumanIdentityRequest
+	(*AdminDeleteNonHumanIdentityResponse)(nil),               // 543: identity.v1.AdminDeleteNonHumanIdentityResponse
+	(*AdminTransferNonHumanIdentityRequest)(nil),              // 544: identity.v1.AdminTransferNonHumanIdentityRequest
+	(*AdminTransferNonHumanIdentityResponse)(nil),             // 545: identity.v1.AdminTransferNonHumanIdentityResponse
+	(*AdminAddNonHumanIdentityKeyRequest)(nil),                // 546: identity.v1.AdminAddNonHumanIdentityKeyRequest
+	(*AdminAddNonHumanIdentityKeyResponse)(nil),               // 547: identity.v1.AdminAddNonHumanIdentityKeyResponse
+	(*AdminListNonHumanIdentityKeysRequest)(nil),              // 548: identity.v1.AdminListNonHumanIdentityKeysRequest
+	(*AdminListNonHumanIdentityKeysResponse)(nil),             // 549: identity.v1.AdminListNonHumanIdentityKeysResponse
+	(*AdminRevokeNonHumanIdentityKeyRequest)(nil),             // 550: identity.v1.AdminRevokeNonHumanIdentityKeyRequest
+	(*AdminRevokeNonHumanIdentityKeyResponse)(nil),            // 551: identity.v1.AdminRevokeNonHumanIdentityKeyResponse
+	(*AdminListNonHumanIdentitySessionsRequest)(nil),          // 552: identity.v1.AdminListNonHumanIdentitySessionsRequest
+	(*AdminListNonHumanIdentitySessionsResponse)(nil),         // 553: identity.v1.AdminListNonHumanIdentitySessionsResponse
+	(*AdminRevokeNonHumanIdentitySessionsRequest)(nil),        // 554: identity.v1.AdminRevokeNonHumanIdentitySessionsRequest
+	(*AdminRevokeNonHumanIdentitySessionsResponse)(nil),       // 555: identity.v1.AdminRevokeNonHumanIdentitySessionsResponse
+	(*AdminSetNonHumanIdentityRoleRequest)(nil),               // 556: identity.v1.AdminSetNonHumanIdentityRoleRequest
+	(*AdminSetNonHumanIdentityRoleResponse)(nil),              // 557: identity.v1.AdminSetNonHumanIdentityRoleResponse
+	(*AdminSetNonHumanIdentityAllowedNetworksRequest)(nil),    // 558: identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest
+	(*AdminSetNonHumanIdentityAllowedNetworksResponse)(nil),   // 559: identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse
+	(*AdminSuspendNonHumanIdentitiesRequest)(nil),             // 560: identity.v1.AdminSuspendNonHumanIdentitiesRequest
+	(*AdminSuspendNonHumanIdentitiesResponse)(nil),            // 561: identity.v1.AdminSuspendNonHumanIdentitiesResponse
+	(*AdminAddNonHumanIdentityTenantMemberRequest)(nil),       // 562: identity.v1.AdminAddNonHumanIdentityTenantMemberRequest
+	(*AdminAddNonHumanIdentityTenantMemberResponse)(nil),      // 563: identity.v1.AdminAddNonHumanIdentityTenantMemberResponse
+	(*timestamppb.Timestamp)(nil),                             // 564: google.protobuf.Timestamp
 }
 var file_identity_v1_identity_proto_depIdxs = []int32{
-	506, // 0: identity.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	506, // 1: identity.v1.User.updated_at:type_name -> google.protobuf.Timestamp
+	564, // 0: identity.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	564, // 1: identity.v1.User.updated_at:type_name -> google.protobuf.Timestamp
 	0,   // 2: identity.v1.User.status:type_name -> identity.v1.UserStatus
 	1,   // 3: identity.v1.User.age_band:type_name -> identity.v1.AgeBand
 	2,   // 4: identity.v1.User.kind:type_name -> identity.v1.UserKind
-	20,  // 5: identity.v1.MergeUsersResponse.user:type_name -> identity.v1.User
-	20,  // 6: identity.v1.CreateUserResponse.user:type_name -> identity.v1.User
-	20,  // 7: identity.v1.GetUserResponse.user:type_name -> identity.v1.User
-	20,  // 8: identity.v1.UpdateUserResponse.user:type_name -> identity.v1.User
-	0,   // 9: identity.v1.ListUsersRequest.status_filter:type_name -> identity.v1.UserStatus
-	20,  // 10: identity.v1.ListUsersResponse.users:type_name -> identity.v1.User
-	506, // 11: identity.v1.Group.created_at:type_name -> google.protobuf.Timestamp
-	506, // 12: identity.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
-	33,  // 13: identity.v1.CreateGroupResponse.group:type_name -> identity.v1.Group
-	33,  // 14: identity.v1.UpdateGroupResponse.group:type_name -> identity.v1.Group
-	33,  // 15: identity.v1.ListGroupsResponse.groups:type_name -> identity.v1.Group
-	20,  // 16: identity.v1.ListGroupMembersResponse.members:type_name -> identity.v1.User
-	20,  // 17: identity.v1.OAuthLoginResponse.user:type_name -> identity.v1.User
-	20,  // 18: identity.v1.NativeOAuthLoginResponse.user:type_name -> identity.v1.User
-	20,  // 19: identity.v1.RedeemOAuthCodeResponse.user:type_name -> identity.v1.User
-	20,  // 20: identity.v1.PasswordSignupResponse.user:type_name -> identity.v1.User
-	20,  // 21: identity.v1.UsernameSignupResponse.user:type_name -> identity.v1.User
-	20,  // 22: identity.v1.MergeAccountsResponse.user:type_name -> identity.v1.User
-	20,  // 23: identity.v1.PasswordLoginResponse.user:type_name -> identity.v1.User
-	20,  // 24: identity.v1.SubmitDateOfBirthResponse.user:type_name -> identity.v1.User
-	20,  // 25: identity.v1.CompleteRequiredPasswordChangeResponse.user:type_name -> identity.v1.User
-	20,  // 26: identity.v1.VerifyEmailLoginCodeResponse.user:type_name -> identity.v1.User
-	20,  // 27: identity.v1.RedeemMagicLinkResponse.user:type_name -> identity.v1.User
-	20,  // 28: identity.v1.VerifyPhoneCodeResponse.user:type_name -> identity.v1.User
-	20,  // 29: identity.v1.RemovePhoneResponse.user:type_name -> identity.v1.User
-	84,  // 30: identity.v1.VerifyRecoveryEmailResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
-	84,  // 31: identity.v1.ListRecoveryEmailsResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
-	84,  // 32: identity.v1.RemoveRecoveryEmailResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
-	20,  // 33: identity.v1.GetCurrentUserResponse.user:type_name -> identity.v1.User
-	20,  // 34: identity.v1.RefreshTokenResponse.user:type_name -> identity.v1.User
-	3,   // 35: identity.v1.TenantSelectionRefusedDetails.reason:type_name -> identity.v1.TenantSelectionRefusal
-	20,  // 36: identity.v1.UpdateProfileResponse.user:type_name -> identity.v1.User
-	0,   // 37: identity.v1.CancelAccountDeletionResponse.status:type_name -> identity.v1.UserStatus
-	20,  // 38: identity.v1.ExportMyDataResponse.user:type_name -> identity.v1.User
-	223, // 39: identity.v1.ExportMyDataResponse.sessions:type_name -> identity.v1.Session
-	184, // 40: identity.v1.ExportMyDataResponse.passkeys:type_name -> identity.v1.PasskeyCredentialInfo
-	437, // 41: identity.v1.ExportMyDataResponse.linked_identities:type_name -> identity.v1.LinkedIdentity
-	232, // 42: identity.v1.ExportMyDataResponse.audit_events:type_name -> identity.v1.AuditEvent
-	20,  // 43: identity.v1.VerifyEmailResponse.user:type_name -> identity.v1.User
-	20,  // 44: identity.v1.ConfirmEmailChangeResponse.user:type_name -> identity.v1.User
-	4,   // 45: identity.v1.IdentityVerification.status:type_name -> identity.v1.IdentityVerificationStatus
-	506, // 46: identity.v1.IdentityVerification.created_at:type_name -> google.protobuf.Timestamp
-	506, // 47: identity.v1.IdentityVerification.updated_at:type_name -> google.protobuf.Timestamp
-	506, // 48: identity.v1.IdentityVerification.completed_at:type_name -> google.protobuf.Timestamp
-	506, // 49: identity.v1.BeginIdentityVerificationResponse.expires_at:type_name -> google.protobuf.Timestamp
-	123, // 50: identity.v1.GetIdentityVerificationStatusResponse.verification:type_name -> identity.v1.IdentityVerification
-	506, // 51: identity.v1.ConsentRecord.granted_at:type_name -> google.protobuf.Timestamp
-	5,   // 52: identity.v1.ConsentRecord.verification_factors:type_name -> identity.v1.ParentalConsentVerificationFactor
-	506, // 53: identity.v1.ConsentRecord.revoked_at:type_name -> google.protobuf.Timestamp
-	20,  // 54: identity.v1.SetAccountMarketResponse.user:type_name -> identity.v1.User
-	487, // 55: identity.v1.GrantParentalConsentRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	128, // 56: identity.v1.GrantParentalConsentResponse.record:type_name -> identity.v1.ConsentRecord
-	0,   // 57: identity.v1.GrantParentalConsentResponse.child_status:type_name -> identity.v1.UserStatus
-	128, // 58: identity.v1.RevokeParentalConsentResponse.record:type_name -> identity.v1.ConsentRecord
-	0,   // 59: identity.v1.RevokeParentalConsentResponse.child_status:type_name -> identity.v1.UserStatus
-	20,  // 60: identity.v1.CreateAgentResponse.agent:type_name -> identity.v1.User
-	20,  // 61: identity.v1.ListAgentsResponse.agents:type_name -> identity.v1.User
-	20,  // 62: identity.v1.UpdateAgentResponse.agent:type_name -> identity.v1.User
-	20,  // 63: identity.v1.TransferAgentResponse.agent:type_name -> identity.v1.User
-	20,  // 64: identity.v1.AcceptAgentTransferResponse.agent:type_name -> identity.v1.User
-	20,  // 65: identity.v1.DeclineAgentTransferResponse.agent:type_name -> identity.v1.User
-	20,  // 66: identity.v1.CancelAgentTransferResponse.agent:type_name -> identity.v1.User
-	20,  // 67: identity.v1.ListIncomingAgentTransfersResponse.agents:type_name -> identity.v1.User
-	20,  // 68: identity.v1.ListManagedChildrenResponse.children:type_name -> identity.v1.User
-	20,  // 69: identity.v1.GetGuardiansResponse.guardians:type_name -> identity.v1.User
-	487, // 70: identity.v1.CreateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	20,  // 71: identity.v1.CreateManagedChildAccountResponse.child:type_name -> identity.v1.User
-	128, // 72: identity.v1.CreateManagedChildAccountResponse.consent:type_name -> identity.v1.ConsentRecord
-	487, // 73: identity.v1.GetManagedChildProfileRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	20,  // 74: identity.v1.GetManagedChildProfileResponse.child:type_name -> identity.v1.User
-	487, // 75: identity.v1.SetManagedChildPasswordRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	487, // 76: identity.v1.SetManagedChildUsernameRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	20,  // 77: identity.v1.SetManagedChildUsernameResponse.child:type_name -> identity.v1.User
-	487, // 78: identity.v1.RevokeManagedChildSessionsRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	487, // 79: identity.v1.DeactivateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	487, // 80: identity.v1.ReactivateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	487, // 81: identity.v1.DeleteManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
-	6,   // 82: identity.v1.AdminHelpRequest.status:type_name -> identity.v1.HelpRequestStatus
-	506, // 83: identity.v1.AdminHelpRequest.resolved_at:type_name -> google.protobuf.Timestamp
-	506, // 84: identity.v1.AdminHelpRequest.created_at:type_name -> google.protobuf.Timestamp
-	6,   // 85: identity.v1.ListHelpRequestsRequest.status_filter:type_name -> identity.v1.HelpRequestStatus
-	177, // 86: identity.v1.ListHelpRequestsResponse.requests:type_name -> identity.v1.AdminHelpRequest
-	177, // 87: identity.v1.ResolveHelpRequestResponse.request:type_name -> identity.v1.AdminHelpRequest
-	506, // 88: identity.v1.PasskeyCredentialInfo.created_at:type_name -> google.protobuf.Timestamp
-	506, // 89: identity.v1.PasskeyCredentialInfo.last_used_at:type_name -> google.protobuf.Timestamp
-	184, // 90: identity.v1.CompletePasskeyEligibilityVerificationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
-	184, // 91: identity.v1.CompletePasskeyRegistrationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
-	20,  // 92: identity.v1.CompletePasskeyLoginResponse.user:type_name -> identity.v1.User
-	20,  // 93: identity.v1.CompletePasskeySignupResponse.user:type_name -> identity.v1.User
-	184, // 94: identity.v1.ListPasskeysResponse.credentials:type_name -> identity.v1.PasskeyCredentialInfo
-	7,   // 95: identity.v1.GetQrLoginSessionResponse.status:type_name -> identity.v1.QrLoginStatus
-	506, // 96: identity.v1.GetQrLoginSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
-	7,   // 97: identity.v1.ApproveQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
-	7,   // 98: identity.v1.PollQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
-	20,  // 99: identity.v1.PollQrLoginResponse.user:type_name -> identity.v1.User
-	20,  // 100: identity.v1.VerifyTotpResponse.user:type_name -> identity.v1.User
-	506, // 101: identity.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	506, // 102: identity.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
-	506, // 103: identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
-	223, // 104: identity.v1.ListMySessionsResponse.sessions:type_name -> identity.v1.Session
-	506, // 105: identity.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
-	232, // 106: identity.v1.ListAuditEventsResponse.events:type_name -> identity.v1.AuditEvent
-	20,  // 107: identity.v1.InviteUserResponse.user:type_name -> identity.v1.User
-	20,  // 108: identity.v1.AcceptInvitationResponse.user:type_name -> identity.v1.User
-	506, // 109: identity.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
-	506, // 110: identity.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
-	506, // 111: identity.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
-	247, // 112: identity.v1.CreateDomainResponse.domain:type_name -> identity.v1.Domain
-	247, // 113: identity.v1.VerifyDomainResponse.domain:type_name -> identity.v1.Domain
-	247, // 114: identity.v1.ListTenantDomainsResponse.domains:type_name -> identity.v1.Domain
-	247, // 115: identity.v1.SetDomainJoinResponse.domain:type_name -> identity.v1.Domain
-	506, // 116: identity.v1.TenantMembership.created_at:type_name -> google.protobuf.Timestamp
-	506, // 117: identity.v1.TenantMembership.updated_at:type_name -> google.protobuf.Timestamp
-	8,   // 118: identity.v1.TenantMembership.account_kind:type_name -> identity.v1.AccountKind
-	506, // 119: identity.v1.TenantInvitation.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 120: identity.v1.TenantInvitation.accepted_at:type_name -> google.protobuf.Timestamp
-	506, // 121: identity.v1.TenantInvitation.created_at:type_name -> google.protobuf.Timestamp
-	9,   // 122: identity.v1.ManagedAccountRefusedDetails.reason:type_name -> identity.v1.ManagedAccountRefusal
-	261, // 123: identity.v1.CheckManagedAddressesRequest.addresses:type_name -> identity.v1.ManagedAddress
-	263, // 124: identity.v1.CheckManagedAddressesResponse.results:type_name -> identity.v1.ManagedAddressCheck
-	261, // 125: identity.v1.ManagedAddressCheck.address:type_name -> identity.v1.ManagedAddress
-	10,  // 126: identity.v1.ManagedAddressCheck.status:type_name -> identity.v1.ManagedAddressStatus
-	257, // 127: identity.v1.CreateTenantInvitationResponse.invitation:type_name -> identity.v1.TenantInvitation
-	11,  // 128: identity.v1.CreateTenantInvitationResponse.email_send_status:type_name -> identity.v1.EmailSendStatus
-	20,  // 129: identity.v1.SignUpWithTenantInvitationResponse.user:type_name -> identity.v1.User
-	256, // 130: identity.v1.AcceptTenantInvitationResponse.membership:type_name -> identity.v1.TenantMembership
-	257, // 131: identity.v1.ListTenantInvitationsResponse.invitations:type_name -> identity.v1.TenantInvitation
-	257, // 132: identity.v1.RevokeTenantInvitationResponse.invitation:type_name -> identity.v1.TenantInvitation
-	257, // 133: identity.v1.ResetManagedAccountResponse.invitation:type_name -> identity.v1.TenantInvitation
-	11,  // 134: identity.v1.ResetManagedAccountResponse.email_send_status:type_name -> identity.v1.EmailSendStatus
-	256, // 135: identity.v1.ListTenantMembersResponse.members:type_name -> identity.v1.TenantMembership
-	256, // 136: identity.v1.SuspendTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
-	256, // 137: identity.v1.RestoreTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
-	256, // 138: identity.v1.TransferTenantOwnershipResponse.owner:type_name -> identity.v1.TenantMembership
-	256, // 139: identity.v1.TransferTenantOwnershipResponse.previous_owner:type_name -> identity.v1.TenantMembership
-	256, // 140: identity.v1.SetTenantMemberRoleResponse.membership:type_name -> identity.v1.TenantMembership
-	290, // 141: identity.v1.ListJoinableTenantsResponse.tenants:type_name -> identity.v1.JoinableTenant
-	256, // 142: identity.v1.JoinTenantByDomainResponse.membership:type_name -> identity.v1.TenantMembership
-	256, // 143: identity.v1.CreateTenantResponse.membership:type_name -> identity.v1.TenantMembership
-	296, // 144: identity.v1.ListMyTenantsResponse.tenants:type_name -> identity.v1.UserTenant
-	307, // 145: identity.v1.AddProjectAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
-	307, // 146: identity.v1.VerifyProjectAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
-	307, // 147: identity.v1.ListProjectAuthDomainsResponse.domains:type_name -> identity.v1.ProjectAuthDomain
-	307, // 148: identity.v1.SetPrimaryAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
-	256, // 149: identity.v1.AdminAddTenantAdminResponse.membership:type_name -> identity.v1.TenantMembership
-	256, // 150: identity.v1.AdminAddTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
-	506, // 151: identity.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	506, // 152: identity.v1.Tenant.updated_at:type_name -> google.protobuf.Timestamp
-	322, // 153: identity.v1.AdminGetTenantResponse.tenant:type_name -> identity.v1.Tenant
-	322, // 154: identity.v1.AdminListTenantsResponse.tenants:type_name -> identity.v1.Tenant
-	322, // 155: identity.v1.AdminSuspendTenantResponse.tenant:type_name -> identity.v1.Tenant
-	322, // 156: identity.v1.AdminRestoreTenantResponse.tenant:type_name -> identity.v1.Tenant
-	256, // 157: identity.v1.AdminRecoverTenantOwnershipResponse.membership:type_name -> identity.v1.TenantMembership
-	506, // 158: identity.v1.PlatformAdmin.granted_at:type_name -> google.protobuf.Timestamp
-	340, // 159: identity.v1.AdminListPlatformAdminsResponse.platform_admins:type_name -> identity.v1.PlatformAdmin
-	342, // 160: identity.v1.UpsertLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
-	342, // 161: identity.v1.GetLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
-	355, // 162: identity.v1.AdminDescribeProjectSettingsResponse.sections:type_name -> identity.v1.ProjectSettingsSection
-	357, // 163: identity.v1.AdminDescribeProjectSettingsResponse.settings:type_name -> identity.v1.ProjectSettingDescriptor
-	13,  // 164: identity.v1.ProjectSettingKey.format:type_name -> identity.v1.SettingFormat
-	12,  // 165: identity.v1.ProjectSettingDescriptor.kind:type_name -> identity.v1.SettingKind
-	13,  // 166: identity.v1.ProjectSettingDescriptor.format:type_name -> identity.v1.SettingFormat
-	356, // 167: identity.v1.ProjectSettingDescriptor.keys:type_name -> identity.v1.ProjectSettingKey
-	360, // 168: identity.v1.AdminGetServerSettingsResponse.settings:type_name -> identity.v1.ServerSetting
-	12,  // 169: identity.v1.ServerSetting.kind:type_name -> identity.v1.SettingKind
-	363, // 170: identity.v1.AdminListProjectsResponse.projects:type_name -> identity.v1.AdminProjectSummary
-	506, // 171: identity.v1.AdminProjectSummary.created_at:type_name -> google.protobuf.Timestamp
-	506, // 172: identity.v1.AdminProjectSummary.updated_at:type_name -> google.protobuf.Timestamp
-	506, // 173: identity.v1.ConsoleProject.created_at:type_name -> google.protobuf.Timestamp
-	364, // 174: identity.v1.CreateProjectResponse.project:type_name -> identity.v1.ConsoleProject
-	364, // 175: identity.v1.ListMyProjectsResponse.projects:type_name -> identity.v1.ConsoleProject
-	0,   // 176: identity.v1.ProjectUser.status:type_name -> identity.v1.UserStatus
-	506, // 177: identity.v1.ProjectUser.created_at:type_name -> google.protobuf.Timestamp
-	506, // 178: identity.v1.ProjectUser.last_login_at:type_name -> google.protobuf.Timestamp
-	373, // 179: identity.v1.ListProjectUsersResponse.users:type_name -> identity.v1.ProjectUser
-	373, // 180: identity.v1.GetProjectUserResponse.user:type_name -> identity.v1.ProjectUser
-	373, // 181: identity.v1.InviteProjectUserResponse.user:type_name -> identity.v1.ProjectUser
-	373, // 182: identity.v1.SetProjectUserRoleResponse.user:type_name -> identity.v1.ProjectUser
-	506, // 183: identity.v1.ProjectMember.created_at:type_name -> google.protobuf.Timestamp
-	506, // 184: identity.v1.PendingProjectOwner.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 185: identity.v1.PendingProjectOwner.created_at:type_name -> google.protobuf.Timestamp
-	390, // 186: identity.v1.AdminAppointProjectOwnerResponse.member:type_name -> identity.v1.ProjectMember
-	391, // 187: identity.v1.AdminAppointProjectOwnerResponse.pending:type_name -> identity.v1.PendingProjectOwner
-	390, // 188: identity.v1.AdminListProjectMembersResponse.members:type_name -> identity.v1.ProjectMember
-	391, // 189: identity.v1.AdminListProjectMembersResponse.pending:type_name -> identity.v1.PendingProjectOwner
-	398, // 190: identity.v1.AdminSetProjectOAuthProviderRequest.config:type_name -> identity.v1.ProjectOAuthProviderConfig
-	398, // 191: identity.v1.AdminSetProjectOAuthProviderResponse.config:type_name -> identity.v1.ProjectOAuthProviderConfig
-	403, // 192: identity.v1.AdminSetProjectAssuranceRequest.config:type_name -> identity.v1.ProjectAssuranceConfig
-	403, // 193: identity.v1.AdminSetProjectAssuranceResponse.config:type_name -> identity.v1.ProjectAssuranceConfig
-	403, // 194: identity.v1.AdminGetProjectAssuranceResponse.config:type_name -> identity.v1.ProjectAssuranceConfig
-	408, // 195: identity.v1.AdminSetProjectOAuthHostClientRequest.client:type_name -> identity.v1.ProjectOAuthHostClient
-	408, // 196: identity.v1.AdminSetProjectOAuthHostClientResponse.client:type_name -> identity.v1.ProjectOAuthHostClient
-	398, // 197: identity.v1.AdminListProjectOAuthProvidersResponse.providers:type_name -> identity.v1.ProjectOAuthProviderConfig
-	408, // 198: identity.v1.AdminListProjectOAuthProvidersResponse.host_clients:type_name -> identity.v1.ProjectOAuthHostClient
-	14,  // 199: identity.v1.ClassifiedAccount.classification:type_name -> identity.v1.AccountClassification
-	418, // 200: identity.v1.ClassifyAccountsResponse.accounts:type_name -> identity.v1.ClassifiedAccount
-	421, // 201: identity.v1.LookupUsersResponse.users:type_name -> identity.v1.DirectoryUser
-	20,  // 202: identity.v1.SignInAnonymouslyResponse.user:type_name -> identity.v1.User
-	434, // 203: identity.v1.UpgradeAnonymousAccountRequest.password:type_name -> identity.v1.PasswordCredential
-	435, // 204: identity.v1.UpgradeAnonymousAccountRequest.oauth:type_name -> identity.v1.OAuthCredential
-	20,  // 205: identity.v1.UpgradeAnonymousAccountResponse.user:type_name -> identity.v1.User
-	437, // 206: identity.v1.ListLinkedIdentitiesResponse.identities:type_name -> identity.v1.LinkedIdentity
-	437, // 207: identity.v1.LinkIdentityResponse.identity:type_name -> identity.v1.LinkedIdentity
-	444, // 208: identity.v1.OAuthClientRegistration.resources:type_name -> identity.v1.OAuthResourceBounds
-	15,  // 209: identity.v1.OAuthClient.kind:type_name -> identity.v1.OAuthClientKind
-	445, // 210: identity.v1.OAuthClient.registration:type_name -> identity.v1.OAuthClientRegistration
-	445, // 211: identity.v1.CreateOAuthClientRequest.registration:type_name -> identity.v1.OAuthClientRegistration
-	446, // 212: identity.v1.CreateOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
-	446, // 213: identity.v1.GetOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
-	445, // 214: identity.v1.UpdateOAuthClientRequest.registration:type_name -> identity.v1.OAuthClientRegistration
-	446, // 215: identity.v1.UpdateOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
-	446, // 216: identity.v1.ListOAuthClientsResponse.clients:type_name -> identity.v1.OAuthClient
-	20,  // 217: identity.v1.GetAgentAuthorizationResponse.agents:type_name -> identity.v1.User
-	16,  // 218: identity.v1.DecideAgentAuthorizationRequest.decision:type_name -> identity.v1.AgentAuthorizationDecision
-	459, // 219: identity.v1.ListAgentDelegationsResponse.delegations:type_name -> identity.v1.AgentDelegation
-	464, // 220: identity.v1.AgentMachine.selection:type_name -> identity.v1.AgentMachineSelection
-	464, // 221: identity.v1.RegisterAgentMachineRequest.selection:type_name -> identity.v1.AgentMachineSelection
-	465, // 222: identity.v1.RegisterAgentMachineResponse.machine:type_name -> identity.v1.AgentMachine
-	465, // 223: identity.v1.ListAgentMachinesResponse.machines:type_name -> identity.v1.AgentMachine
-	464, // 224: identity.v1.SelectAgentMachineAgentsRequest.selection:type_name -> identity.v1.AgentMachineSelection
-	465, // 225: identity.v1.SelectAgentMachineAgentsResponse.machine:type_name -> identity.v1.AgentMachine
-	480, // 226: identity.v1.ExchangeAgentMachineCredentialRequest.proof:type_name -> identity.v1.AgentMachineProof
-	480, // 227: identity.v1.ListAgentMachineAgentsRequest.proof:type_name -> identity.v1.AgentMachineProof
-	20,  // 228: identity.v1.ListAgentMachineAgentsResponse.agents:type_name -> identity.v1.User
-	480, // 229: identity.v1.IntrospectAgentMachineRequest.proof:type_name -> identity.v1.AgentMachineProof
-	465, // 230: identity.v1.IntrospectAgentMachineResponse.machine:type_name -> identity.v1.AgentMachine
-	17,  // 231: identity.v1.CreateAgentMachineChallengeRequest.operation:type_name -> identity.v1.AgentMachineOperation
-	480, // 232: identity.v1.RegisterAgentMachineAgentKeyRequest.proof:type_name -> identity.v1.AgentMachineProof
-	503, // 233: identity.v1.CreateNonHumanIdentityKeyApprovalRequest.labels:type_name -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest.LabelsEntry
-	506, // 234: identity.v1.CreateNonHumanIdentityKeyApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	504, // 235: identity.v1.RegisterNonHumanIdentityKeyRequest.labels:type_name -> identity.v1.RegisterNonHumanIdentityKeyRequest.LabelsEntry
-	18,  // 236: identity.v1.RegisterNonHumanIdentityKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
-	19,  // 237: identity.v1.RevokeNonHumanIdentityKeyRequest.reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
-	506, // 238: identity.v1.RevokeNonHumanIdentityKeyRequest.deadline:type_name -> google.protobuf.Timestamp
-	506, // 239: identity.v1.RevokeNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	505, // 240: identity.v1.NonHumanIdentityKey.labels:type_name -> identity.v1.NonHumanIdentityKey.LabelsEntry
-	506, // 241: identity.v1.NonHumanIdentityKey.created_at:type_name -> google.protobuf.Timestamp
-	506, // 242: identity.v1.NonHumanIdentityKey.revoked_at:type_name -> google.protobuf.Timestamp
-	19,  // 243: identity.v1.NonHumanIdentityKey.revocation_reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
-	498, // 244: identity.v1.ListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
-	506, // 245: identity.v1.StopNonHumanIdentityKeyResponse.revoked_at:type_name -> google.protobuf.Timestamp
-	481, // 246: identity.v1.IdentityService.CreateAgentMachineChallenge:input_type -> identity.v1.CreateAgentMachineChallengeRequest
-	483, // 247: identity.v1.IdentityService.RegisterAgentMachineAgentKey:input_type -> identity.v1.RegisterAgentMachineAgentKeyRequest
-	478, // 248: identity.v1.IdentityService.IntrospectAgentMachine:input_type -> identity.v1.IntrospectAgentMachineRequest
-	466, // 249: identity.v1.IdentityService.RegisterAgentMachine:input_type -> identity.v1.RegisterAgentMachineRequest
-	468, // 250: identity.v1.IdentityService.ListAgentMachines:input_type -> identity.v1.ListAgentMachinesRequest
-	470, // 251: identity.v1.IdentityService.SelectAgentMachineAgents:input_type -> identity.v1.SelectAgentMachineAgentsRequest
-	472, // 252: identity.v1.IdentityService.RevokeAgentMachine:input_type -> identity.v1.RevokeAgentMachineRequest
-	474, // 253: identity.v1.IdentityService.ExchangeAgentMachineCredential:input_type -> identity.v1.ExchangeAgentMachineCredentialRequest
-	476, // 254: identity.v1.IdentityService.ListAgentMachineAgents:input_type -> identity.v1.ListAgentMachineAgentsRequest
-	455, // 255: identity.v1.IdentityService.GetAgentAuthorization:input_type -> identity.v1.GetAgentAuthorizationRequest
-	457, // 256: identity.v1.IdentityService.DecideAgentAuthorization:input_type -> identity.v1.DecideAgentAuthorizationRequest
-	460, // 257: identity.v1.IdentityService.ListAgentDelegations:input_type -> identity.v1.ListAgentDelegationsRequest
-	462, // 258: identity.v1.IdentityService.RevokeAgentDelegation:input_type -> identity.v1.RevokeAgentDelegationRequest
-	447, // 259: identity.v1.IdentityService.CreateOAuthClient:input_type -> identity.v1.CreateOAuthClientRequest
-	449, // 260: identity.v1.IdentityService.GetOAuthClient:input_type -> identity.v1.GetOAuthClientRequest
-	451, // 261: identity.v1.IdentityService.UpdateOAuthClient:input_type -> identity.v1.UpdateOAuthClientRequest
-	453, // 262: identity.v1.IdentityService.ListOAuthClients:input_type -> identity.v1.ListOAuthClientsRequest
-	48,  // 263: identity.v1.IdentityService.BeginOAuthLogin:input_type -> identity.v1.BeginOAuthLoginRequest
-	50,  // 264: identity.v1.IdentityService.OAuthLogin:input_type -> identity.v1.OAuthLoginRequest
-	52,  // 265: identity.v1.IdentityService.NativeOAuthLogin:input_type -> identity.v1.NativeOAuthLoginRequest
-	54,  // 266: identity.v1.IdentityService.RedeemOAuthCode:input_type -> identity.v1.RedeemOAuthCodeRequest
-	56,  // 267: identity.v1.IdentityService.PasswordSignup:input_type -> identity.v1.PasswordSignupRequest
-	58,  // 268: identity.v1.IdentityService.UsernameSignup:input_type -> identity.v1.UsernameSignupRequest
-	60,  // 269: identity.v1.IdentityService.MergeAccounts:input_type -> identity.v1.MergeAccountsRequest
-	62,  // 270: identity.v1.IdentityService.PasswordLogin:input_type -> identity.v1.PasswordLoginRequest
-	65,  // 271: identity.v1.IdentityService.SubmitDateOfBirth:input_type -> identity.v1.SubmitDateOfBirthRequest
-	68,  // 272: identity.v1.IdentityService.CompleteRequiredPasswordChange:input_type -> identity.v1.CompleteRequiredPasswordChangeRequest
-	70,  // 273: identity.v1.IdentityService.RequestEmailLoginCode:input_type -> identity.v1.RequestEmailLoginCodeRequest
-	72,  // 274: identity.v1.IdentityService.VerifyEmailLoginCode:input_type -> identity.v1.VerifyEmailLoginCodeRequest
-	74,  // 275: identity.v1.IdentityService.RequestMagicLink:input_type -> identity.v1.RequestMagicLinkRequest
-	76,  // 276: identity.v1.IdentityService.RedeemMagicLink:input_type -> identity.v1.RedeemMagicLinkRequest
-	425, // 277: identity.v1.IdentityService.CreateAssuranceChallenge:input_type -> identity.v1.CreateAssuranceChallengeRequest
-	427, // 278: identity.v1.IdentityService.IssueAssuranceToken:input_type -> identity.v1.IssueAssuranceTokenRequest
-	429, // 279: identity.v1.IdentityService.RefreshAssuranceToken:input_type -> identity.v1.RefreshAssuranceTokenRequest
-	78,  // 280: identity.v1.IdentityService.RequestPhoneVerification:input_type -> identity.v1.RequestPhoneVerificationRequest
-	80,  // 281: identity.v1.IdentityService.VerifyPhoneCode:input_type -> identity.v1.VerifyPhoneCodeRequest
-	82,  // 282: identity.v1.IdentityService.RemovePhone:input_type -> identity.v1.RemovePhoneRequest
-	85,  // 283: identity.v1.IdentityService.RequestRecoveryEmail:input_type -> identity.v1.RequestRecoveryEmailRequest
-	87,  // 284: identity.v1.IdentityService.VerifyRecoveryEmail:input_type -> identity.v1.VerifyRecoveryEmailRequest
-	89,  // 285: identity.v1.IdentityService.ListRecoveryEmails:input_type -> identity.v1.ListRecoveryEmailsRequest
-	92,  // 286: identity.v1.IdentityService.RemoveRecoveryEmail:input_type -> identity.v1.RemoveRecoveryEmailRequest
-	94,  // 287: identity.v1.IdentityService.GetCurrentUser:input_type -> identity.v1.GetCurrentUserRequest
-	96,  // 288: identity.v1.IdentityService.RefreshToken:input_type -> identity.v1.RefreshTokenRequest
-	99,  // 289: identity.v1.IdentityService.Logout:input_type -> identity.v1.LogoutRequest
-	101, // 290: identity.v1.IdentityService.UpdateProfile:input_type -> identity.v1.UpdateProfileRequest
-	129, // 291: identity.v1.IdentityService.SetAccountMarket:input_type -> identity.v1.SetAccountMarketRequest
-	105, // 292: identity.v1.IdentityService.DeleteMyAccount:input_type -> identity.v1.DeleteMyAccountRequest
-	107, // 293: identity.v1.IdentityService.CancelAccountDeletion:input_type -> identity.v1.CancelAccountDeletionRequest
-	109, // 294: identity.v1.IdentityService.ExportMyData:input_type -> identity.v1.ExportMyDataRequest
-	103, // 295: identity.v1.IdentityService.ChangePassword:input_type -> identity.v1.ChangePasswordRequest
-	111, // 296: identity.v1.IdentityService.RequestPasswordReset:input_type -> identity.v1.RequestPasswordResetRequest
-	113, // 297: identity.v1.IdentityService.ConfirmPasswordReset:input_type -> identity.v1.ConfirmPasswordResetRequest
-	115, // 298: identity.v1.IdentityService.SendEmailVerification:input_type -> identity.v1.SendEmailVerificationRequest
-	117, // 299: identity.v1.IdentityService.VerifyEmail:input_type -> identity.v1.VerifyEmailRequest
-	119, // 300: identity.v1.IdentityService.RequestEmailChange:input_type -> identity.v1.RequestEmailChangeRequest
-	121, // 301: identity.v1.IdentityService.ConfirmEmailChange:input_type -> identity.v1.ConfirmEmailChangeRequest
-	124, // 302: identity.v1.IdentityService.BeginIdentityVerification:input_type -> identity.v1.BeginIdentityVerificationRequest
-	126, // 303: identity.v1.IdentityService.GetIdentityVerificationStatus:input_type -> identity.v1.GetIdentityVerificationStatusRequest
-	131, // 304: identity.v1.IdentityService.GrantParentalConsent:input_type -> identity.v1.GrantParentalConsentRequest
-	133, // 305: identity.v1.IdentityService.RevokeParentalConsent:input_type -> identity.v1.RevokeParentalConsentRequest
-	157, // 306: identity.v1.IdentityService.ListManagedChildren:input_type -> identity.v1.ListManagedChildrenRequest
-	159, // 307: identity.v1.IdentityService.GetGuardians:input_type -> identity.v1.GetGuardiansRequest
-	161, // 308: identity.v1.IdentityService.CreateManagedChildAccount:input_type -> identity.v1.CreateManagedChildAccountRequest
-	163, // 309: identity.v1.IdentityService.GetManagedChildProfile:input_type -> identity.v1.GetManagedChildProfileRequest
-	165, // 310: identity.v1.IdentityService.SetManagedChildPassword:input_type -> identity.v1.SetManagedChildPasswordRequest
-	167, // 311: identity.v1.IdentityService.SetManagedChildUsername:input_type -> identity.v1.SetManagedChildUsernameRequest
-	169, // 312: identity.v1.IdentityService.RevokeManagedChildSessions:input_type -> identity.v1.RevokeManagedChildSessionsRequest
-	171, // 313: identity.v1.IdentityService.DeactivateManagedChildAccount:input_type -> identity.v1.DeactivateManagedChildAccountRequest
-	173, // 314: identity.v1.IdentityService.ReactivateManagedChildAccount:input_type -> identity.v1.ReactivateManagedChildAccountRequest
-	175, // 315: identity.v1.IdentityService.DeleteManagedChildAccount:input_type -> identity.v1.DeleteManagedChildAccountRequest
-	135, // 316: identity.v1.IdentityService.CreateAgent:input_type -> identity.v1.CreateAgentRequest
-	137, // 317: identity.v1.IdentityService.ListAgents:input_type -> identity.v1.ListAgentsRequest
-	139, // 318: identity.v1.IdentityService.UpdateAgent:input_type -> identity.v1.UpdateAgentRequest
-	141, // 319: identity.v1.IdentityService.TransferAgent:input_type -> identity.v1.TransferAgentRequest
-	143, // 320: identity.v1.IdentityService.AcceptAgentTransfer:input_type -> identity.v1.AcceptAgentTransferRequest
-	145, // 321: identity.v1.IdentityService.DeclineAgentTransfer:input_type -> identity.v1.DeclineAgentTransferRequest
-	147, // 322: identity.v1.IdentityService.CancelAgentTransfer:input_type -> identity.v1.CancelAgentTransferRequest
-	149, // 323: identity.v1.IdentityService.ListIncomingAgentTransfers:input_type -> identity.v1.ListIncomingAgentTransfersRequest
-	151, // 324: identity.v1.IdentityService.DeactivateAgent:input_type -> identity.v1.DeactivateAgentRequest
-	153, // 325: identity.v1.IdentityService.ReactivateAgent:input_type -> identity.v1.ReactivateAgentRequest
-	155, // 326: identity.v1.IdentityService.DeleteAgent:input_type -> identity.v1.DeleteAgentRequest
-	178, // 327: identity.v1.IdentityService.RequestAdminHelp:input_type -> identity.v1.RequestAdminHelpRequest
-	180, // 328: identity.v1.IdentityService.ListHelpRequests:input_type -> identity.v1.ListHelpRequestsRequest
-	182, // 329: identity.v1.IdentityService.ResolveHelpRequest:input_type -> identity.v1.ResolveHelpRequestRequest
-	189, // 330: identity.v1.IdentityService.BeginPasskeyRegistration:input_type -> identity.v1.BeginPasskeyRegistrationRequest
-	191, // 331: identity.v1.IdentityService.CompletePasskeyRegistration:input_type -> identity.v1.CompletePasskeyRegistrationRequest
-	197, // 332: identity.v1.IdentityService.BeginPasskeySignup:input_type -> identity.v1.BeginPasskeySignupRequest
-	199, // 333: identity.v1.IdentityService.CompletePasskeySignup:input_type -> identity.v1.CompletePasskeySignupRequest
-	193, // 334: identity.v1.IdentityService.BeginPasskeyLogin:input_type -> identity.v1.BeginPasskeyLoginRequest
-	195, // 335: identity.v1.IdentityService.CompletePasskeyLogin:input_type -> identity.v1.CompletePasskeyLoginRequest
-	201, // 336: identity.v1.IdentityService.ListPasskeys:input_type -> identity.v1.ListPasskeysRequest
-	203, // 337: identity.v1.IdentityService.DeletePasskey:input_type -> identity.v1.DeletePasskeyRequest
-	205, // 338: identity.v1.IdentityService.InitiateQrLogin:input_type -> identity.v1.InitiateQrLoginRequest
-	207, // 339: identity.v1.IdentityService.GetQrLoginSession:input_type -> identity.v1.GetQrLoginSessionRequest
-	209, // 340: identity.v1.IdentityService.ApproveQrLogin:input_type -> identity.v1.ApproveQrLoginRequest
-	211, // 341: identity.v1.IdentityService.PollQrLogin:input_type -> identity.v1.PollQrLoginRequest
-	213, // 342: identity.v1.IdentityService.BeginTotpSetup:input_type -> identity.v1.BeginTotpSetupRequest
-	215, // 343: identity.v1.IdentityService.VerifyTotpSetup:input_type -> identity.v1.VerifyTotpSetupRequest
-	217, // 344: identity.v1.IdentityService.DisableTotp:input_type -> identity.v1.DisableTotpRequest
-	219, // 345: identity.v1.IdentityService.VerifyTotp:input_type -> identity.v1.VerifyTotpRequest
-	221, // 346: identity.v1.IdentityService.RegenerateRecoveryCodes:input_type -> identity.v1.RegenerateRecoveryCodesRequest
-	224, // 347: identity.v1.IdentityService.ListMySessions:input_type -> identity.v1.ListMySessionsRequest
-	226, // 348: identity.v1.IdentityService.RevokeSession:input_type -> identity.v1.RevokeSessionRequest
-	228, // 349: identity.v1.IdentityService.RevokeAllSessions:input_type -> identity.v1.RevokeAllSessionsRequest
-	230, // 350: identity.v1.IdentityService.SignOutEverywhere:input_type -> identity.v1.SignOutEverywhereRequest
-	233, // 351: identity.v1.IdentityService.ListAuditEvents:input_type -> identity.v1.ListAuditEventsRequest
-	23,  // 352: identity.v1.IdentityService.CreateUser:input_type -> identity.v1.CreateUserRequest
-	25,  // 353: identity.v1.IdentityService.GetUser:input_type -> identity.v1.GetUserRequest
-	27,  // 354: identity.v1.IdentityService.UpdateUser:input_type -> identity.v1.UpdateUserRequest
-	29,  // 355: identity.v1.IdentityService.DeleteUser:input_type -> identity.v1.DeleteUserRequest
-	31,  // 356: identity.v1.IdentityService.ListUsers:input_type -> identity.v1.ListUsersRequest
-	34,  // 357: identity.v1.IdentityService.CreateGroup:input_type -> identity.v1.CreateGroupRequest
-	36,  // 358: identity.v1.IdentityService.UpdateGroup:input_type -> identity.v1.UpdateGroupRequest
-	38,  // 359: identity.v1.IdentityService.DeleteGroup:input_type -> identity.v1.DeleteGroupRequest
-	40,  // 360: identity.v1.IdentityService.ListGroups:input_type -> identity.v1.ListGroupsRequest
-	42,  // 361: identity.v1.IdentityService.AddGroupMember:input_type -> identity.v1.AddGroupMemberRequest
-	44,  // 362: identity.v1.IdentityService.RemoveGroupMember:input_type -> identity.v1.RemoveGroupMemberRequest
-	46,  // 363: identity.v1.IdentityService.ListGroupMembers:input_type -> identity.v1.ListGroupMembersRequest
-	248, // 364: identity.v1.IdentityService.CreateDomain:input_type -> identity.v1.CreateDomainRequest
-	250, // 365: identity.v1.IdentityService.VerifyDomain:input_type -> identity.v1.VerifyDomainRequest
-	252, // 366: identity.v1.IdentityService.ListTenantDomains:input_type -> identity.v1.ListTenantDomainsRequest
-	254, // 367: identity.v1.IdentityService.SetDomainJoin:input_type -> identity.v1.SetDomainJoinRequest
-	258, // 368: identity.v1.IdentityService.CreateTenantInvitation:input_type -> identity.v1.CreateTenantInvitationRequest
-	265, // 369: identity.v1.IdentityService.GetTenantInvitation:input_type -> identity.v1.GetTenantInvitationRequest
-	267, // 370: identity.v1.IdentityService.SignUpWithTenantInvitation:input_type -> identity.v1.SignUpWithTenantInvitationRequest
-	269, // 371: identity.v1.IdentityService.AcceptTenantInvitation:input_type -> identity.v1.AcceptTenantInvitationRequest
-	271, // 372: identity.v1.IdentityService.ListTenantInvitations:input_type -> identity.v1.ListTenantInvitationsRequest
-	273, // 373: identity.v1.IdentityService.RevokeTenantInvitation:input_type -> identity.v1.RevokeTenantInvitationRequest
-	275, // 374: identity.v1.IdentityService.ListTenantMembers:input_type -> identity.v1.ListTenantMembersRequest
-	279, // 375: identity.v1.IdentityService.RemoveTenantMember:input_type -> identity.v1.RemoveTenantMemberRequest
-	281, // 376: identity.v1.IdentityService.SuspendTenantMember:input_type -> identity.v1.SuspendTenantMemberRequest
-	283, // 377: identity.v1.IdentityService.RestoreTenantMember:input_type -> identity.v1.RestoreTenantMemberRequest
-	285, // 378: identity.v1.IdentityService.TransferTenantOwnership:input_type -> identity.v1.TransferTenantOwnershipRequest
-	287, // 379: identity.v1.IdentityService.SetTenantMemberRole:input_type -> identity.v1.SetTenantMemberRoleRequest
-	260, // 380: identity.v1.IdentityService.CheckManagedAddresses:input_type -> identity.v1.CheckManagedAddressesRequest
-	276, // 381: identity.v1.IdentityService.ResetManagedAccount:input_type -> identity.v1.ResetManagedAccountRequest
-	294, // 382: identity.v1.IdentityService.CreateTenant:input_type -> identity.v1.CreateTenantRequest
-	297, // 383: identity.v1.IdentityService.ListMyTenants:input_type -> identity.v1.ListMyTenantsRequest
-	289, // 384: identity.v1.IdentityService.ListJoinableTenants:input_type -> identity.v1.ListJoinableTenantsRequest
-	292, // 385: identity.v1.IdentityService.JoinTenantByDomain:input_type -> identity.v1.JoinTenantByDomainRequest
-	235, // 386: identity.v1.IdentityService.InviteUser:input_type -> identity.v1.InviteUserRequest
-	21,  // 387: identity.v1.IdentityService.MergeUsers:input_type -> identity.v1.MergeUsersRequest
-	237, // 388: identity.v1.IdentityService.AcceptInvitation:input_type -> identity.v1.AcceptInvitationRequest
-	239, // 389: identity.v1.IdentityService.DeactivateUser:input_type -> identity.v1.DeactivateUserRequest
-	241, // 390: identity.v1.IdentityService.ReactivateUser:input_type -> identity.v1.ReactivateUserRequest
-	243, // 391: identity.v1.IdentityService.ResetUserPassword:input_type -> identity.v1.ResetUserPasswordRequest
-	245, // 392: identity.v1.IdentityService.SetUserQuota:input_type -> identity.v1.SetUserQuotaRequest
-	299, // 393: identity.v1.IdentityService.AdminCreateProject:input_type -> identity.v1.AdminCreateProjectRequest
-	301, // 394: identity.v1.IdentityService.AdminCreateProjectCredential:input_type -> identity.v1.AdminCreateProjectCredentialRequest
-	303, // 395: identity.v1.IdentityService.AdminRevokeProjectCredential:input_type -> identity.v1.AdminRevokeProjectCredentialRequest
-	305, // 396: identity.v1.IdentityService.AdminAddProjectAuthDomain:input_type -> identity.v1.AdminAddProjectAuthDomainRequest
-	308, // 397: identity.v1.IdentityService.AddProjectAuthDomain:input_type -> identity.v1.AddProjectAuthDomainRequest
-	310, // 398: identity.v1.IdentityService.VerifyProjectAuthDomain:input_type -> identity.v1.VerifyProjectAuthDomainRequest
-	312, // 399: identity.v1.IdentityService.ListProjectAuthDomains:input_type -> identity.v1.ListProjectAuthDomainsRequest
-	314, // 400: identity.v1.IdentityService.SetPrimaryAuthDomain:input_type -> identity.v1.SetPrimaryAuthDomainRequest
-	316, // 401: identity.v1.IdentityService.AdminCreateTenant:input_type -> identity.v1.AdminCreateTenantRequest
-	318, // 402: identity.v1.IdentityService.AdminAddTenantAdmin:input_type -> identity.v1.AdminAddTenantAdminRequest
-	320, // 403: identity.v1.IdentityService.AdminAddTenantMember:input_type -> identity.v1.AdminAddTenantMemberRequest
-	323, // 404: identity.v1.IdentityService.AdminGetTenant:input_type -> identity.v1.AdminGetTenantRequest
-	325, // 405: identity.v1.IdentityService.AdminListTenants:input_type -> identity.v1.AdminListTenantsRequest
-	327, // 406: identity.v1.IdentityService.AdminSuspendTenant:input_type -> identity.v1.AdminSuspendTenantRequest
-	329, // 407: identity.v1.IdentityService.AdminRestoreTenant:input_type -> identity.v1.AdminRestoreTenantRequest
-	331, // 408: identity.v1.IdentityService.AdminRecoverTenantOwnership:input_type -> identity.v1.AdminRecoverTenantOwnershipRequest
-	333, // 409: identity.v1.IdentityService.CreateFirstPlatformAdmin:input_type -> identity.v1.CreateFirstPlatformAdminRequest
-	335, // 410: identity.v1.IdentityService.AdminGrantPlatformAdmin:input_type -> identity.v1.AdminGrantPlatformAdminRequest
-	337, // 411: identity.v1.IdentityService.AdminRevokePlatformAdmin:input_type -> identity.v1.AdminRevokePlatformAdminRequest
-	339, // 412: identity.v1.IdentityService.AdminListPlatformAdmins:input_type -> identity.v1.AdminListPlatformAdminsRequest
-	438, // 413: identity.v1.IdentityService.ListLinkedIdentities:input_type -> identity.v1.ListLinkedIdentitiesRequest
-	440, // 414: identity.v1.IdentityService.LinkIdentity:input_type -> identity.v1.LinkIdentityRequest
-	442, // 415: identity.v1.IdentityService.UnlinkIdentity:input_type -> identity.v1.UnlinkIdentityRequest
-	343, // 416: identity.v1.IdentityService.UpsertLoginPolicy:input_type -> identity.v1.UpsertLoginPolicyRequest
-	345, // 417: identity.v1.IdentityService.GetLoginPolicy:input_type -> identity.v1.GetLoginPolicyRequest
-	347, // 418: identity.v1.IdentityService.DeleteLoginPolicy:input_type -> identity.v1.DeleteLoginPolicyRequest
-	349, // 419: identity.v1.IdentityService.UpsertProjectConfig:input_type -> identity.v1.UpsertProjectConfigRequest
-	351, // 420: identity.v1.IdentityService.GetProjectConfig:input_type -> identity.v1.GetProjectConfigRequest
-	353, // 421: identity.v1.IdentityService.AdminDescribeProjectSettings:input_type -> identity.v1.AdminDescribeProjectSettingsRequest
-	358, // 422: identity.v1.IdentityService.AdminGetServerSettings:input_type -> identity.v1.AdminGetServerSettingsRequest
-	361, // 423: identity.v1.IdentityService.AdminListProjects:input_type -> identity.v1.AdminListProjectsRequest
-	365, // 424: identity.v1.IdentityService.CreateProject:input_type -> identity.v1.CreateProjectRequest
-	367, // 425: identity.v1.IdentityService.ListMyProjects:input_type -> identity.v1.ListMyProjectsRequest
-	369, // 426: identity.v1.IdentityService.GetProjectSettings:input_type -> identity.v1.GetProjectSettingsRequest
-	371, // 427: identity.v1.IdentityService.UpdateProjectSettings:input_type -> identity.v1.UpdateProjectSettingsRequest
-	374, // 428: identity.v1.IdentityService.ListProjectUsers:input_type -> identity.v1.ListProjectUsersRequest
-	376, // 429: identity.v1.IdentityService.GetProjectUser:input_type -> identity.v1.GetProjectUserRequest
-	378, // 430: identity.v1.IdentityService.InviteProjectUser:input_type -> identity.v1.InviteProjectUserRequest
-	380, // 431: identity.v1.IdentityService.DeactivateProjectUser:input_type -> identity.v1.DeactivateProjectUserRequest
-	382, // 432: identity.v1.IdentityService.ReactivateProjectUser:input_type -> identity.v1.ReactivateProjectUserRequest
-	384, // 433: identity.v1.IdentityService.DeleteProjectUser:input_type -> identity.v1.DeleteProjectUserRequest
-	386, // 434: identity.v1.IdentityService.SendProjectUserPasswordReset:input_type -> identity.v1.SendProjectUserPasswordResetRequest
-	388, // 435: identity.v1.IdentityService.SetProjectUserRole:input_type -> identity.v1.SetProjectUserRoleRequest
-	392, // 436: identity.v1.IdentityService.AdminAppointProjectOwner:input_type -> identity.v1.AdminAppointProjectOwnerRequest
-	394, // 437: identity.v1.IdentityService.AdminListProjectMembers:input_type -> identity.v1.AdminListProjectMembersRequest
-	396, // 438: identity.v1.IdentityService.AdminRemoveProjectMember:input_type -> identity.v1.AdminRemoveProjectMemberRequest
-	399, // 439: identity.v1.IdentityService.AdminSetProjectOAuthProvider:input_type -> identity.v1.AdminSetProjectOAuthProviderRequest
-	431, // 440: identity.v1.IdentityService.SignInAnonymously:input_type -> identity.v1.SignInAnonymouslyRequest
-	433, // 441: identity.v1.IdentityService.UpgradeAnonymousAccount:input_type -> identity.v1.UpgradeAnonymousAccountRequest
-	401, // 442: identity.v1.IdentityService.AdminSetProjectAssurance:input_type -> identity.v1.AdminSetProjectAssuranceRequest
-	404, // 443: identity.v1.IdentityService.AdminGetProjectAssurance:input_type -> identity.v1.AdminGetProjectAssuranceRequest
-	406, // 444: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:input_type -> identity.v1.AdminDeleteProjectOAuthProviderRequest
-	413, // 445: identity.v1.IdentityService.AdminListProjectOAuthProviders:input_type -> identity.v1.AdminListProjectOAuthProvidersRequest
-	409, // 446: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:input_type -> identity.v1.AdminSetProjectOAuthHostClientRequest
-	411, // 447: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:input_type -> identity.v1.AdminDeleteProjectOAuthHostClientRequest
-	415, // 448: identity.v1.IdentityService.GetManagedChildAuthorization:input_type -> identity.v1.GetManagedChildAuthorizationRequest
-	417, // 449: identity.v1.IdentityService.ClassifyAccounts:input_type -> identity.v1.ClassifyAccountsRequest
-	420, // 450: identity.v1.IdentityService.LookupUsers:input_type -> identity.v1.LookupUsersRequest
-	423, // 451: identity.v1.IdentityService.MatchTenantMemberPhones:input_type -> identity.v1.MatchTenantMemberPhonesRequest
-	488, // 452: identity.v1.IdentityService.BeginReauthentication:input_type -> identity.v1.BeginReauthenticationRequest
-	490, // 453: identity.v1.IdentityService.VerifyReauthentication:input_type -> identity.v1.VerifyReauthenticationRequest
-	185, // 454: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:input_type -> identity.v1.BeginPasskeyEligibilityVerificationRequest
-	187, // 455: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:input_type -> identity.v1.CompletePasskeyEligibilityVerificationRequest
-	485, // 456: identity.v1.IdentityService.GetProjectEmailDelivery:input_type -> identity.v1.GetProjectEmailDeliveryRequest
-	492, // 457: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:input_type -> identity.v1.CreateNonHumanIdentityKeyApprovalRequest
-	494, // 458: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:input_type -> identity.v1.RegisterNonHumanIdentityKeyRequest
-	496, // 459: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:input_type -> identity.v1.RevokeNonHumanIdentityKeyRequest
-	499, // 460: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:input_type -> identity.v1.ListNonHumanIdentityKeysRequest
-	501, // 461: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:input_type -> identity.v1.StopNonHumanIdentityKeyRequest
-	482, // 462: identity.v1.IdentityService.CreateAgentMachineChallenge:output_type -> identity.v1.CreateAgentMachineChallengeResponse
-	484, // 463: identity.v1.IdentityService.RegisterAgentMachineAgentKey:output_type -> identity.v1.RegisterAgentMachineAgentKeyResponse
-	479, // 464: identity.v1.IdentityService.IntrospectAgentMachine:output_type -> identity.v1.IntrospectAgentMachineResponse
-	467, // 465: identity.v1.IdentityService.RegisterAgentMachine:output_type -> identity.v1.RegisterAgentMachineResponse
-	469, // 466: identity.v1.IdentityService.ListAgentMachines:output_type -> identity.v1.ListAgentMachinesResponse
-	471, // 467: identity.v1.IdentityService.SelectAgentMachineAgents:output_type -> identity.v1.SelectAgentMachineAgentsResponse
-	473, // 468: identity.v1.IdentityService.RevokeAgentMachine:output_type -> identity.v1.RevokeAgentMachineResponse
-	475, // 469: identity.v1.IdentityService.ExchangeAgentMachineCredential:output_type -> identity.v1.ExchangeAgentMachineCredentialResponse
-	477, // 470: identity.v1.IdentityService.ListAgentMachineAgents:output_type -> identity.v1.ListAgentMachineAgentsResponse
-	456, // 471: identity.v1.IdentityService.GetAgentAuthorization:output_type -> identity.v1.GetAgentAuthorizationResponse
-	458, // 472: identity.v1.IdentityService.DecideAgentAuthorization:output_type -> identity.v1.DecideAgentAuthorizationResponse
-	461, // 473: identity.v1.IdentityService.ListAgentDelegations:output_type -> identity.v1.ListAgentDelegationsResponse
-	463, // 474: identity.v1.IdentityService.RevokeAgentDelegation:output_type -> identity.v1.RevokeAgentDelegationResponse
-	448, // 475: identity.v1.IdentityService.CreateOAuthClient:output_type -> identity.v1.CreateOAuthClientResponse
-	450, // 476: identity.v1.IdentityService.GetOAuthClient:output_type -> identity.v1.GetOAuthClientResponse
-	452, // 477: identity.v1.IdentityService.UpdateOAuthClient:output_type -> identity.v1.UpdateOAuthClientResponse
-	454, // 478: identity.v1.IdentityService.ListOAuthClients:output_type -> identity.v1.ListOAuthClientsResponse
-	49,  // 479: identity.v1.IdentityService.BeginOAuthLogin:output_type -> identity.v1.BeginOAuthLoginResponse
-	51,  // 480: identity.v1.IdentityService.OAuthLogin:output_type -> identity.v1.OAuthLoginResponse
-	53,  // 481: identity.v1.IdentityService.NativeOAuthLogin:output_type -> identity.v1.NativeOAuthLoginResponse
-	55,  // 482: identity.v1.IdentityService.RedeemOAuthCode:output_type -> identity.v1.RedeemOAuthCodeResponse
-	57,  // 483: identity.v1.IdentityService.PasswordSignup:output_type -> identity.v1.PasswordSignupResponse
-	59,  // 484: identity.v1.IdentityService.UsernameSignup:output_type -> identity.v1.UsernameSignupResponse
-	61,  // 485: identity.v1.IdentityService.MergeAccounts:output_type -> identity.v1.MergeAccountsResponse
-	63,  // 486: identity.v1.IdentityService.PasswordLogin:output_type -> identity.v1.PasswordLoginResponse
-	66,  // 487: identity.v1.IdentityService.SubmitDateOfBirth:output_type -> identity.v1.SubmitDateOfBirthResponse
-	69,  // 488: identity.v1.IdentityService.CompleteRequiredPasswordChange:output_type -> identity.v1.CompleteRequiredPasswordChangeResponse
-	71,  // 489: identity.v1.IdentityService.RequestEmailLoginCode:output_type -> identity.v1.RequestEmailLoginCodeResponse
-	73,  // 490: identity.v1.IdentityService.VerifyEmailLoginCode:output_type -> identity.v1.VerifyEmailLoginCodeResponse
-	75,  // 491: identity.v1.IdentityService.RequestMagicLink:output_type -> identity.v1.RequestMagicLinkResponse
-	77,  // 492: identity.v1.IdentityService.RedeemMagicLink:output_type -> identity.v1.RedeemMagicLinkResponse
-	426, // 493: identity.v1.IdentityService.CreateAssuranceChallenge:output_type -> identity.v1.CreateAssuranceChallengeResponse
-	428, // 494: identity.v1.IdentityService.IssueAssuranceToken:output_type -> identity.v1.IssueAssuranceTokenResponse
-	430, // 495: identity.v1.IdentityService.RefreshAssuranceToken:output_type -> identity.v1.RefreshAssuranceTokenResponse
-	79,  // 496: identity.v1.IdentityService.RequestPhoneVerification:output_type -> identity.v1.RequestPhoneVerificationResponse
-	81,  // 497: identity.v1.IdentityService.VerifyPhoneCode:output_type -> identity.v1.VerifyPhoneCodeResponse
-	83,  // 498: identity.v1.IdentityService.RemovePhone:output_type -> identity.v1.RemovePhoneResponse
-	86,  // 499: identity.v1.IdentityService.RequestRecoveryEmail:output_type -> identity.v1.RequestRecoveryEmailResponse
-	88,  // 500: identity.v1.IdentityService.VerifyRecoveryEmail:output_type -> identity.v1.VerifyRecoveryEmailResponse
-	90,  // 501: identity.v1.IdentityService.ListRecoveryEmails:output_type -> identity.v1.ListRecoveryEmailsResponse
-	93,  // 502: identity.v1.IdentityService.RemoveRecoveryEmail:output_type -> identity.v1.RemoveRecoveryEmailResponse
-	95,  // 503: identity.v1.IdentityService.GetCurrentUser:output_type -> identity.v1.GetCurrentUserResponse
-	97,  // 504: identity.v1.IdentityService.RefreshToken:output_type -> identity.v1.RefreshTokenResponse
-	100, // 505: identity.v1.IdentityService.Logout:output_type -> identity.v1.LogoutResponse
-	102, // 506: identity.v1.IdentityService.UpdateProfile:output_type -> identity.v1.UpdateProfileResponse
-	130, // 507: identity.v1.IdentityService.SetAccountMarket:output_type -> identity.v1.SetAccountMarketResponse
-	106, // 508: identity.v1.IdentityService.DeleteMyAccount:output_type -> identity.v1.DeleteMyAccountResponse
-	108, // 509: identity.v1.IdentityService.CancelAccountDeletion:output_type -> identity.v1.CancelAccountDeletionResponse
-	110, // 510: identity.v1.IdentityService.ExportMyData:output_type -> identity.v1.ExportMyDataResponse
-	104, // 511: identity.v1.IdentityService.ChangePassword:output_type -> identity.v1.ChangePasswordResponse
-	112, // 512: identity.v1.IdentityService.RequestPasswordReset:output_type -> identity.v1.RequestPasswordResetResponse
-	114, // 513: identity.v1.IdentityService.ConfirmPasswordReset:output_type -> identity.v1.ConfirmPasswordResetResponse
-	116, // 514: identity.v1.IdentityService.SendEmailVerification:output_type -> identity.v1.SendEmailVerificationResponse
-	118, // 515: identity.v1.IdentityService.VerifyEmail:output_type -> identity.v1.VerifyEmailResponse
-	120, // 516: identity.v1.IdentityService.RequestEmailChange:output_type -> identity.v1.RequestEmailChangeResponse
-	122, // 517: identity.v1.IdentityService.ConfirmEmailChange:output_type -> identity.v1.ConfirmEmailChangeResponse
-	125, // 518: identity.v1.IdentityService.BeginIdentityVerification:output_type -> identity.v1.BeginIdentityVerificationResponse
-	127, // 519: identity.v1.IdentityService.GetIdentityVerificationStatus:output_type -> identity.v1.GetIdentityVerificationStatusResponse
-	132, // 520: identity.v1.IdentityService.GrantParentalConsent:output_type -> identity.v1.GrantParentalConsentResponse
-	134, // 521: identity.v1.IdentityService.RevokeParentalConsent:output_type -> identity.v1.RevokeParentalConsentResponse
-	158, // 522: identity.v1.IdentityService.ListManagedChildren:output_type -> identity.v1.ListManagedChildrenResponse
-	160, // 523: identity.v1.IdentityService.GetGuardians:output_type -> identity.v1.GetGuardiansResponse
-	162, // 524: identity.v1.IdentityService.CreateManagedChildAccount:output_type -> identity.v1.CreateManagedChildAccountResponse
-	164, // 525: identity.v1.IdentityService.GetManagedChildProfile:output_type -> identity.v1.GetManagedChildProfileResponse
-	166, // 526: identity.v1.IdentityService.SetManagedChildPassword:output_type -> identity.v1.SetManagedChildPasswordResponse
-	168, // 527: identity.v1.IdentityService.SetManagedChildUsername:output_type -> identity.v1.SetManagedChildUsernameResponse
-	170, // 528: identity.v1.IdentityService.RevokeManagedChildSessions:output_type -> identity.v1.RevokeManagedChildSessionsResponse
-	172, // 529: identity.v1.IdentityService.DeactivateManagedChildAccount:output_type -> identity.v1.DeactivateManagedChildAccountResponse
-	174, // 530: identity.v1.IdentityService.ReactivateManagedChildAccount:output_type -> identity.v1.ReactivateManagedChildAccountResponse
-	176, // 531: identity.v1.IdentityService.DeleteManagedChildAccount:output_type -> identity.v1.DeleteManagedChildAccountResponse
-	136, // 532: identity.v1.IdentityService.CreateAgent:output_type -> identity.v1.CreateAgentResponse
-	138, // 533: identity.v1.IdentityService.ListAgents:output_type -> identity.v1.ListAgentsResponse
-	140, // 534: identity.v1.IdentityService.UpdateAgent:output_type -> identity.v1.UpdateAgentResponse
-	142, // 535: identity.v1.IdentityService.TransferAgent:output_type -> identity.v1.TransferAgentResponse
-	144, // 536: identity.v1.IdentityService.AcceptAgentTransfer:output_type -> identity.v1.AcceptAgentTransferResponse
-	146, // 537: identity.v1.IdentityService.DeclineAgentTransfer:output_type -> identity.v1.DeclineAgentTransferResponse
-	148, // 538: identity.v1.IdentityService.CancelAgentTransfer:output_type -> identity.v1.CancelAgentTransferResponse
-	150, // 539: identity.v1.IdentityService.ListIncomingAgentTransfers:output_type -> identity.v1.ListIncomingAgentTransfersResponse
-	152, // 540: identity.v1.IdentityService.DeactivateAgent:output_type -> identity.v1.DeactivateAgentResponse
-	154, // 541: identity.v1.IdentityService.ReactivateAgent:output_type -> identity.v1.ReactivateAgentResponse
-	156, // 542: identity.v1.IdentityService.DeleteAgent:output_type -> identity.v1.DeleteAgentResponse
-	179, // 543: identity.v1.IdentityService.RequestAdminHelp:output_type -> identity.v1.RequestAdminHelpResponse
-	181, // 544: identity.v1.IdentityService.ListHelpRequests:output_type -> identity.v1.ListHelpRequestsResponse
-	183, // 545: identity.v1.IdentityService.ResolveHelpRequest:output_type -> identity.v1.ResolveHelpRequestResponse
-	190, // 546: identity.v1.IdentityService.BeginPasskeyRegistration:output_type -> identity.v1.BeginPasskeyRegistrationResponse
-	192, // 547: identity.v1.IdentityService.CompletePasskeyRegistration:output_type -> identity.v1.CompletePasskeyRegistrationResponse
-	198, // 548: identity.v1.IdentityService.BeginPasskeySignup:output_type -> identity.v1.BeginPasskeySignupResponse
-	200, // 549: identity.v1.IdentityService.CompletePasskeySignup:output_type -> identity.v1.CompletePasskeySignupResponse
-	194, // 550: identity.v1.IdentityService.BeginPasskeyLogin:output_type -> identity.v1.BeginPasskeyLoginResponse
-	196, // 551: identity.v1.IdentityService.CompletePasskeyLogin:output_type -> identity.v1.CompletePasskeyLoginResponse
-	202, // 552: identity.v1.IdentityService.ListPasskeys:output_type -> identity.v1.ListPasskeysResponse
-	204, // 553: identity.v1.IdentityService.DeletePasskey:output_type -> identity.v1.DeletePasskeyResponse
-	206, // 554: identity.v1.IdentityService.InitiateQrLogin:output_type -> identity.v1.InitiateQrLoginResponse
-	208, // 555: identity.v1.IdentityService.GetQrLoginSession:output_type -> identity.v1.GetQrLoginSessionResponse
-	210, // 556: identity.v1.IdentityService.ApproveQrLogin:output_type -> identity.v1.ApproveQrLoginResponse
-	212, // 557: identity.v1.IdentityService.PollQrLogin:output_type -> identity.v1.PollQrLoginResponse
-	214, // 558: identity.v1.IdentityService.BeginTotpSetup:output_type -> identity.v1.BeginTotpSetupResponse
-	216, // 559: identity.v1.IdentityService.VerifyTotpSetup:output_type -> identity.v1.VerifyTotpSetupResponse
-	218, // 560: identity.v1.IdentityService.DisableTotp:output_type -> identity.v1.DisableTotpResponse
-	220, // 561: identity.v1.IdentityService.VerifyTotp:output_type -> identity.v1.VerifyTotpResponse
-	222, // 562: identity.v1.IdentityService.RegenerateRecoveryCodes:output_type -> identity.v1.RegenerateRecoveryCodesResponse
-	225, // 563: identity.v1.IdentityService.ListMySessions:output_type -> identity.v1.ListMySessionsResponse
-	227, // 564: identity.v1.IdentityService.RevokeSession:output_type -> identity.v1.RevokeSessionResponse
-	229, // 565: identity.v1.IdentityService.RevokeAllSessions:output_type -> identity.v1.RevokeAllSessionsResponse
-	231, // 566: identity.v1.IdentityService.SignOutEverywhere:output_type -> identity.v1.SignOutEverywhereResponse
-	234, // 567: identity.v1.IdentityService.ListAuditEvents:output_type -> identity.v1.ListAuditEventsResponse
-	24,  // 568: identity.v1.IdentityService.CreateUser:output_type -> identity.v1.CreateUserResponse
-	26,  // 569: identity.v1.IdentityService.GetUser:output_type -> identity.v1.GetUserResponse
-	28,  // 570: identity.v1.IdentityService.UpdateUser:output_type -> identity.v1.UpdateUserResponse
-	30,  // 571: identity.v1.IdentityService.DeleteUser:output_type -> identity.v1.DeleteUserResponse
-	32,  // 572: identity.v1.IdentityService.ListUsers:output_type -> identity.v1.ListUsersResponse
-	35,  // 573: identity.v1.IdentityService.CreateGroup:output_type -> identity.v1.CreateGroupResponse
-	37,  // 574: identity.v1.IdentityService.UpdateGroup:output_type -> identity.v1.UpdateGroupResponse
-	39,  // 575: identity.v1.IdentityService.DeleteGroup:output_type -> identity.v1.DeleteGroupResponse
-	41,  // 576: identity.v1.IdentityService.ListGroups:output_type -> identity.v1.ListGroupsResponse
-	43,  // 577: identity.v1.IdentityService.AddGroupMember:output_type -> identity.v1.AddGroupMemberResponse
-	45,  // 578: identity.v1.IdentityService.RemoveGroupMember:output_type -> identity.v1.RemoveGroupMemberResponse
-	47,  // 579: identity.v1.IdentityService.ListGroupMembers:output_type -> identity.v1.ListGroupMembersResponse
-	249, // 580: identity.v1.IdentityService.CreateDomain:output_type -> identity.v1.CreateDomainResponse
-	251, // 581: identity.v1.IdentityService.VerifyDomain:output_type -> identity.v1.VerifyDomainResponse
-	253, // 582: identity.v1.IdentityService.ListTenantDomains:output_type -> identity.v1.ListTenantDomainsResponse
-	255, // 583: identity.v1.IdentityService.SetDomainJoin:output_type -> identity.v1.SetDomainJoinResponse
-	264, // 584: identity.v1.IdentityService.CreateTenantInvitation:output_type -> identity.v1.CreateTenantInvitationResponse
-	266, // 585: identity.v1.IdentityService.GetTenantInvitation:output_type -> identity.v1.GetTenantInvitationResponse
-	268, // 586: identity.v1.IdentityService.SignUpWithTenantInvitation:output_type -> identity.v1.SignUpWithTenantInvitationResponse
-	270, // 587: identity.v1.IdentityService.AcceptTenantInvitation:output_type -> identity.v1.AcceptTenantInvitationResponse
-	272, // 588: identity.v1.IdentityService.ListTenantInvitations:output_type -> identity.v1.ListTenantInvitationsResponse
-	274, // 589: identity.v1.IdentityService.RevokeTenantInvitation:output_type -> identity.v1.RevokeTenantInvitationResponse
-	278, // 590: identity.v1.IdentityService.ListTenantMembers:output_type -> identity.v1.ListTenantMembersResponse
-	280, // 591: identity.v1.IdentityService.RemoveTenantMember:output_type -> identity.v1.RemoveTenantMemberResponse
-	282, // 592: identity.v1.IdentityService.SuspendTenantMember:output_type -> identity.v1.SuspendTenantMemberResponse
-	284, // 593: identity.v1.IdentityService.RestoreTenantMember:output_type -> identity.v1.RestoreTenantMemberResponse
-	286, // 594: identity.v1.IdentityService.TransferTenantOwnership:output_type -> identity.v1.TransferTenantOwnershipResponse
-	288, // 595: identity.v1.IdentityService.SetTenantMemberRole:output_type -> identity.v1.SetTenantMemberRoleResponse
-	262, // 596: identity.v1.IdentityService.CheckManagedAddresses:output_type -> identity.v1.CheckManagedAddressesResponse
-	277, // 597: identity.v1.IdentityService.ResetManagedAccount:output_type -> identity.v1.ResetManagedAccountResponse
-	295, // 598: identity.v1.IdentityService.CreateTenant:output_type -> identity.v1.CreateTenantResponse
-	298, // 599: identity.v1.IdentityService.ListMyTenants:output_type -> identity.v1.ListMyTenantsResponse
-	291, // 600: identity.v1.IdentityService.ListJoinableTenants:output_type -> identity.v1.ListJoinableTenantsResponse
-	293, // 601: identity.v1.IdentityService.JoinTenantByDomain:output_type -> identity.v1.JoinTenantByDomainResponse
-	236, // 602: identity.v1.IdentityService.InviteUser:output_type -> identity.v1.InviteUserResponse
-	22,  // 603: identity.v1.IdentityService.MergeUsers:output_type -> identity.v1.MergeUsersResponse
-	238, // 604: identity.v1.IdentityService.AcceptInvitation:output_type -> identity.v1.AcceptInvitationResponse
-	240, // 605: identity.v1.IdentityService.DeactivateUser:output_type -> identity.v1.DeactivateUserResponse
-	242, // 606: identity.v1.IdentityService.ReactivateUser:output_type -> identity.v1.ReactivateUserResponse
-	244, // 607: identity.v1.IdentityService.ResetUserPassword:output_type -> identity.v1.ResetUserPasswordResponse
-	246, // 608: identity.v1.IdentityService.SetUserQuota:output_type -> identity.v1.SetUserQuotaResponse
-	300, // 609: identity.v1.IdentityService.AdminCreateProject:output_type -> identity.v1.AdminCreateProjectResponse
-	302, // 610: identity.v1.IdentityService.AdminCreateProjectCredential:output_type -> identity.v1.AdminCreateProjectCredentialResponse
-	304, // 611: identity.v1.IdentityService.AdminRevokeProjectCredential:output_type -> identity.v1.AdminRevokeProjectCredentialResponse
-	306, // 612: identity.v1.IdentityService.AdminAddProjectAuthDomain:output_type -> identity.v1.AdminAddProjectAuthDomainResponse
-	309, // 613: identity.v1.IdentityService.AddProjectAuthDomain:output_type -> identity.v1.AddProjectAuthDomainResponse
-	311, // 614: identity.v1.IdentityService.VerifyProjectAuthDomain:output_type -> identity.v1.VerifyProjectAuthDomainResponse
-	313, // 615: identity.v1.IdentityService.ListProjectAuthDomains:output_type -> identity.v1.ListProjectAuthDomainsResponse
-	315, // 616: identity.v1.IdentityService.SetPrimaryAuthDomain:output_type -> identity.v1.SetPrimaryAuthDomainResponse
-	317, // 617: identity.v1.IdentityService.AdminCreateTenant:output_type -> identity.v1.AdminCreateTenantResponse
-	319, // 618: identity.v1.IdentityService.AdminAddTenantAdmin:output_type -> identity.v1.AdminAddTenantAdminResponse
-	321, // 619: identity.v1.IdentityService.AdminAddTenantMember:output_type -> identity.v1.AdminAddTenantMemberResponse
-	324, // 620: identity.v1.IdentityService.AdminGetTenant:output_type -> identity.v1.AdminGetTenantResponse
-	326, // 621: identity.v1.IdentityService.AdminListTenants:output_type -> identity.v1.AdminListTenantsResponse
-	328, // 622: identity.v1.IdentityService.AdminSuspendTenant:output_type -> identity.v1.AdminSuspendTenantResponse
-	330, // 623: identity.v1.IdentityService.AdminRestoreTenant:output_type -> identity.v1.AdminRestoreTenantResponse
-	332, // 624: identity.v1.IdentityService.AdminRecoverTenantOwnership:output_type -> identity.v1.AdminRecoverTenantOwnershipResponse
-	334, // 625: identity.v1.IdentityService.CreateFirstPlatformAdmin:output_type -> identity.v1.CreateFirstPlatformAdminResponse
-	336, // 626: identity.v1.IdentityService.AdminGrantPlatformAdmin:output_type -> identity.v1.AdminGrantPlatformAdminResponse
-	338, // 627: identity.v1.IdentityService.AdminRevokePlatformAdmin:output_type -> identity.v1.AdminRevokePlatformAdminResponse
-	341, // 628: identity.v1.IdentityService.AdminListPlatformAdmins:output_type -> identity.v1.AdminListPlatformAdminsResponse
-	439, // 629: identity.v1.IdentityService.ListLinkedIdentities:output_type -> identity.v1.ListLinkedIdentitiesResponse
-	441, // 630: identity.v1.IdentityService.LinkIdentity:output_type -> identity.v1.LinkIdentityResponse
-	443, // 631: identity.v1.IdentityService.UnlinkIdentity:output_type -> identity.v1.UnlinkIdentityResponse
-	344, // 632: identity.v1.IdentityService.UpsertLoginPolicy:output_type -> identity.v1.UpsertLoginPolicyResponse
-	346, // 633: identity.v1.IdentityService.GetLoginPolicy:output_type -> identity.v1.GetLoginPolicyResponse
-	348, // 634: identity.v1.IdentityService.DeleteLoginPolicy:output_type -> identity.v1.DeleteLoginPolicyResponse
-	350, // 635: identity.v1.IdentityService.UpsertProjectConfig:output_type -> identity.v1.UpsertProjectConfigResponse
-	352, // 636: identity.v1.IdentityService.GetProjectConfig:output_type -> identity.v1.GetProjectConfigResponse
-	354, // 637: identity.v1.IdentityService.AdminDescribeProjectSettings:output_type -> identity.v1.AdminDescribeProjectSettingsResponse
-	359, // 638: identity.v1.IdentityService.AdminGetServerSettings:output_type -> identity.v1.AdminGetServerSettingsResponse
-	362, // 639: identity.v1.IdentityService.AdminListProjects:output_type -> identity.v1.AdminListProjectsResponse
-	366, // 640: identity.v1.IdentityService.CreateProject:output_type -> identity.v1.CreateProjectResponse
-	368, // 641: identity.v1.IdentityService.ListMyProjects:output_type -> identity.v1.ListMyProjectsResponse
-	370, // 642: identity.v1.IdentityService.GetProjectSettings:output_type -> identity.v1.GetProjectSettingsResponse
-	372, // 643: identity.v1.IdentityService.UpdateProjectSettings:output_type -> identity.v1.UpdateProjectSettingsResponse
-	375, // 644: identity.v1.IdentityService.ListProjectUsers:output_type -> identity.v1.ListProjectUsersResponse
-	377, // 645: identity.v1.IdentityService.GetProjectUser:output_type -> identity.v1.GetProjectUserResponse
-	379, // 646: identity.v1.IdentityService.InviteProjectUser:output_type -> identity.v1.InviteProjectUserResponse
-	381, // 647: identity.v1.IdentityService.DeactivateProjectUser:output_type -> identity.v1.DeactivateProjectUserResponse
-	383, // 648: identity.v1.IdentityService.ReactivateProjectUser:output_type -> identity.v1.ReactivateProjectUserResponse
-	385, // 649: identity.v1.IdentityService.DeleteProjectUser:output_type -> identity.v1.DeleteProjectUserResponse
-	387, // 650: identity.v1.IdentityService.SendProjectUserPasswordReset:output_type -> identity.v1.SendProjectUserPasswordResetResponse
-	389, // 651: identity.v1.IdentityService.SetProjectUserRole:output_type -> identity.v1.SetProjectUserRoleResponse
-	393, // 652: identity.v1.IdentityService.AdminAppointProjectOwner:output_type -> identity.v1.AdminAppointProjectOwnerResponse
-	395, // 653: identity.v1.IdentityService.AdminListProjectMembers:output_type -> identity.v1.AdminListProjectMembersResponse
-	397, // 654: identity.v1.IdentityService.AdminRemoveProjectMember:output_type -> identity.v1.AdminRemoveProjectMemberResponse
-	400, // 655: identity.v1.IdentityService.AdminSetProjectOAuthProvider:output_type -> identity.v1.AdminSetProjectOAuthProviderResponse
-	432, // 656: identity.v1.IdentityService.SignInAnonymously:output_type -> identity.v1.SignInAnonymouslyResponse
-	436, // 657: identity.v1.IdentityService.UpgradeAnonymousAccount:output_type -> identity.v1.UpgradeAnonymousAccountResponse
-	402, // 658: identity.v1.IdentityService.AdminSetProjectAssurance:output_type -> identity.v1.AdminSetProjectAssuranceResponse
-	405, // 659: identity.v1.IdentityService.AdminGetProjectAssurance:output_type -> identity.v1.AdminGetProjectAssuranceResponse
-	407, // 660: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:output_type -> identity.v1.AdminDeleteProjectOAuthProviderResponse
-	414, // 661: identity.v1.IdentityService.AdminListProjectOAuthProviders:output_type -> identity.v1.AdminListProjectOAuthProvidersResponse
-	410, // 662: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:output_type -> identity.v1.AdminSetProjectOAuthHostClientResponse
-	412, // 663: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:output_type -> identity.v1.AdminDeleteProjectOAuthHostClientResponse
-	416, // 664: identity.v1.IdentityService.GetManagedChildAuthorization:output_type -> identity.v1.GetManagedChildAuthorizationResponse
-	419, // 665: identity.v1.IdentityService.ClassifyAccounts:output_type -> identity.v1.ClassifyAccountsResponse
-	422, // 666: identity.v1.IdentityService.LookupUsers:output_type -> identity.v1.LookupUsersResponse
-	424, // 667: identity.v1.IdentityService.MatchTenantMemberPhones:output_type -> identity.v1.MatchTenantMemberPhonesResponse
-	489, // 668: identity.v1.IdentityService.BeginReauthentication:output_type -> identity.v1.BeginReauthenticationResponse
-	491, // 669: identity.v1.IdentityService.VerifyReauthentication:output_type -> identity.v1.VerifyReauthenticationResponse
-	186, // 670: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:output_type -> identity.v1.BeginPasskeyEligibilityVerificationResponse
-	188, // 671: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:output_type -> identity.v1.CompletePasskeyEligibilityVerificationResponse
-	486, // 672: identity.v1.IdentityService.GetProjectEmailDelivery:output_type -> identity.v1.GetProjectEmailDeliveryResponse
-	493, // 673: identity.v1.NonHumanIdentityKeyService.CreateNonHumanIdentityKeyApproval:output_type -> identity.v1.CreateNonHumanIdentityKeyApprovalResponse
-	495, // 674: identity.v1.NonHumanIdentityKeyService.RegisterNonHumanIdentityKey:output_type -> identity.v1.RegisterNonHumanIdentityKeyResponse
-	497, // 675: identity.v1.NonHumanIdentityKeyService.RevokeNonHumanIdentityKey:output_type -> identity.v1.RevokeNonHumanIdentityKeyResponse
-	500, // 676: identity.v1.NonHumanIdentityKeyService.ListNonHumanIdentityKeys:output_type -> identity.v1.ListNonHumanIdentityKeysResponse
-	502, // 677: identity.v1.NonHumanIdentityKeyService.StopNonHumanIdentityKey:output_type -> identity.v1.StopNonHumanIdentityKeyResponse
-	462, // [462:678] is the sub-list for method output_type
-	246, // [246:462] is the sub-list for method input_type
-	246, // [246:246] is the sub-list for extension type_name
-	246, // [246:246] is the sub-list for extension extendee
-	0,   // [0:246] is the sub-list for field type_name
+	564, // 5: identity.v1.User.unowned_since:type_name -> google.protobuf.Timestamp
+	564, // 6: identity.v1.User.last_active_at:type_name -> google.protobuf.Timestamp
+	20,  // 7: identity.v1.MergeUsersResponse.user:type_name -> identity.v1.User
+	20,  // 8: identity.v1.CreateUserResponse.user:type_name -> identity.v1.User
+	20,  // 9: identity.v1.GetUserResponse.user:type_name -> identity.v1.User
+	20,  // 10: identity.v1.UpdateUserResponse.user:type_name -> identity.v1.User
+	0,   // 11: identity.v1.ListUsersRequest.status_filter:type_name -> identity.v1.UserStatus
+	3,   // 12: identity.v1.ListUsersRequest.kind:type_name -> identity.v1.UserKindFilter
+	20,  // 13: identity.v1.ListUsersResponse.users:type_name -> identity.v1.User
+	564, // 14: identity.v1.Group.created_at:type_name -> google.protobuf.Timestamp
+	564, // 15: identity.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
+	33,  // 16: identity.v1.CreateGroupResponse.group:type_name -> identity.v1.Group
+	33,  // 17: identity.v1.UpdateGroupResponse.group:type_name -> identity.v1.Group
+	33,  // 18: identity.v1.ListGroupsResponse.groups:type_name -> identity.v1.Group
+	20,  // 19: identity.v1.ListGroupMembersResponse.members:type_name -> identity.v1.User
+	20,  // 20: identity.v1.OAuthLoginResponse.user:type_name -> identity.v1.User
+	20,  // 21: identity.v1.NativeOAuthLoginResponse.user:type_name -> identity.v1.User
+	20,  // 22: identity.v1.RedeemOAuthCodeResponse.user:type_name -> identity.v1.User
+	20,  // 23: identity.v1.PasswordSignupResponse.user:type_name -> identity.v1.User
+	20,  // 24: identity.v1.UsernameSignupResponse.user:type_name -> identity.v1.User
+	20,  // 25: identity.v1.MergeAccountsResponse.user:type_name -> identity.v1.User
+	20,  // 26: identity.v1.PasswordLoginResponse.user:type_name -> identity.v1.User
+	20,  // 27: identity.v1.SubmitDateOfBirthResponse.user:type_name -> identity.v1.User
+	20,  // 28: identity.v1.CompleteRequiredPasswordChangeResponse.user:type_name -> identity.v1.User
+	20,  // 29: identity.v1.VerifyEmailLoginCodeResponse.user:type_name -> identity.v1.User
+	20,  // 30: identity.v1.RedeemMagicLinkResponse.user:type_name -> identity.v1.User
+	20,  // 31: identity.v1.VerifyPhoneCodeResponse.user:type_name -> identity.v1.User
+	20,  // 32: identity.v1.RemovePhoneResponse.user:type_name -> identity.v1.User
+	84,  // 33: identity.v1.VerifyRecoveryEmailResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
+	84,  // 34: identity.v1.ListRecoveryEmailsResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
+	84,  // 35: identity.v1.RemoveRecoveryEmailResponse.recovery_emails:type_name -> identity.v1.RecoveryEmail
+	20,  // 36: identity.v1.GetCurrentUserResponse.user:type_name -> identity.v1.User
+	20,  // 37: identity.v1.RefreshTokenResponse.user:type_name -> identity.v1.User
+	4,   // 38: identity.v1.TenantSelectionRefusedDetails.reason:type_name -> identity.v1.TenantSelectionRefusal
+	20,  // 39: identity.v1.UpdateProfileResponse.user:type_name -> identity.v1.User
+	0,   // 40: identity.v1.CancelAccountDeletionResponse.status:type_name -> identity.v1.UserStatus
+	20,  // 41: identity.v1.ExportMyDataResponse.user:type_name -> identity.v1.User
+	223, // 42: identity.v1.ExportMyDataResponse.sessions:type_name -> identity.v1.Session
+	184, // 43: identity.v1.ExportMyDataResponse.passkeys:type_name -> identity.v1.PasskeyCredentialInfo
+	469, // 44: identity.v1.ExportMyDataResponse.linked_identities:type_name -> identity.v1.LinkedIdentity
+	232, // 45: identity.v1.ExportMyDataResponse.audit_events:type_name -> identity.v1.AuditEvent
+	20,  // 46: identity.v1.VerifyEmailResponse.user:type_name -> identity.v1.User
+	20,  // 47: identity.v1.ConfirmEmailChangeResponse.user:type_name -> identity.v1.User
+	5,   // 48: identity.v1.IdentityVerification.status:type_name -> identity.v1.IdentityVerificationStatus
+	564, // 49: identity.v1.IdentityVerification.created_at:type_name -> google.protobuf.Timestamp
+	564, // 50: identity.v1.IdentityVerification.updated_at:type_name -> google.protobuf.Timestamp
+	564, // 51: identity.v1.IdentityVerification.completed_at:type_name -> google.protobuf.Timestamp
+	564, // 52: identity.v1.BeginIdentityVerificationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	123, // 53: identity.v1.GetIdentityVerificationStatusResponse.verification:type_name -> identity.v1.IdentityVerification
+	564, // 54: identity.v1.ConsentRecord.granted_at:type_name -> google.protobuf.Timestamp
+	6,   // 55: identity.v1.ConsentRecord.verification_factors:type_name -> identity.v1.ParentalConsentVerificationFactor
+	564, // 56: identity.v1.ConsentRecord.revoked_at:type_name -> google.protobuf.Timestamp
+	20,  // 57: identity.v1.SetAccountMarketResponse.user:type_name -> identity.v1.User
+	498, // 58: identity.v1.GrantParentalConsentRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	128, // 59: identity.v1.GrantParentalConsentResponse.record:type_name -> identity.v1.ConsentRecord
+	0,   // 60: identity.v1.GrantParentalConsentResponse.child_status:type_name -> identity.v1.UserStatus
+	128, // 61: identity.v1.RevokeParentalConsentResponse.record:type_name -> identity.v1.ConsentRecord
+	0,   // 62: identity.v1.RevokeParentalConsentResponse.child_status:type_name -> identity.v1.UserStatus
+	20,  // 63: identity.v1.CreateNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 64: identity.v1.ListNonHumanIdentitiesResponse.non_human_identities:type_name -> identity.v1.User
+	20,  // 65: identity.v1.UpdateNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 66: identity.v1.TransferNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 67: identity.v1.AcceptNonHumanIdentityTransferResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 68: identity.v1.DeclineNonHumanIdentityTransferResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 69: identity.v1.CancelNonHumanIdentityTransferResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 70: identity.v1.ListIncomingNonHumanIdentityTransfersResponse.non_human_identities:type_name -> identity.v1.User
+	20,  // 71: identity.v1.ListManagedChildrenResponse.children:type_name -> identity.v1.User
+	20,  // 72: identity.v1.GetGuardiansResponse.guardians:type_name -> identity.v1.User
+	498, // 73: identity.v1.CreateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	20,  // 74: identity.v1.CreateManagedChildAccountResponse.child:type_name -> identity.v1.User
+	128, // 75: identity.v1.CreateManagedChildAccountResponse.consent:type_name -> identity.v1.ConsentRecord
+	498, // 76: identity.v1.GetManagedChildProfileRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	20,  // 77: identity.v1.GetManagedChildProfileResponse.child:type_name -> identity.v1.User
+	498, // 78: identity.v1.SetManagedChildPasswordRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	498, // 79: identity.v1.SetManagedChildUsernameRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	20,  // 80: identity.v1.SetManagedChildUsernameResponse.child:type_name -> identity.v1.User
+	498, // 81: identity.v1.RevokeManagedChildSessionsRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	498, // 82: identity.v1.DeactivateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	498, // 83: identity.v1.ReactivateManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	498, // 84: identity.v1.DeleteManagedChildAccountRequest.step_up_passkey:type_name -> identity.v1.PasskeyReauthentication
+	7,   // 85: identity.v1.AdminHelpRequest.status:type_name -> identity.v1.HelpRequestStatus
+	564, // 86: identity.v1.AdminHelpRequest.resolved_at:type_name -> google.protobuf.Timestamp
+	564, // 87: identity.v1.AdminHelpRequest.created_at:type_name -> google.protobuf.Timestamp
+	7,   // 88: identity.v1.ListHelpRequestsRequest.status_filter:type_name -> identity.v1.HelpRequestStatus
+	177, // 89: identity.v1.ListHelpRequestsResponse.requests:type_name -> identity.v1.AdminHelpRequest
+	177, // 90: identity.v1.ResolveHelpRequestResponse.request:type_name -> identity.v1.AdminHelpRequest
+	564, // 91: identity.v1.PasskeyCredentialInfo.created_at:type_name -> google.protobuf.Timestamp
+	564, // 92: identity.v1.PasskeyCredentialInfo.last_used_at:type_name -> google.protobuf.Timestamp
+	184, // 93: identity.v1.CompletePasskeyEligibilityVerificationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
+	184, // 94: identity.v1.CompletePasskeyRegistrationResponse.credential:type_name -> identity.v1.PasskeyCredentialInfo
+	20,  // 95: identity.v1.CompletePasskeyLoginResponse.user:type_name -> identity.v1.User
+	20,  // 96: identity.v1.CompletePasskeySignupResponse.user:type_name -> identity.v1.User
+	184, // 97: identity.v1.ListPasskeysResponse.credentials:type_name -> identity.v1.PasskeyCredentialInfo
+	8,   // 98: identity.v1.GetQrLoginSessionResponse.status:type_name -> identity.v1.QrLoginStatus
+	564, // 99: identity.v1.GetQrLoginSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
+	8,   // 100: identity.v1.ApproveQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
+	8,   // 101: identity.v1.PollQrLoginResponse.status:type_name -> identity.v1.QrLoginStatus
+	20,  // 102: identity.v1.PollQrLoginResponse.user:type_name -> identity.v1.User
+	20,  // 103: identity.v1.VerifyTotpResponse.user:type_name -> identity.v1.User
+	564, // 104: identity.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	564, // 105: identity.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
+	564, // 106: identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	223, // 107: identity.v1.ListMySessionsResponse.sessions:type_name -> identity.v1.Session
+	564, // 108: identity.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	232, // 109: identity.v1.ListAuditEventsResponse.events:type_name -> identity.v1.AuditEvent
+	20,  // 110: identity.v1.InviteUserResponse.user:type_name -> identity.v1.User
+	20,  // 111: identity.v1.AcceptInvitationResponse.user:type_name -> identity.v1.User
+	564, // 112: identity.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
+	564, // 113: identity.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
+	564, // 114: identity.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
+	247, // 115: identity.v1.CreateDomainResponse.domain:type_name -> identity.v1.Domain
+	247, // 116: identity.v1.VerifyDomainResponse.domain:type_name -> identity.v1.Domain
+	247, // 117: identity.v1.ListTenantDomainsResponse.domains:type_name -> identity.v1.Domain
+	247, // 118: identity.v1.SetDomainJoinResponse.domain:type_name -> identity.v1.Domain
+	564, // 119: identity.v1.TenantMembership.created_at:type_name -> google.protobuf.Timestamp
+	564, // 120: identity.v1.TenantMembership.updated_at:type_name -> google.protobuf.Timestamp
+	9,   // 121: identity.v1.TenantMembership.account_kind:type_name -> identity.v1.AccountKind
+	564, // 122: identity.v1.TenantInvitation.expires_at:type_name -> google.protobuf.Timestamp
+	564, // 123: identity.v1.TenantInvitation.accepted_at:type_name -> google.protobuf.Timestamp
+	564, // 124: identity.v1.TenantInvitation.created_at:type_name -> google.protobuf.Timestamp
+	10,  // 125: identity.v1.ManagedAccountRefusedDetails.reason:type_name -> identity.v1.ManagedAccountRefusal
+	261, // 126: identity.v1.CheckManagedAddressesRequest.addresses:type_name -> identity.v1.ManagedAddress
+	263, // 127: identity.v1.CheckManagedAddressesResponse.results:type_name -> identity.v1.ManagedAddressCheck
+	261, // 128: identity.v1.ManagedAddressCheck.address:type_name -> identity.v1.ManagedAddress
+	11,  // 129: identity.v1.ManagedAddressCheck.status:type_name -> identity.v1.ManagedAddressStatus
+	257, // 130: identity.v1.CreateTenantInvitationResponse.invitation:type_name -> identity.v1.TenantInvitation
+	12,  // 131: identity.v1.CreateTenantInvitationResponse.email_send_status:type_name -> identity.v1.EmailSendStatus
+	20,  // 132: identity.v1.SignUpWithTenantInvitationResponse.user:type_name -> identity.v1.User
+	256, // 133: identity.v1.AcceptTenantInvitationResponse.membership:type_name -> identity.v1.TenantMembership
+	257, // 134: identity.v1.ListTenantInvitationsResponse.invitations:type_name -> identity.v1.TenantInvitation
+	257, // 135: identity.v1.RevokeTenantInvitationResponse.invitation:type_name -> identity.v1.TenantInvitation
+	257, // 136: identity.v1.ResetManagedAccountResponse.invitation:type_name -> identity.v1.TenantInvitation
+	12,  // 137: identity.v1.ResetManagedAccountResponse.email_send_status:type_name -> identity.v1.EmailSendStatus
+	256, // 138: identity.v1.ListTenantMembersResponse.members:type_name -> identity.v1.TenantMembership
+	256, // 139: identity.v1.SuspendTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
+	256, // 140: identity.v1.RestoreTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
+	256, // 141: identity.v1.TransferTenantOwnershipResponse.owner:type_name -> identity.v1.TenantMembership
+	256, // 142: identity.v1.TransferTenantOwnershipResponse.previous_owner:type_name -> identity.v1.TenantMembership
+	256, // 143: identity.v1.SetTenantMemberRoleResponse.membership:type_name -> identity.v1.TenantMembership
+	290, // 144: identity.v1.ListJoinableTenantsResponse.tenants:type_name -> identity.v1.JoinableTenant
+	256, // 145: identity.v1.JoinTenantByDomainResponse.membership:type_name -> identity.v1.TenantMembership
+	256, // 146: identity.v1.CreateTenantResponse.membership:type_name -> identity.v1.TenantMembership
+	296, // 147: identity.v1.ListMyTenantsResponse.tenants:type_name -> identity.v1.UserTenant
+	307, // 148: identity.v1.AddProjectAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
+	307, // 149: identity.v1.VerifyProjectAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
+	307, // 150: identity.v1.ListProjectAuthDomainsResponse.domains:type_name -> identity.v1.ProjectAuthDomain
+	307, // 151: identity.v1.SetPrimaryAuthDomainResponse.domain:type_name -> identity.v1.ProjectAuthDomain
+	256, // 152: identity.v1.AdminAddTenantAdminResponse.membership:type_name -> identity.v1.TenantMembership
+	256, // 153: identity.v1.AdminAddTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
+	564, // 154: identity.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	564, // 155: identity.v1.Tenant.updated_at:type_name -> google.protobuf.Timestamp
+	322, // 156: identity.v1.AdminGetTenantResponse.tenant:type_name -> identity.v1.Tenant
+	322, // 157: identity.v1.AdminListTenantsResponse.tenants:type_name -> identity.v1.Tenant
+	322, // 158: identity.v1.AdminSuspendTenantResponse.tenant:type_name -> identity.v1.Tenant
+	322, // 159: identity.v1.AdminRestoreTenantResponse.tenant:type_name -> identity.v1.Tenant
+	256, // 160: identity.v1.AdminRecoverTenantOwnershipResponse.membership:type_name -> identity.v1.TenantMembership
+	564, // 161: identity.v1.PlatformAdmin.granted_at:type_name -> google.protobuf.Timestamp
+	340, // 162: identity.v1.AdminListPlatformAdminsResponse.platform_admins:type_name -> identity.v1.PlatformAdmin
+	342, // 163: identity.v1.UpsertLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
+	342, // 164: identity.v1.GetLoginPolicyResponse.policy:type_name -> identity.v1.LoginPolicy
+	355, // 165: identity.v1.AdminDescribeProjectSettingsResponse.sections:type_name -> identity.v1.ProjectSettingsSection
+	357, // 166: identity.v1.AdminDescribeProjectSettingsResponse.settings:type_name -> identity.v1.ProjectSettingDescriptor
+	14,  // 167: identity.v1.ProjectSettingKey.format:type_name -> identity.v1.SettingFormat
+	13,  // 168: identity.v1.ProjectSettingDescriptor.kind:type_name -> identity.v1.SettingKind
+	14,  // 169: identity.v1.ProjectSettingDescriptor.format:type_name -> identity.v1.SettingFormat
+	356, // 170: identity.v1.ProjectSettingDescriptor.keys:type_name -> identity.v1.ProjectSettingKey
+	360, // 171: identity.v1.AdminGetServerSettingsResponse.settings:type_name -> identity.v1.ServerSetting
+	13,  // 172: identity.v1.ServerSetting.kind:type_name -> identity.v1.SettingKind
+	363, // 173: identity.v1.AdminListProjectsResponse.projects:type_name -> identity.v1.AdminProjectSummary
+	564, // 174: identity.v1.AdminProjectSummary.created_at:type_name -> google.protobuf.Timestamp
+	564, // 175: identity.v1.AdminProjectSummary.updated_at:type_name -> google.protobuf.Timestamp
+	564, // 176: identity.v1.ConsoleProject.created_at:type_name -> google.protobuf.Timestamp
+	364, // 177: identity.v1.CreateProjectResponse.project:type_name -> identity.v1.ConsoleProject
+	364, // 178: identity.v1.ListMyProjectsResponse.projects:type_name -> identity.v1.ConsoleProject
+	0,   // 179: identity.v1.ProjectUser.status:type_name -> identity.v1.UserStatus
+	564, // 180: identity.v1.ProjectUser.created_at:type_name -> google.protobuf.Timestamp
+	564, // 181: identity.v1.ProjectUser.last_login_at:type_name -> google.protobuf.Timestamp
+	373, // 182: identity.v1.ListProjectUsersResponse.users:type_name -> identity.v1.ProjectUser
+	373, // 183: identity.v1.GetProjectUserResponse.user:type_name -> identity.v1.ProjectUser
+	373, // 184: identity.v1.InviteProjectUserResponse.user:type_name -> identity.v1.ProjectUser
+	373, // 185: identity.v1.SetProjectUserRoleResponse.user:type_name -> identity.v1.ProjectUser
+	20,  // 186: identity.v1.ListProjectNonHumanIdentitiesResponse.non_human_identities:type_name -> identity.v1.User
+	20,  // 187: identity.v1.GetProjectNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	135, // 188: identity.v1.CreateProjectNonHumanIdentityRequest.request:type_name -> identity.v1.CreateNonHumanIdentityRequest
+	20,  // 189: identity.v1.CreateProjectNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	139, // 190: identity.v1.UpdateProjectNonHumanIdentityRequest.request:type_name -> identity.v1.UpdateNonHumanIdentityRequest
+	20,  // 191: identity.v1.UpdateProjectNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	151, // 192: identity.v1.DeactivateProjectNonHumanIdentityRequest.request:type_name -> identity.v1.DeactivateNonHumanIdentityRequest
+	153, // 193: identity.v1.ReactivateProjectNonHumanIdentityRequest.request:type_name -> identity.v1.ReactivateNonHumanIdentityRequest
+	155, // 194: identity.v1.DeleteProjectNonHumanIdentityRequest.request:type_name -> identity.v1.DeleteNonHumanIdentityRequest
+	141, // 195: identity.v1.TransferProjectNonHumanIdentityRequest.request:type_name -> identity.v1.TransferNonHumanIdentityRequest
+	20,  // 196: identity.v1.TransferProjectNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	504, // 197: identity.v1.AddProjectNonHumanIdentityKeyRequest.request:type_name -> identity.v1.AddNonHumanIdentityKeyRequest
+	503, // 198: identity.v1.AddProjectNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	506, // 199: identity.v1.ListProjectNonHumanIdentityKeysRequest.request:type_name -> identity.v1.ListNonHumanIdentityKeysRequest
+	503, // 200: identity.v1.ListProjectNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
+	508, // 201: identity.v1.RevokeProjectNonHumanIdentityKeyRequest.request:type_name -> identity.v1.RevokeNonHumanIdentityKeyRequest
+	503, // 202: identity.v1.RevokeProjectNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	518, // 203: identity.v1.ListProjectNonHumanIdentitySessionsRequest.request:type_name -> identity.v1.ListNonHumanIdentitySessionsRequest
+	517, // 204: identity.v1.ListProjectNonHumanIdentitySessionsResponse.sessions:type_name -> identity.v1.NonHumanIdentitySession
+	520, // 205: identity.v1.RevokeProjectNonHumanIdentitySessionsRequest.request:type_name -> identity.v1.RevokeNonHumanIdentitySessionsRequest
+	522, // 206: identity.v1.SetProjectNonHumanIdentityRoleRequest.request:type_name -> identity.v1.SetNonHumanIdentityRoleRequest
+	20,  // 207: identity.v1.SetProjectNonHumanIdentityRoleResponse.non_human_identity:type_name -> identity.v1.User
+	524, // 208: identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest.request:type_name -> identity.v1.SetNonHumanIdentityAllowedNetworksRequest
+	20,  // 209: identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse.non_human_identity:type_name -> identity.v1.User
+	526, // 210: identity.v1.SuspendProjectNonHumanIdentitiesRequest.request:type_name -> identity.v1.SuspendNonHumanIdentitiesRequest
+	564, // 211: identity.v1.ProjectMember.created_at:type_name -> google.protobuf.Timestamp
+	564, // 212: identity.v1.PendingProjectOwner.expires_at:type_name -> google.protobuf.Timestamp
+	564, // 213: identity.v1.PendingProjectOwner.created_at:type_name -> google.protobuf.Timestamp
+	422, // 214: identity.v1.AdminAppointProjectOwnerResponse.member:type_name -> identity.v1.ProjectMember
+	423, // 215: identity.v1.AdminAppointProjectOwnerResponse.pending:type_name -> identity.v1.PendingProjectOwner
+	422, // 216: identity.v1.AdminListProjectMembersResponse.members:type_name -> identity.v1.ProjectMember
+	423, // 217: identity.v1.AdminListProjectMembersResponse.pending:type_name -> identity.v1.PendingProjectOwner
+	430, // 218: identity.v1.AdminSetProjectOAuthProviderRequest.config:type_name -> identity.v1.ProjectOAuthProviderConfig
+	430, // 219: identity.v1.AdminSetProjectOAuthProviderResponse.config:type_name -> identity.v1.ProjectOAuthProviderConfig
+	435, // 220: identity.v1.AdminSetProjectAssuranceRequest.config:type_name -> identity.v1.ProjectAssuranceConfig
+	435, // 221: identity.v1.AdminSetProjectAssuranceResponse.config:type_name -> identity.v1.ProjectAssuranceConfig
+	435, // 222: identity.v1.AdminGetProjectAssuranceResponse.config:type_name -> identity.v1.ProjectAssuranceConfig
+	440, // 223: identity.v1.AdminSetProjectOAuthHostClientRequest.client:type_name -> identity.v1.ProjectOAuthHostClient
+	440, // 224: identity.v1.AdminSetProjectOAuthHostClientResponse.client:type_name -> identity.v1.ProjectOAuthHostClient
+	430, // 225: identity.v1.AdminListProjectOAuthProvidersResponse.providers:type_name -> identity.v1.ProjectOAuthProviderConfig
+	440, // 226: identity.v1.AdminListProjectOAuthProvidersResponse.host_clients:type_name -> identity.v1.ProjectOAuthHostClient
+	15,  // 227: identity.v1.ClassifiedAccount.classification:type_name -> identity.v1.AccountClassification
+	450, // 228: identity.v1.ClassifyAccountsResponse.accounts:type_name -> identity.v1.ClassifiedAccount
+	453, // 229: identity.v1.LookupUsersResponse.users:type_name -> identity.v1.DirectoryUser
+	20,  // 230: identity.v1.SignInAnonymouslyResponse.user:type_name -> identity.v1.User
+	466, // 231: identity.v1.UpgradeAnonymousAccountRequest.password:type_name -> identity.v1.PasswordCredential
+	467, // 232: identity.v1.UpgradeAnonymousAccountRequest.oauth:type_name -> identity.v1.OAuthCredential
+	20,  // 233: identity.v1.UpgradeAnonymousAccountResponse.user:type_name -> identity.v1.User
+	469, // 234: identity.v1.ListLinkedIdentitiesResponse.identities:type_name -> identity.v1.LinkedIdentity
+	469, // 235: identity.v1.LinkIdentityResponse.identity:type_name -> identity.v1.LinkedIdentity
+	476, // 236: identity.v1.OAuthClientRegistration.resources:type_name -> identity.v1.OAuthResourceBounds
+	16,  // 237: identity.v1.OAuthClient.kind:type_name -> identity.v1.OAuthClientKind
+	477, // 238: identity.v1.OAuthClient.registration:type_name -> identity.v1.OAuthClientRegistration
+	477, // 239: identity.v1.CreateOAuthClientRequest.registration:type_name -> identity.v1.OAuthClientRegistration
+	478, // 240: identity.v1.CreateOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
+	478, // 241: identity.v1.GetOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
+	477, // 242: identity.v1.UpdateOAuthClientRequest.registration:type_name -> identity.v1.OAuthClientRegistration
+	478, // 243: identity.v1.UpdateOAuthClientResponse.client:type_name -> identity.v1.OAuthClient
+	478, // 244: identity.v1.ListOAuthClientsResponse.clients:type_name -> identity.v1.OAuthClient
+	20,  // 245: identity.v1.GetNonHumanIdentityAuthorizationResponse.non_human_identities:type_name -> identity.v1.User
+	17,  // 246: identity.v1.DecideNonHumanIdentityAuthorizationRequest.decision:type_name -> identity.v1.NonHumanIdentityAuthorizationDecision
+	491, // 247: identity.v1.ListNonHumanIdentityDelegationsResponse.delegations:type_name -> identity.v1.NonHumanIdentityDelegation
+	18,  // 248: identity.v1.NonHumanIdentityKey.algorithm:type_name -> identity.v1.KeyAlgorithm
+	564, // 249: identity.v1.NonHumanIdentityKey.created_at:type_name -> google.protobuf.Timestamp
+	564, // 250: identity.v1.NonHumanIdentityKey.expires_at:type_name -> google.protobuf.Timestamp
+	564, // 251: identity.v1.NonHumanIdentityKey.last_used_at:type_name -> google.protobuf.Timestamp
+	564, // 252: identity.v1.NonHumanIdentityKey.revoked_at:type_name -> google.protobuf.Timestamp
+	19,  // 253: identity.v1.NonHumanIdentityKey.revocation_reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	18,  // 254: identity.v1.AddNonHumanIdentityKeyRequest.algorithm:type_name -> identity.v1.KeyAlgorithm
+	564, // 255: identity.v1.AddNonHumanIdentityKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	503, // 256: identity.v1.AddNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	503, // 257: identity.v1.ListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
+	19,  // 258: identity.v1.RevokeNonHumanIdentityKeyRequest.reason:type_name -> identity.v1.NonHumanIdentityKeyRevocationReason
+	503, // 259: identity.v1.RevokeNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	503, // 260: identity.v1.RotateNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	503, // 261: identity.v1.RotateNonHumanIdentityKeyResponse.previous_key:type_name -> identity.v1.NonHumanIdentityKey
+	564, // 262: identity.v1.NonHumanIdentitySessionToken.idle_expires_at:type_name -> google.protobuf.Timestamp
+	564, // 263: identity.v1.NonHumanIdentitySessionToken.session_expires_at:type_name -> google.protobuf.Timestamp
+	513, // 264: identity.v1.SignInNonHumanIdentityResponse.token:type_name -> identity.v1.NonHumanIdentitySessionToken
+	513, // 265: identity.v1.RenewNonHumanIdentitySessionResponse.token:type_name -> identity.v1.NonHumanIdentitySessionToken
+	564, // 266: identity.v1.NonHumanIdentitySession.created_at:type_name -> google.protobuf.Timestamp
+	564, // 267: identity.v1.NonHumanIdentitySession.renewed_at:type_name -> google.protobuf.Timestamp
+	564, // 268: identity.v1.NonHumanIdentitySession.idle_expires_at:type_name -> google.protobuf.Timestamp
+	564, // 269: identity.v1.NonHumanIdentitySession.expires_at:type_name -> google.protobuf.Timestamp
+	517, // 270: identity.v1.ListNonHumanIdentitySessionsResponse.sessions:type_name -> identity.v1.NonHumanIdentitySession
+	20,  // 271: identity.v1.SetNonHumanIdentityRoleResponse.non_human_identity:type_name -> identity.v1.User
+	20,  // 272: identity.v1.SetNonHumanIdentityAllowedNetworksResponse.non_human_identity:type_name -> identity.v1.User
+	256, // 273: identity.v1.AddNonHumanIdentityTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
+	135, // 274: identity.v1.AdminCreateNonHumanIdentityRequest.request:type_name -> identity.v1.CreateNonHumanIdentityRequest
+	20,  // 275: identity.v1.AdminCreateNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	137, // 276: identity.v1.AdminListNonHumanIdentitiesRequest.request:type_name -> identity.v1.ListNonHumanIdentitiesRequest
+	20,  // 277: identity.v1.AdminListNonHumanIdentitiesResponse.non_human_identities:type_name -> identity.v1.User
+	20,  // 278: identity.v1.AdminGetNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	139, // 279: identity.v1.AdminUpdateNonHumanIdentityRequest.request:type_name -> identity.v1.UpdateNonHumanIdentityRequest
+	20,  // 280: identity.v1.AdminUpdateNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	151, // 281: identity.v1.AdminDeactivateNonHumanIdentityRequest.request:type_name -> identity.v1.DeactivateNonHumanIdentityRequest
+	153, // 282: identity.v1.AdminReactivateNonHumanIdentityRequest.request:type_name -> identity.v1.ReactivateNonHumanIdentityRequest
+	155, // 283: identity.v1.AdminDeleteNonHumanIdentityRequest.request:type_name -> identity.v1.DeleteNonHumanIdentityRequest
+	141, // 284: identity.v1.AdminTransferNonHumanIdentityRequest.request:type_name -> identity.v1.TransferNonHumanIdentityRequest
+	20,  // 285: identity.v1.AdminTransferNonHumanIdentityResponse.non_human_identity:type_name -> identity.v1.User
+	504, // 286: identity.v1.AdminAddNonHumanIdentityKeyRequest.request:type_name -> identity.v1.AddNonHumanIdentityKeyRequest
+	503, // 287: identity.v1.AdminAddNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	506, // 288: identity.v1.AdminListNonHumanIdentityKeysRequest.request:type_name -> identity.v1.ListNonHumanIdentityKeysRequest
+	503, // 289: identity.v1.AdminListNonHumanIdentityKeysResponse.keys:type_name -> identity.v1.NonHumanIdentityKey
+	508, // 290: identity.v1.AdminRevokeNonHumanIdentityKeyRequest.request:type_name -> identity.v1.RevokeNonHumanIdentityKeyRequest
+	503, // 291: identity.v1.AdminRevokeNonHumanIdentityKeyResponse.key:type_name -> identity.v1.NonHumanIdentityKey
+	518, // 292: identity.v1.AdminListNonHumanIdentitySessionsRequest.request:type_name -> identity.v1.ListNonHumanIdentitySessionsRequest
+	517, // 293: identity.v1.AdminListNonHumanIdentitySessionsResponse.sessions:type_name -> identity.v1.NonHumanIdentitySession
+	520, // 294: identity.v1.AdminRevokeNonHumanIdentitySessionsRequest.request:type_name -> identity.v1.RevokeNonHumanIdentitySessionsRequest
+	522, // 295: identity.v1.AdminSetNonHumanIdentityRoleRequest.request:type_name -> identity.v1.SetNonHumanIdentityRoleRequest
+	20,  // 296: identity.v1.AdminSetNonHumanIdentityRoleResponse.non_human_identity:type_name -> identity.v1.User
+	524, // 297: identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest.request:type_name -> identity.v1.SetNonHumanIdentityAllowedNetworksRequest
+	20,  // 298: identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse.non_human_identity:type_name -> identity.v1.User
+	526, // 299: identity.v1.AdminSuspendNonHumanIdentitiesRequest.request:type_name -> identity.v1.SuspendNonHumanIdentitiesRequest
+	528, // 300: identity.v1.AdminAddNonHumanIdentityTenantMemberRequest.request:type_name -> identity.v1.AddNonHumanIdentityTenantMemberRequest
+	256, // 301: identity.v1.AdminAddNonHumanIdentityTenantMemberResponse.membership:type_name -> identity.v1.TenantMembership
+	487, // 302: identity.v1.IdentityService.GetNonHumanIdentityAuthorization:input_type -> identity.v1.GetNonHumanIdentityAuthorizationRequest
+	489, // 303: identity.v1.IdentityService.DecideNonHumanIdentityAuthorization:input_type -> identity.v1.DecideNonHumanIdentityAuthorizationRequest
+	492, // 304: identity.v1.IdentityService.ListNonHumanIdentityDelegations:input_type -> identity.v1.ListNonHumanIdentityDelegationsRequest
+	494, // 305: identity.v1.IdentityService.RevokeNonHumanIdentityDelegation:input_type -> identity.v1.RevokeNonHumanIdentityDelegationRequest
+	479, // 306: identity.v1.IdentityService.CreateOAuthClient:input_type -> identity.v1.CreateOAuthClientRequest
+	481, // 307: identity.v1.IdentityService.GetOAuthClient:input_type -> identity.v1.GetOAuthClientRequest
+	483, // 308: identity.v1.IdentityService.UpdateOAuthClient:input_type -> identity.v1.UpdateOAuthClientRequest
+	485, // 309: identity.v1.IdentityService.ListOAuthClients:input_type -> identity.v1.ListOAuthClientsRequest
+	48,  // 310: identity.v1.IdentityService.BeginOAuthLogin:input_type -> identity.v1.BeginOAuthLoginRequest
+	50,  // 311: identity.v1.IdentityService.OAuthLogin:input_type -> identity.v1.OAuthLoginRequest
+	52,  // 312: identity.v1.IdentityService.NativeOAuthLogin:input_type -> identity.v1.NativeOAuthLoginRequest
+	54,  // 313: identity.v1.IdentityService.RedeemOAuthCode:input_type -> identity.v1.RedeemOAuthCodeRequest
+	56,  // 314: identity.v1.IdentityService.PasswordSignup:input_type -> identity.v1.PasswordSignupRequest
+	58,  // 315: identity.v1.IdentityService.UsernameSignup:input_type -> identity.v1.UsernameSignupRequest
+	60,  // 316: identity.v1.IdentityService.MergeAccounts:input_type -> identity.v1.MergeAccountsRequest
+	62,  // 317: identity.v1.IdentityService.PasswordLogin:input_type -> identity.v1.PasswordLoginRequest
+	65,  // 318: identity.v1.IdentityService.SubmitDateOfBirth:input_type -> identity.v1.SubmitDateOfBirthRequest
+	68,  // 319: identity.v1.IdentityService.CompleteRequiredPasswordChange:input_type -> identity.v1.CompleteRequiredPasswordChangeRequest
+	70,  // 320: identity.v1.IdentityService.RequestEmailLoginCode:input_type -> identity.v1.RequestEmailLoginCodeRequest
+	72,  // 321: identity.v1.IdentityService.VerifyEmailLoginCode:input_type -> identity.v1.VerifyEmailLoginCodeRequest
+	74,  // 322: identity.v1.IdentityService.RequestMagicLink:input_type -> identity.v1.RequestMagicLinkRequest
+	76,  // 323: identity.v1.IdentityService.RedeemMagicLink:input_type -> identity.v1.RedeemMagicLinkRequest
+	457, // 324: identity.v1.IdentityService.CreateAssuranceChallenge:input_type -> identity.v1.CreateAssuranceChallengeRequest
+	459, // 325: identity.v1.IdentityService.IssueAssuranceToken:input_type -> identity.v1.IssueAssuranceTokenRequest
+	461, // 326: identity.v1.IdentityService.RefreshAssuranceToken:input_type -> identity.v1.RefreshAssuranceTokenRequest
+	78,  // 327: identity.v1.IdentityService.RequestPhoneVerification:input_type -> identity.v1.RequestPhoneVerificationRequest
+	80,  // 328: identity.v1.IdentityService.VerifyPhoneCode:input_type -> identity.v1.VerifyPhoneCodeRequest
+	82,  // 329: identity.v1.IdentityService.RemovePhone:input_type -> identity.v1.RemovePhoneRequest
+	85,  // 330: identity.v1.IdentityService.RequestRecoveryEmail:input_type -> identity.v1.RequestRecoveryEmailRequest
+	87,  // 331: identity.v1.IdentityService.VerifyRecoveryEmail:input_type -> identity.v1.VerifyRecoveryEmailRequest
+	89,  // 332: identity.v1.IdentityService.ListRecoveryEmails:input_type -> identity.v1.ListRecoveryEmailsRequest
+	92,  // 333: identity.v1.IdentityService.RemoveRecoveryEmail:input_type -> identity.v1.RemoveRecoveryEmailRequest
+	94,  // 334: identity.v1.IdentityService.GetCurrentUser:input_type -> identity.v1.GetCurrentUserRequest
+	96,  // 335: identity.v1.IdentityService.RefreshToken:input_type -> identity.v1.RefreshTokenRequest
+	99,  // 336: identity.v1.IdentityService.Logout:input_type -> identity.v1.LogoutRequest
+	101, // 337: identity.v1.IdentityService.UpdateProfile:input_type -> identity.v1.UpdateProfileRequest
+	129, // 338: identity.v1.IdentityService.SetAccountMarket:input_type -> identity.v1.SetAccountMarketRequest
+	105, // 339: identity.v1.IdentityService.DeleteMyAccount:input_type -> identity.v1.DeleteMyAccountRequest
+	107, // 340: identity.v1.IdentityService.CancelAccountDeletion:input_type -> identity.v1.CancelAccountDeletionRequest
+	109, // 341: identity.v1.IdentityService.ExportMyData:input_type -> identity.v1.ExportMyDataRequest
+	103, // 342: identity.v1.IdentityService.ChangePassword:input_type -> identity.v1.ChangePasswordRequest
+	111, // 343: identity.v1.IdentityService.RequestPasswordReset:input_type -> identity.v1.RequestPasswordResetRequest
+	113, // 344: identity.v1.IdentityService.ConfirmPasswordReset:input_type -> identity.v1.ConfirmPasswordResetRequest
+	115, // 345: identity.v1.IdentityService.SendEmailVerification:input_type -> identity.v1.SendEmailVerificationRequest
+	117, // 346: identity.v1.IdentityService.VerifyEmail:input_type -> identity.v1.VerifyEmailRequest
+	119, // 347: identity.v1.IdentityService.RequestEmailChange:input_type -> identity.v1.RequestEmailChangeRequest
+	121, // 348: identity.v1.IdentityService.ConfirmEmailChange:input_type -> identity.v1.ConfirmEmailChangeRequest
+	124, // 349: identity.v1.IdentityService.BeginIdentityVerification:input_type -> identity.v1.BeginIdentityVerificationRequest
+	126, // 350: identity.v1.IdentityService.GetIdentityVerificationStatus:input_type -> identity.v1.GetIdentityVerificationStatusRequest
+	131, // 351: identity.v1.IdentityService.GrantParentalConsent:input_type -> identity.v1.GrantParentalConsentRequest
+	133, // 352: identity.v1.IdentityService.RevokeParentalConsent:input_type -> identity.v1.RevokeParentalConsentRequest
+	157, // 353: identity.v1.IdentityService.ListManagedChildren:input_type -> identity.v1.ListManagedChildrenRequest
+	159, // 354: identity.v1.IdentityService.GetGuardians:input_type -> identity.v1.GetGuardiansRequest
+	161, // 355: identity.v1.IdentityService.CreateManagedChildAccount:input_type -> identity.v1.CreateManagedChildAccountRequest
+	163, // 356: identity.v1.IdentityService.GetManagedChildProfile:input_type -> identity.v1.GetManagedChildProfileRequest
+	165, // 357: identity.v1.IdentityService.SetManagedChildPassword:input_type -> identity.v1.SetManagedChildPasswordRequest
+	167, // 358: identity.v1.IdentityService.SetManagedChildUsername:input_type -> identity.v1.SetManagedChildUsernameRequest
+	169, // 359: identity.v1.IdentityService.RevokeManagedChildSessions:input_type -> identity.v1.RevokeManagedChildSessionsRequest
+	171, // 360: identity.v1.IdentityService.DeactivateManagedChildAccount:input_type -> identity.v1.DeactivateManagedChildAccountRequest
+	173, // 361: identity.v1.IdentityService.ReactivateManagedChildAccount:input_type -> identity.v1.ReactivateManagedChildAccountRequest
+	175, // 362: identity.v1.IdentityService.DeleteManagedChildAccount:input_type -> identity.v1.DeleteManagedChildAccountRequest
+	135, // 363: identity.v1.IdentityService.CreateNonHumanIdentity:input_type -> identity.v1.CreateNonHumanIdentityRequest
+	137, // 364: identity.v1.IdentityService.ListNonHumanIdentities:input_type -> identity.v1.ListNonHumanIdentitiesRequest
+	139, // 365: identity.v1.IdentityService.UpdateNonHumanIdentity:input_type -> identity.v1.UpdateNonHumanIdentityRequest
+	141, // 366: identity.v1.IdentityService.TransferNonHumanIdentity:input_type -> identity.v1.TransferNonHumanIdentityRequest
+	143, // 367: identity.v1.IdentityService.AcceptNonHumanIdentityTransfer:input_type -> identity.v1.AcceptNonHumanIdentityTransferRequest
+	145, // 368: identity.v1.IdentityService.DeclineNonHumanIdentityTransfer:input_type -> identity.v1.DeclineNonHumanIdentityTransferRequest
+	147, // 369: identity.v1.IdentityService.CancelNonHumanIdentityTransfer:input_type -> identity.v1.CancelNonHumanIdentityTransferRequest
+	149, // 370: identity.v1.IdentityService.ListIncomingNonHumanIdentityTransfers:input_type -> identity.v1.ListIncomingNonHumanIdentityTransfersRequest
+	151, // 371: identity.v1.IdentityService.DeactivateNonHumanIdentity:input_type -> identity.v1.DeactivateNonHumanIdentityRequest
+	153, // 372: identity.v1.IdentityService.ReactivateNonHumanIdentity:input_type -> identity.v1.ReactivateNonHumanIdentityRequest
+	155, // 373: identity.v1.IdentityService.DeleteNonHumanIdentity:input_type -> identity.v1.DeleteNonHumanIdentityRequest
+	504, // 374: identity.v1.IdentityService.AddNonHumanIdentityKey:input_type -> identity.v1.AddNonHumanIdentityKeyRequest
+	506, // 375: identity.v1.IdentityService.ListNonHumanIdentityKeys:input_type -> identity.v1.ListNonHumanIdentityKeysRequest
+	508, // 376: identity.v1.IdentityService.RevokeNonHumanIdentityKey:input_type -> identity.v1.RevokeNonHumanIdentityKeyRequest
+	510, // 377: identity.v1.IdentityService.RotateNonHumanIdentityKey:input_type -> identity.v1.RotateNonHumanIdentityKeyRequest
+	512, // 378: identity.v1.IdentityService.SignInNonHumanIdentity:input_type -> identity.v1.SignInNonHumanIdentityRequest
+	515, // 379: identity.v1.IdentityService.RenewNonHumanIdentitySession:input_type -> identity.v1.RenewNonHumanIdentitySessionRequest
+	518, // 380: identity.v1.IdentityService.ListNonHumanIdentitySessions:input_type -> identity.v1.ListNonHumanIdentitySessionsRequest
+	520, // 381: identity.v1.IdentityService.RevokeNonHumanIdentitySessions:input_type -> identity.v1.RevokeNonHumanIdentitySessionsRequest
+	522, // 382: identity.v1.IdentityService.SetNonHumanIdentityRole:input_type -> identity.v1.SetNonHumanIdentityRoleRequest
+	524, // 383: identity.v1.IdentityService.SetNonHumanIdentityAllowedNetworks:input_type -> identity.v1.SetNonHumanIdentityAllowedNetworksRequest
+	526, // 384: identity.v1.IdentityService.SuspendNonHumanIdentities:input_type -> identity.v1.SuspendNonHumanIdentitiesRequest
+	528, // 385: identity.v1.IdentityService.AddNonHumanIdentityTenantMember:input_type -> identity.v1.AddNonHumanIdentityTenantMemberRequest
+	530, // 386: identity.v1.IdentityService.AdminCreateNonHumanIdentity:input_type -> identity.v1.AdminCreateNonHumanIdentityRequest
+	532, // 387: identity.v1.IdentityService.AdminListNonHumanIdentities:input_type -> identity.v1.AdminListNonHumanIdentitiesRequest
+	534, // 388: identity.v1.IdentityService.AdminGetNonHumanIdentity:input_type -> identity.v1.AdminGetNonHumanIdentityRequest
+	536, // 389: identity.v1.IdentityService.AdminUpdateNonHumanIdentity:input_type -> identity.v1.AdminUpdateNonHumanIdentityRequest
+	538, // 390: identity.v1.IdentityService.AdminDeactivateNonHumanIdentity:input_type -> identity.v1.AdminDeactivateNonHumanIdentityRequest
+	540, // 391: identity.v1.IdentityService.AdminReactivateNonHumanIdentity:input_type -> identity.v1.AdminReactivateNonHumanIdentityRequest
+	542, // 392: identity.v1.IdentityService.AdminDeleteNonHumanIdentity:input_type -> identity.v1.AdminDeleteNonHumanIdentityRequest
+	544, // 393: identity.v1.IdentityService.AdminTransferNonHumanIdentity:input_type -> identity.v1.AdminTransferNonHumanIdentityRequest
+	546, // 394: identity.v1.IdentityService.AdminAddNonHumanIdentityKey:input_type -> identity.v1.AdminAddNonHumanIdentityKeyRequest
+	548, // 395: identity.v1.IdentityService.AdminListNonHumanIdentityKeys:input_type -> identity.v1.AdminListNonHumanIdentityKeysRequest
+	550, // 396: identity.v1.IdentityService.AdminRevokeNonHumanIdentityKey:input_type -> identity.v1.AdminRevokeNonHumanIdentityKeyRequest
+	552, // 397: identity.v1.IdentityService.AdminListNonHumanIdentitySessions:input_type -> identity.v1.AdminListNonHumanIdentitySessionsRequest
+	554, // 398: identity.v1.IdentityService.AdminRevokeNonHumanIdentitySessions:input_type -> identity.v1.AdminRevokeNonHumanIdentitySessionsRequest
+	556, // 399: identity.v1.IdentityService.AdminSetNonHumanIdentityRole:input_type -> identity.v1.AdminSetNonHumanIdentityRoleRequest
+	558, // 400: identity.v1.IdentityService.AdminSetNonHumanIdentityAllowedNetworks:input_type -> identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest
+	560, // 401: identity.v1.IdentityService.AdminSuspendNonHumanIdentities:input_type -> identity.v1.AdminSuspendNonHumanIdentitiesRequest
+	562, // 402: identity.v1.IdentityService.AdminAddNonHumanIdentityTenantMember:input_type -> identity.v1.AdminAddNonHumanIdentityTenantMemberRequest
+	178, // 403: identity.v1.IdentityService.RequestAdminHelp:input_type -> identity.v1.RequestAdminHelpRequest
+	180, // 404: identity.v1.IdentityService.ListHelpRequests:input_type -> identity.v1.ListHelpRequestsRequest
+	182, // 405: identity.v1.IdentityService.ResolveHelpRequest:input_type -> identity.v1.ResolveHelpRequestRequest
+	189, // 406: identity.v1.IdentityService.BeginPasskeyRegistration:input_type -> identity.v1.BeginPasskeyRegistrationRequest
+	191, // 407: identity.v1.IdentityService.CompletePasskeyRegistration:input_type -> identity.v1.CompletePasskeyRegistrationRequest
+	197, // 408: identity.v1.IdentityService.BeginPasskeySignup:input_type -> identity.v1.BeginPasskeySignupRequest
+	199, // 409: identity.v1.IdentityService.CompletePasskeySignup:input_type -> identity.v1.CompletePasskeySignupRequest
+	193, // 410: identity.v1.IdentityService.BeginPasskeyLogin:input_type -> identity.v1.BeginPasskeyLoginRequest
+	195, // 411: identity.v1.IdentityService.CompletePasskeyLogin:input_type -> identity.v1.CompletePasskeyLoginRequest
+	201, // 412: identity.v1.IdentityService.ListPasskeys:input_type -> identity.v1.ListPasskeysRequest
+	203, // 413: identity.v1.IdentityService.DeletePasskey:input_type -> identity.v1.DeletePasskeyRequest
+	205, // 414: identity.v1.IdentityService.InitiateQrLogin:input_type -> identity.v1.InitiateQrLoginRequest
+	207, // 415: identity.v1.IdentityService.GetQrLoginSession:input_type -> identity.v1.GetQrLoginSessionRequest
+	209, // 416: identity.v1.IdentityService.ApproveQrLogin:input_type -> identity.v1.ApproveQrLoginRequest
+	211, // 417: identity.v1.IdentityService.PollQrLogin:input_type -> identity.v1.PollQrLoginRequest
+	213, // 418: identity.v1.IdentityService.BeginTotpSetup:input_type -> identity.v1.BeginTotpSetupRequest
+	215, // 419: identity.v1.IdentityService.VerifyTotpSetup:input_type -> identity.v1.VerifyTotpSetupRequest
+	217, // 420: identity.v1.IdentityService.DisableTotp:input_type -> identity.v1.DisableTotpRequest
+	219, // 421: identity.v1.IdentityService.VerifyTotp:input_type -> identity.v1.VerifyTotpRequest
+	221, // 422: identity.v1.IdentityService.RegenerateRecoveryCodes:input_type -> identity.v1.RegenerateRecoveryCodesRequest
+	224, // 423: identity.v1.IdentityService.ListMySessions:input_type -> identity.v1.ListMySessionsRequest
+	226, // 424: identity.v1.IdentityService.RevokeSession:input_type -> identity.v1.RevokeSessionRequest
+	228, // 425: identity.v1.IdentityService.RevokeAllSessions:input_type -> identity.v1.RevokeAllSessionsRequest
+	230, // 426: identity.v1.IdentityService.SignOutEverywhere:input_type -> identity.v1.SignOutEverywhereRequest
+	233, // 427: identity.v1.IdentityService.ListAuditEvents:input_type -> identity.v1.ListAuditEventsRequest
+	23,  // 428: identity.v1.IdentityService.CreateUser:input_type -> identity.v1.CreateUserRequest
+	25,  // 429: identity.v1.IdentityService.GetUser:input_type -> identity.v1.GetUserRequest
+	27,  // 430: identity.v1.IdentityService.UpdateUser:input_type -> identity.v1.UpdateUserRequest
+	29,  // 431: identity.v1.IdentityService.DeleteUser:input_type -> identity.v1.DeleteUserRequest
+	31,  // 432: identity.v1.IdentityService.ListUsers:input_type -> identity.v1.ListUsersRequest
+	34,  // 433: identity.v1.IdentityService.CreateGroup:input_type -> identity.v1.CreateGroupRequest
+	36,  // 434: identity.v1.IdentityService.UpdateGroup:input_type -> identity.v1.UpdateGroupRequest
+	38,  // 435: identity.v1.IdentityService.DeleteGroup:input_type -> identity.v1.DeleteGroupRequest
+	40,  // 436: identity.v1.IdentityService.ListGroups:input_type -> identity.v1.ListGroupsRequest
+	42,  // 437: identity.v1.IdentityService.AddGroupMember:input_type -> identity.v1.AddGroupMemberRequest
+	44,  // 438: identity.v1.IdentityService.RemoveGroupMember:input_type -> identity.v1.RemoveGroupMemberRequest
+	46,  // 439: identity.v1.IdentityService.ListGroupMembers:input_type -> identity.v1.ListGroupMembersRequest
+	248, // 440: identity.v1.IdentityService.CreateDomain:input_type -> identity.v1.CreateDomainRequest
+	250, // 441: identity.v1.IdentityService.VerifyDomain:input_type -> identity.v1.VerifyDomainRequest
+	252, // 442: identity.v1.IdentityService.ListTenantDomains:input_type -> identity.v1.ListTenantDomainsRequest
+	254, // 443: identity.v1.IdentityService.SetDomainJoin:input_type -> identity.v1.SetDomainJoinRequest
+	258, // 444: identity.v1.IdentityService.CreateTenantInvitation:input_type -> identity.v1.CreateTenantInvitationRequest
+	265, // 445: identity.v1.IdentityService.GetTenantInvitation:input_type -> identity.v1.GetTenantInvitationRequest
+	267, // 446: identity.v1.IdentityService.SignUpWithTenantInvitation:input_type -> identity.v1.SignUpWithTenantInvitationRequest
+	269, // 447: identity.v1.IdentityService.AcceptTenantInvitation:input_type -> identity.v1.AcceptTenantInvitationRequest
+	271, // 448: identity.v1.IdentityService.ListTenantInvitations:input_type -> identity.v1.ListTenantInvitationsRequest
+	273, // 449: identity.v1.IdentityService.RevokeTenantInvitation:input_type -> identity.v1.RevokeTenantInvitationRequest
+	275, // 450: identity.v1.IdentityService.ListTenantMembers:input_type -> identity.v1.ListTenantMembersRequest
+	279, // 451: identity.v1.IdentityService.RemoveTenantMember:input_type -> identity.v1.RemoveTenantMemberRequest
+	281, // 452: identity.v1.IdentityService.SuspendTenantMember:input_type -> identity.v1.SuspendTenantMemberRequest
+	283, // 453: identity.v1.IdentityService.RestoreTenantMember:input_type -> identity.v1.RestoreTenantMemberRequest
+	285, // 454: identity.v1.IdentityService.TransferTenantOwnership:input_type -> identity.v1.TransferTenantOwnershipRequest
+	287, // 455: identity.v1.IdentityService.SetTenantMemberRole:input_type -> identity.v1.SetTenantMemberRoleRequest
+	260, // 456: identity.v1.IdentityService.CheckManagedAddresses:input_type -> identity.v1.CheckManagedAddressesRequest
+	276, // 457: identity.v1.IdentityService.ResetManagedAccount:input_type -> identity.v1.ResetManagedAccountRequest
+	294, // 458: identity.v1.IdentityService.CreateTenant:input_type -> identity.v1.CreateTenantRequest
+	297, // 459: identity.v1.IdentityService.ListMyTenants:input_type -> identity.v1.ListMyTenantsRequest
+	289, // 460: identity.v1.IdentityService.ListJoinableTenants:input_type -> identity.v1.ListJoinableTenantsRequest
+	292, // 461: identity.v1.IdentityService.JoinTenantByDomain:input_type -> identity.v1.JoinTenantByDomainRequest
+	235, // 462: identity.v1.IdentityService.InviteUser:input_type -> identity.v1.InviteUserRequest
+	21,  // 463: identity.v1.IdentityService.MergeUsers:input_type -> identity.v1.MergeUsersRequest
+	237, // 464: identity.v1.IdentityService.AcceptInvitation:input_type -> identity.v1.AcceptInvitationRequest
+	239, // 465: identity.v1.IdentityService.DeactivateUser:input_type -> identity.v1.DeactivateUserRequest
+	241, // 466: identity.v1.IdentityService.ReactivateUser:input_type -> identity.v1.ReactivateUserRequest
+	243, // 467: identity.v1.IdentityService.ResetUserPassword:input_type -> identity.v1.ResetUserPasswordRequest
+	245, // 468: identity.v1.IdentityService.SetUserQuota:input_type -> identity.v1.SetUserQuotaRequest
+	299, // 469: identity.v1.IdentityService.AdminCreateProject:input_type -> identity.v1.AdminCreateProjectRequest
+	301, // 470: identity.v1.IdentityService.AdminCreateProjectCredential:input_type -> identity.v1.AdminCreateProjectCredentialRequest
+	303, // 471: identity.v1.IdentityService.AdminRevokeProjectCredential:input_type -> identity.v1.AdminRevokeProjectCredentialRequest
+	305, // 472: identity.v1.IdentityService.AdminAddProjectAuthDomain:input_type -> identity.v1.AdminAddProjectAuthDomainRequest
+	308, // 473: identity.v1.IdentityService.AddProjectAuthDomain:input_type -> identity.v1.AddProjectAuthDomainRequest
+	310, // 474: identity.v1.IdentityService.VerifyProjectAuthDomain:input_type -> identity.v1.VerifyProjectAuthDomainRequest
+	312, // 475: identity.v1.IdentityService.ListProjectAuthDomains:input_type -> identity.v1.ListProjectAuthDomainsRequest
+	314, // 476: identity.v1.IdentityService.SetPrimaryAuthDomain:input_type -> identity.v1.SetPrimaryAuthDomainRequest
+	316, // 477: identity.v1.IdentityService.AdminCreateTenant:input_type -> identity.v1.AdminCreateTenantRequest
+	318, // 478: identity.v1.IdentityService.AdminAddTenantAdmin:input_type -> identity.v1.AdminAddTenantAdminRequest
+	320, // 479: identity.v1.IdentityService.AdminAddTenantMember:input_type -> identity.v1.AdminAddTenantMemberRequest
+	323, // 480: identity.v1.IdentityService.AdminGetTenant:input_type -> identity.v1.AdminGetTenantRequest
+	325, // 481: identity.v1.IdentityService.AdminListTenants:input_type -> identity.v1.AdminListTenantsRequest
+	327, // 482: identity.v1.IdentityService.AdminSuspendTenant:input_type -> identity.v1.AdminSuspendTenantRequest
+	329, // 483: identity.v1.IdentityService.AdminRestoreTenant:input_type -> identity.v1.AdminRestoreTenantRequest
+	331, // 484: identity.v1.IdentityService.AdminRecoverTenantOwnership:input_type -> identity.v1.AdminRecoverTenantOwnershipRequest
+	333, // 485: identity.v1.IdentityService.CreateFirstPlatformAdmin:input_type -> identity.v1.CreateFirstPlatformAdminRequest
+	335, // 486: identity.v1.IdentityService.AdminGrantPlatformAdmin:input_type -> identity.v1.AdminGrantPlatformAdminRequest
+	337, // 487: identity.v1.IdentityService.AdminRevokePlatformAdmin:input_type -> identity.v1.AdminRevokePlatformAdminRequest
+	339, // 488: identity.v1.IdentityService.AdminListPlatformAdmins:input_type -> identity.v1.AdminListPlatformAdminsRequest
+	470, // 489: identity.v1.IdentityService.ListLinkedIdentities:input_type -> identity.v1.ListLinkedIdentitiesRequest
+	472, // 490: identity.v1.IdentityService.LinkIdentity:input_type -> identity.v1.LinkIdentityRequest
+	474, // 491: identity.v1.IdentityService.UnlinkIdentity:input_type -> identity.v1.UnlinkIdentityRequest
+	343, // 492: identity.v1.IdentityService.UpsertLoginPolicy:input_type -> identity.v1.UpsertLoginPolicyRequest
+	345, // 493: identity.v1.IdentityService.GetLoginPolicy:input_type -> identity.v1.GetLoginPolicyRequest
+	347, // 494: identity.v1.IdentityService.DeleteLoginPolicy:input_type -> identity.v1.DeleteLoginPolicyRequest
+	349, // 495: identity.v1.IdentityService.UpsertProjectConfig:input_type -> identity.v1.UpsertProjectConfigRequest
+	351, // 496: identity.v1.IdentityService.GetProjectConfig:input_type -> identity.v1.GetProjectConfigRequest
+	353, // 497: identity.v1.IdentityService.AdminDescribeProjectSettings:input_type -> identity.v1.AdminDescribeProjectSettingsRequest
+	358, // 498: identity.v1.IdentityService.AdminGetServerSettings:input_type -> identity.v1.AdminGetServerSettingsRequest
+	361, // 499: identity.v1.IdentityService.AdminListProjects:input_type -> identity.v1.AdminListProjectsRequest
+	365, // 500: identity.v1.IdentityService.CreateProject:input_type -> identity.v1.CreateProjectRequest
+	367, // 501: identity.v1.IdentityService.ListMyProjects:input_type -> identity.v1.ListMyProjectsRequest
+	369, // 502: identity.v1.IdentityService.GetProjectSettings:input_type -> identity.v1.GetProjectSettingsRequest
+	371, // 503: identity.v1.IdentityService.UpdateProjectSettings:input_type -> identity.v1.UpdateProjectSettingsRequest
+	374, // 504: identity.v1.IdentityService.ListProjectUsers:input_type -> identity.v1.ListProjectUsersRequest
+	376, // 505: identity.v1.IdentityService.GetProjectUser:input_type -> identity.v1.GetProjectUserRequest
+	378, // 506: identity.v1.IdentityService.InviteProjectUser:input_type -> identity.v1.InviteProjectUserRequest
+	380, // 507: identity.v1.IdentityService.DeactivateProjectUser:input_type -> identity.v1.DeactivateProjectUserRequest
+	382, // 508: identity.v1.IdentityService.ReactivateProjectUser:input_type -> identity.v1.ReactivateProjectUserRequest
+	384, // 509: identity.v1.IdentityService.DeleteProjectUser:input_type -> identity.v1.DeleteProjectUserRequest
+	386, // 510: identity.v1.IdentityService.SendProjectUserPasswordReset:input_type -> identity.v1.SendProjectUserPasswordResetRequest
+	388, // 511: identity.v1.IdentityService.SetProjectUserRole:input_type -> identity.v1.SetProjectUserRoleRequest
+	390, // 512: identity.v1.IdentityService.ListProjectNonHumanIdentities:input_type -> identity.v1.ListProjectNonHumanIdentitiesRequest
+	392, // 513: identity.v1.IdentityService.GetProjectNonHumanIdentity:input_type -> identity.v1.GetProjectNonHumanIdentityRequest
+	394, // 514: identity.v1.IdentityService.CreateProjectNonHumanIdentity:input_type -> identity.v1.CreateProjectNonHumanIdentityRequest
+	396, // 515: identity.v1.IdentityService.UpdateProjectNonHumanIdentity:input_type -> identity.v1.UpdateProjectNonHumanIdentityRequest
+	398, // 516: identity.v1.IdentityService.DeactivateProjectNonHumanIdentity:input_type -> identity.v1.DeactivateProjectNonHumanIdentityRequest
+	400, // 517: identity.v1.IdentityService.ReactivateProjectNonHumanIdentity:input_type -> identity.v1.ReactivateProjectNonHumanIdentityRequest
+	402, // 518: identity.v1.IdentityService.DeleteProjectNonHumanIdentity:input_type -> identity.v1.DeleteProjectNonHumanIdentityRequest
+	404, // 519: identity.v1.IdentityService.TransferProjectNonHumanIdentity:input_type -> identity.v1.TransferProjectNonHumanIdentityRequest
+	406, // 520: identity.v1.IdentityService.AddProjectNonHumanIdentityKey:input_type -> identity.v1.AddProjectNonHumanIdentityKeyRequest
+	408, // 521: identity.v1.IdentityService.ListProjectNonHumanIdentityKeys:input_type -> identity.v1.ListProjectNonHumanIdentityKeysRequest
+	410, // 522: identity.v1.IdentityService.RevokeProjectNonHumanIdentityKey:input_type -> identity.v1.RevokeProjectNonHumanIdentityKeyRequest
+	412, // 523: identity.v1.IdentityService.ListProjectNonHumanIdentitySessions:input_type -> identity.v1.ListProjectNonHumanIdentitySessionsRequest
+	414, // 524: identity.v1.IdentityService.RevokeProjectNonHumanIdentitySessions:input_type -> identity.v1.RevokeProjectNonHumanIdentitySessionsRequest
+	416, // 525: identity.v1.IdentityService.SetProjectNonHumanIdentityRole:input_type -> identity.v1.SetProjectNonHumanIdentityRoleRequest
+	418, // 526: identity.v1.IdentityService.SetProjectNonHumanIdentityAllowedNetworks:input_type -> identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest
+	420, // 527: identity.v1.IdentityService.SuspendProjectNonHumanIdentities:input_type -> identity.v1.SuspendProjectNonHumanIdentitiesRequest
+	424, // 528: identity.v1.IdentityService.AdminAppointProjectOwner:input_type -> identity.v1.AdminAppointProjectOwnerRequest
+	426, // 529: identity.v1.IdentityService.AdminListProjectMembers:input_type -> identity.v1.AdminListProjectMembersRequest
+	428, // 530: identity.v1.IdentityService.AdminRemoveProjectMember:input_type -> identity.v1.AdminRemoveProjectMemberRequest
+	431, // 531: identity.v1.IdentityService.AdminSetProjectOAuthProvider:input_type -> identity.v1.AdminSetProjectOAuthProviderRequest
+	463, // 532: identity.v1.IdentityService.SignInAnonymously:input_type -> identity.v1.SignInAnonymouslyRequest
+	465, // 533: identity.v1.IdentityService.UpgradeAnonymousAccount:input_type -> identity.v1.UpgradeAnonymousAccountRequest
+	433, // 534: identity.v1.IdentityService.AdminSetProjectAssurance:input_type -> identity.v1.AdminSetProjectAssuranceRequest
+	436, // 535: identity.v1.IdentityService.AdminGetProjectAssurance:input_type -> identity.v1.AdminGetProjectAssuranceRequest
+	438, // 536: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:input_type -> identity.v1.AdminDeleteProjectOAuthProviderRequest
+	445, // 537: identity.v1.IdentityService.AdminListProjectOAuthProviders:input_type -> identity.v1.AdminListProjectOAuthProvidersRequest
+	441, // 538: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:input_type -> identity.v1.AdminSetProjectOAuthHostClientRequest
+	443, // 539: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:input_type -> identity.v1.AdminDeleteProjectOAuthHostClientRequest
+	447, // 540: identity.v1.IdentityService.GetManagedChildAuthorization:input_type -> identity.v1.GetManagedChildAuthorizationRequest
+	449, // 541: identity.v1.IdentityService.ClassifyAccounts:input_type -> identity.v1.ClassifyAccountsRequest
+	452, // 542: identity.v1.IdentityService.LookupUsers:input_type -> identity.v1.LookupUsersRequest
+	455, // 543: identity.v1.IdentityService.MatchTenantMemberPhones:input_type -> identity.v1.MatchTenantMemberPhonesRequest
+	499, // 544: identity.v1.IdentityService.BeginReauthentication:input_type -> identity.v1.BeginReauthenticationRequest
+	501, // 545: identity.v1.IdentityService.VerifyReauthentication:input_type -> identity.v1.VerifyReauthenticationRequest
+	185, // 546: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:input_type -> identity.v1.BeginPasskeyEligibilityVerificationRequest
+	187, // 547: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:input_type -> identity.v1.CompletePasskeyEligibilityVerificationRequest
+	496, // 548: identity.v1.IdentityService.GetProjectEmailDelivery:input_type -> identity.v1.GetProjectEmailDeliveryRequest
+	488, // 549: identity.v1.IdentityService.GetNonHumanIdentityAuthorization:output_type -> identity.v1.GetNonHumanIdentityAuthorizationResponse
+	490, // 550: identity.v1.IdentityService.DecideNonHumanIdentityAuthorization:output_type -> identity.v1.DecideNonHumanIdentityAuthorizationResponse
+	493, // 551: identity.v1.IdentityService.ListNonHumanIdentityDelegations:output_type -> identity.v1.ListNonHumanIdentityDelegationsResponse
+	495, // 552: identity.v1.IdentityService.RevokeNonHumanIdentityDelegation:output_type -> identity.v1.RevokeNonHumanIdentityDelegationResponse
+	480, // 553: identity.v1.IdentityService.CreateOAuthClient:output_type -> identity.v1.CreateOAuthClientResponse
+	482, // 554: identity.v1.IdentityService.GetOAuthClient:output_type -> identity.v1.GetOAuthClientResponse
+	484, // 555: identity.v1.IdentityService.UpdateOAuthClient:output_type -> identity.v1.UpdateOAuthClientResponse
+	486, // 556: identity.v1.IdentityService.ListOAuthClients:output_type -> identity.v1.ListOAuthClientsResponse
+	49,  // 557: identity.v1.IdentityService.BeginOAuthLogin:output_type -> identity.v1.BeginOAuthLoginResponse
+	51,  // 558: identity.v1.IdentityService.OAuthLogin:output_type -> identity.v1.OAuthLoginResponse
+	53,  // 559: identity.v1.IdentityService.NativeOAuthLogin:output_type -> identity.v1.NativeOAuthLoginResponse
+	55,  // 560: identity.v1.IdentityService.RedeemOAuthCode:output_type -> identity.v1.RedeemOAuthCodeResponse
+	57,  // 561: identity.v1.IdentityService.PasswordSignup:output_type -> identity.v1.PasswordSignupResponse
+	59,  // 562: identity.v1.IdentityService.UsernameSignup:output_type -> identity.v1.UsernameSignupResponse
+	61,  // 563: identity.v1.IdentityService.MergeAccounts:output_type -> identity.v1.MergeAccountsResponse
+	63,  // 564: identity.v1.IdentityService.PasswordLogin:output_type -> identity.v1.PasswordLoginResponse
+	66,  // 565: identity.v1.IdentityService.SubmitDateOfBirth:output_type -> identity.v1.SubmitDateOfBirthResponse
+	69,  // 566: identity.v1.IdentityService.CompleteRequiredPasswordChange:output_type -> identity.v1.CompleteRequiredPasswordChangeResponse
+	71,  // 567: identity.v1.IdentityService.RequestEmailLoginCode:output_type -> identity.v1.RequestEmailLoginCodeResponse
+	73,  // 568: identity.v1.IdentityService.VerifyEmailLoginCode:output_type -> identity.v1.VerifyEmailLoginCodeResponse
+	75,  // 569: identity.v1.IdentityService.RequestMagicLink:output_type -> identity.v1.RequestMagicLinkResponse
+	77,  // 570: identity.v1.IdentityService.RedeemMagicLink:output_type -> identity.v1.RedeemMagicLinkResponse
+	458, // 571: identity.v1.IdentityService.CreateAssuranceChallenge:output_type -> identity.v1.CreateAssuranceChallengeResponse
+	460, // 572: identity.v1.IdentityService.IssueAssuranceToken:output_type -> identity.v1.IssueAssuranceTokenResponse
+	462, // 573: identity.v1.IdentityService.RefreshAssuranceToken:output_type -> identity.v1.RefreshAssuranceTokenResponse
+	79,  // 574: identity.v1.IdentityService.RequestPhoneVerification:output_type -> identity.v1.RequestPhoneVerificationResponse
+	81,  // 575: identity.v1.IdentityService.VerifyPhoneCode:output_type -> identity.v1.VerifyPhoneCodeResponse
+	83,  // 576: identity.v1.IdentityService.RemovePhone:output_type -> identity.v1.RemovePhoneResponse
+	86,  // 577: identity.v1.IdentityService.RequestRecoveryEmail:output_type -> identity.v1.RequestRecoveryEmailResponse
+	88,  // 578: identity.v1.IdentityService.VerifyRecoveryEmail:output_type -> identity.v1.VerifyRecoveryEmailResponse
+	90,  // 579: identity.v1.IdentityService.ListRecoveryEmails:output_type -> identity.v1.ListRecoveryEmailsResponse
+	93,  // 580: identity.v1.IdentityService.RemoveRecoveryEmail:output_type -> identity.v1.RemoveRecoveryEmailResponse
+	95,  // 581: identity.v1.IdentityService.GetCurrentUser:output_type -> identity.v1.GetCurrentUserResponse
+	97,  // 582: identity.v1.IdentityService.RefreshToken:output_type -> identity.v1.RefreshTokenResponse
+	100, // 583: identity.v1.IdentityService.Logout:output_type -> identity.v1.LogoutResponse
+	102, // 584: identity.v1.IdentityService.UpdateProfile:output_type -> identity.v1.UpdateProfileResponse
+	130, // 585: identity.v1.IdentityService.SetAccountMarket:output_type -> identity.v1.SetAccountMarketResponse
+	106, // 586: identity.v1.IdentityService.DeleteMyAccount:output_type -> identity.v1.DeleteMyAccountResponse
+	108, // 587: identity.v1.IdentityService.CancelAccountDeletion:output_type -> identity.v1.CancelAccountDeletionResponse
+	110, // 588: identity.v1.IdentityService.ExportMyData:output_type -> identity.v1.ExportMyDataResponse
+	104, // 589: identity.v1.IdentityService.ChangePassword:output_type -> identity.v1.ChangePasswordResponse
+	112, // 590: identity.v1.IdentityService.RequestPasswordReset:output_type -> identity.v1.RequestPasswordResetResponse
+	114, // 591: identity.v1.IdentityService.ConfirmPasswordReset:output_type -> identity.v1.ConfirmPasswordResetResponse
+	116, // 592: identity.v1.IdentityService.SendEmailVerification:output_type -> identity.v1.SendEmailVerificationResponse
+	118, // 593: identity.v1.IdentityService.VerifyEmail:output_type -> identity.v1.VerifyEmailResponse
+	120, // 594: identity.v1.IdentityService.RequestEmailChange:output_type -> identity.v1.RequestEmailChangeResponse
+	122, // 595: identity.v1.IdentityService.ConfirmEmailChange:output_type -> identity.v1.ConfirmEmailChangeResponse
+	125, // 596: identity.v1.IdentityService.BeginIdentityVerification:output_type -> identity.v1.BeginIdentityVerificationResponse
+	127, // 597: identity.v1.IdentityService.GetIdentityVerificationStatus:output_type -> identity.v1.GetIdentityVerificationStatusResponse
+	132, // 598: identity.v1.IdentityService.GrantParentalConsent:output_type -> identity.v1.GrantParentalConsentResponse
+	134, // 599: identity.v1.IdentityService.RevokeParentalConsent:output_type -> identity.v1.RevokeParentalConsentResponse
+	158, // 600: identity.v1.IdentityService.ListManagedChildren:output_type -> identity.v1.ListManagedChildrenResponse
+	160, // 601: identity.v1.IdentityService.GetGuardians:output_type -> identity.v1.GetGuardiansResponse
+	162, // 602: identity.v1.IdentityService.CreateManagedChildAccount:output_type -> identity.v1.CreateManagedChildAccountResponse
+	164, // 603: identity.v1.IdentityService.GetManagedChildProfile:output_type -> identity.v1.GetManagedChildProfileResponse
+	166, // 604: identity.v1.IdentityService.SetManagedChildPassword:output_type -> identity.v1.SetManagedChildPasswordResponse
+	168, // 605: identity.v1.IdentityService.SetManagedChildUsername:output_type -> identity.v1.SetManagedChildUsernameResponse
+	170, // 606: identity.v1.IdentityService.RevokeManagedChildSessions:output_type -> identity.v1.RevokeManagedChildSessionsResponse
+	172, // 607: identity.v1.IdentityService.DeactivateManagedChildAccount:output_type -> identity.v1.DeactivateManagedChildAccountResponse
+	174, // 608: identity.v1.IdentityService.ReactivateManagedChildAccount:output_type -> identity.v1.ReactivateManagedChildAccountResponse
+	176, // 609: identity.v1.IdentityService.DeleteManagedChildAccount:output_type -> identity.v1.DeleteManagedChildAccountResponse
+	136, // 610: identity.v1.IdentityService.CreateNonHumanIdentity:output_type -> identity.v1.CreateNonHumanIdentityResponse
+	138, // 611: identity.v1.IdentityService.ListNonHumanIdentities:output_type -> identity.v1.ListNonHumanIdentitiesResponse
+	140, // 612: identity.v1.IdentityService.UpdateNonHumanIdentity:output_type -> identity.v1.UpdateNonHumanIdentityResponse
+	142, // 613: identity.v1.IdentityService.TransferNonHumanIdentity:output_type -> identity.v1.TransferNonHumanIdentityResponse
+	144, // 614: identity.v1.IdentityService.AcceptNonHumanIdentityTransfer:output_type -> identity.v1.AcceptNonHumanIdentityTransferResponse
+	146, // 615: identity.v1.IdentityService.DeclineNonHumanIdentityTransfer:output_type -> identity.v1.DeclineNonHumanIdentityTransferResponse
+	148, // 616: identity.v1.IdentityService.CancelNonHumanIdentityTransfer:output_type -> identity.v1.CancelNonHumanIdentityTransferResponse
+	150, // 617: identity.v1.IdentityService.ListIncomingNonHumanIdentityTransfers:output_type -> identity.v1.ListIncomingNonHumanIdentityTransfersResponse
+	152, // 618: identity.v1.IdentityService.DeactivateNonHumanIdentity:output_type -> identity.v1.DeactivateNonHumanIdentityResponse
+	154, // 619: identity.v1.IdentityService.ReactivateNonHumanIdentity:output_type -> identity.v1.ReactivateNonHumanIdentityResponse
+	156, // 620: identity.v1.IdentityService.DeleteNonHumanIdentity:output_type -> identity.v1.DeleteNonHumanIdentityResponse
+	505, // 621: identity.v1.IdentityService.AddNonHumanIdentityKey:output_type -> identity.v1.AddNonHumanIdentityKeyResponse
+	507, // 622: identity.v1.IdentityService.ListNonHumanIdentityKeys:output_type -> identity.v1.ListNonHumanIdentityKeysResponse
+	509, // 623: identity.v1.IdentityService.RevokeNonHumanIdentityKey:output_type -> identity.v1.RevokeNonHumanIdentityKeyResponse
+	511, // 624: identity.v1.IdentityService.RotateNonHumanIdentityKey:output_type -> identity.v1.RotateNonHumanIdentityKeyResponse
+	514, // 625: identity.v1.IdentityService.SignInNonHumanIdentity:output_type -> identity.v1.SignInNonHumanIdentityResponse
+	516, // 626: identity.v1.IdentityService.RenewNonHumanIdentitySession:output_type -> identity.v1.RenewNonHumanIdentitySessionResponse
+	519, // 627: identity.v1.IdentityService.ListNonHumanIdentitySessions:output_type -> identity.v1.ListNonHumanIdentitySessionsResponse
+	521, // 628: identity.v1.IdentityService.RevokeNonHumanIdentitySessions:output_type -> identity.v1.RevokeNonHumanIdentitySessionsResponse
+	523, // 629: identity.v1.IdentityService.SetNonHumanIdentityRole:output_type -> identity.v1.SetNonHumanIdentityRoleResponse
+	525, // 630: identity.v1.IdentityService.SetNonHumanIdentityAllowedNetworks:output_type -> identity.v1.SetNonHumanIdentityAllowedNetworksResponse
+	527, // 631: identity.v1.IdentityService.SuspendNonHumanIdentities:output_type -> identity.v1.SuspendNonHumanIdentitiesResponse
+	529, // 632: identity.v1.IdentityService.AddNonHumanIdentityTenantMember:output_type -> identity.v1.AddNonHumanIdentityTenantMemberResponse
+	531, // 633: identity.v1.IdentityService.AdminCreateNonHumanIdentity:output_type -> identity.v1.AdminCreateNonHumanIdentityResponse
+	533, // 634: identity.v1.IdentityService.AdminListNonHumanIdentities:output_type -> identity.v1.AdminListNonHumanIdentitiesResponse
+	535, // 635: identity.v1.IdentityService.AdminGetNonHumanIdentity:output_type -> identity.v1.AdminGetNonHumanIdentityResponse
+	537, // 636: identity.v1.IdentityService.AdminUpdateNonHumanIdentity:output_type -> identity.v1.AdminUpdateNonHumanIdentityResponse
+	539, // 637: identity.v1.IdentityService.AdminDeactivateNonHumanIdentity:output_type -> identity.v1.AdminDeactivateNonHumanIdentityResponse
+	541, // 638: identity.v1.IdentityService.AdminReactivateNonHumanIdentity:output_type -> identity.v1.AdminReactivateNonHumanIdentityResponse
+	543, // 639: identity.v1.IdentityService.AdminDeleteNonHumanIdentity:output_type -> identity.v1.AdminDeleteNonHumanIdentityResponse
+	545, // 640: identity.v1.IdentityService.AdminTransferNonHumanIdentity:output_type -> identity.v1.AdminTransferNonHumanIdentityResponse
+	547, // 641: identity.v1.IdentityService.AdminAddNonHumanIdentityKey:output_type -> identity.v1.AdminAddNonHumanIdentityKeyResponse
+	549, // 642: identity.v1.IdentityService.AdminListNonHumanIdentityKeys:output_type -> identity.v1.AdminListNonHumanIdentityKeysResponse
+	551, // 643: identity.v1.IdentityService.AdminRevokeNonHumanIdentityKey:output_type -> identity.v1.AdminRevokeNonHumanIdentityKeyResponse
+	553, // 644: identity.v1.IdentityService.AdminListNonHumanIdentitySessions:output_type -> identity.v1.AdminListNonHumanIdentitySessionsResponse
+	555, // 645: identity.v1.IdentityService.AdminRevokeNonHumanIdentitySessions:output_type -> identity.v1.AdminRevokeNonHumanIdentitySessionsResponse
+	557, // 646: identity.v1.IdentityService.AdminSetNonHumanIdentityRole:output_type -> identity.v1.AdminSetNonHumanIdentityRoleResponse
+	559, // 647: identity.v1.IdentityService.AdminSetNonHumanIdentityAllowedNetworks:output_type -> identity.v1.AdminSetNonHumanIdentityAllowedNetworksResponse
+	561, // 648: identity.v1.IdentityService.AdminSuspendNonHumanIdentities:output_type -> identity.v1.AdminSuspendNonHumanIdentitiesResponse
+	563, // 649: identity.v1.IdentityService.AdminAddNonHumanIdentityTenantMember:output_type -> identity.v1.AdminAddNonHumanIdentityTenantMemberResponse
+	179, // 650: identity.v1.IdentityService.RequestAdminHelp:output_type -> identity.v1.RequestAdminHelpResponse
+	181, // 651: identity.v1.IdentityService.ListHelpRequests:output_type -> identity.v1.ListHelpRequestsResponse
+	183, // 652: identity.v1.IdentityService.ResolveHelpRequest:output_type -> identity.v1.ResolveHelpRequestResponse
+	190, // 653: identity.v1.IdentityService.BeginPasskeyRegistration:output_type -> identity.v1.BeginPasskeyRegistrationResponse
+	192, // 654: identity.v1.IdentityService.CompletePasskeyRegistration:output_type -> identity.v1.CompletePasskeyRegistrationResponse
+	198, // 655: identity.v1.IdentityService.BeginPasskeySignup:output_type -> identity.v1.BeginPasskeySignupResponse
+	200, // 656: identity.v1.IdentityService.CompletePasskeySignup:output_type -> identity.v1.CompletePasskeySignupResponse
+	194, // 657: identity.v1.IdentityService.BeginPasskeyLogin:output_type -> identity.v1.BeginPasskeyLoginResponse
+	196, // 658: identity.v1.IdentityService.CompletePasskeyLogin:output_type -> identity.v1.CompletePasskeyLoginResponse
+	202, // 659: identity.v1.IdentityService.ListPasskeys:output_type -> identity.v1.ListPasskeysResponse
+	204, // 660: identity.v1.IdentityService.DeletePasskey:output_type -> identity.v1.DeletePasskeyResponse
+	206, // 661: identity.v1.IdentityService.InitiateQrLogin:output_type -> identity.v1.InitiateQrLoginResponse
+	208, // 662: identity.v1.IdentityService.GetQrLoginSession:output_type -> identity.v1.GetQrLoginSessionResponse
+	210, // 663: identity.v1.IdentityService.ApproveQrLogin:output_type -> identity.v1.ApproveQrLoginResponse
+	212, // 664: identity.v1.IdentityService.PollQrLogin:output_type -> identity.v1.PollQrLoginResponse
+	214, // 665: identity.v1.IdentityService.BeginTotpSetup:output_type -> identity.v1.BeginTotpSetupResponse
+	216, // 666: identity.v1.IdentityService.VerifyTotpSetup:output_type -> identity.v1.VerifyTotpSetupResponse
+	218, // 667: identity.v1.IdentityService.DisableTotp:output_type -> identity.v1.DisableTotpResponse
+	220, // 668: identity.v1.IdentityService.VerifyTotp:output_type -> identity.v1.VerifyTotpResponse
+	222, // 669: identity.v1.IdentityService.RegenerateRecoveryCodes:output_type -> identity.v1.RegenerateRecoveryCodesResponse
+	225, // 670: identity.v1.IdentityService.ListMySessions:output_type -> identity.v1.ListMySessionsResponse
+	227, // 671: identity.v1.IdentityService.RevokeSession:output_type -> identity.v1.RevokeSessionResponse
+	229, // 672: identity.v1.IdentityService.RevokeAllSessions:output_type -> identity.v1.RevokeAllSessionsResponse
+	231, // 673: identity.v1.IdentityService.SignOutEverywhere:output_type -> identity.v1.SignOutEverywhereResponse
+	234, // 674: identity.v1.IdentityService.ListAuditEvents:output_type -> identity.v1.ListAuditEventsResponse
+	24,  // 675: identity.v1.IdentityService.CreateUser:output_type -> identity.v1.CreateUserResponse
+	26,  // 676: identity.v1.IdentityService.GetUser:output_type -> identity.v1.GetUserResponse
+	28,  // 677: identity.v1.IdentityService.UpdateUser:output_type -> identity.v1.UpdateUserResponse
+	30,  // 678: identity.v1.IdentityService.DeleteUser:output_type -> identity.v1.DeleteUserResponse
+	32,  // 679: identity.v1.IdentityService.ListUsers:output_type -> identity.v1.ListUsersResponse
+	35,  // 680: identity.v1.IdentityService.CreateGroup:output_type -> identity.v1.CreateGroupResponse
+	37,  // 681: identity.v1.IdentityService.UpdateGroup:output_type -> identity.v1.UpdateGroupResponse
+	39,  // 682: identity.v1.IdentityService.DeleteGroup:output_type -> identity.v1.DeleteGroupResponse
+	41,  // 683: identity.v1.IdentityService.ListGroups:output_type -> identity.v1.ListGroupsResponse
+	43,  // 684: identity.v1.IdentityService.AddGroupMember:output_type -> identity.v1.AddGroupMemberResponse
+	45,  // 685: identity.v1.IdentityService.RemoveGroupMember:output_type -> identity.v1.RemoveGroupMemberResponse
+	47,  // 686: identity.v1.IdentityService.ListGroupMembers:output_type -> identity.v1.ListGroupMembersResponse
+	249, // 687: identity.v1.IdentityService.CreateDomain:output_type -> identity.v1.CreateDomainResponse
+	251, // 688: identity.v1.IdentityService.VerifyDomain:output_type -> identity.v1.VerifyDomainResponse
+	253, // 689: identity.v1.IdentityService.ListTenantDomains:output_type -> identity.v1.ListTenantDomainsResponse
+	255, // 690: identity.v1.IdentityService.SetDomainJoin:output_type -> identity.v1.SetDomainJoinResponse
+	264, // 691: identity.v1.IdentityService.CreateTenantInvitation:output_type -> identity.v1.CreateTenantInvitationResponse
+	266, // 692: identity.v1.IdentityService.GetTenantInvitation:output_type -> identity.v1.GetTenantInvitationResponse
+	268, // 693: identity.v1.IdentityService.SignUpWithTenantInvitation:output_type -> identity.v1.SignUpWithTenantInvitationResponse
+	270, // 694: identity.v1.IdentityService.AcceptTenantInvitation:output_type -> identity.v1.AcceptTenantInvitationResponse
+	272, // 695: identity.v1.IdentityService.ListTenantInvitations:output_type -> identity.v1.ListTenantInvitationsResponse
+	274, // 696: identity.v1.IdentityService.RevokeTenantInvitation:output_type -> identity.v1.RevokeTenantInvitationResponse
+	278, // 697: identity.v1.IdentityService.ListTenantMembers:output_type -> identity.v1.ListTenantMembersResponse
+	280, // 698: identity.v1.IdentityService.RemoveTenantMember:output_type -> identity.v1.RemoveTenantMemberResponse
+	282, // 699: identity.v1.IdentityService.SuspendTenantMember:output_type -> identity.v1.SuspendTenantMemberResponse
+	284, // 700: identity.v1.IdentityService.RestoreTenantMember:output_type -> identity.v1.RestoreTenantMemberResponse
+	286, // 701: identity.v1.IdentityService.TransferTenantOwnership:output_type -> identity.v1.TransferTenantOwnershipResponse
+	288, // 702: identity.v1.IdentityService.SetTenantMemberRole:output_type -> identity.v1.SetTenantMemberRoleResponse
+	262, // 703: identity.v1.IdentityService.CheckManagedAddresses:output_type -> identity.v1.CheckManagedAddressesResponse
+	277, // 704: identity.v1.IdentityService.ResetManagedAccount:output_type -> identity.v1.ResetManagedAccountResponse
+	295, // 705: identity.v1.IdentityService.CreateTenant:output_type -> identity.v1.CreateTenantResponse
+	298, // 706: identity.v1.IdentityService.ListMyTenants:output_type -> identity.v1.ListMyTenantsResponse
+	291, // 707: identity.v1.IdentityService.ListJoinableTenants:output_type -> identity.v1.ListJoinableTenantsResponse
+	293, // 708: identity.v1.IdentityService.JoinTenantByDomain:output_type -> identity.v1.JoinTenantByDomainResponse
+	236, // 709: identity.v1.IdentityService.InviteUser:output_type -> identity.v1.InviteUserResponse
+	22,  // 710: identity.v1.IdentityService.MergeUsers:output_type -> identity.v1.MergeUsersResponse
+	238, // 711: identity.v1.IdentityService.AcceptInvitation:output_type -> identity.v1.AcceptInvitationResponse
+	240, // 712: identity.v1.IdentityService.DeactivateUser:output_type -> identity.v1.DeactivateUserResponse
+	242, // 713: identity.v1.IdentityService.ReactivateUser:output_type -> identity.v1.ReactivateUserResponse
+	244, // 714: identity.v1.IdentityService.ResetUserPassword:output_type -> identity.v1.ResetUserPasswordResponse
+	246, // 715: identity.v1.IdentityService.SetUserQuota:output_type -> identity.v1.SetUserQuotaResponse
+	300, // 716: identity.v1.IdentityService.AdminCreateProject:output_type -> identity.v1.AdminCreateProjectResponse
+	302, // 717: identity.v1.IdentityService.AdminCreateProjectCredential:output_type -> identity.v1.AdminCreateProjectCredentialResponse
+	304, // 718: identity.v1.IdentityService.AdminRevokeProjectCredential:output_type -> identity.v1.AdminRevokeProjectCredentialResponse
+	306, // 719: identity.v1.IdentityService.AdminAddProjectAuthDomain:output_type -> identity.v1.AdminAddProjectAuthDomainResponse
+	309, // 720: identity.v1.IdentityService.AddProjectAuthDomain:output_type -> identity.v1.AddProjectAuthDomainResponse
+	311, // 721: identity.v1.IdentityService.VerifyProjectAuthDomain:output_type -> identity.v1.VerifyProjectAuthDomainResponse
+	313, // 722: identity.v1.IdentityService.ListProjectAuthDomains:output_type -> identity.v1.ListProjectAuthDomainsResponse
+	315, // 723: identity.v1.IdentityService.SetPrimaryAuthDomain:output_type -> identity.v1.SetPrimaryAuthDomainResponse
+	317, // 724: identity.v1.IdentityService.AdminCreateTenant:output_type -> identity.v1.AdminCreateTenantResponse
+	319, // 725: identity.v1.IdentityService.AdminAddTenantAdmin:output_type -> identity.v1.AdminAddTenantAdminResponse
+	321, // 726: identity.v1.IdentityService.AdminAddTenantMember:output_type -> identity.v1.AdminAddTenantMemberResponse
+	324, // 727: identity.v1.IdentityService.AdminGetTenant:output_type -> identity.v1.AdminGetTenantResponse
+	326, // 728: identity.v1.IdentityService.AdminListTenants:output_type -> identity.v1.AdminListTenantsResponse
+	328, // 729: identity.v1.IdentityService.AdminSuspendTenant:output_type -> identity.v1.AdminSuspendTenantResponse
+	330, // 730: identity.v1.IdentityService.AdminRestoreTenant:output_type -> identity.v1.AdminRestoreTenantResponse
+	332, // 731: identity.v1.IdentityService.AdminRecoverTenantOwnership:output_type -> identity.v1.AdminRecoverTenantOwnershipResponse
+	334, // 732: identity.v1.IdentityService.CreateFirstPlatformAdmin:output_type -> identity.v1.CreateFirstPlatformAdminResponse
+	336, // 733: identity.v1.IdentityService.AdminGrantPlatformAdmin:output_type -> identity.v1.AdminGrantPlatformAdminResponse
+	338, // 734: identity.v1.IdentityService.AdminRevokePlatformAdmin:output_type -> identity.v1.AdminRevokePlatformAdminResponse
+	341, // 735: identity.v1.IdentityService.AdminListPlatformAdmins:output_type -> identity.v1.AdminListPlatformAdminsResponse
+	471, // 736: identity.v1.IdentityService.ListLinkedIdentities:output_type -> identity.v1.ListLinkedIdentitiesResponse
+	473, // 737: identity.v1.IdentityService.LinkIdentity:output_type -> identity.v1.LinkIdentityResponse
+	475, // 738: identity.v1.IdentityService.UnlinkIdentity:output_type -> identity.v1.UnlinkIdentityResponse
+	344, // 739: identity.v1.IdentityService.UpsertLoginPolicy:output_type -> identity.v1.UpsertLoginPolicyResponse
+	346, // 740: identity.v1.IdentityService.GetLoginPolicy:output_type -> identity.v1.GetLoginPolicyResponse
+	348, // 741: identity.v1.IdentityService.DeleteLoginPolicy:output_type -> identity.v1.DeleteLoginPolicyResponse
+	350, // 742: identity.v1.IdentityService.UpsertProjectConfig:output_type -> identity.v1.UpsertProjectConfigResponse
+	352, // 743: identity.v1.IdentityService.GetProjectConfig:output_type -> identity.v1.GetProjectConfigResponse
+	354, // 744: identity.v1.IdentityService.AdminDescribeProjectSettings:output_type -> identity.v1.AdminDescribeProjectSettingsResponse
+	359, // 745: identity.v1.IdentityService.AdminGetServerSettings:output_type -> identity.v1.AdminGetServerSettingsResponse
+	362, // 746: identity.v1.IdentityService.AdminListProjects:output_type -> identity.v1.AdminListProjectsResponse
+	366, // 747: identity.v1.IdentityService.CreateProject:output_type -> identity.v1.CreateProjectResponse
+	368, // 748: identity.v1.IdentityService.ListMyProjects:output_type -> identity.v1.ListMyProjectsResponse
+	370, // 749: identity.v1.IdentityService.GetProjectSettings:output_type -> identity.v1.GetProjectSettingsResponse
+	372, // 750: identity.v1.IdentityService.UpdateProjectSettings:output_type -> identity.v1.UpdateProjectSettingsResponse
+	375, // 751: identity.v1.IdentityService.ListProjectUsers:output_type -> identity.v1.ListProjectUsersResponse
+	377, // 752: identity.v1.IdentityService.GetProjectUser:output_type -> identity.v1.GetProjectUserResponse
+	379, // 753: identity.v1.IdentityService.InviteProjectUser:output_type -> identity.v1.InviteProjectUserResponse
+	381, // 754: identity.v1.IdentityService.DeactivateProjectUser:output_type -> identity.v1.DeactivateProjectUserResponse
+	383, // 755: identity.v1.IdentityService.ReactivateProjectUser:output_type -> identity.v1.ReactivateProjectUserResponse
+	385, // 756: identity.v1.IdentityService.DeleteProjectUser:output_type -> identity.v1.DeleteProjectUserResponse
+	387, // 757: identity.v1.IdentityService.SendProjectUserPasswordReset:output_type -> identity.v1.SendProjectUserPasswordResetResponse
+	389, // 758: identity.v1.IdentityService.SetProjectUserRole:output_type -> identity.v1.SetProjectUserRoleResponse
+	391, // 759: identity.v1.IdentityService.ListProjectNonHumanIdentities:output_type -> identity.v1.ListProjectNonHumanIdentitiesResponse
+	393, // 760: identity.v1.IdentityService.GetProjectNonHumanIdentity:output_type -> identity.v1.GetProjectNonHumanIdentityResponse
+	395, // 761: identity.v1.IdentityService.CreateProjectNonHumanIdentity:output_type -> identity.v1.CreateProjectNonHumanIdentityResponse
+	397, // 762: identity.v1.IdentityService.UpdateProjectNonHumanIdentity:output_type -> identity.v1.UpdateProjectNonHumanIdentityResponse
+	399, // 763: identity.v1.IdentityService.DeactivateProjectNonHumanIdentity:output_type -> identity.v1.DeactivateProjectNonHumanIdentityResponse
+	401, // 764: identity.v1.IdentityService.ReactivateProjectNonHumanIdentity:output_type -> identity.v1.ReactivateProjectNonHumanIdentityResponse
+	403, // 765: identity.v1.IdentityService.DeleteProjectNonHumanIdentity:output_type -> identity.v1.DeleteProjectNonHumanIdentityResponse
+	405, // 766: identity.v1.IdentityService.TransferProjectNonHumanIdentity:output_type -> identity.v1.TransferProjectNonHumanIdentityResponse
+	407, // 767: identity.v1.IdentityService.AddProjectNonHumanIdentityKey:output_type -> identity.v1.AddProjectNonHumanIdentityKeyResponse
+	409, // 768: identity.v1.IdentityService.ListProjectNonHumanIdentityKeys:output_type -> identity.v1.ListProjectNonHumanIdentityKeysResponse
+	411, // 769: identity.v1.IdentityService.RevokeProjectNonHumanIdentityKey:output_type -> identity.v1.RevokeProjectNonHumanIdentityKeyResponse
+	413, // 770: identity.v1.IdentityService.ListProjectNonHumanIdentitySessions:output_type -> identity.v1.ListProjectNonHumanIdentitySessionsResponse
+	415, // 771: identity.v1.IdentityService.RevokeProjectNonHumanIdentitySessions:output_type -> identity.v1.RevokeProjectNonHumanIdentitySessionsResponse
+	417, // 772: identity.v1.IdentityService.SetProjectNonHumanIdentityRole:output_type -> identity.v1.SetProjectNonHumanIdentityRoleResponse
+	419, // 773: identity.v1.IdentityService.SetProjectNonHumanIdentityAllowedNetworks:output_type -> identity.v1.SetProjectNonHumanIdentityAllowedNetworksResponse
+	421, // 774: identity.v1.IdentityService.SuspendProjectNonHumanIdentities:output_type -> identity.v1.SuspendProjectNonHumanIdentitiesResponse
+	425, // 775: identity.v1.IdentityService.AdminAppointProjectOwner:output_type -> identity.v1.AdminAppointProjectOwnerResponse
+	427, // 776: identity.v1.IdentityService.AdminListProjectMembers:output_type -> identity.v1.AdminListProjectMembersResponse
+	429, // 777: identity.v1.IdentityService.AdminRemoveProjectMember:output_type -> identity.v1.AdminRemoveProjectMemberResponse
+	432, // 778: identity.v1.IdentityService.AdminSetProjectOAuthProvider:output_type -> identity.v1.AdminSetProjectOAuthProviderResponse
+	464, // 779: identity.v1.IdentityService.SignInAnonymously:output_type -> identity.v1.SignInAnonymouslyResponse
+	468, // 780: identity.v1.IdentityService.UpgradeAnonymousAccount:output_type -> identity.v1.UpgradeAnonymousAccountResponse
+	434, // 781: identity.v1.IdentityService.AdminSetProjectAssurance:output_type -> identity.v1.AdminSetProjectAssuranceResponse
+	437, // 782: identity.v1.IdentityService.AdminGetProjectAssurance:output_type -> identity.v1.AdminGetProjectAssuranceResponse
+	439, // 783: identity.v1.IdentityService.AdminDeleteProjectOAuthProvider:output_type -> identity.v1.AdminDeleteProjectOAuthProviderResponse
+	446, // 784: identity.v1.IdentityService.AdminListProjectOAuthProviders:output_type -> identity.v1.AdminListProjectOAuthProvidersResponse
+	442, // 785: identity.v1.IdentityService.AdminSetProjectOAuthHostClient:output_type -> identity.v1.AdminSetProjectOAuthHostClientResponse
+	444, // 786: identity.v1.IdentityService.AdminDeleteProjectOAuthHostClient:output_type -> identity.v1.AdminDeleteProjectOAuthHostClientResponse
+	448, // 787: identity.v1.IdentityService.GetManagedChildAuthorization:output_type -> identity.v1.GetManagedChildAuthorizationResponse
+	451, // 788: identity.v1.IdentityService.ClassifyAccounts:output_type -> identity.v1.ClassifyAccountsResponse
+	454, // 789: identity.v1.IdentityService.LookupUsers:output_type -> identity.v1.LookupUsersResponse
+	456, // 790: identity.v1.IdentityService.MatchTenantMemberPhones:output_type -> identity.v1.MatchTenantMemberPhonesResponse
+	500, // 791: identity.v1.IdentityService.BeginReauthentication:output_type -> identity.v1.BeginReauthenticationResponse
+	502, // 792: identity.v1.IdentityService.VerifyReauthentication:output_type -> identity.v1.VerifyReauthenticationResponse
+	186, // 793: identity.v1.IdentityService.BeginPasskeyEligibilityVerification:output_type -> identity.v1.BeginPasskeyEligibilityVerificationResponse
+	188, // 794: identity.v1.IdentityService.CompletePasskeyEligibilityVerification:output_type -> identity.v1.CompletePasskeyEligibilityVerificationResponse
+	497, // 795: identity.v1.IdentityService.GetProjectEmailDelivery:output_type -> identity.v1.GetProjectEmailDeliveryResponse
+	549, // [549:796] is the sub-list for method output_type
+	302, // [302:549] is the sub-list for method input_type
+	302, // [302:302] is the sub-list for extension type_name
+	302, // [302:302] is the sub-list for extension extendee
+	0,   // [0:302] is the sub-list for field type_name
 }
 
 func init() { file_identity_v1_identity_proto_init() }
@@ -33403,9 +36655,14 @@ func file_identity_v1_identity_proto_init() {
 	file_identity_v1_identity_proto_msgTypes[141].OneofWrappers = []any{}
 	file_identity_v1_identity_proto_msgTypes[329].OneofWrappers = []any{}
 	file_identity_v1_identity_proto_msgTypes[337].OneofWrappers = []any{}
-	file_identity_v1_identity_proto_msgTypes[413].OneofWrappers = []any{
+	file_identity_v1_identity_proto_msgTypes[445].OneofWrappers = []any{
 		(*UpgradeAnonymousAccountRequest_Password)(nil),
 		(*UpgradeAnonymousAccountRequest_Oauth)(nil),
+	}
+	file_identity_v1_identity_proto_msgTypes[506].OneofWrappers = []any{
+		(*SuspendNonHumanIdentitiesRequest_Project)(nil),
+		(*SuspendNonHumanIdentitiesRequest_OwnerUserId)(nil),
+		(*SuspendNonHumanIdentitiesRequest_TenantId)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -33413,9 +36670,9 @@ func file_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_identity_v1_identity_proto_rawDesc), len(file_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      20,
-			NumMessages:   486,
+			NumMessages:   544,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   1,
 		},
 		GoTypes:           file_identity_v1_identity_proto_goTypes,
 		DependencyIndexes: file_identity_v1_identity_proto_depIdxs,

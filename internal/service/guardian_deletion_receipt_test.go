@@ -111,7 +111,7 @@ func TestGuardianDeletionParticipantPolicy(t *testing.T) {
 		{Status: StatusPendingParentalConsent},
 		{Status: StatusInvited},
 		{Status: " active "},
-		{Kind: UserKindAgent},
+		{Kind: UserKindNonHuman},
 		{IsAnonymous: true},
 		{MergedIntoUserID: "other"},
 	} {

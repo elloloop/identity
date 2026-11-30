@@ -32,7 +32,7 @@ func userFromNode(n *graph.Node) *User {
 		MergedIntoUserID:       pstr(p, ufMergedInto),
 		PasswordChangeRequired: pbool(p, ufPasswordChangeRequired),
 		Username:               pstr(p, ufUsername),
-		Kind:                   pstrOr(p, ufKind, UserKindPerson),
+		Kind:                   pstrOr(p, ufKind, UserKindHuman),
 		OwnerUserID:            pstr(p, ufOwnerUserID),
 		PendingOwnerUserID:     pstr(p, ufPendingOwnerUserID),
 		ManagedByTenantID:      pstr(p, ufManagedByTenantID),

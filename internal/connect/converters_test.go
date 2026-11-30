@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
+	"github.com/elloloop/identity/internal/service"
 )
 
 // TestIntToProtoInt32 covers the bounds clamp used when converting an
@@ -90,6 +91,27 @@ func TestAgeBandToProto(t *testing.T) {
 		t.Run(tc.in, func(t *testing.T) {
 			if got := ageBandToProto(tc.in); got != tc.want {
 				t.Fatalf("ageBandToProto(%q) = %v, want %v", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestProtoToUserKinds: an unspecified filter keeps ListUsers on people, as it
+// was before non-human identities could be asked for.
+func TestProtoToUserKinds(t *testing.T) {
+	cases := []struct {
+		in   identitypb.UserKindFilter
+		want service.UserKinds
+	}{
+		{identitypb.UserKindFilter_USER_KIND_FILTER_UNSPECIFIED, service.UserKindsHuman},
+		{identitypb.UserKindFilter_USER_KIND_FILTER_HUMAN, service.UserKindsHuman},
+		{identitypb.UserKindFilter_USER_KIND_FILTER_NON_HUMAN, service.UserKindsNonHuman},
+		{identitypb.UserKindFilter_USER_KIND_FILTER_ALL, service.UserKindsAll},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in.String(), func(t *testing.T) {
+			if got := protoToUserKinds(tc.in); got != tc.want {
+				t.Fatalf("protoToUserKinds(%v) = %v, want %v", tc.in, got, tc.want)
 			}
 		})
 	}

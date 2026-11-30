@@ -28,12 +28,13 @@ func newRoleFixture() *roleFixture {
 	f := newOwnershipFixture()
 	logger, logs := observedLogger()
 	f.svc.logger = logger
+	f.svc.WithNonHumanIdentityReach(newOwnerReach(f.users, ssProject))
 	return &roleFixture{selfServiceFixture: f, logs: logs}
 }
 
-// person gives userID an active, verified account and an invited membership
+// human gives userID an active, verified account and an invited membership
 // of ownTenant with role and status.
-func (f *roleFixture) person(userID, role, status string) {
+func (f *roleFixture) human(userID, role, status string) {
 	f.users.set(ssProject, &User{ID: userID, Email: userID + "@example.test", Status: StatusActive, EmailVerified: true})
 	f.seed(userID, MembershipSourceInvited, role, status)
 }
@@ -72,7 +73,7 @@ func TestSetTenantMemberRole_PromotesAndDemotesAndAudits(t *testing.T) {
 	_, err := f.svc.ListTenantMembers(ctx, ssOtherID, SessionSignIn{}, ownTenant)
 	require.ErrorIs(t, err, ErrPermissionDenied, "a member does not govern")
 
-	got, err := f.svc.SetTenantMemberRole(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", " Admin ", "203.0.113.7", "test-agent")
+	got, err := f.svc.SetTenantMemberRole(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", " Admin ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, got.Role)
 	assert.Equal(t, MembershipStatusActive, got.Status)
@@ -83,7 +84,7 @@ func TestSetTenantMemberRole_PromotesAndDemotesAndAudits(t *testing.T) {
 		"project_id": ssProject, "tenant_id": ownTenant,
 		"role": RoleAdmin, "previous_role": RoleMember, "source": MembershipSourceAdded, "status": MembershipStatusActive,
 	}}, f.audit.detailsOf(roleChangedEvent))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(roleChangedEvent))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(roleChangedEvent))
 	requireOneLogLine(t, f.logs, "tenant_member_role_changed", map[string]any{
 		"project_id": ssProject, "tenant_id": ownTenant, "user_id": ssOtherID, "caller_id": ssOwnerID,
 		"from_role": RoleMember, "to_role": RoleAdmin, "status": MembershipStatusActive,
@@ -113,7 +114,7 @@ func TestSetTenantMemberRole_PromotesAndDemotesAndAudits(t *testing.T) {
 // step down while someone else governs.
 func TestSetTenantMemberRole_AnAdminMaySetRolesAndStepDown(t *testing.T) {
 	f := newRoleFixture()
-	f.person("user-admin", RoleAdmin, MembershipStatusActive)
+	f.human("user-admin", RoleAdmin, MembershipStatusActive)
 
 	got, err := f.setRole("user-admin", ssOtherID, RoleAdmin)
 	require.NoError(t, err)
@@ -139,7 +140,7 @@ func TestSetTenantMemberRole_SettingTheRoleHeldChangesNothing(t *testing.T) {
 		"to_role": RoleMember, "status": MembershipStatusActive,
 	})
 
-	f.users.set(ssProject, &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: ssOwnerID, Status: StatusActive})
+	f.users.set(ssProject, &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: ssOwnerID, Status: StatusActive})
 	f.seed("bot", MembershipSourceAdded, RoleAdmin, MembershipStatusActive)
 	got, err = f.setRole(ssOwnerID, "bot", RoleAdmin)
 	require.NoError(t, err)
@@ -153,16 +154,16 @@ func TestSetTenantMemberRole_SettingTheRoleHeldChangesNothing(t *testing.T) {
 func TestSetTenantMemberRole_OnlyAnActiveOwnerOrAdminOfAGovernableTenant(t *testing.T) {
 	for name, setup := range map[string]func(f *roleFixture) string{
 		"plain member": func(f *roleFixture) string {
-			f.person("user-member", RoleMember, MembershipStatusActive)
+			f.human("user-member", RoleMember, MembershipStatusActive)
 			return "user-member"
 		},
 		"non-member": func(*roleFixture) string { return "user-stranger" },
 		"suspended admin": func(f *roleFixture) string {
-			f.person("user-admin", RoleAdmin, MembershipStatusSuspended)
+			f.human("user-admin", RoleAdmin, MembershipStatusSuspended)
 			return "user-admin"
 		},
 		"inactive owner": func(f *roleFixture) string {
-			f.person("user-co-owner", RoleOwner, MembershipStatusInactive)
+			f.human("user-co-owner", RoleOwner, MembershipStatusInactive)
 			return "user-co-owner"
 		},
 		"owner of a suspended tenant": func(f *roleFixture) string {
@@ -194,7 +195,7 @@ func TestSetTenantMemberRole_TheCallerMustStillGovernWhereItWrites(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newRoleFixture()
-			f.person("user-admin", RoleAdmin, MembershipStatusActive)
+			f.human("user-admin", RoleAdmin, MembershipStatusActive)
 			f.members.onSetRole = func() { lose(f.members.byKey[f.members.key(ssProject, ownTenant, "user-admin")]) }
 
 			_, err := f.setRole("user-admin", ssOtherID, RoleAdmin)
@@ -210,8 +211,8 @@ func TestSetTenantMemberRole_TheCallerMustStillGovernWhereItWrites(t *testing.T)
 // included; "owner" itself is not a role this call sets.
 func TestSetTenantMemberRole_RefusesAnOwnersRole(t *testing.T) {
 	f := newRoleFixture()
-	f.person("user-co-owner", RoleOwner, MembershipStatusActive)
-	f.person("user-admin", RoleAdmin, MembershipStatusActive)
+	f.human("user-co-owner", RoleOwner, MembershipStatusActive)
+	f.human("user-admin", RoleAdmin, MembershipStatusActive)
 
 	for _, tc := range []struct{ caller, target, role string }{
 		{ssOwnerID, "user-co-owner", RoleAdmin},
@@ -238,14 +239,14 @@ func TestSetTenantMemberRole_RefusesAnOwnersRole(t *testing.T) {
 func TestSetTenantMemberRole_KeepsAnActiveOwnerOrAdmin(t *testing.T) {
 	f := newRoleFixture()
 	f.seed(ssOwnerID, MembershipSourceCreated, RoleOwner, MembershipStatusSuspended)
-	f.person("user-admin", RoleAdmin, MembershipStatusActive)
+	f.human("user-admin", RoleAdmin, MembershipStatusActive)
 
 	_, err := f.setRole("user-admin", "user-admin", RoleMember)
 	require.ErrorIs(t, err, ErrLastTenantGovernor, "a suspended owner does not govern")
 	assert.Equal(t, RoleAdmin, f.membership(t, "user-admin").Role)
 	f.requireRefused(t, "user-admin", "user-admin", "last_governor")
 
-	f.person("user-admin-2", RoleAdmin, MembershipStatusActive)
+	f.human("user-admin-2", RoleAdmin, MembershipStatusActive)
 	_, err = f.setRole("user-admin", "user-admin", RoleMember)
 	require.NoError(t, err, "another admin governs")
 	_, err = f.setRole("user-admin-2", "user-admin-2", RoleMember)
@@ -263,7 +264,11 @@ func TestSetTenantMemberRole_KeepsAnActiveOwnerOrAdmin(t *testing.T) {
 // admin who could not be made one now may still be made a member.
 func TestSetTenantMemberRole_PromotesOnlyAnAccountThatMayBeAnAdmin(t *testing.T) {
 	f := newRoleFixture()
-	for _, id := range ineligibleOwners(f.users, ssProject) {
+	ids := ineligibleOwners(f.users, ssProject)
+	// The tenant's owner owns the agent too, so the refusal tried is the
+	// project's own and not the missing authority over it.
+	f.users.set(ssProject, &User{ID: "agent", Kind: UserKindNonHuman, OwnerUserID: ssOwnerID, Status: StatusActive, EmailVerified: true})
+	for _, id := range ids {
 		f.seed(id, MembershipSourceAdded, RoleMember, MembershipStatusActive)
 		_, err := f.setRole(ssOwnerID, id, RoleAdmin)
 		require.ErrorIs(t, err, ErrIneligibleTenantAdmin, id)
@@ -271,7 +276,7 @@ func TestSetTenantMemberRole_PromotesOnlyAnAccountThatMayBeAnAdmin(t *testing.T)
 		f.requireRefused(t, ssOwnerID, id, "ineligible_admin")
 	}
 	_, err := f.setRole(ssOwnerID, "agent", RoleAdmin)
-	assert.ErrorContains(t, err, "not an active person's")
+	assert.ErrorContains(t, err, "does not let a non-human identity be an admin")
 	_, err = f.setRole(ssOwnerID, "unverified", RoleAdmin)
 	assert.ErrorContains(t, err, "email is unverified")
 	assert.Zero(t, f.audit.countByEventType(roleChangedEvent))
@@ -300,8 +305,8 @@ func TestSetTenantMemberRole_ASuspendedMemberStaysSuspended(t *testing.T) {
 
 	restored, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, ssOtherID, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, RoleAdmin, restored.Membership.Role)
-	assert.Equal(t, MembershipStatusActive, restored.Membership.Status)
+	assert.Equal(t, RoleAdmin, restored.Role)
+	assert.Equal(t, MembershipStatusActive, restored.Status)
 }
 
 // A user_id that is not an active or suspended member is NotFound, as is a

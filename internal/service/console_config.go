@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// How a person becomes the owner of a project they did not create
+// How a human becomes the owner of a project they did not create
 // (ProjectConsoleConfig.OwnerAdmission).
 const (
 	// OwnerAdmissionInvitation mails the address a single-use, expiring link
@@ -30,6 +30,24 @@ const (
 	OwnerUserActionSendPasswordReset = "send_password_reset"
 	OwnerUserActionSetRole           = "set_role"
 	OwnerUserActionDelete            = "delete"
+)
+
+// What an owner may do to their projects' non-human identities
+// (ProjectConsoleConfig.OwnerNonHumanIdentityActions). Reading them, their
+// keys and their sessions needs none.
+const (
+	NonHumanIdentityActionCreate            = "create"
+	NonHumanIdentityActionUpdate            = "update"
+	NonHumanIdentityActionDeactivate        = "deactivate"
+	NonHumanIdentityActionReactivate        = "reactivate"
+	NonHumanIdentityActionDelete            = "delete"
+	NonHumanIdentityActionTransfer          = "transfer"
+	NonHumanIdentityActionAddKey            = "add_key"
+	NonHumanIdentityActionRevokeKey         = "revoke_key"
+	NonHumanIdentityActionRevokeSessions    = "revoke_sessions"
+	NonHumanIdentityActionSetRole           = "set_role"
+	NonHumanIdentityActionSetAllowedNetwork = "set_allowed_networks"
+	NonHumanIdentityActionSuspendAll        = "suspend_all"
 )
 
 // The console section's numeric settings: the value an unset one takes and
@@ -64,6 +82,21 @@ var (
 		OwnerUserActionInvite, OwnerUserActionDeactivate, OwnerUserActionReactivate,
 		OwnerUserActionSendPasswordReset, OwnerUserActionSetRole,
 	}
+
+	nonHumanIdentityActions = []string{
+		NonHumanIdentityActionCreate, NonHumanIdentityActionUpdate, NonHumanIdentityActionDeactivate,
+		NonHumanIdentityActionReactivate, NonHumanIdentityActionDelete, NonHumanIdentityActionTransfer,
+		NonHumanIdentityActionAddKey, NonHumanIdentityActionRevokeKey, NonHumanIdentityActionRevokeSessions,
+		NonHumanIdentityActionSetRole, NonHumanIdentityActionSetAllowedNetwork, NonHumanIdentityActionSuspendAll,
+	}
+
+	// defaultNonHumanIdentityActions leaves delete out, as
+	// defaultOwnerUserActions does: it cannot be undone. Everything else is
+	// reversible or a way to stop an identity (revoke, suspend), and adding a
+	// key is held to a second factor and a recent sign-in anyway.
+	defaultNonHumanIdentityActions = slices.DeleteFunc(slices.Clone(nonHumanIdentityActions), func(action string) bool {
+		return action == NonHumanIdentityActionDelete
+	})
 
 	// defaultOwnerEditableSettings is the part of a project's config its
 	// members edit unless the developer project says otherwise (ADR-0022).
@@ -138,6 +171,15 @@ type ProjectConsoleConfig struct {
 	// OwnerUserActions lists what an owner may do to their projects' users:
 	// OwnerUserAction* values. Unset selects all of them except delete.
 	OwnerUserActions []string `json:"owner_user_actions"`
+	// OwnerNonHumanIdentityActions lists what an owner may do to their
+	// projects' non-human identities: NonHumanIdentityAction* values. It is
+	// a list of its own, not more values of OwnerUserActions, because a host
+	// decides separately how far an owner reaches into the people of a
+	// project and into the services acting for them: delete, set_role and
+	// reactivate mean different things on each, and a host that lets owners
+	// manage users may still keep their hands off a service's credentials.
+	// Unset selects all of them except delete.
+	OwnerNonHumanIdentityActions []string `json:"owner_non_human_identity_actions"`
 	// OwnerEditableSettings lists the sections of their projects' config
 	// owners may edit. Unset selects defaultOwnerEditableSettings. It never
 	// names a section above the ceiling (ownerSettingsCeiling), and accounts,
@@ -162,6 +204,9 @@ func (c ProjectConsoleConfig) validate() error {
 		return err
 	}
 	if err := validateChoices("console.owner_user_actions", c.OwnerUserActions, ownerUserActions); err != nil {
+		return err
+	}
+	if err := validateChoices("console.owner_non_human_identity_actions", c.OwnerNonHumanIdentityActions, nonHumanIdentityActions); err != nil {
 		return err
 	}
 	if err := validateChoices("console.owner_editable_settings", c.OwnerEditableSettings, projectConfigSections); err != nil {
@@ -225,6 +270,24 @@ func (c ProjectConsoleConfig) allowedUserActions() []string {
 	allowed := make([]string, 0, len(ownerUserActions))
 	for _, action := range ownerUserActions {
 		if c.allowsUserAction(action) {
+			allowed = append(allowed, action)
+		}
+	}
+	return allowed
+}
+
+// allowsNonHumanIdentityAction reports whether an owner may take action on a
+// non-human identity.
+func (c ProjectConsoleConfig) allowsNonHumanIdentityAction(action string) bool {
+	return slices.Contains(orDefault(c.OwnerNonHumanIdentityActions, defaultNonHumanIdentityActions), action)
+}
+
+// allowedNonHumanIdentityActions is the actions an owner may take on a
+// non-human identity, in the order nonHumanIdentityActions lists them.
+func (c ProjectConsoleConfig) allowedNonHumanIdentityActions() []string {
+	allowed := make([]string, 0, len(nonHumanIdentityActions))
+	for _, action := range nonHumanIdentityActions {
+		if c.allowsNonHumanIdentityAction(action) {
 			allowed = append(allowed, action)
 		}
 	}

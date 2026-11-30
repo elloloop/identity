@@ -164,7 +164,7 @@ func TestGrantParentalConsent_RequiresBothFactors(t *testing.T) {
 			adult := seedConsentingAdult(t, repo, "adult@example.com", hash, tc.factors)
 			child := seedChildPendingConsent(repo, "child@example.com")
 
-			rec, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, tc.stepUp, nil, "1.2.3.4", "agent/1.0")
+			rec, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, tc.stepUp, nil, "1.2.3.4", "non-human-identity/1.0")
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -215,7 +215,7 @@ func TestGrantParentalConsent_SuccessPerFactor(t *testing.T) {
 			adult := seedConsentingAdult(t, repo, "adult@example.com", pwHash, tc.factors)
 			child := seedChildPendingConsent(repo, "child@example.com")
 
-			rec, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, strongPW, nil, "1.2.3.4", "agent/1.0")
+			rec, err := svc.GrantParentalConsent(ctx, adult.ID, SessionSignIn{}, child.ID, consentPolicyVersion, strongPW, nil, "1.2.3.4", "non-human-identity/1.0")
 			if err != nil {
 				t.Fatalf("GrantParentalConsent: %v", err)
 			}
@@ -231,7 +231,7 @@ func TestGrantParentalConsent_SuccessPerFactor(t *testing.T) {
 			if rec.Factors != tc.wantFactors {
 				t.Fatalf("factors = %q, want %q", rec.Factors, tc.wantFactors)
 			}
-			if rec.ConsentIP != "1.2.3.4" || rec.ConsentUserAgent != "agent/1.0" {
+			if rec.ConsentIP != "1.2.3.4" || rec.ConsentUserAgent != "non-human-identity/1.0" {
 				t.Fatalf("consent ip/ua not recorded: %q %q", rec.ConsentIP, rec.ConsentUserAgent)
 			}
 

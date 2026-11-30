@@ -53,7 +53,7 @@ func TestAccountClassificationRealPostgres(t *testing.T) {
 				users := h.Stores.users.WithProject(h.ProjectID)
 				seed := func(name string, dob *int64) string {
 					t.Helper()
-					id, err := users.CreateUser(ctx, &service.User{Username: name, Email: name + "@example.test", Name: "Private profile", Kind: service.UserKindPerson, Status: service.StatusActive, DateOfBirthMs: dob})
+					id, err := users.CreateUser(ctx, &service.User{Username: name, Email: name + "@example.test", Name: "Private profile", Kind: service.UserKindHuman, Status: service.StatusActive, DateOfBirthMs: dob})
 					require.NoError(t, err)
 					return id
 				}
@@ -89,7 +89,7 @@ func TestAccountClassificationRealPostgres(t *testing.T) {
 				sibling, err := admin.AdminCreateProject(ctx, connect.NewRequest(&identitypb.AdminCreateProjectRequest{Name: "Sibling", StorageScopeId: "classification-sibling-" + h.ProjectID}))
 				require.NoError(t, err)
 				siblingID := sibling.Msg.GetProjectId()
-				foreign, err := h.Stores.users.WithProject(siblingID).CreateUser(ctx, &service.User{Username: "foreign", Kind: service.UserKindPerson, Status: service.StatusActive, DateOfBirthMs: new(time.Now().AddDate(-35, 0, 0).UnixMilli())})
+				foreign, err := h.Stores.users.WithProject(siblingID).CreateUser(ctx, &service.User{Username: "foreign", Kind: service.UserKindHuman, Status: service.StatusActive, DateOfBirthMs: new(time.Now().AddDate(-35, 0, 0).UnixMilli())})
 				require.NoError(t, err)
 				require.Equal(t, identitypb.AccountClassification_ACCOUNT_CLASSIFICATION_DENIED, read(foreign)[0].Classification)
 				siblingRouting := mint(siblingID, service.CredentialKindPublishable)

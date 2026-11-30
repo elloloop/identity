@@ -39,7 +39,7 @@ import (
 // planted by someone who does not own the mailbox, and a merge would hand its
 // password to the owner's account. It is limited to Gmail, the provider known
 // to deliver every spelling it folds (dots and "+tag") to one inbox; elsewhere
-// a "+tag" can be a different person's mailbox.
+// a "+tag" can be a different human's mailbox.
 //
 // It is idempotent: a group is planned only while it holds a non-canonical
 // spelling, and a decided group no longer does.
@@ -119,7 +119,7 @@ const (
 	repairReasonNotRewritable   = "no mailbox is left once canonical, or a +tag outside Gmail would be dropped"
 	repairReasonInactive        = "one of the accounts is not active"
 	repairReasonTooMany         = "more than two accounts share the mailbox"
-	repairReasonNotGmail        = "the spellings differ by a +tag outside Gmail, which can be another person's mailbox"
+	repairReasonNotGmail        = "the spellings differ by a +tag outside Gmail, which can be another human's mailbox"
 	repairReasonUnverified      = "an account's email is not verified, so nothing proves it belongs to the mailbox's owner"
 	repairReasonIDPManaged      = "an identity provider manages one of the accounts"
 	repairReasonTenantManaged   = "a tenant manages one of the accounts, and keeps its address as it gave it"
@@ -312,7 +312,7 @@ func mergeableMailbox(g *mailboxGroup) string {
 }
 
 // chooseRepairSurvivor keeps the account a sign-in provider is linked to: the
-// provider resolves its sign-ins by that link, and the account the person
+// provider resolves its sign-ins by that link, and the account the human
 // signs in to that way is the one they use. It returns a nil survivor when
 // both or neither are linked.
 func chooseRepairSurvivor(ctx context.Context, repo Repository, a, b *User) (survivor, retired *User, err error) {

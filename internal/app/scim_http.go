@@ -301,6 +301,26 @@ func isActiveStatus(status string) bool {
 	return !strings.EqualFold(status, statusDeactivated)
 }
 
+// scimStatusChange is the status a SCIM write that sets active stores, and
+// whether it stores one. SCIM shows every account that is not deactivated as
+// active, pending ones included, so a write that repeats the state SCIM showed
+// changes nothing and leaves the account's own status alone. That keeps
+// active:true from turning an account that is pending parental consent,
+// scheduled for deletion or invited into an active one: each of those leaves
+// its status only by its own flow, as service.reactivationRefusal says for
+// ReactivateUser. Only a deactivated account becomes active. Deactivating is
+// allowed from any status: it is the offboarding signal an identity provider
+// sends, and it takes the account out of use.
+func scimStatusChange(current string, active bool) (status string, changes bool) {
+	if active == isActiveStatus(current) {
+		return "", false
+	}
+	if active {
+		return statusActive, true
+	}
+	return statusDeactivated, true
+}
+
 func (s *repoSCIMStore) CreateUser(ctx context.Context, u scim.User) (scim.User, error) {
 	// An identity provider provisions email accounts, which a project with
 	// email accounts off has none of: SCIM is an admin channel, refused as
@@ -316,9 +336,13 @@ func (s *repoSCIMStore) CreateUser(ctx context.Context, u scim.User) (scim.User,
 	if err != nil {
 		return scim.User{}, err
 	}
+	name, err := scimName(u.GivenName, u.FamilyName)
+	if err != nil {
+		return scim.User{}, err
+	}
 	su := &service.User{
 		Email:      email,
-		Name:       joinName(u.GivenName, u.FamilyName),
+		Name:       name,
 		ExternalID: u.ExternalID,
 		Status:     status,
 		Role:       "member",
@@ -371,9 +395,9 @@ func (s *repoSCIMStore) loadSCIMAddressable(ctx context.Context, id string) (*se
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
-	// An agent account is not provisioned by an IdP and has no userName, so
-	// it is no more addressable here than it is listed.
-	if u == nil || u.IsAnonymous || u.MergedIntoUserID != "" || u.IsAgent() {
+	// A non-human identity is not provisioned by an IdP and has no userName,
+	// so it is no more addressable here than it is listed.
+	if u == nil || u.IsAnonymous || u.MergedIntoUserID != "" || u.IsNonHumanIdentity() {
 		return nil, scim.ErrNotFound
 	}
 	return u, nil
@@ -395,25 +419,28 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 	if err := s.refuseManaged(existing, "ReplaceUser"); err != nil {
 		return scim.User{}, err
 	}
-	status := statusActive
-	if !u.Active {
-		status = statusDeactivated
-	}
+	status, changesStatus := scimStatusChange(existing.Status, u.Active)
 	email, err := scimEmail(u.Email)
+	if err != nil {
+		return scim.User{}, err
+	}
+	name, err := scimName(u.GivenName, u.FamilyName)
 	if err != nil {
 		return scim.User{}, err
 	}
 	fields := map[string]any{
 		"email":       email,
-		"name":        joinName(u.GivenName, u.FamilyName),
+		"name":        name,
 		"external_id": u.ExternalID,
-		"status":      status,
 		// Stamp updated_at so meta.lastModified reflects this write.
 		"updated_at": time.Now().UnixMilli(),
 	}
+	if changesStatus {
+		fields["status"] = status
+	}
 	unverified := unverifyOnEmailChange(fields, existing, email)
-	if err := s.repo.UpdateUser(ctx, id, fields); err != nil {
-		return scim.User{}, mapStoreErr(err)
+	if err := s.writeUser(ctx, existing, fields); err != nil {
+		return scim.User{}, err
 	}
 	if unverified {
 		s.auditEmailUnverified(ctx, existing)
@@ -436,9 +463,27 @@ func (s *repoSCIMStore) ReplaceUser(ctx context.Context, id string, u scim.User)
 	s.followEmailChange(ctx, existing, updated)
 	// A PUT always carries the full target active state, so a false deactivates
 	// and a true on a previously-deactivated account reactivates.
-	wasActive := isActiveStatus(existing.Status)
-	s.emitUserChange(ctx, !u.Active, u.Active && !wasActive, updated)
+	s.emitUserChange(ctx, !u.Active, changesStatus && u.Active, updated)
 	return toSCIMUser(updated), nil
+}
+
+// writeUser stores fields on existing, the account as the write read it. Every
+// write holds only while the account still has the status it was read with
+// and is not merged away: the write was judged on that read (whether it may
+// change the status, whether the account is SCIM's to change at all), and
+// another writer may have scheduled its deletion, put it behind a
+// parental-consent hold, merged it away or deactivated it since. A status
+// written over that would undo it, and a profile written to a merged-away
+// account would land on an account SCIM no longer addresses. A lost race is
+// scim.ErrChanged with nothing written, the same refusal the admin
+// reactivation gives; an identity provider reads the account again and
+// retries.
+func (s *repoSCIMStore) writeUser(ctx context.Context, existing *service.User, fields map[string]any) error {
+	err := s.repo.UpdateUserIfStatus(ctx, existing.ID, existing.Status, fields)
+	if errors.Is(err, service.ErrAccountChanged) {
+		return fmt.Errorf("%w: the account changed while it was being updated; read it again and retry", scim.ErrChanged)
+	}
+	return mapStoreErr(err)
 }
 
 // unverifyOnEmailChange marks the account's email unverified when a SCIM write
@@ -479,11 +524,11 @@ func (s *repoSCIMStore) followEmailChange(ctx context.Context, before, after *se
 	service.ReissueAddressAfterEmailChange(ctx, s.repo, s.logger, after)
 }
 
-// revokeUserAccess kills a user's live sessions and refresh tokens, and
-// those of the agents they own, so a deactivation or deletion takes effect at
-// once rather than at token expiry. It is service.RevokeUserAccess, the one
-// implementation the admin and self-service paths use, and backs the PATCH
-// active:false, the PUT (ReplaceUser) deactivation and the DELETE paths.
+// revokeUserAccess kills a user's live sessions and refresh tokens, and those
+// of the non-human identities they own, so a deactivation or deletion takes
+// effect at once rather than at token expiry. It is service.RevokeUserAccess,
+// the one implementation the admin and self-service paths use, and backs the
+// PATCH active:false, the PUT (ReplaceUser) deactivation and the DELETE paths.
 func (s *repoSCIMStore) revokeUserAccess(ctx context.Context, id string) error {
 	if err := service.RevokeUserAccess(ctx, s.repo, id, time.Now().UnixMilli()); err != nil {
 		return mapStoreErr(err)
@@ -535,22 +580,27 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 		if patch.FamilyName != nil {
 			family = *patch.FamilyName
 		}
-		fields["name"] = joinName(given, family)
-	}
-	deactivate := false
-	if patch.Active != nil {
-		if *patch.Active {
-			fields["status"] = statusActive
-		} else {
-			fields["status"] = statusDeactivated
-			deactivate = true
+		name, err := scimName(given, family)
+		if err != nil {
+			return scim.User{}, err
 		}
+		fields["name"] = name
+	}
+	deactivate, reactivating, changesStatus := false, false, false
+	if patch.Active != nil {
+		var status string
+		status, changesStatus = scimStatusChange(existing.Status, *patch.Active)
+		if changesStatus {
+			fields["status"] = status
+		}
+		deactivate = !*patch.Active
+		reactivating = changesStatus && *patch.Active
 	}
 	// Stamp updated_at so meta.lastModified reflects the change.
 	fields["updated_at"] = time.Now().UnixMilli()
 
-	if err := s.repo.UpdateUser(ctx, id, fields); err != nil {
-		return scim.User{}, mapStoreErr(err)
+	if err := s.writeUser(ctx, existing, fields); err != nil {
+		return scim.User{}, err
 	}
 	if unverified {
 		s.auditEmailUnverified(ctx, existing)
@@ -574,7 +624,6 @@ func (s *repoSCIMStore) PatchUser(ctx context.Context, id string, patch scim.Use
 	// user.deactivated rather than misclassifying the already-deactivated row as
 	// a plain profile update. An absent active leaves the account state
 	// unchanged (a profile-only patch).
-	reactivating := patch.Active != nil && *patch.Active && !isActiveStatus(existing.Status)
 	s.emitUserChange(ctx, deactivate, reactivating, updated)
 	return toSCIMUser(updated), nil
 }
@@ -587,8 +636,8 @@ func (s *repoSCIMStore) DeleteUser(ctx context.Context, id string) error {
 	if err := s.refuseManaged(existing, "DeleteUser"); err != nil {
 		return err
 	}
-	// Before the delete, so the agents the user owns are cut off too: the
-	// delete cascade reaches the user's own sessions, not theirs.
+	// Before the delete, so the non-human identities the user owns are cut off
+	// too: the delete cascade reaches the user's own sessions, not theirs.
 	if err := s.revokeUserAccess(ctx, id); err != nil {
 		return err
 	}
@@ -711,6 +760,18 @@ func toSCIMUser(u *service.User) scim.User {
 
 func joinName(given, family string) string {
 	return strings.TrimSpace(strings.TrimSpace(given) + " " + strings.TrimSpace(family))
+}
+
+// scimName is the name a SCIM write stores for an IdP's givenName and
+// familyName: the two joined, refused as an invalid value when it is not a
+// name an account may hold (a control character, which would reach the
+// mails that greet the user by name).
+func scimName(given, family string) (string, error) {
+	name, err := service.NormalizeHumanName("name", joinName(given, family))
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", scim.ErrInvalidValue, err)
+	}
+	return name, nil
 }
 
 func splitDisplayName(full string) (given, family string) {

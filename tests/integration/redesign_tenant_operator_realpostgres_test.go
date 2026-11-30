@@ -183,7 +183,7 @@ func TestRedesign_TenantOperatorCredential(t *testing.T) {
 		t.Fatalf("tenant_admin_added records = %d, want only the first grant's", len(grants))
 	}
 
-	// The credential adds a person of the project as a member, once, and
+	// The credential adds a human of the project as a member, once, and
 	// never lowers the role of someone already in the tenant.
 	memberAddr := fmt.Sprintf("operator-member-%d@example.com", unique)
 	memberSignup, err := h.Client.PasswordSignup(ctx, connect.NewRequest(&identitypb.PasswordSignupRequest{

@@ -3,11 +3,17 @@ package conformance
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/elloloop/identity/internal/service"
 )
+
+// mergeNonHumanIdentityCap is the per-owner cap the merges in these suites run
+// under, where what they test is not the cap.
+const mergeNonHumanIdentityCap = 5
 
 // runAccountMergeConformance pins ApplyAccountMerge across drivers: one
 // transaction that retires the other account, moves what it is asked to, and
@@ -266,6 +272,110 @@ func runAccountMergeConformance(t *testing.T, driver Driver) {
 			if s2.Status != "active" || s2.Username != "am-bob" {
 				t.Fatalf("a refused merge changed the survivor: %#v", s2)
 			}
+		})
+
+		// The survivor owns the retired account's non-human identities after a
+		// merge, so it is held to the owner cap creation holds: counting
+		// identities of any status, and refused with nothing changed.
+		t.Run("HoldsTheSurvivorToThePerOwnerCap", func(t *testing.T) {
+			ctx := context.Background()
+			const limit = 3
+			owns := func(r service.Repository, owner string) int {
+				t.Helper()
+				n, err := r.CountUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, IncludeAnonymous: true, OwnerUserID: owner})
+				if err != nil {
+					t.Fatalf("CountUsers: %v", err)
+				}
+				return n
+			}
+			seed := func(r service.Repository, owner string, n int, status string) {
+				t.Helper()
+				for range n {
+					if _, err := r.CreateUser(ctx, &service.User{Kind: service.UserKindNonHuman, OwnerUserID: owner, Status: status, Role: service.RoleMember}); err != nil {
+						t.Fatalf("CreateUser(non-human identity): %v", err)
+					}
+				}
+			}
+			merge := func(r service.Repository, survivor, other string) error {
+				return r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: other, RecoveryEmailsMax: 5, NonHumanIdentitiesMax: limit, AtMs: 1000})
+			}
+			pair := func(t *testing.T, r service.Repository, name string) (survivor, other string) {
+				t.Helper()
+				return createTestUser(t, r, name+"-s@example.com"), createTestUser(t, r, name+"-o@example.com")
+			}
+
+			t.Run("RefusesWhatWouldPassIt", func(t *testing.T) {
+				r := driver.NewRepo(t)
+				survivor, other := pair(t, r, "am-cap1")
+				seed(r, survivor, 2, service.StatusActive)
+				seed(r, other, 1, service.StatusActive)
+				seed(r, other, 1, service.StatusDeactivated) // a suspended identity counts, as for creation
+				if err := merge(r, survivor, other); !errors.Is(err, service.ErrNonHumanIdentityLimitReached) {
+					t.Fatalf("a merge to 4 identities under a cap of %d: want ErrNonHumanIdentityLimitReached, got %v", limit, err)
+				}
+				if o, _ := r.GetUser(ctx, other); o.Status != service.StatusActive || o.MergedIntoUserID != "" {
+					t.Fatalf("a refused merge retired the other account: %#v", o)
+				}
+				if got := owns(r, survivor); got != 2 {
+					t.Fatalf("a refused merge moved identities: the survivor owns %d, want 2", got)
+				}
+			})
+
+			t.Run("AllowsUpToIt", func(t *testing.T) {
+				r := driver.NewRepo(t)
+				survivor, other := pair(t, r, "am-cap2")
+				seed(r, survivor, 1, service.StatusActive)
+				seed(r, other, 2, service.StatusActive)
+				if err := merge(r, survivor, other); err != nil {
+					t.Fatalf("a merge to exactly the cap: %v", err)
+				}
+				if got := owns(r, survivor); got != limit {
+					t.Fatalf("the survivor owns %d after the merge, want %d", got, limit)
+				}
+			})
+
+			t.Run("NeverRefusesAMergeThatMovesNone", func(t *testing.T) {
+				r := driver.NewRepo(t)
+				survivor, other := pair(t, r, "am-cap3")
+				seed(r, survivor, limit+2, service.StatusActive) // over a cap lowered since
+				if err := merge(r, survivor, other); err != nil {
+					t.Fatalf("a survivor over the cap merging an account with none: %v", err)
+				}
+			})
+
+			// The merge counts under the lock on the survivor's row, which
+			// creation takes before it counts, so whichever commits second sees
+			// the other and the owner never ends above the cap. Either alone fits
+			// (the survivor owns 2, the other account 1, the cap is 3); both do not.
+			t.Run("IsAtomicWithACreation", func(t *testing.T) {
+				for round := range 6 {
+					r := driver.NewRepo(t)
+					survivor, other := pair(t, r, "am-cap4")
+					seed(r, survivor, limit-1, service.StatusActive)
+					seed(r, other, 1, service.StatusActive)
+					request := service.NonHumanIdentityCreation{
+						CallerID: survivor, Fingerprint: strings.Repeat("a", 64), OwnerLimit: limit,
+						NonHumanIdentity: &service.User{Kind: service.UserKindNonHuman, OwnerUserID: survivor, Status: service.StatusActive, Role: service.RoleMember},
+					}
+					var wg sync.WaitGroup
+					var mergeErr, createErr error
+					wg.Add(2)
+					go func() { defer wg.Done(); mergeErr = merge(r, survivor, other) }()
+					go func() { defer wg.Done(); _, _, createErr = r.CreateNonHumanIdentity(ctx, request) }()
+					wg.Wait()
+					mergeRefused := errors.Is(mergeErr, service.ErrNonHumanIdentityLimitReached)
+					createRefused := errors.Is(createErr, service.ErrNonHumanIdentityLimitReached)
+					if (mergeErr != nil && !mergeRefused) || (createErr != nil && !createRefused) {
+						t.Fatalf("round %d: merge %v, creation %v", round, mergeErr, createErr)
+					}
+					if mergeRefused == createRefused {
+						t.Fatalf("round %d: merge refused=%v, creation refused=%v, want exactly one", round, mergeRefused, createRefused)
+					}
+					if got := owns(r, survivor); got > limit {
+						t.Fatalf("round %d: the survivor owns %d, above the cap of %d", round, got, limit)
+					}
+				}
+			})
 		})
 	})
 }

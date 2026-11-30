@@ -89,7 +89,7 @@ type ProjectMember struct {
 }
 
 // OwnerAdmission is an operator's appointment of a project's owner that
-// waits on the person: an invitation they have not accepted, or a claim no
+// waits on the human: an invitation they have not accepted, or a claim no
 // account has proven the address of.
 type OwnerAdmission struct {
 	ID        string
@@ -210,6 +210,10 @@ type ProjectConsoleDeps struct {
 	Accounts *AdminService
 	// Resets mails a user their password reset link.
 	Resets PasswordResetSender
+	// NonHumanIdentities carries out what an owner does to a project's
+	// non-human identities, through the one chokepoint the project's own
+	// callers and the operator pass. Nil leaves those RPCs unimplemented.
+	NonHumanIdentities *AuthService
 	// Repo is the boot repository; scoped to the developer project it is
 	// where refuseHeldSession reads a session's recovery hold from.
 	Repo Repository
@@ -242,6 +246,7 @@ type ProjectConsoleService struct {
 	users              UserDirectory
 	accounts           *AdminService
 	resets             PasswordResetSender
+	nonHumanIdentities *AuthService
 	repo               Repository
 	mailDelivers       bool
 	audit              *audit.Logger
@@ -270,6 +275,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		users:              deps.Users,
 		accounts:           deps.Accounts,
 		resets:             deps.Resets,
+		nonHumanIdentities: deps.NonHumanIdentities,
 		repo:               deps.Repo,
 		mailDelivers:       deps.MailDelivers,
 		audit:              auditLog,
@@ -313,7 +319,7 @@ type consoleCaller struct {
 }
 
 // requireConsoleAccount admits callerID as a console account: a signed-in,
-// active person of the developer project with a verified email. A project's
+// active human of the developer project with a verified email. A project's
 // settings decide who can sign in to it, so the rule is the one for owning a
 // tenant (judgeTenantOwner), and an account another party controls, a
 // tenant-managed one, is refused as on every path only a personal account
@@ -343,8 +349,8 @@ func (s *ProjectConsoleService) requireConsoleAccount(ctx context.Context, calle
 		return consoleCaller{}, err
 	}
 	switch judgeTenantOwner(caller) {
-	case notAnActivePerson:
-		return consoleCaller{}, fmt.Errorf("%w: only an active, signed-up person may use the console", ErrPermissionDenied)
+	case notAnActiveHuman:
+		return consoleCaller{}, fmt.Errorf("%w: only an active, signed-up human may use the console", ErrPermissionDenied)
 	case ownerEmailUnverified:
 		return consoleCaller{}, fmt.Errorf("%w: verify your email before using the console", ErrEmailVerificationRequired)
 	}

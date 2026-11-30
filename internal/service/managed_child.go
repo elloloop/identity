@@ -76,11 +76,11 @@ func validateUsernameFormat(username string) error {
 		return err
 	}
 	// A username is also the part before the '@' of the account's address on
-	// the project's domain, which an email account spells as "<local>-at-<host>".
-	// Keeping "-at-" out of usernames keeps the two kinds of address apart, so
-	// no username can take the address another person's email derives to. The
-	// address must also be valid as it stands: no dot at either end and no two
-	// in a row.
+	// the project's domain, which an email account spells as
+	// "<local>-at-<host>". Keeping "-at-" out of usernames keeps the two kinds
+	// of address apart, so no username can take the address another human's
+	// email derives to. The address must also be valid as it stands: no dot at
+	// either end and no two in a row.
 	if reservedLocalParts[username] {
 		return fmt.Errorf("%w: username %q is reserved", ErrInvalidArgument, username)
 	}
@@ -153,6 +153,9 @@ func (s *AuthService) auditManagedChildFailure(ctx context.Context, actorID, ste
 func (s *AuthService) CreateManagedChildAccount(
 	ctx context.Context, callerUserID string, signIn SessionSignIn, req ManagedChildAccountRequest, ip, userAgent string,
 ) (*ManagedChildAccountResult, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), callerUserID); err != nil {
+		return nil, err
+	}
 	if callerUserID == "" {
 		return nil, ErrUnauthenticated
 	}
@@ -171,6 +174,10 @@ func (s *AuthService) CreateManagedChildAccount(
 	if req.PolicyVersion = strings.TrimSpace(req.PolicyVersion); req.PolicyVersion == "" {
 		return nil, fmt.Errorf("%w: policy_version is required", ErrInvalidArgument)
 	}
+	displayName, err := NormalizeHumanName("display_name", req.DisplayName)
+	if err != nil {
+		return nil, err
+	}
 	if (req.Password == "") == !req.PasskeyEnrolment {
 		return nil, fmt.Errorf("%w: exactly one of password / passkey_enrolment must be set", ErrInvalidArgument)
 	}
@@ -180,7 +187,6 @@ func (s *AuthService) CreateManagedChildAccount(
 	if err := validateCompletionDOB(req.DateOfBirthMs, s.nowFunc()); err != nil {
 		return nil, err
 	}
-	var err error
 	ctx, err = s.activeProjectPolicyContext(ctx)
 	if err != nil {
 		return nil, err
@@ -293,7 +299,7 @@ func (s *AuthService) CreateManagedChildAccount(
 	}
 	child := &User{
 		Username:      username,
-		Name:          strings.TrimSpace(req.DisplayName),
+		Name:          displayName,
 		AvatarURL:     avatarURL,
 		Role:          "member",
 		Status:        StatusActive,

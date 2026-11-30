@@ -104,10 +104,10 @@ func TestDomainMembershipsEndWhenTheEmailLeavesTheDomain(t *testing.T) {
 	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "renamed@ACME.example.test", at))
 	require.Equal(t, service.MembershipStatusActive, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 	// Another domain the tenant has verified keeps the membership.
-	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "person@"+domainSecondVerified, at))
+	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "human@"+domainSecondVerified, at))
 	require.Equal(t, service.MembershipStatusActive, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 	// A domain the tenant only claims does not: a confirmed email change ends it.
-	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "person@"+domainPendingClaim, at))
+	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "human@"+domainPendingClaim, at))
 	require.Equal(t, service.MembershipStatusInactive, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 
 	// The SCIM and admin path (UpdateUser) ends one too, and leaves every
@@ -126,7 +126,7 @@ func TestDomainMembershipsEndWhenTheEmailLeavesTheDomain(t *testing.T) {
 	require.Equal(t, service.MembershipStatusInactive, f.membershipStatus(ctx, t, f.tenant, retired))
 
 	// Coming back to the domain does not rejoin; a grant reactivates the row.
-	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "person@"+govDomain, at))
+	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "human@"+govDomain, at))
 	require.Equal(t, service.MembershipStatusInactive, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 	regranted, _, err := f.members.GrantMembership(ctx, &service.TenantMembership{
 		ProjectID: f.project, TenantID: f.tenant, UserID: f.onDomain, Role: service.RoleMember, Source: service.MembershipSourceInvited,

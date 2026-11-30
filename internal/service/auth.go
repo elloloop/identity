@@ -129,7 +129,7 @@ type User struct {
 	// deployment-wide env thresholds apply.
 	Market string
 	// Username is the project-unique handle identifying a username account:
-	// one a guardian made (CreateManagedChildAccount), a person signed up for
+	// one a guardian made (CreateManagedChildAccount), a human signed up for
 	// (UsernameSignup) or an admin created (CreateUser). Lowercase
 	// alphanumerics plus `_`/`-`/`.`, 3..32 chars, normalized to lowercase
 	// before storage; unique within the project when non-empty (the SQL
@@ -151,22 +151,33 @@ type User struct {
 	// to move. Empty on every unmerged account.
 	MergedIntoUserID string
 	// PasswordChangeRequired is set on an account whose password an admin
-	// issued: PasswordLogin refuses a session until the person chooses their
+	// issued: PasswordLogin refuses a session until the human chooses their
 	// own (CompleteRequiredPasswordChange). Invariant: true only while the
 	// stored password is one an admin issued; every write of a password the
 	// user chose, or of no password, clears it.
 	PasswordChangeRequired bool
-	// Kind is UserKindAgent on an agent account and UserKindPerson on every
-	// other account. Fixed at creation.
+	// Kind is UserKindNonHuman on a non-human identity and UserKindHuman on
+	// every other account. Fixed at creation.
 	Kind string
-	// OwnerUserID is set on an agent: the person in the same project who owns
-	// it. Empty on a person. It keeps naming a deleted owner, which leaves the
-	// agent unusable until it is transferred.
+	// OwnerUserID is set on a non-human identity: the human in the same
+	// project who owns it. Empty on a human. It keeps naming a deleted owner,
+	// which starts the non-human identity's orphan grace until it is
+	// transferred.
 	OwnerUserID string
-	// PendingOwnerUserID is set on an agent while a transfer waits for the
-	// recipient it names to accept or decline it; the agent stays with
-	// OwnerUserID until then. Empty otherwise, and always on a person.
+	// PendingOwnerUserID is set on a non-human identity while a transfer waits
+	// for the recipient it names to accept or decline it; the non-human
+	// identity stays with OwnerUserID until then. Empty otherwise, and always
+	// on a human.
 	PendingOwnerUserID string
+	// NonHumanIdentityState is what the store keeps about a non-human
+	// identity beside its account, read for a response that shows it; nil
+	// when it was not read, and on a human. It is never written through
+	// the account.
+	NonHumanIdentityState *NonHumanIdentityState
+	// EffectiveRole is the role the account acts with in the request's
+	// project (effectiveRole), set by DescribeUsers for a response; empty
+	// when it was not described. Never written through the account.
+	EffectiveRole string
 	// ManagedByTenantID is the tenant that manages this account (see
 	// ManagedSetupStore), "" for a personal account. Fixed at creation.
 	ManagedByTenantID string
@@ -233,17 +244,31 @@ type UserListFilter struct {
 	// an empty userName. Excluded in the DRIVER, not the caller, so a
 	// paginated count matches the rows returned.
 	IncludeAnonymous bool
-	// IncludeAgents admits agent accounts, which are excluded by default for
-	// the same reason: no email, and no IdP that provisions them.
-	IncludeAgents bool
-	// OwnerUserID, when non-empty, matches only the agents that account owns.
-	// It needs IncludeAgents to match anything.
+	// Kinds picks the kinds of account listed. The zero value is people only:
+	// non-human identities have no email and no IdP that provisions them.
+	Kinds UserKinds
+	// OwnerUserID, when non-empty, matches only the non-human identities that
+	// account owns. It needs Kinds to admit them to match anything.
 	OwnerUserID string
-	// PendingOwnerUserID, when non-empty, matches only the agents whose
-	// pending transfer waits on that account. It needs IncludeAgents to match
-	// anything.
+	// PendingOwnerUserID, when non-empty, matches only the non-human
+	// identities whose pending transfer waits on that account. It needs Kinds
+	// to admit them to match anything.
 	PendingOwnerUserID string
 }
+
+// UserKinds is the kinds of account a UserListFilter admits. The zero value
+// is people only, what every listing returned before non-human identities
+// could be asked for.
+type UserKinds int
+
+const (
+	// UserKindsHuman admits people only.
+	UserKindsHuman UserKinds = iota
+	// UserKindsNonHuman admits non-human identities only.
+	UserKindsNonHuman
+	// UserKindsAll admits people and non-human identities.
+	UserKindsAll
+)
 
 // PasskeyInfo holds display-safe passkey credential metadata.
 type PasskeyInfo struct {
@@ -297,9 +322,21 @@ type PollQrResult struct {
 
 // Repository abstracts all persistence operations for the auth service.
 type Repository interface {
-	// CreateAgent atomically creates an agent and its scoped retry receipt, or
-	// returns the existing subject after rechecking current caller/owner authority.
-	CreateAgent(ctx context.Context, request AgentCreation) (*User, bool, error)
+	// NonHumanIdentityRepository keeps non-human identities' keys, the
+	// one-time ids of their assertions, their sessions and their state.
+	NonHumanIdentityRepository
+
+	// CreateNonHumanIdentity atomically creates a non-human identity and its
+	// scoped retry receipt, or returns the existing subject after rechecking
+	// current caller/owner authority.
+	CreateNonHumanIdentity(ctx context.Context, request NonHumanIdentityCreation) (*User, bool, error)
+
+	// InvalidateCallerNonHumanIdentityCreations ends the replay of every
+	// receipt callerID holds in the project, as a lifecycle change to an
+	// account does for the receipts it holds. A caller with no account in the
+	// project, a console account (NonHumanIdentityCreation.WithoutAccount),
+	// has no lifecycle there to do it: the end of its membership calls this.
+	InvalidateCallerNonHumanIdentityCreations(ctx context.Context, callerID string) error
 
 	// WithProject returns a Repository bound to projectID (its storage
 	// shard): every read and write through it carries that project's
@@ -335,6 +372,15 @@ type Repository interface {
 	GetUser(ctx context.Context, userID string) (*User, error)
 	CreateUser(ctx context.Context, u *User) (string, error) // returns node ID
 	UpdateUser(ctx context.Context, userID string, fields map[string]any) error
+	// UpdateUserIfStatus is UpdateUser that applies fields only while the
+	// stored user still holds expectStatus (compared case-insensitively; ""
+	// matches a user with no status) and has not been merged away, which
+	// retires an account for good. It lets a writer that read a status and
+	// decided from it keep another writer's later change: a deletion
+	// scheduled, a consent hold, a merge, a deactivation. A user that is gone
+	// is ErrNotFound; one that no longer holds the expectation is
+	// ErrAccountChanged, with nothing written.
+	UpdateUserIfStatus(ctx context.Context, userID, expectStatus string, fields map[string]any) error
 	// DeleteUser physically removes the user and every user_id-keyed
 	// record, synchronously, on every driver. This covers the durable
 	// identity/auth material — sessions, refresh tokens, oauth identities,
@@ -704,6 +750,12 @@ type Repository interface {
 	// User invitations
 	FindInvitationByHash(ctx context.Context, tokenHash string) (*InvitationRecord, error)
 	UpdateInvitation(ctx context.Context, nodeID string, fields map[string]any) error
+	// AcceptInvitation applies a.Invitation's acceptance as one unit: the
+	// inviter is checked under a lock held until commit (a refusal is
+	// ErrInviterMayNoLongerInvite), the invitee is activated and the
+	// invitation is marked accepted (one already accepted is
+	// ErrInvitationUsed). Nothing is written on a refusal.
+	AcceptInvitation(ctx context.Context, a InvitationAcceptance) error
 
 	// Password-reset tokens
 	CreatePasswordResetToken(ctx context.Context, t *PasswordResetToken) error
@@ -843,35 +895,45 @@ type Repository interface {
 	// ApplyAccountMerge retires m.OtherID into m.SurvivorID in ONE
 	// transaction: both rows must still be active and unmerged when it runs
 	// (else ErrMergeConflict, with nothing written). The other account is
-	// deactivated with merged_into_user_id set; the moves m asks for (username,
-	// password, email, account-address swap) are made with the values read
-	// inside the transaction, and each only if the survivor still has none of
-	// its own (else ErrMergeConflict); the other account's linked provider
-	// identities move to the survivor (passkeys stay: they are bound to the
-	// account they were registered for); its refresh tokens are deleted and
-	// its sessions revoked. The agents the other account owns move to the
-	// survivor, and a transfer waiting on the other account waits on the
-	// survivor instead, and one that would leave an agent offered to its own
-	// owner is dropped. Any failure rolls all of it back.
+	// deactivated with merged_into_user_id set; the moves m asks for
+	// (username, password, email, account-address swap) are made with the
+	// values read inside the transaction, and each only if the survivor still
+	// has none of its own (else ErrMergeConflict); the other account's linked
+	// provider identities move to the survivor (passkeys stay: they are bound
+	// to the account they were registered for); its refresh tokens are deleted
+	// and its sessions revoked. The non-human identities the other account
+	// owns move to the survivor, and a transfer waiting on the other account
+	// waits on the survivor instead, and one that would leave a non-human
+	// identity offered to its own owner is dropped. The keys of those
+	// identities stop in the same transaction (NonHumanIdentityRepository,
+	// State). Any failure rolls all of it back.
 	ApplyAccountMerge(ctx context.Context, m AccountMerge) error
 
-	// SettleAgentTransfer ends the pending transfer of agentID if, and only
-	// if, it still waits on pendingOwnerID: accept makes that account the
-	// owner, otherwise the transfer is dropped. Either way the pending owner
-	// is cleared and updated_at set to atMs, in one conditional statement, so
-	// an acceptance cannot land on a transfer that was cancelled or replaced
-	// after it was read. It reports whether a transfer was settled. An empty
-	// agentID or pendingOwnerID is an error.
-	SettleAgentTransfer(ctx context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error)
+	// SettleNonHumanIdentityTransfer ends the pending transfer of
+	// nonHumanIdentityID if, and only if, it still waits on pendingOwnerID:
+	// accept makes that account the owner, otherwise the transfer is dropped.
+	// Either way the pending owner is cleared and updated_at set to atMs, in
+	// one conditional statement, so an acceptance cannot land on a transfer
+	// that was cancelled or replaced after it was read. It reports whether a
+	// transfer was settled. An accepted transfer changes the owner, and in
+	// the same transaction revokes the keys of the non-human identity that
+	// work, for NonHumanIdentityKeyOwnerChanged, and ends its sessions; their
+	// ids are returned, ascending. A declined or cancelled one revokes
+	// nothing. An empty nonHumanIdentityID or pendingOwnerID is an error.
+	SettleNonHumanIdentityTransfer(ctx context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (settled bool, revokedKeys []string, err error)
 
-	// SetAgentOwnership writes an agent's owner and pending owner if, and
-	// only if, the agent is still owned by expectedOwnerID, and sets
-	// updated_at to atMs, in one conditional statement: an offer or a
-	// reassignment authorized on a read cannot land on an agent whose owner
-	// changed since (an offer accepted in between). It reports whether the
-	// agent was written. An empty agentID, expectedOwnerID or ownerID is an
-	// error; an empty pendingOwnerID clears the pending owner.
-	SetAgentOwnership(ctx context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error)
+	// SetNonHumanIdentityOwnership writes a non-human identity's owner and
+	// pending owner if, and only if, the non-human identity is still owned by
+	// expectedOwnerID, and sets updated_at to atMs, in one conditional
+	// statement: an offer or a reassignment authorized on a read cannot land
+	// on a non-human identity whose owner changed since (an offer accepted in
+	// between). It reports whether the non-human identity was written. A
+	// write that gives the non-human identity another owner revokes its keys
+	// that work in the same transaction, as SettleNonHumanIdentityTransfer
+	// does, and returns their ids; one that leaves the owner as it is (an
+	// offer) revokes nothing. An empty nonHumanIdentityID, expectedOwnerID or
+	// ownerID is an error; an empty pendingOwnerID clears the pending owner.
+	SetNonHumanIdentityOwnership(ctx context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (written bool, revokedKeys []string, err error)
 
 	// OAuth identities — links a (provider, provider_user_id) pair to a
 	// local User so OAuth login can survive provider-side email changes.
@@ -1009,10 +1071,10 @@ type RefreshTokenRecord struct {
 	// session scoped to exactly this session, not the user's others. Empty in
 	// mode=ttl and for legacy rows, where there is no session to revoke.
 	SID string
-	// AuthTimeMs is when the person authenticated the session: the access
+	// AuthTimeMs is when the human authenticated the session: the access
 	// token's auth_time claim. A sign-in sets it to its own time and every
 	// rotation copies it unchanged, so a token refreshed from a sign-in still
-	// says when the person signed in. 0 when no sign-in opened the session (a
+	// says when the human signed in. 0 when no sign-in opened the session (a
 	// QR hand-off, an anonymous session) and for legacy rows; such a
 	// session's tokens carry no auth_time. Accepting an invitation proves the
 	// mailbox it went to, so it is a sign-in and sets it.
@@ -1303,6 +1365,10 @@ var (
 	ErrPermissionDenied = errors.New("permission denied")
 	ErrInvalidArgument  = errors.New("invalid argument")
 	ErrNotFound         = errors.New("not found")
+	// ErrAccountChanged is a conditional write to an account that no longer
+	// holds the status the writer read, or was merged away since. Nothing was
+	// written; the caller reads the account again.
+	ErrAccountChanged = errors.New("the account changed since it was read")
 	// ErrUnavailable is a transient failure of the store that a step the
 	// request cannot skip depends on, so it fails rather than proceeding
 	// without that step. Maps to CodeUnavailable: the caller may try again.
@@ -1331,7 +1397,7 @@ var (
 
 	// ErrAccountKindOff is returned when a project has turned off the kind
 	// of account a request would create — accounts.email_signup or
-	// accounts.username_signup is "off" — whether a person or an admin asks.
+	// accounts.username_signup is "off" — whether a human or an admin asks.
 	ErrAccountKindOff = errors.New("this project does not create accounts of this kind")
 
 	// ErrSignupThrottled is returned when one identifier, or one client IP,
@@ -1549,6 +1615,12 @@ type AuthService struct {
 	// tenant a refresh selects (WithTenantSelection). nil refuses every
 	// selection.
 	tenantSelection UserTenantReader
+	// tenantReach is what the reach rule reads a non-human identity's tenant
+	// roles and its caller's through (WithTenantReach). It is wired whenever
+	// the build has tenants, whether or not tenant selection is on, since the
+	// rule must hold on a project that selects no tenant. nil in a build with
+	// no tenants (memory, SQLite), where no identity holds a tenant role.
+	tenantReach UserTenantReader
 	// mailDelivers reports whether the mailer hands email to a mail provider
 	// (WithMailDelivery). When it does not, CreateTenantInvitation gives the
 	// inviter the invitation's token, so the token proves no address and
@@ -1620,6 +1692,10 @@ type AuthService struct {
 	webAssurance      assurance.Verifier
 	emailThrottle     *keyCooldown
 	signupThrottle    *keyCooldown
+	// nonHumanIdentityLimiter bounds each non-human identity's sign-ins,
+	// renewals and rotations (WithNonHumanIdentityLimiter); nil refuses
+	// them all.
+	nonHumanIdentityLimiter NonHumanIdentityLimiter
 	// replayedRefusalAudits paces the audit rows of refusals a caller can
 	// replay at will (replayedRefusalAuditWindow).
 	replayedRefusalAudits *keyCooldown
@@ -1765,6 +1841,15 @@ func (s *AuthService) WithTenantAutoFormer(af TenantAutoFormStore) *AuthService 
 // ErrTenantSelectionDisabled, inside a TenantSelectionRefusedError.
 func (s *AuthService) WithTenantSelection(r UserTenantReader) *AuthService {
 	s.tenantSelection = r
+	return s
+}
+
+// WithTenantReach wires the reader the reach rule judges an identity's tenant
+// roles through (mayExtendReach), and returns the service for chaining.
+// Unlike WithTenantSelection it does not depend on a switch: the rule holds
+// wherever tenants exist.
+func (s *AuthService) WithTenantReach(r UserTenantReader) *AuthService {
+	s.tenantReach = r
 	return s
 }
 
@@ -1935,7 +2020,7 @@ func NewAuthServiceWithOAuth(
 		emailThrottle:          newKeyCooldown(int64(cfg.EmailSendCooldownSeconds)*1000, 0),
 		replayedRefusalAudits:  newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
 		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),
-		usernameProbes:         newProbeBudget(rateLimitWindowMs(cfg), cfg.RateLimitUsernameTakenPerIP),
+		usernameProbes:         newProbeBudget(cfg.RateLimitWindow().Milliseconds(), cfg.RateLimitUsernameTakenPerIP),
 		phoneThrottle:          newKeyCooldown(int64(cfg.PhoneCodeCooldownSeconds)*1000, 0),
 		nowFunc:                time.Now,
 	}
@@ -2266,9 +2351,10 @@ func (s *AuthService) issueTokens(ctx context.Context, user *User, ipAddr, userA
 // recoveryEmailID is the RecoveryEmail.ID of the recovery email the sign-in
 // was made with, empty for most.
 func (s *AuthService) issueSignInTokens(ctx context.Context, user *User, ipAddr, userAgent string, sessionStartedAtMs, authTimeMs int64, recoveryEmailID string, provenance credentialEnrollment) (string, string, error) {
-	// An agent account has no sign-in method. Refused here, before anything
-	// is written, so no credential a corrupt row might hold opens one.
-	if err := s.refuseAgentSignIn(ctx, user, ipAddr, userAgent); err != nil {
+	// A non-human identity has no sign-in method. Refused here, before
+	// anything is written, so no credential a corrupt row might hold opens
+	// one.
+	if err := s.refuseNonHumanIdentitySignIn(ctx, user, ipAddr, userAgent); err != nil {
 		return "", "", err
 	}
 	// The verified-email gate for every sign-in, and every step that
@@ -2420,14 +2506,12 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		sessionStart = now
 	}
 
-	// An agent's standing and admission are derived from its owner's,
-	// re-checked on every issue (refresh included) so an owner's suspension,
-	// deletion or loss of access ends the agent's sessions at their next
-	// rotation. Before any state is written.
-	if user.IsAgent() {
-		if err := s.checkAgentStanding(ctx, user); err != nil {
-			return "", "", err
-		}
+	// A non-human identity holds no refresh-token session, on any path that
+	// reaches here: it signs in and renews with a signature of its own key
+	// (SignInNonHumanIdentity), and its tokens are minted there. Refused
+	// before any state is written.
+	if err := s.refuseNonHumanIdentitySignIn(ctx, user, ipAddr, userAgent); err != nil {
+		return "", "", err
 	}
 
 	// Stamp the derived minor flag from the stored DOB so the token carries
@@ -2488,7 +2572,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		claims.SID = sid
 	}
 
-	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(ctx, user))
+	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(user))
 	if err != nil {
 		return "", "", fmt.Errorf("creating access token: %w", err)
 	}
@@ -2502,8 +2586,8 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		DeviceInfo:                    devName,
 		DeviceName:                    devName,
 		IPAddress:                     ipAddr,
-		UserAgent:                     truncate(userAgent, 512),
-		ExpiresAt:                     now + int64(s.cfg.RefreshExpirySeconds)*1000,
+		UserAgent:                     truncate(userAgent, maxStoredUserAgentBytes),
+		ExpiresAt:                     now + s.cfg.RefreshExpiry().Milliseconds(),
 		CreatedAt:                     now,
 		LastUsedAt:                    now,
 		SessionStartedAt:              sessionStart,
@@ -2538,9 +2622,9 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 			zap.String("user_id", user.ID), zap.Error(err))
 		return 0, false, err
 	}
-	if int(newCount) >= s.cfg.LoginMaxFailedAttempts {
+	if int(newCount) >= s.cfg.MaxFailedLogins() {
 		now := s.nowMs()
-		lockedUntil := now + int64(s.cfg.LoginLockoutSeconds)*1000
+		lockedUntil := now + s.cfg.LoginLockout().Milliseconds()
 		if lockErr := s.repo(ctx).SetUserLockedUntil(ctx, user.ID, lockedUntil); lockErr != nil {
 			s.logger.Warn("set_locked_until_failed",
 				zap.String("user_id", user.ID), zap.Error(lockErr))
@@ -2549,7 +2633,7 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 		s.logger.Warn(
 			"account_locked",
 			zap.String("user_id", user.ID),
-			zap.Int("lockout_seconds", s.cfg.LoginLockoutSeconds),
+			zap.Int("lockout_seconds", int(s.cfg.LoginLockout().Seconds())),
 		)
 		return newCount, true, nil
 	}
@@ -2634,7 +2718,7 @@ func (s *AuthService) issueLoginChallenge(ctx context.Context, userID, recoveryE
 		ChallengeID:     challengeID,
 		UserID:          userID,
 		RecoveryEmailID: recoveryEmailID,
-		ExpiresAt:       now + int64(s.cfg.LoginChallengeExpirySeconds)*1000,
+		ExpiresAt:       now + s.cfg.LoginChallengeExpiry().Milliseconds(),
 		CreatedAt:       now,
 	})
 	if err != nil {
@@ -2743,6 +2827,10 @@ func friendlyDeviceName(userAgent string) string {
 	}
 	return browser + " on " + osName
 }
+
+// maxStoredUserAgentBytes bounds the user agent a session or request
+// record keeps.
+const maxStoredUserAgentBytes = 512
 
 func truncate(s string, maxLen int) string {
 	if len(s) <= maxLen {
@@ -2934,18 +3022,18 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// authoritative check still runs after rotation below; this one exists only
 	// so a denial does not destroy the credential on its way out. Anonymous
 	// accounts carry no email to judge, and their own refusals run above.
-	// An agent's whole admission (its owner's standing, access and identity
-	// verification) is checked here too: an agent cannot sign in again to
-	// recover a burnt token.
+	// A non-human identity renews only with a signature of its own key
+	// (RenewNonHumanIdentitySession); a refresh token is a bearer credential
+	// it never holds. One found here, on a corrupt or pre-upgrade row, renews
+	// nothing: it is deleted, and the session it names, if it names one,
+	// ends. The sessions the identity's own key opened are not its to end.
 	switch {
-	case timeoutUser.IsAgent():
-		if err := s.checkAgentStanding(ctx, timeoutUser); err != nil {
-			if errors.Is(err, ErrEmailVerificationRequired) {
-				s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "email_not_verified")
-			}
-			return nil, "", "", err
+	case timeoutUser.IsNonHumanIdentity():
+		_ = s.repo(ctx).DeleteRefreshToken(ctx, record.NodeID)
+		if record.SID != "" {
+			s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "non_human_identity_refresh")
 		}
-		ctx = withManagedStanding(ctx, timeoutUser.OwnerUserID)
+		return nil, "", "", s.refuseNonHumanIdentitySignIn(ctx, timeoutUser, ipAddr, userAgent)
 	case !timeoutUser.IsAnonymous:
 		if err := s.enforceAccountAccessLogin(ctx, timeoutUser); err != nil {
 			return nil, "", "", err
@@ -3185,7 +3273,7 @@ func (s *AuthService) accessTokenClaims(ctx context.Context, user *User, authTim
 		Email:         user.Email,
 		EmailVerified: user.EmailVerified,
 		Name:          user.Name,
-		Role:          user.Role,
+		Role:          effectiveRole(ctx, user),
 		Tenant:        s.tenantID(ctx),
 		Project:       s.projectID(ctx),
 		AvatarURL:     user.AvatarURL,
@@ -3194,8 +3282,9 @@ func (s *AuthService) accessTokenClaims(ctx context.Context, user *User, authTim
 		Managed:       user.ManagedByTenantID != "",
 		AuthTime:      authTimeMs / 1000,
 	}
-	if user.IsAgent() {
-		claims.Kind = UserKindAgent
+	claims.Kind = UserKindHuman
+	if user.IsNonHumanIdentity() {
+		claims.Kind = UserKindNonHuman
 	}
 	s.stampTokenScope(&claims)
 	return claims

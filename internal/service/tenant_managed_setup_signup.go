@@ -24,7 +24,7 @@ func (s *AuthService) WithManagedAccounts(setups ManagedSetupStore, tenants Tena
 // setUpManagedAccount redeems rawToken when it names a managed account's
 // set-up link: handled is false for any other token, which
 // SignUpWithTenantInvitation then treats as an ordinary invitation. The
-// person chooses only the password; the name is the one the tenant gave.
+// human chooses only the password; the name is the one the tenant gave.
 //
 // The link must be pending and unexpired, and its token must have gone only
 // into its email; the mailer must deliver; the server, project and tenant
@@ -41,7 +41,7 @@ func (s *AuthService) WithManagedAccounts(setups ManagedSetupStore, tenants Tena
 // (ErrRemovedFromTenant).
 //
 // A membership that was suspended before the set-up stays suspended: the
-// account is set up but signs nothing in, and the person is told with
+// account is set up but signs nothing in, and the human is told with
 // ErrMemberSuspended. Otherwise the account signs in. Its first set-up
 // announces user.created. Each refusal is logged as
 // managed_account_setup_refused with its reason; a set-up as

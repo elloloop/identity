@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -385,6 +386,43 @@ func TestProvider_PatchUserNameConflict(t *testing.T) {
 	}`)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("patch userName collision = %d, want 409 (body=%s)", rec.Code, rec.Body.String())
+	}
+}
+
+// changedStore refuses every write as one that lost a race with another change.
+type changedStore struct{ *memStore }
+
+func (changedStore) ReplaceUser(context.Context, string, User) (User, error) {
+	return User{}, fmt.Errorf("%w: the account changed", ErrChanged)
+}
+
+func (changedStore) PatchUser(context.Context, string, UserPatch) (User, error) {
+	return User{}, fmt.Errorf("%w: the account changed", ErrChanged)
+}
+
+// A write the store refuses because the resource changed after it was read is
+// a 409 that names no uniqueness violation: nothing it sent collides with
+// anything, so the client must read the resource again, not rename it.
+func TestProvider_ChangedResourceIsAConflictWithoutUniquenessType(t *testing.T) {
+	st := changedStore{newMemStore()}
+	u, _ := st.CreateUser(context.Background(), User{UserName: "a@example.com", Email: "a@example.com", Active: true})
+	h := NewProvider(st).Handler()
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"PUT": do(t, h, http.MethodPut, "/scim/v2/Users/"+u.ID,
+			`{"schemas":["`+SchemaUser+`"],"userName":"a@example.com","active":false}`),
+		"PATCH": do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID,
+			`{"schemas":["`+SchemaPatchOp+`"],"Operations":[{"op":"replace","path":"active","value":false}]}`),
+	} {
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s on a changed resource = %d, want 409 (body=%s)", name, rec.Code, rec.Body.String())
+		}
+		var e ErrorResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
+			t.Fatalf("%s: decode error body: %v", name, err)
+		}
+		if e.SCIMType != "" || !strings.Contains(e.Detail, "changed") {
+			t.Fatalf("%s: scimType %q detail %q, want no scimType and the reason", name, e.SCIMType, e.Detail)
+		}
 	}
 }
 

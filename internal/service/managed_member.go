@@ -34,6 +34,9 @@ const managedResetReviewNote = "review the invitations and accounts this account
 // session a store transaction revoked stops working on this replica at once.
 type SessionInvalidator interface {
 	Invalidate(sid string)
+	// InvalidateAll drops every entry, for a write that ended sessions it
+	// does not name.
+	InvalidateAll()
 }
 
 // WithManagedMembers sets the store that suspends, removes and resets the
@@ -76,7 +79,8 @@ func (s *MembershipService) forgetSessions(sids []string) {
 
 // removeManaged removes a managed account from the tenant that manages it:
 // the account is deactivated, keeping its id and address, and signed out
-// everywhere, and its agents are deactivated (ManagedMemberStore.RemoveManaged).
+// everywhere (ManagedMemberStore.RemoveManaged). Its non-human identities are
+// not touched: their owner's standing is not theirs.
 // Removing one with no membership is a no-op, as RemoveTenantMember's is.
 func (s *MembershipService) removeManaged(ctx context.Context, callerID, projectID, tenantID, targetUserID, ip, userAgent string) error {
 	change, err := s.managed.RemoveManaged(ctx, projectID, tenantID, targetUserID, callerID)
@@ -93,8 +97,8 @@ func (s *MembershipService) removeManaged(ctx context.Context, callerID, project
 }
 
 // suspendManaged suspends a managed account's membership of the tenant that
-// manages it and signs the account and its agents out everywhere, its agents
-// deactivated (ManagedMemberStore.SuspendManaged).
+// manages it and signs the account out everywhere
+// (ManagedMemberStore.SuspendManaged).
 func (s *MembershipService) suspendManaged(ctx context.Context, callerID, projectID, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	change, err := s.managed.SuspendManaged(ctx, projectID, tenantID, targetUserID, callerID)
 	if err != nil {
@@ -112,12 +116,11 @@ func (s *MembershipService) logManagedChange(event, projectID string, change *Ma
 	s.logger.Info(event,
 		zap.String("project_id", projectID), zap.String("tenant_id", change.Membership.TenantID),
 		zap.String("user_id", change.Membership.UserID),
-		zap.Int("sessions_ended", len(change.RevokedSessionIDs)),
-		zap.Int("agents_deactivated", len(change.DeactivatedAgentIDs)))
+		zap.Int("sessions_ended", len(change.RevokedSessionIDs)))
 }
 
 // auditManagedChange records an owner or admin's change to a managed member
-// as auditMemberChange does, with what it ended: the sessions and the agents.
+// as auditMemberChange does, with the sessions it ended.
 func (s *MembershipService) auditManagedChange(ctx context.Context, event audit.EventType, callerID string, change *ManagedMemberChange, ip, userAgent string) {
 	if s.audit == nil {
 		return
@@ -125,7 +128,6 @@ func (s *MembershipService) auditManagedChange(ctx context.Context, event audit.
 	details := memberChangeDetails(change.Membership)
 	details["managed"] = true
 	details["sessions_ended"] = len(change.RevokedSessionIDs)
-	details["agents_deactivated"] = change.DeactivatedAgentIDs
 	s.audit.Log(ctx, event,
 		audit.WithActor(callerID), audit.WithTarget(change.Membership.UserID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent),
@@ -145,7 +147,7 @@ type ManagedAccountReset struct {
 // transaction (ManagedMemberStore.ResetManaged) the account is signed out
 // everywhere, its outstanding links and codes are spent, its password,
 // passkeys, provider links, recovery emails, two-step methods, backup codes
-// and phone are cleared, its agents are deactivated, it becomes
+// and phone are cleared, it becomes
 // StatusInvited with its membership unchanged, and a new set-up link with the
 // member's role is written for deliveryAddress. After the commit the ended
 // sessions are dropped from the session cache, every address the account had
@@ -205,7 +207,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 			zap.String("to", redactEmail(deliveryAddress)))...)
 		return nil, fmt.Errorf("%w: delivery_address is not a usable address", ErrInvalidArgument)
 	}
-	callerMembership, err := s.requireTenantAdmin(ctx, projectID, tenantID, callerID, signIn)
+	callerMembership, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{member: userID, credential: true})
 	if err != nil {
 		return refuse("not_permitted", err)
 	}
@@ -242,22 +244,20 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	s.forgetSessions(done.RevokedSessionIDs)
 	s.logger.Info("managed_account_reset", append(fields,
 		zap.String("to", redactEmail(delivery)),
-		zap.Int("sessions_ended", len(done.RevokedSessionIDs)),
-		zap.Int("agents_deactivated", len(done.DeactivatedAgentIDs)))...)
+		zap.Int("sessions_ended", len(done.RevokedSessionIDs)))...)
 	notifyOwners := callerMembership.Role == RoleAdmin && done.Invitation.Role == RoleAdmin
 	if s.audit != nil {
 		s.audit.Log(ctx, audit.EventManagedAccountReset,
 			audit.WithActor(callerID), audit.WithTarget(userID),
 			audit.WithIP(ip), audit.WithUserAgent(userAgent),
 			audit.WithSuccess(true), audit.WithDetails(map[string]any{
-				"project_id":         projectID,
-				"tenant_id":          tenantID,
-				"role":               done.Invitation.Role,
-				"delivery_email":     redactEmail(delivery),
-				"sessions_ended":     len(done.RevokedSessionIDs),
-				"agents_deactivated": done.DeactivatedAgentIDs,
-				"review":             managedResetReviewNote,
-				"owners_notice_due":  notifyOwners,
+				"project_id":        projectID,
+				"tenant_id":         tenantID,
+				"role":              done.Invitation.Role,
+				"delivery_email":    redactEmail(delivery),
+				"sessions_ended":    len(done.RevokedSessionIDs),
+				"review":            managedResetReviewNote,
+				"owners_notice_due": notifyOwners,
 			}),
 		)
 	}

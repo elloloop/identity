@@ -46,8 +46,8 @@ func toEventUser(u *User) events.User {
 
 		MergedIntoUserID: u.MergedIntoUserID,
 	}
-	if u.IsAgent() {
-		e.Kind, e.OwnerUserID, e.PendingOwnerUserID = UserKindAgent, u.OwnerUserID, u.PendingOwnerUserID
+	if u.IsNonHumanIdentity() {
+		e.Kind, e.OwnerUserID, e.PendingOwnerUserID = UserKindNonHuman, u.OwnerUserID, u.PendingOwnerUserID
 	}
 	return e
 }

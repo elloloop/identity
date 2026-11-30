@@ -34,7 +34,7 @@ const accountDeletionSweeperActor = "system:account-deletion-sweeper"
 // It is the one implementation of the "cut off this account's sessions now"
 // step. A change to an account's standing (deactivation, a deletion request,
 // a hard delete) goes through RevokeUserAccess, which also reaches the
-// agents the account owns.
+// non-human identities the account owns.
 func revokeAllUserSessions(ctx context.Context, repo Repository, userID string, nowMs int64) error {
 	if err := repo.DeleteRefreshTokensForUser(ctx, userID); err != nil {
 		return fmt.Errorf("revoke refresh tokens: %w", err)
@@ -79,6 +79,9 @@ func (s *ProfileService) graceDays() int {
 //
 // Returns the epoch-ms instant the account is scheduled to be purged.
 func (s *ProfileService) DeleteMyAccount(ctx context.Context, actorID string, signIn SessionSignIn, reason string) (int64, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), actorID); err != nil {
+		return 0, err
+	}
 	if actorID == "" {
 		return 0, ErrUnauthenticated
 	}
