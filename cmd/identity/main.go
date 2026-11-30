@@ -127,6 +127,8 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 16, // 64 KiB
 	}
+	shutdownClosingUnused(metricsServer)
+	shutdownClosingUnused(server)
 
 	serverErr := make(chan error, 2)
 	go func() {
