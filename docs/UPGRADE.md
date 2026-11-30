@@ -2,7 +2,7 @@
 
 ## Next — v6.0.0: non-human identities sign in by themselves
 
-### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_AGENTS_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`**)
+### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_AGENTS_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
 
 A non-human identity (an agent account) holds its own keys, ES256 or EdDSA,
 and signs in with a one-minute assertion its key signs (ADR-0025). A human
@@ -28,15 +28,29 @@ memberships. There is no refresh token: it renews with a new signature.
 4. **Check what reads a token's `kind`.** Every access token now carries
    `kind`: `person` for a human and `agent` for a non-human identity. An
    application that treats an absent `kind` as a human still reads a human's
-   token correctly.
-5. Apply the migrations and roll out the server.
+   token correctly. The server itself refuses a token whose `kind` it does
+   not know.
+5. **Replace `include_agents` in admin `ListUsers` calls** with `kind`
+   (`USER_KIND_FILTER_HUMAN`, the default, `USER_KIND_FILTER_NON_HUMAN` or
+   `USER_KIND_FILTER_ALL`). Fields 6 and 7 are reserved; a client that still
+   sends `include_agents: true` gets people only.
+6. **Move admin tooling that deactivates, reactivates, deletes, updates or
+   sets the quota of a non-human identity through the generic user calls**
+   to the identity's own calls (`DeactivateAgent`, `ReactivateAgent`,
+   `DeleteAgent`, `UpdateAgent`, `SetNonHumanIdentityRole`, or their
+   `Admin*` forms). The generic calls now answer `FAILED_PRECONDITION` for
+   an identity.
+7. Apply the migrations and roll out the server.
 
 #### What changes
 
 - **The owner answers for an identity and does not run it.** Suspending,
-  deprovisioning or deleting the owner, or the owner's loss of email
-  verification, admission or identity verification, no longer ends or
-  refuses the identity's own sessions. Deleting the owner starts the
+  deprovisioning or deleting the owner, a tenant's suspension, removal or
+  reset of an owner it manages, or the owner's loss of email verification,
+  admission or identity verification, no longer ends or refuses the
+  identity's own sessions; `RestoreTenantMember` no longer answers
+  `agents_left_deactivated`, since nothing was deactivated. An owner or admin
+  of the tenant that manages the owner may run the owner-scoped kill switch. Deleting the owner starts the
   identity's `orphan_grace_days`, after which the sweep suspends it unless it
   was transferred. The kill switch (`SuspendNonHumanIdentities`, owner scope)
   suspends an owner's identities on request. Delegated OAuth still holds the
@@ -44,18 +58,41 @@ memberships. There is no refresh token: it renews with a new signature.
 - **A non-human identity never holds a refresh-token session.** A refresh
   token, or any human sign-in, into one is refused (`PERMISSION_DENIED`), and
   its session is ended.
-- **Its token is refused on a human's own calls** that would attach a
-  sign-in method or an address, or change or end the account
-  (`FAILED_PRECONDITION`): ChangePassword, RequestEmailChange, passkey
-  registration, phone verification, DeleteMyAccount, UpdateProfile,
+- **Its token reaches only the calls listed for it** (default-deny): its own
+  sessions and sign-out (ListMySessions, RevokeSession, RevokeAllSessions
+  with no password, Logout of the session its token names), GetCurrentUser,
+  ListMyTenants, the assertion calls, a tenant admin's calls on members and
+  invitations, and, while its role is admin, a project admin's user and
+  group calls that hand it no credential for another account. Every other
+  call, over HTTP or native gRPC, is refused before its handler runs with
+  `PERMISSION_DENIED` and recorded as `non_human_identity_call_refused`. The
+  services refuse the human-only calls (ChangePassword, RequestEmailChange,
+  passkey registration, phone verification, DeleteMyAccount, UpdateProfile,
   SetAccountMarket, LinkIdentity, BeginReauthentication,
-  CreateManagedChildAccount, GrantParentalConsent and SendEmailVerification.
-  Password reset sends nothing to one. ListMySessions, RevokeSession,
-  RevokeAllSessions (with no password) and Logout (the session its token
-  names) serve its own sessions.
+  CreateManagedChildAccount, GrantParentalConsent, SendEmailVerification) as
+  well. Password reset sends nothing to one.
+- **No non-human caller acts on a non-human identity**, through any call, and
+  none invites a user, creates one with a temporary password or resets a
+  password (`PERMISSION_DENIED`, recorded as `tenant_admin_refused` with
+  reason `non_human_target` or `non_human_credential`). A human admin's
+  generic user calls on an identity answer `FAILED_PRECONDITION` and point to
+  its own calls, so the reach rule, its audit events and its owner's notice
+  always apply. `InviteUser` and `CreateUsernameUser` never give a role above
+  the caller's own.
 - **Its sessions in a tenant end with its membership**: a suspension or
   removal of the member, or the tenant's suspension or deletion, ends them
-  in the same transaction.
+  in the same transaction, and a session opens in a tenant only while, in the
+  transaction that stores it, the membership is active and the tenant may
+  act. A session opens only while the identity is active, judged the same
+  way, so a sign-in racing the kill switch or the sweep leaves no live
+  session. A sign-in refused there is refused like any other, recorded as
+  `tenant_not_member`, `tenant_concurrent_change` or
+  `identity_not_active`. An operator's tenant suspension also empties the
+  session cache.
+- **Another account's passkey or session reads as one that does not exist.**
+  `DeletePasskey` and `RevokeSession` answer `NOT_FOUND` for both, with the
+  same message; they answered `PERMISSION_DENIED`-style "does not belong"
+  errors before.
 - **The operator reaches every control** through new `Admin*NonHumanIdentity*`
   calls that name their project, admitted by the admin secret or a platform
   admin's token.
@@ -102,7 +139,45 @@ memberships. There is no refresh token: it renews with a new signature.
   `non_human_identities_suspended`, `non_human_identity_kill_switch` and
   `tenant_admin_refused`.
 - **User fields** on a non-human identity: `allowed_networks`,
-  `unowned_since` and `last_active_at`.
+  `unowned_since` and `last_active_at`; and on every account
+  `effective_role`, output only, the role it acts with: a human's role, and
+  a non-human identity's role while `allow_admin_roles` is on, `member`
+  otherwise.
+- **`ListUsersRequest.kind`** (`UserKindFilter`), replacing `include_agents`
+  (6) and the unused `kind_filter` (7), both reserved.
+- **Audit event** `non_human_identity_call_refused`: a non-human identity's
+  token refused on a call, with the identity and the call and nothing of the
+  request.
+
+#### Go API
+
+- `service.NonHumanIdentityRepository.CreateNonHumanIdentitySession` refuses
+  with `ErrNonHumanIdentityNotActive`, `ErrNonHumanIdentityTenantRefused` and
+  `ErrNonHumanIdentityTenantChanging`; a store implemented outside this
+  repository must judge both in the step that stores the session.
+- `service.UserListFilter.IncludeAgents` becomes `Kinds` (`UserKinds`), and
+  `AdminService.ListUsers` takes `UserKinds`.
+- `service.ErrUseNonHumanIdentityControls` is new;
+  `ControlPlaneAdminService.WithSessionInvalidator` is new.
+- `middleware.NonHumanIdentityGate`, `CallerMayCall`, `WithVerifiedCaller`
+  and `VerifiedCallerFrom` are new; a host that builds its own chain runs the
+  gate inside the auth middleware.
+- `conformance.Driver.AdmitToTenant` is new: a driver whose store keeps
+  tenant memberships sets it.
+
+### Changed: no invitation gives ownership (no migration; **breaking: `CreateTenantInvitation` and a managed account's set-up refuse the role `owner` with `INVALID_ARGUMENT`, for every inviter**)
+
+Ownership of a tenant moves only by `TransferTenantOwnership`. An invitation,
+or a managed account's set-up, gives `member` or `admin`, at most the role
+its inviter holds in the tenant, and only `member` from a non-human
+identity. Before, an owner or admin could invite an owner. An ordinary
+invitation already sent as `owner` is refused when accepted
+(`PERMISSION_DENIED`, logged as `tenant_invitation_accept_refused` with
+reason `owner_invitation`) and grants nothing. A managed account's set-up link
+already sent as `owner` still sets its account up as an owner while its
+issuer is one: before the upgrade, list each tenant's pending invitations
+and revoke the owner links you do not want honoured
+(`RevokeTenantInvitation`).
 
 ### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
 
