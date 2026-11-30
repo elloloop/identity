@@ -338,26 +338,6 @@ func (s *AuthService) RecordRefusedNonHumanIdentityCall(ctx context.Context, ide
 		audit.WithDetails(map[string]any{"procedure": procedure, "reason": "call_not_allowed"}))
 }
 
-// AccountKindAndRole is the kind and effective role of userID's account in
-// the request's project, for a transport that judges a non-human identity's
-// call from the account rather than from a token's claims (the native gRPC
-// bridge, whose host verifies the token). An id that names no account is
-// answered as a human with no role.
-func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
-	u, err := s.repo(ctx).GetUser(ctx, userID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return "", "", fmt.Errorf("fetch caller: %w", err)
-	}
-	if u == nil {
-		return UserKindHuman, "", nil
-	}
-	kind = UserKindHuman
-	if u.IsNonHumanIdentity() {
-		kind = UserKindNonHuman
-	}
-	return kind, effectiveRole(ctx, u), nil
-}
-
 // DescribeUsers sets each account's EffectiveRole for a response: the role
 // it acts with in the request's project.
 func DescribeUsers(ctx context.Context, users ...*User) {

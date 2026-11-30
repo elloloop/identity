@@ -200,6 +200,9 @@ func (s *MembershipService) forgetNonHumanIdentityTenantSessions(ctx context.Con
 	}
 	member, err := s.users.GetUserInProject(ctx, projectID, userID)
 	if err != nil {
+		// The write has committed; a member who cannot be read may be an
+		// identity whose sessions it ended, so the cache goes all the same.
+		s.sessions.InvalidateAll()
 		return err
 	}
 	if member.IsNonHumanIdentity() {

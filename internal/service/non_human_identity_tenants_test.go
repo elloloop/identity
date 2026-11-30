@@ -347,6 +347,7 @@ func TestForgetNonHumanIdentityTenantSessions(t *testing.T) {
 
 	f.users.getErr = errors.New("directory down")
 	assert.ErrorContains(t, f.svc.forgetNonHumanIdentityTenantSessions(f.ctx, mTestProject, tnBotID), "directory down")
+	assert.Equal(t, 2, f.sessions.all, "a member who cannot be read may be an identity: the cache goes")
 
 	f.svc.sessions = nil
 	f.users.getErr = nil
