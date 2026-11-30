@@ -69,6 +69,27 @@ func (a nonHumanIdentityAuthority) owns(identity *User) bool {
 	return a.account != nil && identity.OwnerUserID == a.account.ID
 }
 
+// refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human
+// makes on their own account when the token that makes it is a non-human
+// identity's: one that would attach a sign-in method or an address to it,
+// change who it is or answers for, or end it. A non-human identity holds an
+// ordinary access token, so every such call asks; its owner, a project admin
+// or the operator change it through the calls on non-human identities.
+// An id that names no account passes, for the call's own check to refuse.
+func refuseNonHumanIdentity(ctx context.Context, repo Repository, userID string) error {
+	if userID == "" {
+		return nil
+	}
+	u, err := repo.GetUser(ctx, userID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("fetch caller: %w", err)
+	}
+	if u.IsAgent() {
+		return ErrAgentCredential
+	}
+	return nil
+}
+
 // errNonHumanIdentityRefused is the one refusal of a caller who may not act
 // on an identity, whether the id names one, a human or nothing.
 var errNonHumanIdentityRefused = fmt.Errorf("%w: %s", ErrPermissionDenied, agentRefusalNotAllowed)

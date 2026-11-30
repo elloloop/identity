@@ -109,11 +109,11 @@ type sweeper struct {
 	// nonHumanIdentitySweep runs each project's sweep of its non-human
 	// identities (configureNonHumanIdentitySweep); nil when they are off.
 	nonHumanIdentitySweep func(context.Context) error
-	purger          accountPurger
-	logger          *zap.Logger
-	interval        time.Duration
-	batch           int
-	grace           time.Duration
+	purger                accountPurger
+	logger                *zap.Logger
+	interval              time.Duration
+	batch                 int
+	grace                 time.Duration
 
 	// auditRetentionDays bounds how long audit events are kept; each tick
 	// deletes events older than now - auditRetentionDays. 0 (or negative)

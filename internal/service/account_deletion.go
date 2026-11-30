@@ -79,6 +79,9 @@ func (s *ProfileService) graceDays() int {
 //
 // Returns the epoch-ms instant the account is scheduled to be purged.
 func (s *ProfileService) DeleteMyAccount(ctx context.Context, actorID string, signIn SessionSignIn, reason string) (int64, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), actorID); err != nil {
+		return 0, err
+	}
 	if actorID == "" {
 		return 0, ErrUnauthenticated
 	}

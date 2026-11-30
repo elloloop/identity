@@ -45,15 +45,15 @@ type grpcBridge struct {
 	h *identityconnect.IdentityHandler
 	// directoryLimits holds the per-IP limit of each directory read, by
 	// procedure.
-	directoryLimits       map[string]middleware.PathLimit
-	accountProofLimits    map[string]middleware.PathLimit
-	operatorLimits        map[string]middleware.PathLimit
+	directoryLimits    map[string]middleware.PathLimit
+	accountProofLimits map[string]middleware.PathLimit
+	operatorLimits     map[string]middleware.PathLimit
 	// nonHumanIdentityLimits holds the per-IP limit of each call of the
 	// non-human identity surface, by procedure.
 	nonHumanIdentityLimits map[string]middleware.PathLimit
-	emailPolicyLimit      middleware.PathLimit
-	invitationReadLimit   middleware.PathLimit
-	invitationSignupLimit middleware.PathLimit
+	emailPolicyLimit       middleware.PathLimit
+	invitationReadLimit    middleware.PathLimit
+	invitationSignupLimit  middleware.PathLimit
 	// adminHelpLimit is RequestAdminHelp's per-IP budget, set only where
 	// managed accounts are enabled; without one the call is not throttled
 	// here, as over HTTP.

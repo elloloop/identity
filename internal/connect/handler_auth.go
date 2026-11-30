@@ -639,6 +639,13 @@ func (h *IdentityHandler) Logout(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
+	// A non-human identity holds no refresh token: its Logout ends the
+	// session its verified access token names.
+	if req.Msg.RefreshToken == "" {
+		if err := h.profile.LogoutNonHumanIdentity(ctx, authenticatedUserID(req.Header()), authenticatedSignIn(req.Header()).SessionID); err != nil {
+			return nil, toConnectError(err)
+		}
+	}
 
 	return connect.NewResponse(&identitypb.LogoutResponse{}), nil
 }

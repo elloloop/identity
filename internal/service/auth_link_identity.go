@@ -32,6 +32,9 @@ func (s *AuthService) LinkIdentity(
 	ctx context.Context,
 	userID string, signIn SessionSignIn, code, provider, redirectURI, codeVerifier, state, stateToken string,
 ) (*OAuthIdentity, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: missing user ID", ErrUnauthenticated)
 	}

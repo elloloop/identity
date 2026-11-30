@@ -26,6 +26,9 @@ import (
 // than failing the RPC. A session a recovery hold binds is refused
 // (RecoveryHoldError).
 func (s *ProfileService) ChangePassword(ctx context.Context, userID string, signIn SessionSignIn, currentPassword, newPassword string) error {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return err
+	}
 	if currentPassword == "" || newPassword == "" {
 		return errors.New("both current and new password are required")
 	}

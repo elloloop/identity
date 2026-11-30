@@ -182,6 +182,9 @@ func (s *AuthService) GrantParentalConsent(
 	ctx context.Context,
 	consentingUserID string, signIn SessionSignIn, childUserID, policyVersion, stepUpPassword string, stepUpPasskey *PasskeyReauthentication, ip, userAgent string,
 ) (*ParentalConsentRecord, error) {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), consentingUserID); err != nil {
+		return nil, err
+	}
 	if consentingUserID == "" {
 		return nil, ErrUnauthenticated
 	}

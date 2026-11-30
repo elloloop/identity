@@ -37,6 +37,9 @@ import (
 // primary email is the owner's way back in. An account a tenant manages
 // keeps the address the tenant gave it (ErrManagedAccount).
 func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, signIn SessionSignIn, newEmail, currentPassword string) error {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return err
+	}
 	if userID == "" {
 		return fmt.Errorf("%w: user id is required", ErrUnauthenticated)
 	}
