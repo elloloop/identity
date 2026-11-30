@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -46,7 +45,7 @@ func templatePool(t *testing.T) *sql.DB {
 // path or an in-memory database's URI, which must be empty.
 func copyMigrated(t *testing.T, target string) {
 	t.Helper()
-	if _, err := templatePool(t).ExecContext(context.Background(), "VACUUM INTO '"+strings.ReplaceAll(target, "'", "''")+"'"); err != nil {
+	if _, err := templatePool(t).ExecContext(context.Background(), "VACUUM INTO ?", target); err != nil {
 		t.Fatalf("copy the migrated template into %s: %v", target, err)
 	}
 }
