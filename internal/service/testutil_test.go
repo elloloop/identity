@@ -497,6 +497,11 @@ func (r *fakeRepo) CreateUser(_ context.Context, u *User) (string, error) {
 func (r *fakeRepo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+// updateUserLocked is UpdateUser with r.mu held.
+func (r *fakeRepo) updateUserLocked(userID string, fields map[string]any) error {
 	if r.updateUserErr != nil {
 		return r.updateUserErr
 	}
@@ -1285,6 +1290,32 @@ func (r *fakeRepo) UpdateInvitation(_ context.Context, nodeID string, fields map
 	if v, ok := fields["accepted_at"]; ok {
 		inv.AcceptedAt = v.(int64)
 	}
+	return nil
+}
+
+// AcceptInvitation mirrors the drivers: under one hold of the lock it checks
+// the inviter, activates the invitee and marks the invitation accepted.
+func (r *fakeRepo) AcceptInvitation(_ context.Context, a InvitationAcceptance) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inv, ok := r.invitations[a.Invitation.NodeID]
+	if !ok {
+		return fmt.Errorf("invitation %s not found", a.Invitation.NodeID)
+	}
+	if inv.AcceptedAt > 0 {
+		return ErrInvitationUsed
+	}
+	var inviter *User
+	if u, ok := r.users[inv.InvitedBy]; ok {
+		inviter = u.Clone()
+	}
+	if !a.Inviter.Admits(inviter, "") {
+		return ErrInviterMayNoLongerInvite
+	}
+	if err := r.updateUserLocked(a.UserID, a.Activation); err != nil {
+		return err
+	}
+	inv.AcceptedAt = a.AcceptedAtMs
 	return nil
 }
 

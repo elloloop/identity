@@ -319,6 +319,10 @@ func (StubRepository) UpdateInvitation(context.Context, string, map[string]any) 
 	return ErrServiceUnavailable
 }
 
+func (StubRepository) AcceptInvitation(context.Context, InvitationAcceptance) error {
+	return ErrServiceUnavailable
+}
+
 func (StubRepository) CreatePasswordResetToken(context.Context, *PasswordResetToken) error {
 	return ErrServiceUnavailable
 }

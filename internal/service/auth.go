@@ -741,6 +741,12 @@ type Repository interface {
 	// User invitations
 	FindInvitationByHash(ctx context.Context, tokenHash string) (*InvitationRecord, error)
 	UpdateInvitation(ctx context.Context, nodeID string, fields map[string]any) error
+	// AcceptInvitation applies a.Invitation's acceptance as one unit: the
+	// inviter is checked under a lock held until commit (a refusal is
+	// ErrInviterMayNoLongerInvite), the invitee is activated and the
+	// invitation is marked accepted (one already accepted is
+	// ErrInvitationUsed). Nothing is written on a refusal.
+	AcceptInvitation(ctx context.Context, a InvitationAcceptance) error
 
 	// Password-reset tokens
 	CreatePasswordResetToken(ctx context.Context, t *PasswordResetToken) error
@@ -1608,10 +1614,6 @@ type AuthService struct {
 	// make its invitee a project's owner (WithOwnerInvitations). Without one
 	// no such invitation is accepted.
 	ownerInvitations OwnerInvitationRedeemer
-	// consoleMembers reads the role a console account holds in a project
-	// (WithConsoleMembers), which an invitation it sent is judged by when
-	// the invitation is accepted. Without one such an inviter holds none.
-	consoleMembers ConsoleMemberRoles
 	// consoleLinks locates the console's pages for the developer project's
 	// reset and verification links (WithConsoleLinks). nil sends every
 	// project's links to the pages emailLinkPageURL locates.
@@ -1835,13 +1837,6 @@ func (s *AuthService) WithTenantReach(r UserTenantReader) *AuthService {
 // that appoints a project's owner, and returns the service for chaining.
 func (s *AuthService) WithOwnerInvitations(r OwnerInvitationRedeemer) *AuthService {
 	s.ownerInvitations = r
-	return s
-}
-
-// WithConsoleMembers wires the reader of a console account's role in a
-// project, and returns the service for chaining.
-func (s *AuthService) WithConsoleMembers(m ConsoleMemberRoles) *AuthService {
-	s.consoleMembers = m
 	return s
 }
 

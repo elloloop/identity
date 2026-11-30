@@ -39,6 +39,7 @@ type errorRepo struct {
 	failGetLoginChallenge          bool
 	failFindInvitationByHash       bool
 	failUpdateInvitation           bool
+	failAcceptInvitation           bool
 	failFindQrLoginSession         bool
 	failCreateQrLoginSession       bool
 	failUpdateQrLoginSession       bool
@@ -311,6 +312,13 @@ func (r *errorRepo) UpdateInvitation(ctx context.Context, id string, fields map[
 		return errInjected
 	}
 	return r.fakeRepo.UpdateInvitation(ctx, id, fields)
+}
+
+func (r *errorRepo) AcceptInvitation(ctx context.Context, a InvitationAcceptance) error {
+	if r.failAcceptInvitation {
+		return errInjected
+	}
+	return r.fakeRepo.AcceptInvitation(ctx, a)
 }
 
 func (r *errorRepo) FindQrLoginSession(ctx context.Context, sid string) (*QrLoginSessionRecord, error) {

@@ -448,6 +448,11 @@ func (r *Repo) CreateUser(_ context.Context, u *service.User) (string, error) {
 func (r *Repo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+// updateUserLocked is UpdateUser with r.mu held.
+func (r *Repo) updateUserLocked(userID string, fields map[string]any) error {
 	u, ok := r.users[userID]
 	if !ok {
 		return fmt.Errorf("user %s not found", userID)
@@ -1425,6 +1430,37 @@ func (r *Repo) UpdateInvitation(_ context.Context, nodeID string, fields map[str
 	if v, ok := fields["accepted_at"]; ok {
 		inv.AcceptedAt, _ = v.(int64)
 	}
+	return nil
+}
+
+// AcceptInvitation applies one acceptance of an account invitation under one
+// hold of the repository lock, so no demotion of the inviter falls between
+// the check and the grant. This driver has no control plane, so an inviter
+// that is not an account of the project holds nothing.
+func (r *Repo) AcceptInvitation(_ context.Context, a service.InvitationAcceptance) error {
+	if a.Invitation == nil || a.Invitation.NodeID == "" || a.UserID == "" {
+		return errors.New("memory: AcceptInvitation: missing invitation or user id")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inv, ok := r.invitations[a.Invitation.NodeID]
+	if !ok {
+		return fmt.Errorf("invitation %s not found", a.Invitation.NodeID)
+	}
+	if inv.AcceptedAt > 0 {
+		return service.ErrInvitationUsed
+	}
+	var inviter *service.User
+	if u, ok := r.users[inv.InvitedBy]; ok {
+		inviter = u.Clone()
+	}
+	if !a.Inviter.Admits(inviter, "") {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err := r.updateUserLocked(a.UserID, a.Activation); err != nil {
+		return err
+	}
+	inv.AcceptedAt = a.AcceptedAtMs
 	return nil
 }
 

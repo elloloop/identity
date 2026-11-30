@@ -1761,8 +1761,6 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		if err := s.checkOwnerInvitation(ctx, inv, user); err != nil {
 			return nil, err
 		}
-	} else if err := s.requireInviterStillMayInvite(ctx, inv); err != nil {
-		return nil, err
 	}
 
 	// Enforce the project access mode (login/invite context) on the invitee.
@@ -1818,22 +1816,21 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		user.EmailVerified = true
 		user.EmailVerifiedAt = now
 	}
-	if err := s.repo(ctx).UpdateUser(ctx, user.ID, patch); err != nil {
-		return nil, fmt.Errorf("updating user: %w", err)
+	if ownerInvitation {
+		if err := s.activateOwnerInvitee(ctx, inv, user, patch, now, ipAddr, userAgent); err != nil {
+			return nil, err
+		}
+	} else if err := s.repo(ctx).AcceptInvitation(ctx, InvitationAcceptance{
+		Invitation:   inv,
+		UserID:       user.ID,
+		Activation:   patch,
+		AcceptedAtMs: now,
+		Inviter:      inviterAuthority(ctx, inv),
+	}); err != nil {
+		return nil, err
 	}
 	user.Status = StatusActive
 	user.UpdatedAt = msToTime(now)
-
-	// The ownership is granted before the invitation is marked accepted, so
-	// a failure here leaves the link good for another try.
-	if ownerInvitation {
-		if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
-			return nil, err
-		}
-	}
-
-	// Mark invitation as accepted.
-	_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": now})
 
 	// The invitation token is shown to the inviting admin as well as mailed,
 	// so redeeming it proves nothing about the address. While verification is
@@ -1863,46 +1860,21 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	}, nil
 }
 
-// requireInviterStillMayInvite refuses inv, an account invitation of the
-// request's project, unless its inviter still holds a role that may give the
-// role inv carries (ErrInviterMayNoLongerInvite). An invitation is the
-// inviter's act, and it takes effect when it is accepted, so it never gives
-// more than they hold then: one sent as an admin is refused once its sender
-// is demoted, removed or deactivated. An invitation for a member needs the
-// inviter to hold the authority to invite at all, an admin's, so a demoted
-// admin's invitation lapses whatever role it carries.
-func (s *AuthService) requireInviterStillMayInvite(ctx context.Context, inv *InvitationRecord) error {
-	held, err := s.inviterRole(ctx, inv.InvitedBy)
-	if err != nil {
+// activateOwnerInvitee sets up user, the account an operator's owner
+// invitation is for, and grants it the ownership. The ownership is granted
+// before the invitation is marked accepted, so a failure here leaves the link
+// good for another try. An owner invitation names no inviter of the project,
+// so it needs no check of one.
+func (s *AuthService) activateOwnerInvitee(ctx context.Context, inv *InvitationRecord, user *User, patch map[string]any, now int64, ipAddr, userAgent string) error {
+	if err := s.repo(ctx).UpdateUser(ctx, user.ID, patch); err != nil {
+		return fmt.Errorf("updating user: %w", err)
+	}
+	user.Status = StatusActive
+	if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
 		return err
 	}
-	if roleRank(held) < roleRank(RoleAdmin) || roleRank(held) < roleRank(inv.Role) {
-		return ErrInviterMayNoLongerInvite
-	}
+	_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": now})
 	return nil
-}
-
-// inviterRole is the role inviterID acts with now in the request's project, ""
-// when they act with none: an active account of the project, or a console
-// account that manages it.
-func (s *AuthService) inviterRole(ctx context.Context, inviterID string) (string, error) {
-	if inviterID == "" {
-		return "", nil
-	}
-	inviter, err := s.repo(ctx).GetUser(ctx, inviterID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return "", fmt.Errorf("fetch inviter: %w", err)
-	}
-	if inviter != nil {
-		if !isActiveStatus(inviter.Status) || inviter.MergedIntoUserID != "" {
-			return "", nil
-		}
-		return effectiveRole(ctx, inviter), nil
-	}
-	if s.consoleMembers == nil {
-		return "", nil
-	}
-	return s.consoleMembers.ConsoleMemberRole(ctx, s.projectID(ctx), inviterID)
 }
 
 // checkOwnerInvitation admits inv, an invitation an operator sent to make

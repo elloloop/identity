@@ -26,6 +26,7 @@ func TestStubRepository_ReturnsServiceUnavailable(t *testing.T) {
 	}
 	checks := []unaryCheck{
 		{"UpdateInvitation", func() error { return errOf(r.UpdateInvitation(ctx, "id", nil)) }},
+		{"AcceptInvitation", func() error { return r.AcceptInvitation(ctx, InvitationAcceptance{}) }},
 		{"UpdateQrLoginSession", func() error { return r.UpdateQrLoginSession(ctx, "id", nil) }},
 		{"ConsumeQrLoginSession", func() error { return r.ConsumeQrLoginSession(ctx, "id", 0) }},
 		{"DeleteTotpCredential", func() error { return r.DeleteTotpCredential(ctx, "uid") }},

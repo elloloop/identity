@@ -70,6 +70,10 @@ func memoryDriver() conformance.Driver {
 			mu.Unlock()
 			return repo
 		},
+		SeedInvitation: func(t *testing.T, repo service.Repository, inv service.InvitationRecord) string {
+			t.Helper()
+			return repo.(*memory.Repo).SeedInvitation(inv)
+		},
 		// Memory has no control plane, so binding a project is just the
 		// WithProject scope switch — each project gets its own isolated store.
 		BindProject: func(t *testing.T, base service.Repository, projectID string) service.Repository {

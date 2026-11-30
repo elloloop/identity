@@ -9,59 +9,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeConsoleMembers map[string]string
-
-func (m fakeConsoleMembers) ConsoleMemberRole(_ context.Context, _, userID string) (string, error) {
-	return m[userID], nil
-}
-
 // An account invitation is its inviter's act and takes effect when it is
 // accepted, so it gives no more than the inviter still may: an admin of the
 // project, at a role at least the invitation's.
 func TestAcceptInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
-	const consoleInviter = "console-account-1"
 	for name, c := range map[string]struct {
 		role     string
 		inviter  func(repo *fakeRepo) string
-		members  ConsoleMemberRoles
 		accepted bool
 	}{
-		"an admin invites an admin": {RoleAdmin, inviterWith(RoleAdmin, StatusActive), nil, true},
-		"an admin invites a member": {RoleMember, inviterWith(RoleAdmin, StatusActive), nil, true},
+		"an admin invites an admin": {RoleAdmin, inviterWith(RoleAdmin, StatusActive), true},
+		"an admin invites a member": {RoleMember, inviterWith(RoleAdmin, StatusActive), true},
 		"a demoted admin's admin invitation": {
-			RoleAdmin, inviterWith(RoleMember, StatusActive), nil, false,
+			RoleAdmin, inviterWith(RoleMember, StatusActive), false,
 		},
 		"a demoted admin's member invitation": {
-			RoleMember, inviterWith(RoleMember, StatusActive), nil, false,
+			RoleMember, inviterWith(RoleMember, StatusActive), false,
 		},
 		"a deactivated admin's invitation": {
-			RoleMember, inviterWith(RoleAdmin, StatusDeactivated), nil, false,
+			RoleMember, inviterWith(RoleAdmin, StatusDeactivated), false,
 		},
 		"a deleted inviter's invitation": {
-			RoleMember, func(*fakeRepo) string { return "user-gone" }, nil, false,
+			RoleMember, func(*fakeRepo) string { return "user-gone" }, false,
 		},
 		"an invitation that names no inviter": {
-			RoleMember, func(*fakeRepo) string { return "" }, nil, false,
-		},
-		"a console owner's admin invitation": {
-			RoleAdmin, func(*fakeRepo) string { return consoleInviter }, fakeConsoleMembers{consoleInviter: ProjectRoleOwner}, true,
-		},
-		"a console admin's admin invitation": {
-			RoleAdmin, func(*fakeRepo) string { return consoleInviter }, fakeConsoleMembers{consoleInviter: ProjectRoleAdmin}, true,
-		},
-		"a removed console member's invitation": {
-			RoleMember, func(*fakeRepo) string { return consoleInviter }, fakeConsoleMembers{}, false,
-		},
-		"a console inviter on a server with no console": {
-			RoleMember, func(*fakeRepo) string { return consoleInviter }, nil, false,
+			RoleMember, func(*fakeRepo) string { return "" }, false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := newFakeRepo()
 			svc := newTestAuthService(t, repo)
-			if c.members != nil {
-				svc.WithConsoleMembers(c.members)
-			}
 			invitee := seedUser(repo, "invited@example.com", "", StatusInvited)
 			repo.mu.Lock()
 			invitee.Role = c.role
@@ -103,6 +80,60 @@ func TestAcceptInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 			assert.Zero(t, got.AcceptedAt, "a refused invitation was spent")
 		})
 	}
+}
+
+// The rule a store applies to the inviter follows effectiveRole: a non-human
+// identity acts as a member unless its project lets it hold an admin role, so
+// its admin role invites only where that setting is on, and an account that is
+// not active or is merged away holds nothing.
+func TestInviterAuthority_FollowsTheRoleTheInviterActsWith(t *testing.T) {
+	allowing := WithProjectScope(context.Background(), &ProjectScope{
+		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
+	})
+	for name, c := range map[string]struct {
+		ctx     context.Context
+		inviter *User
+		invites string
+		admits  bool
+	}{
+		"an active admin invites an admin": {
+			context.Background(), &User{Role: RoleAdmin, Status: StatusActive}, RoleAdmin, true,
+		},
+		"an active admin cannot invite an owner": {
+			context.Background(), &User{Role: RoleAdmin, Status: StatusActive}, RoleOwner, false,
+		},
+		"an active owner invites an admin": {
+			context.Background(), &User{Role: RoleOwner, Status: StatusActive}, RoleAdmin, true,
+		},
+		"an active member invites no one": {
+			context.Background(), &User{Role: RoleMember, Status: StatusActive}, RoleMember, false,
+		},
+		"a deactivated admin invites no one": {
+			context.Background(), &User{Role: RoleAdmin, Status: StatusDeactivated}, RoleMember, false,
+		},
+		"a merged admin invites no one": {
+			context.Background(), &User{Role: RoleAdmin, Status: StatusActive, MergedIntoUserID: "user-2"}, RoleMember, false,
+		},
+		"a non-human admin where admin roles are off": {
+			context.Background(), &User{Kind: UserKindNonHuman, Role: RoleAdmin, Status: StatusActive}, RoleMember, false,
+		},
+		"a non-human admin where admin roles are on": {
+			allowing, &User{Kind: UserKindNonHuman, Role: RoleAdmin, Status: StatusActive}, RoleMember, true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rule := inviterAuthority(c.ctx, &InvitationRecord{Role: c.invites})
+			assert.Equal(t, c.admits, rule.Admits(c.inviter, ""))
+		})
+	}
+	t.Run("a console role is read only for an inviter that is no account", func(t *testing.T) {
+		rule := inviterAuthority(context.Background(), &InvitationRecord{Role: RoleAdmin})
+		assert.True(t, rule.Admits(nil, ProjectRoleOwner))
+		assert.True(t, rule.Admits(nil, ProjectRoleAdmin))
+		assert.False(t, rule.Admits(nil, ""))
+		assert.False(t, rule.Admits(&User{Role: RoleMember, Status: StatusActive}, ProjectRoleOwner),
+			"an account of the project is judged by what it holds, not by a console role")
+	})
 }
 
 // inviterWith seeds the account that sent an invitation, holding role in

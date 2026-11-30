@@ -115,6 +115,12 @@ type Driver struct {
 	// member; nil for a store that keeps none, whose tenant ids are the
 	// names themselves.
 	AdmitToTenant func(t *testing.T, repo service.Repository, name, userID string) string
+
+	// SeedInvitation stores inv as an account invitation of repo's project
+	// and returns its id. No Repository method creates one (they are made
+	// through the graph, which only some drivers serve), so each driver
+	// writes the row its own way. Required by runInvitationAcceptanceConformance.
+	SeedInvitation func(t *testing.T, repo service.Repository, inv service.InvitationRecord) string
 }
 
 // runSweepCase exercises one DeleteExpired* method. The caller
@@ -2928,6 +2934,7 @@ func RunConformance(t *testing.T, driver Driver) {
 	runRecoveryEmailConformance(t, driver)
 	runPhoneClaimConformance(t, driver)
 	runPasswordChangeRequiredConformance(t, driver)
+	runInvitationAcceptanceConformance(t, driver)
 	runManagedAccountConformance(t, driver)
 	runAccountMergeConformance(t, driver)
 	runNonHumanIdentitiesConformance(t, driver)

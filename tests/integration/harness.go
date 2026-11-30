@@ -1010,6 +1010,11 @@ func (r *MemRepo) CreateUser(_ context.Context, u *service.User) (string, error)
 func (r *MemRepo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+// updateUserLocked is UpdateUser with r.mu held.
+func (r *MemRepo) updateUserLocked(userID string, fields map[string]any) error {
 	u, ok := r.users[userID]
 	if !ok {
 		return fmt.Errorf("user %s not found", userID)
@@ -1968,6 +1973,32 @@ func (r *MemRepo) UpdateInvitation(_ context.Context, nodeID string, fields map[
 	if v, ok := fields["accepted_at"]; ok {
 		inv.AcceptedAt, _ = v.(int64)
 	}
+	return nil
+}
+
+// AcceptInvitation mirrors the drivers: under one hold of the lock it checks
+// the inviter, activates the invitee and marks the invitation accepted.
+func (r *MemRepo) AcceptInvitation(_ context.Context, a service.InvitationAcceptance) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inv, ok := r.invitations[a.Invitation.NodeID]
+	if !ok {
+		return fmt.Errorf("invitation %s not found", a.Invitation.NodeID)
+	}
+	if inv.AcceptedAt > 0 {
+		return service.ErrInvitationUsed
+	}
+	var inviter *service.User
+	if u, ok := r.users[inv.InvitedBy]; ok {
+		inviter = u.Clone()
+	}
+	if !a.Inviter.Admits(inviter, "") {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err := r.updateUserLocked(a.UserID, a.Activation); err != nil {
+		return err
+	}
+	inv.AcceptedAt = a.AcceptedAtMs
 	return nil
 }
 

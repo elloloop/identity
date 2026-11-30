@@ -49,12 +49,31 @@ func TestConformance(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
-		Now:    conformanceNow,
-		Elapse: conformanceElapse,
+		Now:            conformanceNow,
+		Elapse:         conformanceElapse,
+		SeedInvitation: seedInvitation,
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunNonHumanIdentityDelegationConformance(t, driver)
 	conformance.RunNonHumanIdentityConformance(t, driver)
+}
+
+// seedInvitation writes inv as an account invitation of repo's project, as the
+// graph does where a deployment serves one.
+func seedInvitation(t *testing.T, repo service.Repository, inv service.InvitationRecord) string {
+	t.Helper()
+	scoped := repo.(*sqliteRepository)
+	id := newID()
+	const insert = `
+		INSERT INTO user_invitations
+		  (id, project_id, token_hash, email, user_id, invited_by, role,
+		   expires_at_ms, accepted_at_ms, created_at_ms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
+	if _, err := scoped.db.Exec(context.Background(), insert, id, scoped.projectID, inv.TokenHash,
+		inv.Email, inv.UserID, inv.InvitedBy, inv.Role, inv.ExpiresAt, inv.AcceptedAt, inv.CreatedAt); err != nil {
+		t.Fatalf("seed invitation: %v", err)
+	}
+	return id
 }
 
 // TestConcurrencyConformance_FileWAL runs the concurrency conformance cases,
