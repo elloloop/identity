@@ -86,8 +86,10 @@ func TestLifetimes_FromEnv(t *testing.T) {
 		t.Run(env+"=-1", func(t *testing.T) {
 			t.Setenv(env, "-1")
 			err := Load().Validate()
-			if err == nil || !strings.Contains(err.Error(), env+"=-1") {
-				t.Fatalf("Validate = %v, want an error naming %s=-1", err, env)
+			// The variable is named; its value is not repeated, as a setting
+			// may sit beside secrets in what reads the error.
+			if err == nil || !strings.Contains(err.Error(), env+" must not be negative") {
+				t.Fatalf("Validate = %v, want an error naming %s", err, env)
 			}
 		})
 		t.Run(env+"=0", func(t *testing.T) {

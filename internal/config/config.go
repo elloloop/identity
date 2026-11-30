@@ -2900,7 +2900,7 @@ func (c *Config) validateLifetimes() error {
 		{EnvPhoneCodeCooldownSeconds, int64(c.PhoneCodeCooldownSeconds), "0 turns it off"},
 	} {
 		if setting.value < 0 {
-			return fmt.Errorf("config: %s=%d must not be negative (%s)", setting.env, setting.value, setting.note)
+			return fmt.Errorf("config: %s must not be negative (%s)", setting.env, setting.note)
 		}
 	}
 	return nil
