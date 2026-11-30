@@ -238,8 +238,8 @@ func TestProfileService_DeletePasskey_WrongUser(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for wrong user")
 	}
-	if !strings.Contains(err.Error(), "does not belong") {
-		t.Errorf("unexpected error: %v", err)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("another account's passkey must read as not found: %v", err)
 	}
 }
 

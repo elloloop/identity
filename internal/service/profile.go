@@ -365,13 +365,12 @@ func (s *ProfileService) DeletePasskey(ctx context.Context, userID string, signI
 	if err != nil {
 		return fmt.Errorf("find passkey: %w", err)
 	}
-	if len(nodes) == 0 {
-		return errors.New("passkey not found")
+	// Another account's passkey reads exactly as one that does not exist,
+	// so the answer says nothing about whose a credential is.
+	if len(nodes) == 0 || pstr(nodes[0].Payload, pkfUserID) != userID {
+		return fmt.Errorf("%w: passkey not found", ErrNotFound)
 	}
 	cred := nodes[0]
-	if pstr(cred.Payload, pkfUserID) != userID {
-		return errors.New("passkey does not belong to you")
-	}
 
 	op := graph.Operation{Type: graph.OpDeleteNode, TypeID: typePasskeyCredCred, NodeID: cred.NodeID}
 	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), actorStr(userID), []graph.Operation{op}); err != nil {
