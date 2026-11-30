@@ -83,7 +83,7 @@ func userToProto(u *service.User) *identitypb.User {
 	}
 	// A human always acts with its role; a non-human identity's effective
 	// role depends on its project and is set where it is described
-	// (userToProtoIn).
+	// (service.DescribeUsers).
 	if pb.EffectiveRole == "" && !u.IsNonHumanIdentity() {
 		pb.EffectiveRole = u.Role
 	}
