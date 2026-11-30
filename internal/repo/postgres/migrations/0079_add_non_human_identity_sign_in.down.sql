@@ -4,7 +4,28 @@
 -- migration dropped is gone, and so are the provisioner credentials it
 -- deleted. Every key an identity enrolled since, every session it opened and
 -- what is kept beside its account are dropped; the accounts stay.
+--
+-- The sessions an identity opened are revoked first, each in its sessions row,
+-- the record an access token is checked against: dropping
+-- non_human_identity_sessions would otherwise leave those records live, and a
+-- token an identity was issued would go on authenticating under the schema
+-- that no longer knows it opened one. Each project in turn, as sessions is
+-- under FORCE ROW LEVEL SECURITY, with app.current_project_id set for the
+-- transaction as 0079 does.
 SET LOCAL lock_timeout = '10s';
+
+DO $$
+DECLARE
+    project TEXT;
+BEGIN
+    FOR project IN SELECT id FROM projects LOOP
+        PERFORM set_config('app.current_project_id', project, true);
+        UPDATE sessions SET revoked_at_ms = GREATEST(1, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT)
+         WHERE project_id = project AND revoked_at_ms = 0
+           AND sid IN (SELECT sid FROM non_human_identity_sessions WHERE project_id = project);
+    END LOOP;
+    PERFORM set_config('app.current_project_id', '', true);
+END $$;
 
 CREATE OR REPLACE FUNCTION agent_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE WHEN jsonb_typeof(config) <> 'object' THEN config ELSE
