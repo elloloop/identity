@@ -1,5 +1,117 @@
 # Upgrade guide
 
+## Next — v6.1.0: OpenID Connect provider (migration `0085_add_oidc_provider`, schema 85; SQLite `0041`; additive and off by default; `GATEWAY_OIDC_PROVIDER_ENABLED`, `GATEWAY_OIDC_PROVIDER_PER_IP`, `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`; an `oidc_provider` section in `config_json`; additive RPCs; nine audit events)
+
+A project can now be an OpenID Connect provider for the applications it
+registers, such as Grafana or Gitea, so they sign people in with their
+account in the project. The design is
+[ADR-0026](adr/0026-openid-connect-provider.md); the setup, with Grafana
+and Gitea examples, is on the docs site under *Single sign-on (OpenID
+Connect)*.
+
+**Nothing changes unless you turn it on.** With `GATEWAY_OIDC_PROVIDER_ENABLED`
+unset, no route is mounted and the new tables stay empty. The new RPCs
+answer `FAILED_PRECONDITION`, or `UNIMPLEMENTED` where the operator or
+console surface is not served at all.
+
+### To turn it on
+
+1. Set `GATEWAY_OIDC_PROVIDER_ENABLED=true`. It requires
+   `GATEWAY_REVOCATION_MODE=session` and an HTTPS `GATEWAY_JWT_ISSUER` origin
+   without a path, query, fragment or trailing slash; the server refuses to
+   start otherwise.
+2. For each control-plane project that serves it, set
+   `oidc_provider.enabled` to `true` in its `config_json`. The default
+   project follows the server switch. A project's issuer is `https://` and
+   its primary auth domain; the default project without one uses
+   `GATEWAY_JWT_ISSUER`.
+3. Register clients with `AdminCreateOIDCClient` (the admin secret or a
+   platform admin), or in the project console (an owner or admin of the
+   project). A confidential client's secret is returned once.
+4. For social sign-in on the hosted page, add
+   `https://<issuer host>/auth/oidc` to `GATEWAY_OAUTH_ALLOWED_RETURN_URLS`.
+
+### New configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GATEWAY_OIDC_PROVIDER_ENABLED` | `false` | Serves the provider. |
+| `GATEWAY_OIDC_PROVIDER_PER_IP` | `60` | Per-address budget of authorize, userinfo, end-session and the provider's RPCs, per rate-limit window. |
+| `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP` | `30` | Per-address budget of the token endpoint. |
+
+A zero budget selects the default; a negative one refuses boot.
+
+The project section `oidc_provider` takes `enabled` (default `false`),
+`sign_in_max_age_seconds` (default 300, 60–3600) and
+`max_access_token_seconds` (default 3600, 60–86400). `AdminDescribeProjectSettings`
+describes them. Changing the section does not revoke delegated non-human
+identity grants.
+
+### New routes
+
+These are served on the issuer only when the provider is on:
+
+- `/.well-known/openid-configuration`
+- `/oidc/authorize`
+- `/oidc/token`
+- `/oidc/userinfo`
+- `/oidc/end-session`
+- the hosted pages `/auth/oidc` and `/auth/oidc/signed-out`
+
+Keys are the existing `/.well-known/jwks.json`.
+
+### New RPCs
+
+All additive:
+
+- The hosted page calls `GetOIDCAuthorization` and `DecideOIDCAuthorization`.
+- The operator's calls are `AdminCreateOIDCClient`, `AdminGetOIDCClient`,
+  `AdminListOIDCClients`, `AdminUpdateOIDCClient` and
+  `AdminRotateOIDCClientSecret`.
+- The console's calls are `CreateProjectOIDCClient`, `GetProjectOIDCClient`,
+  `ListProjectOIDCClients`, `UpdateProjectOIDCClient` and
+  `RotateProjectOIDCClientSecret`.
+
+### New audit events
+
+`oidc_client_created`, `oidc_client_updated`, `oidc_client_secret_rotated`,
+`oidc_authorization_decided`, `oidc_authorization_refused`,
+`oidc_token_issued`, `oidc_code_reused`, `oidc_client_authentication_failed`
+and `oidc_session_ended`.
+
+### Behaviour to know
+
+- A human signs in on every authorization: v6.1 keeps no browser session at
+  the identity origin, so `prompt=none` always answers `login_required`.
+- No refresh token is issued. `offline_access` is ignored. An application
+  that ties its session to the access token, as Grafana does, asks the human
+  to sign in again when it expires: set the client's `access_token_seconds`
+  to the session length you want.
+- The hosted sign-in page offers password with a second factor, social
+  sign-in and CAPTCHA, not passkeys.
+- An access token is checked against the human's session on every userinfo
+  call. Ending the session, editing or disabling the client, or a reused
+  code ends it at once.
+
+### Migration
+
+Postgres `0085_add_oidc_provider` (schema 85) and SQLite `0041_add_oidc_provider`
+make these changes:
+
+- They create `oidc_clients`, `oidc_authorizations` and `oidc_consents`.
+  Postgres puts all three under forced row-level security.
+- They add the `oidc_provider` section to the settings whose change does not
+  revoke delegated grants. In Postgres that is
+  `non_human_identity_delegation_authority_settings`; in SQLite it is the
+  `non_human_identity_delegation_project_policy` trigger.
+
+The tables are new and empty, and the migration holds only a short lock.
+
+Rolling back drops every client, consent and authorization, and restores the
+settings list as 0082 (Postgres) and 0040 (SQLite) wrote it. Applications
+registered with the provider must then be registered again: their client ids
+and secrets are gone.
+
 ## Next — v6.0.0: non-human identities sign in by themselves
 
 v6.0.0 brings Postgres migrations `0079` through `0084` (schema 84) and

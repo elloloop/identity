@@ -1,0 +1,406 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Single sign-on (OpenID Connect)">
+  <h1>Single sign-on (OpenID Connect)</h1>
+  <p>
+    A project can be an OpenID Connect provider for the applications it
+    registers. An application such as Grafana or Gitea then signs people in
+    with their account in the project, and can map their roles from the
+    project's groups, their project role and their tenants. The provider is
+    off by default. The design is
+    <a href="https://github.com/elloloop/identity/blob/main/docs/adr/0026-openid-connect-provider.md">ADR-0026</a>.
+  </p>
+  <p>
+    Only a human signs in this way. A non-human identity, an anonymous
+    account and a delegated token are refused. For a non-human identity
+    acting for a human, see
+    <a href="/identity/docs/auth/non-human-identity-delegation">delegated access</a>.
+  </p>
+
+  <h2 id="enable">Turn it on</h2>
+  <ol>
+    <li>
+      Set <code>GATEWAY_OIDC_PROVIDER_ENABLED=true</code>. It requires
+      <code>GATEWAY_REVOCATION_MODE=session</code>, since every sign-in to an
+      application is bound to the human's session. It also requires
+      <code>GATEWAY_JWT_ISSUER</code> to be an HTTPS origin without a path,
+      query, fragment or trailing slash. The server refuses to start
+      otherwise.
+    </li>
+    <li>
+      Turn it on for each project that serves it, with
+      <code>oidc_provider.enabled</code> in the project's settings. The
+      default project, which has no settings of its own, follows the server
+      switch.
+    </li>
+    <li>
+      Give the project a primary auth domain. Its issuer is
+      <code>https://</code> and that domain; the default project without one
+      uses <code>GATEWAY_JWT_ISSUER</code>. The issuer is never taken from
+      the request. An application must use the issuer exactly, so it fetches
+      discovery from the primary auth domain.
+    </li>
+    <li>
+      For social sign-in on the hosted page, let
+      <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> admit
+      <code>https://&lt;issuer host&gt;/auth/oidc</code>.
+    </li>
+  </ol>
+  <p>The project settings, with their defaults:</p>
+  <table>
+    <thead>
+      <tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">What it does</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>oidc_provider.enabled</code></td>
+        <td>false</td>
+        <td>Serves discovery and the endpoints below for the project.</td>
+      </tr>
+      <tr>
+        <td><code>oidc_provider.sign_in_max_age_seconds</code></td>
+        <td>300</td>
+        <td>How recently, 60 to 3600 seconds, a human must have signed in for an application to be signed in to. A request's <code>max_age</code> can only shorten it.</td>
+      </tr>
+      <tr>
+        <td><code>oidc_provider.max_access_token_seconds</code></td>
+        <td>3600</td>
+        <td>The longest, 60 to 86400 seconds, a client's access tokens may last.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 id="clients">Register an application</h2>
+  <p>
+    Each application is a client of one project. A project owner or admin
+    registers it in the project console. The operator uses the
+    <code>Admin*OIDCClient*</code> calls with the admin secret or a platform
+    admin's token. Clients can be registered as soon as the server switch is
+    on, before the project serves the provider.
+  </p>
+  <ul>
+    <li>
+      <strong>Type.</strong> A <em>confidential</em> client, such as a
+      server-side application, authenticates with a secret by
+      <code>client_secret_basic</code> or <code>client_secret_post</code>. A
+      <em>public</em> client holds no secret and must use PKCE.
+    </li>
+    <li>
+      <strong>Redirect URIs</strong> are matched exactly: HTTPS, or HTTP on
+      <code>127.0.0.1</code> or <code>[::1]</code>, with no fragment or
+      wildcard. Post-logout redirect URIs follow the same rules.
+    </li>
+    <li>
+      <strong>Scopes</strong> are those the client may ask for:
+      <code>openid</code> (required), <code>profile</code>,
+      <code>email</code>, <code>groups</code> and <code>roles</code>.
+    </li>
+    <li>
+      <strong>Require PKCE</strong> refuses a request without an S256
+      challenge. It is always on for a public client. Turn it on for a
+      confidential client that supports PKCE.
+    </li>
+    <li>
+      <strong>Require consent</strong> shows the human what the application
+      asks for, once per client revision. Leave it off only for the project's
+      own applications.
+    </li>
+    <li>
+      <strong>Lifetimes.</strong> Access tokens last 3600 seconds unless set,
+      up to the project's ceiling. ID tokens last 300 seconds, at most 3600.
+    </li>
+  </ul>
+  <p>
+    The server generates the client id (<code>oidc_…</code>) and, for a
+    confidential client, the secret (<code>oidcs_…</code>). The secret is
+    shown once, when it is created or rotated, and only its SHA-256 digest is
+    kept. Rotating it ends the old one at once. Every change to a client asks
+    every human for consent again and ends the access tokens issued before
+    it. Disabling a client refuses its requests and ends its tokens. A
+    project holds at most 100 clients.
+  </p>
+  <Code code={`curl -sS https://id.example.com/identity.v1.IdentityService/AdminCreateOIDCClient \\
+  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "projectId": "acme",
+    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+    "settings": {
+      "name": "Acme dashboards",
+      "redirectUris": ["https://grafana.example.com/login/generic_oauth"],
+      "postLogoutRedirectUris": ["https://grafana.example.com/login"],
+      "scopes": ["openid", "profile", "email", "groups", "roles"],
+      "requirePkce": true,
+      "requireConsent": false
+    }
+  }'`} lang="bash" />
+  <Code code={`{
+  "client": {
+    "clientId": "oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4",
+    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+    "settings": { "name": "Acme dashboards", "accessTokenSeconds": "3600", "idTokenSeconds": "300" },
+    "revision": "1"
+  },
+  "clientSecret": "oidcs_EXAMPLEONLYNOTAREALSECRET"
+}`} lang="json" />
+  <p>
+    <code>AdminUpdateOIDCClient</code> replaces a client's settings and names
+    the revision it read; <code>AdminRotateOIDCClientSecret</code> issues a new
+    secret. The console calls are <code>CreateProjectOIDCClient</code>,
+    <code>UpdateProjectOIDCClient</code> and
+    <code>RotateProjectOIDCClientSecret</code>. A change made there needs a
+    recent sign-in.
+  </p>
+
+  <h2 id="endpoints">Endpoints</h2>
+  <table>
+    <thead>
+      <tr><th scope="col">Endpoint</th><th scope="col">Path on the issuer</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Discovery</td><td><code>/.well-known/openid-configuration</code></td></tr>
+      <tr><td>Authorization</td><td><code>/oidc/authorize</code> (GET or form POST)</td></tr>
+      <tr><td>Token</td><td><code>/oidc/token</code> (form POST)</td></tr>
+      <tr><td>Userinfo</td><td><code>/oidc/userinfo</code> (GET or POST, bearer token)</td></tr>
+      <tr><td>End session</td><td><code>/oidc/end-session</code></td></tr>
+      <tr><td>Keys</td><td><code>/.well-known/jwks.json</code>, the service's own signing keys</td></tr>
+    </tbody>
+  </table>
+  <p>
+    The provider supports the authorization code flow only. It answers in
+    <code>query</code> mode, with an <code>iss</code> parameter on every
+    answer (RFC 9207). It accepts S256 PKCE, signs ID tokens with RS256, and
+    supports <code>prompt</code> values <code>none</code>,
+    <code>login</code>, <code>consent</code> and <code>select_account</code>.
+    It issues no refresh tokens and ignores <code>offline_access</code>.
+    Request objects are refused.
+  </p>
+
+  <h2 id="claims">Scopes and claims</h2>
+  <table>
+    <thead>
+      <tr><th scope="col">Scope</th><th scope="col">Claims</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>openid</code></td><td><code>sub</code>, the account's id</td></tr>
+      <tr><td><code>profile</code></td><td><code>name</code>, <code>preferred_username</code> (the username, when there is one), <code>picture</code>, <code>updated_at</code></td></tr>
+      <tr><td><code>email</code></td><td><code>email</code>, <code>email_verified</code>, when the account has an email</td></tr>
+      <tr><td><code>groups</code></td><td><code>groups</code>: the sorted names of the project groups the human belongs to</td></tr>
+      <tr><td><code>roles</code></td><td><code>role</code>: the human's project role. <code>tenants</code>: each tenant they may act in, with their role there</td></tr>
+    </tbody>
+  </table>
+  <p>Userinfo for a human granted every scope:</p>
+  <Code code={`{
+  "sub": "u_2f9c1e7a",
+  "name": "Alex Doe",
+  "preferred_username": "alex",
+  "updated_at": 1796083200,
+  "email": "alex@example.com",
+  "email_verified": true,
+  "groups": ["dashboards-admins", "on-call"],
+  "role": "member",
+  "tenants": [
+    { "id": "t_acme_eu", "name": "Acme EU", "role": "admin" }
+  ]
+}`} lang="json" />
+  <p>
+    Claims are read again on every userinfo call. A list with no entries is
+    <code>[]</code>. The ID token carries the same claims, plus
+    <code>iss</code>, <code>aud</code> and <code>azp</code> (both the client's
+    id), <code>iat</code>, <code>exp</code>, <code>auth_time</code>,
+    <code>nonce</code> when the request had one, <code>at_hash</code>,
+    <code>sid</code>, and <code>purpose</code>. Relying parties ignore
+    <code>purpose</code>; it stops an ID token from ever being accepted as one
+    of this service's access tokens.
+  </p>
+
+  <h2 id="grafana">Grafana</h2>
+  <p>
+    Register a confidential client with the redirect URI
+    <code>https://grafana.example.com/login/generic_oauth</code>, the
+    post-logout URI <code>https://grafana.example.com/login</code>, every
+    scope, and PKCE required. Then, in <code>grafana.ini</code>:
+  </p>
+  <Code code={`[auth.generic_oauth]
+enabled = true
+name = Acme
+client_id = oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4
+client_secret = $__env{ACME_OIDC_CLIENT_SECRET}
+scopes = openid profile email groups roles
+auth_url = https://id.example.com/oidc/authorize
+token_url = https://id.example.com/oidc/token
+api_url = https://id.example.com/oidc/userinfo
+validate_id_token = true
+jwk_set_url = https://id.example.com/.well-known/jwks.json
+use_pkce = true
+login_attribute_path = preferred_username || email
+email_attribute_path = email
+name_attribute_path = name
+groups_attribute_path = groups
+role_attribute_path = contains(groups[*], 'dashboards-admins') && 'Admin' || role == 'admin' && 'Editor' || 'Viewer'
+role_attribute_strict = true
+signout_redirect_url = https://id.example.com/oidc/end-session?client_id=oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4&post_logout_redirect_uri=https%3A%2F%2Fgrafana.example.com%2Flogin`} lang="ini" />
+  <p>
+    <code>validate_id_token</code> and <code>jwk_set_url</code> make Grafana
+    verify the ID token's signature; without them it reads the claims
+    unverified. <code>jwk_set_url</code> is the <code>jwks_uri</code> the
+    discovery document advertises: the issuer followed by
+    <code>/.well-known/jwks.json</code>. <code>scopes</code> may be separated
+    by spaces or commas, and <code>$__env{'{'}…{'}'}</code> reads the secret from
+    Grafana's environment.
+  </p>
+  <p>
+    A tenant role works too, for example
+    <code>contains(tenants[?role=='admin'].id, 't_acme_eu') &amp;&amp; 'Admin' || 'Viewer'</code>.
+  </p>
+  <p>
+    The provider issues no refresh token, so leave
+    <code>use_refresh_token</code> unset. Grafana's session then follows the
+    access token's lifetime: when the token expires, the human signs in
+    again. Set the client's <code>access_token_seconds</code> to how long a
+    Grafana session should last, up to the project's
+    <code>oidc_provider.max_access_token_seconds</code>. The token still
+    ends at once if the human's session or the client does.
+  </p>
+
+  <h2 id="gitea">Gitea</h2>
+  <p>
+    Register Gitea as a confidential client with PKCE not required, since
+    Gitea does not send a PKCE challenge. Its redirect URI is
+    <code>{'{'}ROOT_URL{'}'}/user/oauth2/{'{'}Authentication Name{'}'}/callback</code>,
+    for example
+    <code>https://git.example.com/user/oauth2/acme/callback</code>, with the
+    authentication name spelled exactly as you register the source below:
+    the provider matches redirect URIs exactly. Gitea needs the
+    <code>email</code> scope, and adds <code>openid</code> itself.
+  </p>
+  <p>
+    In <em>Site Administration → Identity &amp; Access → Authentication
+    Sources</em>, add an <em>OAuth2</em> source with the provider
+    <em>OpenID Connect</em>. Set the auto-discovery URL to
+    <code>https://id.example.com/.well-known/openid-configuration</code>, set
+    the client id and secret, and add the scopes <code>profile email
+    groups</code>. The claim name for groups is <code>groups</code>. Or, from
+    the command line, after confirming the <code>--provider</code> value for
+    OpenID Connect with <code>gitea admin auth add-oauth --help</code> on
+    your version:
+  </p>
+  <Code code={`gitea admin auth add-oauth \\
+  --name acme \\
+  --provider openidConnect \\
+  --auto-discover-url https://id.example.com/.well-known/openid-configuration \\
+  --key oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4 \\
+  --secret "$ACME_OIDC_CLIENT_SECRET" \\
+  --scopes profile --scopes email --scopes groups \\
+  --group-claim-name groups \\
+  --admin-group git-admins`} lang="bash" />
+
+  <h2 id="sign-in">How a sign-in goes</h2>
+  <ol>
+    <li>
+      The application sends the browser to <code>/oidc/authorize</code>. The
+      provider checks the client and its exact <code>redirect_uri</code>
+      first. Until both hold, it shows an error and redirects nowhere.
+    </li>
+    <li>
+      It judges the rest of the request, stores it, and sends the browser to
+      the hosted page <code>/auth/oidc</code>.
+    </li>
+    <li>
+      The human signs in there: password with their second factor, or the
+      project's social providers. The page keeps the session in memory only.
+      The provider admits a human whose session is still held, whose sign-in
+      is recent enough, and whom the project's sign-in rules admit.
+    </li>
+    <li>
+      When the client requires consent, the page shows the application and
+      what it asks for. Consent is remembered for the client's current
+      revision and those scopes.
+    </li>
+    <li>
+      The provider builds the redirect: a code valid for one minute, with
+      <code>state</code> and <code>iss</code>. The application redeems it at
+      <code>/oidc/token</code> for an ID token and an access token.
+    </li>
+  </ol>
+  <p>
+    v6.1 keeps no browser session at the identity origin, so the human signs
+    in on every authorization, and <code>prompt=none</code> always answers
+    <code>login_required</code>. A session cookie that signs a human in to
+    several applications at once is planned.
+  </p>
+
+  <h2 id="logout">Logout</h2>
+  <p>
+    Send the browser to <code>/oidc/end-session</code> with
+    <code>id_token_hint</code> (the ID token the application holds; it may
+    have expired), and optionally <code>client_id</code>,
+    <code>post_logout_redirect_uri</code> and <code>state</code>. The
+    provider ends the session the ID token names, so every access token from
+    it stops working. It returns to <code>post_logout_redirect_uri</code>,
+    with <code>state</code>, only when the URI is registered for the client,
+    matched exactly. Otherwise it shows a signed-out page. Without an
+    <code>id_token_hint</code> nothing is ended.
+  </p>
+
+  <h2 id="security">Security</h2>
+  <ul>
+    <li>
+      A code is single-use and bound to its client, redirect and PKCE
+      challenge. A verifier presented for a code issued without a challenge
+      is refused. A spent code presented again, by anyone, ends the access
+      token it issued.
+    </li>
+    <li>
+      Access tokens are opaque and stored as digests. Userinfo accepts one
+      only while it is unexpired, its client is enabled and unchanged, and
+      the human and their session still stand. Ending the session, editing or
+      disabling the client, or suspending the account ends it at once.
+      Userinfo never reads a token from the URL.
+    </li>
+    <li>
+      Every answer is uncacheable and cannot be framed. The hosted page runs
+      only nonced scripts and submits no form.
+    </li>
+    <li>
+      <code>GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP</code> (default 30) bounds the
+      token endpoint per address and rate-limit window.
+      <code>GATEWAY_OIDC_PROVIDER_PER_IP</code> (default 60) bounds the other
+      endpoints and the provider's calls. Neither can be turned off.
+    </li>
+    <li>
+      Audit events: <code>oidc_client_created</code>,
+      <code>oidc_client_updated</code>, <code>oidc_client_secret_rotated</code>,
+      <code>oidc_authorization_decided</code>,
+      <code>oidc_authorization_refused</code>, <code>oidc_token_issued</code>,
+      <code>oidc_code_reused</code>,
+      <code>oidc_client_authentication_failed</code> and
+      <code>oidc_session_ended</code>.
+    </li>
+  </ul>
+
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <table>
+    <thead>
+      <tr><th scope="col">What you see</th><th scope="col">Why</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>404 on discovery or an endpoint</td><td>The server switch or the project's <code>oidc_provider.enabled</code> is off, or the project has no primary auth domain and is not the default project.</td></tr>
+      <tr><td>An error page instead of a redirect from <code>/oidc/authorize</code></td><td>The client id is unknown or disabled, or <code>redirect_uri</code> is not one it registered, character for character.</td></tr>
+      <tr><td><code>invalid_scope</code></td><td>The request lacks <code>openid</code>, or asks for a scope the client is not registered for.</td></tr>
+      <tr><td><code>invalid_request</code> about PKCE</td><td>The client requires PKCE and the request has no S256 challenge, or the method is not S256.</td></tr>
+      <tr><td><code>login_required</code></td><td>The request said <code>prompt=none</code>, which always needs a sign-in in v6.1.</td></tr>
+      <tr><td><code>access_denied</code></td><td>The human chose Deny.</td></tr>
+      <tr><td><code>invalid_client</code> (401)</td><td>The client is unknown or disabled, or its secret is wrong. A public client must send no secret.</td></tr>
+      <tr><td><code>invalid_grant</code></td><td>The code is unknown, expired or spent; or the client, <code>redirect_uri</code> or <code>code_verifier</code> does not match; or the human's session or standing ended.</td></tr>
+      <tr><td><code>unauthorized_client</code> for <code>refresh_token</code></td><td>No refresh tokens are issued.</td></tr>
+      <tr><td><code>invalid_token</code> (401) at userinfo</td><td>The access token expired, or was ended by a logout, a client change, a reused code or the human's account.</td></tr>
+      <tr><td>The page asks the human to sign in again</td><td>Their sign-in is older than <code>oidc_provider.sign_in_max_age_seconds</code> or the request's <code>max_age</code>.</td></tr>
+      <tr><td><code>invalid_request</code> from <code>/oidc/end-session</code></td><td>The <code>id_token_hint</code> is not an ID token of this issuer, or names another client than <code>client_id</code>.</td></tr>
+      <tr><td>429</td><td>The address went over its rate limit.</td></tr>
+    </tbody>
+  </table>
+</DocsLayout>
