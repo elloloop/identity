@@ -16,8 +16,10 @@ import (
 
 // selfNonHumanIdentity returns the caller's account when it is a non-human
 // identity, nil for any other caller.
+// A service built without a repository keeps no non-human identity, so it
+// finds none.
 func selfNonHumanIdentity(ctx context.Context, repo Repository, userID string) (*User, error) {
-	if userID == "" {
+	if userID == "" || repo == nil {
 		return nil, nil
 	}
 	u, err := repo.GetUser(ctx, userID)

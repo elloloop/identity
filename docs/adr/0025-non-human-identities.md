@@ -139,6 +139,13 @@ factor, read from the store.
   later change to the policy does not reach a session already open.
 - `RenewNonHumanIdentitySession` takes a new assertion that names the session
   in `sid`, is checked as a sign-in is, and returns a new access token.
+- A session in a tenant ends with the identity's membership of it: whatever
+  suspends or removes the member, or suspends or deletes the tenant, ends it
+  in the same transaction (triggers on the memberships and tenants), and a
+  renewal checks the membership again.
+- An identity's token is refused on a human's own calls that would attach a
+  sign-in method or an address to it, or change or end the account; its
+  owner, a project admin or the operator change it through the calls below.
 - Signing out and revoking sessions work as they do for a human: `Logout`,
   `RevokeSession`, `RevokeAllSessions` and `ListMySessions` serve the
   identity itself, and `ListNonHumanIdentitySessions` and
@@ -171,7 +178,32 @@ operator), and is refused for everyone unless the project's
 
 A non-human identity has authority over no other. It creates none, owns none,
 accepts no transfer, adds and revokes no key but by rotating its own, and is
-never a platform admin.
+never a platform admin. As a tenant's owner or admin it acts on human members
+as a human admin does, but on no non-human identity, and it never moves the
+tenant's ownership.
+
+**An admin role holds only while it is allowed.** While the project's
+`allow_admin_roles` is off, an identity acts as a member everywhere, in every
+check and in its tokens' role claim, whatever role is stored. The stored role
+is kept, and comes back when the setting does; nothing is written when it
+changes.
+
+**Nobody widens the reach of an identity above them.** Adding a key,
+transferring it or accepting it in a transfer, reactivating it, widening its
+networks and raising its role take a caller whose own role is at least the
+identity's, in the project and in each tenant where it is an admin, or the
+operator. A caller below it may still narrow it: revoke a key, end a session,
+suspend it.
+
+**A change needs a session no recovery hold binds**, as every change that
+outlasts a session does; reading does not.
+
+**The operator's calls are its own.** Every call that acts on an identity
+needs a verified token, except sign-in, renewal and rotation, which an
+assertion alone authenticates. The operator, who presents the admin secret or
+a platform admin's token, reaches the same controls through `Admin*` calls
+that name the project, run the same method through the same chokepoint, and
+are recorded with the platform admin, or "operator", as actor.
 
 ### 9. Owner and standing
 

@@ -86,6 +86,15 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 	return f
 }
 
+// identityDB is a graph DB holding the fixture's identity, for the
+// ProfileService calls that read an account from it.
+func (f *nhiFixture) identityDB() *errorDB {
+	db := newErrorDB()
+	db.addUserWithPassword(f.identity.ID, "", f.identity.Name, RoleMember, StatusActive, "")
+	db.nodes[f.identity.ID].Payload[ufKind] = UserKindAgent
+	return db
+}
+
 func (f *nhiFixture) session(t *testing.T, sid, userID string, secondFactor bool) {
 	t.Helper()
 	_, err := f.repo.CreateSession(context.Background(), &SessionRecord{SID: sid, UserID: userID, CreatedAtMs: f.now.UnixMilli(), SecondFactor: secondFactor})
@@ -589,7 +598,7 @@ func TestNonHumanIdentitySignIn_RateLimitedPerIdentityOnceSigned(t *testing.T) {
 
 func TestNonHumanIdentity_ManagesItsOwnSessions(t *testing.T) {
 	f := newNHIFixture(t)
-	profile := NewProfileService(f.repo, nil, "", f.svc.audit, zap.NewNop())
+	profile := NewProfileService(f.repo, f.identityDB(), "", f.svc.audit, zap.NewNop())
 	k := newNHIKey(t, false)
 	f.enroll(t, k)
 	first, second := f.signIn(t, k), f.signIn(t, k)
@@ -615,8 +624,8 @@ func TestNonHumanIdentity_RefusedOnAHumansOwnCalls(t *testing.T) {
 	assert.ErrorIs(t, f.svc.RequestEmailChange(f.ctx, self, signIn, "nhi@example.com", ""), ErrAgentCredential, "email change")
 	_, err = f.svc.SetAccountMarket(f.ctx, self, "US")
 	assert.ErrorIs(t, err, ErrAgentCredential, "market")
-	profile := NewProfileService(f.repo, nil, "", f.svc.audit, zap.NewNop())
-	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "", "a-new-password-1"), ErrAgentCredential, "password")
+	profile := NewProfileService(f.repo, f.identityDB(), "", f.svc.audit, zap.NewNop())
+	assert.ErrorIs(t, profile.ChangePassword(f.ctx, self, signIn, "anything", "a-new-password-1"), ErrAgentCredential, "password")
 	_, err = profile.DeleteMyAccount(f.ctx, self, signIn, "")
 	assert.ErrorIs(t, err, ErrAgentCredential, "self-deletion")
 	_, err = profile.UpdateProfile(f.ctx, self, "renamed", "")
