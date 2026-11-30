@@ -328,6 +328,13 @@ type Repository interface {
 	// returns the existing subject after rechecking current caller/owner authority.
 	CreateAgent(ctx context.Context, request AgentCreation) (*User, bool, error)
 
+	// InvalidateCallerAgentCreations ends the replay of every receipt callerID
+	// holds in the project, as a lifecycle change to an account does for the
+	// receipts it holds. A caller with no account in the project, a console
+	// account (AgentCreation.WithoutAccount), has no lifecycle there to do it:
+	// the end of its membership calls this.
+	InvalidateCallerAgentCreations(ctx context.Context, callerID string) error
+
 	// WithProject returns a Repository bound to projectID (its storage
 	// shard): every read and write through it carries that project's
 	// `WHERE project_id = $1` boundary. It is part of the interface, not an

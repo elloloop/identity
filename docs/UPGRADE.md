@@ -104,6 +104,48 @@ memberships. There is no refresh token: it renews with a new signature.
 - **User fields** on a non-human identity: `allowed_networks`,
   `unowned_since` and `last_active_at`.
 
+### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
+
+A member of a project manages its non-human identities from the console:
+sixteen RPCs (`ListProjectNonHumanIdentities` and the fifteen that follow it
+in `proto/identity/v1/identity.proto`) and a switch on the Users page. They
+call the same service methods as the owner's and the operator's RPCs, so
+there is one authorization for all three.
+
+- **New setting.** `console.owner_non_human_identity_actions` in the
+  developer project's config lists what a member may do: `create`, `update`,
+  `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`,
+  `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. Unset
+  selects every action except `delete`. It is a list of its own so a host can
+  let members manage users and keep them away from service credentials.
+- **Adding a key** needs a console session that proved a second factor, and a
+  sign-in within the stricter of `console.reauthentication_max_age_seconds`
+  and the project's `non_human_identities.enrollment_reauth_max_age_seconds`.
+  A console account without a second factor is refused with
+  `second_factor_required`.
+- **On by default for owners.** Where the server enables non-human
+  identities (`GATEWAY_AGENTS_ENABLED`), every owner of a project gets every
+  one of the actions above except `delete` in its console until the host
+  narrows the list. To keep owners away from service credentials, set
+  `console.owner_non_human_identity_actions` in the developer project's
+  config to the actions to allow, or to `[]` for none.
+- **A console member's creation is re-checked in the write**, and a session
+  past a refresh token's life no longer enrolls a key, for a console member or
+  a person of the project: a session record carries no expiry, so it is held
+  to the life its grants are.
+- **Roles.** An identity's `User.effective_role` is the role it acts with in
+  the project, filled on every identity a console RPC answers with. The page
+  shows a held admin role the project does not allow as `admin (inactive)`.
+- **Idempotent creation.** A creation's `client_request_id` is the caller's
+  own: the console account that made it (`console:<account id>`), or, for the
+  operator, `operator:<platform admin id>` or `operator:admin-secret`. Two
+  callers that reuse an id each create an identity; neither is handed the
+  other's. A receipt the operator stored under the earlier shared caller is
+  not replayed by a retry; it creates once more.
+- **Nothing to do** for a server that does not set the new list. While
+  `GATEWAY_AGENTS_ENABLED` is off, every one of the RPCs is refused, as the
+  owner's and the operator's are.
+
 ### Removed: agent machines (migration `0080_remove_agent_machines`, schema 80; SQLite `0039`; **breaking for a deployment that sets `GATEWAY_AGENT_MACHINE_ENABLED` or `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`: both settings are removed and refuse boot, nine RPCs leave `IdentityService`, the `agent_machine` grant type is refused, and every registered machine and the delegations it held are dropped**; delegated OAuth is unchanged)
 
 For a server that never set `GATEWAY_AGENT_MACHINE_ENABLED`, the migration

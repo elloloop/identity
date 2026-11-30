@@ -60,9 +60,10 @@ func (s *AdminService) ListUsers(
 	return s.listAccounts(ctx, statusFilter, search, cursor, limit, kinds)
 }
 
-// listAccounts is one page of the request's project's accounts, filtered by
-// status and by a substring of the email, name or username, with the cursor
-// of the next page and the number of accounts that match.
+// listAccounts is one page of the request's project's accounts of the given
+// kinds, filtered by status and by a substring of the email, name or
+// username, with the cursor of the next page and the number of accounts that
+// match.
 func (s *AdminService) listAccounts(
 	ctx context.Context, statusFilter, search, cursor string, limit int, kinds UserKinds,
 ) ([]*User, string, int, error) {

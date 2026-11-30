@@ -77,3 +77,8 @@ func (r *sqliteRepository) CreateAgent(ctx context.Context, request service.Agen
 	agent.ID = id
 	return &agent, true, nil
 }
+
+func (r *sqliteRepository) InvalidateCallerAgentCreations(ctx context.Context, callerID string) error {
+	_, err := r.db.Exec(ctx, `UPDATE agent_creation_receipts SET invalidated=true WHERE project_id=$1 AND caller_id=$2`, r.projectID, callerID)
+	return err
+}

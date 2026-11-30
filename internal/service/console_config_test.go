@@ -74,6 +74,37 @@ func TestConsoleConfig_SetValues(t *testing.T) {
 	}
 }
 
+// Delete is the one identity action left out by default, and the identity
+// actions are a list of their own: setting owner_user_actions leaves them
+// alone, and the reverse.
+func TestConsoleConfig_NonHumanIdentityActions(t *testing.T) {
+	c, err := parseConsole(t, `{}`)
+	if err != nil {
+		t.Fatalf("ParseProjectConfig: %v", err)
+	}
+	for _, action := range nonHumanIdentityActions {
+		if got, want := c.allowsNonHumanIdentityAction(action), action != NonHumanIdentityActionDelete; got != want {
+			t.Errorf("default: allowsNonHumanIdentityAction(%s) = %v, want %v", action, got, want)
+		}
+	}
+	if len(c.allowedNonHumanIdentityActions()) != len(nonHumanIdentityActions)-1 {
+		t.Errorf("default allowed = %v", c.allowedNonHumanIdentityActions())
+	}
+
+	c, err = parseConsole(t, `{"owner_user_actions": ["delete"], "owner_non_human_identity_actions": ["add_key"]}`)
+	if err != nil {
+		t.Fatalf("ParseProjectConfig: %v", err)
+	}
+	if !reflect.DeepEqual(c.allowedNonHumanIdentityActions(), []string{NonHumanIdentityActionAddKey}) || !c.allowsUserAction(OwnerUserActionDelete) {
+		t.Errorf("the two lists are not independent: identities %v, users %v", c.allowedNonHumanIdentityActions(), c.allowedUserActions())
+	}
+
+	c, err = parseConsole(t, `{"owner_non_human_identity_actions": []}`)
+	if err != nil || len(c.allowedNonHumanIdentityActions()) != 0 {
+		t.Errorf("an empty list allows %v (err %v), want nothing", c.allowedNonHumanIdentityActions(), err)
+	}
+}
+
 // An empty list is a choice, not an unset one: it allows nothing.
 func TestConsoleConfig_EmptyListsAllowNothing(t *testing.T) {
 	c, err := parseConsole(t, `{"owner_admission": [], "owner_user_actions": [], "owner_editable_settings": []}`)
@@ -116,6 +147,9 @@ func TestConsoleConfig_Validation(t *testing.T) {
 		"every user action":               {`{"owner_user_actions": ["invite", "deactivate", "reactivate", "send_password_reset", "set_role", "delete"]}`, ""},
 		"unknown user action":             {`{"owner_user_actions": ["set_password"]}`, "console.owner_user_actions"},
 		"user action twice":               {`{"owner_user_actions": ["delete", "delete"]}`, "more than once"},
+		"every identity action":           {`{"owner_non_human_identity_actions": ["create", "update", "deactivate", "reactivate", "delete", "transfer", "add_key", "revoke_key", "revoke_sessions", "set_role", "set_allowed_networks", "suspend_all"]}`, ""},
+		"unknown identity action":         {`{"owner_non_human_identity_actions": ["rotate_key"]}`, "console.owner_non_human_identity_actions"},
+		"identity action twice":           {`{"owner_non_human_identity_actions": ["add_key", "add_key"]}`, "more than once"},
 		"a section members get":           {`{"owner_editable_settings": ["access", "branding", "passkey", "products", "phone", "email_delivery"]}`, ""},
 		"unknown section":                 {`{"owner_editable_settings": ["acess"]}`, "console.owner_editable_settings"},
 		"section twice":                   {`{"owner_editable_settings": ["access", "access"]}`, "more than once"},

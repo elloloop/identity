@@ -448,3 +448,43 @@ func TestConsoleScriptSpeaksTheServersWords(t *testing.T) {
 		}
 	}
 }
+
+// The page asks for each of a project's non-human identity actions by the
+// word the server lists it as, and calls every RPC that takes one; a word the
+// server renamed, or an RPC left unused, would leave a button that does
+// nothing or a refusal the page cannot explain.
+func TestConsoleScriptSpeaksTheNonHumanIdentityActions(t *testing.T) {
+	script := servedConsole(t).script
+	for _, action := range []string{
+		service.NonHumanIdentityActionCreate, service.NonHumanIdentityActionUpdate, service.NonHumanIdentityActionDeactivate,
+		service.NonHumanIdentityActionReactivate, service.NonHumanIdentityActionDelete, service.NonHumanIdentityActionTransfer,
+		service.NonHumanIdentityActionAddKey, service.NonHumanIdentityActionRevokeKey, service.NonHumanIdentityActionRevokeSessions,
+		service.NonHumanIdentityActionSetRole, service.NonHumanIdentityActionSetAllowedNetwork, service.NonHumanIdentityActionSuspendAll,
+	} {
+		if !strings.Contains(script, "'"+action+"'") {
+			t.Errorf("the script does not offer the action %q", action)
+		}
+	}
+	for _, method := range []string{
+		"ListProjectNonHumanIdentities", "CreateProjectNonHumanIdentity", "UpdateProjectNonHumanIdentity",
+		"DeactivateProjectNonHumanIdentity", "ReactivateProjectNonHumanIdentity", "DeleteProjectNonHumanIdentity",
+		"TransferProjectNonHumanIdentity", "AddProjectNonHumanIdentityKey", "ListProjectNonHumanIdentityKeys",
+		"RevokeProjectNonHumanIdentityKey", "ListProjectNonHumanIdentitySessions", "RevokeProjectNonHumanIdentitySessions",
+		"SetProjectNonHumanIdentityRole", "SetProjectNonHumanIdentityAllowedNetworks", "SuspendProjectNonHumanIdentities",
+	} {
+		if !strings.Contains(script, "'"+method+"'") {
+			t.Errorf("the script never calls %s", method)
+		}
+	}
+}
+
+// A private key never leaves the page: it is refused where it is pasted, and
+// the page says to paste the public half only.
+func TestConsoleScriptRefusesAPrivateKey(t *testing.T) {
+	script := servedConsole(t).script
+	for _, want := range []string{"PRIVATE KEY", "paste only the public half"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the script does not say %q", want)
+		}
+	}
+}

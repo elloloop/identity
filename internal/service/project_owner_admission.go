@@ -384,6 +384,9 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 		return err
 	}
 	if userID != "" {
+		if err := s.endCreationReceipts(ctx, project.ID, userID); err != nil {
+			return err
+		}
 		removed, err := s.members.RemoveProjectMember(devCtx, project.ID, userID)
 		if err != nil {
 			return err
@@ -407,6 +410,23 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 		audit.WithTarget(withdrawn.UserID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"project_id": project.ID, "admission_id": withdrawn.ID, "method": withdrawn.Method}))
 	return nil
+}
+
+// endCreationReceipts ends the replay of the creations accountID made in
+// projectID as a console member (AgentCreation.WithoutAccount): nothing in the
+// project's own store changes when the membership ends, so nothing there would
+// end them. It runs before the membership ends, so a failure leaves the member
+// in place and the call can be repeated; the receipts of a member who stays
+// only stop replaying.
+func (s *ProjectConsoleService) endCreationReceipts(ctx context.Context, projectID, accountID string) error {
+	if s.nonHumanIdentities == nil {
+		return nil
+	}
+	projectCtx, err := s.projectContext(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	return s.nonHumanIdentities.EndConsoleCreations(projectCtx, accountID)
 }
 
 // auditOwnerPending records an appointment that waits on the person. The

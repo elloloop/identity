@@ -3656,6 +3656,126 @@ message SetProjectUserRoleResponse {
   ProjectUser user = 1;
 }
 
+// ─── Project non-human identities (console) ───────────────────────────
+//
+// A project's members manage its non-human identities through the same
+// service methods, and the same authorization chokepoint, as the identity's
+// owner and the operator do. Each request names the project and wraps the
+// request the identity's own RPC takes, and each answers with that RPC's
+// response, so a client reads an identity the same way wherever it asked.
+
+message ListProjectNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // search keeps the identities whose name contains it, without regard to
+  // case. Empty lists every identity.
+  string search = 2;
+  // cursor is ListProjectNonHumanIdentitiesResponse.next_cursor of the page
+  // before; empty for the first page.
+  string cursor = 3;
+  // limit is the page size: 50 when unset, 100 at most.
+  int32 limit = 4;
+}
+
+message ListProjectNonHumanIdentitiesResponse {
+  // non_human_identities carry their state (allowed networks, last
+  // activity), and never anything that signs them in.
+  repeated User non_human_identities = 1;
+  // next_cursor is empty on the last page.
+  string next_cursor = 2;
+  // total_count is how many identities match search, across every page.
+  int32 total_count = 3;
+  // allowed_actions are the actions the developer project's
+  // console.owner_non_human_identity_actions lets the caller take: any of
+  // "create", "update", "deactivate", "reactivate", "delete", "transfer",
+  // "add_key", "revoke_key", "revoke_sessions", "set_role",
+  // "set_allowed_networks" and "suspend_all". Each still needs a recent
+  // sign-in when it is taken.
+  repeated string allowed_actions = 4;
+}
+
+message GetProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  string non_human_identity_id = 2;
+}
+
+message GetProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message CreateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  // request.owner_user_id is required: the console account owns nothing in
+  // the project, so it names the human of the project the identity acts for.
+  CreateAgentRequest request = 2;
+}
+
+message UpdateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  UpdateAgentRequest request = 2;
+}
+
+message DeactivateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  DeactivateAgentRequest request = 2;
+}
+
+message ReactivateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  ReactivateAgentRequest request = 2;
+}
+
+message DeleteProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  DeleteAgentRequest request = 2;
+}
+
+message TransferProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  TransferAgentRequest request = 2;
+}
+
+message AddProjectNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  AddNonHumanIdentityKeyRequest request = 2;
+}
+
+message ListProjectNonHumanIdentityKeysRequest {
+  string project_id = 1;
+  ListNonHumanIdentityKeysRequest request = 2;
+}
+
+message RevokeProjectNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentityKeyRequest request = 2;
+}
+
+message ListProjectNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  ListNonHumanIdentitySessionsRequest request = 2;
+}
+
+message RevokeProjectNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentitySessionsRequest request = 2;
+}
+
+message SetProjectNonHumanIdentityRoleRequest {
+  string project_id = 1;
+  SetNonHumanIdentityRoleRequest request = 2;
+}
+
+message SetProjectNonHumanIdentityAllowedNetworksRequest {
+  string project_id = 1;
+  SetNonHumanIdentityAllowedNetworksRequest request = 2;
+}
+
+message SuspendProjectNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // request.scope is the project or one owner; the console does not suspend
+  // a tenant's identities (INVALID_ARGUMENT).
+  SuspendNonHumanIdentitiesRequest request = 2;
+}
+
 // ─── Project members (admin) ──────────────────────────────────────────
 //
 // An operator appoints, lists and removes the console accounts that manage a
@@ -5572,6 +5692,79 @@ service IdentityService {
   // "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
   // admin, member or guest, and for an agent account.
   rpc SetProjectUserRole(SetProjectUserRoleRequest) returns (SetProjectUserRoleResponse);
+
+  // A project's members manage its non-human identities with the sixteen
+  // RPCs below, through the same service methods, and the same
+  // authorization chokepoint, as the identity's owner and the operator. Each
+  // names a project and is refused as GetProjectSettings is for one the
+  // caller is not a member of; a member acts as a project admin, so an id
+  // that is not a non-human identity of that project is NOT_FOUND. The
+  // three that read need nothing more. The thirteen that act are each
+  // refused with FAILED_PRECONDITION unless their action is listed in the
+  // developer project's console.owner_non_human_identity_actions
+  // (`owner_action_disabled`), and unless the caller signed in within
+  // console.reauthentication_max_age_seconds (`reauthentication_required`).
+  // Each records its event in the audit log of the project acted on, with
+  // the console account as actor. UNIMPLEMENTED unless the identity service
+  // is wired; FAILED_PRECONDITION when non-human identities are off.
+  //
+  // ListProjectNonHumanIdentities pages through the project's non-human
+  // identities, people left out.
+  rpc ListProjectNonHumanIdentities(ListProjectNonHumanIdentitiesRequest) returns (ListProjectNonHumanIdentitiesResponse);
+  // GetProjectNonHumanIdentity reads one identity of the project.
+  rpc GetProjectNonHumanIdentity(GetProjectNonHumanIdentityRequest) returns (GetProjectNonHumanIdentityResponse);
+  // CreateProjectNonHumanIdentity creates an identity owned by an active
+  // human of the project (action "create"). request.owner_user_id is
+  // required. A retry key (client_request_id) is scoped to the project, and
+  // shared with the operator's and with every other member's: use a random
+  // one.
+  rpc CreateProjectNonHumanIdentity(CreateProjectNonHumanIdentityRequest) returns (CreateAgentResponse);
+  // UpdateProjectNonHumanIdentity replaces an identity's name and avatar
+  // (action "update").
+  rpc UpdateProjectNonHumanIdentity(UpdateProjectNonHumanIdentityRequest) returns (UpdateAgentResponse);
+  // DeactivateProjectNonHumanIdentity suspends an identity and ends its
+  // sessions (action "deactivate").
+  rpc DeactivateProjectNonHumanIdentity(DeactivateProjectNonHumanIdentityRequest) returns (DeactivateAgentResponse);
+  // ReactivateProjectNonHumanIdentity sets a suspended identity back to
+  // active (action "reactivate").
+  rpc ReactivateProjectNonHumanIdentity(ReactivateProjectNonHumanIdentityRequest) returns (ReactivateAgentResponse);
+  // DeleteProjectNonHumanIdentity erases an identity for good (action
+  // "delete", which a server lists only by choice).
+  rpc DeleteProjectNonHumanIdentity(DeleteProjectNonHumanIdentityRequest) returns (DeleteAgentResponse);
+  // TransferProjectNonHumanIdentity offers an identity to another human of
+  // the project, or gives an orphan to one at once (action "transfer").
+  rpc TransferProjectNonHumanIdentity(TransferProjectNonHumanIdentityRequest) returns (TransferAgentResponse);
+  // AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
+  // the one approval a human gives. On top of the checks every action has,
+  // the console session must have proved a second factor and the sign-in
+  // must be within the stricter of the console's window and the project's
+  // non_human_identities.enrollment_reauth_max_age_seconds
+  // (`reauthentication_required`, `second_factor_required`). The identity's
+  // owner is emailed that someone else added the key.
+  rpc AddProjectNonHumanIdentityKey(AddProjectNonHumanIdentityKeyRequest) returns (AddNonHumanIdentityKeyResponse);
+  // ListProjectNonHumanIdentityKeys lists an identity's keys.
+  rpc ListProjectNonHumanIdentityKeys(ListProjectNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse);
+  // RevokeProjectNonHumanIdentityKey revokes one key at once (action
+  // "revoke_key").
+  rpc RevokeProjectNonHumanIdentityKey(RevokeProjectNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
+  // ListProjectNonHumanIdentitySessions lists an identity's live sessions.
+  rpc ListProjectNonHumanIdentitySessions(ListProjectNonHumanIdentitySessionsRequest) returns (ListNonHumanIdentitySessionsResponse);
+  // RevokeProjectNonHumanIdentitySessions ends one session, or all of an
+  // identity's when session_id is empty (action "revoke_sessions").
+  rpc RevokeProjectNonHumanIdentitySessions(RevokeProjectNonHumanIdentitySessionsRequest) returns (RevokeNonHumanIdentitySessionsResponse);
+  // SetProjectNonHumanIdentityRole sets an identity's project role (action
+  // "set_role"). Nobody gives a role above their own: "admin" needs the
+  // project's non_human_identities.allow_admin_roles.
+  rpc SetProjectNonHumanIdentityRole(SetProjectNonHumanIdentityRoleRequest) returns (SetNonHumanIdentityRoleResponse);
+  // SetProjectNonHumanIdentityAllowedNetworks confines the networks an
+  // identity may sign in, renew and rotate from (action
+  // "set_allowed_networks"); none lets it call from anywhere.
+  rpc SetProjectNonHumanIdentityAllowedNetworks(SetProjectNonHumanIdentityAllowedNetworksRequest) returns (SetNonHumanIdentityAllowedNetworksResponse);
+  // SuspendProjectNonHumanIdentities is the kill switch: it suspends every
+  // identity of the project, or the ones one owner owns, and ends their
+  // sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
+  // a tenant's memberships are not the console's to cut.
+  rpc SuspendProjectNonHumanIdentities(SuspendProjectNonHumanIdentitiesRequest) returns (SuspendNonHumanIdentitiesResponse);
 
   // Project members. An operator decides who manages a project in the
   // console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED

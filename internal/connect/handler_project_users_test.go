@@ -379,14 +379,15 @@ func TestAdminProjectMemberRPCs(t *testing.T) {
 func TestConsoleErrors_Codes(t *testing.T) {
 	t.Parallel()
 	for err, want := range map[error]connect.Code{
-		service.ErrOwnerAdmissionDisabled:          connect.CodeFailedPrecondition,
-		service.ErrOwnerActionDisabled:             connect.CodeFailedPrecondition,
-		service.ErrIneligibleProjectOwner:          connect.CodeFailedPrecondition,
-		service.ErrOwnerHasAccount:                 connect.CodeFailedPrecondition,
-		service.ErrConsoleReauthenticationRequired: connect.CodeFailedPrecondition,
-		service.ErrPasswordResetUnavailable:        connect.CodeFailedPrecondition,
-		service.ErrSelfServiceProjectsDisabled:     connect.CodeFailedPrecondition,
-		service.ErrProjectCreationLimited:          connect.CodeResourceExhausted,
+		service.ErrOwnerAdmissionDisabled:              connect.CodeFailedPrecondition,
+		service.ErrOwnerActionDisabled:                 connect.CodeFailedPrecondition,
+		service.ErrOwnerNonHumanIdentityActionDisabled: connect.CodeFailedPrecondition,
+		service.ErrIneligibleProjectOwner:              connect.CodeFailedPrecondition,
+		service.ErrOwnerHasAccount:                     connect.CodeFailedPrecondition,
+		service.ErrConsoleReauthenticationRequired:     connect.CodeFailedPrecondition,
+		service.ErrPasswordResetUnavailable:            connect.CodeFailedPrecondition,
+		service.ErrSelfServiceProjectsDisabled:         connect.CodeFailedPrecondition,
+		service.ErrProjectCreationLimited:              connect.CodeResourceExhausted,
 	} {
 		assert.Equal(t, want, toConnectError(fmt.Errorf("wrapped: %w", err)).Code(), err.Error())
 	}

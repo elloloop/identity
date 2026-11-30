@@ -16,6 +16,13 @@ func (r *fakeRepo) CreateAgent(_ context.Context, request AgentCreation) (*User,
 	return request.ApplyToUsers(r.users, r.agentCreations, nextNodeID)
 }
 
+func (r *fakeRepo) InvalidateCallerAgentCreations(_ context.Context, callerID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	InvalidateAgentCreationReceipts(r.agentCreations, callerID)
+	return nil
+}
+
 func TestCreateAgentRetryNormalizesAndEmitsOnce(t *testing.T) {
 	f := newAgentFixture(t)
 	ctx := agentCapContext(1)

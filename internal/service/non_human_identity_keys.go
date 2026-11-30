@@ -98,14 +98,16 @@ func (s *AuthService) keyLifetime(ctx context.Context, expiresAt time.Time) (tim
 	return lifetime, nil
 }
 
-// requireEnrollmentSession holds a human's or a platform admin's key
-// enrollment to the one approval a human gives (ADR-0025, G2), beyond the
-// recovery hold every change is held to (admitNonHumanIdentityCaller): a
-// session the store still holds, a sign-in within the
-// project's enrollment_reauth_max_age_seconds, and a second factor proved on
-// that session. The admin secret, a machine credential, is held to none of
-// them; a platform admin's session was already checked by authorize, and is
-// held here to the project's window too, the stricter of the two applying.
+// requireEnrollmentSession holds a human's, a platform admin's or a console
+// member's key enrollment to the one approval a human gives (ADR-0025, G2),
+// beyond the recovery hold every change is held to
+// (admitNonHumanIdentityCaller): a session the store still holds, a sign-in
+// within the project's enrollment_reauth_max_age_seconds, and a second factor
+// proved on that session. The admin secret, a machine credential, is held to
+// none of them; a platform admin's session was already checked by authorize,
+// and is held here to the project's window too, the stricter of the two
+// applying. A console member's session is read by the console service
+// (requireConsoleEnrollment).
 func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanIdentityCaller, op agentOperation, identityID string) error {
 	if c.isOperator() && c.operator.staff == nil {
 		return nil
@@ -121,6 +123,9 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 		}
 		return nil
 	}
+	if c.isConsole() {
+		return s.requireConsoleEnrollment(ctx, c, op, identityID, maxAge)
+	}
 	if c.SignIn.SessionID == "" {
 		return refuse("no_session", ErrNonHumanIdentityReauthenticationRequired)
 	}
@@ -128,13 +133,38 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 	if err != nil {
 		return fmt.Errorf("read the caller's session: %w", err)
 	}
-	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID {
+	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID || s.sessionPastLife(session) {
 		return refuse("session_ended", ErrNonHumanIdentityReauthenticationRequired)
 	}
 	if !signedInWithin(time.UnixMilli(s.nowMs()), c.SignIn.AuthTimeSec, maxAge) {
 		return refuse("stale_sign_in", ErrNonHumanIdentityReauthenticationRequired)
 	}
 	if !session.SecondFactor {
+		return refuse("no_second_factor", ErrNonHumanIdentitySecondFactorRequired)
+	}
+	return nil
+}
+
+// requireConsoleEnrollment holds a console account to the same approval a
+// human of the project gives, on the evidence the console service read from
+// the developer project's store, where the console session lives: the session
+// is live, it proved a second factor, and the sign-in is within the stricter
+// of the project's enrollment window and the console's own reauthentication
+// window. The recovery hold was checked by the console service as well.
+func (s *AuthService) requireConsoleEnrollment(ctx context.Context, c NonHumanIdentityCaller, op agentOperation, identityID string, projectWindow time.Duration) error {
+	refuse := func(step string, err error) error {
+		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": step})
+		return err
+	}
+	console := c.console
+	if !console.sessionLive {
+		return refuse("session_ended", ErrNonHumanIdentityReauthenticationRequired)
+	}
+	window := min(projectWindow, console.reauthMaxAge)
+	if !signedInWithin(time.UnixMilli(s.nowMs()), c.SignIn.AuthTimeSec, window) {
+		return refuse("stale_sign_in", ErrNonHumanIdentityReauthenticationRequired)
+	}
+	if !console.secondFactor {
 		return refuse("no_second_factor", ErrNonHumanIdentitySecondFactorRequired)
 	}
 	return nil

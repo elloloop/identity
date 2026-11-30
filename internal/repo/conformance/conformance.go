@@ -2932,6 +2932,7 @@ func RunConformance(t *testing.T, driver Driver) {
 	runAccountMergeConformance(t, driver)
 	runAgentAccountsConformance(t, driver)
 	runAgentCreationConformance(t, driver)
+	runUserIDFormConformance(t, driver)
 	runOAuthClientsConformance(t, driver)
 }
 

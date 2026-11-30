@@ -176,6 +176,23 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
         </td>
       </tr>
       <tr>
+        <td><code>owner_non_human_identity_actions</code></td>
+        <td>all except <code>delete</code></td>
+        <td>
+          What an owner may do to their projects' non-human identities: any
+          of <code>create</code>, <code>update</code>,
+          <code>deactivate</code>, <code>reactivate</code>,
+          <code>delete</code>, <code>transfer</code>, <code>add_key</code>,
+          <code>revoke_key</code>, <code>revoke_sessions</code>,
+          <code>set_role</code>, <code>set_allowed_networks</code>,
+          <code>suspend_all</code>. It is a list of its own, so a host can
+          let owners manage users and keep their hands off credentials. Left
+          unset, every owner gets all of them except <code>delete</code> once
+          the server enables non-human identities; list the ones to allow to
+          narrow them, or <code>[]</code> to allow none.
+        </td>
+      </tr>
+      <tr>
         <td><code>owner_editable_settings</code></td>
         <td>the list under <a href="#settings">What a member can change</a></td>
         <td>
@@ -422,9 +439,18 @@ curl -s https://auth.example.com/identity.v1.IdentityService/InviteProjectUser \
     <code>ABORTED</code> when the project's config has changed since, so two
     people editing at once cannot overwrite each other.
     <code>GetProjectSettings</code> also returns
-    <code>editableSections</code>, and <code>ListProjectUsers</code> returns
+    <code>editableSections</code>, and <code>ListProjectUsers</code> and
+    <code>ListProjectNonHumanIdentities</code> return
     <code>allowedActions</code>, so a client offers only what the server
     accepts.
+  </p>
+  <p>
+    A project's non-human identities are managed through the sixteen
+    <code>*ProjectNonHumanIdentity*</code> calls, which run the same code as
+    the owner's and the operator's. Adding a key needs a console session that
+    used a second factor and a recent sign-in, and takes the public half of
+    the key only: generate the key where the identity runs and send nothing
+    else.
   </p>
 
   <h2 id="audit">Audit</h2>

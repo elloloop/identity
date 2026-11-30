@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/elloloop/identity/pkg/audit"
 )
@@ -14,10 +15,13 @@ import (
 const OperatorActorID = "operator"
 
 // NonHumanIdentityCaller is who acts on a non-human identity: a signed-in
-// account of the request's project, or the operator. Only the operator
-// surface (ControlPlaneAdminService) makes an operator caller, after
-// authorize has admitted its credential; every other transport makes a
-// human caller from the verified token, whatever account it names.
+// account of the request's project, the operator, or a console account that
+// is a member of the project. Only the operator surface
+// (ControlPlaneAdminService) makes an operator caller, after authorize has
+// admitted its credential, and only the project console
+// (ProjectConsoleService) makes a console caller, after it has admitted the
+// account as a member; every other transport makes a human caller from the
+// verified token, whatever account it names.
 type NonHumanIdentityCaller struct {
 	// UserID is the caller's account in the project; empty for the operator.
 	UserID string
@@ -28,6 +32,32 @@ type NonHumanIdentityCaller struct {
 	UserAgent string
 
 	operator *operatorPrincipal
+	console  *consolePrincipal
+}
+
+// consolePrincipal is a console account acting on a project it is a member
+// of. The account belongs to the developer project, not the project it acts
+// on, so nothing about it can be read from the project's own store: what the
+// console service learned from the developer project's store, once it had
+// admitted the account, travels here.
+type consolePrincipal struct {
+	// accountID is the console account, the actor of the call's records.
+	accountID string
+	// projectRole is the account's role in the project it acts on
+	// (ProjectRoleOwner or ProjectRoleAdmin), the rank it answers with.
+	projectRole string
+	// sessionLive reports that the console session the call came from was
+	// read and is still held and unrevoked.
+	sessionLive bool
+	// secondFactor reports that the live session proved a second factor.
+	secondFactor bool
+	// reauthMaxAge is how recent a console sign-in must be for a change
+	// (console.reauthentication_max_age_seconds). A key is enrolled within
+	// the stricter of it and the project's enrollment window.
+	reauthMaxAge time.Duration
+	// standing reads again whether the account is still a member of the
+	// project, for the write that must not outlive the membership.
+	standing func() error
 }
 
 // HumanCaller is the account userID acting from the session signIn
@@ -42,13 +72,31 @@ func operatorCaller(op operatorPrincipal, signIn SessionSignIn, ip, userAgent st
 	return NonHumanIdentityCaller{SignIn: signIn, IP: ip, UserAgent: userAgent, operator: &op}
 }
 
+// consoleAccountCaller is the console account p names, admitted as a member
+// of the project the call acts on, acting from the session signIn describes.
+// It is not named consoleCaller: that is an account admitted to the console
+// service, a different thing.
+func consoleAccountCaller(p consolePrincipal, signIn SessionSignIn, ip, userAgent string) NonHumanIdentityCaller {
+	return NonHumanIdentityCaller{SignIn: signIn, IP: ip, UserAgent: userAgent, console: &p}
+}
+
 // isOperator reports whether the operator makes the call.
 func (c NonHumanIdentityCaller) isOperator() bool { return c.operator != nil }
 
+// isConsole reports whether a console account makes the call.
+func (c NonHumanIdentityCaller) isConsole() bool { return c.console != nil }
+
+// isHuman reports whether an account of the request's project makes the
+// call: the operator and a console account have none there.
+func (c NonHumanIdentityCaller) isHuman() bool { return !c.isOperator() && !c.isConsole() }
+
 // actorID is who the call's records name: the caller's account, the
-// platform admin's, or OperatorActorID for the admin secret.
+// platform admin's or console account's, or OperatorActorID for the admin
+// secret.
 func (c NonHumanIdentityCaller) actorID() string {
 	switch {
+	case c.console != nil:
+		return c.console.accountID
 	case c.operator == nil:
 		return c.UserID
 	case c.operator.actor != "":
@@ -57,12 +105,56 @@ func (c NonHumanIdentityCaller) actorID() string {
 	return OperatorActorID
 }
 
+// creationCallerID is the CallerID of the creations the caller makes, which
+// keys their receipts: the caller's account id for a person, else the actor
+// in the namespace of its kind (AgentCreation.WithoutAccount). account is
+// the person's account, nil for a caller that has none.
+func (c NonHumanIdentityCaller) creationCallerID(account *User) string {
+	switch {
+	case c.console != nil:
+		return creationCallerConsole + c.console.accountID
+	case c.operator != nil && c.operator.actor != "":
+		return creationCallerOperator + c.operator.actor
+	case c.operator != nil:
+		return creationCallerOperator + creationCallerAdminSecret
+	}
+	return account.ID
+}
+
+// creationStanding is what a repository reads again, inside the write
+// transaction, of a caller that has no account to read there: a console
+// account's membership of the project. Nil for every other caller.
+func (c NonHumanIdentityCaller) creationStanding() func() error {
+	if c.console == nil {
+		return nil
+	}
+	return c.console.standing
+}
+
+// sessionPastLife reports a session older than a refresh token lives. A
+// session record carries no expiry and nothing revokes it when its refresh
+// chain lapses, so a store read that finds it unrevoked does not say it is
+// still held: the key enrollment, which a session's second factor approves
+// for good, holds it to the life a session's grants are held to
+// (AgentOAuthService.grantExpiry). A session whose start is unknown is not
+// judged by it.
+func (s *AuthService) sessionPastLife(session *SessionRecord) bool {
+	return session.CreatedAtMs > 0 && s.nowMs() >= session.CreatedAtMs+s.cfg.RefreshExpiry().Milliseconds()
+}
+
+// EndConsoleCreations ends the replay of the creations a console account made
+// in the request's project, when its membership of the project ends.
+func (s *AuthService) EndConsoleCreations(ctx context.Context, accountID string) error {
+	return s.repo(ctx).InvalidateCallerAgentCreations(ctx, creationCallerConsole+accountID)
+}
+
 // nonHumanIdentityAuthority is what a caller was admitted as.
 type nonHumanIdentityAuthority struct {
 	NonHumanIdentityCaller
-	// account is the caller's account; nil for the operator.
+	// account is the caller's account; nil for the operator and for a
+	// console account, which has none in the project.
 	account *User
-	// admin reports a project admin, or the operator.
+	// admin reports a project admin, the operator, or a console member.
 	admin bool
 }
 
@@ -73,15 +165,18 @@ var errReachAboveCaller = fmt.Errorf("%w: only a caller whose role is at least t
 // mayExtendReach reports whether the caller may widen what identity can do:
 // add a key, hand it on, reactivate it, widen its networks or raise its role.
 // Nobody extends the reach of an identity whose effective role is above
-// their own: the operator may; anyone else must hold, in the project and in
-// every tenant where the identity holds an admin role, a role at least the
-// identity's. A caller below it may still narrow it: revoke a key, end a
-// session, suspend it.
+// their own, in the project or in any tenant where it holds an admin role.
+// Only the operator is exempt. A console member ranks in the project as its
+// membership role does, but holds no account in the project and so is a
+// member of none of its tenants: an identity that holds an admin role in a
+// tenant is beyond its reach, as it is beyond a project admin who is no
+// member of that tenant. A caller below the identity may still narrow it:
+// revoke a key, end a session, suspend it.
 func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuthority, identity *User) (bool, error) {
 	if a.isOperator() {
 		return true, nil
 	}
-	if roleRank(effectiveRole(ctx, a.account)) < roleRank(effectiveRole(ctx, identity)) {
+	if roleRank(a.projectRank(ctx)) < roleRank(effectiveRole(ctx, identity)) {
 		return false, nil
 	}
 	if !adminRolesAllowed(ctx) || s.tenantSelection == nil {
@@ -96,6 +191,9 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		if roleRank(t.Role) <= roleRank(RoleMember) {
 			continue
 		}
+		if a.account == nil {
+			return false, nil
+		}
 		mine, err := s.tenantSelection.GetActiveTenantForUser(ctx, projectID, t.TenantID, a.account.ID, emailDomain(a.account.Email))
 		if err != nil {
 			return false, fmt.Errorf("read the caller's tenant: %w", err)
@@ -105,6 +203,15 @@ func (s *AuthService) mayExtendReach(ctx context.Context, a nonHumanIdentityAuth
 		}
 	}
 	return true, nil
+}
+
+// projectRank is the role the caller ranks with in the project: its account's
+// effective role, or a console member's membership role.
+func (a nonHumanIdentityAuthority) projectRank(ctx context.Context) string {
+	if a.isConsole() {
+		return a.console.projectRole
+	}
+	return effectiveRole(ctx, a.account)
 }
 
 // requireReach refuses, audited, a caller who may not widen identity's reach.
@@ -240,14 +347,16 @@ var errNonHumanIdentityRefused = fmt.Errorf("%w: %s", ErrPermissionDenied, agent
 
 // admitNonHumanIdentityCaller admits the caller of an operation on
 // non-human identities, and is where every one is refused while the
-// feature is off. The operator is admitted as it is. Anyone else must be an
+// feature is off. The operator, and a console account the console service
+// admitted as a member of the project, are admitted as they are: neither has
+// an account here to read. Anyone else must be an
 // active permanent human of the project: a non-human identity has authority
 // over none, and is refused as a stranger is.
 func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, targetID string) (nonHumanIdentityAuthority, error) {
 	if !s.cfg.AgentsEnabled {
 		return nonHumanIdentityAuthority{}, ErrAgentsDisabled
 	}
-	if c.isOperator() {
+	if !c.isHuman() {
 		return nonHumanIdentityAuthority{NonHumanIdentityCaller: c, admin: true}, nil
 	}
 	if c.UserID == "" {
@@ -279,10 +388,11 @@ func (s *AuthService) admitNonHumanIdentityCaller(ctx context.Context, op agentO
 
 // authorizeNonHumanIdentity is the single chokepoint every operation on an
 // existing non-human identity passes through. It admits the identity's
-// owner, a project admin and the operator. Every other caller gets the
-// identical refusal whether the id names an identity, a human or nothing,
-// so the surface is no enumeration oracle; the operator, who may read every
-// account, is told ErrNotFound.
+// owner, a project admin, the operator and a console member. Every other
+// caller gets the identical refusal whether the id names an identity, a human
+// or nothing, so the surface is no enumeration oracle; the operator and a
+// console member, who may read every account of the project, are told
+// ErrNotFound.
 func (s *AuthService) authorizeNonHumanIdentity(ctx context.Context, op agentOperation, c NonHumanIdentityCaller, identityID string) (nonHumanIdentityAuthority, *User, error) {
 	identityID = strings.TrimSpace(identityID)
 	authority, err := s.admitNonHumanIdentityCaller(ctx, op, c, identityID)
@@ -297,7 +407,7 @@ func (s *AuthService) authorizeNonHumanIdentity(ctx context.Context, op agentOpe
 		return nonHumanIdentityAuthority{}, nil, fmt.Errorf("fetch non-human identity: %w", err)
 	}
 	if identity == nil || !identity.IsAgent() {
-		if authority.isOperator() {
+		if !authority.isHuman() {
 			return nonHumanIdentityAuthority{}, nil, fmt.Errorf("%w: no non-human identity has that id", ErrNotFound)
 		}
 		s.auditAgentAction(ctx, op, c, identityID, false, map[string]any{"step": "not_permitted"})

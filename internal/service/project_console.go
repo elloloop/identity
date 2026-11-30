@@ -210,6 +210,10 @@ type ProjectConsoleDeps struct {
 	Accounts *AdminService
 	// Resets mails a user their password reset link.
 	Resets PasswordResetSender
+	// NonHumanIdentities carries out what an owner does to a project's
+	// non-human identities, through the one chokepoint the project's own
+	// callers and the operator pass. Nil leaves those RPCs unimplemented.
+	NonHumanIdentities *AuthService
 	// Repo is the boot repository; scoped to the developer project it is
 	// where refuseHeldSession reads a session's recovery hold from.
 	Repo Repository
@@ -242,6 +246,7 @@ type ProjectConsoleService struct {
 	users              UserDirectory
 	accounts           *AdminService
 	resets             PasswordResetSender
+	nonHumanIdentities *AuthService
 	repo               Repository
 	mailDelivers       bool
 	audit              *audit.Logger
@@ -270,6 +275,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		users:              deps.Users,
 		accounts:           deps.Accounts,
 		resets:             deps.Resets,
+		nonHumanIdentities: deps.NonHumanIdentities,
 		repo:               deps.Repo,
 		mailDelivers:       deps.MailDelivers,
 		audit:              auditLog,

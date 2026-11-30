@@ -640,6 +640,8 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
 		"console.owner_user_actions":               list(ProjectConsoleConfig{}.allowedUserActions()),
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
+
+		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]

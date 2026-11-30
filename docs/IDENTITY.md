@@ -976,6 +976,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
   | `max_projects_per_account` | `10` | 1 to 100. |
   | `owner_admission` | `["invitation", "existing_account"]` | How an operator may appoint an owner: `invitation`, `verified_email`, `existing_account`. |
   | `owner_user_actions` | all except `delete` | What an owner may do to a project's users: `invite`, `deactivate`, `reactivate`, `send_password_reset`, `set_role`, `delete`. |
+  | `owner_non_human_identity_actions` | all except `delete` | What an owner may do to a project's non-human identities: `create`, `update`, `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`, `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. A list of its own, so a host can allow users and refuse credentials, or the reverse. |
   | `owner_editable_settings` | the list below | Sections owners may edit. Never `oauth`, `assurance` or `console`. |
   | `reauthentication_max_age_seconds` | `900` | 60 to 3600. |
 
@@ -1039,6 +1040,33 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
     password hash, a second-factor seed, a passkey or a provider's token. An
     account a guardian manages shows its id, username, role and status
     alone.
+- **Members manage the project's non-human identities**
+  (`ListProjectNonHumanIdentities`, `GetProjectNonHumanIdentity`,
+  `CreateProjectNonHumanIdentity`, `UpdateProjectNonHumanIdentity`,
+  `DeactivateProjectNonHumanIdentity`, `ReactivateProjectNonHumanIdentity`,
+  `DeleteProjectNonHumanIdentity`, `TransferProjectNonHumanIdentity`,
+  `AddProjectNonHumanIdentityKey`, `ListProjectNonHumanIdentityKeys`,
+  `RevokeProjectNonHumanIdentityKey`, `ListProjectNonHumanIdentitySessions`,
+  `RevokeProjectNonHumanIdentitySessions`, `SetProjectNonHumanIdentityRole`,
+  `SetProjectNonHumanIdentityAllowedNetworks`,
+  `SuspendProjectNonHumanIdentities`).
+  - Each calls the method the owner's and the operator's RPCs call, through
+    the same authorization (`authorizeNonHumanIdentity`), as a console
+    caller: membership of the target project is the authority, the audit
+    actor is the console account, and an identity is created for a human of
+    the project the call names (`owner_user_id` is required).
+  - A write needs its action in `owner_non_human_identity_actions` and a
+    sign-in within `reauthentication_max_age_seconds`. Adding a key also
+    needs a session that proved a second factor, a sign-in within the
+    stricter of that window and the project's
+    `non_human_identities.enrollment_reauth_max_age_seconds`, and no
+    recovery hold. The key is the public half only (PEM or base64 DER,
+    Ed25519 or ECDSA P-256); nothing a person could sign in with is ever
+    returned.
+  - The kill switch suspends the project's identities or one owner's; the
+    console never suspends a tenant's (`INVALID_ARGUMENT`).
+  - `ListProjectNonHumanIdentities` returns `allowed_actions`, so a client
+    offers only what the server accepts.
 - **The operator's path is unchanged.** `AdminCreateProject`,
   `UpsertProjectConfig` and the other admin-secret RPCs work as before, on
   every project, console-created ones and the developer project included.

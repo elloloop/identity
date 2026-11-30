@@ -82,6 +82,16 @@ a session the store still holds, a second factor proved on that session, and
 no recovery hold. The call is audited and the owner is emailed when someone
 else made it. No unauthenticated call can add a first key.
 
+A member of the project's console is a fourth caller. It holds no account in
+the project, so the console service, which admitted it as a member, reads the
+console session in the developer project's store and hands the chokepoint the
+evidence: a session the store still holds and has not outlived a refresh
+token's life, a second factor proved on it, and a sign-in within the stricter
+of the project's window and the console's own. The console's
+`owner_non_human_identity_actions` also names `add_key`. A session record
+carries no expiry, so every enrollment, a human's or a console member's, holds
+the session to the life a session's grants are held to.
+
 ### 5. Rotation
 
 `RotateNonHumanIdentityKey` adds the next key on the word of the current one:
@@ -228,6 +238,37 @@ suspend it.
 
 **A change needs a session no recovery hold binds**, as every change that
 outlasts a session does; reading does not.
+
+**A console member is the project's staff, not a member of it.** A project's
+console members (owner or admin of the project in the developer project's
+control plane) reach every control of this section through the console's
+`ListProjectNonHumanIdentities` family, which runs the same methods through
+the same chokepoint as a caller of its own kind. They hold no account in the
+project, so they rank in it as their membership does (an owner of the project
+as an owner, an admin as an admin) and are a member of none of its tenants.
+The reach rule of the chokepoint therefore stops them at an identity whose
+role is above their membership's, and at one that holds an admin or owner
+role in any tenant: they may not add a key to it, hand it on, reactivate it
+or raise its role, as a project admin who is no member of that tenant may
+not, though they may still narrow it (revoke a key, end its sessions,
+suspend it). Only the operator is exempt. The project's
+`console.owner_non_human_identity_actions` is what narrows them further
+(create, update, deactivate, reactivate, delete, transfer, add and revoke a
+key, revoke sessions, set the role and networks,
+suspend all). They are held to the owner's recent sign-in and the recovery
+hold the console service reads, and are recorded by their console account id
+as actor. A creation's receipt is keyed by the console account
+(`console:<account id>`; the operator's by `operator:<actor>`), the
+membership is read again inside the write, and the end of a membership ends
+the receipts its account holds.
+
+Two windows are accepted. The membership is read again from the control-plane
+store, which is not the store the write runs in, so a member removed during a
+creation can still create one identity, with no keys, owned by a named human,
+and the creation is audited; nothing it could then do needs the removed
+member. And `add_key` from the console is checked at admission only, not
+inside the write, which is the window a human admin demoted during the same
+call has.
 
 **The operator's calls are its own.** Every call that acts on an identity
 needs a verified token, except sign-in, renewal and rotation, which an

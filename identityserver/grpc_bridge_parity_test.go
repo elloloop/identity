@@ -1,6 +1,7 @@
 package identityserver
 
 import (
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"sort"
@@ -11,9 +12,9 @@ import (
 )
 
 // bridgeMethodSource returns the file a method on *grpcBridge resolves to. A
-// method the bridge declares itself resolves into grpc_bridge.go; one promoted
-// from the embedded UnimplementedIdentityServiceServer resolves into the
-// generated protobuf package.
+// method the bridge declares itself resolves into one of its grpc_bridge*.go
+// files; one promoted from the embedded UnimplementedIdentityServiceServer
+// resolves into the generated protobuf package.
 func bridgeMethodSource(t *testing.T, name string) string {
 	t.Helper()
 	m, ok := reflect.TypeOf(&grpcBridge{}).MethodByName(name)
@@ -26,6 +27,12 @@ func bridgeMethodSource(t *testing.T, name string) string {
 	}
 	file, _ := fn.FileLine(m.Func.Pointer())
 	return file
+}
+
+// declaredByBridge reports whether src is a file of the bridge itself, which
+// keeps a family of calls in a file of its own (grpc_bridge_<family>.go).
+func declaredByBridge(src string) bool {
+	return strings.HasPrefix(filepath.Base(src), "grpc_bridge")
 }
 
 // TestGRPCBridge_DeclaresEveryRPC pins the native-gRPC surface against the
@@ -51,7 +58,7 @@ func TestGRPCBridge_DeclaresEveryRPC(t *testing.T) {
 			continue
 		}
 		src := bridgeMethodSource(t, name)
-		if !strings.HasSuffix(src, "grpc_bridge.go") {
+		if !declaredByBridge(src) {
 			missing = append(missing, name)
 		}
 	}
@@ -60,7 +67,7 @@ func TestGRPCBridge_DeclaresEveryRPC(t *testing.T) {
 	if len(missing) > 0 {
 		t.Fatalf("these RPCs are not declared on the gRPC bridge, so a native-gRPC host\n"+
 			"gets codes.Unimplemented for them: %v\n"+
-			"Add each to identityserver/grpc_bridge.go — it is three lines:\n"+
+			"Add each to identityserver/grpc_bridge.go (or a grpc_bridge_<family>.go) — it is three lines:\n"+
 			"\tfunc (b *grpcBridge) Foo(ctx context.Context, in *identitypb.FooRequest) (*identitypb.FooResponse, error) {\n"+
 			"\t\treturn invoke(ctx, b, in, b.h.Foo)\n"+
 			"\t}", missing)
@@ -95,7 +102,7 @@ func TestGRPCBridge_ManagedMinorSurfaceIsBridged(t *testing.T) {
 		"BeginPasskeyRegistration",
 		"CompletePasskeyRegistration",
 	} {
-		if src := bridgeMethodSource(t, name); !strings.HasSuffix(src, "grpc_bridge.go") {
+		if src := bridgeMethodSource(t, name); !declaredByBridge(src) {
 			t.Errorf("%s is not declared on the bridge (resolves to %q); a native-gRPC host "+
 				"would get codes.Unimplemented", name, src)
 		}

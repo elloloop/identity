@@ -22,6 +22,7 @@ import (
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/app"
 	"github.com/elloloop/identity/internal/app/ui"
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/repo"
 	"github.com/elloloop/identity/internal/repo/postgres"
@@ -47,8 +48,10 @@ type consoleServer struct {
 	pageURL  string
 	projects *postgres.ProjectStore
 	accounts service.Repository
-	// developerProject is the project console accounts belong to.
+	// developerProject is the project console accounts belong to, and
+	// developerKey its publishable key.
 	developerProject string
+	developerKey     string
 	// operator calls the server's RPCs (asOperator adds the admin secret),
 	// and mail is what the server sent.
 	operator identityv1connect.IdentityServiceClient
@@ -101,6 +104,14 @@ func asOperator[T any](msg *T) *connect.Request[T] {
 // its accounts create projects.
 func startConsoleServer(t *testing.T) *consoleServer {
 	t.Helper()
+	return startConsoleServerWith(t, nil)
+}
+
+// startConsoleServerWith is startConsoleServer with the server's
+// configuration adjusted by configure (nil leaves it as it is) before it
+// boots.
+func startConsoleServerWith(t *testing.T, configure func(*config.Config)) *consoleServer {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
@@ -110,6 +121,9 @@ func startConsoleServer(t *testing.T) *consoleServer {
 	cfg.ConsoleEnabled = true
 	cfg.DeveloperProjectID = "console-developers-" + suffix
 	cfg.AdminAPISecret = consoleAdminSecret
+	if configure != nil {
+		configure(cfg)
+	}
 
 	built, err := repo.Build(ctx, repo.Config{
 		Driver:              repo.DriverPostgres,
@@ -164,6 +178,7 @@ func startConsoleServer(t *testing.T) *consoleServer {
 		projects:         built.ProjectStore,
 		accounts:         built.Repository,
 		developerProject: cfg.DeveloperProjectID,
+		developerKey:     consoleDeveloperKey + suffix,
 		operator:         identityv1connect.NewIdentityServiceClient(srv.Client(), srv.URL),
 		mail:             mail,
 	}

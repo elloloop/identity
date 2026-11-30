@@ -193,6 +193,13 @@ type consoleHandlerFixture struct {
 }
 
 func newConsoleHandlerFixture(console string) *consoleHandlerFixture {
+	return newConsoleHandlerFixtureWith(console, nil)
+}
+
+// newConsoleHandlerFixtureWith is newConsoleHandlerFixture with the service
+// that acts on a project's non-human identities, built over the repository
+// the console reads; nil leaves it unwired.
+func newConsoleHandlerFixtureWith(console string, nonHumanIdentities func(*fakeRepo) *service.AuthService) *consoleHandlerFixture {
 	store := newConsoleStore()
 	store.config[consoleTestProject] = `{"console": ` + console + `}`
 	users := consoleUsers{
@@ -202,8 +209,13 @@ func newConsoleHandlerFixture(console string) *consoleHandlerFixture {
 	}
 	db, repo := newFakeDB(), newFakeRepo()
 	auditLog := audit.NewLogger(nil, consoleTestProject, zap.NewNop())
+	var identities *service.AuthService
+	if nonHumanIdentities != nil {
+		identities = nonHumanIdentities(repo)
+	}
 	svc := service.NewProjectConsoleService(service.ProjectConsoleDeps{
 		DeveloperProjectID: consoleTestProject,
+		NonHumanIdentities: identities,
 		Members:            store,
 		Settings:           store,
 		Projects:           store,
