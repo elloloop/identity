@@ -967,6 +967,10 @@ type tenantAct struct {
 	// managed account's set-up or reset link). A non-human identity issues
 	// none: whoever runs it would hold a human's sign-in.
 	credential bool
+	// domain reports that the call registers, verifies or sets the joining of
+	// a tenant's email domain, which decides who may belong to the tenant and,
+	// for a first verifier, who owns it. A non-human identity does none.
+	domain bool
 }
 
 // tenantAdminCheck is what authorizeTenantAdmin reads: the memberships and
@@ -1113,6 +1117,8 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 		return refuse("admin_roles_off")
 	case c.act.credential:
 		return refuse("non_human_credential")
+	case c.act.domain:
+		return refuse("non_human_domain")
 	case c.act.ownership:
 		return refuse("non_human_ownership")
 	case roleRank(c.act.grant) > roleRank(RoleMember):
