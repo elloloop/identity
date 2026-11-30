@@ -19,6 +19,18 @@ var nonHumanIdentityUnauthenticatedRPCs = map[string]bool{
 	"RotateNonHumanIdentityKey":    true,
 }
 
+// nonHumanIdentityOperatorRPC reports whether name is an operator call of
+// the feature. Those skip the Bearer check too, because their handler
+// authenticates the operator itself (the admin secret, or a platform
+// admin's token); tests/integration's operator matrix proves that refusal.
+func nonHumanIdentityOperatorRPC(name string) bool { return strings.HasPrefix(name, "Admin") }
+
+// skipsBearer reports whether the middleware must let name through without
+// a Bearer token.
+func skipsBearer(name string) bool {
+	return nonHumanIdentityUnauthenticatedRPCs[name] || nonHumanIdentityOperatorRPC(name)
+}
+
 // identityServiceNonHumanIdentityPaths is the Connect path of every
 // IdentityService call of the feature, read from the descriptor, so a call
 // added later is held to the rule without anyone listing it here.
@@ -42,7 +54,7 @@ func identityServiceNonHumanIdentityPaths(t *testing.T) map[string]string {
 	return paths
 }
 
-func TestNonHumanIdentityRPCs_OnlySignInRenewAndRotateSkipTheBearer(t *testing.T) {
+func TestNonHumanIdentityRPCs_OnlyAssertionAndOperatorCallsSkipTheBearer(t *testing.T) {
 	paths := identityServiceNonHumanIdentityPaths(t)
 	for name := range nonHumanIdentityUnauthenticatedRPCs {
 		if _, ok := paths[name]; !ok {
@@ -50,15 +62,15 @@ func TestNonHumanIdentityRPCs_OnlySignInRenewAndRotateSkipTheBearer(t *testing.T
 		}
 	}
 	for name, path := range paths {
-		if got, want := isAuthExempt(path), nonHumanIdentityUnauthenticatedRPCs[name]; got != want {
+		if got, want := isAuthExempt(path), skipsBearer(name); got != want {
 			t.Errorf("%s: auth exempt = %v, want %v", name, got, want)
 		}
 	}
 }
 
 // Over the wire: a request with no Authorization header reaches the handler
-// of the three assertion calls and is refused by the middleware for every
-// other call, before any handler runs.
+// of the assertion and operator calls, and is refused by the middleware for
+// every other call, before any handler runs.
 func TestNonHumanIdentityRPCs_RefuseAMissingBearerBeforeTheHandler(t *testing.T) {
 	for name, path := range identityServiceNonHumanIdentityPaths(t) {
 		t.Run(name, func(t *testing.T) {
@@ -71,7 +83,7 @@ func TestNonHumanIdentityRPCs_RefuseAMissingBearerBeforeTheHandler(t *testing.T)
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
-			if nonHumanIdentityUnauthenticatedRPCs[name] {
+			if skipsBearer(name) {
 				if !reached {
 					t.Fatalf("an assertion call was refused before its handler: %d %s", rec.Code, rec.Body.String())
 				}
