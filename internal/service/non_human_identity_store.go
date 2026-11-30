@@ -168,6 +168,16 @@ type NonHumanIdentityKeyRotation struct {
 	Overlap  time.Duration
 }
 
+// Valid reports whether the rotation is well formed: an identity, a key to
+// add with an id, the identity's own and created by it, a lifetime above zero
+// and an overlap of zero or more. A store refuses any other rotation with
+// ErrInvalidArgument before it reads anything.
+func (r NonHumanIdentityKeyRotation) Valid() bool {
+	return r.Use.IdentityID != "" && r.Next != nil && r.Next.ID != "" &&
+		r.Next.IdentityID == r.Use.IdentityID && r.Next.CreatedBy == r.Use.IdentityID &&
+		r.Lifetime > 0 && r.Overlap >= 0
+}
+
 // NonHumanIdentityKeyRotated is an accepted rotation: the key added and the
 // key that signed, its expiry brought forward.
 type NonHumanIdentityKeyRotated struct {
@@ -309,8 +319,9 @@ var (
 // opened that are not revoked yet, and returns their sids ascending. A key
 // the identity does not have is ErrNotFound.
 //
-// RotateNonHumanIdentityKey is a self-rotation, all of it in one step. It
-// first judges rotation.Use exactly as UseNonHumanIdentityAssertion does and
+// RotateNonHumanIdentityKey is a self-rotation, all of it in one step. A
+// rotation that is not Valid is ErrInvalidArgument. It first judges
+// rotation.Use exactly as UseNonHumanIdentityAssertion does and
 // refuses with that refusal. Then, in order: an identity whose
 // LastRotatedAtMs is less than NonHumanIdentityRotationInterval ago is
 // NonHumanIdentityRefusedRotatedRecently; one with
