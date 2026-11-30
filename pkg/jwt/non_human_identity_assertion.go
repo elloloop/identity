@@ -13,10 +13,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+
+	"filippo.io/edwards25519"
 )
 
 // The types a non-human identity's assertion declares in its typ header
@@ -117,21 +121,77 @@ type assertionClaims struct {
 	Jti    string           `json:"jti"`
 	Tenant string           `json:"tenant,omitempty"`
 	Sid    string           `json:"sid,omitempty"`
-	NewKey *assertionNewKey `json:"new_key,omitempty"`
+	NewKey json.RawMessage  `json:"new_key,omitempty"`
 }
 
-// decodeStrict decodes one JSON object into v, refusing a member v has no
-// field for and anything after the object.
-func decodeStrict(data []byte, v any) error {
+// The member names each object of an assertion may have, exactly as spelled.
+var (
+	assertionHeaderMembers = []string{"alg", "kid", "typ"}
+	assertionClaimMembers  = []string{"iss", "sub", "aud", "iat", "nbf", "exp", "jti", "tenant", "sid", "new_key"}
+	assertionNewKeyMembers = []string{"name", "alg", "public_key"}
+)
+
+// requireExactMembers walks one JSON object and refuses a member name that
+// is not one of allowed, spelled exactly, a name that appears twice, and
+// anything after the object. encoding/json would take a name in any letter
+// case and keep the last of two, so a reader that took the first, or kept
+// case, would read another assertion than the one verified.
+func requireExactMembers(data []byte, allowed []string) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return errors.New("not a JSON object")
+	}
+	seen := make(map[string]bool, len(allowed))
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, ok := t.(string)
+		if !ok || !slices.Contains(allowed, name) {
+			return fmt.Errorf("member %q is not allowed", t)
+		}
+		if seen[name] {
+			return fmt.Errorf("member %q appears twice", name)
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err = dec.Decode(&value); err != nil {
+			return err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
 		return err
 	}
-	if dec.More() {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("trailing data")
 	}
 	return nil
+}
+
+// decodeStrict decodes one JSON object into v once requireExactMembers has
+// admitted its member names.
+func decodeStrict(data []byte, allowed []string, v any) error {
+	if err := requireExactMembers(data, allowed); err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+// compactJWSAlphabet holds for every byte a compact JWS may have: the
+// base64url alphabet and the dots between its segments. The base64 decoder
+// would skip a carriage return or a line feed, so two spellings of one
+// assertion would verify.
+func compactJWSAlphabet(compact string) bool {
+	for i := range len(compact) {
+		c := compact[i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
 }
 
 func decodeSegment(segment string) ([]byte, error) {
@@ -165,7 +225,7 @@ func readNonHumanIdentityAssertion(compact string) (*NonHumanIdentityAssertion, 
 		return nil, nil, nil, assertionRefused("longer than %d bytes", nonHumanIdentityAssertionMaxBytes)
 	}
 	parts := strings.Split(compact, ".")
-	if len(parts) != 3 {
+	if len(parts) != 3 || !compactJWSAlphabet(compact) {
 		return nil, nil, nil, assertionRefused("not a compact JWS")
 	}
 	rawHeader, err := decodeSegment(parts[0])
@@ -173,7 +233,7 @@ func readNonHumanIdentityAssertion(compact string) (*NonHumanIdentityAssertion, 
 		return nil, nil, nil, assertionRefused("header is not base64url")
 	}
 	var header assertionHeader
-	if err = decodeStrict(rawHeader, &header); err != nil {
+	if err = decodeStrict(rawHeader, assertionHeaderMembers, &header); err != nil {
 		return nil, nil, nil, assertionRefused("header: %v", err)
 	}
 	if header.Alg != NonHumanIdentityAlgES256 && header.Alg != NonHumanIdentityAlgEdDSA {
@@ -194,7 +254,7 @@ func readNonHumanIdentityAssertion(compact string) (*NonHumanIdentityAssertion, 
 		return nil, nil, nil, assertionRefused("signature is not base64url")
 	}
 	var claims assertionClaims
-	if err = decodeStrict(rawClaims, &claims); err != nil {
+	if err = decodeStrict(rawClaims, assertionClaimMembers, &claims); err != nil {
 		return nil, nil, nil, assertionRefused("claims: %v", err)
 	}
 	a, err := assertionFromClaims(header, claims)
@@ -249,11 +309,18 @@ func assertionFromClaims(header assertionHeader, c assertionClaims) (*NonHumanId
 		if c.NewKey == nil || a.SessionID != "" || a.Tenant != "" {
 			return nil, assertionRefused("a rotation carries new_key and nothing else")
 		}
-		publicKey, err := decodeSegment(c.NewKey.PublicKey)
+		var newKey assertionNewKey
+		if err := decodeStrict(c.NewKey, assertionNewKeyMembers, &newKey); err != nil {
+			return nil, assertionRefused("new_key: %v", err)
+		}
+		if !compactJWSAlphabet(newKey.PublicKey) || strings.Contains(newKey.PublicKey, ".") {
+			return nil, assertionRefused("new_key.public_key is not base64url")
+		}
+		publicKey, err := decodeSegment(newKey.PublicKey)
 		if err != nil {
 			return nil, assertionRefused("new_key.public_key is not base64url")
 		}
-		a.NewKey = &NonHumanIdentityNewKey{Name: c.NewKey.Name, Algorithm: c.NewKey.Alg, PublicKey: publicKey}
+		a.NewKey = &NonHumanIdentityNewKey{Name: newKey.Name, Algorithm: newKey.Alg, PublicKey: publicKey}
 	}
 	return a, nil
 }
@@ -288,7 +355,7 @@ func ParseNonHumanIdentityPublicKey(der []byte, alg string) (crypto.PublicKey, e
 			return nil, ErrNonHumanIdentityPublicKey
 		}
 	case ed25519.PublicKey:
-		if alg != NonHumanIdentityAlgEdDSA {
+		if alg != NonHumanIdentityAlgEdDSA || !primeOrderEd25519(key) {
 			return nil, ErrNonHumanIdentityPublicKey
 		}
 	default:
@@ -299,6 +366,21 @@ func ParseNonHumanIdentityPublicKey(der []byte, alg string) (crypto.PublicKey, e
 		return nil, ErrNonHumanIdentityPublicKey
 	}
 	return parsed, nil
+}
+
+// primeOrderEd25519 reports whether key is the canonical encoding of a point
+// outside the small-order subgroup. ed25519.Verify checks the cofactorless
+// equation, under which a key of small order (the identity among them)
+// accepts a signature anyone can make for some or all messages; and
+// edwards25519 decodes a y at or above the field prime, or the identity with
+// its sign bit set, as a point whose canonical encoding differs, so one key
+// would have two spellings. Both are refused.
+func primeOrderEd25519(key ed25519.PublicKey) bool {
+	point, err := new(edwards25519.Point).SetBytes(key)
+	if err != nil || !bytes.Equal(point.Bytes(), key) {
+		return false
+	}
+	return new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) != 1
 }
 
 // VerifyNonHumanIdentityAssertion verifies a compact assertion: that it is
@@ -378,7 +460,9 @@ func SignNonHumanIdentityAssertion(a *NonHumanIdentityAssertion, key crypto.Sign
 		claims.Nbf = &a.NotBefore
 	}
 	if a.NewKey != nil {
-		claims.NewKey = &assertionNewKey{Name: a.NewKey.Name, Alg: a.NewKey.Algorithm, PublicKey: base64.RawURLEncoding.EncodeToString(a.NewKey.PublicKey)}
+		if claims.NewKey, err = json.Marshal(assertionNewKey{Name: a.NewKey.Name, Alg: a.NewKey.Algorithm, PublicKey: base64.RawURLEncoding.EncodeToString(a.NewKey.PublicKey)}); err != nil {
+			return "", err
+		}
 	}
 	payload, err := json.Marshal(claims)
 	if err != nil {
