@@ -1649,6 +1649,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		Users:              accounts.users,
 		Accounts:           accounts.admin,
 		Resets:             accounts.auth,
+		NonHumanIdentities: accounts.auth,
 		Repo:               accounts.repo,
 		MailDelivers:       mailDelivers,
 		Audit:              auditLog,
@@ -1964,7 +1965,8 @@ var NonHumanIdentityAssertionProcedures = []string{
 }
 
 // NonHumanIdentityControlProcedures are the calls that act on non-human
-// identities: their owners' and project admins', and the operator's.
+// identities: their owners' and project admins', a project's console
+// members', and the operator's.
 var NonHumanIdentityControlProcedures = []string{
 	identityconnectgen.IdentityServiceAddNonHumanIdentityKeyProcedure,
 	identityconnectgen.IdentityServiceListNonHumanIdentityKeysProcedure,
@@ -1992,6 +1994,22 @@ var NonHumanIdentityControlProcedures = []string{
 	identityconnectgen.IdentityServiceAdminSetNonHumanIdentityAllowedNetworksProcedure,
 	identityconnectgen.IdentityServiceAdminSuspendNonHumanIdentitiesProcedure,
 	identityconnectgen.IdentityServiceAdminAddNonHumanIdentityTenantMemberProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceGetProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceCreateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceUpdateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceDeactivateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceReactivateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceDeleteProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceTransferProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAddProjectNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceRevokeProjectNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceRevokeProjectNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceSetProjectNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceSetProjectNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceSuspendProjectNonHumanIdentitiesProcedure,
 }
 
 // nonHumanIdentityRateLimits holds every call of the non-human identity

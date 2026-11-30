@@ -19,237 +19,253 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_GetAgentAuthorization_FullMethodName                   = "/identity.v1.IdentityService/GetAgentAuthorization"
-	IdentityService_DecideAgentAuthorization_FullMethodName                = "/identity.v1.IdentityService/DecideAgentAuthorization"
-	IdentityService_ListAgentDelegations_FullMethodName                    = "/identity.v1.IdentityService/ListAgentDelegations"
-	IdentityService_RevokeAgentDelegation_FullMethodName                   = "/identity.v1.IdentityService/RevokeAgentDelegation"
-	IdentityService_CreateOAuthClient_FullMethodName                       = "/identity.v1.IdentityService/CreateOAuthClient"
-	IdentityService_GetOAuthClient_FullMethodName                          = "/identity.v1.IdentityService/GetOAuthClient"
-	IdentityService_UpdateOAuthClient_FullMethodName                       = "/identity.v1.IdentityService/UpdateOAuthClient"
-	IdentityService_ListOAuthClients_FullMethodName                        = "/identity.v1.IdentityService/ListOAuthClients"
-	IdentityService_BeginOAuthLogin_FullMethodName                         = "/identity.v1.IdentityService/BeginOAuthLogin"
-	IdentityService_OAuthLogin_FullMethodName                              = "/identity.v1.IdentityService/OAuthLogin"
-	IdentityService_NativeOAuthLogin_FullMethodName                        = "/identity.v1.IdentityService/NativeOAuthLogin"
-	IdentityService_RedeemOAuthCode_FullMethodName                         = "/identity.v1.IdentityService/RedeemOAuthCode"
-	IdentityService_PasswordSignup_FullMethodName                          = "/identity.v1.IdentityService/PasswordSignup"
-	IdentityService_UsernameSignup_FullMethodName                          = "/identity.v1.IdentityService/UsernameSignup"
-	IdentityService_MergeAccounts_FullMethodName                           = "/identity.v1.IdentityService/MergeAccounts"
-	IdentityService_PasswordLogin_FullMethodName                           = "/identity.v1.IdentityService/PasswordLogin"
-	IdentityService_SubmitDateOfBirth_FullMethodName                       = "/identity.v1.IdentityService/SubmitDateOfBirth"
-	IdentityService_CompleteRequiredPasswordChange_FullMethodName          = "/identity.v1.IdentityService/CompleteRequiredPasswordChange"
-	IdentityService_RequestEmailLoginCode_FullMethodName                   = "/identity.v1.IdentityService/RequestEmailLoginCode"
-	IdentityService_VerifyEmailLoginCode_FullMethodName                    = "/identity.v1.IdentityService/VerifyEmailLoginCode"
-	IdentityService_RequestMagicLink_FullMethodName                        = "/identity.v1.IdentityService/RequestMagicLink"
-	IdentityService_RedeemMagicLink_FullMethodName                         = "/identity.v1.IdentityService/RedeemMagicLink"
-	IdentityService_CreateAssuranceChallenge_FullMethodName                = "/identity.v1.IdentityService/CreateAssuranceChallenge"
-	IdentityService_IssueAssuranceToken_FullMethodName                     = "/identity.v1.IdentityService/IssueAssuranceToken"
-	IdentityService_RefreshAssuranceToken_FullMethodName                   = "/identity.v1.IdentityService/RefreshAssuranceToken"
-	IdentityService_RequestPhoneVerification_FullMethodName                = "/identity.v1.IdentityService/RequestPhoneVerification"
-	IdentityService_VerifyPhoneCode_FullMethodName                         = "/identity.v1.IdentityService/VerifyPhoneCode"
-	IdentityService_RemovePhone_FullMethodName                             = "/identity.v1.IdentityService/RemovePhone"
-	IdentityService_RequestRecoveryEmail_FullMethodName                    = "/identity.v1.IdentityService/RequestRecoveryEmail"
-	IdentityService_VerifyRecoveryEmail_FullMethodName                     = "/identity.v1.IdentityService/VerifyRecoveryEmail"
-	IdentityService_ListRecoveryEmails_FullMethodName                      = "/identity.v1.IdentityService/ListRecoveryEmails"
-	IdentityService_RemoveRecoveryEmail_FullMethodName                     = "/identity.v1.IdentityService/RemoveRecoveryEmail"
-	IdentityService_GetCurrentUser_FullMethodName                          = "/identity.v1.IdentityService/GetCurrentUser"
-	IdentityService_RefreshToken_FullMethodName                            = "/identity.v1.IdentityService/RefreshToken"
-	IdentityService_Logout_FullMethodName                                  = "/identity.v1.IdentityService/Logout"
-	IdentityService_UpdateProfile_FullMethodName                           = "/identity.v1.IdentityService/UpdateProfile"
-	IdentityService_SetAccountMarket_FullMethodName                        = "/identity.v1.IdentityService/SetAccountMarket"
-	IdentityService_DeleteMyAccount_FullMethodName                         = "/identity.v1.IdentityService/DeleteMyAccount"
-	IdentityService_CancelAccountDeletion_FullMethodName                   = "/identity.v1.IdentityService/CancelAccountDeletion"
-	IdentityService_ExportMyData_FullMethodName                            = "/identity.v1.IdentityService/ExportMyData"
-	IdentityService_ChangePassword_FullMethodName                          = "/identity.v1.IdentityService/ChangePassword"
-	IdentityService_RequestPasswordReset_FullMethodName                    = "/identity.v1.IdentityService/RequestPasswordReset"
-	IdentityService_ConfirmPasswordReset_FullMethodName                    = "/identity.v1.IdentityService/ConfirmPasswordReset"
-	IdentityService_SendEmailVerification_FullMethodName                   = "/identity.v1.IdentityService/SendEmailVerification"
-	IdentityService_VerifyEmail_FullMethodName                             = "/identity.v1.IdentityService/VerifyEmail"
-	IdentityService_RequestEmailChange_FullMethodName                      = "/identity.v1.IdentityService/RequestEmailChange"
-	IdentityService_ConfirmEmailChange_FullMethodName                      = "/identity.v1.IdentityService/ConfirmEmailChange"
-	IdentityService_BeginIdentityVerification_FullMethodName               = "/identity.v1.IdentityService/BeginIdentityVerification"
-	IdentityService_GetIdentityVerificationStatus_FullMethodName           = "/identity.v1.IdentityService/GetIdentityVerificationStatus"
-	IdentityService_GrantParentalConsent_FullMethodName                    = "/identity.v1.IdentityService/GrantParentalConsent"
-	IdentityService_RevokeParentalConsent_FullMethodName                   = "/identity.v1.IdentityService/RevokeParentalConsent"
-	IdentityService_ListManagedChildren_FullMethodName                     = "/identity.v1.IdentityService/ListManagedChildren"
-	IdentityService_GetGuardians_FullMethodName                            = "/identity.v1.IdentityService/GetGuardians"
-	IdentityService_CreateManagedChildAccount_FullMethodName               = "/identity.v1.IdentityService/CreateManagedChildAccount"
-	IdentityService_GetManagedChildProfile_FullMethodName                  = "/identity.v1.IdentityService/GetManagedChildProfile"
-	IdentityService_SetManagedChildPassword_FullMethodName                 = "/identity.v1.IdentityService/SetManagedChildPassword"
-	IdentityService_SetManagedChildUsername_FullMethodName                 = "/identity.v1.IdentityService/SetManagedChildUsername"
-	IdentityService_RevokeManagedChildSessions_FullMethodName              = "/identity.v1.IdentityService/RevokeManagedChildSessions"
-	IdentityService_DeactivateManagedChildAccount_FullMethodName           = "/identity.v1.IdentityService/DeactivateManagedChildAccount"
-	IdentityService_ReactivateManagedChildAccount_FullMethodName           = "/identity.v1.IdentityService/ReactivateManagedChildAccount"
-	IdentityService_DeleteManagedChildAccount_FullMethodName               = "/identity.v1.IdentityService/DeleteManagedChildAccount"
-	IdentityService_CreateAgent_FullMethodName                             = "/identity.v1.IdentityService/CreateAgent"
-	IdentityService_ListAgents_FullMethodName                              = "/identity.v1.IdentityService/ListAgents"
-	IdentityService_UpdateAgent_FullMethodName                             = "/identity.v1.IdentityService/UpdateAgent"
-	IdentityService_TransferAgent_FullMethodName                           = "/identity.v1.IdentityService/TransferAgent"
-	IdentityService_AcceptAgentTransfer_FullMethodName                     = "/identity.v1.IdentityService/AcceptAgentTransfer"
-	IdentityService_DeclineAgentTransfer_FullMethodName                    = "/identity.v1.IdentityService/DeclineAgentTransfer"
-	IdentityService_CancelAgentTransfer_FullMethodName                     = "/identity.v1.IdentityService/CancelAgentTransfer"
-	IdentityService_ListIncomingAgentTransfers_FullMethodName              = "/identity.v1.IdentityService/ListIncomingAgentTransfers"
-	IdentityService_DeactivateAgent_FullMethodName                         = "/identity.v1.IdentityService/DeactivateAgent"
-	IdentityService_ReactivateAgent_FullMethodName                         = "/identity.v1.IdentityService/ReactivateAgent"
-	IdentityService_DeleteAgent_FullMethodName                             = "/identity.v1.IdentityService/DeleteAgent"
-	IdentityService_AddNonHumanIdentityKey_FullMethodName                  = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
-	IdentityService_ListNonHumanIdentityKeys_FullMethodName                = "/identity.v1.IdentityService/ListNonHumanIdentityKeys"
-	IdentityService_RevokeNonHumanIdentityKey_FullMethodName               = "/identity.v1.IdentityService/RevokeNonHumanIdentityKey"
-	IdentityService_RotateNonHumanIdentityKey_FullMethodName               = "/identity.v1.IdentityService/RotateNonHumanIdentityKey"
-	IdentityService_SignInNonHumanIdentity_FullMethodName                  = "/identity.v1.IdentityService/SignInNonHumanIdentity"
-	IdentityService_RenewNonHumanIdentitySession_FullMethodName            = "/identity.v1.IdentityService/RenewNonHumanIdentitySession"
-	IdentityService_ListNonHumanIdentitySessions_FullMethodName            = "/identity.v1.IdentityService/ListNonHumanIdentitySessions"
-	IdentityService_RevokeNonHumanIdentitySessions_FullMethodName          = "/identity.v1.IdentityService/RevokeNonHumanIdentitySessions"
-	IdentityService_SetNonHumanIdentityRole_FullMethodName                 = "/identity.v1.IdentityService/SetNonHumanIdentityRole"
-	IdentityService_SetNonHumanIdentityAllowedNetworks_FullMethodName      = "/identity.v1.IdentityService/SetNonHumanIdentityAllowedNetworks"
-	IdentityService_SuspendNonHumanIdentities_FullMethodName               = "/identity.v1.IdentityService/SuspendNonHumanIdentities"
-	IdentityService_AddNonHumanIdentityTenantMember_FullMethodName         = "/identity.v1.IdentityService/AddNonHumanIdentityTenantMember"
-	IdentityService_AdminCreateNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/AdminCreateNonHumanIdentity"
-	IdentityService_AdminListNonHumanIdentities_FullMethodName             = "/identity.v1.IdentityService/AdminListNonHumanIdentities"
-	IdentityService_AdminGetNonHumanIdentity_FullMethodName                = "/identity.v1.IdentityService/AdminGetNonHumanIdentity"
-	IdentityService_AdminUpdateNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/AdminUpdateNonHumanIdentity"
-	IdentityService_AdminDeactivateNonHumanIdentity_FullMethodName         = "/identity.v1.IdentityService/AdminDeactivateNonHumanIdentity"
-	IdentityService_AdminReactivateNonHumanIdentity_FullMethodName         = "/identity.v1.IdentityService/AdminReactivateNonHumanIdentity"
-	IdentityService_AdminDeleteNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/AdminDeleteNonHumanIdentity"
-	IdentityService_AdminTransferNonHumanIdentity_FullMethodName           = "/identity.v1.IdentityService/AdminTransferNonHumanIdentity"
-	IdentityService_AdminAddNonHumanIdentityKey_FullMethodName             = "/identity.v1.IdentityService/AdminAddNonHumanIdentityKey"
-	IdentityService_AdminListNonHumanIdentityKeys_FullMethodName           = "/identity.v1.IdentityService/AdminListNonHumanIdentityKeys"
-	IdentityService_AdminRevokeNonHumanIdentityKey_FullMethodName          = "/identity.v1.IdentityService/AdminRevokeNonHumanIdentityKey"
-	IdentityService_AdminListNonHumanIdentitySessions_FullMethodName       = "/identity.v1.IdentityService/AdminListNonHumanIdentitySessions"
-	IdentityService_AdminRevokeNonHumanIdentitySessions_FullMethodName     = "/identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions"
-	IdentityService_AdminSetNonHumanIdentityRole_FullMethodName            = "/identity.v1.IdentityService/AdminSetNonHumanIdentityRole"
-	IdentityService_AdminSetNonHumanIdentityAllowedNetworks_FullMethodName = "/identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks"
-	IdentityService_AdminSuspendNonHumanIdentities_FullMethodName          = "/identity.v1.IdentityService/AdminSuspendNonHumanIdentities"
-	IdentityService_AdminAddNonHumanIdentityTenantMember_FullMethodName    = "/identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember"
-	IdentityService_RequestAdminHelp_FullMethodName                        = "/identity.v1.IdentityService/RequestAdminHelp"
-	IdentityService_ListHelpRequests_FullMethodName                        = "/identity.v1.IdentityService/ListHelpRequests"
-	IdentityService_ResolveHelpRequest_FullMethodName                      = "/identity.v1.IdentityService/ResolveHelpRequest"
-	IdentityService_BeginPasskeyRegistration_FullMethodName                = "/identity.v1.IdentityService/BeginPasskeyRegistration"
-	IdentityService_CompletePasskeyRegistration_FullMethodName             = "/identity.v1.IdentityService/CompletePasskeyRegistration"
-	IdentityService_BeginPasskeySignup_FullMethodName                      = "/identity.v1.IdentityService/BeginPasskeySignup"
-	IdentityService_CompletePasskeySignup_FullMethodName                   = "/identity.v1.IdentityService/CompletePasskeySignup"
-	IdentityService_BeginPasskeyLogin_FullMethodName                       = "/identity.v1.IdentityService/BeginPasskeyLogin"
-	IdentityService_CompletePasskeyLogin_FullMethodName                    = "/identity.v1.IdentityService/CompletePasskeyLogin"
-	IdentityService_ListPasskeys_FullMethodName                            = "/identity.v1.IdentityService/ListPasskeys"
-	IdentityService_DeletePasskey_FullMethodName                           = "/identity.v1.IdentityService/DeletePasskey"
-	IdentityService_InitiateQrLogin_FullMethodName                         = "/identity.v1.IdentityService/InitiateQrLogin"
-	IdentityService_GetQrLoginSession_FullMethodName                       = "/identity.v1.IdentityService/GetQrLoginSession"
-	IdentityService_ApproveQrLogin_FullMethodName                          = "/identity.v1.IdentityService/ApproveQrLogin"
-	IdentityService_PollQrLogin_FullMethodName                             = "/identity.v1.IdentityService/PollQrLogin"
-	IdentityService_BeginTotpSetup_FullMethodName                          = "/identity.v1.IdentityService/BeginTotpSetup"
-	IdentityService_VerifyTotpSetup_FullMethodName                         = "/identity.v1.IdentityService/VerifyTotpSetup"
-	IdentityService_DisableTotp_FullMethodName                             = "/identity.v1.IdentityService/DisableTotp"
-	IdentityService_VerifyTotp_FullMethodName                              = "/identity.v1.IdentityService/VerifyTotp"
-	IdentityService_RegenerateRecoveryCodes_FullMethodName                 = "/identity.v1.IdentityService/RegenerateRecoveryCodes"
-	IdentityService_ListMySessions_FullMethodName                          = "/identity.v1.IdentityService/ListMySessions"
-	IdentityService_RevokeSession_FullMethodName                           = "/identity.v1.IdentityService/RevokeSession"
-	IdentityService_RevokeAllSessions_FullMethodName                       = "/identity.v1.IdentityService/RevokeAllSessions"
-	IdentityService_SignOutEverywhere_FullMethodName                       = "/identity.v1.IdentityService/SignOutEverywhere"
-	IdentityService_ListAuditEvents_FullMethodName                         = "/identity.v1.IdentityService/ListAuditEvents"
-	IdentityService_CreateUser_FullMethodName                              = "/identity.v1.IdentityService/CreateUser"
-	IdentityService_GetUser_FullMethodName                                 = "/identity.v1.IdentityService/GetUser"
-	IdentityService_UpdateUser_FullMethodName                              = "/identity.v1.IdentityService/UpdateUser"
-	IdentityService_DeleteUser_FullMethodName                              = "/identity.v1.IdentityService/DeleteUser"
-	IdentityService_ListUsers_FullMethodName                               = "/identity.v1.IdentityService/ListUsers"
-	IdentityService_CreateGroup_FullMethodName                             = "/identity.v1.IdentityService/CreateGroup"
-	IdentityService_UpdateGroup_FullMethodName                             = "/identity.v1.IdentityService/UpdateGroup"
-	IdentityService_DeleteGroup_FullMethodName                             = "/identity.v1.IdentityService/DeleteGroup"
-	IdentityService_ListGroups_FullMethodName                              = "/identity.v1.IdentityService/ListGroups"
-	IdentityService_AddGroupMember_FullMethodName                          = "/identity.v1.IdentityService/AddGroupMember"
-	IdentityService_RemoveGroupMember_FullMethodName                       = "/identity.v1.IdentityService/RemoveGroupMember"
-	IdentityService_ListGroupMembers_FullMethodName                        = "/identity.v1.IdentityService/ListGroupMembers"
-	IdentityService_CreateDomain_FullMethodName                            = "/identity.v1.IdentityService/CreateDomain"
-	IdentityService_VerifyDomain_FullMethodName                            = "/identity.v1.IdentityService/VerifyDomain"
-	IdentityService_ListTenantDomains_FullMethodName                       = "/identity.v1.IdentityService/ListTenantDomains"
-	IdentityService_SetDomainJoin_FullMethodName                           = "/identity.v1.IdentityService/SetDomainJoin"
-	IdentityService_CreateTenantInvitation_FullMethodName                  = "/identity.v1.IdentityService/CreateTenantInvitation"
-	IdentityService_GetTenantInvitation_FullMethodName                     = "/identity.v1.IdentityService/GetTenantInvitation"
-	IdentityService_SignUpWithTenantInvitation_FullMethodName              = "/identity.v1.IdentityService/SignUpWithTenantInvitation"
-	IdentityService_AcceptTenantInvitation_FullMethodName                  = "/identity.v1.IdentityService/AcceptTenantInvitation"
-	IdentityService_ListTenantInvitations_FullMethodName                   = "/identity.v1.IdentityService/ListTenantInvitations"
-	IdentityService_RevokeTenantInvitation_FullMethodName                  = "/identity.v1.IdentityService/RevokeTenantInvitation"
-	IdentityService_ListTenantMembers_FullMethodName                       = "/identity.v1.IdentityService/ListTenantMembers"
-	IdentityService_RemoveTenantMember_FullMethodName                      = "/identity.v1.IdentityService/RemoveTenantMember"
-	IdentityService_SuspendTenantMember_FullMethodName                     = "/identity.v1.IdentityService/SuspendTenantMember"
-	IdentityService_RestoreTenantMember_FullMethodName                     = "/identity.v1.IdentityService/RestoreTenantMember"
-	IdentityService_TransferTenantOwnership_FullMethodName                 = "/identity.v1.IdentityService/TransferTenantOwnership"
-	IdentityService_SetTenantMemberRole_FullMethodName                     = "/identity.v1.IdentityService/SetTenantMemberRole"
-	IdentityService_CheckManagedAddresses_FullMethodName                   = "/identity.v1.IdentityService/CheckManagedAddresses"
-	IdentityService_ResetManagedAccount_FullMethodName                     = "/identity.v1.IdentityService/ResetManagedAccount"
-	IdentityService_CreateTenant_FullMethodName                            = "/identity.v1.IdentityService/CreateTenant"
-	IdentityService_ListMyTenants_FullMethodName                           = "/identity.v1.IdentityService/ListMyTenants"
-	IdentityService_ListJoinableTenants_FullMethodName                     = "/identity.v1.IdentityService/ListJoinableTenants"
-	IdentityService_JoinTenantByDomain_FullMethodName                      = "/identity.v1.IdentityService/JoinTenantByDomain"
-	IdentityService_InviteUser_FullMethodName                              = "/identity.v1.IdentityService/InviteUser"
-	IdentityService_MergeUsers_FullMethodName                              = "/identity.v1.IdentityService/MergeUsers"
-	IdentityService_AcceptInvitation_FullMethodName                        = "/identity.v1.IdentityService/AcceptInvitation"
-	IdentityService_DeactivateUser_FullMethodName                          = "/identity.v1.IdentityService/DeactivateUser"
-	IdentityService_ReactivateUser_FullMethodName                          = "/identity.v1.IdentityService/ReactivateUser"
-	IdentityService_ResetUserPassword_FullMethodName                       = "/identity.v1.IdentityService/ResetUserPassword"
-	IdentityService_SetUserQuota_FullMethodName                            = "/identity.v1.IdentityService/SetUserQuota"
-	IdentityService_AdminCreateProject_FullMethodName                      = "/identity.v1.IdentityService/AdminCreateProject"
-	IdentityService_AdminCreateProjectCredential_FullMethodName            = "/identity.v1.IdentityService/AdminCreateProjectCredential"
-	IdentityService_AdminRevokeProjectCredential_FullMethodName            = "/identity.v1.IdentityService/AdminRevokeProjectCredential"
-	IdentityService_AdminAddProjectAuthDomain_FullMethodName               = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
-	IdentityService_AddProjectAuthDomain_FullMethodName                    = "/identity.v1.IdentityService/AddProjectAuthDomain"
-	IdentityService_VerifyProjectAuthDomain_FullMethodName                 = "/identity.v1.IdentityService/VerifyProjectAuthDomain"
-	IdentityService_ListProjectAuthDomains_FullMethodName                  = "/identity.v1.IdentityService/ListProjectAuthDomains"
-	IdentityService_SetPrimaryAuthDomain_FullMethodName                    = "/identity.v1.IdentityService/SetPrimaryAuthDomain"
-	IdentityService_AdminCreateTenant_FullMethodName                       = "/identity.v1.IdentityService/AdminCreateTenant"
-	IdentityService_AdminAddTenantAdmin_FullMethodName                     = "/identity.v1.IdentityService/AdminAddTenantAdmin"
-	IdentityService_AdminAddTenantMember_FullMethodName                    = "/identity.v1.IdentityService/AdminAddTenantMember"
-	IdentityService_AdminGetTenant_FullMethodName                          = "/identity.v1.IdentityService/AdminGetTenant"
-	IdentityService_AdminListTenants_FullMethodName                        = "/identity.v1.IdentityService/AdminListTenants"
-	IdentityService_AdminSuspendTenant_FullMethodName                      = "/identity.v1.IdentityService/AdminSuspendTenant"
-	IdentityService_AdminRestoreTenant_FullMethodName                      = "/identity.v1.IdentityService/AdminRestoreTenant"
-	IdentityService_AdminRecoverTenantOwnership_FullMethodName             = "/identity.v1.IdentityService/AdminRecoverTenantOwnership"
-	IdentityService_CreateFirstPlatformAdmin_FullMethodName                = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
-	IdentityService_AdminGrantPlatformAdmin_FullMethodName                 = "/identity.v1.IdentityService/AdminGrantPlatformAdmin"
-	IdentityService_AdminRevokePlatformAdmin_FullMethodName                = "/identity.v1.IdentityService/AdminRevokePlatformAdmin"
-	IdentityService_AdminListPlatformAdmins_FullMethodName                 = "/identity.v1.IdentityService/AdminListPlatformAdmins"
-	IdentityService_ListLinkedIdentities_FullMethodName                    = "/identity.v1.IdentityService/ListLinkedIdentities"
-	IdentityService_LinkIdentity_FullMethodName                            = "/identity.v1.IdentityService/LinkIdentity"
-	IdentityService_UnlinkIdentity_FullMethodName                          = "/identity.v1.IdentityService/UnlinkIdentity"
-	IdentityService_UpsertLoginPolicy_FullMethodName                       = "/identity.v1.IdentityService/UpsertLoginPolicy"
-	IdentityService_GetLoginPolicy_FullMethodName                          = "/identity.v1.IdentityService/GetLoginPolicy"
-	IdentityService_DeleteLoginPolicy_FullMethodName                       = "/identity.v1.IdentityService/DeleteLoginPolicy"
-	IdentityService_UpsertProjectConfig_FullMethodName                     = "/identity.v1.IdentityService/UpsertProjectConfig"
-	IdentityService_GetProjectConfig_FullMethodName                        = "/identity.v1.IdentityService/GetProjectConfig"
-	IdentityService_AdminDescribeProjectSettings_FullMethodName            = "/identity.v1.IdentityService/AdminDescribeProjectSettings"
-	IdentityService_AdminGetServerSettings_FullMethodName                  = "/identity.v1.IdentityService/AdminGetServerSettings"
-	IdentityService_AdminListProjects_FullMethodName                       = "/identity.v1.IdentityService/AdminListProjects"
-	IdentityService_CreateProject_FullMethodName                           = "/identity.v1.IdentityService/CreateProject"
-	IdentityService_ListMyProjects_FullMethodName                          = "/identity.v1.IdentityService/ListMyProjects"
-	IdentityService_GetProjectSettings_FullMethodName                      = "/identity.v1.IdentityService/GetProjectSettings"
-	IdentityService_UpdateProjectSettings_FullMethodName                   = "/identity.v1.IdentityService/UpdateProjectSettings"
-	IdentityService_ListProjectUsers_FullMethodName                        = "/identity.v1.IdentityService/ListProjectUsers"
-	IdentityService_GetProjectUser_FullMethodName                          = "/identity.v1.IdentityService/GetProjectUser"
-	IdentityService_InviteProjectUser_FullMethodName                       = "/identity.v1.IdentityService/InviteProjectUser"
-	IdentityService_DeactivateProjectUser_FullMethodName                   = "/identity.v1.IdentityService/DeactivateProjectUser"
-	IdentityService_ReactivateProjectUser_FullMethodName                   = "/identity.v1.IdentityService/ReactivateProjectUser"
-	IdentityService_DeleteProjectUser_FullMethodName                       = "/identity.v1.IdentityService/DeleteProjectUser"
-	IdentityService_SendProjectUserPasswordReset_FullMethodName            = "/identity.v1.IdentityService/SendProjectUserPasswordReset"
-	IdentityService_SetProjectUserRole_FullMethodName                      = "/identity.v1.IdentityService/SetProjectUserRole"
-	IdentityService_AdminAppointProjectOwner_FullMethodName                = "/identity.v1.IdentityService/AdminAppointProjectOwner"
-	IdentityService_AdminListProjectMembers_FullMethodName                 = "/identity.v1.IdentityService/AdminListProjectMembers"
-	IdentityService_AdminRemoveProjectMember_FullMethodName                = "/identity.v1.IdentityService/AdminRemoveProjectMember"
-	IdentityService_AdminSetProjectOAuthProvider_FullMethodName            = "/identity.v1.IdentityService/AdminSetProjectOAuthProvider"
-	IdentityService_SignInAnonymously_FullMethodName                       = "/identity.v1.IdentityService/SignInAnonymously"
-	IdentityService_UpgradeAnonymousAccount_FullMethodName                 = "/identity.v1.IdentityService/UpgradeAnonymousAccount"
-	IdentityService_AdminSetProjectAssurance_FullMethodName                = "/identity.v1.IdentityService/AdminSetProjectAssurance"
-	IdentityService_AdminGetProjectAssurance_FullMethodName                = "/identity.v1.IdentityService/AdminGetProjectAssurance"
-	IdentityService_AdminDeleteProjectOAuthProvider_FullMethodName         = "/identity.v1.IdentityService/AdminDeleteProjectOAuthProvider"
-	IdentityService_AdminListProjectOAuthProviders_FullMethodName          = "/identity.v1.IdentityService/AdminListProjectOAuthProviders"
-	IdentityService_AdminSetProjectOAuthHostClient_FullMethodName          = "/identity.v1.IdentityService/AdminSetProjectOAuthHostClient"
-	IdentityService_AdminDeleteProjectOAuthHostClient_FullMethodName       = "/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient"
-	IdentityService_GetManagedChildAuthorization_FullMethodName            = "/identity.v1.IdentityService/GetManagedChildAuthorization"
-	IdentityService_ClassifyAccounts_FullMethodName                        = "/identity.v1.IdentityService/ClassifyAccounts"
-	IdentityService_LookupUsers_FullMethodName                             = "/identity.v1.IdentityService/LookupUsers"
-	IdentityService_MatchTenantMemberPhones_FullMethodName                 = "/identity.v1.IdentityService/MatchTenantMemberPhones"
-	IdentityService_BeginReauthentication_FullMethodName                   = "/identity.v1.IdentityService/BeginReauthentication"
-	IdentityService_VerifyReauthentication_FullMethodName                  = "/identity.v1.IdentityService/VerifyReauthentication"
-	IdentityService_BeginPasskeyEligibilityVerification_FullMethodName     = "/identity.v1.IdentityService/BeginPasskeyEligibilityVerification"
-	IdentityService_CompletePasskeyEligibilityVerification_FullMethodName  = "/identity.v1.IdentityService/CompletePasskeyEligibilityVerification"
-	IdentityService_GetProjectEmailDelivery_FullMethodName                 = "/identity.v1.IdentityService/GetProjectEmailDelivery"
+	IdentityService_GetAgentAuthorization_FullMethodName                     = "/identity.v1.IdentityService/GetAgentAuthorization"
+	IdentityService_DecideAgentAuthorization_FullMethodName                  = "/identity.v1.IdentityService/DecideAgentAuthorization"
+	IdentityService_ListAgentDelegations_FullMethodName                      = "/identity.v1.IdentityService/ListAgentDelegations"
+	IdentityService_RevokeAgentDelegation_FullMethodName                     = "/identity.v1.IdentityService/RevokeAgentDelegation"
+	IdentityService_CreateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/CreateOAuthClient"
+	IdentityService_GetOAuthClient_FullMethodName                            = "/identity.v1.IdentityService/GetOAuthClient"
+	IdentityService_UpdateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/UpdateOAuthClient"
+	IdentityService_ListOAuthClients_FullMethodName                          = "/identity.v1.IdentityService/ListOAuthClients"
+	IdentityService_BeginOAuthLogin_FullMethodName                           = "/identity.v1.IdentityService/BeginOAuthLogin"
+	IdentityService_OAuthLogin_FullMethodName                                = "/identity.v1.IdentityService/OAuthLogin"
+	IdentityService_NativeOAuthLogin_FullMethodName                          = "/identity.v1.IdentityService/NativeOAuthLogin"
+	IdentityService_RedeemOAuthCode_FullMethodName                           = "/identity.v1.IdentityService/RedeemOAuthCode"
+	IdentityService_PasswordSignup_FullMethodName                            = "/identity.v1.IdentityService/PasswordSignup"
+	IdentityService_UsernameSignup_FullMethodName                            = "/identity.v1.IdentityService/UsernameSignup"
+	IdentityService_MergeAccounts_FullMethodName                             = "/identity.v1.IdentityService/MergeAccounts"
+	IdentityService_PasswordLogin_FullMethodName                             = "/identity.v1.IdentityService/PasswordLogin"
+	IdentityService_SubmitDateOfBirth_FullMethodName                         = "/identity.v1.IdentityService/SubmitDateOfBirth"
+	IdentityService_CompleteRequiredPasswordChange_FullMethodName            = "/identity.v1.IdentityService/CompleteRequiredPasswordChange"
+	IdentityService_RequestEmailLoginCode_FullMethodName                     = "/identity.v1.IdentityService/RequestEmailLoginCode"
+	IdentityService_VerifyEmailLoginCode_FullMethodName                      = "/identity.v1.IdentityService/VerifyEmailLoginCode"
+	IdentityService_RequestMagicLink_FullMethodName                          = "/identity.v1.IdentityService/RequestMagicLink"
+	IdentityService_RedeemMagicLink_FullMethodName                           = "/identity.v1.IdentityService/RedeemMagicLink"
+	IdentityService_CreateAssuranceChallenge_FullMethodName                  = "/identity.v1.IdentityService/CreateAssuranceChallenge"
+	IdentityService_IssueAssuranceToken_FullMethodName                       = "/identity.v1.IdentityService/IssueAssuranceToken"
+	IdentityService_RefreshAssuranceToken_FullMethodName                     = "/identity.v1.IdentityService/RefreshAssuranceToken"
+	IdentityService_RequestPhoneVerification_FullMethodName                  = "/identity.v1.IdentityService/RequestPhoneVerification"
+	IdentityService_VerifyPhoneCode_FullMethodName                           = "/identity.v1.IdentityService/VerifyPhoneCode"
+	IdentityService_RemovePhone_FullMethodName                               = "/identity.v1.IdentityService/RemovePhone"
+	IdentityService_RequestRecoveryEmail_FullMethodName                      = "/identity.v1.IdentityService/RequestRecoveryEmail"
+	IdentityService_VerifyRecoveryEmail_FullMethodName                       = "/identity.v1.IdentityService/VerifyRecoveryEmail"
+	IdentityService_ListRecoveryEmails_FullMethodName                        = "/identity.v1.IdentityService/ListRecoveryEmails"
+	IdentityService_RemoveRecoveryEmail_FullMethodName                       = "/identity.v1.IdentityService/RemoveRecoveryEmail"
+	IdentityService_GetCurrentUser_FullMethodName                            = "/identity.v1.IdentityService/GetCurrentUser"
+	IdentityService_RefreshToken_FullMethodName                              = "/identity.v1.IdentityService/RefreshToken"
+	IdentityService_Logout_FullMethodName                                    = "/identity.v1.IdentityService/Logout"
+	IdentityService_UpdateProfile_FullMethodName                             = "/identity.v1.IdentityService/UpdateProfile"
+	IdentityService_SetAccountMarket_FullMethodName                          = "/identity.v1.IdentityService/SetAccountMarket"
+	IdentityService_DeleteMyAccount_FullMethodName                           = "/identity.v1.IdentityService/DeleteMyAccount"
+	IdentityService_CancelAccountDeletion_FullMethodName                     = "/identity.v1.IdentityService/CancelAccountDeletion"
+	IdentityService_ExportMyData_FullMethodName                              = "/identity.v1.IdentityService/ExportMyData"
+	IdentityService_ChangePassword_FullMethodName                            = "/identity.v1.IdentityService/ChangePassword"
+	IdentityService_RequestPasswordReset_FullMethodName                      = "/identity.v1.IdentityService/RequestPasswordReset"
+	IdentityService_ConfirmPasswordReset_FullMethodName                      = "/identity.v1.IdentityService/ConfirmPasswordReset"
+	IdentityService_SendEmailVerification_FullMethodName                     = "/identity.v1.IdentityService/SendEmailVerification"
+	IdentityService_VerifyEmail_FullMethodName                               = "/identity.v1.IdentityService/VerifyEmail"
+	IdentityService_RequestEmailChange_FullMethodName                        = "/identity.v1.IdentityService/RequestEmailChange"
+	IdentityService_ConfirmEmailChange_FullMethodName                        = "/identity.v1.IdentityService/ConfirmEmailChange"
+	IdentityService_BeginIdentityVerification_FullMethodName                 = "/identity.v1.IdentityService/BeginIdentityVerification"
+	IdentityService_GetIdentityVerificationStatus_FullMethodName             = "/identity.v1.IdentityService/GetIdentityVerificationStatus"
+	IdentityService_GrantParentalConsent_FullMethodName                      = "/identity.v1.IdentityService/GrantParentalConsent"
+	IdentityService_RevokeParentalConsent_FullMethodName                     = "/identity.v1.IdentityService/RevokeParentalConsent"
+	IdentityService_ListManagedChildren_FullMethodName                       = "/identity.v1.IdentityService/ListManagedChildren"
+	IdentityService_GetGuardians_FullMethodName                              = "/identity.v1.IdentityService/GetGuardians"
+	IdentityService_CreateManagedChildAccount_FullMethodName                 = "/identity.v1.IdentityService/CreateManagedChildAccount"
+	IdentityService_GetManagedChildProfile_FullMethodName                    = "/identity.v1.IdentityService/GetManagedChildProfile"
+	IdentityService_SetManagedChildPassword_FullMethodName                   = "/identity.v1.IdentityService/SetManagedChildPassword"
+	IdentityService_SetManagedChildUsername_FullMethodName                   = "/identity.v1.IdentityService/SetManagedChildUsername"
+	IdentityService_RevokeManagedChildSessions_FullMethodName                = "/identity.v1.IdentityService/RevokeManagedChildSessions"
+	IdentityService_DeactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/DeactivateManagedChildAccount"
+	IdentityService_ReactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/ReactivateManagedChildAccount"
+	IdentityService_DeleteManagedChildAccount_FullMethodName                 = "/identity.v1.IdentityService/DeleteManagedChildAccount"
+	IdentityService_CreateAgent_FullMethodName                               = "/identity.v1.IdentityService/CreateAgent"
+	IdentityService_ListAgents_FullMethodName                                = "/identity.v1.IdentityService/ListAgents"
+	IdentityService_UpdateAgent_FullMethodName                               = "/identity.v1.IdentityService/UpdateAgent"
+	IdentityService_TransferAgent_FullMethodName                             = "/identity.v1.IdentityService/TransferAgent"
+	IdentityService_AcceptAgentTransfer_FullMethodName                       = "/identity.v1.IdentityService/AcceptAgentTransfer"
+	IdentityService_DeclineAgentTransfer_FullMethodName                      = "/identity.v1.IdentityService/DeclineAgentTransfer"
+	IdentityService_CancelAgentTransfer_FullMethodName                       = "/identity.v1.IdentityService/CancelAgentTransfer"
+	IdentityService_ListIncomingAgentTransfers_FullMethodName                = "/identity.v1.IdentityService/ListIncomingAgentTransfers"
+	IdentityService_DeactivateAgent_FullMethodName                           = "/identity.v1.IdentityService/DeactivateAgent"
+	IdentityService_ReactivateAgent_FullMethodName                           = "/identity.v1.IdentityService/ReactivateAgent"
+	IdentityService_DeleteAgent_FullMethodName                               = "/identity.v1.IdentityService/DeleteAgent"
+	IdentityService_AddNonHumanIdentityKey_FullMethodName                    = "/identity.v1.IdentityService/AddNonHumanIdentityKey"
+	IdentityService_ListNonHumanIdentityKeys_FullMethodName                  = "/identity.v1.IdentityService/ListNonHumanIdentityKeys"
+	IdentityService_RevokeNonHumanIdentityKey_FullMethodName                 = "/identity.v1.IdentityService/RevokeNonHumanIdentityKey"
+	IdentityService_RotateNonHumanIdentityKey_FullMethodName                 = "/identity.v1.IdentityService/RotateNonHumanIdentityKey"
+	IdentityService_SignInNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/SignInNonHumanIdentity"
+	IdentityService_RenewNonHumanIdentitySession_FullMethodName              = "/identity.v1.IdentityService/RenewNonHumanIdentitySession"
+	IdentityService_ListNonHumanIdentitySessions_FullMethodName              = "/identity.v1.IdentityService/ListNonHumanIdentitySessions"
+	IdentityService_RevokeNonHumanIdentitySessions_FullMethodName            = "/identity.v1.IdentityService/RevokeNonHumanIdentitySessions"
+	IdentityService_SetNonHumanIdentityRole_FullMethodName                   = "/identity.v1.IdentityService/SetNonHumanIdentityRole"
+	IdentityService_SetNonHumanIdentityAllowedNetworks_FullMethodName        = "/identity.v1.IdentityService/SetNonHumanIdentityAllowedNetworks"
+	IdentityService_SuspendNonHumanIdentities_FullMethodName                 = "/identity.v1.IdentityService/SuspendNonHumanIdentities"
+	IdentityService_AddNonHumanIdentityTenantMember_FullMethodName           = "/identity.v1.IdentityService/AddNonHumanIdentityTenantMember"
+	IdentityService_AdminCreateNonHumanIdentity_FullMethodName               = "/identity.v1.IdentityService/AdminCreateNonHumanIdentity"
+	IdentityService_AdminListNonHumanIdentities_FullMethodName               = "/identity.v1.IdentityService/AdminListNonHumanIdentities"
+	IdentityService_AdminGetNonHumanIdentity_FullMethodName                  = "/identity.v1.IdentityService/AdminGetNonHumanIdentity"
+	IdentityService_AdminUpdateNonHumanIdentity_FullMethodName               = "/identity.v1.IdentityService/AdminUpdateNonHumanIdentity"
+	IdentityService_AdminDeactivateNonHumanIdentity_FullMethodName           = "/identity.v1.IdentityService/AdminDeactivateNonHumanIdentity"
+	IdentityService_AdminReactivateNonHumanIdentity_FullMethodName           = "/identity.v1.IdentityService/AdminReactivateNonHumanIdentity"
+	IdentityService_AdminDeleteNonHumanIdentity_FullMethodName               = "/identity.v1.IdentityService/AdminDeleteNonHumanIdentity"
+	IdentityService_AdminTransferNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/AdminTransferNonHumanIdentity"
+	IdentityService_AdminAddNonHumanIdentityKey_FullMethodName               = "/identity.v1.IdentityService/AdminAddNonHumanIdentityKey"
+	IdentityService_AdminListNonHumanIdentityKeys_FullMethodName             = "/identity.v1.IdentityService/AdminListNonHumanIdentityKeys"
+	IdentityService_AdminRevokeNonHumanIdentityKey_FullMethodName            = "/identity.v1.IdentityService/AdminRevokeNonHumanIdentityKey"
+	IdentityService_AdminListNonHumanIdentitySessions_FullMethodName         = "/identity.v1.IdentityService/AdminListNonHumanIdentitySessions"
+	IdentityService_AdminRevokeNonHumanIdentitySessions_FullMethodName       = "/identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions"
+	IdentityService_AdminSetNonHumanIdentityRole_FullMethodName              = "/identity.v1.IdentityService/AdminSetNonHumanIdentityRole"
+	IdentityService_AdminSetNonHumanIdentityAllowedNetworks_FullMethodName   = "/identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks"
+	IdentityService_AdminSuspendNonHumanIdentities_FullMethodName            = "/identity.v1.IdentityService/AdminSuspendNonHumanIdentities"
+	IdentityService_AdminAddNonHumanIdentityTenantMember_FullMethodName      = "/identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember"
+	IdentityService_RequestAdminHelp_FullMethodName                          = "/identity.v1.IdentityService/RequestAdminHelp"
+	IdentityService_ListHelpRequests_FullMethodName                          = "/identity.v1.IdentityService/ListHelpRequests"
+	IdentityService_ResolveHelpRequest_FullMethodName                        = "/identity.v1.IdentityService/ResolveHelpRequest"
+	IdentityService_BeginPasskeyRegistration_FullMethodName                  = "/identity.v1.IdentityService/BeginPasskeyRegistration"
+	IdentityService_CompletePasskeyRegistration_FullMethodName               = "/identity.v1.IdentityService/CompletePasskeyRegistration"
+	IdentityService_BeginPasskeySignup_FullMethodName                        = "/identity.v1.IdentityService/BeginPasskeySignup"
+	IdentityService_CompletePasskeySignup_FullMethodName                     = "/identity.v1.IdentityService/CompletePasskeySignup"
+	IdentityService_BeginPasskeyLogin_FullMethodName                         = "/identity.v1.IdentityService/BeginPasskeyLogin"
+	IdentityService_CompletePasskeyLogin_FullMethodName                      = "/identity.v1.IdentityService/CompletePasskeyLogin"
+	IdentityService_ListPasskeys_FullMethodName                              = "/identity.v1.IdentityService/ListPasskeys"
+	IdentityService_DeletePasskey_FullMethodName                             = "/identity.v1.IdentityService/DeletePasskey"
+	IdentityService_InitiateQrLogin_FullMethodName                           = "/identity.v1.IdentityService/InitiateQrLogin"
+	IdentityService_GetQrLoginSession_FullMethodName                         = "/identity.v1.IdentityService/GetQrLoginSession"
+	IdentityService_ApproveQrLogin_FullMethodName                            = "/identity.v1.IdentityService/ApproveQrLogin"
+	IdentityService_PollQrLogin_FullMethodName                               = "/identity.v1.IdentityService/PollQrLogin"
+	IdentityService_BeginTotpSetup_FullMethodName                            = "/identity.v1.IdentityService/BeginTotpSetup"
+	IdentityService_VerifyTotpSetup_FullMethodName                           = "/identity.v1.IdentityService/VerifyTotpSetup"
+	IdentityService_DisableTotp_FullMethodName                               = "/identity.v1.IdentityService/DisableTotp"
+	IdentityService_VerifyTotp_FullMethodName                                = "/identity.v1.IdentityService/VerifyTotp"
+	IdentityService_RegenerateRecoveryCodes_FullMethodName                   = "/identity.v1.IdentityService/RegenerateRecoveryCodes"
+	IdentityService_ListMySessions_FullMethodName                            = "/identity.v1.IdentityService/ListMySessions"
+	IdentityService_RevokeSession_FullMethodName                             = "/identity.v1.IdentityService/RevokeSession"
+	IdentityService_RevokeAllSessions_FullMethodName                         = "/identity.v1.IdentityService/RevokeAllSessions"
+	IdentityService_SignOutEverywhere_FullMethodName                         = "/identity.v1.IdentityService/SignOutEverywhere"
+	IdentityService_ListAuditEvents_FullMethodName                           = "/identity.v1.IdentityService/ListAuditEvents"
+	IdentityService_CreateUser_FullMethodName                                = "/identity.v1.IdentityService/CreateUser"
+	IdentityService_GetUser_FullMethodName                                   = "/identity.v1.IdentityService/GetUser"
+	IdentityService_UpdateUser_FullMethodName                                = "/identity.v1.IdentityService/UpdateUser"
+	IdentityService_DeleteUser_FullMethodName                                = "/identity.v1.IdentityService/DeleteUser"
+	IdentityService_ListUsers_FullMethodName                                 = "/identity.v1.IdentityService/ListUsers"
+	IdentityService_CreateGroup_FullMethodName                               = "/identity.v1.IdentityService/CreateGroup"
+	IdentityService_UpdateGroup_FullMethodName                               = "/identity.v1.IdentityService/UpdateGroup"
+	IdentityService_DeleteGroup_FullMethodName                               = "/identity.v1.IdentityService/DeleteGroup"
+	IdentityService_ListGroups_FullMethodName                                = "/identity.v1.IdentityService/ListGroups"
+	IdentityService_AddGroupMember_FullMethodName                            = "/identity.v1.IdentityService/AddGroupMember"
+	IdentityService_RemoveGroupMember_FullMethodName                         = "/identity.v1.IdentityService/RemoveGroupMember"
+	IdentityService_ListGroupMembers_FullMethodName                          = "/identity.v1.IdentityService/ListGroupMembers"
+	IdentityService_CreateDomain_FullMethodName                              = "/identity.v1.IdentityService/CreateDomain"
+	IdentityService_VerifyDomain_FullMethodName                              = "/identity.v1.IdentityService/VerifyDomain"
+	IdentityService_ListTenantDomains_FullMethodName                         = "/identity.v1.IdentityService/ListTenantDomains"
+	IdentityService_SetDomainJoin_FullMethodName                             = "/identity.v1.IdentityService/SetDomainJoin"
+	IdentityService_CreateTenantInvitation_FullMethodName                    = "/identity.v1.IdentityService/CreateTenantInvitation"
+	IdentityService_GetTenantInvitation_FullMethodName                       = "/identity.v1.IdentityService/GetTenantInvitation"
+	IdentityService_SignUpWithTenantInvitation_FullMethodName                = "/identity.v1.IdentityService/SignUpWithTenantInvitation"
+	IdentityService_AcceptTenantInvitation_FullMethodName                    = "/identity.v1.IdentityService/AcceptTenantInvitation"
+	IdentityService_ListTenantInvitations_FullMethodName                     = "/identity.v1.IdentityService/ListTenantInvitations"
+	IdentityService_RevokeTenantInvitation_FullMethodName                    = "/identity.v1.IdentityService/RevokeTenantInvitation"
+	IdentityService_ListTenantMembers_FullMethodName                         = "/identity.v1.IdentityService/ListTenantMembers"
+	IdentityService_RemoveTenantMember_FullMethodName                        = "/identity.v1.IdentityService/RemoveTenantMember"
+	IdentityService_SuspendTenantMember_FullMethodName                       = "/identity.v1.IdentityService/SuspendTenantMember"
+	IdentityService_RestoreTenantMember_FullMethodName                       = "/identity.v1.IdentityService/RestoreTenantMember"
+	IdentityService_TransferTenantOwnership_FullMethodName                   = "/identity.v1.IdentityService/TransferTenantOwnership"
+	IdentityService_SetTenantMemberRole_FullMethodName                       = "/identity.v1.IdentityService/SetTenantMemberRole"
+	IdentityService_CheckManagedAddresses_FullMethodName                     = "/identity.v1.IdentityService/CheckManagedAddresses"
+	IdentityService_ResetManagedAccount_FullMethodName                       = "/identity.v1.IdentityService/ResetManagedAccount"
+	IdentityService_CreateTenant_FullMethodName                              = "/identity.v1.IdentityService/CreateTenant"
+	IdentityService_ListMyTenants_FullMethodName                             = "/identity.v1.IdentityService/ListMyTenants"
+	IdentityService_ListJoinableTenants_FullMethodName                       = "/identity.v1.IdentityService/ListJoinableTenants"
+	IdentityService_JoinTenantByDomain_FullMethodName                        = "/identity.v1.IdentityService/JoinTenantByDomain"
+	IdentityService_InviteUser_FullMethodName                                = "/identity.v1.IdentityService/InviteUser"
+	IdentityService_MergeUsers_FullMethodName                                = "/identity.v1.IdentityService/MergeUsers"
+	IdentityService_AcceptInvitation_FullMethodName                          = "/identity.v1.IdentityService/AcceptInvitation"
+	IdentityService_DeactivateUser_FullMethodName                            = "/identity.v1.IdentityService/DeactivateUser"
+	IdentityService_ReactivateUser_FullMethodName                            = "/identity.v1.IdentityService/ReactivateUser"
+	IdentityService_ResetUserPassword_FullMethodName                         = "/identity.v1.IdentityService/ResetUserPassword"
+	IdentityService_SetUserQuota_FullMethodName                              = "/identity.v1.IdentityService/SetUserQuota"
+	IdentityService_AdminCreateProject_FullMethodName                        = "/identity.v1.IdentityService/AdminCreateProject"
+	IdentityService_AdminCreateProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminCreateProjectCredential"
+	IdentityService_AdminRevokeProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminRevokeProjectCredential"
+	IdentityService_AdminAddProjectAuthDomain_FullMethodName                 = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
+	IdentityService_AddProjectAuthDomain_FullMethodName                      = "/identity.v1.IdentityService/AddProjectAuthDomain"
+	IdentityService_VerifyProjectAuthDomain_FullMethodName                   = "/identity.v1.IdentityService/VerifyProjectAuthDomain"
+	IdentityService_ListProjectAuthDomains_FullMethodName                    = "/identity.v1.IdentityService/ListProjectAuthDomains"
+	IdentityService_SetPrimaryAuthDomain_FullMethodName                      = "/identity.v1.IdentityService/SetPrimaryAuthDomain"
+	IdentityService_AdminCreateTenant_FullMethodName                         = "/identity.v1.IdentityService/AdminCreateTenant"
+	IdentityService_AdminAddTenantAdmin_FullMethodName                       = "/identity.v1.IdentityService/AdminAddTenantAdmin"
+	IdentityService_AdminAddTenantMember_FullMethodName                      = "/identity.v1.IdentityService/AdminAddTenantMember"
+	IdentityService_AdminGetTenant_FullMethodName                            = "/identity.v1.IdentityService/AdminGetTenant"
+	IdentityService_AdminListTenants_FullMethodName                          = "/identity.v1.IdentityService/AdminListTenants"
+	IdentityService_AdminSuspendTenant_FullMethodName                        = "/identity.v1.IdentityService/AdminSuspendTenant"
+	IdentityService_AdminRestoreTenant_FullMethodName                        = "/identity.v1.IdentityService/AdminRestoreTenant"
+	IdentityService_AdminRecoverTenantOwnership_FullMethodName               = "/identity.v1.IdentityService/AdminRecoverTenantOwnership"
+	IdentityService_CreateFirstPlatformAdmin_FullMethodName                  = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
+	IdentityService_AdminGrantPlatformAdmin_FullMethodName                   = "/identity.v1.IdentityService/AdminGrantPlatformAdmin"
+	IdentityService_AdminRevokePlatformAdmin_FullMethodName                  = "/identity.v1.IdentityService/AdminRevokePlatformAdmin"
+	IdentityService_AdminListPlatformAdmins_FullMethodName                   = "/identity.v1.IdentityService/AdminListPlatformAdmins"
+	IdentityService_ListLinkedIdentities_FullMethodName                      = "/identity.v1.IdentityService/ListLinkedIdentities"
+	IdentityService_LinkIdentity_FullMethodName                              = "/identity.v1.IdentityService/LinkIdentity"
+	IdentityService_UnlinkIdentity_FullMethodName                            = "/identity.v1.IdentityService/UnlinkIdentity"
+	IdentityService_UpsertLoginPolicy_FullMethodName                         = "/identity.v1.IdentityService/UpsertLoginPolicy"
+	IdentityService_GetLoginPolicy_FullMethodName                            = "/identity.v1.IdentityService/GetLoginPolicy"
+	IdentityService_DeleteLoginPolicy_FullMethodName                         = "/identity.v1.IdentityService/DeleteLoginPolicy"
+	IdentityService_UpsertProjectConfig_FullMethodName                       = "/identity.v1.IdentityService/UpsertProjectConfig"
+	IdentityService_GetProjectConfig_FullMethodName                          = "/identity.v1.IdentityService/GetProjectConfig"
+	IdentityService_AdminDescribeProjectSettings_FullMethodName              = "/identity.v1.IdentityService/AdminDescribeProjectSettings"
+	IdentityService_AdminGetServerSettings_FullMethodName                    = "/identity.v1.IdentityService/AdminGetServerSettings"
+	IdentityService_AdminListProjects_FullMethodName                         = "/identity.v1.IdentityService/AdminListProjects"
+	IdentityService_CreateProject_FullMethodName                             = "/identity.v1.IdentityService/CreateProject"
+	IdentityService_ListMyProjects_FullMethodName                            = "/identity.v1.IdentityService/ListMyProjects"
+	IdentityService_GetProjectSettings_FullMethodName                        = "/identity.v1.IdentityService/GetProjectSettings"
+	IdentityService_UpdateProjectSettings_FullMethodName                     = "/identity.v1.IdentityService/UpdateProjectSettings"
+	IdentityService_ListProjectUsers_FullMethodName                          = "/identity.v1.IdentityService/ListProjectUsers"
+	IdentityService_GetProjectUser_FullMethodName                            = "/identity.v1.IdentityService/GetProjectUser"
+	IdentityService_InviteProjectUser_FullMethodName                         = "/identity.v1.IdentityService/InviteProjectUser"
+	IdentityService_DeactivateProjectUser_FullMethodName                     = "/identity.v1.IdentityService/DeactivateProjectUser"
+	IdentityService_ReactivateProjectUser_FullMethodName                     = "/identity.v1.IdentityService/ReactivateProjectUser"
+	IdentityService_DeleteProjectUser_FullMethodName                         = "/identity.v1.IdentityService/DeleteProjectUser"
+	IdentityService_SendProjectUserPasswordReset_FullMethodName              = "/identity.v1.IdentityService/SendProjectUserPasswordReset"
+	IdentityService_SetProjectUserRole_FullMethodName                        = "/identity.v1.IdentityService/SetProjectUserRole"
+	IdentityService_ListProjectNonHumanIdentities_FullMethodName             = "/identity.v1.IdentityService/ListProjectNonHumanIdentities"
+	IdentityService_GetProjectNonHumanIdentity_FullMethodName                = "/identity.v1.IdentityService/GetProjectNonHumanIdentity"
+	IdentityService_CreateProjectNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/CreateProjectNonHumanIdentity"
+	IdentityService_UpdateProjectNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/UpdateProjectNonHumanIdentity"
+	IdentityService_DeactivateProjectNonHumanIdentity_FullMethodName         = "/identity.v1.IdentityService/DeactivateProjectNonHumanIdentity"
+	IdentityService_ReactivateProjectNonHumanIdentity_FullMethodName         = "/identity.v1.IdentityService/ReactivateProjectNonHumanIdentity"
+	IdentityService_DeleteProjectNonHumanIdentity_FullMethodName             = "/identity.v1.IdentityService/DeleteProjectNonHumanIdentity"
+	IdentityService_TransferProjectNonHumanIdentity_FullMethodName           = "/identity.v1.IdentityService/TransferProjectNonHumanIdentity"
+	IdentityService_AddProjectNonHumanIdentityKey_FullMethodName             = "/identity.v1.IdentityService/AddProjectNonHumanIdentityKey"
+	IdentityService_ListProjectNonHumanIdentityKeys_FullMethodName           = "/identity.v1.IdentityService/ListProjectNonHumanIdentityKeys"
+	IdentityService_RevokeProjectNonHumanIdentityKey_FullMethodName          = "/identity.v1.IdentityService/RevokeProjectNonHumanIdentityKey"
+	IdentityService_ListProjectNonHumanIdentitySessions_FullMethodName       = "/identity.v1.IdentityService/ListProjectNonHumanIdentitySessions"
+	IdentityService_RevokeProjectNonHumanIdentitySessions_FullMethodName     = "/identity.v1.IdentityService/RevokeProjectNonHumanIdentitySessions"
+	IdentityService_SetProjectNonHumanIdentityRole_FullMethodName            = "/identity.v1.IdentityService/SetProjectNonHumanIdentityRole"
+	IdentityService_SetProjectNonHumanIdentityAllowedNetworks_FullMethodName = "/identity.v1.IdentityService/SetProjectNonHumanIdentityAllowedNetworks"
+	IdentityService_SuspendProjectNonHumanIdentities_FullMethodName          = "/identity.v1.IdentityService/SuspendProjectNonHumanIdentities"
+	IdentityService_AdminAppointProjectOwner_FullMethodName                  = "/identity.v1.IdentityService/AdminAppointProjectOwner"
+	IdentityService_AdminListProjectMembers_FullMethodName                   = "/identity.v1.IdentityService/AdminListProjectMembers"
+	IdentityService_AdminRemoveProjectMember_FullMethodName                  = "/identity.v1.IdentityService/AdminRemoveProjectMember"
+	IdentityService_AdminSetProjectOAuthProvider_FullMethodName              = "/identity.v1.IdentityService/AdminSetProjectOAuthProvider"
+	IdentityService_SignInAnonymously_FullMethodName                         = "/identity.v1.IdentityService/SignInAnonymously"
+	IdentityService_UpgradeAnonymousAccount_FullMethodName                   = "/identity.v1.IdentityService/UpgradeAnonymousAccount"
+	IdentityService_AdminSetProjectAssurance_FullMethodName                  = "/identity.v1.IdentityService/AdminSetProjectAssurance"
+	IdentityService_AdminGetProjectAssurance_FullMethodName                  = "/identity.v1.IdentityService/AdminGetProjectAssurance"
+	IdentityService_AdminDeleteProjectOAuthProvider_FullMethodName           = "/identity.v1.IdentityService/AdminDeleteProjectOAuthProvider"
+	IdentityService_AdminListProjectOAuthProviders_FullMethodName            = "/identity.v1.IdentityService/AdminListProjectOAuthProviders"
+	IdentityService_AdminSetProjectOAuthHostClient_FullMethodName            = "/identity.v1.IdentityService/AdminSetProjectOAuthHostClient"
+	IdentityService_AdminDeleteProjectOAuthHostClient_FullMethodName         = "/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient"
+	IdentityService_GetManagedChildAuthorization_FullMethodName              = "/identity.v1.IdentityService/GetManagedChildAuthorization"
+	IdentityService_ClassifyAccounts_FullMethodName                          = "/identity.v1.IdentityService/ClassifyAccounts"
+	IdentityService_LookupUsers_FullMethodName                               = "/identity.v1.IdentityService/LookupUsers"
+	IdentityService_MatchTenantMemberPhones_FullMethodName                   = "/identity.v1.IdentityService/MatchTenantMemberPhones"
+	IdentityService_BeginReauthentication_FullMethodName                     = "/identity.v1.IdentityService/BeginReauthentication"
+	IdentityService_VerifyReauthentication_FullMethodName                    = "/identity.v1.IdentityService/VerifyReauthentication"
+	IdentityService_BeginPasskeyEligibilityVerification_FullMethodName       = "/identity.v1.IdentityService/BeginPasskeyEligibilityVerification"
+	IdentityService_CompletePasskeyEligibilityVerification_FullMethodName    = "/identity.v1.IdentityService/CompletePasskeyEligibilityVerification"
+	IdentityService_GetProjectEmailDelivery_FullMethodName                   = "/identity.v1.IdentityService/GetProjectEmailDelivery"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -1287,6 +1303,78 @@ type IdentityServiceClient interface {
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
 	// admin, member or guest, and for an agent account.
 	SetProjectUserRole(ctx context.Context, in *SetProjectUserRoleRequest, opts ...grpc.CallOption) (*SetProjectUserRoleResponse, error)
+	// A project's members manage its non-human identities with the sixteen
+	// RPCs below, through the same service methods, and the same
+	// authorization chokepoint, as the identity's owner and the operator. Each
+	// names a project and is refused as GetProjectSettings is for one the
+	// caller is not a member of; a member acts as a project admin, so an id
+	// that is not a non-human identity of that project is NOT_FOUND. The
+	// three that read need nothing more. The thirteen that act are each
+	// refused with FAILED_PRECONDITION unless their action is listed in the
+	// developer project's console.owner_non_human_identity_actions
+	// (`owner_action_disabled`), and unless the caller signed in within
+	// console.reauthentication_max_age_seconds (`reauthentication_required`).
+	// Each records its event in the audit log of the project acted on, with
+	// the console account as actor. UNIMPLEMENTED unless the identity service
+	// is wired; FAILED_PRECONDITION when non-human identities are off.
+	//
+	// ListProjectNonHumanIdentities pages through the project's non-human
+	// identities, people left out.
+	ListProjectNonHumanIdentities(ctx context.Context, in *ListProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentitiesResponse, error)
+	// GetProjectNonHumanIdentity reads one identity of the project.
+	GetProjectNonHumanIdentity(ctx context.Context, in *GetProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*GetProjectNonHumanIdentityResponse, error)
+	// CreateProjectNonHumanIdentity creates an identity owned by an active
+	// human of the project (action "create"). request.owner_user_id is
+	// required. A retry key (client_request_id) is scoped to the project, and
+	// shared with the operator's and with every other member's: use a random
+	// one.
+	CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error)
+	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
+	// (action "update").
+	UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error)
+	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
+	// sessions (action "deactivate").
+	DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error)
+	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
+	// active (action "reactivate").
+	ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error)
+	// DeleteProjectNonHumanIdentity erases an identity for good (action
+	// "delete", which a server lists only by choice).
+	DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error)
+	// TransferProjectNonHumanIdentity offers an identity to another human of
+	// the project, or gives an orphan to one at once (action "transfer").
+	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error)
+	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
+	// the one approval a human gives. On top of the checks every action has,
+	// the console session must have proved a second factor and the sign-in
+	// must be within the stricter of the console's window and the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds
+	// (`reauthentication_required`, `second_factor_required`). The identity's
+	// owner is emailed that someone else added the key.
+	AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
+	// ListProjectNonHumanIdentityKeys lists an identity's keys.
+	ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
+	// RevokeProjectNonHumanIdentityKey revokes one key at once (action
+	// "revoke_key").
+	RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error)
+	// ListProjectNonHumanIdentitySessions lists an identity's live sessions.
+	ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error)
+	// RevokeProjectNonHumanIdentitySessions ends one session, or all of an
+	// identity's when session_id is empty (action "revoke_sessions").
+	RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error)
+	// SetProjectNonHumanIdentityRole sets an identity's project role (action
+	// "set_role"). Nobody gives a role above their own: "admin" needs the
+	// project's non_human_identities.allow_admin_roles.
+	SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error)
+	// SetProjectNonHumanIdentityAllowedNetworks confines the networks an
+	// identity may sign in, renew and rotate from (action
+	// "set_allowed_networks"); none lets it call from anywhere.
+	SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	// SuspendProjectNonHumanIdentities is the kill switch: it suspends every
+	// identity of the project, or the ones one owner owns, and ends their
+	// sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
+	// a tenant's memberships are not the console's to cut.
+	SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error)
 	// Project members. An operator decides who manages a project in the
 	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
 	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
@@ -3540,6 +3628,166 @@ func (c *identityServiceClient) SetProjectUserRole(ctx context.Context, in *SetP
 	return out, nil
 }
 
+func (c *identityServiceClient) ListProjectNonHumanIdentities(ctx context.Context, in *ListProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListProjectNonHumanIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectNonHumanIdentitiesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectNonHumanIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetProjectNonHumanIdentity(ctx context.Context, in *GetProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*GetProjectNonHumanIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetProjectNonHumanIdentityResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CreateProjectNonHumanIdentity(ctx context.Context, in *CreateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) UpdateProjectNonHumanIdentity(ctx context.Context, in *UpdateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_UpdateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DeactivateProjectNonHumanIdentity(ctx context.Context, in *DeactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeactivateAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeactivateAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ReactivateProjectNonHumanIdentity(ctx context.Context, in *ReactivateProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*ReactivateAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReactivateAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ReactivateProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DeleteProjectNonHumanIdentity(ctx context.Context, in *DeleteProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferAgentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransferAgentResponse)
+	err := c.cc.Invoke(ctx, IdentityService_TransferProjectNonHumanIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AddProjectNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectNonHumanIdentityKeys(ctx context.Context, in *ListProjectNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNonHumanIdentityKeysResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectNonHumanIdentityKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeProjectNonHumanIdentityKey(ctx context.Context, in *RevokeProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeNonHumanIdentityKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeProjectNonHumanIdentityKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectNonHumanIdentitySessions(ctx context.Context, in *ListProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitySessionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListNonHumanIdentitySessionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeProjectNonHumanIdentitySessions(ctx context.Context, in *RevokeProjectNonHumanIdentitySessionsRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentitySessionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeNonHumanIdentitySessionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeProjectNonHumanIdentitySessions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetProjectNonHumanIdentityRole(ctx context.Context, in *SetProjectNonHumanIdentityRoleRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityRoleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetNonHumanIdentityRoleResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetProjectNonHumanIdentityRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetProjectNonHumanIdentityAllowedNetworks(ctx context.Context, in *SetProjectNonHumanIdentityAllowedNetworksRequest, opts ...grpc.CallOption) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetNonHumanIdentityAllowedNetworksResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetProjectNonHumanIdentityAllowedNetworks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SuspendProjectNonHumanIdentities(ctx context.Context, in *SuspendProjectNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SuspendNonHumanIdentitiesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SuspendProjectNonHumanIdentities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) AdminAppointProjectOwner(ctx context.Context, in *AdminAppointProjectOwnerRequest, opts ...grpc.CallOption) (*AdminAppointProjectOwnerResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AdminAppointProjectOwnerResponse)
@@ -4785,6 +5033,78 @@ type IdentityServiceServer interface {
 	// "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
 	// admin, member or guest, and for an agent account.
 	SetProjectUserRole(context.Context, *SetProjectUserRoleRequest) (*SetProjectUserRoleResponse, error)
+	// A project's members manage its non-human identities with the sixteen
+	// RPCs below, through the same service methods, and the same
+	// authorization chokepoint, as the identity's owner and the operator. Each
+	// names a project and is refused as GetProjectSettings is for one the
+	// caller is not a member of; a member acts as a project admin, so an id
+	// that is not a non-human identity of that project is NOT_FOUND. The
+	// three that read need nothing more. The thirteen that act are each
+	// refused with FAILED_PRECONDITION unless their action is listed in the
+	// developer project's console.owner_non_human_identity_actions
+	// (`owner_action_disabled`), and unless the caller signed in within
+	// console.reauthentication_max_age_seconds (`reauthentication_required`).
+	// Each records its event in the audit log of the project acted on, with
+	// the console account as actor. UNIMPLEMENTED unless the identity service
+	// is wired; FAILED_PRECONDITION when non-human identities are off.
+	//
+	// ListProjectNonHumanIdentities pages through the project's non-human
+	// identities, people left out.
+	ListProjectNonHumanIdentities(context.Context, *ListProjectNonHumanIdentitiesRequest) (*ListProjectNonHumanIdentitiesResponse, error)
+	// GetProjectNonHumanIdentity reads one identity of the project.
+	GetProjectNonHumanIdentity(context.Context, *GetProjectNonHumanIdentityRequest) (*GetProjectNonHumanIdentityResponse, error)
+	// CreateProjectNonHumanIdentity creates an identity owned by an active
+	// human of the project (action "create"). request.owner_user_id is
+	// required. A retry key (client_request_id) is scoped to the project, and
+	// shared with the operator's and with every other member's: use a random
+	// one.
+	CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateAgentResponse, error)
+	// UpdateProjectNonHumanIdentity replaces an identity's name and avatar
+	// (action "update").
+	UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateAgentResponse, error)
+	// DeactivateProjectNonHumanIdentity suspends an identity and ends its
+	// sessions (action "deactivate").
+	DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateAgentResponse, error)
+	// ReactivateProjectNonHumanIdentity sets a suspended identity back to
+	// active (action "reactivate").
+	ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateAgentResponse, error)
+	// DeleteProjectNonHumanIdentity erases an identity for good (action
+	// "delete", which a server lists only by choice).
+	DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteAgentResponse, error)
+	// TransferProjectNonHumanIdentity offers an identity to another human of
+	// the project, or gives an orphan to one at once (action "transfer").
+	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferAgentResponse, error)
+	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
+	// the one approval a human gives. On top of the checks every action has,
+	// the console session must have proved a second factor and the sign-in
+	// must be within the stricter of the console's window and the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds
+	// (`reauthentication_required`, `second_factor_required`). The identity's
+	// owner is emailed that someone else added the key.
+	AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
+	// ListProjectNonHumanIdentityKeys lists an identity's keys.
+	ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
+	// RevokeProjectNonHumanIdentityKey revokes one key at once (action
+	// "revoke_key").
+	RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error)
+	// ListProjectNonHumanIdentitySessions lists an identity's live sessions.
+	ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error)
+	// RevokeProjectNonHumanIdentitySessions ends one session, or all of an
+	// identity's when session_id is empty (action "revoke_sessions").
+	RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error)
+	// SetProjectNonHumanIdentityRole sets an identity's project role (action
+	// "set_role"). Nobody gives a role above their own: "admin" needs the
+	// project's non_human_identities.allow_admin_roles.
+	SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error)
+	// SetProjectNonHumanIdentityAllowedNetworks confines the networks an
+	// identity may sign in, renew and rotate from (action
+	// "set_allowed_networks"); none lets it call from anywhere.
+	SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error)
+	// SuspendProjectNonHumanIdentities is the kill switch: it suspends every
+	// identity of the project, or the ones one owner owns, and ends their
+	// sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
+	// a tenant's memberships are not the console's to cut.
+	SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error)
 	// Project members. An operator decides who manages a project in the
 	// console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
 	// unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres).
@@ -5567,6 +5887,54 @@ func (UnimplementedIdentityServiceServer) SendProjectUserPasswordReset(context.C
 }
 func (UnimplementedIdentityServiceServer) SetProjectUserRole(context.Context, *SetProjectUserRoleRequest) (*SetProjectUserRoleResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetProjectUserRole not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentities(context.Context, *ListProjectNonHumanIdentitiesRequest) (*ListProjectNonHumanIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectNonHumanIdentities not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetProjectNonHumanIdentity(context.Context, *GetProjectNonHumanIdentityRequest) (*GetProjectNonHumanIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) CreateProjectNonHumanIdentity(context.Context, *CreateProjectNonHumanIdentityRequest) (*CreateAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) UpdateProjectNonHumanIdentity(context.Context, *UpdateProjectNonHumanIdentityRequest) (*UpdateAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) DeactivateProjectNonHumanIdentity(context.Context, *DeactivateProjectNonHumanIdentityRequest) (*DeactivateAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeactivateProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) ReactivateProjectNonHumanIdentity(context.Context, *ReactivateProjectNonHumanIdentityRequest) (*ReactivateAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReactivateProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) DeleteProjectNonHumanIdentity(context.Context, *DeleteProjectNonHumanIdentityRequest) (*DeleteAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TransferProjectNonHumanIdentity not implemented")
+}
+func (UnimplementedIdentityServiceServer) AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddProjectNonHumanIdentityKey not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentityKeys(context.Context, *ListProjectNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectNonHumanIdentityKeys not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentityKey(context.Context, *RevokeProjectNonHumanIdentityKeyRequest) (*RevokeNonHumanIdentityKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeProjectNonHumanIdentityKey not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectNonHumanIdentitySessions(context.Context, *ListProjectNonHumanIdentitySessionsRequest) (*ListNonHumanIdentitySessionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectNonHumanIdentitySessions not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeProjectNonHumanIdentitySessions(context.Context, *RevokeProjectNonHumanIdentitySessionsRequest) (*RevokeNonHumanIdentitySessionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeProjectNonHumanIdentitySessions not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityRole(context.Context, *SetProjectNonHumanIdentityRoleRequest) (*SetNonHumanIdentityRoleResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetProjectNonHumanIdentityRole not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetProjectNonHumanIdentityAllowedNetworks(context.Context, *SetProjectNonHumanIdentityAllowedNetworksRequest) (*SetNonHumanIdentityAllowedNetworksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetProjectNonHumanIdentityAllowedNetworks not implemented")
+}
+func (UnimplementedIdentityServiceServer) SuspendProjectNonHumanIdentities(context.Context, *SuspendProjectNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SuspendProjectNonHumanIdentities not implemented")
 }
 func (UnimplementedIdentityServiceServer) AdminAppointProjectOwner(context.Context, *AdminAppointProjectOwnerRequest) (*AdminAppointProjectOwnerResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminAppointProjectOwner not implemented")
@@ -9432,6 +9800,294 @@ func _IdentityService_SetProjectUserRole_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_ListProjectNonHumanIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectNonHumanIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectNonHumanIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentities(ctx, req.(*ListProjectNonHumanIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetProjectNonHumanIdentity(ctx, req.(*GetProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CreateProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateProjectNonHumanIdentity(ctx, req.(*CreateProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_UpdateProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).UpdateProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_UpdateProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).UpdateProjectNonHumanIdentity(ctx, req.(*UpdateProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DeactivateProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeactivateProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DeactivateProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DeactivateProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DeactivateProjectNonHumanIdentity(ctx, req.(*DeactivateProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ReactivateProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReactivateProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ReactivateProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ReactivateProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ReactivateProjectNonHumanIdentity(ctx, req.(*ReactivateProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DeleteProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DeleteProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DeleteProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DeleteProjectNonHumanIdentity(ctx, req.(*DeleteProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_TransferProjectNonHumanIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferProjectNonHumanIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).TransferProjectNonHumanIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_TransferProjectNonHumanIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).TransferProjectNonHumanIdentity(ctx, req.(*TransferProjectNonHumanIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AddProjectNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddProjectNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AddProjectNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AddProjectNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AddProjectNonHumanIdentityKey(ctx, req.(*AddProjectNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectNonHumanIdentityKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectNonHumanIdentityKeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentityKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectNonHumanIdentityKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentityKeys(ctx, req.(*ListProjectNonHumanIdentityKeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeProjectNonHumanIdentityKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeProjectNonHumanIdentityKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeProjectNonHumanIdentityKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeProjectNonHumanIdentityKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeProjectNonHumanIdentityKey(ctx, req.(*RevokeProjectNonHumanIdentityKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectNonHumanIdentitySessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectNonHumanIdentitySessionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentitySessions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectNonHumanIdentitySessions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectNonHumanIdentitySessions(ctx, req.(*ListProjectNonHumanIdentitySessionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeProjectNonHumanIdentitySessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeProjectNonHumanIdentitySessionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeProjectNonHumanIdentitySessions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeProjectNonHumanIdentitySessions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeProjectNonHumanIdentitySessions(ctx, req.(*RevokeProjectNonHumanIdentitySessionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetProjectNonHumanIdentityRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetProjectNonHumanIdentityRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetProjectNonHumanIdentityRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetProjectNonHumanIdentityRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetProjectNonHumanIdentityRole(ctx, req.(*SetProjectNonHumanIdentityRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetProjectNonHumanIdentityAllowedNetworks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetProjectNonHumanIdentityAllowedNetworksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetProjectNonHumanIdentityAllowedNetworks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetProjectNonHumanIdentityAllowedNetworks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetProjectNonHumanIdentityAllowedNetworks(ctx, req.(*SetProjectNonHumanIdentityAllowedNetworksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SuspendProjectNonHumanIdentities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SuspendProjectNonHumanIdentitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SuspendProjectNonHumanIdentities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SuspendProjectNonHumanIdentities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SuspendProjectNonHumanIdentities(ctx, req.(*SuspendProjectNonHumanIdentitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_AdminAppointProjectOwner_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AdminAppointProjectOwnerRequest)
 	if err := dec(in); err != nil {
@@ -10656,6 +11312,70 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetProjectUserRole",
 			Handler:    _IdentityService_SetProjectUserRole_Handler,
+		},
+		{
+			MethodName: "ListProjectNonHumanIdentities",
+			Handler:    _IdentityService_ListProjectNonHumanIdentities_Handler,
+		},
+		{
+			MethodName: "GetProjectNonHumanIdentity",
+			Handler:    _IdentityService_GetProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "CreateProjectNonHumanIdentity",
+			Handler:    _IdentityService_CreateProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "UpdateProjectNonHumanIdentity",
+			Handler:    _IdentityService_UpdateProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "DeactivateProjectNonHumanIdentity",
+			Handler:    _IdentityService_DeactivateProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "ReactivateProjectNonHumanIdentity",
+			Handler:    _IdentityService_ReactivateProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "DeleteProjectNonHumanIdentity",
+			Handler:    _IdentityService_DeleteProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "TransferProjectNonHumanIdentity",
+			Handler:    _IdentityService_TransferProjectNonHumanIdentity_Handler,
+		},
+		{
+			MethodName: "AddProjectNonHumanIdentityKey",
+			Handler:    _IdentityService_AddProjectNonHumanIdentityKey_Handler,
+		},
+		{
+			MethodName: "ListProjectNonHumanIdentityKeys",
+			Handler:    _IdentityService_ListProjectNonHumanIdentityKeys_Handler,
+		},
+		{
+			MethodName: "RevokeProjectNonHumanIdentityKey",
+			Handler:    _IdentityService_RevokeProjectNonHumanIdentityKey_Handler,
+		},
+		{
+			MethodName: "ListProjectNonHumanIdentitySessions",
+			Handler:    _IdentityService_ListProjectNonHumanIdentitySessions_Handler,
+		},
+		{
+			MethodName: "RevokeProjectNonHumanIdentitySessions",
+			Handler:    _IdentityService_RevokeProjectNonHumanIdentitySessions_Handler,
+		},
+		{
+			MethodName: "SetProjectNonHumanIdentityRole",
+			Handler:    _IdentityService_SetProjectNonHumanIdentityRole_Handler,
+		},
+		{
+			MethodName: "SetProjectNonHumanIdentityAllowedNetworks",
+			Handler:    _IdentityService_SetProjectNonHumanIdentityAllowedNetworks_Handler,
+		},
+		{
+			MethodName: "SuspendProjectNonHumanIdentities",
+			Handler:    _IdentityService_SuspendProjectNonHumanIdentities_Handler,
 		},
 		{
 			MethodName: "AdminAppointProjectOwner",

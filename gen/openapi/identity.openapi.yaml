@@ -270,6 +270,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AddProjectAuthDomainResponse'
+  /identity.v1.IdentityService/AddProjectNonHumanIdentityKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AddProjectNonHumanIdentityKey
+      description: |-
+        AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
+         the one approval a human gives. On top of the checks every action has,
+         the console session must have proved a second factor and the sign-in
+         must be within the stricter of the console's window and the project's
+         non_human_identities.enrollment_reauth_max_age_seconds
+         (`reauthentication_required`, `second_factor_required`). The identity's
+         owner is emailed that someone else added the key.
+      operationId: identity.v1.IdentityService.AddProjectNonHumanIdentityKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AddProjectNonHumanIdentityKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyResponse'
   /identity.v1.IdentityService/AdminAddNonHumanIdentityKey:
     post:
       tags:
@@ -3291,6 +3334,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.CreateProjectResponse'
+  /identity.v1.IdentityService/CreateProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: CreateProjectNonHumanIdentity
+      description: |-
+        CreateProjectNonHumanIdentity creates an identity owned by an active
+         human of the project (action "create"). request.owner_user_id is
+         required. A retry key (client_request_id) is scoped to the project, and
+         shared with the operator's and with every other member's: use a random
+         one.
+      operationId: identity.v1.IdentityService.CreateProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.CreateProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.CreateAgentResponse'
   /identity.v1.IdentityService/CreateTenant:
     post:
       tags:
@@ -3514,6 +3598,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/DeactivateProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeactivateProjectNonHumanIdentity
+      description: |-
+        DeactivateProjectNonHumanIdentity suspends an identity and ends its
+         sessions (action "deactivate").
+      operationId: identity.v1.IdentityService.DeactivateProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeactivateProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeactivateAgentResponse'
   /identity.v1.IdentityService/DeactivateProjectUser:
     post:
       tags:
@@ -3871,6 +3993,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeletePasskeyResponse'
+  /identity.v1.IdentityService/DeleteProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeleteProjectNonHumanIdentity
+      description: |-
+        DeleteProjectNonHumanIdentity erases an identity for good (action
+         "delete", which a server lists only by choice).
+      operationId: identity.v1.IdentityService.DeleteProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeleteProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeleteAgentResponse'
   /identity.v1.IdentityService/DeleteProjectUser:
     post:
       tags:
@@ -4394,6 +4554,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.GetProjectEmailDeliveryResponse'
+  /identity.v1.IdentityService/GetProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: GetProjectNonHumanIdentity
+      description: GetProjectNonHumanIdentity reads one identity of the project.
+      operationId: identity.v1.IdentityService.GetProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.GetProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.GetProjectNonHumanIdentityResponse'
   /identity.v1.IdentityService/GetProjectSettings:
     post:
       tags:
@@ -5541,6 +5737,130 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListProjectAuthDomainsResponse'
+  /identity.v1.IdentityService/ListProjectNonHumanIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: |-
+        A project's members manage its non-human identities with the sixteen
+         RPCs below, through the same service methods, and the same
+         authorization chokepoint, as the identity's owner and the operator. Each
+         names a project and is refused as GetProjectSettings is for one the
+         caller is not a member of; a member acts as a project admin, so an id
+         that is not a non-human identity of that project is NOT_FOUND. The
+         three that read need nothing more. The thirteen that act are each
+         refused with FAILED_PRECONDITION unless their action is listed in the
+         developer project's console.owner_non_human_identity_actions
+         (`owner_action_disabled`), and unless the caller signed in within
+         console.reauthentication_max_age_seconds (`reauthentication_required`).
+         Each records its event in the audit log of the project acted on, with
+         the console account as actor. UNIMPLEMENTED unless the identity service
+         is wired; FAILED_PRECONDITION when non-human identities are off.
+      description: |-
+        ListProjectNonHumanIdentities pages through the project's non-human
+         identities, people left out.
+      operationId: identity.v1.IdentityService.ListProjectNonHumanIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentitiesResponse'
+  /identity.v1.IdentityService/ListProjectNonHumanIdentityKeys:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListProjectNonHumanIdentityKeys
+      description: ListProjectNonHumanIdentityKeys lists an identity's keys.
+      operationId: identity.v1.IdentityService.ListProjectNonHumanIdentityKeys
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentityKeysRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysResponse'
+  /identity.v1.IdentityService/ListProjectNonHumanIdentitySessions:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListProjectNonHumanIdentitySessions
+      description: ListProjectNonHumanIdentitySessions lists an identity's live sessions.
+      operationId: identity.v1.IdentityService.ListProjectNonHumanIdentitySessions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectNonHumanIdentitySessionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/ListProjectUsers:
     post:
       tags:
@@ -6232,6 +6552,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ReactivateManagedChildAccountResponse'
+  /identity.v1.IdentityService/ReactivateProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ReactivateProjectNonHumanIdentity
+      description: |-
+        ReactivateProjectNonHumanIdentity sets a suspended identity back to
+         active (action "reactivate").
+      operationId: identity.v1.IdentityService.ReactivateProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ReactivateProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ReactivateAgentResponse'
   /identity.v1.IdentityService/ReactivateProjectUser:
     post:
       tags:
@@ -7340,6 +7698,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RevokeParentalConsentResponse'
+  /identity.v1.IdentityService/RevokeProjectNonHumanIdentityKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RevokeProjectNonHumanIdentityKey
+      description: |-
+        RevokeProjectNonHumanIdentityKey revokes one key at once (action
+         "revoke_key").
+      operationId: identity.v1.IdentityService.RevokeProjectNonHumanIdentityKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RevokeProjectNonHumanIdentityKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyResponse'
+  /identity.v1.IdentityService/RevokeProjectNonHumanIdentitySessions:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RevokeProjectNonHumanIdentitySessions
+      description: |-
+        RevokeProjectNonHumanIdentitySessions ends one session, or all of an
+         identity's when session_id is empty (action "revoke_sessions").
+      operationId: identity.v1.IdentityService.RevokeProjectNonHumanIdentitySessions
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RevokeProjectNonHumanIdentitySessionsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsResponse'
   /identity.v1.IdentityService/RevokeSession:
     post:
       tags:
@@ -7817,6 +8251,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SetPrimaryAuthDomainResponse'
+  /identity.v1.IdentityService/SetProjectNonHumanIdentityAllowedNetworks:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SetProjectNonHumanIdentityAllowedNetworks
+      description: |-
+        SetProjectNonHumanIdentityAllowedNetworks confines the networks an
+         identity may sign in, renew and rotate from (action
+         "set_allowed_networks"); none lets it call from anywhere.
+      operationId: identity.v1.IdentityService.SetProjectNonHumanIdentityAllowedNetworks
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksResponse'
+  /identity.v1.IdentityService/SetProjectNonHumanIdentityRole:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SetProjectNonHumanIdentityRole
+      description: |-
+        SetProjectNonHumanIdentityRole sets an identity's project role (action
+         "set_role"). Nobody gives a role above their own: "admin" needs the
+         project's non_human_identities.allow_admin_roles.
+      operationId: identity.v1.IdentityService.SetProjectNonHumanIdentityRole
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SetProjectNonHumanIdentityRoleRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleResponse'
   /identity.v1.IdentityService/SetProjectUserRole:
     post:
       tags:
@@ -8235,6 +8747,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesResponse'
+  /identity.v1.IdentityService/SuspendProjectNonHumanIdentities:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SuspendProjectNonHumanIdentities
+      description: |-
+        SuspendProjectNonHumanIdentities is the kill switch: it suspends every
+         identity of the project, or the ones one owner owns, and ends their
+         sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
+         a tenant's memberships are not the console's to cut.
+      operationId: identity.v1.IdentityService.SuspendProjectNonHumanIdentities
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SuspendProjectNonHumanIdentitiesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesResponse'
   /identity.v1.IdentityService/SuspendTenantMember:
     post:
       tags:
@@ -8309,6 +8861,44 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/identity.v1.TransferAgentRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.TransferAgentResponse'
+  /identity.v1.IdentityService/TransferProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: TransferProjectNonHumanIdentity
+      description: |-
+        TransferProjectNonHumanIdentity offers an identity to another human of
+         the project, or gives an orphan to one at once (action "transfer").
+      operationId: identity.v1.IdentityService.TransferProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.TransferProjectNonHumanIdentityRequest'
         required: true
       responses:
         default:
@@ -8549,6 +9139,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.UpdateProfileResponse'
+  /identity.v1.IdentityService/UpdateProjectNonHumanIdentity:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: UpdateProjectNonHumanIdentity
+      description: |-
+        UpdateProjectNonHumanIdentity replaces an identity's name and avatar
+         (action "update").
+      operationId: identity.v1.IdentityService.UpdateProjectNonHumanIdentity
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.UpdateProjectNonHumanIdentityRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.UpdateAgentResponse'
   /identity.v1.IdentityService/UpdateProjectSettings:
     post:
       tags:
@@ -9478,6 +10106,17 @@ components:
             txt_value is the exact TXT record value to publish. It is deterministic
              per (project, hostname), so re-issuing returns the same challenge.
       title: AddProjectAuthDomainResponse
+      additionalProperties: false
+    identity.v1.AddProjectNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.AddNonHumanIdentityKeyRequest'
+      title: AddProjectNonHumanIdentityKeyRequest
       additionalProperties: false
     identity.v1.AdminAddNonHumanIdentityKeyRequest:
       type: object
@@ -11568,6 +12207,20 @@ components:
           $ref: '#/components/schemas/identity.v1.OAuthClient'
       title: CreateOAuthClientResponse
       additionalProperties: false
+    identity.v1.CreateProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          description: |-
+            request.owner_user_id is required: the console account owns nothing in
+             the project, so it names the human of the project the identity acts for.
+          $ref: '#/components/schemas/identity.v1.CreateAgentRequest'
+      title: CreateProjectNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.CreateProjectRequest:
       type: object
       properties:
@@ -11797,6 +12450,17 @@ components:
       description: |-
         Deactivation is reversible by the same guardian via
          ReactivateManagedChildAccount, and cuts the child's sessions immediately.
+    identity.v1.DeactivateProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.DeactivateAgentRequest'
+      title: DeactivateProjectNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.DeactivateProjectUserRequest:
       type: object
       properties:
@@ -11983,6 +12647,17 @@ components:
     identity.v1.DeletePasskeyResponse:
       type: object
       title: DeletePasskeyResponse
+      additionalProperties: false
+    identity.v1.DeleteProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.DeleteAgentRequest'
+      title: DeleteProjectNonHumanIdentityRequest
       additionalProperties: false
     identity.v1.DeleteProjectUserRequest:
       type: object
@@ -12472,6 +13147,25 @@ components:
             True when the resolved project's policy denies outbound email.
              False does not guarantee delivery or that a particular flow is enabled.
       title: GetProjectEmailDeliveryResponse
+      additionalProperties: false
+    identity.v1.GetProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        nonHumanIdentityId:
+          type: string
+          title: non_human_identity_id
+      title: GetProjectNonHumanIdentityRequest
+      additionalProperties: false
+    identity.v1.GetProjectNonHumanIdentityResponse:
+      type: object
+      properties:
+        nonHumanIdentity:
+          title: non_human_identity
+          $ref: '#/components/schemas/identity.v1.User'
+      title: GetProjectNonHumanIdentityResponse
       additionalProperties: false
     identity.v1.GetProjectSettingsRequest:
       type: object
@@ -13553,6 +14247,87 @@ components:
             $ref: '#/components/schemas/identity.v1.ProjectAuthDomain'
           title: domains
       title: ListProjectAuthDomainsResponse
+      additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentitiesRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        search:
+          type: string
+          title: search
+          description: |-
+            search keeps the identities whose name contains it, without regard to
+             case. Empty lists every identity.
+        cursor:
+          type: string
+          title: cursor
+          description: |-
+            cursor is ListProjectNonHumanIdentitiesResponse.next_cursor of the page
+             before; empty for the first page.
+        limit:
+          type: integer
+          title: limit
+          format: int32
+          description: 'limit is the page size: 50 when unset, 100 at most.'
+      title: ListProjectNonHumanIdentitiesRequest
+      additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentitiesResponse:
+      type: object
+      properties:
+        nonHumanIdentities:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.User'
+          title: non_human_identities
+          description: |-
+            non_human_identities carry their state (allowed networks, last
+             activity), and never anything that signs them in.
+        nextCursor:
+          type: string
+          title: next_cursor
+          description: next_cursor is empty on the last page.
+        totalCount:
+          type: integer
+          title: total_count
+          format: int32
+          description: total_count is how many identities match search, across every page.
+        allowedActions:
+          type: array
+          items:
+            type: string
+          title: allowed_actions
+          description: |-
+            allowed_actions are the actions the developer project's
+             console.owner_non_human_identity_actions lets the caller take: any of
+             "create", "update", "deactivate", "reactivate", "delete", "transfer",
+             "add_key", "revoke_key", "revoke_sessions", "set_role",
+             "set_allowed_networks" and "suspend_all". Each still needs a recent
+             sign-in when it is taken.
+      title: ListProjectNonHumanIdentitiesResponse
+      additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentityKeysRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ListNonHumanIdentityKeysRequest'
+      title: ListProjectNonHumanIdentityKeysRequest
+      additionalProperties: false
+    identity.v1.ListProjectNonHumanIdentitySessionsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ListNonHumanIdentitySessionsRequest'
+      title: ListProjectNonHumanIdentitySessionsRequest
       additionalProperties: false
     identity.v1.ListProjectUsersRequest:
       type: object
@@ -15337,6 +16112,17 @@ components:
          USER_STATUS_ACTIVE. It refuses to move an account out of
          USER_STATUS_PENDING_PARENTAL_CONSENT — the only valid exit from that state
          is GrantParentalConsent, so reactivation cannot bypass the consent gate.
+    identity.v1.ReactivateProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.ReactivateAgentRequest'
+      title: ReactivateProjectNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.ReactivateProjectUserRequest:
       type: object
       properties:
@@ -16122,6 +16908,28 @@ components:
           $ref: '#/components/schemas/identity.v1.UserStatus'
       title: RevokeParentalConsentResponse
       additionalProperties: false
+    identity.v1.RevokeProjectNonHumanIdentityKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentityKeyRequest'
+      title: RevokeProjectNonHumanIdentityKeyRequest
+      additionalProperties: false
+    identity.v1.RevokeProjectNonHumanIdentitySessionsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.RevokeNonHumanIdentitySessionsRequest'
+      title: RevokeProjectNonHumanIdentitySessionsRequest
+      additionalProperties: false
     identity.v1.RevokeSessionRequest:
       type: object
       properties:
@@ -16499,6 +17307,28 @@ components:
           $ref: '#/components/schemas/identity.v1.ProjectAuthDomain'
       title: SetPrimaryAuthDomainResponse
       additionalProperties: false
+    identity.v1.SetProjectNonHumanIdentityAllowedNetworksRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityAllowedNetworksRequest'
+      title: SetProjectNonHumanIdentityAllowedNetworksRequest
+      additionalProperties: false
+    identity.v1.SetProjectNonHumanIdentityRoleRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.SetNonHumanIdentityRoleRequest'
+      title: SetProjectNonHumanIdentityRoleRequest
+      additionalProperties: false
     identity.v1.SetProjectUserRoleRequest:
       type: object
       properties:
@@ -16823,6 +17653,20 @@ components:
           description: non_human_identity_ids are the identities the call suspended.
       title: SuspendNonHumanIdentitiesResponse
       additionalProperties: false
+    identity.v1.SuspendProjectNonHumanIdentitiesRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          description: |-
+            request.scope is the project or one owner; the console does not suspend
+             a tenant's identities (INVALID_ARGUMENT).
+          $ref: '#/components/schemas/identity.v1.SuspendNonHumanIdentitiesRequest'
+      title: SuspendProjectNonHumanIdentitiesRequest
+      additionalProperties: false
     identity.v1.SuspendTenantMemberRequest:
       type: object
       properties:
@@ -17053,6 +17897,17 @@ components:
       description: |-
         TransferAgentResponse returns the agent: with pending_owner_user_id set
          for an offer, or with its new owner_user_id for an orphan's reassignment.
+    identity.v1.TransferProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.TransferAgentRequest'
+      title: TransferProjectNonHumanIdentityRequest
+      additionalProperties: false
     identity.v1.TransferTenantOwnershipRequest:
       type: object
       properties:
@@ -17200,6 +18055,17 @@ components:
           title: user
           $ref: '#/components/schemas/identity.v1.User'
       title: UpdateProfileResponse
+      additionalProperties: false
+    identity.v1.UpdateProjectNonHumanIdentityRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        request:
+          title: request
+          $ref: '#/components/schemas/identity.v1.UpdateAgentRequest'
+      title: UpdateProjectNonHumanIdentityRequest
       additionalProperties: false
     identity.v1.UpdateProjectSettingsRequest:
       type: object
