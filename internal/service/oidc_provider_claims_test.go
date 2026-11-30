@@ -133,10 +133,10 @@ func TestOIDCClientSettings_ProjectCeilingBoundsAccessTokens(t *testing.T) {
 func TestOIDCClientSettings_NameIsNormalizedText(t *testing.T) {
 	base := OIDCClientSettings{RedirectURIs: []string{"https://app.example.test/cb"}, Scopes: []string{"openid"}, AccessTokenSeconds: 3600, IDTokenSeconds: 300}
 	for name, value := range map[string]string{
-		"bidi override":       "Acme ‮paypal",
-		"line separator":      "Acme Admin",
+		"bidi override":       "Acme \u202epaypal",
+		"line separator":      "Acme\u2028Admin",
 		"newline":             "Acme\nAdmin",
-		"zero-width space":    "Ac​me",
+		"zero-width space":    "Ac\u200bme",
 		"surrounding space":   " Acme ",
 		"over 200 characters": strings.Repeat("é", 201),
 	} {
@@ -147,7 +147,7 @@ func TestOIDCClientSettings_NameIsNormalizedText(t *testing.T) {
 	s := base
 	s.Name = strings.Repeat("é", 200)
 	require.NoError(t, s.Validate(OIDCClientConfidential, 3600), "200 characters of two bytes each")
-	s.Name = "شركة‌أكمي"
+	s.Name = "شركة\u200cأكمي"
 	require.NoError(t, s.Validate(OIDCClientConfidential, 3600), "a zero-width non-joiner is part of some scripts")
 	require.Equal(t, "Acme", withClientDefaults(OIDCClientSettings{Name: "  Acme \t"}, 3600).Name, "the service trims what the caller typed")
 }
