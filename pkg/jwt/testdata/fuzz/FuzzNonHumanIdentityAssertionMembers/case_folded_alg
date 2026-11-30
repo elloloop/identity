@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("{\x22ALG\x22:\x22none\x22,\x22alg\x22:\x22ES256\x22}")
+uint8(0)
