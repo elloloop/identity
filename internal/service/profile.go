@@ -266,6 +266,9 @@ func (s *ProfileService) RevokeSession(ctx context.Context, userID string, signI
 // password confirmation. Refused (RecoveryHoldError) to a session a recovery
 // hold binds, which may end only itself.
 func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, signIn SessionSignIn, password string) (int, error) {
+	if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
+		return 0, err
+	}
 	userNode, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(userID), typeUser, userID)
 	if err != nil {
 		return 0, fmt.Errorf("fetch user: %w", err)
@@ -280,9 +283,6 @@ func (s *ProfileService) RevokeAllSessions(ctx context.Context, userID string, s
 	}
 	if password == "" {
 		return 0, errors.New("password confirmation required")
-	}
-	if err := s.refuseHeldSession(ctx, userID, signIn); err != nil {
-		return 0, err
 	}
 	pwHash := pstr(userNode.Payload, ufPasswordHash)
 	if pwHash == "" || !passwords.Verify(password, pwHash) {

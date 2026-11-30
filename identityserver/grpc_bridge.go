@@ -257,11 +257,36 @@ func invoke[Req, Resp any](
 		creq.Header().Set(middleware.AuthenticatedAMRHeader, service.AMRUnvouched)
 		creq.Header().Del(middleware.AuthenticatedRecoveryEmailIDHeader)
 	}
+	if err := b.refuseNonHumanIdentityCall(ctx, creq.Header().Get(middleware.AuthenticatedUserIDHeader)); err != nil {
+		return nil, err
+	}
 	cresp, err := fn(ctx, creq)
 	if err != nil {
 		return nil, toGRPCError(err)
 	}
 	return cresp.Msg, nil
+}
+
+// refuseNonHumanIdentityCall holds a non-human identity to the calls its
+// token may make over HTTP (middleware.NonHumanIdentityMayCall). The host's
+// interceptor verified the token and passes only its subject, so the
+// caller's kind and role are read from its account; a call whose caller
+// cannot be read is refused.
+func (b *grpcBridge) refuseNonHumanIdentityCall(ctx context.Context, userID string) error {
+	if userID == "" {
+		return nil
+	}
+	procedure, _ := grpc.Method(ctx)
+	kind, role, err := b.h.AccountKindAndRole(ctx, userID)
+	if err != nil {
+		b.logger.Warn("non_human_identity_kind_unread", zap.String("procedure", procedure), zap.Error(err))
+		return status.Error(codes.Unavailable, "the caller could not be read")
+	}
+	if kind != service.UserKindAgent || middleware.NonHumanIdentityMayCall(procedure, role) {
+		return nil
+	}
+	b.logger.Warn("non_human_identity_call_refused", zap.String("procedure", procedure), zap.String("user_id", userID))
+	return status.Error(codes.PermissionDenied, "a non-human identity may not make this call")
 }
 
 // toGRPCError converts a Connect handler error into a gRPC status error.

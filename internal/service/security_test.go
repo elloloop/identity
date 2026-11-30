@@ -68,7 +68,7 @@ func TestSecurity_SessionRevoke_WrongUserDenied(t *testing.T) {
 
 	err := svc.RevokeSession(context.Background(), "user-2", SessionSignIn{}, "sess-1")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "does not belong")
+	assert.ErrorIs(t, err, ErrNotFound, "another account's session reads as one that does not exist")
 }
 
 func TestSecurity_SessionRevoke_OwnerSucceeds(t *testing.T) {
@@ -89,7 +89,7 @@ func TestSecurity_PasskeyDelete_WrongUserDenied(t *testing.T) {
 
 	err := svc.DeletePasskey(context.Background(), "user-2", SessionSignIn{}, "cred-abc")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "does not belong")
+	assert.ErrorIs(t, err, ErrNotFound, "another account's session reads as one that does not exist")
 }
 
 // ── Change password rejects wrong current ──────────────────────────────

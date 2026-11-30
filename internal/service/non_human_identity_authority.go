@@ -148,6 +148,26 @@ func effectiveRole(ctx context.Context, u *User) string {
 	return u.Role
 }
 
+// AccountKindAndRole is the kind and effective role of userID's account in
+// the request's project, for a transport that judges a non-human identity's
+// call from the account rather than from a token's claims (the native gRPC
+// bridge, whose host verifies the token). An id that names no account is
+// answered as a person with no role.
+func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (kind, role string, err error) {
+	u, err := s.repo(ctx).GetUser(ctx, userID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", "", fmt.Errorf("fetch caller: %w", err)
+	}
+	if u == nil {
+		return UserKindPerson, "", nil
+	}
+	kind = UserKindPerson
+	if u.IsAgent() {
+		kind = UserKindAgent
+	}
+	return kind, effectiveRole(ctx, u), nil
+}
+
 // refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human
 // makes on their own account when the token that makes it is a non-human
 // identity's: one that would attach a sign-in method or an address to it,
