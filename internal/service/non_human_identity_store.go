@@ -176,8 +176,9 @@ type NonHumanIdentityKeyRotated struct {
 }
 
 // NonHumanIdentitySessionLimits is the session policy a non-human identity's
-// sessions live under. A session ends Idle after its last renewal, and
-// Absolute after it began; zero is no limit of that kind.
+// session opens under. It ends Idle after its last renewal, and Absolute
+// after it began; zero is no limit of that kind. A session keeps the limits
+// it opened under: a later change to the policy does not reach it.
 type NonHumanIdentitySessionLimits struct {
 	Idle     time.Duration
 	Absolute time.Duration
@@ -186,9 +187,12 @@ type NonHumanIdentitySessionLimits struct {
 // NonHumanIdentitySession is one session of a non-human identity: the one a
 // key opened by signing in. SID is the sid of its access tokens and of its
 // SessionRecord, which holds whether it was revoked. TenantID is the tenant
-// it signed in to, empty for none. IdleExpiresAtMs and ExpiresAtMs are what
-// the limits a store was given make of CreatedAtMs and RenewedAtMs; zero is
-// no limit of that kind.
+// it signed in to, empty for none.
+//
+// ExpiresAtMs (its absolute deadline) and IdleTimeoutMs are stored when it
+// is created, from the limits it opened under; zero is no limit of that
+// kind. IdleExpiresAtMs is not stored: it is RenewedAtMs plus IdleTimeoutMs,
+// never past ExpiresAtMs (Within).
 type NonHumanIdentitySession struct {
 	SID             string
 	IdentityID      string
@@ -198,20 +202,18 @@ type NonHumanIdentitySession struct {
 	UserAgent       string
 	CreatedAtMs     int64
 	RenewedAtMs     int64
+	IdleTimeoutMs   int64
 	IdleExpiresAtMs int64
 	ExpiresAtMs     int64
 }
 
-// Within sets the session's two expiries from limits, and reports whether
-// the session is within both at nowMs. It is the one rule of when a session
-// has run out; every store applies it.
-func (s *NonHumanIdentitySession) Within(limits NonHumanIdentitySessionLimits, nowMs int64) bool {
-	s.IdleExpiresAtMs, s.ExpiresAtMs = 0, 0
-	if limits.Absolute > 0 {
-		s.ExpiresAtMs = s.CreatedAtMs + limits.Absolute.Milliseconds()
-	}
-	if limits.Idle > 0 {
-		s.IdleExpiresAtMs = s.RenewedAtMs + limits.Idle.Milliseconds()
+// Within sets the session's IdleExpiresAtMs from its stored fields, and
+// reports whether the session is within both of its deadlines at nowMs. It
+// is the one rule of when a session has run out; every store applies it.
+func (s *NonHumanIdentitySession) Within(nowMs int64) bool {
+	s.IdleExpiresAtMs = 0
+	if s.IdleTimeoutMs > 0 {
+		s.IdleExpiresAtMs = s.RenewedAtMs + s.IdleTimeoutMs
 		if s.ExpiresAtMs != 0 {
 			s.IdleExpiresAtMs = min(s.IdleExpiresAtMs, s.ExpiresAtMs)
 		}
@@ -222,9 +224,11 @@ func (s *NonHumanIdentitySession) Within(limits NonHumanIdentitySessionLimits, n
 // NonHumanIdentityState is what a store keeps about a non-human identity
 // beside its account. AllowedNetworks are the canonical CIDRs it may sign in
 // from, none meaning any. UnownedSinceMs is when its owner's account was
-// deleted, zero while the account its OwnerUserID names exists. LastActiveAtMs is its last accepted
-// sign-in or renewal, and LastRotatedAtMs its last rotation, zero before
-// the first. An identity a store holds nothing about has the zero state.
+// deleted, zero while the account its OwnerUserID names exists.
+// LastActiveAtMs is its last accepted sign-in, renewal or rotation, or its
+// last reactivation, whichever is later; LastRotatedAtMs is its last
+// rotation. Each is zero before the first. An identity a store holds nothing
+// about has the zero state, which still carries its IdentityID.
 type NonHumanIdentityState struct {
 	IdentityID      string
 	AllowedNetworks []string
@@ -234,22 +238,19 @@ type NonHumanIdentityState struct {
 }
 
 // NonHumanIdentitySweepPolicy is what a project lets its non-human
-// identities be. An identity that has an owner no longer, for longer than
-// OrphanGrace, is suspended; so is one that has been idle for Dormant,
-// counted from the later of its LastActiveAtMs and the last write to its
-// account (User.UpdatedAt, or its creation), so that one never signed in is
-// counted from its creation and one that was reactivated gets the whole
-// period again. Zero Dormant suspends none for dormancy. A zero OrphanGrace suspends an unowned
-// identity at the next sweep. Sessions are the limits its sessions live
-// under: one beyond them can never be renewed, and is deleted.
+// identities be. An active identity is orphaned once now - UnownedSinceMs >=
+// OrphanGrace, so a zero OrphanGrace suspends an unowned identity at the
+// next sweep. It is dormant once now - (its LastActiveAtMs, or its account's
+// creation when that is zero) >= Dormant. Zero Dormant suspends none for
+// dormancy.
 type NonHumanIdentitySweepPolicy struct {
 	Dormant     time.Duration
 	OrphanGrace time.Duration
-	Sessions    NonHumanIdentitySessionLimits
 }
 
-// NonHumanIdentitySweep is what one sweep suspended: the identities it found
-// dormant and the ones it found unowned past the grace.
+// NonHumanIdentitySweep is what one sweep suspended, each list in id order:
+// the identities it found dormant and the ones it found unowned past the
+// grace. One that is both is listed once, as Orphaned.
 type NonHumanIdentitySweep struct {
 	Dormant  []string
 	Orphaned []string
@@ -273,20 +274,28 @@ var (
 // Time is the store's. Every method reads the clock of the store itself (the
 // database's, for a database) and none takes the caller's, so replicas whose
 // clocks differ agree on when a key or a session has ended and on whether an
-// assertion is still good. Every "now" below is that clock.
+// assertion is still good. Every "now" below is that clock. (Memory takes an
+// injectable clock; the conformance driver moves a database's stored times
+// back instead.)
 //
-// A non-human identity is an account (a User) whose kind is UserKindAgent.
-// "Active" is isActiveStatus of that account's status.
+// A non-human identity is an account (a User) of the store's project whose
+// kind is UserKindAgent. "Active" is isActiveStatus of that account's status.
+// An identity id that names no account of the project, whether it names
+// nothing or an account of another project, is never read as the other
+// project's account by any method.
 //
 // # Keys
 //
 // AddNonHumanIdentityKey stores key for key.IdentityID, created now and
-// expiring lifetime later, and returns it as stored. In one step with the
-// insert it counts the identity's keys that work now: with
-// MaxActiveNonHumanIdentityKeys of them already it is
+// expiring lifetime later, and returns it as stored. The caller mints
+// key.ID. An empty key.ID or key.IdentityID, or a lifetime <= 0, is
+// ErrInvalidArgument; an identity that is not an account of the project is
+// ErrNotFound. In one step with the insert it counts the identity's keys
+// that work now: with MaxActiveNonHumanIdentityKeys of them already it is
 // ErrNonHumanIdentityKeyLimit. A public key the project already holds, for
-// any identity and whether it still works or not, is ErrAlreadyExists. Two
-// concurrent adds for one identity never both pass the count.
+// any identity and whether it still works or not, is ErrAlreadyExists. When
+// both apply, the key limit is reported. Two concurrent adds for one
+// identity never both pass the count.
 //
 // GetNonHumanIdentityKey returns the key with that id as it reads now
 // (NonHumanIdentityKey.AsOf), or nil. ListNonHumanIdentityKeys returns every
@@ -295,9 +304,10 @@ var (
 //
 // RevokeNonHumanIdentityKey makes the identity's key stop working now, for
 // reason, unless it has stopped already, when it keeps its time and reason
-// and Changed is false. With it, in the same step, it revokes the sessions
-// the key opened that are not revoked yet, and returns their sids. A key the
-// identity does not have is ErrNotFound.
+// and Changed is false; Changed reports the key alone. In the same step,
+// whether or not this call stopped the key, it revokes the sessions the key
+// opened that are not revoked yet, and returns their sids ascending. A key
+// the identity does not have is ErrNotFound.
 //
 // RotateNonHumanIdentityKey is a self-rotation, all of it in one step. It
 // first judges rotation.Use exactly as UseNonHumanIdentityAssertion does and
@@ -306,7 +316,9 @@ var (
 // NonHumanIdentityRefusedRotatedRecently; one with
 // MaxActiveNonHumanIdentityKeys keys that work is
 // NonHumanIdentityRefusedKeyLimit; a public key the project holds is
-// NonHumanIdentityRefusedKeyExists. Accepted, it records the use, stores
+// NonHumanIdentityRefusedKeyExists. Accepted, it records the use exactly as
+// UseNonHumanIdentityAssertion does (the signing key's LastUsedAtMs and the
+// identity's LastActiveAtMs become now), stores
 // rotation.Next created now and expiring rotation.Lifetime later, brings the
 // signing key's expiry forward to now plus rotation.Overlap when that is
 // sooner, and sets LastRotatedAtMs to now. A refused rotation changes
@@ -325,62 +337,80 @@ var (
 // identity, exactly one is accepted. The refusal is the first that holds, in
 // the order the constants are declared; a store may find it by reading again
 // after the step that decided, so under a race it can name a later cause
-// than the one that decided, never acceptance.
+// than the one that decided, never acceptance. A use is remembered until its
+// ExpiresAtMs, after which the sweep may delete it.
 //
 // # Sessions
 //
-// CreateNonHumanIdentitySession stores session, created and renewed now, and
-// with it, in the same step, the SessionRecord of its SID (UserID the
-// identity, SecondFactor false) that access tokens are checked against
-// (GetSessionBySid, RevokeSession, RevokeSessionsForUser). It returns the
-// session with its expiries under limits.
+// CreateNonHumanIdentitySession stores session, created and renewed now,
+// with ExpiresAtMs now plus limits.Absolute and IdleTimeoutMs limits.Idle
+// (each zero for no limit), and with it, in the same step, the SessionRecord
+// of its SID (UserID the identity, SecondFactor false) that access tokens
+// are checked against (GetSessionBySid, RevokeSession,
+// RevokeSessionsForUser). It returns the session as stored, IdleExpiresAtMs
+// set (Within). A SID the project already holds is ErrAlreadyExists; an
+// identity that is not an account of the project is ErrNotFound.
+//
+// For every method below, a session whose SessionRecord is revoked or gone
+// is revoked.
 //
 // RenewNonHumanIdentitySession sets the session's RenewedAtMs to now and
-// returns it with its expiries under limits, when the session is the
-// identity's, its SessionRecord is not revoked, and it is within limits now
-// (NonHumanIdentitySession.Within, judged before the renewal). Otherwise it
-// changes nothing and returns nil.
+// returns it, IdleExpiresAtMs set, when the session is the identity's, is
+// not revoked, and is within its deadlines now (NonHumanIdentitySession.
+// Within, judged before the renewal). Otherwise it changes nothing and
+// returns nil. Renewal never moves ExpiresAtMs.
 //
 // ListNonHumanIdentitySessions returns the identity's sessions that are not
-// revoked and are within limits now, with their expiries, newest first
-// (CreatedAtMs, then SID, descending).
+// revoked and are within their deadlines now, IdleExpiresAtMs set, newest
+// first (CreatedAtMs, then SID, descending).
 //
 // RevokeNonHumanIdentitySessions revokes the identity's session sid, or all
-// of its sessions when sid is empty, and returns the sids it revoked: the
-// ones that were not revoked before. A sid that is not the identity's
-// revokes nothing.
+// of its sessions when sid is empty, those past their deadlines included,
+// and returns the sids it revoked, ascending: the ones that were not revoked
+// before. A sid that is not the identity's revokes nothing.
 //
 // # State
 //
 // GetNonHumanIdentityStates returns the state of each identity asked for,
 // keyed by id; an identity the store holds nothing about has the zero state
-// under its id. SetNonHumanIdentityAllowedNetworks replaces an identity's
-// allowed networks, which the caller has validated.
+// under its id, IdentityID set. SetNonHumanIdentityAllowedNetworks replaces
+// an identity's allowed networks, which the caller has validated; an
+// identity that is not an account of the project is ErrNotFound.
 //
-// A store keeps UnownedSinceMs itself. Deleting the account of a human
-// (DeleteUser) leaves the non-human identities they own as they are, their
-// OwnerUserID still naming the account that is gone, which is what makes one
-// an orphan (isOrphanAgent); in the same step it sets the UnownedSinceMs of
-// each to now. Every write that changes an identity's OwnerUserID
-// (SetAgentOwnership, SettleAgentTransfer, ApplyAccountMerge) sets its
-// UnownedSinceMs back to zero in the same step. Deleting a non-human
-// identity's own account deletes its keys, the uses of its assertions, its
-// sessions and its state.
+// A store keeps UnownedSinceMs and LastActiveAtMs itself, whoever writes the
+// account:
+//   - Deleting the account of a human (DeleteUser) leaves the non-human
+//     identities they own as they are, their OwnerUserID still naming the
+//     account that is gone, which is what makes one an orphan
+//     (isOrphanAgent); in the same step it sets the UnownedSinceMs of each
+//     to now.
+//   - Every write that changes an identity's OwnerUserID (SetAgentOwnership,
+//     SettleAgentTransfer, ApplyAccountMerge) sets its UnownedSinceMs back to
+//     zero in the same step.
+//   - Every write that sets an identity's status back to active sets its
+//     LastActiveAtMs to now in the same step, so a reactivated identity has
+//     the whole dormancy period again. An orphan reactivated without a
+//     transfer is still suspended again by the orphan rule.
+//   - Deleting a non-human identity's own account deletes its keys, the uses
+//     of its assertions, its sessions and its state.
 //
-// SuspendNonHumanIdentities is the kill switch. It sets the status of every
-// active non-human identity of the project to StatusDeactivated, or of those
-// ownerUserID owns when that is not empty, revokes their sessions that are
-// not revoked yet, in the same step, and returns their ids in order.
+// SuspendNonHumanIdentities is the kill switch. It suspends every active
+// non-human identity of the project, or of those ownerUserID owns when that
+// is not empty, and returns their ids ascending. To suspend an identity is,
+// in one step, to set its status to StatusDeactivated and its UpdatedAt and
+// DeactivatedAt to now, and to revoke every SessionRecord of the account
+// that is not revoked yet.
 //
 // SweepNonHumanIdentities does, each for up to limit rows: deletes the uses
-// of assertions that have expired; deletes the keys that stopped more than
-// NonHumanIdentityKeyRetention ago; deletes, each with its SessionRecord,
-// the sessions whose SessionRecord is revoked or gone and the ones beyond
-// policy.Sessions now; and suspends, as SuspendNonHumanIdentities does one
-// identity, each active non-human identity that policy finds unowned past
-// its grace or dormant. It returns the ids it suspended. It never waits on
-// a row another transaction holds: it skips the row, or takes rows in one
-// order, so it can be in no deadlock.
+// of assertions that have expired (ExpiresAtMs <= now); deletes the keys
+// that stopped more than NonHumanIdentityKeyRetention ago; deletes, each with
+// its SessionRecord, the sessions that are revoked and the ones past either
+// deadline now; and suspends, as SuspendNonHumanIdentities does, the active
+// non-human identities that policy finds orphaned or dormant, at most limit
+// of them together, taken in id order. It returns the ids it suspended. A
+// limit outside 1..MaxNonHumanIdentitySweepLimit is ErrInvalidArgument. It
+// never waits on a row another transaction holds: it skips the row, or takes
+// rows in one order, so it can be in no deadlock.
 type NonHumanIdentityRepository interface {
 	AddNonHumanIdentityKey(ctx context.Context, key *NonHumanIdentityKey, lifetime time.Duration) (*NonHumanIdentityKey, error)
 	GetNonHumanIdentityKey(ctx context.Context, keyID string) (*NonHumanIdentityKey, error)
@@ -391,8 +421,8 @@ type NonHumanIdentityRepository interface {
 	UseNonHumanIdentityAssertion(ctx context.Context, use NonHumanIdentityAssertionUse) (NonHumanIdentityRefusal, error)
 
 	CreateNonHumanIdentitySession(ctx context.Context, session *NonHumanIdentitySession, limits NonHumanIdentitySessionLimits) (*NonHumanIdentitySession, error)
-	RenewNonHumanIdentitySession(ctx context.Context, identityID, sid string, limits NonHumanIdentitySessionLimits) (*NonHumanIdentitySession, error)
-	ListNonHumanIdentitySessions(ctx context.Context, identityID string, limits NonHumanIdentitySessionLimits) ([]*NonHumanIdentitySession, error)
+	RenewNonHumanIdentitySession(ctx context.Context, identityID, sid string) (*NonHumanIdentitySession, error)
+	ListNonHumanIdentitySessions(ctx context.Context, identityID string) ([]*NonHumanIdentitySession, error)
 	RevokeNonHumanIdentitySessions(ctx context.Context, identityID, sid string) ([]string, error)
 
 	GetNonHumanIdentityStates(ctx context.Context, identityIDs []string) (map[string]*NonHumanIdentityState, error)

@@ -6,6 +6,8 @@
 -- what is kept beside its account are dropped; the accounts stay.
 SET LOCAL lock_timeout = '10s';
 
+DROP TRIGGER non_human_identity_reactivated ON users;
+DROP FUNCTION mark_non_human_identity_reactivated();
 DROP TRIGGER non_human_identity_owner_update ON users;
 DROP TRIGGER non_human_identity_owner_delete ON users;
 DROP FUNCTION mark_non_human_identity_owned();
