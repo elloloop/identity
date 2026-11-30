@@ -16,6 +16,7 @@ DROP TABLE non_human_identity_states;
 DROP TABLE non_human_identity_sessions;
 DROP TABLE non_human_identity_assertions;
 DROP TABLE non_human_identity_keys;
+DROP INDEX users_project_id_id_key;
 
 ALTER TABLE project_credentials DROP CONSTRAINT project_credentials_kind_check;
 ALTER TABLE project_credentials ADD CONSTRAINT project_credentials_kind_check
