@@ -53,10 +53,13 @@ func TestConformance(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
+		Now:    conformanceNow,
+		Elapse: conformanceElapse,
 	}
 	conformance.RunConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
 	conformance.RunAgentMachineConformance(t, driver)
+	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
 // TestConcurrencyConformance_FileWAL runs the concurrency conformance cases,
@@ -121,10 +124,13 @@ func TestConcurrencyConformance_FileWAL(t *testing.T) {
 			}
 			return repo.WithProject(projectID)
 		},
+		Now:    conformanceNow,
+		Elapse: conformanceElapse,
 	}
 	conformance.RunConcurrencyConformance(t, driver)
 	conformance.RunAgentOAuthConformance(t, driver)
 	conformance.RunAgentMachineConformance(t, driver)
+	conformance.RunNonHumanIdentityConformance(t, driver)
 }
 
 // TestSQLite_CaseInsensitiveEmail verifies the lower(email) unique index
