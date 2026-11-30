@@ -44,14 +44,23 @@
 -- Clock: clock_timestamp(), the database's, here and in every statement of
 -- the store.
 --
+-- Every table that names an identity references users (project_id, id), not
+-- users (id) alone: a foreign key is checked past row-level security, so one
+-- on the id alone would admit an account of another project. The unique
+-- index that reference needs is built here; on a large users table an
+-- operator may build users_project_id_id_key first with CREATE UNIQUE INDEX
+-- CONCURRENTLY, and the IF NOT EXISTS guard then skips the build.
+--
 -- Locks: DROP TABLE takes ACCESS EXCLUSIVE on each dropped table, and the
 -- CHECK swap on project_credentials, for as long as it takes to validate
--- that small table. CREATE TRIGGER takes SHARE ROW EXCLUSIVE on users,
--- which blocks writes to it, not reads, for a catalog change. lock_timeout
--- bounds the wait to acquire each. On a timeout, or any failure, the file
--- rolls back and version 79 is left dirty: `identity migrate force 78`, then
--- `identity migrate` again.
+-- that small table. The index build takes SHARE on users, which blocks
+-- writes to it, not reads, until the file commits; CREATE TRIGGER takes
+-- SHARE ROW EXCLUSIVE, likewise. lock_timeout bounds the wait to acquire
+-- each. On a timeout, or any failure, the file rolls back and version 79 is
+-- left dirty: `identity migrate force 78`, then `identity migrate` again.
 SET LOCAL lock_timeout = '10s';
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_project_id_id_key ON users (project_id, id);
 
 DROP TABLE non_human_identity_key_challenges;
 DROP TABLE non_human_identity_key_approvals;
@@ -66,7 +75,7 @@ ALTER TABLE project_credentials ADD CONSTRAINT project_credentials_kind_check
 CREATE TABLE non_human_identity_keys (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
  id TEXT COLLATE "C" NOT NULL,
- identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL,
  name TEXT NOT NULL,
  algorithm TEXT NOT NULL CONSTRAINT non_human_identity_keys_algorithm_check CHECK (algorithm IN ('es256','eddsa')),
  public_key BYTEA NOT NULL,
@@ -77,6 +86,7 @@ CREATE TABLE non_human_identity_keys (
  revoked_at_ms BIGINT NOT NULL DEFAULT 0,
  revocation_reason TEXT NOT NULL DEFAULT '',
  PRIMARY KEY (project_id, id),
+ FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE,
  CONSTRAINT non_human_identity_keys_public_key_key UNIQUE (project_id, public_key),
  CONSTRAINT non_human_identity_keys_expires_check CHECK (expires_at_ms > created_at_ms),
  CONSTRAINT non_human_identity_keys_stops_check CHECK (revoked_at_ms < expires_at_ms),
@@ -92,10 +102,11 @@ CREATE POLICY non_human_identity_keys_project_isolation ON non_human_identity_ke
 
 CREATE TABLE non_human_identity_assertions (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
- identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL,
  jti TEXT COLLATE "C" NOT NULL,
  expires_at_ms BIGINT NOT NULL,
- PRIMARY KEY (project_id, identity_id, jti)
+ PRIMARY KEY (project_id, identity_id, jti),
+ FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE
 );
 CREATE INDEX non_human_identity_assertions_sweep_idx ON non_human_identity_assertions (project_id, expires_at_ms, identity_id, jti);
 ALTER TABLE non_human_identity_assertions ENABLE ROW LEVEL SECURITY;
@@ -106,7 +117,7 @@ CREATE POLICY non_human_identity_assertions_project_isolation ON non_human_ident
 CREATE TABLE non_human_identity_sessions (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
  sid TEXT COLLATE "C" NOT NULL,
- identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL,
  key_id TEXT COLLATE "C" NOT NULL,
  tenant_id TEXT NOT NULL DEFAULT '',
  ip_address TEXT NOT NULL DEFAULT '',
@@ -116,6 +127,7 @@ CREATE TABLE non_human_identity_sessions (
  expires_at_ms BIGINT NOT NULL DEFAULT 0,
  idle_timeout_ms BIGINT NOT NULL DEFAULT 0 CONSTRAINT non_human_identity_sessions_idle_timeout_ms_check CHECK (idle_timeout_ms >= 0),
  PRIMARY KEY (project_id, sid),
+ FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE,
  CONSTRAINT non_human_identity_sessions_expires_check CHECK (expires_at_ms = 0 OR expires_at_ms > created_at_ms)
 );
 CREATE INDEX non_human_identity_sessions_identity_idx ON non_human_identity_sessions (project_id, identity_id, created_at_ms DESC, sid DESC);
@@ -129,12 +141,13 @@ CREATE POLICY non_human_identity_sessions_project_isolation ON non_human_identit
 
 CREATE TABLE non_human_identity_states (
  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
- identity_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ identity_id TEXT NOT NULL,
  allowed_networks JSONB NOT NULL DEFAULT '[]' CONSTRAINT non_human_identity_states_allowed_networks_check CHECK (jsonb_typeof(allowed_networks) = 'array'),
  unowned_since_ms BIGINT NOT NULL DEFAULT 0,
  last_active_at_ms BIGINT NOT NULL DEFAULT 0,
  last_rotated_at_ms BIGINT NOT NULL DEFAULT 0,
- PRIMARY KEY (project_id, identity_id)
+ PRIMARY KEY (project_id, identity_id),
+ FOREIGN KEY (project_id, identity_id) REFERENCES users (project_id, id) ON DELETE CASCADE
 );
 CREATE INDEX non_human_identity_states_unowned_idx ON non_human_identity_states (project_id, unowned_since_ms, identity_id) WHERE unowned_since_ms <> 0;
 ALTER TABLE non_human_identity_states ENABLE ROW LEVEL SECURITY;

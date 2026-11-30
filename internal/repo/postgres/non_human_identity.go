@@ -311,7 +311,7 @@ func (r *pgRepository) UseNonHumanIdentityAssertion(ctx context.Context, use ser
 func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation service.NonHumanIdentityKeyRotation) (*service.NonHumanIdentityKeyRotated, service.NonHumanIdentityRefusal, error) {
 	const op = "RotateNonHumanIdentityKey"
 	use := rotation.Use
-	if rotation.Next == nil || rotation.Next.ID == "" || rotation.Next.IdentityID != use.IdentityID || rotation.Lifetime <= 0 || rotation.Overlap < 0 {
+	if !rotation.Valid() {
 		return nil, "", service.ErrInvalidArgument
 	}
 	tx, err := r.pool.Begin(ctx)
