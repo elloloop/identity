@@ -2507,7 +2507,7 @@ func (r *Repo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) erro
 		}
 	}()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)

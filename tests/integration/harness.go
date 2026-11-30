@@ -3133,7 +3133,7 @@ func (r *MemRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) e
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)

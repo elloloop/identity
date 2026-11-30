@@ -1592,7 +1592,7 @@ func runNonHumanOrphans(t *testing.T, driver Driver) {
 		id := e.nonHumanIdentity(retired)
 		key := e.addKey(id, time.Hour)
 		e.createSession(id, key.ID, "sid-merge", service.NonHumanIdentitySessionLimits{})
-		if err := e.repo.ApplyAccountMerge(e.ctx, service.AccountMerge{SurvivorID: survivor, OtherID: retired, AtMs: e.now()}); err != nil {
+		if err := e.repo.ApplyAccountMerge(e.ctx, service.AccountMerge{SurvivorID: survivor, OtherID: retired, NonHumanIdentitiesMax: mergeNonHumanIdentityCap, AtMs: e.now()}); err != nil {
 			t.Fatalf("ApplyAccountMerge: %v", err)
 		}
 		if u := e.user(id); u.OwnerUserID != survivor {

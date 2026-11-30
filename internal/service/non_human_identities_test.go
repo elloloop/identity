@@ -795,7 +795,7 @@ func TestAccountMerge_RepointsPendingTransfers(t *testing.T) {
 	_, err = f.svc.TransferNonHumanIdentity(ctx, HumanCaller(f.admin.ID, SessionSignIn{}, "", ""), ownedBySurvivor.ID, f.stranger.ID)
 	require.NoError(t, err)
 
-	require.NoError(t, f.repo.ApplyAccountMerge(ctx, AccountMerge{SurvivorID: f.admin.ID, OtherID: f.stranger.ID, AtMs: 1}))
+	require.NoError(t, f.repo.ApplyAccountMerge(ctx, AccountMerge{SurvivorID: f.admin.ID, OtherID: f.stranger.ID, NonHumanIdentitiesMax: 25, AtMs: 1}))
 	stored, _ := f.repo.GetUser(ctx, toOther.ID)
 	assert.Equal(t, f.admin.ID, stored.PendingOwnerUserID)
 	stored, _ = f.repo.GetUser(ctx, ownedBySurvivor.ID)
@@ -1012,9 +1012,9 @@ func TestAccountMerge_ApplyToUsersRefusesNonHumanIdentities(t *testing.T) {
 	nonHumanIdentity := &User{ID: "a", Kind: UserKindNonHuman, OwnerUserID: "p", Status: StatusActive}
 	human := &User{ID: "p", Kind: UserKindHuman, Status: StatusActive}
 	m := AccountMerge{SurvivorID: human.ID, OtherID: nonHumanIdentity.ID}
-	require.ErrorIs(t, m.ApplyToUsers(human, nonHumanIdentity, nil), ErrMergeConflict)
+	require.ErrorIs(t, m.ApplyToUsers(human, nonHumanIdentity, nil, nil), ErrMergeConflict)
 	m = AccountMerge{SurvivorID: nonHumanIdentity.ID, OtherID: human.ID}
-	require.ErrorIs(t, m.ApplyToUsers(nonHumanIdentity, human, nil), ErrMergeConflict)
+	require.ErrorIs(t, m.ApplyToUsers(nonHumanIdentity, human, nil, nil), ErrMergeConflict)
 }
 
 // Both merge entry points share checkMergeable: a non-human identity is
