@@ -690,3 +690,43 @@ func TestPKCE(t *testing.T) {
 	assert.False(t, service.VerifyNonHumanIdentityPKCE("short", challenge(verifier)))
 	assert.False(t, service.VerifyNonHumanIdentityPKCE(verifier, "not-a-challenge"))
 }
+
+// The issue of a delegated token and its refresh are the identity in use: they
+// set its last activity, so the sweep does not suspend as dormant, and so
+// revoke the grants of, an identity that works only through a grant its owner
+// approved. A refresh within NonHumanIdentityDelegationActivityInterval of the
+// last activity leaves it as it is, so a busy grant writes the identity's
+// state once an hour; a refused redemption is not activity.
+func TestDelegationIssueRecordsTheIdentitysActivity(t *testing.T) {
+	d := newDelegation(t)
+	lastActive := func() int64 {
+		t.Helper()
+		states, err := d.store.GetNonHumanIdentityStates(d.ctx, []string{d.identity.ID})
+		require.NoError(t, err)
+		return states[d.identity.ID].LastActiveAtMs
+	}
+	require.Zero(t, lastActive())
+
+	human := d.human(t, d.owner.ID)
+	_, code := d.approved(t, human)
+	require.Zero(t, lastActive(), "the owner's consent is not the identity's activity")
+
+	_, err := d.svc.Redeem(d.ctx, d.client.ID, delegationRedirect, delegationResource, "wrong", pkceVerifier)
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
+	require.Zero(t, lastActive(), "a refused redemption is not activity")
+
+	before := time.Now().UnixMilli()
+	tokens, err := d.svc.Redeem(d.ctx, d.client.ID, delegationRedirect, delegationResource, code, pkceVerifier)
+	require.NoError(t, err)
+	issued := lastActive()
+	require.GreaterOrEqual(t, issued, before)
+	require.LessOrEqual(t, issued, time.Now().UnixMilli())
+
+	rotated, err := d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, delegationScope)
+	require.NoError(t, err)
+	require.Equal(t, issued, lastActive(), "a refresh within the interval of the last activity does not write")
+
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, rotated.RefreshToken, delegationScope)
+	require.NoError(t, err)
+	require.Equal(t, issued, lastActive(), "nor does the next")
+}

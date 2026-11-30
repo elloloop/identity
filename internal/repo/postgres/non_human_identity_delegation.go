@@ -239,6 +239,17 @@ func (r *pgRepository) MutateNonHumanIdentityAuthorization(ctx context.Context, 
 			return nil, wrapPgErr("MutateNonHumanIdentityAuthorization", err)
 		}
 	}
+	if applyErr == nil && m.RecordsActivity() {
+		// The throttle is in the WHERE: a state written within the interval is left
+		// alone, so a busy grant does not rewrite the identity's state on every
+		// refresh.
+		_, err = tx.Exec(ctx, `INSERT INTO non_human_identity_states(project_id,identity_id,last_active_at_ms) VALUES($1,$2,$3)
+ ON CONFLICT (project_id,identity_id) DO UPDATE SET last_active_at_ms=EXCLUDED.last_active_at_ms
+ WHERE non_human_identity_states.last_active_at_ms<=EXCLUDED.last_active_at_ms-$4`, r.projectID, next.NonHumanIdentityID, m.AtMs, m.ActivityIntervalMs)
+		if err != nil {
+			return nil, wrapPgErr("MutateNonHumanIdentityAuthorization", err)
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
