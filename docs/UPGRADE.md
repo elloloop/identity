@@ -93,6 +93,21 @@ memberships. There is no refresh token: it renews with a new signature.
   `DeletePasskey` and `RevokeSession` answer `NOT_FOUND` for both, with the
   same message; they answered `PERMISSION_DENIED`-style "does not belong"
   errors before.
+- **No merge involves a non-human identity**, on either side, whoever calls
+  `MergeUsers`: `FAILED_PRECONDITION`, recorded as a failed `account.merged`
+  with reason `non_human_identity`. A non-human identity calling `MergeUsers`
+  is `PERMISSION_DENIED` (`tenant_admin_refused`, reason
+  `non_human_credential`), whatever its role. Merging two people moves the
+  retired person's identities to the survivor and changes nothing else about
+  them: they stay active and keep their sessions and keys.
+- **A project role is validated wherever it is set.** `UpdateUser`,
+  `InviteUser`, `CreateUser` (by email or username) and the console's
+  `SetProjectUserRole` and `InviteProjectUser` accept `admin`, `member` or
+  `guest` (empty is `member`, or unchanged for `UpdateUser`), never above the
+  caller's effective role (`PERMISSION_DENIED`, which `owner` also gets);
+  any other value is `INVALID_ARGUMENT`. `UpdateUser` stored any string
+  before. `ReactivateUser` issues no link, password or token, so an
+  admin-role identity may still reactivate a person.
 - **The operator reaches every control** through new `Admin*NonHumanIdentity*`
   calls that name their project, admitted by the admin secret or a platform
   admin's token.
