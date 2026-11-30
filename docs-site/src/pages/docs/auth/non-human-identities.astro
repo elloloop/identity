@@ -1,0 +1,363 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+---
+<DocsLayout title="Non-human identities">
+<h1>Non-human identities</h1>
+<p>A non-human identity is an account that is not a person's: a service, a job,
+an assistant or an automation. Since v6.0.0 it signs in <strong>by itself</strong>,
+with a key of its own, and from then on it is an identity like any other. It has
+its own sessions, status, project role and tenant and group memberships, under
+the same controls as a human, with guardrails of its own. A person approves it
+once, when its key is added. Nothing it holds is derived from its owner's
+sign-in. The design is recorded in
+<a href="https://github.com/elloloop/identity/blob/main/docs/adr/0025-non-human-identities.md">ADR-0025</a>.</p>
+<p>This page covers an identity that acts <em>as itself</em>. An identity that acts
+<em>for a person</em>, with that person's consent, is
+<a href="/identity/docs/auth/agent-delegation">delegated access</a>. The account
+itself (its owner, transfers and lifecycle) is described under
+<a href="/identity/docs/users/agent-accounts">agent accounts</a>.</p>
+
+<h2>Turning it on</h2>
+<p>Non-human identities are off until the deployment sets
+<code>GATEWAY_AGENTS_ENABLED=true</code>. The feature requires
+<code>GATEWAY_REVOCATION_MODE=session</code>, because only there is a session, and
+the second factor proved on it, read from the store, and a
+<code>GATEWAY_JWT_ISSUER</code>, because the assertion's audience is built from the
+issuer. Without both the server refuses to start; in <code>ttl</code> revocation
+mode the feature cannot be switched on.
+<code>GATEWAY_AGENTS_MAX_PER_OWNER</code> is gone: a server that still finds it
+refuses to start. The cap is the project setting
+<code>non_human_identities.max_per_owner</code> (below).</p>
+
+<h2>What an identity is</h2>
+<ul>
+<li>A user row with <code>kind</code> <code>USER_KIND_AGENT</code> (a person is
+<code>USER_KIND_PERSON</code>), an owner (a person of the same project), a display
+name, an avatar, a status, a project role (<code>member</code> by default) and
+tenant and group memberships.</li>
+<li>It has no email, phone, password, passkey, social or SAML link, second factor
+or username. Every sign-in method a person has keeps refusing it.</li>
+<li>Every access token carries <code>kind</code>: <code>person</code> or
+<code>agent</code>. An application that means to treat the two differently checks
+it. A non-human identity's own tokens are of the same profile as a person's, pass
+the same verifier and say nothing about who owns it.</li>
+</ul>
+
+<h2 id="keys">Its credentials are keys</h2>
+<ul>
+<li>ES256 (ECDSA P-256) and EdDSA (Ed25519). Identity stores the <strong>public</strong>
+half, as its DER SubjectPublicKeyInfo, in one canonical encoding. The private key
+never leaves the identity's runtime. There is no password and no shared secret, so
+nothing Identity stores can sign in.</li>
+<li>A key has an id, a name a person chose, an algorithm, a SHA-256 fingerprint,
+who added it and when, when it expires, when it was last used, and when and why it
+was revoked.</li>
+<li>An identity has at most <strong>two keys that work</strong>: the one in use and,
+while it is being replaced, the next. A public key is unique in its project,
+whether it still works or not, so a revoked key cannot be enrolled again
+(<code>ALREADY_EXISTS</code>).</li>
+<li>Every key expires. The longest life is the project setting
+<code>key_max_lifetime_days</code>.</li>
+</ul>
+
+<h2 id="enrollment">Enrollment: the one human approval</h2>
+<p><code>AddNonHumanIdentityKey</code> is the only way a first key comes to exist.
+No unauthenticated call can add one. Its caller is the identity's owner, a project
+admin, or the operator (<code>AdminAddNonHumanIdentityKey</code>). A human caller
+needs all of:</p>
+<ul>
+<li>a sign-in within the project's <code>enrollment_reauth_max_age_seconds</code>
+(default 300);</li>
+<li>a session the store still holds, read from the store and not from a replica's
+cache;</li>
+<li>a second factor proved on that session; a person with no second factor cannot
+enroll a key;</li>
+<li>no recovery hold on the session.</li>
+</ul>
+<p>Otherwise the call answers <code>FAILED_PRECONDITION</code> with
+<code>reauthentication_required</code>, <code>second_factor_required</code> or
+<code>recovery_hold</code>. A name that is blank, a key that is not a DER
+SubjectPublicKeyInfo of its algorithm, or an <code>expires_at</code> outside the
+project's limits is <code>INVALID_ARGUMENT</code>. An identity that already has two
+working keys, or is not active, is <code>FAILED_PRECONDITION</code>. The call is
+audited, and the owner is emailed when someone else made it.</p>
+<p>Generate the key in the identity's runtime and hand only the public half to the
+person who enrolls it. A runnable runtime is in
+<code>examples/non-human-identity</code>: it generates a key, signs in, renews and
+rotates.</p>
+
+<h2 id="assertion">The signed assertion</h2>
+<p>An identity proves itself with one JWT in compact form, signed by one of its keys
+and presented to <code>SignInNonHumanIdentity</code>. The server holds no
+challenge, so an unauthenticated caller can use up nothing the identity needs.</p>
+<table>
+<thead><tr><th>Part</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td><code>alg</code></td><td><code>ES256</code> or <code>EdDSA</code></td></tr>
+<tr><td><code>kid</code></td><td>the key's id</td></tr>
+<tr><td><code>typ</code></td><td><code>non-human-identity-assertion+jwt</code>. The type is the assertion's own, so nothing else the key signs can be replayed as one; a rotation is a second type, <code>non-human-identity-rotation+jwt</code>.</td></tr>
+<tr><td><code>iss</code>, <code>sub</code></td><td>the identity's id</td></tr>
+<tr><td><code>aud</code></td><td>one value: the issuer of Identity's tokens, then <code>/projects/</code>, then the project id</td></tr>
+<tr><td><code>iat</code>, <code>exp</code></td><td>whole seconds; <code>exp</code> at most <strong>60 seconds</strong> after <code>iat</code></td></tr>
+<tr><td><code>jti</code></td><td>22 to 128 characters of the URL-safe alphabet (at least 128 bits); <strong>single use</strong></td></tr>
+<tr><td><code>tenant</code></td><td>optional: a tenant to sign in to</td></tr>
+</tbody>
+</table>
+<p>The store judges the assertion in one step and on its own clock: the key is the
+identity's and works, the account is an active non-human identity, now is within the
+window (from 10 seconds before <code>iat</code> until <code>exp</code>), and the
+identity has not used the <code>jti</code> before. Replicas whose clocks differ
+therefore agree. The service also checks the feature switch, the identity's
+<code>allowed_networks</code>, the tenant membership asked for, and rate limits per
+identity and per address.</p>
+
+<h2 id="sign-in">Sign-in and renewal</h2>
+<p><code>SignInNonHumanIdentity</code> takes the assertion and nothing else, and opens
+a session and returns an access token that lasts the project's
+<code>access_token_seconds</code> (default 300, at most 900).
+<strong>There is no refresh token.</strong> A failure is audited with its reason, and
+the caller is told only that the request was refused
+(<code>UNAUTHENTICATED</code>, one message for every cause); <code>RESOURCE_EXHAUSTED</code>
+means too many attempts for the identity or from the address.</p>
+<p><code>RenewNonHumanIdentitySession</code> takes a new assertion that names the
+session in <code>sid</code>, checks it as a sign-in is checked, and returns a new
+access token. Renewal costs the identity one signature and leaves no bearer
+credential to steal.</p>
+
+<h2 id="sessions">Sessions and sign-out</h2>
+<ul>
+<li>A person's session is its refresh token. A non-human identity has none, so its
+session is a record of its own, keyed by the <code>sid</code> its access tokens
+carry.</li>
+<li>It lives under the session policy in force when it opens: an idle timeout after
+the last renewal and an absolute timeout after it began. The policy is the login
+policy of the tenant it signs in to, if that sets timeouts; where nothing sets an
+idle timeout, the refresh-token lifetime stands in. Both limits are stored when the
+session opens, so a later change to the policy does not reach a session already
+open.</li>
+<li>A session in a tenant ends with the identity's membership of it: whatever
+suspends or removes the member, or suspends or deletes the tenant, ends it in the
+same transaction. A renewal checks the membership again.</li>
+<li>The identity ends its own sessions with <code>Logout</code>,
+<code>RevokeSession</code> and <code>RevokeAllSessions</code> (no password), and
+lists them with <code>ListMySessions</code>. Those with authority over it use
+<code>ListNonHumanIdentitySessions</code> and
+<code>RevokeNonHumanIdentitySessions</code>. Revoking a key ends the sessions it
+opened.</li>
+<li>A refresh token, or any human sign-in, into a non-human identity is refused
+(<code>PERMISSION_DENIED</code>).</li>
+</ul>
+
+<h2 id="rotation">Rotation</h2>
+<p><code>RotateNonHumanIdentityKey</code> adds the next key on the word of the
+current one: an assertion of type <code>non-human-identity-rotation+jwt</code>, signed
+by a key that works, that carries the new public key. It is allowed only while the
+project's <code>self_rotation</code> is on, once in 24 hours, and never past two
+working keys. The signing key's expiry comes forward to
+<code>rotation_overlap_hours</code> from now (default 24), so the old key keeps
+working for that long and then stops. The call is audited and the owner is emailed.
+A stolen key can therefore add one key, once, and the owner hears of it; it cannot
+multiply. <code>FAILED_PRECONDITION</code> means self-rotation is off, the identity
+rotated in the last 24 hours, or it already has two keys.</p>
+
+<h2 id="controls">Controls</h2>
+<p>One function decides who has authority over a non-human identity, and every call
+that acts on one goes through it.</p>
+<ul>
+<li><strong>Its owner, a project admin and the operator</strong> may do to it
+everything a project admin can do to a person: get, list, update, deactivate,
+reactivate, delete, set its role, list and revoke its sessions, list, add and revoke
+its keys, confine it to networks (<code>SetNonHumanIdentityAllowedNetworks</code>),
+and transfer it. Anyone else gets the same <code>PERMISSION_DENIED</code> whether the
+id names a non-human identity, a person or nothing.</li>
+<li><strong>The operator</strong> reaches the same controls through
+<code>Admin*NonHumanIdentity*</code> calls that name the project
+(<code>AdminCreateNonHumanIdentity</code>, <code>AdminListNonHumanIdentities</code>,
+<code>AdminGetNonHumanIdentity</code>, <code>AdminUpdateNonHumanIdentity</code>,
+<code>AdminDeactivateNonHumanIdentity</code>, <code>AdminReactivateNonHumanIdentity</code>,
+<code>AdminDeleteNonHumanIdentity</code>, <code>AdminTransferNonHumanIdentity</code>,
+<code>AdminAddNonHumanIdentityKey</code>, <code>AdminListNonHumanIdentityKeys</code>,
+<code>AdminRevokeNonHumanIdentityKey</code>, <code>AdminListNonHumanIdentitySessions</code>,
+<code>AdminRevokeNonHumanIdentitySessions</code>, <code>AdminSetNonHumanIdentityRole</code>,
+<code>AdminSetNonHumanIdentityAllowedNetworks</code>,
+<code>AdminSuspendNonHumanIdentities</code> and
+<code>AdminAddNonHumanIdentityTenantMember</code>). They are admitted by the admin
+secret or a platform admin's token, run the same method through the same chokepoint,
+and are recorded with the platform admin, or "operator", as actor. A platform
+admin's key enrollment also needs a recent sign-in.</li>
+<li><strong>A tenant's owner or admin</strong> has over a member that is a non-human
+identity the tenant-level controls they have over a person: suspend, restore,
+remove, set its tenant role. They add it to the tenant by its id
+(<code>AddNonHumanIdentityTenantMember</code>); there is no invitation, since it has
+no mailbox.</li>
+<li><strong>Groups</strong> take it by id. The admin user listing includes
+non-human identities and filters by kind; the directory lookup and SCIM still leave
+them out, because they have no email.</li>
+<li>A change needs a session no recovery hold binds, as every change that outlasts a
+session does; reading does not.</li>
+</ul>
+<p>A non-human identity has authority over no other. It creates none, owns none,
+accepts no transfer, adds and revokes no key but by rotating its own, and is never a
+platform admin. As a tenant's owner or admin it acts on person members as a person
+admin does, but on no non-human identity, and it never moves the tenant's
+ownership.</p>
+
+<h2 id="role">Effective role and <code>allow_admin_roles</code></h2>
+<p><strong>Nobody gives a role above their own.</strong> An owner who is an ordinary
+member cannot make an admin of an identity they control. <code>admin</code>, for the
+project or a tenant, needs a caller who holds that role there (or the operator), and
+is refused for everyone unless the project's <code>allow_admin_roles</code> is on
+(default off).</p>
+<p>An admin role <strong>holds only while it is allowed</strong>. While
+<code>allow_admin_roles</code> is off, the identity acts as a <code>member</code>
+everywhere, in every check and in its tokens' <code>role</code> claim, whatever role
+is stored. The stored role is kept and comes back when the setting does; nothing is
+written when the setting changes.</p>
+
+<h2 id="reach">The reach rule</h2>
+<p><strong>Nobody widens the reach of an identity above them.</strong> Adding a key,
+transferring the identity or accepting it in a transfer, reactivating it, widening
+its networks and raising its role take a caller whose own role is at least the
+identity's, in the project and in each tenant where it is an admin, or the operator.
+A caller below it may still narrow it: revoke a key, end a session, suspend it.</p>
+
+<h2 id="gate">What its token may call</h2>
+<p>The gate is <strong>default-deny</strong>. A non-human identity's access token
+reaches only the calls on a short list; every other call, and any call added later,
+refuses it before its handler runs. The list is:</p>
+<ul>
+<li>its own calls: <code>GetCurrentUser</code>, <code>ListMySessions</code>,
+<code>Logout</code> (the session its token names), <code>RevokeSession</code>,
+<code>RevokeAllSessions</code> (with no password), <code>ListMyTenants</code>, and
+the three an assertion alone authenticates (<code>SignInNonHumanIdentity</code>,
+<code>RenewNonHumanIdentitySession</code>, <code>RotateNonHumanIdentityKey</code>);</li>
+<li>a tenant owner's or admin's calls on members and invitations, which the
+membership service holds to what a non-human identity may do in a tenant (above);</li>
+<li>a project admin's user and group calls, only while the token's <code>role</code>
+is <code>admin</code>, which it is only while <code>allow_admin_roles</code> is
+on.</li>
+</ul>
+<p>So a person's own calls that would attach a sign-in method or an address to it, or
+change or end the account, such as <code>ChangePassword</code>,
+<code>RequestEmailChange</code>, passkey registration, phone verification,
+<code>DeleteMyAccount</code>, <code>UpdateProfile</code>, <code>LinkIdentity</code>,
+<code>BeginReauthentication</code>, <code>CreateManagedChildAccount</code> and
+<code>SendEmailVerification</code>, are refused (<code>FAILED_PRECONDITION</code>). A
+password reset sends nothing to one. Its owner, a project admin or the operator
+change it through the calls above.</p>
+
+<h2 id="owner">Owner and standing</h2>
+<p>The owner is who <em>answers for</em> the identity, not what it runs on. The
+owner's sign-in state, email verification, identity verification and admission by
+the project's access mode do not affect the identity's sessions. Changing a password
+or losing a mailbox stops nothing that runs in the identity's own name. The checks
+that derive standing from an owner remain only on the
+<a href="/identity/docs/auth/agent-delegation">delegated path</a>, where the identity
+borrows a person's authority and the person must still have it.</p>
+<ul>
+<li>Suspending the owner does not suspend the identity. The kill switch does, when
+asked.</li>
+<li>When the owner's account is deleted, the identity becomes unowned
+(<code>unowned_since</code>). It keeps working for the project's
+<code>orphan_grace_days</code> (default 7), then is suspended unless someone has taken
+it over. A project admin's transfer of an unowned identity takes effect at once; any
+other transfer still needs the recipient's consent.</li>
+</ul>
+
+<h2 id="kill-switch">Kill switches</h2>
+<p><code>SuspendNonHumanIdentities</code> suspends many at once and ends their
+sessions, at one of three scopes:</p>
+<ul>
+<li><strong>project</strong>: every non-human identity of the project (a project admin
+or the operator);</li>
+<li><strong>owner</strong>: every identity one person owns (that person, a project
+admin or the operator);</li>
+<li><strong>tenant</strong>: the identities' membership of one tenant, not the
+identities (an owner or admin of the tenant, a project admin or the operator).</li>
+</ul>
+<p>Each is reactivated one by one, as any suspended account or member is. The
+operator's form is <code>AdminSuspendNonHumanIdentities</code>.</p>
+
+<h2 id="dormancy">Dormancy and orphans</h2>
+<p>A sweep suspends an identity that has not been active for
+<code>dormant_suspend_days</code> (default 90; 0 turns it off), judged from its
+<code>last_active_at</code>, and an unowned identity once its
+<code>orphan_grace_days</code> have passed. The sweeps run on the store's own clock,
+skip a row another transaction holds and take rows in one order, so they cannot
+deadlock.</p>
+
+<h2 id="settings">Project settings</h2>
+<p>A project's <code>non_human_identities</code> section is validated fail closed
+and described by the settings catalog. A change to the section revokes no delegated
+grant.</p>
+<table>
+<thead><tr><th>Setting</th><th>Default</th><th>Range</th></tr></thead>
+<tbody>
+<tr><td><code>who_may_create</code></td><td><code>members</code></td><td><code>members</code>, <code>admins</code></td></tr>
+<tr><td><code>max_per_owner</code></td><td>25</td><td>1 to 500</td></tr>
+<tr><td><code>key_max_lifetime_days</code></td><td>90</td><td>1 to 365</td></tr>
+<tr><td><code>self_rotation</code></td><td>true</td><td></td></tr>
+<tr><td><code>rotation_overlap_hours</code></td><td>24</td><td>1 to 168</td></tr>
+<tr><td><code>enrollment_reauth_max_age_seconds</code></td><td>300</td><td>60 to 900</td></tr>
+<tr><td><code>access_token_seconds</code></td><td>300</td><td>60 to 900</td></tr>
+<tr><td><code>dormant_suspend_days</code></td><td>90</td><td>0 (off), or 7 to 365</td></tr>
+<tr><td><code>orphan_grace_days</code></td><td>7</td><td>0 to 90</td></tr>
+<tr><td><code>allow_admin_roles</code></td><td>false</td><td></td></tr>
+</tbody>
+</table>
+<p>Per identity, <code>allowed_networks</code> holds up to 32 CIDRs (none means any),
+matched against the client address the server already resolves through its trusted
+proxies. Two server settings bound the calls and cannot be switched off:
+<code>GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP</code> (default 120 per window, per
+call surface) and <code>GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY</code>
+(default 30 per window, counted once an assertion's signature verifies).</p>
+
+<h2 id="audit">Audit</h2>
+<p>Everything is audited with the identity as actor:
+<code>non_human_identity_key_added</code>, <code>non_human_identity_key_revoked</code>,
+<code>non_human_identity_key_rotated</code>, <code>non_human_identity_keys_listed</code>,
+<code>non_human_identity_signed_in</code>,
+<code>non_human_identity_sign_in_refused</code> (with its reason),
+<code>non_human_identity_session_renewed</code>,
+<code>non_human_identity_sessions_listed</code>,
+<code>non_human_identity_sessions_revoked</code>, <code>non_human_identity_role_set</code>,
+<code>non_human_identity_allowed_networks_set</code>,
+<code>non_human_identities_suspended</code>, <code>non_human_identity_kill_switch</code>
+and <code>tenant_admin_refused</code>.</p>
+
+<h2 id="guardrails">Guardrails</h2>
+<p>ADR-0025 lists thirteen guardrails. Each has a test.</p>
+<ol>
+<li><strong>G1.</strong> Keys only, ES256 and EdDSA; only public keys stored.</li>
+<li><strong>G2.</strong> Enrollment needs a person with authority, a recent sign-in, a
+second factor and a live session, or the operator; it is audited and the owner is
+emailed.</li>
+<li><strong>G3.</strong> Sign-in is a single-use signed assertion: 60 seconds, bound to
+its audience, explicitly typed, replay-checked on the database clock, rate-limited,
+with failures audited.</li>
+<li><strong>G4.</strong> No bearer refresh token; short access tokens; renewal needs a
+new signature and the session policy applies.</li>
+<li><strong>G5.</strong> A cap on a key's life, two keys at most, rotation signed by the
+current key and rate-limited, an overlap window, the owner emailed.</li>
+<li><strong>G6.</strong> No escalation: nobody gives a role above their own, and nobody
+widens the reach of an identity above them.</li>
+<li><strong>G7.</strong> An unowned identity is suspended after the grace period.</li>
+<li><strong>G8.</strong> A dormant identity is suspended after
+<code>dormant_suspend_days</code>.</li>
+<li><strong>G9.</strong> Kill switches: every non-human identity of the project, of one
+owner, or in one tenant.</li>
+<li><strong>G10.</strong> Tokens carry <code>kind</code>.</li>
+<li><strong>G11.</strong> Everything is audited with the identity as actor.</li>
+<li><strong>G12.</strong> <code>allowed_networks</code> per identity.</li>
+<li><strong>G13.</strong> A cap on identities per owner, and a rate limit per address on
+every new call.</li>
+</ol>
+
+<h2 id="upgrading">Upgrading from v5</h2>
+<p>v6.0.0 is a breaking release and keeps no second way. Agent machines and the keys a
+provisioning service registered are removed, with their calls, settings and tables;
+a migration revokes and drops what they held, and the accounts survive without keys.
+Each service that signed in through either must enroll a key of its own and sign in
+with an assertion; nothing carries over. See the
+<a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">upgrade guide</a>.</p>
+</DocsLayout>
