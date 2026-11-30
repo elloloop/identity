@@ -560,7 +560,7 @@ const (
 	// account the tenant manages (ResetManagedAccount): actor the caller and
 	// target the account, with the project and tenant ids, the member's role,
 	// the redacted address the new set-up link went to, the number of
-	// sessions ended and the agents deactivated in the details, and a note
+	// sessions ended in the details, and a note
 	// that the invitations and accounts the reset account created should be
 	// reviewed, as whoever held it may have made them.
 	EventManagedAccountReset EventType = "managed_account_reset"

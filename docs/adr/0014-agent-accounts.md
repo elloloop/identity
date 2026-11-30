@@ -164,7 +164,8 @@ can tell "not offered here" from "not allowed".
 
 ### Agents stay out of person-shaped surfaces
 
-The admin `ListUsers` omits agents unless `include_agents` is set; the
+The admin `ListUsers` lists people unless its `kind` filter asks for
+non-human identities or all accounts; the
 admin `UpdateUser` refuses one (its profile is edited through `UpdateAgent`,
 which keeps the validation and the audit in one place); the directory lookup
 (which resolves email addresses) and SCIM never see them.

@@ -6955,7 +6955,7 @@ paths:
          longer trust: it signs the account out everywhere, ends its outstanding
          reset, sign-in and verification links, clears its password, passkeys,
          linked providers, recovery emails, two-step methods, backup codes and
-         phone, deactivates its agents, and sends a new set-up link to
+         phone, and sends a new set-up link to
          delivery_address with the member's current role. The membership is
          unchanged. Notices go to every address the account had. The caller must
          be an active owner or admin of the managing tenant, a tenant that is not
@@ -13707,19 +13707,12 @@ components:
           type: string
           title: search
           description: optional substring match on email, name or username
-        includeAgents:
-          type: boolean
-          title: include_agents
+        kind:
+          title: kind
           description: |-
-            include_agents lists agent accounts too. Without it only people are
-             listed.
-        kindFilter:
-          title: kind_filter
-          description: |-
-            kind_filter lists accounts of one kind only. USER_KIND_UNSPECIFIED is no
-             filter; USER_KIND_AGENT lists non-human identities whatever
-             include_agents says.
-          $ref: '#/components/schemas/identity.v1.UserKind'
+            kind picks the kinds of account listed: people by default, non-human
+             identities only, or both. The total count follows the same filter.
+          $ref: '#/components/schemas/identity.v1.UserKindFilter'
       title: ListUsersRequest
       additionalProperties: false
       description: |-
@@ -15990,16 +15983,6 @@ components:
              "active", or "inactive" for one through the email's domain whose email
              is not on a domain the tenant has verified when it is restored.
           $ref: '#/components/schemas/identity.v1.TenantMembership'
-        agentsLeftDeactivated:
-          type: integer
-          title: agents_left_deactivated
-          format: int32
-          description: |-
-            agents_left_deactivated is how many of the member's agents stay
-             deactivated: suspending, removing or resetting an account the tenant
-             manages deactivates its agents, and a restore does not bring them back,
-             so their owner reactivates each (ReactivateAgent). 0 for an account the
-             tenant does not manage.
       title: RestoreTenantMemberResponse
       additionalProperties: false
     identity.v1.RevokeAgentDelegationRequest:
@@ -17729,6 +17712,15 @@ components:
       description: |-
         UserKind says what an account is. Every account is a PERSON unless it was
          created as an AGENT: a non-human account a person owns (see CreateAgent).
+    identity.v1.UserKindFilter:
+      type: string
+      title: UserKindFilter
+      enum:
+        - USER_KIND_FILTER_UNSPECIFIED
+        - USER_KIND_FILTER_HUMAN
+        - USER_KIND_FILTER_NON_HUMAN
+        - USER_KIND_FILTER_ALL
+      description: UserKindFilter says which kinds of account an admin listing returns.
     identity.v1.UserStatus:
       type: string
       title: UserStatus

@@ -96,10 +96,13 @@ func TestRedesign_ManagedFence_EndedSessionAttachesNothing(t *testing.T) {
 	requireConnectCode(t, "an ended session creating an agent", err, connect.CodeUnauthenticated)
 }
 
-// TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding: a managed account
-// creates an agent while it stands in its tenant; suspending the account
-// deactivates the agent with it, and a restored account creates a new one.
-func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
+// TestRedesign_ManagedAgents_OutliveTheirOwnersSuspension: a managed account
+// creates an agent while it stands in its tenant; suspending the account ends
+// its own sessions and leaves the agent active, with the session its own key
+// opened (ADR-0025, D9: an owner's standing does not stop its identities, the
+// kill switch does). A suspended owner cannot sign in to create another, and a
+// restored one can.
+func TestRedesign_ManagedAgents_OutliveTheirOwnersSuspension(t *testing.T) {
 	h := startManagedHarness(t, func(c *config.Config) { c.AgentsEnabled = true })
 	m := newManagedMember(t, h, "managed-agents")
 	ctx := context.Background()
@@ -115,15 +118,26 @@ func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a managed account creating an agent: %v", err)
 	}
+	sid := openIdentitySession(t, h, agent.GetId())
+	requireAgentRunning := func(step string) {
+		t.Helper()
+		stored, err := h.Stores.users.WithProject(h.ProjectID).GetUser(ctx, agent.GetId())
+		if err != nil || stored == nil || stored.Status != service.StatusActive {
+			t.Fatalf("agent %s = %+v %v, want it active", step, stored, err)
+		}
+		if !identitySessionLive(t, h, agent.GetId(), sid) {
+			t.Fatalf("agent %s: its own session ended", step)
+		}
+	}
 
 	if _, err := m.owner.SuspendTenantMember(ctx, connect.NewRequest(&identitypb.SuspendTenantMemberRequest{
 		TenantId: m.tenantID, UserId: m.userID,
 	})); err != nil {
 		t.Fatalf("SuspendTenantMember: %v", err)
 	}
-	stored, err := h.Stores.users.WithProject(h.ProjectID).GetUser(ctx, agent.GetId())
-	if err != nil || stored == nil || stored.Status != service.StatusDeactivated {
-		t.Fatalf("agent after the owner's suspension = %+v %v, want it deactivated", stored, err)
+	requireAgentRunning("after the owner's suspension")
+	if _, err := m.signIn(m.password); err == nil {
+		t.Fatal("a suspended managed account signed in to create an agent")
 	}
 
 	if _, err := m.owner.RestoreTenantMember(ctx, connect.NewRequest(&identitypb.RestoreTenantMemberRequest{
@@ -131,6 +145,7 @@ func TestRedesign_ManagedAgents_LiveWithTheirOwnersStanding(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("RestoreTenantMember: %v", err)
 	}
+	requireAgentRunning("after the owner's restore")
 	if _, err := createAgent("Second"); err != nil {
 		t.Fatalf("a restored managed account creating an agent: %v", err)
 	}

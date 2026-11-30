@@ -72,7 +72,7 @@ for the tenant.
   own: guest memberships would need their own suspension, removal and reset
   rules.
 - **Ending sign-ins under way.** Suspend, remove and reset revoke the
-  account's and its agents' sessions and refresh tokens, expire approved QR
+  account's sessions and refresh tokens, expire approved QR
   hand-offs, spend unredeemed OAuth one-time codes and delete pending sign-in
   challenges in the same transaction. The server refuses managed accounts
   unless `GATEWAY_SESSION_CACHE_TTL_SECONDS` is at most 60, the longest
@@ -134,11 +134,11 @@ for the tenant.
 - Until a reset operation exists, a managed account whose credentials are
   compromised stays suspended; restoring its membership brings back whatever
   credentials it had.
-- A suspension, removal or reset deactivates the account's agents, and a
-  restore does not bring them back: `RestoreTenantMember` reports how many
-  stay off (`agents_left_deactivated`, a count taken at the restore of every
-  agent of the account then deactivated, whatever deactivated it), and the
-  owner reactivates each, which needs the owner to stand in its tenant.
+- A suspension, removal or reset leaves the account's non-human identities
+  as they are (ADR-0025, D9): an identity signs in by its own key and its
+  owner's standing does not decide its sessions. The tenant that manages the
+  account stops them with the owner-scoped kill switch, which an active owner
+  or admin of that tenant may run for the account's identities.
 - A help request's source is kept only as an HMAC under a key derived from
   `GATEWAY_TOTP_RECOVERY_PEPPER`; rotating the pepper changes every source's
   key, so the per-source daily counts start again for up to a day.

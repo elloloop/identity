@@ -557,7 +557,7 @@ func TestAdminService_StillAuthorizesItsOwnAdmins(t *testing.T) {
 	if _, err := svc.UpdateUser(ctx, "member-1", SessionSignIn{}, "admin-1", "", "guest", ""); err == nil {
 		t.Fatal("a member changed an admin's role")
 	}
-	if _, _, _, err := svc.ListUsers(ctx, "member-1", "", "", "", 0, false); err == nil {
+	if _, _, _, err := svc.ListUsers(ctx, "member-1", "", "", "", 0, UserKindsHuman); err == nil {
 		t.Fatal("a member listed the project's users")
 	}
 	if _, err := svc.UpdateUser(ctx, "admin-1", SessionSignIn{}, "member-1", "", "guest", ""); err != nil {

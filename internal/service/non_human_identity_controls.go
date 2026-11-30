@@ -181,7 +181,8 @@ func (s *AuthService) SetNonHumanIdentityAllowedNetworks(ctx context.Context, c 
 // SuspendNonHumanIdentities is the kill switch over a project's non-human
 // identities (G9): every one of the project's when ownerUserID is empty,
 // which takes a project admin or the operator, or every one ownerUserID
-// owns, which that human may also do. It deactivates each and ends its
+// owns, which that human may also do, and so may an owner or admin of the
+// tenant that manages that owner's account. It deactivates each and ends its
 // sessions, and returns their ids. Each is reactivated one by one.
 func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanIdentityCaller, ownerUserID, reason string) ([]string, error) {
 	op := agentOperation{event: audit.EventNonHumanIdentitiesSuspended}
@@ -194,9 +195,19 @@ func (s *AuthService) SuspendNonHumanIdentities(ctx context.Context, c NonHumanI
 	if err != nil {
 		return nil, err
 	}
-	if !authority.admin && (ownerUserID == "" || authority.account.ID != ownerUserID) {
+	if !authority.admin && ownerUserID == "" {
 		s.auditAgentAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
 		return nil, errNonHumanIdentityRefused
+	}
+	if !authority.admin && authority.account.ID != ownerUserID {
+		governs, err := s.governsManagedOwner(ctx, authority.account, ownerUserID)
+		if err != nil {
+			return nil, err
+		}
+		if !governs {
+			s.auditAgentAction(ctx, op, c, ownerUserID, false, map[string]any{"step": "not_permitted"})
+			return nil, errNonHumanIdentityRefused
+		}
 	}
 	store := s.repo(ctx)
 	suspended, err := store.SuspendNonHumanIdentities(ctx, ownerUserID)

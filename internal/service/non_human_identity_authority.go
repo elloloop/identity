@@ -120,6 +120,29 @@ func (s *AuthService) requireReach(ctx context.Context, op agentOperation, a non
 	return nil
 }
 
+// governsManagedOwner reports whether caller is an active owner or admin of
+// the tenant that manages ownerUserID's account. A suspended owner's
+// identities keep running (ADR-0025, D9), so that tenant's governors are who
+// may stop them without waiting on a project admin. An owner who does not
+// exist, or whom no tenant manages, has no such governor.
+func (s *AuthService) governsManagedOwner(ctx context.Context, caller *User, ownerUserID string) (bool, error) {
+	if s.tenantSelection == nil {
+		return false, nil
+	}
+	owner, err := s.repo(ctx).GetUser(ctx, ownerUserID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return false, fmt.Errorf("fetch owner: %w", err)
+	}
+	if owner == nil || owner.ManagedByTenantID == "" {
+		return false, nil
+	}
+	held, err := s.tenantSelection.GetActiveTenantForUser(ctx, s.projectID(ctx), owner.ManagedByTenantID, caller.ID, emailDomain(caller.Email))
+	if err != nil {
+		return false, fmt.Errorf("read the caller's tenant: %w", err)
+	}
+	return held != nil && roleRank(held.Role) >= roleRank(RoleAdmin), nil
+}
+
 // owns reports whether the caller is identity's owner.
 func (a nonHumanIdentityAuthority) owns(identity *User) bool {
 	return a.account != nil && identity.OwnerUserID == a.account.ID

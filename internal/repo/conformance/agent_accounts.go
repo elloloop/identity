@@ -14,8 +14,8 @@ import (
 //
 //   - kind and owner_user_id round-trip, and a user created without a kind
 //     reads back as a person;
-//   - ListUsers and CountUsers leave agents out unless IncludeAgents is set,
-//     and OwnerUserID narrows to one owner's agents (so the per-owner cap
+//   - ListUsers and CountUsers list people only by default, and Kinds admits
+//     non-human identities only or both, and OwnerUserID narrows to one owner's agents (so the per-owner cap
 //     and the owner's access cut-off see the same rows);
 //   - SetAgentOwnership writes the owner and the pending owner only while
 //     the agent still has the expected owner (a transfer offer, an orphan's
@@ -113,11 +113,14 @@ func runAgentAccountsConformance(t *testing.T, driver Driver) {
 				want   []string
 			}{
 				{"default", service.UserListFilter{}, sorted(alice, bob)},
-				{"include_agents", service.UserListFilter{IncludeAgents: true}, sorted(alice, bob, a1, a2, b1)},
-				{"owner_alice", service.UserListFilter{IncludeAgents: true, OwnerUserID: alice}, sorted(a1, a2)},
-				{"owner_bob", service.UserListFilter{IncludeAgents: true, OwnerUserID: bob}, sorted(b1)},
-				{"owner_without_include", service.UserListFilter{OwnerUserID: alice}, nil},
-				{"owner_unknown", service.UserListFilter{IncludeAgents: true, OwnerUserID: "no-such-owner"}, nil},
+				{"human", service.UserListFilter{Kinds: service.UserKindsHuman}, sorted(alice, bob)},
+				{"non_human", service.UserListFilter{Kinds: service.UserKindsNonHuman}, sorted(a1, a2, b1)},
+				{"all", service.UserListFilter{Kinds: service.UserKindsAll}, sorted(alice, bob, a1, a2, b1)},
+				{"owner_alice", service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: alice}, sorted(a1, a2)},
+				{"owner_alice_all", service.UserListFilter{Kinds: service.UserKindsAll, OwnerUserID: alice}, sorted(a1, a2)},
+				{"owner_bob", service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: bob}, sorted(b1)},
+				{"owner_without_non_human", service.UserListFilter{OwnerUserID: alice}, nil},
+				{"owner_unknown", service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: "no-such-owner"}, nil},
 			}
 			for _, c := range cases {
 				got, err := r.ListUsers(ctx, c.filter)
@@ -168,7 +171,7 @@ func runAgentAccountsConformance(t *testing.T, driver Driver) {
 			expect(t, alice, bob)
 			set(t, alice, bob, "", true) // a reassignment
 			expect(t, bob, "")
-			if n, _ := r.CountUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: alice}); n != 0 {
+			if n, _ := r.CountUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: alice}); n != 0 {
 				t.Errorf("previous owner still counts %d agents", n)
 			}
 			if ok, err := r.SetAgentOwnership(ctx, bob, bob, alice, "", 7000); err != nil || ok {
@@ -207,8 +210,8 @@ func runAgentAccountsConformance(t *testing.T, driver Driver) {
 				filter service.UserListFilter
 				want   []string
 			}{
-				{"pending_bob", service.UserListFilter{IncludeAgents: true, PendingOwnerUserID: bob}, sorted(offered)},
-				{"pending_alice", service.UserListFilter{IncludeAgents: true, PendingOwnerUserID: alice}, nil},
+				{"pending_bob", service.UserListFilter{Kinds: service.UserKindsNonHuman, PendingOwnerUserID: bob}, sorted(offered)},
+				{"pending_alice", service.UserListFilter{Kinds: service.UserKindsNonHuman, PendingOwnerUserID: alice}, nil},
 			} {
 				list, err := r.ListUsers(ctx, c.filter)
 				if err != nil {
@@ -317,7 +320,7 @@ func runAgentAccountsConformance(t *testing.T, driver Driver) {
 			if err := r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: survivor, OtherID: other, MoveUsername: true, AtMs: 2000}); err != nil {
 				t.Fatalf("ApplyAccountMerge: %v", err)
 			}
-			got, err := r.ListUsers(ctx, service.UserListFilter{IncludeAgents: true, OwnerUserID: survivor})
+			got, err := r.ListUsers(ctx, service.UserListFilter{Kinds: service.UserKindsNonHuman, OwnerUserID: survivor})
 			if err != nil {
 				t.Fatalf("ListUsers: %v", err)
 			}

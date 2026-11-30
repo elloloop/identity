@@ -45,22 +45,22 @@ func (s *AdminService) SetUserQuota(ctx context.Context, actorID, targetUserID s
 }
 
 // ListUsers returns a paginated list of users, optionally filtered by
-// status and/or search substring. Agent accounts are left out unless
-// includeAgents is set.
+// status and/or search substring. kinds picks people, non-human identities
+// or both; the zero value is people only.
 func (s *AdminService) ListUsers(
-	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, actorID, statusFilter, search, cursor string, limit int, kinds UserKinds,
 ) ([]*User, string, int, error) {
 	if _, err := s.requireAdmin(ctx, actorID); err != nil {
 		return nil, "", 0, err
 	}
-	return s.listAccounts(ctx, statusFilter, search, cursor, limit, includeAgents)
+	return s.listAccounts(ctx, statusFilter, search, cursor, limit, kinds)
 }
 
 // listAccounts is one page of the request's project's accounts, filtered by
 // status and by a substring of the email, name or username, with the cursor
 // of the next page and the number of accounts that match.
 func (s *AdminService) listAccounts(
-	ctx context.Context, statusFilter, search, cursor string, limit int, includeAgents bool,
+	ctx context.Context, statusFilter, search, cursor string, limit int, kinds UserKinds,
 ) ([]*User, string, int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -84,7 +84,7 @@ func (s *AdminService) listAccounts(
 	var filtered []*graph.Node
 	for _, n := range nodes {
 		u := userFromNode(n)
-		if u.IsAgent() && !includeAgents {
+		if !kinds.Admits(u) {
 			continue
 		}
 		if statusFilter != "" && !strings.EqualFold(u.Status, statusFilter) {

@@ -582,9 +582,9 @@ func (s *MembershipService) ListTenantMembers(ctx context.Context, callerID stri
 //
 // An account the tenant manages is removed with its account
 // (ManagedMemberStore.RemoveManaged): it is deactivated, keeping its id and
-// address, signed out everywhere, its pending set-up links revoked and its
-// agents deactivated, in the same transaction, and the ended sessions are
-// dropped from the session cache after it commits. It cannot remove itself
+// address, signed out everywhere and its pending set-up links revoked, in the
+// same transaction, and the ended sessions are dropped from the session cache
+// after it commits. Its non-human identities are not touched. It cannot remove itself
 // (ErrManagedAccount): it exists only as the tenant's.
 func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) error {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
@@ -642,9 +642,9 @@ func (s *MembershipService) RemoveTenantMember(ctx context.Context, callerID str
 // nothing; a suspension is audited as EventTenantMemberSuspended.
 //
 // An account the tenant manages is also signed out everywhere, its access
-// tokens included, and its agents deactivated, in the suspension's
-// transaction (ManagedMemberStore.SuspendManaged); the ended sessions are
-// dropped from the session cache after it commits.
+// tokens included, in the suspension's transaction
+// (ManagedMemberStore.SuspendManaged); the ended sessions are dropped from the
+// session cache after it commits. Its non-human identities are not touched.
 func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
 	if err != nil {
@@ -691,7 +691,7 @@ func (s *MembershipService) SuspendTenantMember(ctx context.Context, callerID st
 // that is not an active or suspended member is ErrNotFound. Restoring an
 // active member returns the membership unchanged and records nothing; a
 // restore is audited as EventTenantMemberRestored, with the status it left.
-func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*RestoredMember, error) {
+func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, targetUserID, ip, userAgent string) (*TenantMembership, error) {
 	projectID, tenantID, targetUserID, err := s.memberChangeRef(ctx, callerID, tenantID, targetUserID)
 	if err != nil {
 		return nil, err
@@ -709,12 +709,6 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if err != nil {
 		return nil, err
 	}
-	offAgents := 0
-	if managed {
-		if offAgents, err = s.deactivatedAgentsOf(ctx, projectID, targetUserID); err != nil {
-			return nil, err
-		}
-	}
 	m, changed, err := s.memberships.RestoreMembership(ctx, projectID, tenantID, targetUserID, RestoredByMember(callerID))
 	if err != nil {
 		return nil, err
@@ -722,40 +716,13 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 	if changed && managed {
 		s.logger.Info("managed_account_restored",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
-			zap.String("user_id", targetUserID), zap.Int("agents_left_deactivated", offAgents))
+			zap.String("user_id", targetUserID))
 		s.auditMemberChangeWith(ctx, audit.EventTenantMemberRestored, callerID, m, ip, userAgent,
-			map[string]any{"managed": true, "agents_left_deactivated": offAgents})
+			map[string]any{"managed": true})
 	} else if changed {
 		s.auditMemberChange(ctx, audit.EventTenantMemberRestored, callerID, m, ip, userAgent)
 	}
-	return &RestoredMember{Membership: m, AgentsLeftDeactivated: offAgents}, nil
-}
-
-// RestoredMember is what RestoreTenantMember left: the membership, and how
-// many of the member's agents stay deactivated. A suspension, removal or
-// reset of an account the tenant manages deactivates its agents, and a
-// restore does not bring them back: their owner reactivates each.
-type RestoredMember struct {
-	Membership            *TenantMembership
-	AgentsLeftDeactivated int
-}
-
-// deactivatedAgentsOf counts userID's deactivated agents.
-func (s *MembershipService) deactivatedAgentsOf(ctx context.Context, projectID, userID string) (int, error) {
-	if s.accounts == nil {
-		return 0, fmt.Errorf("%w: the member's agents cannot be read", ErrServiceUnavailable)
-	}
-	agents, err := listOwnedAgents(ctx, s.accounts.WithProject(projectID), userID)
-	if err != nil {
-		return 0, err
-	}
-	off := 0
-	for _, a := range agents {
-		if a.Status == StatusDeactivated {
-			off++
-		}
-	}
-	return off, nil
+	return m, nil
 }
 
 // memberChangeRef checks an owner or admin's request to change a member:

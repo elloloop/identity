@@ -78,7 +78,7 @@ func (r *scimFakeRepo) RevokeSessionsForUser(_ context.Context, id string, _ int
 // ListUsers answers an owned-agent lookup, so a revocation that reached the
 // agents a person owns would show in revokedIDs.
 func (r *scimFakeRepo) ListUsers(_ context.Context, f service.UserListFilter) ([]*service.User, error) {
-	if !f.IncludeAgents || f.OwnerUserID == "" || f.Offset > 0 {
+	if f.Kinds != service.UserKindsNonHuman || f.OwnerUserID == "" || f.Offset > 0 {
 		return nil, nil
 	}
 	return r.agents, nil

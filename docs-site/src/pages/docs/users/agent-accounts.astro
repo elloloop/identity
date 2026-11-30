@@ -220,9 +220,10 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
   <h2>Where agents appear</h2>
   <ul>
     <li>
-      The admin <code>ListUsers</code> leaves agents out unless
-      <code>include_agents</code> is set; <code>GetUser</code> returns one by
-      id.
+      The admin <code>ListUsers</code> lists people unless its
+      <code>kind</code> is <code>USER_KIND_FILTER_NON_HUMAN</code> (agents
+      only) or <code>USER_KIND_FILTER_ALL</code> (both); <code>GetUser</code>
+      returns one by id.
     </li>
     <li>
       The <a href="/identity/docs/users/directory-lookup">directory lookup</a> never returns

@@ -819,7 +819,7 @@ type IdentityServiceClient interface {
 	// longer trust: it signs the account out everywhere, ends its outstanding
 	// reset, sign-in and verification links, clears its password, passkeys,
 	// linked providers, recovery emails, two-step methods, backup codes and
-	// phone, deactivates its agents, and sends a new set-up link to
+	// phone, and sends a new set-up link to
 	// delivery_address with the member's current role. The membership is
 	// unchanged. Notices go to every address the account had. The caller must
 	// be an active owner or admin of the managing tenant, a tenant that is not
@@ -4317,7 +4317,7 @@ type IdentityServiceServer interface {
 	// longer trust: it signs the account out everywhere, ends its outstanding
 	// reset, sign-in and verification links, clears its password, passkeys,
 	// linked providers, recovery emails, two-step methods, backup codes and
-	// phone, deactivates its agents, and sends a new set-up link to
+	// phone, and sends a new set-up link to
 	// delivery_address with the member's current role. The membership is
 	// unchanged. Notices go to every address the account had. The caller must
 	// be an active owner or admin of the managing tenant, a tenant that is not

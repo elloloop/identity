@@ -186,7 +186,7 @@ func (s *ProjectConsoleService) ListProjectUsers(ctx context.Context, callerID, 
 	if err != nil {
 		return nil, err
 	}
-	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), false)
+	accounts, next, total, err := s.accounts.listAccounts(ctx, "", query, cursor, min(limit, consoleUsersMaxPage), UserKindsHuman)
 	if err != nil {
 		return nil, err
 	}

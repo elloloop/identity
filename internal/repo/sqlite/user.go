@@ -257,8 +257,11 @@ func (r *sqliteRepository) userFilterWhere(filter service.UserListFilter) (where
 		// than by the caller so ListUsers and CountUsers agree.
 		where = append(where, "NOT is_anonymous")
 	}
-	if !filter.IncludeAgents {
+	switch filter.Kinds {
+	case service.UserKindsHuman:
 		where = append(where, "kind <> 'agent'")
+	case service.UserKindsNonHuman:
+		where = append(where, "kind = 'agent'")
 	}
 	if filter.OwnerUserID != "" {
 		// The redundant owner_user_id <> '' repeats the owner index's

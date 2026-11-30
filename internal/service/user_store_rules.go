@@ -2,12 +2,24 @@ package service
 
 import "time"
 
+// Admits reports whether k admits u's kind.
+func (k UserKinds) Admits(u *User) bool {
+	switch k {
+	case UserKindsNonHuman:
+		return u.IsAgent()
+	case UserKindsAll:
+		return true
+	default:
+		return !u.IsAgent()
+	}
+}
+
 func (f UserListFilter) Matches(u *User) bool {
 	return u != nil &&
 		(f.Email == "" || FoldEmail(u.Email) == FoldEmail(f.Email)) &&
 		(f.ExternalID == "" || u.ExternalID == f.ExternalID) &&
 		(f.IncludeAnonymous || !u.IsAnonymous) &&
-		(f.IncludeAgents || !u.IsAgent()) &&
+		f.Kinds.Admits(u) &&
 		(f.OwnerUserID == "" || u.OwnerUserID == f.OwnerUserID) &&
 		(f.PendingOwnerUserID == "" || u.PendingOwnerUserID == f.PendingOwnerUserID)
 }

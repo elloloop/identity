@@ -242,17 +242,31 @@ type UserListFilter struct {
 	// an empty userName. Excluded in the DRIVER, not the caller, so a
 	// paginated count matches the rows returned.
 	IncludeAnonymous bool
-	// IncludeAgents admits agent accounts, which are excluded by default for
-	// the same reason: no email, and no IdP that provisions them.
-	IncludeAgents bool
-	// OwnerUserID, when non-empty, matches only the agents that account owns.
-	// It needs IncludeAgents to match anything.
+	// Kinds picks the kinds of account listed. The zero value is people only:
+	// non-human identities have no email and no IdP that provisions them.
+	Kinds UserKinds
+	// OwnerUserID, when non-empty, matches only the non-human identities that
+	// account owns. It needs Kinds to admit them to match anything.
 	OwnerUserID string
-	// PendingOwnerUserID, when non-empty, matches only the agents whose
-	// pending transfer waits on that account. It needs IncludeAgents to match
-	// anything.
+	// PendingOwnerUserID, when non-empty, matches only the non-human
+	// identities whose pending transfer waits on that account. It needs Kinds
+	// to admit them to match anything.
 	PendingOwnerUserID string
 }
+
+// UserKinds is the kinds of account a UserListFilter admits. The zero value
+// is people only, what every listing returned before non-human identities
+// could be asked for.
+type UserKinds int
+
+const (
+	// UserKindsHuman admits people only.
+	UserKindsHuman UserKinds = iota
+	// UserKindsNonHuman admits non-human identities only.
+	UserKindsNonHuman
+	// UserKindsAll admits people and non-human identities.
+	UserKindsAll
+)
 
 // PasskeyInfo holds display-safe passkey credential metadata.
 type PasskeyInfo struct {

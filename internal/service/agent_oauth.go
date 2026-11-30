@@ -302,7 +302,7 @@ func (s *AgentOAuthService) GetConsent(ctx context.Context, human AgentOAuthHuma
 	if client == nil || client.Revision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, OAuthGrantAuthorizationCode) != nil {
 		return nil, ErrAgentOAuthGrant
 	}
-	choices, err := s.auth.repo(ctx).ListUsers(ctx, UserListFilter{IncludeAgents: true, OwnerUserID: owner.ID, Offset: agentOffset, Limit: agentOAuthChoicePage})
+	choices, err := s.auth.repo(ctx).ListUsers(ctx, UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: owner.ID, Offset: agentOffset, Limit: agentOAuthChoicePage})
 	if err != nil {
 		return nil, err
 	}
