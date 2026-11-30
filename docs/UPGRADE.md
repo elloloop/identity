@@ -379,6 +379,56 @@ identity. Before, an owner or admin could invite an owner.
   completing a set-up link that would grant ownership, whoever issued it
   (`PERMISSION_DENIED`).
 
+### Changed: nobody widens the reach of a non-human identity above them, and a tenant admin cannot take one out of its owner's reach (migration `0084_add_membership_role_granted_by`, schema 84; Postgres only; **behaviour changes: `AddNonHumanIdentityTenantMember` and `SetTenantMemberRole` need authority over the identity, the tenant kill switch is no longer a project admin's, and the reach rule reads stored roles**; `MembershipStore.AddMember` takes the granting account; `UserTenantReader.ListTenantRolesForUser`, `AuthService.WithTenantReach`, `MembershipService.WithNonHumanIdentityReach` (Go API))
+
+Three defects in the reach rule (ADR-0025, "Nobody widens the reach of an
+identity above them") are closed.
+
+- **Adding an identity to a tenant, or raising its role there above member,
+  takes authority over the identity as well as over the tenant.** Before, an
+  owner or admin of any tenant could add any active non-human identity of
+  the project by its id, make it the tenant's admin, and so put it out of
+  its own owner's reach. Now the caller must also be the identity's owner or
+  a project admin, as for every other control of the identity; only the
+  operator is exempt. A caller with no such authority is
+  refused with `PERMISSION_DENIED`, the same whether the id names an
+  identity, a human or nothing, and the refusal is audited. A project admin
+  who is no owner or admin of the tenant is refused the add, too. Raising
+  the role of an identity that is already a member needs the same pair and
+  the project's `allow_admin_roles`; making it a member again is a tenant
+  admin's alone.
+- **The reach rule reads every tenant role the identity holds above member,
+  whatever the status of the membership or the tenant** (suspended, ended,
+  pending, a suspended or latent tenant), and compares against the roles that
+  are stored, with `allow_admin_roles` on or off. A key can no longer be added
+  to an identity while a role it will have again is out of sight. The
+  caller's own tenant role must be active.
+- **The tenant scope of `SuspendNonHumanIdentities` is the tenant's owner or
+  admin's and the operator's.** A project admin who is no member of the
+  tenant is refused with `PERMISSION_DENIED`; the project and owner scopes,
+  and the suspension of one identity, are unchanged. A deployment that ran a
+  tenant's kill switch as a project admin runs it as a member of the tenant,
+  or as the operator.
+- **Migration `0084_add_membership_role_granted_by` (schema 84) adds
+  `tenant_memberships.role_granted_by`**, the account that granted the role
+  the membership holds (`operator` for the operator). Every row that exists
+  gets `''`: nothing says who granted it, and a role with no recorded grantor
+  never counts against an identity's owner, though it counts against every
+  other caller. The column is added with a constant default, so the table is
+  not rewritten; the statement takes an `ACCESS EXCLUSIVE` lock on
+  `tenant_memberships` for the length of a catalog change, bounded by a
+  10-second `lock_timeout`. On a timeout, run `identity migrate force 83`,
+  then `identity migrate` again. Rolling it back drops the column and its
+  contents. SQLite and the in-memory driver keep no tenants or memberships, so
+  have no counterpart.
+- **Go API.** `MembershipStore.AddMember` takes `grantedBy`;
+  `TenantMembership.RoleGrantedBy`, `TenantRole` and
+  `UserTenantReader.ListTenantRolesForUser` are new. A deployment that wires
+  `AuthService` and `MembershipService` itself calls `AuthService.WithTenantReach`
+  with a reader of every tenant role, and `MembershipService.WithNonHumanIdentityReach`
+  with the `AuthService`; without the latter, adding or raising a non-human
+  identity in a tenant is refused with `UNAVAILABLE`.
+
 ### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
 
 A member of a project manages its non-human identities from the console:

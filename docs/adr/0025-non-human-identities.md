@@ -225,16 +225,46 @@ in the tenant and in the project alike.
 
 **An admin role holds only while it is allowed.** While the project's
 `allow_admin_roles` is off, an identity acts as a member everywhere, in every
-check and in its tokens' role claim, whatever role is stored. The stored role
-is kept, and comes back when the setting does; nothing is written when it
-changes.
+check and in its tokens' role claim, whatever role is stored, with one
+exception: the reach rule below, which compares against the roles that are
+stored. The stored role is kept, and comes back when the setting does;
+nothing is written when it changes.
 
 **Nobody widens the reach of an identity above them.** Adding a key,
 transferring it or accepting it in a transfer, reactivating it, widening its
-networks and raising its role take a caller whose own role is at least the
-identity's, in the project and in each tenant where it is an admin, or the
-operator. A caller below it may still narrow it: revoke a key, end a session,
-suspend it.
+networks, adding it to a tenant and raising its role take a caller whose own
+role is at least the identity's, in the project and in every tenant where it
+holds a role above member, or the operator. A caller below it may still
+narrow it: revoke a key, end a session, suspend it. The rule has three edges
+that a role the identity does not use now would otherwise slip through.
+
+- *It reads the roles that are stored, never the ones the identity acts
+  with.* `allow_admin_roles` governs what an identity can do, never who may
+  extend its reach: a key added while the setting is off would otherwise
+  outlive it, and sign in as an admin when it is turned on. The tenant roles
+  are read whether or not the setting is on, for a console member too.
+- *It reads every tenant role whatever its status.* A role held by a
+  suspended or pending membership, or in a suspended or latent tenant, comes
+  back with the restore, the verification or the tenant's return, so it
+  counts. The caller's own side still needs an active role at least as high.
+  The tenant kill switch is its tenant's: only the tenant's owner or admin
+  and the operator run it, not a project admin who is no member of it, who
+  could otherwise suspend a membership to put its role out of the rule's
+  sight.
+- *A tenant admin does not take an identity out of its owner's reach.*
+  Adding an identity to a tenant, or raising its role there above member,
+  takes both the authority over the identity that the other controls of this
+  section ask for (its owner or a project admin) and an active owner or
+  admin of that tenant; only the operator is exempt, and a console member,
+  who holds no account and no tenant, can do neither. A caller with no authority over the id is refused
+  the same way whether it names an identity, a human or nothing, and the
+  refusal is audited. As a defence in depth, every tenant membership records
+  who granted its role (the granting account's id, `operator` for the
+  operator, and nothing for a membership that existed before this was
+  recorded), and a tenant role counts against the identity's owner only when
+  the operator, the owner or an account that is a project admin or owner now
+  granted it: one a stranger gave, or none, never puts the identity beyond
+  its owner, though it still counts against every other caller.
 
 **A change needs a session no recovery hold binds**, as every change that
 outlasts a session does; reading does not.
