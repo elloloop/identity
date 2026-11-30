@@ -22,9 +22,10 @@ import (
 // deadline.
 //
 // AutoMigrate controls whether New() applies pending schema migrations
-// on first connect. In CI / dev / test we want true (the default); in
-// strict production deploys teams may flip it to false and run
-// `migrate ... up` from a deploy pipeline instead.
+// on first connect. Production deploys leave it false and run `identity
+// migrate` from a deploy pipeline instead; New() then refuses, with
+// ErrSchemaVersion, a database that is not at the latest migration this
+// binary embeds, or is dirty.
 //
 // ProjectID is the project (storage shard) whose rows this repository
 // instance writes and reads. Per ADR-0002 the Project is identity's

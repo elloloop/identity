@@ -120,13 +120,15 @@ func main() {
 	addr := fmt.Sprintf(":%d", cfg.ConnectPort)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           http.MaxBytesHandler(srv.Handler(), cfg.HTTPMaxBodyBytes),
+		Handler:           http.MaxBytesHandler(srv.Handler(), cfg.MaxBodyBytes()),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 16, // 64 KiB
 	}
+	shutdownClosingUnused(metricsServer)
+	shutdownClosingUnused(server)
 
 	serverErr := make(chan error, 2)
 	go func() {

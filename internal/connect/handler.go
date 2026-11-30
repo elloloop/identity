@@ -23,8 +23,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/prometheus/client_golang/prometheus"
-
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
@@ -55,10 +53,8 @@ type IdentityHandler struct {
 	// which a signed-in account of the default project calls. nil unless
 	// GATEWAY_CONSOLE_ENABLED is on and the build has a control plane, which
 	// disables them (CodeUnimplemented).
-	console              *service.ProjectConsoleService
-	agentOAuth           *service.AgentOAuthService
-	nonHumanIdentityKeys *service.NonHumanIdentityKeyService
-	exchanges            *prometheus.CounterVec
+	console                    *service.ProjectConsoleService
+	nonHumanIdentityDelegation *service.NonHumanIdentityDelegationService
 	// directory backs LookupUsers and MatchTenantMemberPhones, authenticated
 	// by a directory_reader project credential rather than a user JWT. nil
 	// when the build has no control plane (memory, sqlite), which disables
@@ -190,17 +186,13 @@ func authenticatedSignIn(headers headerReader) service.SessionSignIn {
 }
 
 // clientIP returns the client IP resolved by ClientIPMiddleware via the
-// trusted-proxy allowlist. Direct reads of X-Forwarded-For are not
-// trustworthy: anyone on the public internet can spoof that header.
+// trusted-proxy allowlist, or "" where it did not run. Nothing else is read:
+// X-Forwarded-For and X-Real-Ip come from the client, so a call that reached
+// a handler without the middleware would let the client choose its own
+// address for the per-address limits and an identity's allowed networks,
+// and "" is refused by both.
 func clientIP(headers headerReader) string {
-	if ip := headers.Get("X-Client-IP"); ip != "" {
-		return ip
-	}
-	// Fallbacks for tests / pre-middleware code paths.
-	if ip := headers.Get("X-Forwarded-For"); ip != "" {
-		return ip
-	}
-	return headers.Get("X-Real-Ip")
+	return headers.Get(middleware.ClientIPHeader)
 }
 
 // clientUserAgent extracts the User-Agent header.
@@ -208,7 +200,7 @@ func clientUserAgent(headers headerReader) string {
 	return headers.Get("User-Agent")
 }
 
-func (h *IdentityHandler) WithAgentOAuth(oauth *service.AgentOAuthService) *IdentityHandler {
-	h.agentOAuth = oauth
+func (h *IdentityHandler) WithNonHumanIdentityDelegation(oauth *service.NonHumanIdentityDelegationService) *IdentityHandler {
+	h.nonHumanIdentityDelegation = oauth
 	return h
 }

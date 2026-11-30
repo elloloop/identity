@@ -290,7 +290,7 @@ var statusMoves = []statusMove{
 	},
 }
 
-// putOnceClaimed seeds a tenant a person created, so a restore admits it.
+// putOnceClaimed seeds a tenant a human created, so a restore admits it.
 func putOnceClaimed(f *adminFixture, id, status string) {
 	f.tenants.put(&Tenant{ID: id, ProjectID: "proj", Name: "Acme", Status: status, CreatedBy: "u-creator", UpdatedAtMs: 7})
 }

@@ -152,6 +152,12 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 		s.logger.Info("password_reset_unknown_email", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
+	// A non-human identity holds no password (ADR-0025); a row that carries
+	// an address anyway is answered as an unknown one.
+	if user.IsNonHumanIdentity() {
+		s.logger.Info("password_reset_refused_non_human_identity", zap.String("user_id", user.ID))
+		return
+	}
 	if user.ManagedByTenantID != "" && user.Status == StatusInvited {
 		_ = refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "password_reset_send:invited")
 		return
@@ -300,6 +306,9 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	if user == nil {
 		return fmt.Errorf("%w: user not found", ErrNotFound)
 	}
+	if user.IsNonHumanIdentity() {
+		return ErrNonHumanIdentityCredential
+	}
 	if user.ManagedByTenantID != "" && user.Status == StatusInvited {
 		return refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "password_reset_confirm:invited")
 	}
@@ -365,6 +374,9 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 // (older tokens remain valid until their own expiry, on the principle that
 // we should never invalidate a token a user might have already clicked).
 func (s *AuthService) SendEmailVerification(ctx context.Context, userID string, params EmailLinkParams) error {
+	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
+		return err
+	}
 	link, err := s.checkEmailLinkParams(params)
 	if err != nil {
 		return err

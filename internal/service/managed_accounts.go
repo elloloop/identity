@@ -27,7 +27,7 @@ var (
 	// tenant's managed accounts and cannot take the write asked for.
 	ErrManagedByThisTenant = errors.New("the address is already an account this tenant manages")
 	// ErrManagedAddressUnavailable refuses an address something outside the
-	// tenant holds: a person's account, a recovery email or another tenant's
+	// tenant holds: a human's account, a recovery email or another tenant's
 	// managed account. It never says which.
 	ErrManagedAddressUnavailable = errors.New("the address is not available")
 	// ErrManagedDomainUnverified refuses an address on a domain the tenant
@@ -40,9 +40,9 @@ var (
 	// ErrManagedSetupLimited refuses a set-up link, a new account's or a
 	// reset's, past the per-delivery-address cap.
 	ErrManagedSetupLimited = errors.New("too many set-up links sent to this address recently; try again later")
-	// ErrManagedElsewhere refuses a membership of a managed account, or of
-	// an agent one owns, in any tenant but the one that manages the account,
-	// and a reset of a managed account that holds one. It is an
+	// ErrManagedElsewhere refuses a membership of a managed account, or of a
+	// non-human identity one owns, in any tenant but the one that manages the
+	// account, and a reset of a managed account that holds one. It is an
 	// ErrPermissionDenied.
 	ErrManagedElsewhere = fmt.Errorf("%w: a managed account holds a membership only in the tenant that manages it", ErrPermissionDenied)
 )
@@ -112,10 +112,10 @@ type ManagedSetupIssued struct {
 type ManagedSetupCompletion struct {
 	ProjectID    string
 	InvitationID string
-	// TokenHash is the hash of the token the person presented; it must be
+	// TokenHash is the hash of the token the human presented; it must be
 	// the link's.
 	TokenHash string
-	// PasswordHash is the password the person chose, already hashed.
+	// PasswordHash is the password the human chose, already hashed.
 	PasswordHash string
 	NowMs        int64
 }
@@ -153,12 +153,9 @@ type ManagedMemberChange struct {
 	// Changed reports whether this call changed anything; a suspension of a
 	// suspended membership changes nothing.
 	Changed bool
-	// RevokedSessionIDs are the sessions this call revoked, the account's
-	// and its agents', so the caller can drop them from any session cache
-	// after the commit.
+	// RevokedSessionIDs are the account's sessions this call revoked, so the
+	// caller can drop them from any session cache after the commit.
 	RevokedSessionIDs []string
-	// DeactivatedAgentIDs are the account's agents this call deactivated.
-	DeactivatedAgentIDs []string
 }
 
 // ManagedReset asks ManagedMemberStore.ResetManaged to take a managed account
@@ -192,9 +189,8 @@ type ManagedResetDone struct {
 	Invitation *TenantInvitation
 	// NoticeEmails are every address the account had before the reset, its
 	// email and its recovery emails, for the notice of the reset.
-	NoticeEmails        []string
-	RevokedSessionIDs   []string
-	DeactivatedAgentIDs []string
+	NoticeEmails      []string
+	RevokedSessionIDs []string
 }
 
 // ManagedSetupStore writes managed accounts' set-up links.
@@ -210,9 +206,9 @@ type ManagedSetupStore interface {
 	// the domain and the inviter have passed, so they reveal nothing to a
 	// caller who could not use the address. A domain not verified for the
 	// tenant is ErrManagedDomainUnverified; an inviter who is not an active
-	// owner or admin (or owner, where needed) is ErrPermissionDenied;
-	// a role other than member, admin or owner is ErrInvalidArgument; limits
-	// refuse as CreateInvitation's do.
+	// owner or admin is ErrPermissionDenied; a role other than member or admin is
+	// ErrInvalidArgument, since no link gives ownership; limits refuse as
+	// CreateInvitation's do.
 	CreateManagedSetup(ctx context.Context, setup ManagedSetup) (*ManagedSetupIssued, error)
 	// CompleteManagedSetup sets the account's password from its pending,
 	// unexpired, current link: the account becomes active with its email
@@ -226,9 +222,10 @@ type ManagedSetupStore interface {
 	// waiting to be set up, ErrManagedSetupStale, a domain the tenant no
 	// longer verifies ErrManagedDomainUnverified, and a tenant that is not
 	// claimed or has no other active owner or admin ErrPermissionDenied. The
-	// link's issuer must still be an active owner or admin of the tenant, and
-	// an owner where the link grants the owner role (ErrPermissionDenied), as
-	// an ordinary invitation's must. An account removed from the tenant is
+	// link's issuer must still be an active owner or admin of the tenant, as
+	// an ordinary invitation's must, and a link that would grant the owner
+	// role is refused whoever issued it (ErrPermissionDenied): no link gives
+	// ownership. An account removed from the tenant is
 	// ErrRemovedFromTenant: an old link never brings it back. A TokenHash
 	// that is not the link's is ErrNotFound.
 	CompleteManagedSetup(ctx context.Context, c ManagedSetupCompletion) (*ManagedSetupCompleted, error)
@@ -266,7 +263,7 @@ type ManagedMemberStore interface {
 	// tenant that manages the account, as SuspendMembership does
 	// (ErrLastOwner for the last active owner), and in the same transaction
 	// revokes the account's sessions and refresh tokens and deactivates its
-	// agents. by must be an active owner or admin of tenantID
+	// non-human identities. by must be an active owner or admin of tenantID
 	// (ErrPermissionDenied). An account tenantID does not manage, or one with
 	// no active or suspended membership, is ErrNotFound. A suspended
 	// membership is returned unchanged, with nothing revoked.
@@ -275,8 +272,8 @@ type ManagedMemberStore interface {
 	// manages the account, and records the removal, as RemoveMembership does
 	// (ErrLastOwner for the last active owner); in the same transaction it
 	// deactivates the account, keeping its id and address, revokes its
-	// sessions, refresh tokens and pending set-up links, and deactivates its
-	// agents. by must be an active owner or admin of tenantID
+	// sessions, refresh tokens and pending set-up links. Its non-human
+	// identities are untouched. by must be an active owner or admin of tenantID
 	// (ErrPermissionDenied). An account tenantID does not manage, or one with
 	// no membership there, is ErrNotFound.
 	RemoveManaged(ctx context.Context, projectID, tenantID, userID, by string) (*ManagedMemberChange, error)
@@ -285,8 +282,7 @@ type ManagedMemberStore interface {
 	// refresh tokens, consumes its outstanding password-reset, magic-link,
 	// email-code, email-verification, email-change and recovery-email codes,
 	// clears its password, passkeys, provider links, recovery emails, TOTP,
-	// backup codes and phone, resets its lockout, deactivates its agents,
-	// makes it StatusInvited with its membership unchanged, bumps its
+	// backup codes and phone, resets its lockout, makes it StatusInvited with its membership unchanged, bumps its
 	// setup_epoch, revokes its pending links and inserts a new one with the
 	// membership's current role. The account must be one tenantID manages
 	// with an active or suspended membership there (ErrNotFound); reset.By

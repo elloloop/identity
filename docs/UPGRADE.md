@@ -1,5 +1,728 @@
 # Upgrade guide
 
+## Next — v6.0.0: non-human identities sign in by themselves
+
+v6.0.0 brings Postgres migrations `0079` through `0084` (schema 84) and
+SQLite migrations `0038` through `0040`. Each is described below with the
+change it carries:
+
+- `0079`: a non-human identity signs in with a key of its own (SQLite `0038`).
+- `0080`: agent machines are removed (SQLite `0039`).
+- `0081`: no invitation gives ownership.
+- `0082` and `0083`: agent becomes non-human identity (SQLite `0040`).
+- `0084_add_membership_role_granted_by`: every tenant membership records
+  who granted its role, in a new `tenant_memberships.role_granted_by`
+  column. Postgres only; existing memberships get `''`, which the reach
+  rule treats as granted outside the rules (see "nobody widens the reach"
+  below).
+
+Migrate before starting v6.0.0: with auto-migrate off, the server refuses
+to start on a schema older or newer than the one it was built for.
+
+### Changed: a passwordless sign-in asks for the second factor (no migration; additive fields; **behaviour change for clients of `VerifyEmailLoginCode` and `RedeemMagicLink`**)
+
+An account with TOTP enrolled, or one its tenant's policy requires a second
+factor of, no longer finishes signing in with an email code or a magic
+link alone. `VerifyEmailLoginCodeResponse` and `RedeemMagicLinkResponse`
+gain `totp_required` and `login_challenge_id`, as `PasswordLoginResponse`
+has. When `totp_required` is true the response carries no tokens: the
+client asks for the code and finishes with `VerifyTotp` (or a recovery
+code), passing `login_challenge_id`, exactly as after a password. A client
+that reads only the tokens sees an empty access token for such an account
+and must handle the new fields.
+
+### Renamed: agent becomes non-human identity and person becomes human, in the API, the configuration and the stored data (migrations `0082_rename_agents_to_non_human_identities` and `0083_validate_non_human_identity_kind`, schema 83; SQLite `0040`; **breaking for every deployment: the upgrade is not rolling, an access token issued before it that carries `kind: agent` is refused, the two `kind` values change in tokens, events and webhooks, and nine configuration variables are renamed**)
+
+This release names the two kinds of account for what they are: a **human**
+and a **non-human identity**. v5 said person and agent. The rename is
+complete and carries nothing forward: no alias for an old name, no
+translation of an old name on the wire.
+
+#### Before you upgrade
+
+1. **Stop every v5 replica before you migrate; the upgrade is not
+   rolling.** The migration renames the column that holds the kind
+   (`users.kind` becomes `users.identity_kind`) and replaces its values. A v5
+   replica that is still running afterwards fails every read and write of an
+   account with `column "kind" does not exist`: it cannot sign anyone in, and
+   it cannot mistake a non-human identity for a human, which it would if the
+   column kept its name and read `non_human` as anything but `agent`. There
+   is no window in which both versions are safe.
+2. **Expect every non-human identity's token to be refused once.** An
+   access token issued before the upgrade that carries `kind: agent` is
+   refused, and so is one with any other `kind` the server does not know; a
+   human's token without `kind` is still read as a human's. A non-human
+   identity signs in again with a new assertion (it has no refresh token), so
+   a client that signs in only at start must do so again. A delegated access
+   token issued before the upgrade is refused for the rest of its short life;
+   the grant and its refresh token are untouched, so the client's next
+   refresh mints a token that is accepted.
+3. **Rename the variables** (the server refuses to start while a v5 name is
+   set, and the message names its replacement):
+
+   | v5 | v6 |
+   | --- | --- |
+   | `GATEWAY_AGENTS_ENABLED` | `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED` |
+   | `GATEWAY_AGENT_OAUTH_ENABLED` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED` |
+   | `GATEWAY_AGENT_OAUTH_ACCESS_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_CONSENT_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` |
+   | `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP` |
+   | `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP` |
+
+   `GATEWAY_AGENTS_MAX_PER_OWNER` has no replacement here; the cap is the
+   project setting `non_human_identities.max_per_owner` (see above). The
+   `/oauth/*` paths are unchanged.
+4. **Update what reads a token's `kind`, a webhook's or an event's.** The
+   values are `human` and `non_human`; they were `person` and `agent`. Every
+   access token carries the claim. A verifier that checks for `agent` must
+   check for `non_human`.
+5. **Regenerate clients and update callers** for the renamed calls and fields
+   in the table below. The wire changes: a client built against v5 does not
+   call the renamed procedures, and the enum numbers it sends are unchanged
+   (`USER_KIND_HUMAN` is 1 and `USER_KIND_NON_HUMAN` is 2, as `PERSON` and
+   `AGENT` were).
+6. **Point links to the hosted consent page at its new path**,
+   `/auth/non-human-identity-consent`. The authorization-server paths under
+   `/oauth/` are unchanged.
+7. **Find any account that breaks v5's rules of the two kinds.** v5 added its
+   checks on `users.kind` without validating them (`NOT VALID`), so a table
+   edited by hand or restored from elsewhere may hold an agent with no owner,
+   a person with an owner or a pending owner, or a kind that is neither. The
+   upgrade does not guess: `0082` (SQLite `0040`) stops before it changes
+   anything, with an error that gives the number of accounts per project and
+   the query to find them. Run it in each project the error names (on
+   Postgres set `app.current_project_id` to the project first, as the error
+   says):
+
+   ```sql
+   SELECT project_id, id, kind, owner_user_id, pending_owner_user_id
+     FROM users
+    WHERE kind NOT IN ('person', 'agent')
+       OR (kind = 'agent') <> (owner_user_id <> '')
+       OR (pending_owner_user_id <> '' AND kind <> 'agent');
+   ```
+
+   For each row choose what it is. An agent that should stay one gets its
+   owner (`UPDATE users SET owner_user_id = '<human id>' ...`); an account
+   that is a human becomes a person with no owner
+   (`UPDATE users SET kind = 'person', owner_user_id = '', pending_owner_user_id = '' ...`).
+   Without the check an ownerless agent would be relabelled a human and escape
+   every control a non-human identity has. The failed migration leaves the
+   version dirty: run `identity migrate force 81` (SQLite: `force 39`), then
+   `identity migrate` again.
+8. **Apply the migrations before the server starts, or start it with
+   `GATEWAY_POSTGRES_AUTO_MIGRATE=true`.** With auto-migrate off (the
+   default), v6 reads the schema version at start and refuses to serve from a
+   schema that is older than its own, newer than its own, or marked dirty by a
+   migration that failed. The error names both versions and what to do: run
+   `identity migrate` first (for a dirty schema, read the failed migration's
+   error, then `identity migrate force <version>`), or run the release that
+   migrated a newer schema. `identity migrate` does not run the check and
+   works against an older schema. A SQLite database always migrates when
+   opened, so SQLite refuses only a newer or dirty schema.
+9. Roll out the server.
+
+#### What was renamed
+
+| Surface | v5 | v6 |
+| --- | --- | --- |
+| Account kind (`UserKind`, stored, tokens, events) | `USER_KIND_PERSON`, `person`, `USER_KIND_AGENT`, `agent` | `USER_KIND_HUMAN`, `human`, `USER_KIND_NON_HUMAN`, `non_human` |
+| Identity of an account in a request or message | `agent_user_id`, `agent_user_ids`, `agent_id` | `non_human_identity_id`, `non_human_identity_ids` |
+| RPCs | `CreateAgent`, `UpdateAgent`, `DeactivateAgent`, `ReactivateAgent`, `DeleteAgent`, `ListAgents`, `TransferAgent`, `AcceptAgentTransfer`, `DeclineAgentTransfer`, `CancelAgentTransfer`, `ListIncomingAgentTransfers` | `CreateNonHumanIdentity`, `UpdateNonHumanIdentity`, `DeactivateNonHumanIdentity`, `ReactivateNonHumanIdentity`, `DeleteNonHumanIdentity`, `ListNonHumanIdentities`, `TransferNonHumanIdentity`, `AcceptNonHumanIdentityTransfer`, `DeclineNonHumanIdentityTransfer`, `CancelNonHumanIdentityTransfer`, `ListIncomingNonHumanIdentityTransfers` |
+| Delegated access (ADR-0016) | `GetAgentAuthorization`, `DecideAgentAuthorization`, `ListAgentDelegations`, `RevokeAgentDelegation`, `AgentDelegation` | `GetNonHumanIdentityAuthorization`, `DecideNonHumanIdentityAuthorization`, `ListNonHumanIdentityDelegations`, `RevokeNonHumanIdentityDelegation`, `NonHumanIdentityDelegation` |
+| Fields | `include_agents`, `agents`, `all_agents`, `agent_offset`, `next_agent_offset`, `agent_public_key`, `excluded_agent_user_ids`, `agents_left_deactivated` | `include_non_human_identities`, `non_human_identities`, `all_non_human_identities`, `non_human_identity_offset`, `next_non_human_identity_offset`, `non_human_identity_public_key`, `excluded_non_human_identity_ids`, `non_human_identities_left_deactivated` |
+| Audit event types written from now on | `agent_created`, `agent_updated`, `agent_deactivated`, `agent_reactivated`, `agent_deleted`, `agent_transferred` and `agent_transfer_*`, `agents_listed`, `agent_oauth_consent`, `agent_oauth_issued`, `agent_oauth_revoked`, `agent_sign_in_refused` | `non_human_identity_created`, `…_updated`, `…_deactivated`, `…_reactivated`, `…_deleted`, `…_transferred` and `…_transfer_*`, `non_human_identities_listed`, `non_human_identity_delegation_consent`, `…_delegation_issued`, `…_delegation_revoked`, `non_human_identity_interactive_sign_in_refused` |
+| Hosted consent page | `/auth/agent-consent` | `/auth/non-human-identity-consent` |
+
+`owner_user_id` and `pending_owner_user_id` keep their names: an owner is a
+human, and the word is not retired. The Go API follows the same renames
+(`AgentOAuth…` becomes `NonHumanIdentityDelegation…`, `Agent…` becomes
+`NonHumanIdentity…`, `UserKindPerson` and `UserKindAgent` become
+`UserKindHuman` and `UserKindNonHuman`); recompile and let the compiler
+list what to change. Unchanged on purpose: the HTTP `User-Agent` header and
+its columns, and the creation-receipt fingerprint, whose hashed tag is part
+of every stored receipt.
+
+#### What changes in the data
+
+- **`users.kind` is replaced by `users.identity_kind`, not updated.** A new
+  column defaulting to `human` is added (a catalog change, no row written),
+  the non-human rows are found through `users_project_owner_idx` and set to
+  `non_human`, and the old column is dropped. An in-place `UPDATE` would
+  rewrite every row of `users` and every index entry, and would fire the
+  triggers below for each identity. The column is renamed on purpose: a v5
+  replica that survives the migration selects `kind`, so it fails on every
+  account read instead of reading `non_human` as a human. The Go field, the
+  proto field and the token claim keep the name `kind`; only the column
+  changed. Rolling back renames it back.
+- **A relabel is not a change of authority.** The triggers that revoke a
+  delegated grant when its human's password, email, status or standing
+  changes, and that invalidate a creation receipt, used to watch `kind`.
+  Postgres refuses to drop a column a trigger names, so both are re-created
+  under their new names without it. They lose nothing: the check
+  `users_non_human_identity_owner_check` ties `identity_kind` to `owner_user_id`, which
+  they still watch. Nothing is dropped with `CASCADE`. Grants made before the
+  upgrade are live after it, with no revision change.
+- **Renamed in the database:** the tables `non_human_identity_authorizations`,
+  `non_human_identity_creation_receipts` and
+  `non_human_identity_delegation_refresh_tokens`, their `agent_id` column
+  (now `non_human_identity_id`), constraints, indexes and policies; fourteen
+  functions and fourteen triggers. The three checks on `users.identity_kind`,
+  `owner_user_id` and `pending_owner_user_id` and the partial index of
+  `users` are re-created for the new column.
+- **The stored grants' JSON key `AgentID` becomes `NonHumanIdentityID`**, in
+  `non_human_identity_authorizations.data_json`, one project at a time under
+  row-level security. Without it every stored grant would read back with no
+  identity.
+- **Audit rows are history.** `audit_events` keeps the event types and the
+  actor (`system:agent_authority`) it was written with; only new events carry
+  the new names. A query over both must name both until the old rows age out
+  of retention.
+- **Accounts are relabelled by their kind alone.** `0082` and SQLite `0040`
+  relabel every `agent` as `non_human` and every `person` as `human`, after
+  refusing any row v5's rules forbid (see step 7 above). An agent with no
+  owner is never relabelled a human.
+- **Locks.** `0082` holds `ACCESS EXCLUSIVE` on `users` and on the three
+  renamed tables until it commits, and rewrites only the non-human rows. The
+  re-created checks are added `NOT VALID`; `0083` builds the two partial
+  indexes of `users` (humans, and non-human identities, which the sweep reads)
+  and validates them, in its own transaction, so the scan does not run under
+  `0082`'s locks. Both set `lock_timeout` to ten seconds. After a timeout or
+  any failure, `0082` rolls back and leaves version 82 dirty: run
+  `identity migrate force 81`, then `identity migrate`; for `0083`, force 82.
+- **SQLite** `0040` does the same in one transaction; it replaces `kind`,
+  `owner_user_id` and `pending_owner_user_id` together, as SQLite cannot alter
+  a check, and recreates the indexes and triggers. Its rollback restores the
+  v5 names and values.
+- **Rollback.** Both Postgres migrations and the SQLite one have down
+  migrations that put the v5 names and values back. Roll the server back
+  first, and do not run v5 against a v6 schema.
+
+#### Added: the re-sign-in window of delegated access is a project setting
+
+A human approving delegated access had to have signed in within a fixed five
+minutes. The window is now the project setting
+`non_human_identities.delegation_reauth_max_age_seconds`: default 300, from
+60 to 900. The default is the old window, so no project changes behaviour
+until it sets one. The setting is separate from
+`enrollment_reauth_max_age_seconds`, which bounds adding a key. The fixed window
+is gone from the code; no variable replaces it.
+
+#### Changed: the boot refusal of a removed variable
+
+A removed variable that is still set stops the server, as before, and the
+message now names the release and, where there is one, its replacement:
+`GATEWAY_AGENTS_ENABLED (removed in v6.0.0; use
+GATEWAY_NON_HUMAN_IDENTITIES_ENABLED)`.
+
+#### Fixed: a window, lifetime or lockout set to zero is the default, and a negative one is refused
+
+A zero in these settings meant "no limit" in some places: a rate-limit
+window of zero renewed on every call, a lockout of zero seconds ended as it
+began, a zero failed-login threshold locked on the first failure, and a zero
+refresh lifetime left a non-human identity's session with no idle limit.
+Zero now selects the documented default in all of them:
+`GATEWAY_RATE_LIMIT_WINDOW_SECONDS` (60), `GATEWAY_JWT_EXPIRY_SECONDS` (900),
+`GATEWAY_REFRESH_EXPIRY_SECONDS` (7 days),
+`GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS` (900),
+`GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS` (300),
+`GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS` (300),
+`GATEWAY_QR_LOGIN_EXPIRY_SECONDS` (300), `GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS`
+(5), `GATEWAY_LOGIN_LOCKOUT_SECONDS` (900) and `GATEWAY_HTTP_MAX_BODY_BYTES`
+(1 MiB). A negative value in any of them, or in the two email cooldowns
+and the phone-code cooldown (where 0 still turns the cooldown off), now stops
+the server at boot, naming the variable. Unset a variable to take its default;
+a deployment that set one of these to zero expecting "off" now gets the
+default.
+
+
+### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
+
+A non-human identity holds its own keys, ES256 or EdDSA,
+and signs in with a one-minute assertion its key signs (ADR-0025). A human
+with authority over it approves each first key once; from then on it is an
+identity like any other, with its own sessions, status, role and
+memberships. There is no refresh token: it renews with a new signature.
+
+#### Before you upgrade
+
+1. **Where `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true`**, set
+   `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`. Without them
+   the server refuses to start.
+2. **Remove `GATEWAY_AGENTS_MAX_PER_OWNER`.** The cap is the project setting
+   `non_human_identities.max_per_owner` (default 25). A server that still
+   finds the variable refuses to start.
+3. **Plan the enrollment of a key for each identity.** The keys of v5's
+   provisioning service are dropped by the migration, with its approvals,
+   challenges and provisioner credentials; the accounts survive without
+   keys. A human with authority over each identity (its owner or a project
+   admin, signed in within `enrollment_reauth_max_age_seconds` with a second
+   factor), or the operator, adds its key with `AddNonHumanIdentityKey` or
+   `AdminAddNonHumanIdentityKey`. See `examples/non-human-identity`.
+4. **Check what reads a token's `kind`.** Every access token now carries
+   `kind`: `person` for a human and `agent` for a non-human identity. An
+   application that treats an absent `kind` as a human still reads a human's
+   token correctly. The server itself refuses a token whose `kind` it does
+   not know.
+5. **Replace `include_agents` in admin `ListUsers` calls** with `kind`
+   (`USER_KIND_FILTER_HUMAN`, the default, `USER_KIND_FILTER_NON_HUMAN` or
+   `USER_KIND_FILTER_ALL`). Fields 6 and 7 are reserved; a client that still
+   sends `include_agents: true` gets people only.
+6. **Move admin tooling that deactivates, reactivates, deletes, updates or
+   sets the quota of a non-human identity through the generic user calls**
+   to the identity's own calls (`DeactivateNonHumanIdentity`,
+   `ReactivateNonHumanIdentity`, `DeleteNonHumanIdentity`,
+   `UpdateNonHumanIdentity`, `SetNonHumanIdentityRole`, or their
+   `Admin*` forms). The generic calls now answer `FAILED_PRECONDITION` for
+   an identity.
+7. Apply the migrations and roll out the server.
+
+#### What changes
+
+- **The owner answers for an identity and does not run it.** Suspending,
+  deprovisioning or deleting the owner, a tenant's suspension, removal or
+  reset of an owner it manages, or the owner's loss of email verification,
+  admission or identity verification, no longer ends or refuses the
+  identity's own sessions; `RestoreTenantMember` no longer answers
+  `agents_left_deactivated`, since nothing was deactivated. An owner or admin
+  of the tenant that manages the owner may run the owner-scoped kill switch. Deleting the owner starts the
+  identity's `orphan_grace_days`, after which the sweep suspends it unless it
+  was transferred. The kill switch (`SuspendNonHumanIdentities`, owner scope)
+  suspends an owner's identities on request. Delegated OAuth still holds the
+  human to their standing.
+- **A non-human identity never holds a refresh-token session.** A refresh
+  token, or any human sign-in, into one is refused (`PERMISSION_DENIED`), and
+  its session is ended.
+- **Its token reaches only the calls listed for it** (default-deny): its own
+  sessions and sign-out (ListMySessions, RevokeSession, RevokeAllSessions
+  with no password, Logout of the session its token names), GetCurrentUser,
+  ListMyTenants, the assertion calls, a tenant admin's calls on members and
+  invitations, and, while its role is admin, a project admin's user and
+  group calls that hand it no credential for another account. Every other
+  call, over HTTP or native gRPC, is refused before its handler runs with
+  `PERMISSION_DENIED` and recorded as `non_human_identity_call_refused`. The
+  services refuse the human-only calls (ChangePassword, RequestEmailChange,
+  passkey registration, phone verification, DeleteMyAccount, UpdateProfile,
+  SetAccountMarket, LinkIdentity, BeginReauthentication,
+  CreateManagedChildAccount, GrantParentalConsent, SendEmailVerification) as
+  well. Password reset sends nothing to one.
+- **No non-human caller acts on a non-human identity**, through any call, and
+  none invites a user, creates one with a temporary password or resets a
+  password (`PERMISSION_DENIED`, recorded as `tenant_admin_refused` with
+  reason `non_human_target` or `non_human_credential`). A human admin's
+  generic user calls on an identity answer `FAILED_PRECONDITION` and point to
+  its own calls, so the reach rule, its audit events and its owner's notice
+  always apply. `InviteUser` and `CreateUsernameUser` never give a role above
+  the caller's own.
+- **Its sessions in a tenant end with its membership**: a suspension or
+  removal of the member, or the tenant's suspension or deletion, ends them
+  in the same transaction, and a session opens in a tenant only while, in the
+  transaction that stores it, the membership is active and the tenant may
+  act. A session opens only while the identity is active, judged the same
+  way, so a sign-in racing the kill switch or the sweep leaves no live
+  session. A sign-in refused there is refused like any other, recorded as
+  `tenant_not_member`, `tenant_concurrent_change` or
+  `identity_not_active`. An operator's tenant suspension also empties the
+  session cache.
+- **Another account's passkey or session reads as one that does not exist.**
+  `DeletePasskey` and `RevokeSession` answer `NOT_FOUND` for both, with the
+  same message; they answered `PERMISSION_DENIED`-style "does not belong"
+  errors before.
+- **No merge involves a non-human identity**, on either side, whoever calls
+  `MergeUsers`: `FAILED_PRECONDITION`, recorded as a failed `account.merged`
+  with reason `non_human_identity`. A non-human identity calling `MergeUsers`
+  is `PERMISSION_DENIED` (`tenant_admin_refused`, reason
+  `non_human_credential`), whatever its role. Merging two people moves the
+  retired person's identities to the survivor and changes nothing else about
+  them: they stay active and keep their sessions and keys.
+- **A project role is validated wherever it is set.** `UpdateUser`,
+  `InviteUser`, `CreateUser` (by email or username) and the console's
+  `SetProjectUserRole` and `InviteProjectUser` accept `admin`, `member` or
+  `guest` (empty is `member`, or unchanged for `UpdateUser`), never above the
+  caller's effective role (`PERMISSION_DENIED`, which `owner` also gets);
+  any other value is `INVALID_ARGUMENT`. `UpdateUser` stored any string
+  before. `ReactivateUser` issues no link, password or token, so an
+  admin-role identity may still reactivate a human.
+- **`ReactivateUser` and the console's `ReactivateProjectUser` reactivate
+  only a deactivated account.** An active, invited or pending-deletion
+  account, or one in a status the server does not know, is
+  `FAILED_PRECONDITION` with nothing written; one pending parental consent
+  is refused as before. Reactivating an account that is already active was a
+  success before; a client that retried it treats the new answer as done.
+- **`ReactivateNonHumanIdentity` and `AdminReactivateNonHumanIdentity`
+  answer an active non-human identity the same way**, `FAILED_PRECONDITION`
+  with nothing written, no event and no audit record, as `ReactivateUser`
+  does for an active human. A caller that retries a reactivation treats the
+  answer as done.
+- **The operator reaches every control** through new `Admin*NonHumanIdentity*`
+  calls that name their project, admitted by the admin secret or a platform
+  admin's token.
+- **An admin role takes effect only while the project's `allow_admin_roles`
+  is on**; switched off, the identity acts, and is minted, as a member, and
+  its stored role is kept. Nobody gives a role above their own, and nobody
+  widens the reach of an identity whose role is above their own.
+- **A v5 agent keeps its place through the upgrade, and the first sweep
+  suspends none of them.** The sweep suspends an identity dormant for
+  `dormant_suspend_days` (default 90), measured from its last activity or,
+  when it has none, from its account's creation, and suspending one revokes
+  the delegated grants its owner approved, for good. A v5 agent has no
+  recorded activity, so without a record every agent created more than 90
+  days before the upgrade would be suspended by the first sweep. `0079`
+  (SQLite `0038`) writes a state for every existing agent with its last
+  activity set to the time of the migration: each has the full dormancy
+  period from the upgrade to sign in or be used. Run the upgrade, then
+  expect the first suspensions for dormancy no sooner than
+  `dormant_suspend_days` later.
+- **A delegated token issue or refresh is the identity's activity.** An
+  identity that works only through a grant its owner approved never signs in;
+  issuing it a token (the code exchange) or refreshing it now sets its last
+  activity, so a grant in use keeps its identity out of the dormant sweep. The
+  write is in the transaction of the exchange, and happens at most once an
+  hour per identity (a refresh within the hour of the last activity writes
+  nothing). A refused or replayed exchange is not activity.
+- **An identity orphaned under v5 meets the orphan rule.** An agent whose
+  owner's account was deleted before the upgrade still names it. The upgrade
+  stamps it as unowned from the time of the migration (`unowned_since`), so
+  `orphan_grace_days` runs for it as for one orphaned afterwards, and the
+  sweep suspends it at its end unless it is transferred. Without the stamp
+  nothing would ever start its grace.
+- **Rolling `0079` back ends the sessions of non-human identities.** The
+  down migration drops the table that records which session belongs to an
+  identity; it first revokes each such session's record (the one an access
+  token is checked against), in every project, so a token an identity was
+  issued stops authenticating instead of outliving the schema that knew it.
+
+#### What is added
+
+- **RPCs** on `IdentityService`: `SignInNonHumanIdentity`,
+  `RenewNonHumanIdentitySession` and `RotateNonHumanIdentityKey`, which an
+  assertion alone authenticates; `AddNonHumanIdentityKey`,
+  `ListNonHumanIdentityKeys`, `RevokeNonHumanIdentityKey`,
+  `ListNonHumanIdentitySessions`, `RevokeNonHumanIdentitySessions`,
+  `SetNonHumanIdentityRole`, `SetNonHumanIdentityAllowedNetworks`,
+  `SuspendNonHumanIdentities` and `AddNonHumanIdentityTenantMember`; and the
+  operator's `AdminCreateNonHumanIdentity`, `AdminListNonHumanIdentities`,
+  `AdminGetNonHumanIdentity`, `AdminUpdateNonHumanIdentity`,
+  `AdminDeactivateNonHumanIdentity`, `AdminReactivateNonHumanIdentity`,
+  `AdminDeleteNonHumanIdentity`, `AdminTransferNonHumanIdentity`,
+  `AdminAddNonHumanIdentityKey`, `AdminListNonHumanIdentityKeys`,
+  `AdminRevokeNonHumanIdentityKey`, `AdminListNonHumanIdentitySessions`,
+  `AdminRevokeNonHumanIdentitySessions`, `AdminSetNonHumanIdentityRole`,
+  `AdminSetNonHumanIdentityAllowedNetworks`,
+  `AdminSuspendNonHumanIdentities` and
+  `AdminAddNonHumanIdentityTenantMember`.
+- **Project settings**, section `non_human_identities`: `who_may_create`,
+  `max_per_owner`, `key_max_lifetime_days`, `self_rotation`,
+  `rotation_overlap_hours`, `enrollment_reauth_max_age_seconds`,
+  `access_token_seconds`, `dormant_suspend_days`, `orphan_grace_days` and
+  `allow_admin_roles`. A change to the section revokes no delegated grant.
+- **Server settings**: `GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP`
+  (default 120 per window, per call surface) and
+  `GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY` (default 30 per
+  window, counted once an assertion's signature verifies). Neither can be
+  switched off.
+- **Audit events**: `non_human_identity_key_added`,
+  `non_human_identity_key_revoked`, `non_human_identity_key_rotated`,
+  `non_human_identity_keys_listed`, `non_human_identity_signed_in`,
+  `non_human_identity_sign_in_refused`, `non_human_identity_session_renewed`,
+  `non_human_identity_sessions_listed`, `non_human_identity_sessions_revoked`,
+  `non_human_identity_role_set`, `non_human_identity_allowed_networks_set`,
+  `non_human_identities_suspended`, `non_human_identity_kill_switch` and
+  `tenant_admin_refused`.
+- **User fields** on a non-human identity: `allowed_networks`,
+  `unowned_since` and `last_active_at`; and on every account
+  `effective_role`, output only, the role it acts with: a human's role, and
+  a non-human identity's role while `allow_admin_roles` is on, `member`
+  otherwise.
+- **`ListUsersRequest.kind`** (`UserKindFilter`), replacing `include_agents`
+  (6) and the unused `kind_filter` (7), both reserved.
+- **Audit event** `non_human_identity_call_refused`: a non-human identity's
+  token refused on a call, with the identity and the call and nothing of the
+  request.
+
+#### Go API
+
+- `service.NonHumanIdentityRepository.CreateNonHumanIdentitySession` refuses
+  with `ErrNonHumanIdentityNotActive`, `ErrNonHumanIdentityTenantRefused` and
+  `ErrNonHumanIdentityTenantChanging`; a store implemented outside this
+  repository must judge both in the step that stores the session.
+- `service.UserListFilter.IncludeAgents` (v5) becomes `Kinds` (`UserKinds`), and
+  `AdminService.ListUsers` takes `UserKinds`.
+- `service.ErrUseNonHumanIdentityControls` is new;
+  `ControlPlaneAdminService.WithSessionInvalidator` is new.
+- `middleware.NonHumanIdentityGate`, `CallerMayCall`, `WithVerifiedCaller`
+  and `VerifiedCallerFrom` are new; a host that builds its own chain runs the
+  gate inside the auth middleware.
+- `conformance.Driver.AdmitToTenant` is new: a driver whose store keeps
+  tenant memberships sets it.
+
+### Changed: no invitation gives ownership (migration `0081_revoke_owner_invitations`, schema 81; Postgres only; **breaking: `CreateTenantInvitation` and a managed account's set-up refuse the role `owner` with `INVALID_ARGUMENT`, for every inviter**)
+
+Ownership of a tenant moves only by `TransferTenantOwnership`. An invitation,
+or a managed account's set-up, gives `member` or `admin`, at most the role
+its inviter holds in the tenant, and only `member` from a non-human
+identity. Before, an owner or admin could invite an owner.
+
+- **Migration `0081_revoke_owner_invitations` (schema 81) revokes every
+  pending invitation and set-up link that would grant the owner role**, in
+  every project: an ordinary invitation sent as `owner`, and a managed
+  account's set-up link sent as `owner` to an account that holds no
+  membership of the tenant. A managed owner's reset link is kept: the account
+  keeps its own membership and role, and the link grants nothing. Accepted
+  invitations are not touched. The statement takes row locks on the rows it
+  revokes, bounded by a 10-second `lock_timeout`; on a timeout, run
+  `identity migrate force 80`, then `identity migrate` again. Rolling it back
+  changes no schema and restores none of the revoked rows.
+- **What to do instead.** Invite the person as an admin, or set the managed
+  account up as one, and once they have accepted, the tenant's owner hands
+  ownership on with `TransferTenantOwnership`. A recipient whose owner
+  invitation was revoked gets nothing; tell them to expect the new
+  invitation.
+- **Refused from now on**, besides at creation: accepting an ordinary
+  invitation sent as `owner` (`PERMISSION_DENIED`, logged as
+  `tenant_invitation_accept_refused` with reason `owner_invitation`), and
+  completing a set-up link that would grant ownership, whoever issued it
+  (`PERMISSION_DENIED`).
+
+### Changed: nobody widens the reach of a non-human identity above them, and a tenant admin cannot take one out of its owner's reach (migration `0084_add_membership_role_granted_by`, schema 84; Postgres only; **behaviour changes: `AddNonHumanIdentityTenantMember` and `SetTenantMemberRole` need authority over the identity, the tenant kill switch is no longer a project admin's, and the reach rule reads stored roles**; `MembershipStore.AddMember` takes the granting account; `UserTenantReader.ListTenantRolesForUser`, `AuthService.WithTenantReach`, `MembershipService.WithNonHumanIdentityReach` (Go API))
+
+Three defects in the reach rule (ADR-0025, "Nobody widens the reach of an
+identity above them") are closed.
+
+- **Adding an identity to a tenant, or raising its role there above member,
+  takes authority over the identity as well as over the tenant.** Before, an
+  owner or admin of any tenant could add any active non-human identity of
+  the project by its id, make it the tenant's admin, and so put it out of
+  its own owner's reach. Now the caller must also be the identity's owner or
+  a project admin, as for every other control of the identity; only the
+  operator is exempt. A caller with no such authority is
+  refused with `PERMISSION_DENIED`, the same whether the id names an
+  identity, a human or nothing, and the refusal is audited. A project admin
+  who is no owner or admin of the tenant is refused the add, too. Raising
+  the role of an identity that is already a member needs the same pair and
+  the project's `allow_admin_roles`; making it a member again is a tenant
+  admin's alone.
+- **The reach rule reads every tenant role the identity holds above member,
+  whatever the status of the membership or the tenant** (suspended, ended,
+  pending, a suspended or latent tenant), and compares against the roles that
+  are stored, with `allow_admin_roles` on or off. A key can no longer be added
+  to an identity while a role it will have again is out of sight. The
+  caller's own tenant role must be active.
+- **The tenant scope of `SuspendNonHumanIdentities` is the tenant's owner or
+  admin's and the operator's.** A project admin who is no member of the
+  tenant is refused with `PERMISSION_DENIED`; the project and owner scopes,
+  and the suspension of one identity, are unchanged. A deployment that ran a
+  tenant's kill switch as a project admin runs it as a member of the tenant,
+  or as the operator.
+- **Migration `0084_add_membership_role_granted_by` (schema 84) adds
+  `tenant_memberships.role_granted_by`**, the account that granted the role
+  the membership holds (`operator` for the operator). Every row that exists
+  gets `''`: nothing says who granted it, and a role with no recorded grantor
+  never counts against an identity's owner, though it counts against every
+  other caller. The column is added with a constant default, so the table is
+  not rewritten; the statement takes an `ACCESS EXCLUSIVE` lock on
+  `tenant_memberships` for the length of a catalog change, bounded by a
+  10-second `lock_timeout`. On a timeout, run `identity migrate force 83`,
+  then `identity migrate` again. Rolling it back drops the column and its
+  contents. SQLite and the in-memory driver keep no tenants or memberships, so
+  have no counterpart.
+- **Go API.** `MembershipStore.AddMember` takes `grantedBy`;
+  `TenantMembership.RoleGrantedBy`, `TenantRole` and
+  `UserTenantReader.ListTenantRolesForUser` are new. A deployment that wires
+  `AuthService` and `MembershipService` itself calls `AuthService.WithTenantReach`
+  with a reader of every tenant role, and `MembershipService.WithNonHumanIdentityReach`
+  with the `AuthService`; without the latter, adding or raising a non-human
+  identity in a tenant is refused with `UNAVAILABLE`.
+
+### Added: the console manages a project's non-human identities (no migration; additive RPCs; new setting `console.owner_non_human_identity_actions`)
+
+A member of a project manages its non-human identities from the console:
+sixteen RPCs (`ListProjectNonHumanIdentities` and the fifteen that follow it
+in `proto/identity/v1/identity.proto`) and a switch on the Users page. They
+call the same service methods as the owner's and the operator's RPCs, so
+there is one authorization for all three.
+
+- **New setting.** `console.owner_non_human_identity_actions` in the
+  developer project's config lists what a member may do: `create`, `update`,
+  `deactivate`, `reactivate`, `delete`, `transfer`, `add_key`, `revoke_key`,
+  `revoke_sessions`, `set_role`, `set_allowed_networks`, `suspend_all`. Unset
+  selects every action except `delete`. It is a list of its own so a host can
+  let members manage users and keep them away from service credentials.
+- **Adding a key** needs a console session that proved a second factor, and a
+  sign-in within the stricter of `console.reauthentication_max_age_seconds`
+  and the project's `non_human_identities.enrollment_reauth_max_age_seconds`.
+  A console account without a second factor is refused with
+  `second_factor_required`.
+- **On by default for owners.** Where the server enables non-human
+  identities (`GATEWAY_NON_HUMAN_IDENTITIES_ENABLED`), every owner of a project gets every
+  one of the actions above except `delete` in its console until the host
+  narrows the list. To keep owners away from service credentials, set
+  `console.owner_non_human_identity_actions` in the developer project's
+  config to the actions to allow, or to `[]` for none.
+- **A console member's creation is re-checked in the write**, and a session
+  past a refresh token's life no longer enrolls a key, for a console member or
+  a person of the project: a session record carries no expiry, so it is held
+  to the life its grants are.
+- **Roles.** An identity's `User.effective_role` is the role it acts with in
+  the project, filled on every identity a console RPC answers with. The page
+  shows a held admin role the project does not allow as `admin (inactive)`.
+- **Idempotent creation.** A creation's `client_request_id` is the caller's
+  own: the console account that made it (`console:<account id>`), or, for the
+  operator, `operator:<platform admin id>` or `operator:admin-secret`. Two
+  callers that reuse an id each create an identity; neither is handed the
+  other's. A receipt the operator stored under the earlier shared caller is
+  not replayed by a retry; it creates once more.
+- **Nothing to do** for a server that does not set the new list. While
+  `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED` is off, every one of the RPCs is refused, as the
+  owner's and the operator's are.
+
+### Removed: agent machines (migration `0080_remove_agent_machines`, schema 80; SQLite `0039`; **breaking for a deployment that sets `GATEWAY_AGENT_MACHINE_ENABLED` or `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`: both settings are removed and refuse boot, nine RPCs leave `IdentityService`, the `agent_machine` grant type is refused, and every registered machine and the delegations it held are dropped**; delegated OAuth is unchanged)
+
+For a server that never set `GATEWAY_AGENT_MACHINE_ENABLED`, the migration
+applies and nothing else changes.
+
+An agent machine was a second way for something unattended to act as an
+agent: an owner registered an engine's key, the engine enrolled a key for
+each agent, and each agent key exchanged a signed challenge for a short
+token (ADR-0017). A non-human identity now signs in by itself, with a key of
+its own (ADR-0025), so the second way is removed and nothing of it is kept:
+no RPC, setting, grant type or table answers to it. Delegated OAuth
+(ADR-0016), where an agent acts for a person with that person's consent, is
+not part of this and works as before.
+
+#### Before you upgrade
+
+1. **Remove both settings** from every environment, compose file and chart,
+   whatever their value: `GATEWAY_AGENT_MACHINE_ENABLED` and
+   `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`. A server that still finds either
+   set refuses to start and names it.
+2. **Plan how each service that ran through a machine will sign in.**
+   Nothing carries over: the registrations, the engine keys and the agent
+   keys are dropped by the migration. After the upgrade each non-human
+   identity enrolls a key of its own (`AddNonHumanIdentityKey`) and signs in with a
+   signed assertion (`SignInNonHumanIdentity`). Between the migration and
+   that enrollment the service has no access, so schedule the two together.
+3. **Stop calling the removed RPCs**, from engines, from the application an
+   owner manages machines in, and from every resource: a resource that
+   called `IntrospectAgentMachine` on its control requests has nothing to
+   call.
+4. **Take `agent_machine` out of whatever registers OAuth clients.** The
+   migration removes it from the registrations already stored.
+5. Apply the migration and roll out the server.
+
+#### What is removed
+
+- **RPCs**, all on `IdentityService`: `RegisterAgentMachine`,
+  `ListAgentMachines`, `SelectAgentMachineAgents`, `RevokeAgentMachine`,
+  `CreateAgentMachineChallenge`, `RegisterAgentMachineAgentKey`,
+  `ExchangeAgentMachineCredential`, `ListAgentMachineAgents` and
+  `IntrospectAgentMachine`, with their messages and the
+  `AgentMachineOperation` enum. None is served any more, over HTTP or over
+  native gRPC.
+- **`NonHumanIdentityDelegation.machine_id`** (field 10; the number and the name are
+  reserved). `ListNonHumanIdentityDelegations` lists the grants a human approved, and
+  nothing else exists to list.
+- **The `agent_machine` grant type.** `CreateOAuthClient` and
+  `UpdateOAuthClient` refuse a registration that names it with
+  `INVALID_ARGUMENT`: `authorization_code` is required and `refresh_token`
+  is the one optional grant type.
+- **Settings**: `GATEWAY_AGENT_MACHINE_ENABLED` and
+  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`. The delegated OAuth budgets,
+  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` and
+  `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP`, now count only the delegated
+  OAuth calls.
+- **Audit events**: `agent_machine_registered`,
+  `agent_machine_agent_enrolled`, `agent_machine_selection` and
+  `agent_machine_revoked` are no longer written. **Events already recorded
+  are not rewritten or deleted.** A project settings or login-policy change
+  records only `non_human_identity_delegation_revoked`, with actor
+  `system:non_human_identity_delegation_authority`.
+- **Rate-limit tags** `agent_machine_challenge` and
+  `agent_machine_introspection`. Update dashboards and alerts that name
+  them.
+
+#### Migration
+
+`0080` runs before `0082` renames what it touches, so this section names
+the tables and functions as `0080` finds them.
+
+- **`0080_remove_agent_machines` drops `agent_machines` and
+  `agent_machine_challenges` with every row**, which revokes every
+  registration at once. It deletes the delegations machines held (the
+  `agent_authorizations` rows with a `machine_id`) and drops that column
+  and its two indexes. A token a machine's agent key was exchanged for
+  before the upgrade keeps its own expiry, at most
+  `GATEWAY_AGENT_OAUTH_ACCESS_SECONDS` later (300 by default, 900 at most),
+  for a resource that verifies it without asking; `/oauth/introspect`
+  answers inactive for it from the migration on.
+- **It removes `agent_machine` from the grant types of every stored OAuth
+  client and leaves the client's revision as it is**, so the grants owners
+  approved through that client stand. The accounts, the clients and those
+  grants are otherwise untouched.
+- **It replaces six database functions** that named the dropped table or
+  column, each as it was less the machine statement:
+  `revoke_agent_oauth_user_authority`,
+  `revoke_agent_oauth_session_authority`,
+  `revoke_agent_oauth_client_authority`,
+  `revoke_agent_oauth_guardian_authority`, `invalidate_agent_oauth_project`
+  and `invalidate_agent_oauth_governed`. PostgreSQL does not record what a
+  function's body reads, so without this each would have failed the write
+  that fires it: a change of a user's password, email or status, the
+  deletion of a user or a guardian edge, a new revision of an OAuth client,
+  the end of a session, a project settings or login-policy write, or a
+  change of a tenant or a verified domain. If you have replaced any of the
+  six by hand, your version is overwritten.
+- It takes ACCESS EXCLUSIVE on the two dropped tables, on
+  `agent_authorizations`, and, to remove the dropped tables' foreign keys,
+  on `projects` and `oauth_clients`, for its transaction; every change is
+  to the catalog, and no table is rewritten. `lock_timeout` bounds each wait
+  at 10 seconds. On a timeout it rolls back and leaves version 80 dirty: run
+  `identity migrate force 79`, then `identity migrate` again. It deletes and
+  rewrites one project at a time with `app.current_project_id` set, so it
+  lifts no table's row-level security.
+- SQLite `0039` does the same. There the eight triggers that named a
+  dropped table or `machine_id` are dropped and created again without the
+  machine statement.
+- Between the migration and the last replica of the previous release going
+  away, that replica fails every machine call, and its sweeper logs an error
+  each pass when it deletes expired agent authorizations, which it selects
+  by `machine_id`. Delegated OAuth on that replica is unaffected.
+- Rolling it back restores the two tables, empty, the column, null in every
+  row, the indexes, and the six functions and eight triggers as they were.
+  The registrations, the delegations they held and the `agent_machine`
+  grant type of each client that had it are not restored: under the previous
+  release an owner registers a machine again, after a project admin adds the
+  grant type back to the client.
+
+#### Go API
+
+`service.AgentMachine`, `AgentMachineRepository`, `AgentMachineRegistration`,
+`AgentMachineChallenge`, `AgentMachineChallengeRequest`, `AgentMachineProof`
+and `AgentMachineMutation`, the `NonHumanIdentityDelegationService` methods that served
+machines, `service.OAuthGrantAgentMachine`,
+`OAuthClient.ValidateMachineRequest` and
+`service.ErrAgentMachineChallengeLimit` are removed.
+`service.NonHumanIdentityAuthorization` loses `MachineID`, `MachinePublicKey` and
+`RetiredMachinePublicKeys`, and `service.NonHumanIdentityDelegationAuthority` loses
+`Machine`. `config.Config` loses `AgentMachineEnabled` and
+`AgentMachineChallengePerIP`, and `config.DefaultAgentMachineChallengePerIP`
+and `config.AgentMachineRequestMaxBytes` are removed. The four
+`audit.EventAgentMachine*` constants are removed. The conformance suite
+loses `conformance.RunAgentMachineConformance`; what it checked of delegated
+grants (a project settings or policy change revokes and records them) runs
+under `conformance.RunNonHumanIdentityDelegationConformance`.
+
+## Next — built with Go 1.27.4 (no API or schema change)
+
+The image and every CI job build with Go 1.27.4, up from Go 1.26.11, and the
+builder image is `golang:1.27.4-alpine3.23`. Go 1.27.4 carries the standard
+library fixes that govulncheck reports against Go 1.27.1 through 1.27.3,
+among them GO-2026-6859 (`net/http`) and GO-2026-6809 (`crypto/x509`). The
+`go` directive in `go.mod` stays at 1.26.0, so anyone embedding identity's
+`pkg/` libraries can keep building on Go 1.26.11 or later on the 1.26 line.
+
 ## Next — v5.0.0: teammate keys become non-human identity keys (migration `0078_rename_non_human_identity_keys`, schema 78; **breaking for a deployment that sets `GATEWAY_TEAMMATE_KEYS_ENABLED`: the setting is removed and refuses boot, `TeammateKeyService` and `HireGrantService` are replaced by `NonHumanIdentityKeyService`, three request fields become one `labels` map, and the credential kind, its header, the token's claims, the audit events, the metrics and the Go API are renamed**; no change for a deployment that never set it)
 
 For a server that does not set `GATEWAY_TEAMMATE_KEYS_ENABLED`, the migration
@@ -409,7 +1132,6 @@ Migration below).
   `store_error`. The answer, `PERMISSION_DENIED`, is unchanged.
 - **Go API.** The cap's error covers both kinds of set-up link, so
   `ErrManagedResetLimited` is renamed `ErrManagedSetupLimited`.
-||||||| parent of fb8399e1 (fix(teammate-keys): hold a key to its owner's admission, owner and registrar)
 
 ## Next — the console signs developers up and redeems the developer project's reset and verification links (no migration; no API change; `ConsoleEmailLinks`, `AuthService.WithConsoleLinks`, `ProjectConsoleService.ConsoleEmailLink`, `ConsoleOptions.SignUp`, `ConsoleOptions.PasswordReset` (Go API))
 
@@ -442,7 +1164,6 @@ For a server that does not set `GATEWAY_CONSOLE_ENABLED`, nothing changes.
 - **Go API.** `AuthService.WithConsoleLinks` takes the `ConsoleEmailLinks`
   that `ProjectConsoleService` implements; `app.New` wires it whenever the
   console is built.
-||||||| parent of 2bdfd288 (fix(managed): log a capped set-up link and an owner-only revoke as the refusals they are)
 
 ## Next — the console takes developer-project accounts, and its settings are stored (migrations `0075_add_project_owner_admissions`, `0076_exempt_console_from_agent_revocation`, schema 76; SQLite `0037`; `GATEWAY_DEVELOPER_PROJECT_ID` (required by the console); a `console` section in `config_json`; additive RPCs `AdminAppointProjectOwner`, `AdminListProjectMembers`, `AdminRemoveProjectMember`, `ListProjectUsers`, `GetProjectUser`, `InviteProjectUser`, `DeactivateProjectUser`, `ReactivateProjectUser`, `DeleteProjectUser`, `SendProjectUserPasswordReset`, `SetProjectUserRole`; additive fields `GetProjectSettingsResponse.editable_sections`, `ListProjectUsersResponse.allowed_actions`; audit events `project_owner_admission_pending`, `project_owner_appointed`, `project_member_removed`, `user_role_changed`)
 

@@ -67,10 +67,10 @@ func TestToConnectError_SentinelMapping(t *testing.T) {
 		{"InvitationSignupUnavailable", service.ErrInvitationSignupUnavailable, connect.CodeFailedPrecondition},
 		{"QrLoginNotPending", service.ErrQrLoginNotPending, connect.CodeFailedPrecondition},
 		{"LocalAuthDisabled", service.ErrLocalAuthDisabled, connect.CodeUnavailable},
-		{"AgentSignIn", service.ErrAgentSignIn, connect.CodePermissionDenied},
-		{"AgentCredential", service.ErrAgentCredential, connect.CodeFailedPrecondition},
-		{"AgentLimitReached", service.ErrAgentLimitReached, connect.CodeResourceExhausted},
-		{"AgentsDisabled", service.ErrAgentsDisabled, connect.CodeFailedPrecondition},
+		{"NonHumanIdentitySignIn", service.ErrNonHumanIdentitySignIn, connect.CodePermissionDenied},
+		{"NonHumanIdentityCredential", service.ErrNonHumanIdentityCredential, connect.CodeFailedPrecondition},
+		{"NonHumanIdentityLimitReached", service.ErrNonHumanIdentityLimitReached, connect.CodeResourceExhausted},
+		{"NonHumanIdentitiesDisabled", service.ErrNonHumanIdentitiesDisabled, connect.CodeFailedPrecondition},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,7 +144,7 @@ func (m mapHeaders) Get(k string) string { return m[k] }
 func TestHeaderHelpers(t *testing.T) {
 	h := mapHeaders{
 		"X-Authenticated-User-Id": "u-1",
-		"X-Forwarded-For":         "1.2.3.4",
+		"X-Client-IP":             "1.2.3.4",
 		"User-Agent":              "ua/1",
 	}
 	if authenticatedUserID(h) != "u-1" {
@@ -157,10 +157,9 @@ func TestHeaderHelpers(t *testing.T) {
 		t.Fatal("ua mismatch")
 	}
 
-	// Fallback to X-Real-Ip when X-Forwarded-For absent.
-	h2 := mapHeaders{"X-Real-Ip": "9.9.9.9"}
-	if clientIP(h2) != "9.9.9.9" {
-		t.Fatal("clientIP X-Real-Ip fallback failed")
+	// The client's own X-Real-Ip is never its address.
+	if clientIP(mapHeaders{"X-Real-Ip": "9.9.9.9"}) != "" {
+		t.Fatal("clientIP read X-Real-Ip")
 	}
 	if clientIP(mapHeaders{}) != "" {
 		t.Fatal("empty headers should return empty IP")
@@ -676,11 +675,13 @@ func TestAcceptInvitation(t *testing.T) {
 	ctx := context.Background()
 
 	u := h.repo.seedUser(&service.User{Email: "inv@example.com", Status: "invited", Role: "member"})
+	inviter := h.repo.seedUser(&service.User{Email: "admin@example.com", Status: "active", Role: "admin"})
 	rawToken := "tok-abc"
 	h.repo.seedInvitation(&service.InvitationRecord{
 		TokenHash: hashInvitation(rawToken),
 		Email:     u.Email,
 		UserID:    u.ID,
+		InvitedBy: inviter.ID,
 		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
 		CreatedAt: time.Now().UnixMilli(),
 	})

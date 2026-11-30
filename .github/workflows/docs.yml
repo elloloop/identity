@@ -22,7 +22,7 @@ concurrency:
 
 env:
   # The same Node as CI's review-gate job (tests/policy pins that they agree).
-  NODE_VERSION: '22.23.3'
+  NODE_VERSION: '22.23.4'
   PNPM_VERSION: '10.34.6'
 
 jobs:

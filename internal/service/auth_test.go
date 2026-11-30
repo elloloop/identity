@@ -177,7 +177,7 @@ func TestPasswordLogin_CorrectPasswordSucceeds(t *testing.T) {
 	pwHash := hashPW(t, strongPW)
 	seedUser(repo, "bob@example.com", pwHash, "active")
 
-	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestAgent")
+	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestNonHumanIdentity")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "bob@example.com", result.User.Email)
@@ -197,7 +197,7 @@ func TestPasswordLogin_UnverifiedEmailBlocked(t *testing.T) {
 
 	// Correct password, but the email is not verified — the gate fires only
 	// after the password is proven, so no enumeration oracle is created.
-	_, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestAgent")
+	_, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestNonHumanIdentity")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrEmailVerificationRequired))
 }
@@ -211,7 +211,7 @@ func TestPasswordLogin_VerifiedEmailAllowed(t *testing.T) {
 	user.EmailVerified = true
 	user.EmailVerifiedAt = time.Now().UnixMilli()
 
-	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestAgent")
+	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestNonHumanIdentity")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "bob@example.com", result.User.Email)
@@ -229,7 +229,7 @@ func TestPasswordLogin_RequireVerifiedEmailDisabled_AllowsUnverified(t *testing.
 	user.EmailVerified = false
 	user.EmailVerifiedAt = 0
 
-	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestAgent")
+	result, err := svc.PasswordLogin(context.Background(), "bob@example.com", strongPW, "1.2.3.4", "TestNonHumanIdentity")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "bob@example.com", result.User.Email)
@@ -528,7 +528,7 @@ func TestQrLogin_InitiateApproveAndPoll(t *testing.T) {
 	user := seedUser(repo, "qr@example.com", "", "active")
 
 	// Step 1: Initiate.
-	init, err := svc.InitiateQrLogin(context.Background(), "Pixel 8", "TestAgent", "10.0.0.1")
+	init, err := svc.InitiateQrLogin(context.Background(), "Pixel 8", "TestNonHumanIdentity", "10.0.0.1")
 	require.NoError(t, err)
 	assert.NotEmpty(t, init.SessionID)
 	assert.NotEmpty(t, init.PollSecret)
@@ -543,12 +543,12 @@ func TestQrLogin_InitiateApproveAndPoll(t *testing.T) {
 	assert.Equal(t, "Pixel 8", info.NewDeviceInfo)
 
 	// Step 3: Approve.
-	status, err := svc.ApproveQrLogin(context.Background(), init.SessionID, true, user.ID, SessionSignIn{}, "", "ApproverAgent")
+	status, err := svc.ApproveQrLogin(context.Background(), init.SessionID, true, user.ID, SessionSignIn{}, "", "ApproverNonHumanIdentity")
 	require.NoError(t, err)
 	assert.Equal(t, "approved", status)
 
 	// Step 4: Poll -- should return tokens.
-	result, err := svc.PollQrLogin(context.Background(), init.SessionID, init.PollSecret, "10.0.0.1", "TestAgent")
+	result, err := svc.PollQrLogin(context.Background(), init.SessionID, init.PollSecret, "10.0.0.1", "TestNonHumanIdentity")
 	require.NoError(t, err)
 	assert.Equal(t, "approved", result.Status)
 	assert.NotNil(t, result.User)
@@ -556,7 +556,7 @@ func TestQrLogin_InitiateApproveAndPoll(t *testing.T) {
 	assert.NotEmpty(t, result.RefreshToken)
 
 	// Step 5: Poll again -- should be consumed.
-	result2, err := svc.PollQrLogin(context.Background(), init.SessionID, init.PollSecret, "10.0.0.1", "TestAgent")
+	result2, err := svc.PollQrLogin(context.Background(), init.SessionID, init.PollSecret, "10.0.0.1", "TestNonHumanIdentity")
 	require.NoError(t, err)
 	assert.Equal(t, "consumed", result2.Status)
 	assert.Nil(t, result2.User)

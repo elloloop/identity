@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
@@ -454,6 +455,50 @@ func TestListTenantMembers_Handler(t *testing.T) {
 	if len(resp.Msg.GetMembers()) != 0 {
 		t.Fatalf("got %d members, want 0", len(resp.Msg.GetMembers()))
 	}
+}
+
+// An admin sees each member as the store holds it: id, user, role, status and
+// source.
+func TestListTenantMembers_Handler_ReturnsEachMember(t *testing.T) {
+	members := &connectMembershipStore{
+		member: &service.TenantMembership{Role: service.RoleAdmin, Status: service.MembershipStatusActive},
+		listed: []*service.TenantMembership{
+			{ID: "mem-1", TenantID: "tenant-1", UserID: "admin-1", Role: service.RoleAdmin, Status: service.MembershipStatusActive, Source: "invited"},
+			{ID: "mem-2", TenantID: "tenant-1", UserID: "member-2", Role: service.RoleMember, Status: service.MembershipStatusSuspended, Source: "domain"},
+		},
+	}
+	srv := startMembershipServer(t, newMembershipSvc(newConnectInvitationStore(), members, claimedTenantStore(), &connectUserDirectory{}))
+
+	resp, err := srv.client.ListTenantMembers(context.Background(),
+		withAuth(&identitypb.ListTenantMembersRequest{TenantId: "tenant-1"}, "admin-1"))
+	require.NoError(t, err)
+	got := resp.Msg.GetMembers()
+	require.Len(t, got, 2)
+	assert.Equal(t, "mem-2", got[1].GetId())
+	assert.Equal(t, "member-2", got[1].GetUserId())
+	assert.Equal(t, service.RoleMember, got[1].GetRole())
+	assert.Equal(t, service.MembershipStatusSuspended, got[1].GetStatus())
+	assert.Equal(t, "domain", got[1].GetSource())
+}
+
+// An owner is removed only while another stands: the store's last-owner rule
+// reaches the caller as a failed precondition, and an admin's removal of a
+// member succeeds.
+func TestRemoveTenantMember_Handler(t *testing.T) {
+	ctx := context.Background()
+	remove := func(srv *membershipServer, caller string) error {
+		_, err := srv.client.RemoveTenantMember(ctx,
+			withAuth(&identitypb.RemoveTenantMemberRequest{TenantId: "tenant-1", UserId: "member-2"}, caller))
+		return err
+	}
+
+	owner := &connectMembershipStore{member: &service.TenantMembership{Role: service.RoleOwner, Status: service.MembershipStatusActive}}
+	requireCode(t, remove(startMembershipServer(t, newMembershipSvc(newConnectInvitationStore(), owner, claimedTenantStore(), &connectUserDirectory{})), "owner-1"),
+		connect.CodeFailedPrecondition)
+
+	member := &connectMembershipStore{member: &service.TenantMembership{Role: service.RoleMember, Status: service.MembershipStatusActive}}
+	requireCode(t, remove(startMembershipServer(t, newMembershipSvc(newConnectInvitationStore(), member, claimedTenantStore(), &connectUserDirectory{})), "member-1"),
+		connect.CodePermissionDenied)
 }
 
 // ── TransferTenantOwnership through the handler ─────────────────────────

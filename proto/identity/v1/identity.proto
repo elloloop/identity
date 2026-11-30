@@ -37,17 +37,32 @@ enum AgeBand {
   AGE_BAND_ADULT = 3; // at/above the adult age
 }
 
-// UserKind says what an account is. Every account is a PERSON unless it was
-// created as an AGENT: a non-human account a person owns (see CreateAgent).
+// UserKind says what an account is. Every account is a HUMAN unless it was
+// created as a NON_HUMAN identity: a non-human account a human owns (see
+// CreateNonHumanIdentity).
 enum UserKind {
-  // UNSPECIFIED is never sent by a server that knows about agents; a server
-  // that predates them leaves the field unset. Treat it as PERSON.
+  // UNSPECIFIED is never sent by a server that knows about non-human
+  // identities; a server that predates them leaves the field unset. Treat it
+  // as HUMAN.
   USER_KIND_UNSPECIFIED = 0;
-  USER_KIND_PERSON = 1;
-  // AGENT has no sign-in method of any kind and is usable only while its
-  // owner is an active person. A token issued to an agent carries the claim
-  // kind="agent".
-  USER_KIND_AGENT = 2;
+  USER_KIND_HUMAN = 1;
+  // NON_HUMAN is a non-human identity: it signs in only with a key of its own
+  // (SignInNonHumanIdentity), never with a password, passkey, provider, code
+  // or refresh token. Its standing is its own: its owner's account does not
+  // decide whether it may act. A token issued to it carries kind="non_human".
+  USER_KIND_NON_HUMAN = 2;
+}
+
+// UserKindFilter says which kinds of account an admin listing returns.
+enum UserKindFilter {
+  // UNSPECIFIED lists humans only.
+  USER_KIND_FILTER_UNSPECIFIED = 0;
+  // HUMAN lists humans only, as UNSPECIFIED does.
+  USER_KIND_FILTER_HUMAN = 1;
+  // NON_HUMAN lists non-human identities only.
+  USER_KIND_FILTER_NON_HUMAN = 2;
+  // ALL lists humans and non-human identities together.
+  USER_KIND_FILTER_ALL = 3;
 }
 
 message User {
@@ -89,7 +104,7 @@ message User {
   // apply.
   string market = 27;
   // username is the project-unique handle identifying a username account:
-  // one a guardian made (CreateManagedChildAccount), a person signed up for
+  // one a guardian made (CreateManagedChildAccount), a human signed up for
   // (UsernameSignup) or an admin created (CreateUser.username). Lowercase
   // alphanumerics plus `_`/`-`/`.`, 3..32 chars, normalized to lowercase at
   // write time. A new or renamed username may not contain `-at-`, start or
@@ -123,21 +138,43 @@ message User {
   // PasswordLogin with it is refused `password_change_required` until the
   // user chooses their own password through CompleteRequiredPasswordChange.
   bool password_change_required = 31;
-  // kind is PERSON for every account except an agent.
+  // kind is HUMAN for every account except a non-human identity.
   UserKind kind = 32;
-  // owner_user_id is set on an agent: the person in the same project who
-  // owns it. Empty on a person. It can name an account that no longer exists
-  // once the owner was deleted; such an agent (an orphan) is unusable until
-  // a project admin transfers it (TransferAgent) to a new owner.
+  // owner_user_id is set on a non-human identity: the human in the same
+  // project who owns it. Empty on a human. It can name an account that no
+  // longer exists once the owner was deleted; such a non-human identity (an
+  // orphan) is unusable until a project admin transfers it
+  // (TransferNonHumanIdentity) to a new owner.
   string owner_user_id = 33;
-  // pending_owner_user_id is set on an agent while a transfer to that
-  // person awaits their answer (AcceptAgentTransfer, DeclineAgentTransfer).
-  // The agent stays with owner_user_id until it is accepted. Empty when no
-  // transfer is pending, and always empty on a person.
+  // pending_owner_user_id is set on a non-human identity while a transfer to
+  // that human awaits their answer (AcceptNonHumanIdentityTransfer,
+  // DeclineNonHumanIdentityTransfer). The non-human identity stays with
+  // owner_user_id until it is accepted. Empty when no transfer is pending, and
+  // always empty on a human.
   string pending_owner_user_id = 34;
   // Presence-aware UTC epoch milliseconds. Absent means unknown; zero is
   // 1970-01-01 and negative timestamps represent earlier dates.
   optional int64 date_of_birth_unix_ms = 35;
+  // The three fields below are set only on a non-human identity.
+  //
+  // allowed_networks are the networks it may sign in from, as CIDRs; empty
+  // means any (SetNonHumanIdentityAllowedNetworks).
+  repeated string allowed_networks = 36;
+  // unowned_since is when its owner's account was deleted. It is unset while
+  // it has an owner. An unowned identity is suspended once the project's
+  // orphan_grace_days have passed, unless it is transferred first.
+  google.protobuf.Timestamp unowned_since = 37;
+  // last_active_at is when it last signed in or renewed a session; unset
+  // before its first sign-in. A project suspends an identity that has been
+  // idle for dormant_suspend_days.
+  google.protobuf.Timestamp last_active_at = 38;
+  // effective_role is the role the account acts with, output only. For a
+  // human it is always role. For a non-human identity it is role, except
+  // that while the project's non_human_identities.allow_admin_roles is off
+  // it is "member" whatever role holds: the stored role is kept, and acts
+  // again when the setting is turned back on. A role that differs from
+  // effective_role is one that does not act now.
+  string effective_role = 39;
 }
 
 message MergeUsersRequest {
@@ -156,6 +193,8 @@ message CreateUserRequest {
   string email = 1;
   string name = 2;
   string avatar_url = 3;
+  // role is "admin", "member" or "guest"; empty is "member". A role above the
+  // caller's own is PERMISSION_DENIED, and any other value INVALID_ARGUMENT.
   string role = 4;
   string tenant_id = 5;
   // username identifies a username account instead of an email: lowercase
@@ -169,7 +208,7 @@ message CreateUserRequest {
 message CreateUserResponse {
   User user = 1;
   // temporary_password is set only for a username account: the password the
-  // admin hands to the person, who signs in with PasswordLogin and the
+  // admin hands to the human, who signs in with PasswordLogin and the
   // username. Email accounts get an invitation email instead.
   string temporary_password = 2;
 }
@@ -188,6 +227,10 @@ message UpdateUserRequest {
   string tenant_id = 2;
   string name = 3;
   string avatar_url = 4;
+  // role is "admin", "member" or "guest"; empty leaves the role as it is. A
+  // role above the caller's own is PERMISSION_DENIED, and any other value
+  // INVALID_ARGUMENT. A non-human identity's role is set with
+  // SetNonHumanIdentityRole, never here.
   string role = 5;
 }
 
@@ -211,9 +254,11 @@ message ListUsersRequest {
   int32 limit = 3;
   UserStatus status_filter = 4; // USER_STATUS_UNSPECIFIED = no filter
   string search = 5; // optional substring match on email, name or username
-  // include_agents lists agent accounts too. Without it only people are
-  // listed.
-  bool include_agents = 6;
+  reserved 6, 7;
+  reserved "include_agents", "kind_filter";
+  // kind picks the kinds of account listed: humans by default, non-human
+  // identities only, or both. The total count follows the same filter.
+  UserKindFilter kind = 8;
 }
 
 message ListUsersResponse {
@@ -647,9 +692,14 @@ message VerifyEmailLoginCodeRequest {
 
 message VerifyEmailLoginCodeResponse {
   User user = 1;
-  string access_token = 2;
-  string refresh_token = 3;
+  string access_token = 2; // empty when totp_required=true
+  string refresh_token = 3; // empty when totp_required=true
   int32 expires_in = 4;
+  // totp_required is true when the account has TOTP enabled: the code proved
+  // the address, and the client completes the sign-in by calling VerifyTotp
+  // with login_challenge_id, as after PasswordLogin.
+  bool totp_required = 5;
+  string login_challenge_id = 6;
 }
 
 // RequestMagicLink emails a clickable single-use link. return_to is
@@ -677,10 +727,15 @@ message RedeemMagicLinkRequest {
 
 message RedeemMagicLinkResponse {
   User user = 1;
-  string access_token = 2;
-  string refresh_token = 3;
+  string access_token = 2; // empty when totp_required=true
+  string refresh_token = 3; // empty when totp_required=true
   int32 expires_in = 4;
   string return_to = 5; // allowlist-validated app URL bound at request time
+  // totp_required is true when the account has TOTP enabled: the link proved
+  // the address, and the client completes the sign-in by calling VerifyTotp
+  // with login_challenge_id, as after PasswordLogin.
+  bool totp_required = 6;
+  string login_challenge_id = 7;
 }
 
 // ─── Phone verification (one-time code) ─────────────────────────────
@@ -799,25 +854,29 @@ message ListRecoveryEmailsResponse {
 // provider, change the password or the primary email, end another session
 // (RevokeSession of any session but its own, RevokeAllSessions,
 // SignOutEverywhere) or delete the account. Nor does it hand out access that
-// would outlast it, whatever the account's role: it cannot connect an agent
-// or an agent machine (GetAgentAuthorization, DecideAgentAuthorization,
-// RegisterAgentMachine, SelectAgentMachineAgents), approve a non-human
-// identity key for an agent (CreateNonHumanIdentityKeyApproval), register or
-// change an OAuth client, take or use a guardian's control over a child
-// (GrantParentalConsent, CreateManagedChildAccount and the ManagedChild
-// calls), give an agent to someone else (TransferAgent), change who belongs
-// to a tenant or with what role (CreateTenantInvitation,
-// RevokeTenantInvitation, RemoveTenantMember, SuspendTenantMember,
-// RestoreTenantMember, TransferTenantOwnership, SetTenantMemberRole,
-// CreateDomain, VerifyDomain, SetDomainJoin), or, as a project admin, add,
-// merge or reactivate an account or set a role or another account's password
-// (InviteUser, CreateUser, UpdateUser, ResetUserPassword, MergeUsers,
-// ReactivateUser). So whoever got into a recovery mailbox cannot take the
-// rest of the account, take it from the owner, or hand out what removing the
-// address would not take back, before the owner has had the notice. It can
-// still sign itself out: Logout, or RevokeSession of its own session where
-// its token carries a `sid`. A session opened any other way is not held, and
-// removing every address whose hold is still in force
+// would outlast it, whatever the account's role: it cannot connect a non-human
+// identity (GetNonHumanIdentityAuthorization,
+// DecideNonHumanIdentityAuthorization), change a non-human identity in any way
+// (CreateNonHumanIdentity, UpdateNonHumanIdentity, TransferNonHumanIdentity
+// and the calls that answer or cancel a transfer, DeactivateNonHumanIdentity,
+// ReactivateNonHumanIdentity, DeleteNonHumanIdentity, AddNonHumanIdentityKey,
+// RevokeNonHumanIdentityKey, RevokeNonHumanIdentitySessions,
+// SetNonHumanIdentityRole, SetNonHumanIdentityAllowedNetworks,
+// SuspendNonHumanIdentities, AddNonHumanIdentityTenantMember; listing them
+// stays open), register or change an OAuth client, take or use a guardian's
+// control over a child (GrantParentalConsent, CreateManagedChildAccount and
+// the ManagedChild calls), change who belongs to a tenant or with what role
+// (CreateTenantInvitation, RevokeTenantInvitation, RemoveTenantMember,
+// SuspendTenantMember, RestoreTenantMember, TransferTenantOwnership,
+// SetTenantMemberRole, CreateDomain, VerifyDomain, SetDomainJoin), or, as a
+// project admin, add, merge or reactivate an account or set a role or another
+// account's password (InviteUser, CreateUser, UpdateUser, ResetUserPassword,
+// MergeUsers, ReactivateUser). So whoever got into a recovery mailbox cannot
+// take the rest of the account, take it from the owner, or hand out what
+// removing the address would not take back, before the owner has had the
+// notice. It can still sign itself out: Logout, or RevokeSession of its own
+// session where its token carries a `sid`. A session opened any other way is
+// not held, and removing every address whose hold is still in force
 // (RecoveryEmail.hold_started_at) ends the hold. Merging either account is
 // refused, whoever asks. Once its address is removed, such a session makes
 // none of these calls, hold or not, for as long as its access token lasts:
@@ -1173,7 +1232,7 @@ message GetIdentityVerificationStatusResponse {
 // no notion of "household" or "family" — the caller's relationship to the
 // child is established by whatever upstream system routes the request; this
 // surface enforces only that the *consenting adult is who they claim to be*,
-// to a standard proportionate to consenting on another person's behalf.
+// to a standard proportionate to consenting on another human's behalf.
 
 // ParentalConsentVerificationFactor is a strong, server-verified factor the
 // consenting adult held on their OWN account at the instant consent was
@@ -1293,27 +1352,29 @@ message RevokeParentalConsentResponse {
   UserStatus child_status = 2;
 }
 
-// ─── Agent accounts ─────────────────────────────────────────────────
-// An agent is a non-human account owned by a person: an assistant that acts
-// alongside people in an application. It has a name, an avatar, a project and
-// a status like any account, but no sign-in method of any kind — no password,
-// passkey, linked provider, email, phone or username. Every RPC here is
-// authorized for the agent's owner or a project admin, except answering a
-// transfer, which only its recipient may do: the caller is always the session
-// user, and only an admin may name another owner. An agent's role is always
-// member, and it is admitted to a project exactly as its owner is: an agent
-// can never do more than its owner. The surface is
-// off unless the server enables it (GATEWAY_AGENTS_ENABLED); while off, every
-// RPC answers FAILED_PRECONDITION. What an agent may do is the application's
-// decision, not Identity's.
+// ─── Non-human identities ─────────────────────────────────────────────────
+// A non-human identity is a non-human identity a human owns: a service, a job
+// or an assistant that acts in an application as itself. It has a name, an
+// avatar, a project and a status like any account. It signs in only with a key
+// of its own (see "Non-human identities" below) and has no password, passkey,
+// linked provider, email, phone or username. Its owner answers for it but does
+// not run it: the owner's own standing never decides the identity's. Every RPC
+// here is authorized for the non-human identity's owner, a project admin or
+// the operator, except answering a transfer, which only its recipient may do;
+// only an admin may name another owner. Its role is member unless the
+// project's non_human_identities.allow_admin_roles lets it act as an admin.
+// The surface is off unless the server enables it
+// (GATEWAY_NON_HUMAN_IDENTITIES_ENABLED); while off, every RPC answers
+// FAILED_PRECONDITION. What a non-human identity may do in the application is
+// the application's decision, not Identity's.
 
-message CreateAgentRequest {
-  // name is the agent's display name. Required.
+message CreateNonHumanIdentityRequest {
+  // name is the non-human identity's display name. Required.
   string name = 1;
   string avatar_url = 2;
-  // owner_user_id names the person who will own the agent. Empty means the
-  // caller. Naming anyone else requires the admin role. The owner must be an
-  // active person, not an anonymous account.
+  // owner_user_id names the human who will own the non-human identity. Empty
+  // means the caller. Naming anyone else requires the admin role. The owner
+  // must be an active human, not an anonymous account.
   string owner_user_id = 3;
   // Retries a lost creation response without provisioning another subject.
   // Optional case-sensitive opaque key, at most 128 UTF-8 bytes without control
@@ -1325,129 +1386,132 @@ message CreateAgentRequest {
   string client_request_id = 4;
 }
 
-message CreateAgentResponse {
-  User agent = 1;
+message CreateNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
-message ListAgentsRequest {
-  // owner_user_id names the owner whose agents to list. Empty means the
-  // caller. Naming anyone else requires the admin role.
+message ListNonHumanIdentitiesRequest {
+  // owner_user_id names the owner whose non-human identities to list. Empty
+  // means the caller. Naming anyone else requires the admin role.
   string owner_user_id = 1;
 }
 
-// ListAgentsResponse lists every agent of the owner. Creation stops at
-// GATEWAY_AGENTS_MAX_PER_OWNER, but a merge can carry an owner past it, so
-// the list is complete rather than capped.
-message ListAgentsResponse {
-  repeated User agents = 1;
+// ListNonHumanIdentitiesResponse lists every non-human identity of the owner.
+// Creation stops at GATEWAY_NON_HUMAN_IDENTITIES_MAX_PER_OWNER, but a merge
+// can carry an owner past it, so the list is complete rather than capped.
+message ListNonHumanIdentitiesResponse {
+  repeated User non_human_identities = 1;
 }
 
-// UpdateAgentRequest replaces the agent's name and avatar. Both are written:
-// an empty avatar_url clears it.
-message UpdateAgentRequest {
-  string agent_user_id = 1;
+// UpdateNonHumanIdentityRequest replaces the non-human identity's name and
+// avatar. Both are written: an empty avatar_url clears it.
+message UpdateNonHumanIdentityRequest {
+  string non_human_identity_id = 1;
   // name is required.
   string name = 2;
   string avatar_url = 3;
 }
 
-message UpdateAgentResponse {
-  User agent = 1;
+message UpdateNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
-// TransferAgentRequest offers the agent to another active person in the
-// same project. Ownership changes only when the recipient accepts
-// (AcceptAgentTransfer); until then the agent stays with its owner and
-// carries the recipient in pending_owner_user_id. A new offer replaces a
-// pending one. The recipient's per-owner cap is checked when they accept.
-// The offer is written only while the agent still has the owner the call
-// was authorized against; one that raced a change of owner is refused with
-// PERMISSION_DENIED, and the caller re-reads the agent.
+// TransferNonHumanIdentityRequest offers the non-human identity to another
+// active human in the same project. Ownership changes only when the recipient
+// accepts (AcceptNonHumanIdentityTransfer); until then the non-human identity
+// stays with its owner and carries the recipient in pending_owner_user_id. A
+// new offer replaces a pending one. The recipient's per-owner cap is checked
+// when they accept. The offer is written only while the non-human identity
+// still has the owner the call was authorized against; one that raced a change
+// of owner is refused with PERMISSION_DENIED, and the caller re-reads the
+// non-human identity.
 //
-// One exception: a project admin's transfer of an orphan (an agent whose
-// owner no longer exists) takes effect at once, under the recipient's cap,
-// because nobody is left to hand the agent over. Its sessions end.
-message TransferAgentRequest {
-  string agent_user_id = 1;
+// One exception: a project admin's transfer of an orphan (a non-human identity
+// whose owner no longer exists) takes effect at once, under the recipient's
+// cap, because nobody is left to hand the non-human identity over. Its
+// sessions end.
+message TransferNonHumanIdentityRequest {
+  string non_human_identity_id = 1;
   string new_owner_user_id = 2;
 }
 
-// TransferAgentResponse returns the agent: with pending_owner_user_id set
-// for an offer, or with its new owner_user_id for an orphan's reassignment.
-message TransferAgentResponse {
-  User agent = 1;
+// TransferNonHumanIdentityResponse returns the non-human identity: with
+// pending_owner_user_id set for an offer, or with its new owner_user_id for an
+// orphan's reassignment.
+message TransferNonHumanIdentityResponse {
+  User non_human_identity = 1;
 }
 
-// AcceptAgentTransferRequest takes ownership of an agent offered to the
-// caller. Only the recipient may accept; an admin cannot accept on their
-// behalf. Refused with RESOURCE_EXHAUSTED when the caller already holds the
-// per-owner cap. An offer cancelled or replaced since the caller read it is
-// refused with PERMISSION_DENIED; re-list the incoming offers. The agent's
-// sessions end: whatever its previous owner
+// AcceptNonHumanIdentityTransferRequest takes ownership of a non-human
+// identity offered to the caller. Only the recipient may accept; an admin
+// cannot accept on their behalf. Refused with RESOURCE_EXHAUSTED when the
+// caller already holds the per-owner cap. An offer cancelled or replaced since
+// the caller read it is refused with PERMISSION_DENIED; re-list the incoming
+// offers. The non-human identity's sessions end: whatever its previous owner
 // approved for it does not carry over to the new one.
-message AcceptAgentTransferRequest {
-  string agent_user_id = 1;
+message AcceptNonHumanIdentityTransferRequest {
+  string non_human_identity_id = 1;
 }
 
-message AcceptAgentTransferResponse {
-  User agent = 1;
+message AcceptNonHumanIdentityTransferResponse {
+  User non_human_identity = 1;
 }
 
-// DeclineAgentTransferRequest refuses an agent offered to the caller. The
-// agent stays with its owner.
-message DeclineAgentTransferRequest {
-  string agent_user_id = 1;
+// DeclineNonHumanIdentityTransferRequest refuses a non-human identity offered
+// to the caller. The non-human identity stays with its owner.
+message DeclineNonHumanIdentityTransferRequest {
+  string non_human_identity_id = 1;
 }
 
-message DeclineAgentTransferResponse {
-  User agent = 1;
+message DeclineNonHumanIdentityTransferResponse {
+  User non_human_identity = 1;
 }
 
-// CancelAgentTransferRequest withdraws the agent's pending offer. The owner
-// or a project admin may cancel. An agent with no pending offer is returned
-// unchanged.
-message CancelAgentTransferRequest {
-  string agent_user_id = 1;
+// CancelNonHumanIdentityTransferRequest withdraws the non-human identity's
+// pending offer. The owner or a project admin may cancel. A non-human identity
+// with no pending offer is returned unchanged.
+message CancelNonHumanIdentityTransferRequest {
+  string non_human_identity_id = 1;
 }
 
-message CancelAgentTransferResponse {
-  User agent = 1;
+message CancelNonHumanIdentityTransferResponse {
+  User non_human_identity = 1;
 }
 
-// ListIncomingAgentTransfersRequest lists the agents offered to the caller
-// and not yet answered.
-message ListIncomingAgentTransfersRequest {}
+// ListIncomingNonHumanIdentityTransfersRequest lists the non-human identities
+// offered to the caller and not yet answered.
+message ListIncomingNonHumanIdentityTransfersRequest {}
 
-message ListIncomingAgentTransfersResponse {
-  repeated User agents = 1;
+message ListIncomingNonHumanIdentityTransfersResponse {
+  repeated User non_human_identities = 1;
 }
 
-// DeactivateAgentRequest suspends the agent, reversibly, and ends its
-// sessions at once.
-message DeactivateAgentRequest {
-  string agent_user_id = 1;
+// DeactivateNonHumanIdentityRequest suspends the non-human identity,
+// reversibly, and ends its sessions at once.
+message DeactivateNonHumanIdentityRequest {
+  string non_human_identity_id = 1;
   // reason is optional free text, retained for the audit trail only.
   string reason = 2;
 }
 
-message DeactivateAgentResponse {}
+message DeactivateNonHumanIdentityResponse {}
 
-// ReactivateAgentRequest restores a deactivated agent. It is usable again
-// only while its owner is active.
-message ReactivateAgentRequest {
-  string agent_user_id = 1;
+// ReactivateNonHumanIdentityRequest restores a deactivated non-human identity.
+// Its owner's standing does not decide it.
+message ReactivateNonHumanIdentityRequest {
+  string non_human_identity_id = 1;
 }
 
-message ReactivateAgentResponse {}
+message ReactivateNonHumanIdentityResponse {}
 
-// DeleteAgentRequest erases the agent the way DeleteUser erases an account:
-// its sessions end, then the account and what it holds are deleted. The
-// audit trail survives.
-message DeleteAgentRequest {
-  string agent_user_id = 1;
+// DeleteNonHumanIdentityRequest erases the non-human identity the way
+// DeleteUser erases an account: its sessions end, then the account and what it
+// holds are deleted. The audit trail survives.
+message DeleteNonHumanIdentityRequest {
+  string non_human_identity_id = 1;
 }
 
-message DeleteAgentResponse {}
+message DeleteNonHumanIdentityResponse {}
 
 // ─── Guardian edges ─────────────────────────────────────────────────
 // A guardian edge (guardian_user_id -> child_user_id) is the account-graph
@@ -2193,7 +2257,7 @@ message Domain {
   google.protobuf.Timestamp verified_at = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
-  // allow_join lets a person whose verified email is on the domain join the
+  // allow_join lets a human whose verified email is on the domain join the
   // tenant themselves with JoinTenantByDomain, while the domain is verified.
   // False on a new domain; a tenant admin sets it with SetDomainJoin.
   bool allow_join = 9;
@@ -2252,7 +2316,7 @@ message TenantMembership {
   string status = 6; // "active" | "pending" | "inactive" | "suspended"
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
-  // account_kind says whether the member's account is the person's own or
+  // account_kind says whether the member's account is the human's own or
   // one the tenant manages. Set by ListTenantMembers; UNSPECIFIED elsewhere.
   AccountKind account_kind = 9;
 }
@@ -2260,7 +2324,7 @@ message TenantMembership {
 // AccountKind says who controls an account.
 enum AccountKind {
   ACCOUNT_KIND_UNSPECIFIED = 0;
-  // The person's own account: they created it, or accepted an invitation
+  // The human's own account: they created it, or accepted an invitation
   // with an address they hold.
   ACCOUNT_KIND_PERSONAL = 1;
   // An account a tenant manages: an owner or admin created it on a domain
@@ -2300,7 +2364,11 @@ message CreateTenantInvitationRequest {
   // invitation it is also the account that may accept it; with
   // account_username it is only where the set-up link goes.
   string email = 2;
-  string role = 3; // "member" (default) | "admin" | "owner"
+  // role is "member" (the default) or "admin", at most the inviter's own
+  // role in the tenant, and "member" from a non-human identity. "owner" is
+  // INVALID_ARGUMENT for anyone: ownership moves only by
+  // TransferTenantOwnership.
+  string role = 3;
   // account_username and account_domain, given together, ask for an account
   // the tenant manages, <account_username>@<account_domain>, on a domain
   // verified for tenant_id. A new account is created before its first
@@ -2334,7 +2402,7 @@ enum ManagedAccountRefusal {
   // ALREADY_EXISTS. An ordinary invitation to such an address is refused
   // with this reason too.
   MANAGED_ACCOUNT_REFUSAL_MANAGED_BY_THIS_TENANT = 1;
-  // Something outside this tenant holds the address: a person's account,
+  // Something outside this tenant holds the address: a human's account,
   // a recovery email or another tenant's managed account. Which one is not
   // said. The code is ALREADY_EXISTS.
   MANAGED_ACCOUNT_REFUSAL_ADDRESS_UNAVAILABLE = 2;
@@ -2580,12 +2648,8 @@ message RestoreTenantMemberResponse {
   // "active", or "inactive" for one through the email's domain whose email
   // is not on a domain the tenant has verified when it is restored.
   TenantMembership membership = 1;
-  // agents_left_deactivated is how many of the member's agents stay
-  // deactivated: suspending, removing or resetting an account the tenant
-  // manages deactivates its agents, and a restore does not bring them back,
-  // so their owner reactivates each (ReactivateAgent). 0 for an account the
-  // tenant does not manage.
-  int32 agents_left_deactivated = 2;
+  reserved 2;
+  reserved "agents_left_deactivated";
 }
 
 // TransferTenantOwnershipRequest names the member the caller, an owner of
@@ -2716,10 +2780,7 @@ message AdminCreateProjectCredentialRequest {
   // rights), "directory_reader" (a machine credential whose secret half is
   // shown ONCE and which authorizes only reads of this project's directory,
   // LookupUsers and MatchTenantMemberPhones, presented in the X-Directory-Key
-  // header), or "non_human_identity_key_provisioner" (a machine credential
-  // whose secret half is shown ONCE and which authorizes only
-  // RegisterNonHumanIdentityKey and RevokeNonHumanIdentityKey in this
-  // project, presented in the X-Non-Human-Identity-Key-Provisioner-Key header),
+  // header),
   // or "tenant_operator" (a machine credential whose secret half is shown
   // ONCE and which authorizes only AdminGetTenant, AdminListTenants,
   // AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership,
@@ -2742,14 +2803,10 @@ message AdminCreateProjectCredentialResponse {
 // AdminRevokeProjectCredentialRequest names the credential to revoke by the
 // credential_id AdminCreateProjectCredential returned, together with the
 // project it belongs to. A revoked directory_reader, managed_child_reader,
-// account_classifier, non_human_identity_key_provisioner or tenant_operator key
-// is refused on its next call; a revoked publishable, secret or mTLS key
-// stops selecting its project within
+// account_classifier or tenant_operator key is refused on its next call; a
+// revoked publishable, secret or mTLS key stops selecting its project within
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS (default 30s) on each replica,
-// which caches project resolution. Revoking an
-// non_human_identity_key_provisioner credential also stops every non-human
-// identity key it registered, at each key's next challenge or exchange. The
-// row is kept for audit.
+// which caches project resolution. The row is kept for audit.
 message AdminRevokeProjectCredentialRequest {
   string project_id = 1;
   string credential_id = 2;
@@ -2943,7 +3000,7 @@ message AdminRestoreTenantResponse {
 message AdminRecoverTenantOwnershipRequest {
   string project_id = 1;
   string tenant_id = 2;
-  // user_id is the account to appoint: an active, signed-up person of the
+  // user_id is the account to appoint: an active, signed-up human of the
   // project with a verified email, a member of the tenant or not.
   string user_id = 3;
   // reason says why, in at most 500 characters.
@@ -3512,7 +3569,7 @@ message UpdateProjectSettingsResponse {
 
 // ProjectUser is an account of a project as the project's members see it in
 // the console. It carries nothing that signs the account in, and nothing
-// about a person's age or guardian.
+// about a human's age or guardian.
 message ProjectUser {
   string user_id = 1;
   string email = 2;
@@ -3522,8 +3579,9 @@ message ProjectUser {
   string role = 5;
   UserStatus status = 6;
   bool email_verified = 7;
-  // agent reports an agent account, which acts for the person who owns it.
-  bool agent = 8;
+  // non-human identity reports a non-human identity, which acts for the human
+  // who owns it.
+  bool non_human_identity = 8;
   // child reports an account a guardian manages. Such an account carries
   // only user_id, username, role, status and created_at.
   bool child = 9;
@@ -3623,6 +3681,181 @@ message SetProjectUserRoleResponse {
   ProjectUser user = 1;
 }
 
+// ─── Project non-human identities (console) ───────────────────────────
+//
+// A project's members manage its non-human identities through the same
+// service methods, and the same authorization chokepoint, as the identity's
+// owner and the operator do. Each request names the project and wraps the
+// request the identity's own RPC takes, and each answers with that RPC's
+// response, so a client reads an identity the same way wherever it asked.
+
+message ListProjectNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // search keeps the identities whose name contains it, without regard to
+  // case. Empty lists every identity.
+  string search = 2;
+  // cursor is ListProjectNonHumanIdentitiesResponse.next_cursor of the page
+  // before; empty for the first page.
+  string cursor = 3;
+  // limit is the page size: 50 when unset, 100 at most.
+  int32 limit = 4;
+}
+
+message ListProjectNonHumanIdentitiesResponse {
+  // non_human_identities carry their state (allowed networks, last
+  // activity), and never anything that signs them in.
+  repeated User non_human_identities = 1;
+  // next_cursor is empty on the last page.
+  string next_cursor = 2;
+  // total_count is how many identities match search, across every page.
+  int32 total_count = 3;
+  // allowed_actions are the actions the developer project's
+  // console.owner_non_human_identity_actions lets the caller take: any of
+  // "create", "update", "deactivate", "reactivate", "delete", "transfer",
+  // "add_key", "revoke_key", "revoke_sessions", "set_role",
+  // "set_allowed_networks" and "suspend_all". Each still needs a recent
+  // sign-in when it is taken.
+  repeated string allowed_actions = 4;
+}
+
+message GetProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  string non_human_identity_id = 2;
+}
+
+message GetProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message CreateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  // request.owner_user_id is required: the console account owns nothing in
+  // the project, so it names the human of the project the identity acts for.
+  CreateNonHumanIdentityRequest request = 2;
+}
+// CreateProjectNonHumanIdentityResponse is CreateProjectNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+message CreateProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message UpdateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  UpdateNonHumanIdentityRequest request = 2;
+}
+// UpdateProjectNonHumanIdentityResponse is UpdateProjectNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+message UpdateProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message DeactivateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  DeactivateNonHumanIdentityRequest request = 2;
+}
+// DeactivateProjectNonHumanIdentityResponse is DeactivateProjectNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+message DeactivateProjectNonHumanIdentityResponse {}
+
+message ReactivateProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  ReactivateNonHumanIdentityRequest request = 2;
+}
+// ReactivateProjectNonHumanIdentityResponse is ReactivateProjectNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+message ReactivateProjectNonHumanIdentityResponse {}
+
+message DeleteProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  DeleteNonHumanIdentityRequest request = 2;
+}
+// DeleteProjectNonHumanIdentityResponse is DeleteProjectNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+message DeleteProjectNonHumanIdentityResponse {}
+
+message TransferProjectNonHumanIdentityRequest {
+  string project_id = 1;
+  TransferNonHumanIdentityRequest request = 2;
+}
+// TransferProjectNonHumanIdentityResponse is TransferProjectNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+message TransferProjectNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AddProjectNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  AddNonHumanIdentityKeyRequest request = 2;
+}
+// AddProjectNonHumanIdentityKeyResponse is AddProjectNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+message AddProjectNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
+
+message ListProjectNonHumanIdentityKeysRequest {
+  string project_id = 1;
+  ListNonHumanIdentityKeysRequest request = 2;
+}
+// ListProjectNonHumanIdentityKeysResponse is ListProjectNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+message ListProjectNonHumanIdentityKeysResponse {
+  // keys are the identity's keys, the ones that have stopped included until
+  // the sweeper deletes them, newest first.
+  repeated NonHumanIdentityKey keys = 1;
+}
+
+message RevokeProjectNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentityKeyRequest request = 2;
+}
+// RevokeProjectNonHumanIdentityKeyResponse is RevokeProjectNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+message RevokeProjectNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
+
+message ListProjectNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  ListNonHumanIdentitySessionsRequest request = 2;
+}
+// ListProjectNonHumanIdentitySessionsResponse is ListProjectNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+message ListProjectNonHumanIdentitySessionsResponse {
+  // sessions are the identity's live sessions, newest first.
+  repeated NonHumanIdentitySession sessions = 1;
+}
+
+message RevokeProjectNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentitySessionsRequest request = 2;
+}
+// RevokeProjectNonHumanIdentitySessionsResponse is RevokeProjectNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+message RevokeProjectNonHumanIdentitySessionsResponse {
+  // revoked is how many sessions the call ended.
+  int32 revoked = 1;
+}
+
+message SetProjectNonHumanIdentityRoleRequest {
+  string project_id = 1;
+  SetNonHumanIdentityRoleRequest request = 2;
+}
+// SetProjectNonHumanIdentityRoleResponse is SetProjectNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+message SetProjectNonHumanIdentityRoleResponse {
+  User non_human_identity = 1;
+}
+
+message SetProjectNonHumanIdentityAllowedNetworksRequest {
+  string project_id = 1;
+  SetNonHumanIdentityAllowedNetworksRequest request = 2;
+}
+// SetProjectNonHumanIdentityAllowedNetworksResponse is SetProjectNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+message SetProjectNonHumanIdentityAllowedNetworksResponse {
+  User non_human_identity = 1;
+}
+
+message SuspendProjectNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // request.scope is the project or one owner; the console does not suspend
+  // a tenant's identities (INVALID_ARGUMENT).
+  SuspendNonHumanIdentitiesRequest request = 2;
+}
+// SuspendProjectNonHumanIdentitiesResponse is SuspendProjectNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+message SuspendProjectNonHumanIdentitiesResponse {
+  // non_human_identity_ids are the identities the call suspended.
+  repeated string non_human_identity_ids = 1;
+}
+
 // ─── Project members (admin) ──────────────────────────────────────────
 //
 // An operator appoints, lists and removes the console accounts that manage a
@@ -3641,7 +3874,7 @@ message ProjectMember {
   google.protobuf.Timestamp created_at = 6;
 }
 
-// PendingProjectOwner is an appointment that waits on the person: an
+// PendingProjectOwner is an appointment that waits on the human: an
 // invitation not yet accepted, or a claim no account has redeemed.
 message PendingProjectOwner {
   // admission_id names the appointment to AdminRemoveProjectMember.
@@ -3663,11 +3896,11 @@ message PendingProjectOwner {
 
 message AdminAppointProjectOwnerRequest {
   string project_id = 1;
-  // method is how the person becomes an owner: "existing_account",
+  // method is how the human becomes an owner: "existing_account",
   // "invitation" or "verified_email". It must be listed in the developer
   // project's console.owner_admission.
   string method = 2;
-  // email names the person. Required for "invitation" and "verified_email";
+  // email names the human. Required for "invitation" and "verified_email";
   // for "existing_account" give it or user_id, not both.
   string email = 3;
   // user_id names a developer account, for "existing_account" only.
@@ -3678,7 +3911,7 @@ message AdminAppointProjectOwnerResponse {
   // member is set when an account became an owner at once
   // ("existing_account").
   ProjectMember member = 1;
-  // pending is set when the appointment waits on the person ("invitation",
+  // pending is set when the appointment waits on the human ("invitation",
   // "verified_email").
   PendingProjectOwner pending = 2;
   // email_sent reports whether an invitation's email was handed to the
@@ -3693,7 +3926,7 @@ message AdminListProjectMembersRequest {
 message AdminListProjectMembersResponse {
   // members are the project's console members, oldest first.
   repeated ProjectMember members = 1;
-  // pending are the appointments still waiting on a person, oldest first.
+  // pending are the appointments still waiting on a human, oldest first.
   repeated PendingProjectOwner pending = 2;
 }
 
@@ -3963,12 +4196,12 @@ message GetManagedChildAuthorizationRequest {
 }
 
 message GetManagedChildAuthorizationResponse {
-  // True only for an active minor with a live edge to an active person with a known adult age band as
-  // guardian in this project. Missing, revoked, inactive, and adult targets
-  // all return false, as do unknown age bands and disabled age gating.
-  // No account profile or credentials are disclosed.
-  // JSON omits authorized when false; only an explicit true authorizes access.
-  // This is a point-in-time check, not a reusable authorization token.
+  // True only for an active minor with a live edge to an active human with a
+  // known adult age band as guardian in this project. Missing, revoked,
+  // inactive, and adult targets all return false, as do unknown age bands and
+  // disabled age gating. No account profile or credentials are disclosed. JSON
+  // omits authorized when false; only an explicit true authorizes access. This
+  // is a point-in-time check, not a reusable authorization token.
   bool authorized = 1;
 }
 
@@ -3992,9 +4225,10 @@ message ClassifiedAccount {
 }
 
 message ClassifyAccountsResponse {
-  // One result per input, in the same order. Missing, foreign-project, unknown-age,
-  // non-person and inactive accounts are denied. No profile fields are returned.
-  // This is a live point-in-time read, not a token; errors must fail closed.
+  // One result per input, in the same order. Missing, foreign-project,
+  // unknown-age, non-human and inactive accounts are denied. No profile fields
+  // are returned. This is a live point-in-time read, not a token; errors must
+  // fail closed.
   repeated ClassifiedAccount accounts = 1;
 }
 
@@ -4068,13 +4302,13 @@ message MatchTenantMemberPhonesRequest {
 message MatchTenantMemberPhonesResponse {
   // user_ids are the accounts, in ascending order, that are members of the
   // tenant and whose VERIFIED phone number hashes to one of the request's
-  // hashes. A member is one who may act in the tenant: an active membership
-  // of a claimed tenant, where one through the email's domain counts only
-  // while that email is verified and on a domain the tenant has verified,
-  // as ListMyTenants applies it; a suspended or latent tenant has none. The
-  // account must be an active person's (not anonymous, not an agent). An
-  // account whose number is unverified, or that has none, never matches,
-  // and the response does not say which hash matched which account.
+  // hashes. A member is one who may act in the tenant: an active membership of
+  // a claimed tenant, where one through the email's domain counts only while
+  // that email is verified and on a domain the tenant has verified, as
+  // ListMyTenants applies it; a suspended or latent tenant has none. The
+  // account must be an active human's (not anonymous, not a non-human
+  // identity). An account whose number is unverified, or that has none, never
+  // matches, and the response does not say which hash matched which account.
   repeated string user_ids = 1;
 }
 
@@ -4300,7 +4534,7 @@ message OAuthClientRegistration {
   // HTTPS, or literal 127.0.0.1 / [::1] HTTP. Only a loopback port may vary.
   repeated string redirect_uris = 2;
   repeated OAuthResourceBounds resources = 3;
-  // authorization_code is required; refresh_token and agent_machine are optional. These bounds
+  // authorization_code is required; refresh_token is optional. These bounds
   // do not advertise or enable either protocol flow.
   repeated string grant_types = 4;
   bool disabled = 5;
@@ -4346,16 +4580,16 @@ message ListOAuthClientsResponse {
   // Pass the last returned client_id as after_client_id; an empty page ends listing.
 }
 
-enum AgentAuthorizationDecision {
-  AGENT_AUTHORIZATION_DECISION_UNSPECIFIED = 0;
-  AGENT_AUTHORIZATION_DECISION_APPROVE = 1;
-  AGENT_AUTHORIZATION_DECISION_DENY = 2;
+enum NonHumanIdentityAuthorizationDecision {
+  NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_UNSPECIFIED = 0;
+  NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_APPROVE = 1;
+  NON_HUMAN_IDENTITY_AUTHORIZATION_DECISION_DENY = 2;
 }
-message GetAgentAuthorizationRequest {
+message GetNonHumanIdentityAuthorizationRequest {
   string request_id = 1;
-  int32 agent_offset = 2; // Bounded owner-choice pages; zero starts listing.
+  int32 non_human_identity_offset = 2; // Bounded owner-choice pages; zero starts listing.
 }
-message GetAgentAuthorizationResponse {
+message GetNonHumanIdentityAuthorizationResponse {
   string request_id = 1;
   int64 revision = 2;
   string client_id = 3;
@@ -4365,21 +4599,23 @@ message GetAgentAuthorizationResponse {
   string product = 7;
   int64 request_expires_at_ms = 8;
   int64 grant_expires_at_ms = 9;
-  repeated User agents = 10;
-  int32 next_agent_offset = 11; // -1 ends the choices.
+  repeated User non_human_identities = 10;
+  int32 next_non_human_identity_offset = 11; // -1 ends the choices.
 }
-message DecideAgentAuthorizationRequest {
+message DecideNonHumanIdentityAuthorizationRequest {
   string request_id = 1;
   int64 expected_revision = 2;
-  AgentAuthorizationDecision decision = 3;
-  string agent_user_id = 4; // Only a currently owned active agent may be selected.
+  NonHumanIdentityAuthorizationDecision decision = 3;
+  string non_human_identity_id = 4; // Only a currently owned active non-human identity may be selected.
 }
-message DecideAgentAuthorizationResponse {
+message DecideNonHumanIdentityAuthorizationResponse {
   string redirect_uri = 1; // Server-validated registered redirect with original state.
 }
-message AgentDelegation {
+message NonHumanIdentityDelegation {
+  reserved 10;
+  reserved "machine_id"; // Machine registration is removed (ADR-0025)
   string delegation_id = 1;
-  string agent_user_id = 2;
+  string non_human_identity_id = 2;
   string client_id = 3;
   string resource = 4;
   repeated string scopes = 5;
@@ -4387,155 +4623,19 @@ message AgentDelegation {
   int64 consented_at_ms = 7;
   int64 expires_at_ms = 8;
   int64 revoked_at_ms = 9; // Terminal; reactivation requires fresh consent.
-  string machine_id = 10; // Empty for browser OAuth grants; durable grants expire only on revocation.
 }
-message ListAgentDelegationsRequest {
+message ListNonHumanIdentityDelegationsRequest {
   string after_delegation_id = 1;
   int32 limit = 2; // 1..100; zero selects 50.
 }
-message ListAgentDelegationsResponse {
-  repeated AgentDelegation delegations = 1;
+message ListNonHumanIdentityDelegationsResponse {
+  repeated NonHumanIdentityDelegation delegations = 1;
   string next_cursor = 2; // Empty ends listing.
 }
-message RevokeAgentDelegationRequest {
+message RevokeNonHumanIdentityDelegationRequest {
   string delegation_id = 1;
 }
-message RevokeAgentDelegationResponse {}
-
-// Durable machine authority is separate from a human browser session. Omission
-// of selection on registration selects all current and future owned agents;
-// resources still enforce their own current activation and service permissions.
-message AgentMachineSelection {
-  bool all_agents = 1;
-  repeated string agent_user_ids = 2;
-  repeated string excluded_agent_user_ids = 3;
-}
-message AgentMachine {
-  string machine_id = 1;
-  string owner_user_id = 2;
-  string client_id = 3;
-  string resource = 4;
-  repeated string scopes = 5;
-  string product = 6;
-  string display_name = 7;
-  AgentMachineSelection selection = 8;
-  int64 created_at_ms = 9;
-  int64 revision = 10;
-  int64 revoked_at_ms = 11;
-  string engine_public_key = 12;
-}
-message RegisterAgentMachineRequest {
-  // Persist this id and the engine's locally generated Ed25519 key pair before
-  // sending. Identical retries recover the same result. Private keys never leave
-  // the machine; only the canonical lowercase hex public key is registered.
-  string machine_id = 1;
-  string client_id = 2;
-  string resource = 3;
-  repeated string scopes = 4;
-  string display_name = 5;
-  string engine_public_key = 6; // Ed25519 public key, 64 lowercase hex characters.
-  AgentMachineSelection selection = 7;
-}
-message RegisterAgentMachineResponse {
-  AgentMachine machine = 1;
-}
-message ListAgentMachinesRequest {
-  string after_machine_id = 1;
-  int32 limit = 2;
-}
-message ListAgentMachinesResponse {
-  repeated AgentMachine machines = 1;
-  string next_cursor = 2;
-}
-message SelectAgentMachineAgentsRequest {
-  string machine_id = 1;
-  int64 expected_revision = 2;
-  AgentMachineSelection selection = 3;
-}
-message SelectAgentMachineAgentsResponse {
-  AgentMachine machine = 1;
-}
-message RevokeAgentMachineRequest {
-  string machine_id = 1;
-}
-message RevokeAgentMachineResponse {}
-message ExchangeAgentMachineCredentialRequest {
-  string machine_id = 1;
-  // Signed by this agent's registered key, never the engine key. With
-  // non_human_identity_key_id, signed by that non-human identity key.
-  AgentMachineProof proof = 2;
-  string agent_user_id = 3;
-  // A key RegisterNonHumanIdentityKey returned. Set it alone, without
-  // machine_id or agent_user_id; the token then names the key's agent,
-  // external_id and labels, all read from the key, never from this request.
-  string non_human_identity_key_id = 4;
-}
-message ExchangeAgentMachineCredentialResponse {
-  string access_token = 1;
-  uint64 expires_in = 2;
-  string scope = 3;
-  string token_type = 4;
-}
-message ListAgentMachineAgentsRequest {
-  string machine_id = 1;
-  AgentMachineProof proof = 2;
-  int32 offset = 3;
-}
-message ListAgentMachineAgentsResponse {
-  repeated User agents = 1;
-  int32 next_offset = 2; // -1 ends listing, including filtered empty pages.
-}
-
-// A configured resource authenticates with its dedicated HTTP Basic credential
-// before any machine proof is examined. Introspect on every control request;
-// neither a public client ID, directory key nor human JWT substitutes for it.
-message IntrospectAgentMachineRequest {
-  string machine_id = 1;
-  AgentMachineProof proof = 2;
-}
-message IntrospectAgentMachineResponse {
-  bool active = 1;
-  AgentMachine machine = 2; // Present only for this resource's active connection.
-}
-
-enum AgentMachineOperation {
-  AGENT_MACHINE_OPERATION_UNSPECIFIED = 0;
-  AGENT_MACHINE_OPERATION_ENROLL_AGENT = 1;
-  AGENT_MACHINE_OPERATION_EXCHANGE_AGENT = 2;
-  AGENT_MACHINE_OPERATION_LIST_AGENTS = 3;
-  AGENT_MACHINE_OPERATION_INSPECT_MACHINE = 4;
-}
-message AgentMachineProof {
-  string challenge_id = 1;
-  // Ed25519 signature over the exact challenge message, or for an ECDSA P-256
-  // non-human identity key an ASN.1 DER ECDSA signature over its SHA-256
-  // digest.
-  bytes signature = 2;
-}
-message CreateAgentMachineChallengeRequest {
-  string machine_id = 1;
-  string agent_user_id = 2;
-  AgentMachineOperation operation = 3;
-  string agent_public_key = 4; // Enrollment only: 64 lowercase hex characters.
-  int32 offset = 5; // Roster only: binds the proof to this page.
-  // Exchange only, set alone with AGENT_MACHINE_OPERATION_EXCHANGE_AGENT: the
-  // challenge is for this non-human identity key instead of a machine's agent.
-  string non_human_identity_key_id = 6;
-}
-message CreateAgentMachineChallengeResponse {
-  string challenge_id = 1;
-  bytes message = 2; // Exact UTF-8 document to sign; includes issuer and project.
-  int64 expires_at_ms = 3;
-}
-message RegisterAgentMachineAgentKeyRequest {
-  string machine_id = 1;
-  string agent_user_id = 2;
-  string agent_public_key = 3;
-  AgentMachineProof proof = 4; // Signed by the registered engine key.
-}
-message RegisterAgentMachineAgentKeyResponse {
-  string delegation_id = 1;
-}
+message RevokeNonHumanIdentityDelegationResponse {}
 
 message GetProjectEmailDeliveryRequest {}
 
@@ -4574,27 +4674,12 @@ message VerifyReauthenticationResponse {
 }
 
 service IdentityService {
-  rpc CreateAgentMachineChallenge(CreateAgentMachineChallengeRequest) returns (CreateAgentMachineChallengeResponse);
-  rpc RegisterAgentMachineAgentKey(RegisterAgentMachineAgentKeyRequest) returns (RegisterAgentMachineAgentKeyResponse);
-  rpc IntrospectAgentMachine(IntrospectAgentMachineRequest) returns (IntrospectAgentMachineResponse);
-  // Creation and selection changes require a recently signed-in owning human.
-  // List/revoke require the owning human; agent tokens cannot manage machines.
-  // Exchange uses the agent key and list-agents uses the engine key, each
-  // proving possession through a single-use signed challenge. Neither uses a
-  // human bearer. Revocation and excluded/revoked children cannot auto-revive.
-  rpc RegisterAgentMachine(RegisterAgentMachineRequest) returns (RegisterAgentMachineResponse);
-  rpc ListAgentMachines(ListAgentMachinesRequest) returns (ListAgentMachinesResponse);
-  rpc SelectAgentMachineAgents(SelectAgentMachineAgentsRequest) returns (SelectAgentMachineAgentsResponse);
-  rpc RevokeAgentMachine(RevokeAgentMachineRequest) returns (RevokeAgentMachineResponse);
-  rpc ExchangeAgentMachineCredential(ExchangeAgentMachineCredentialRequest) returns (ExchangeAgentMachineCredentialResponse);
-  rpc ListAgentMachineAgents(ListAgentMachineAgentsRequest) returns (ListAgentMachineAgentsResponse);
-
   // OAuth-only human consent requires a live durable human SID and recent sign-in.
   // Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-  rpc GetAgentAuthorization(GetAgentAuthorizationRequest) returns (GetAgentAuthorizationResponse);
-  rpc DecideAgentAuthorization(DecideAgentAuthorizationRequest) returns (DecideAgentAuthorizationResponse);
-  rpc ListAgentDelegations(ListAgentDelegationsRequest) returns (ListAgentDelegationsResponse);
-  rpc RevokeAgentDelegation(RevokeAgentDelegationRequest) returns (RevokeAgentDelegationResponse);
+  rpc GetNonHumanIdentityAuthorization(GetNonHumanIdentityAuthorizationRequest) returns (GetNonHumanIdentityAuthorizationResponse);
+  rpc DecideNonHumanIdentityAuthorization(DecideNonHumanIdentityAuthorizationRequest) returns (DecideNonHumanIdentityAuthorizationResponse);
+  rpc ListNonHumanIdentityDelegations(ListNonHumanIdentityDelegationsRequest) returns (ListNonHumanIdentityDelegationsResponse);
+  rpc RevokeNonHumanIdentityDelegation(RevokeNonHumanIdentityDelegationRequest) returns (RevokeNonHumanIdentityDelegationResponse);
 
   // Same-project active human administrator required. No dynamic registration.
   rpc CreateOAuthClient(CreateOAuthClientRequest) returns (CreateOAuthClientResponse);
@@ -4760,24 +4845,154 @@ service IdentityService {
   rpc ReactivateManagedChildAccount(ReactivateManagedChildAccountRequest) returns (ReactivateManagedChildAccountResponse);
   rpc DeleteManagedChildAccount(DeleteManagedChildAccountRequest) returns (DeleteManagedChildAccountResponse);
 
-  // Agent accounts — non-human accounts a person owns. Each RPC is
-  // authorized for the agent's owner or a project admin, and answering a
-  // transfer for its recipient alone; any other caller gets the same
-  // PERMISSION_DENIED whether or not the agent exists. A transfer is an
-  // offer the recipient accepts or declines. An agent never signs in. Deactivating or deleting its owner makes it
-  // unusable at once (its sessions end), and every token issued to an agent
-  // checks the owner again. Off unless GATEWAY_AGENTS_ENABLED is set.
-  rpc CreateAgent(CreateAgentRequest) returns (CreateAgentResponse);
-  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
-  rpc UpdateAgent(UpdateAgentRequest) returns (UpdateAgentResponse);
-  rpc TransferAgent(TransferAgentRequest) returns (TransferAgentResponse);
-  rpc AcceptAgentTransfer(AcceptAgentTransferRequest) returns (AcceptAgentTransferResponse);
-  rpc DeclineAgentTransfer(DeclineAgentTransferRequest) returns (DeclineAgentTransferResponse);
-  rpc CancelAgentTransfer(CancelAgentTransferRequest) returns (CancelAgentTransferResponse);
-  rpc ListIncomingAgentTransfers(ListIncomingAgentTransfersRequest) returns (ListIncomingAgentTransfersResponse);
-  rpc DeactivateAgent(DeactivateAgentRequest) returns (DeactivateAgentResponse);
-  rpc ReactivateAgent(ReactivateAgentRequest) returns (ReactivateAgentResponse);
-  rpc DeleteAgent(DeleteAgentRequest) returns (DeleteAgentResponse);
+  // Non-human identities — non-human accounts a human owns. Each RPC is
+  // authorized for the non-human identity's owner or a project admin, and
+  // answering a transfer for its recipient alone; any other caller gets the
+  // same PERMISSION_DENIED whether or not the non-human identity exists. A
+  // transfer is an offer the recipient accepts or declines. A non-human
+  // identity signs in only with its own key. Its owner's standing does not
+  // decide its own: deleting the owner leaves it unowned, and the project
+  // suspends it once non_human_identities.orphan_grace_days pass. Off unless
+  // GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set.
+  rpc CreateNonHumanIdentity(CreateNonHumanIdentityRequest) returns (CreateNonHumanIdentityResponse);
+  rpc ListNonHumanIdentities(ListNonHumanIdentitiesRequest) returns (ListNonHumanIdentitiesResponse);
+  rpc UpdateNonHumanIdentity(UpdateNonHumanIdentityRequest) returns (UpdateNonHumanIdentityResponse);
+  rpc TransferNonHumanIdentity(TransferNonHumanIdentityRequest) returns (TransferNonHumanIdentityResponse);
+  rpc AcceptNonHumanIdentityTransfer(AcceptNonHumanIdentityTransferRequest) returns (AcceptNonHumanIdentityTransferResponse);
+  rpc DeclineNonHumanIdentityTransfer(DeclineNonHumanIdentityTransferRequest) returns (DeclineNonHumanIdentityTransferResponse);
+  rpc CancelNonHumanIdentityTransfer(CancelNonHumanIdentityTransferRequest) returns (CancelNonHumanIdentityTransferResponse);
+  rpc ListIncomingNonHumanIdentityTransfers(ListIncomingNonHumanIdentityTransfersRequest) returns (ListIncomingNonHumanIdentityTransfersResponse);
+  rpc DeactivateNonHumanIdentity(DeactivateNonHumanIdentityRequest) returns (DeactivateNonHumanIdentityResponse);
+  rpc ReactivateNonHumanIdentity(ReactivateNonHumanIdentityRequest) returns (ReactivateNonHumanIdentityResponse);
+  rpc DeleteNonHumanIdentity(DeleteNonHumanIdentityRequest) returns (DeleteNonHumanIdentityResponse);
+
+  // ── Non-human identities: keys, sign-in and controls ──
+  //
+  // Served only while GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is on. "Someone
+  // with authority over the identity" is its owner, a project admin, or the
+  // operator (the admin secret, or a platform admin); every such call is
+  // refused alike, PERMISSION_DENIED, for anyone else, whether the id names a
+  // non-human identity, a human or nothing. A non-human identity never has
+  // authority over another: it creates none, owns none, accepts no transfer
+  // and adds or revokes no key but by rotating its own.
+
+  // Adds a key the identity will sign in with: the one approval a human
+  // gives. For someone with authority over the identity. A human caller
+  // needs what registering any lasting authority needs, and more: a sign-in
+  // within the project's enrollment_reauth_max_age_seconds, a session the
+  // server still holds, a second factor proved on that session, and no
+  // recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
+  // `second_factor_required`, `recovery_hold`): one of those is missing.
+  // INVALID_ARGUMENT: a blank name, a key that is not a DER
+  // SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
+  // project's limits. FAILED_PRECONDITION: the identity already has two
+  // keys that work, or is not active. ALREADY_EXISTS: the project already
+  // holds that public key. The owner is emailed when someone else adds it.
+  rpc AddNonHumanIdentityKey(AddNonHumanIdentityKeyRequest) returns (AddNonHumanIdentityKeyResponse);
+  // Lists an identity's keys, for someone with authority over it.
+  rpc ListNonHumanIdentityKeys(ListNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Revokes a key at once, for someone with authority over the identity.
+  // Sessions the key opened end with it. A key that has already stopped
+  // keeps its time and reason. NOT_FOUND: the identity has no such key.
+  rpc RevokeNonHumanIdentityKey(RevokeNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
+  // Adds the identity's next key on the word of a key it holds now, and
+  // brings that key's expiry forward to the project's
+  // rotation_overlap_hours from now. The caller presents nothing but the
+  // assertion. Allowed once in 24 hours, only while the project's
+  // self_rotation is on, and never past two keys that work. The owner is
+  // emailed. UNAUTHENTICATED, with one message for every cause, as for
+  // SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
+  // identity rotated in the last 24 hours, or it already has two keys.
+  rpc RotateNonHumanIdentityKey(RotateNonHumanIdentityKeyRequest) returns (RotateNonHumanIdentityKeyResponse);
+  // Signs a non-human identity in: it presents nothing but an assertion
+  // signed with one of its keys, and receives an access token and a
+  // session. The project is resolved as for a human's sign-in and must be
+  // the assertion's. The session lives under the project's session policy.
+  // UNAUTHENTICATED, with one message for every cause: an assertion that is
+  // malformed, of another type or algorithm, signed by another key, for
+  // another audience, outside its time window, longer than 60 seconds or
+  // already used; a key that is unknown, revoked or expired; an identity
+  // that is not active; a network it may not sign in from; a tenant it is
+  // not an active member of. The audit log records which.
+  // RESOURCE_EXHAUSTED: too many attempts for the identity or from the
+  // address.
+  rpc SignInNonHumanIdentity(SignInNonHumanIdentityRequest) returns (SignInNonHumanIdentityResponse);
+  // Extends a live session and returns a new access token for it, on a new
+  // assertion that names the session in sid. It is checked as a sign-in is,
+  // and the session must be within the project's idle and absolute limits.
+  // UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that
+  // has ended or is not the identity's.
+  rpc RenewNonHumanIdentitySession(RenewNonHumanIdentitySessionRequest) returns (RenewNonHumanIdentitySessionResponse);
+  // Lists an identity's live sessions, for someone with authority over it.
+  // The identity lists its own with ListMySessions.
+  rpc ListNonHumanIdentitySessions(ListNonHumanIdentitySessionsRequest) returns (ListNonHumanIdentitySessionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Ends one of an identity's sessions, or all of them, for someone with
+  // authority over it. The identity ends its own with Logout, RevokeSession
+  // and RevokeAllSessions.
+  rpc RevokeNonHumanIdentitySessions(RevokeNonHumanIdentitySessionsRequest) returns (RevokeNonHumanIdentitySessionsResponse);
+  // Sets an identity's project role, for someone with authority over it.
+  // Nobody gives a role above their own, and "admin" is refused unless the
+  // project's allow_admin_roles is on. PERMISSION_DENIED: either of those.
+  rpc SetNonHumanIdentityRole(SetNonHumanIdentityRoleRequest) returns (SetNonHumanIdentityRoleResponse);
+  // Sets the networks an identity may sign in from, for someone with
+  // authority over it. INVALID_ARGUMENT: more than 32 entries, or one that
+  // is not a canonical CIDR.
+  rpc SetNonHumanIdentityAllowedNetworks(SetNonHumanIdentityAllowedNetworksRequest) returns (SetNonHumanIdentityAllowedNetworksResponse);
+  // Suspends many non-human identities at once and ends their sessions.
+  // project: a project admin or the operator. owner_user_id: that human, a
+  // project admin or the operator. tenant_id: an owner or admin of that
+  // tenant, a project admin or the operator; it suspends the identities'
+  // membership of the tenant, not the identities. Each is reactivated one
+  // by one, as any suspended account or member is.
+  rpc SuspendNonHumanIdentities(SuspendNonHumanIdentitiesRequest) returns (SuspendNonHumanIdentitiesResponse);
+  // Adds a non-human identity of the project to a tenant by its id, as a
+  // member, for an owner or admin of the tenant. There is no invitation: it
+  // has no mailbox to accept one from. Its role is then set as a human
+  // member's is; an owner or admin role is refused unless the project's
+  // allow_admin_roles is on.
+  rpc AddNonHumanIdentityTenantMember(AddNonHumanIdentityTenantMemberRequest) returns (AddNonHumanIdentityTenantMemberResponse);
+
+  // ── Non-human identities: the operator's calls ──
+  //
+  // Operator-only, authorized like the other Admin* calls: the admin secret,
+  // or a platform admin's access token (ADR-0023), whose writes need a recent
+  // sign-in. Each names its project and runs the same rules as the project's
+  // own call it wraps, with the operator in place of the owner or project
+  // admin; each record names the platform admin, or "operator" for the
+  // secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
+  // needs a sign-in within the project's enrollment_reauth_max_age_seconds.
+  // An id that names no non-human identity of the project is NOT_FOUND.
+  rpc AdminCreateNonHumanIdentity(AdminCreateNonHumanIdentityRequest) returns (AdminCreateNonHumanIdentityResponse);
+  rpc AdminListNonHumanIdentities(AdminListNonHumanIdentitiesRequest) returns (AdminListNonHumanIdentitiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminGetNonHumanIdentity(AdminGetNonHumanIdentityRequest) returns (AdminGetNonHumanIdentityResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminUpdateNonHumanIdentity(AdminUpdateNonHumanIdentityRequest) returns (AdminUpdateNonHumanIdentityResponse);
+  rpc AdminDeactivateNonHumanIdentity(AdminDeactivateNonHumanIdentityRequest) returns (AdminDeactivateNonHumanIdentityResponse);
+  rpc AdminReactivateNonHumanIdentity(AdminReactivateNonHumanIdentityRequest) returns (AdminReactivateNonHumanIdentityResponse);
+  rpc AdminDeleteNonHumanIdentity(AdminDeleteNonHumanIdentityRequest) returns (AdminDeleteNonHumanIdentityResponse);
+  // Offers the identity to another owner, or, for an identity whose owner
+  // was deleted, gives it to them at once.
+  rpc AdminTransferNonHumanIdentity(AdminTransferNonHumanIdentityRequest) returns (AdminTransferNonHumanIdentityResponse);
+  rpc AdminAddNonHumanIdentityKey(AdminAddNonHumanIdentityKeyRequest) returns (AdminAddNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentityKeys(AdminListNonHumanIdentityKeysRequest) returns (AdminListNonHumanIdentityKeysResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminRevokeNonHumanIdentityKey(AdminRevokeNonHumanIdentityKeyRequest) returns (AdminRevokeNonHumanIdentityKeyResponse);
+  rpc AdminListNonHumanIdentitySessions(AdminListNonHumanIdentitySessionsRequest) returns (AdminListNonHumanIdentitySessionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminRevokeNonHumanIdentitySessions(AdminRevokeNonHumanIdentitySessionsRequest) returns (AdminRevokeNonHumanIdentitySessionsResponse);
+  rpc AdminSetNonHumanIdentityRole(AdminSetNonHumanIdentityRoleRequest) returns (AdminSetNonHumanIdentityRoleResponse);
+  rpc AdminSetNonHumanIdentityAllowedNetworks(AdminSetNonHumanIdentityAllowedNetworksRequest) returns (AdminSetNonHumanIdentityAllowedNetworksResponse);
+  rpc AdminSuspendNonHumanIdentities(AdminSuspendNonHumanIdentitiesRequest) returns (AdminSuspendNonHumanIdentitiesResponse);
+  rpc AdminAddNonHumanIdentityTenantMember(AdminAddNonHumanIdentityTenantMemberRequest) returns (AdminAddNonHumanIdentityTenantMemberResponse);
 
   // Admin help (replaces self-serve ForgotPassword)
   rpc RequestAdminHelp(RequestAdminHelpRequest) returns (RequestAdminHelpResponse);
@@ -4860,7 +5075,7 @@ service IdentityService {
   rpc VerifyDomain(VerifyDomainRequest) returns (VerifyDomainResponse);
   rpc ListTenantDomains(ListTenantDomainsRequest) returns (ListTenantDomainsResponse);
   // SetDomainJoin turns joining by one of the tenant's domains on or off
-  // (Domain.allow_join): while it is on and the domain is verified, a person
+  // (Domain.allow_join): while it is on and the domain is verified, a human
   // whose verified email is on the domain may join the tenant with
   // JoinTenantByDomain. An owner or admin of the domain's tenant only, so
   // PERMISSION_DENIED for anyone else and while the tenant is suspended; an
@@ -4979,7 +5194,7 @@ service IdentityService {
   // must be an active owner or admin of a tenant that is not suspended
   // (PERMISSION_DENIED otherwise), and may name themselves to leave. The
   // tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-  // not a member is a no-op. A removal is audited and recorded: the person
+  // not a member is a no-op. A removal is audited and recorded: the human
   // cannot join the tenant again by their email's domain (JoinTenantByDomain
   // is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
   // membership from another source lets them back in, such as an invitation
@@ -5011,7 +5226,7 @@ service IdentityService {
   // and a user_id that is not an active or suspended member is NOT_FOUND. A
   // membership through the email's domain whose email is not on a domain
   // the tenant has verified when it is restored ends instead (status
-  // "inactive"); the person comes back as any former member does, through
+  // "inactive"); the human comes back as any former member does, through
   // an invitation or, once their email is on a domain that lets people
   // join, JoinTenantByDomain. Restoring an active member returns the
   // membership unchanged and records nothing; a restore is audited. An
@@ -5028,7 +5243,7 @@ service IdentityService {
   // anyone while the tenant is suspended). A user_id that is not an active
   // member of the tenant is NOT_FOUND, as is a member only through their
   // email's domain once the tenant no longer verifies it; one whose account
-  // is not an active, signed-up person's with a verified email is
+  // is not an active, signed-up human's with a verified email is
   // FAILED_PRECONDITION, as an owner sends the tenant's invitations. The
   // transfer is audited. It is not idempotent: once it succeeds the caller
   // is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to
@@ -5047,7 +5262,7 @@ service IdentityService {
   // member only through their email's domain once the tenant no longer
   // verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
   // a transfer; for a promotion to admin of an account that is not an
-  // active, signed-up person's with a verified email, as an admin sends the
+  // active, signed-up human's with a verified email, as an admin sends the
   // tenant's invitations; and for a change that would leave the tenant with
   // no active owner or admin, such as the last admin of a tenant with no
   // owner stepping down. Naming the caller is allowed, so an admin can step
@@ -5079,7 +5294,7 @@ service IdentityService {
   // longer trust: it signs the account out everywhere, ends its outstanding
   // reset, sign-in and verification links, clears its password, passkeys,
   // linked providers, recovery emails, two-step methods, backup codes and
-  // phone, deactivates its agents, and sends a new set-up link to
+  // phone, and sends a new set-up link to
   // delivery_address with the member's current role. The membership is
   // unchanged. Notices go to every address the account had. The caller must
   // be an active owner or admin of the managing tenant, a tenant that is not
@@ -5096,11 +5311,11 @@ service IdentityService {
   // Unimplemented.
   rpc ResetManagedAccount(ResetManagedAccountRequest) returns (ResetManagedAccountResponse);
 
-  // Self-service tenants. Authenticated and project-scoped. CreateTenant
-  // makes a claimed tenant with the caller as its owner, in one transaction;
-  // it is FAILED_PRECONDITION unless the project's config sets
-  // tenants.self_service, and until the caller has verified their email,
-  // PERMISSION_DENIED for an anonymous, agent, merged or inactive account,
+  // Self-service tenants. Authenticated and project-scoped. CreateTenant makes
+  // a claimed tenant with the caller as its owner, in one transaction; it is
+  // FAILED_PRECONDITION unless the project's config sets tenants.self_service,
+  // and until the caller has verified their email, PERMISSION_DENIED for an
+  // anonymous, non-human identity, merged or inactive account,
   // INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
   // characters, not valid UTF-8 or carrying control or format characters, and
   // RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -5111,11 +5326,11 @@ service IdentityService {
   // the native gRPC registration does not apply it. It carries no idempotency
   // key: a retry after a lost response creates a second tenant, so reconcile
   // with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-  // may act in within this project (see ListMyTenantsResponse).
-  // RefreshToken's tenant_id selects one of them for the access token when
-  // the server has tenant selection on and the tenant's login policy admits
-  // the session. Available only on the postgres control-plane driver; the
-  // memory and SQLite drivers return Unimplemented.
+  // may act in within this project (see ListMyTenantsResponse). RefreshToken's
+  // tenant_id selects one of them for the access token when the server has
+  // tenant selection on and the tenant's login policy admits the session.
+  // Available only on the postgres control-plane driver; the memory and SQLite
+  // drivers return Unimplemented.
   rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
   rpc ListMyTenants(ListMyTenantsRequest) returns (ListMyTenantsResponse);
 
@@ -5146,15 +5361,14 @@ service IdentityService {
   // PERMISSION_DENIED, with a message saying so, until an owner or admin
   // restores them.
   //
-  // Errors: PERMISSION_DENIED for an anonymous, agent, merged or inactive
-  // account, for a caller removed from or suspended in the tenant, and for
-  // every tenant the domain does not let the caller join (one that has not
-  // verified it, has joining off, or is suspended or latent), an unknown
+  // Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or
+  // inactive account, for a caller removed from or suspended in the tenant,
+  // and for every tenant the domain does not let the caller join (one that has
+  // not verified it, has joining off, or is suspended or latent), an unknown
   // tenant included, so the call reveals nothing about other tenants;
   // FAILED_PRECONDITION until the caller has verified their email;
   // INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-  // control-plane driver; the memory and SQLite drivers return
-  // Unimplemented.
+  // control-plane driver; the memory and SQLite drivers return Unimplemented.
   rpc JoinTenantByDomain(JoinTenantByDomainRequest) returns (JoinTenantByDomainResponse);
 
   // Admin user management (caller must have role=admin). Enforced in the
@@ -5163,7 +5377,9 @@ service IdentityService {
   // MergeUsers is the admin form of MergeAccounts: merge other_user_id into
   // survivor_user_id, no password asked. Admin only. Neither account may be
   // the admin's own (FAILED_PRECONDITION): an admin merges another account
-  // into theirs with MergeAccounts.
+  // into theirs with MergeAccounts. Neither account may be a non-human
+  // identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+  // call it (PERMISSION_DENIED), whatever role it holds.
   rpc MergeUsers(MergeUsersRequest) returns (MergeUsersResponse);
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse);
   rpc DeactivateUser(DeactivateUserRequest) returns (DeactivateUserResponse);
@@ -5219,8 +5435,8 @@ service IdentityService {
   // tenant. A tenant_operator credential only appoints a tenant's first
   // governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
   // for a latent tenant, for an account that may not own a tenant (not an
-  // active, signed-up person with a verified email), and while any owner or
-  // admin who is a person can sign in and holds an active membership. When
+  // active, signed-up human with a verified email), and while any owner or
+  // admin who is a human can sign in and holds an active membership. When
   // user_id already is such an owner or admin at the role asked for, it
   // returns that membership unchanged and records nothing, so a retry is
   // safe. INVALID_ARGUMENT for a blank id or any other role.
@@ -5229,14 +5445,14 @@ service IdentityService {
   // "member", source "added"), whether or not the tenant has owners and
   // admins of its own. user_id must be an account of project_id (else
   // NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for
-  // a latent tenant). A person who already holds an active membership of the
+  // a latent tenant). A human who already holds an active membership of the
   // tenant, of any role and source, keeps it unchanged: it is returned and
   // nothing is recorded, before the account is judged, so the call never
   // lowers a role and a retry gets the first answer; one through the email's
   // domain stays bound to the domain. Anyone else must be an active,
-  // signed-up person with a verified email (else FAILED_PRECONDITION). A
+  // signed-up human with a verified email (else FAILED_PRECONDITION). A
   // membership that has ended becomes an active member one.
-  // FAILED_PRECONDITION for a person whose membership the tenant suspended,
+  // FAILED_PRECONDITION for a human whose membership the tenant suspended,
   // or whom its owners or admins removed: the operator does not override
   // them. Records tenant_member_added with the operator's IP address and
   // user agent when it writes. Operator-only, authorized like
@@ -5292,7 +5508,7 @@ service IdentityService {
   // each replica's cached status expires; a host that verifies tokens
   // itself sees the suspension only when the token expires, unless it
   // checks the tenant's status too. Its admins can no longer administer
-  // it, and the agent grants and machines of its members, in any
+  // it, and the non-human identity grants of its members, in any
   // membership status, and of the accounts on its verified domains and its
   // primary domain are revoked. Its domains, members and
   // invitations are kept. Its login policy keeps governing the sign-ins
@@ -5313,7 +5529,7 @@ service IdentityService {
   // identity's HTTP chain accepts the tokens that chose it within
   // GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login
   // policy governed it throughout. Like any change of a tenant's status, a
-  // restore revokes again the agent grants and machines of the same members
+  // restore revokes again the non-human identity grants of the same members
   // and accounts, including any connected while it was suspended, and brings
   // back none the suspension revoked.
   //
@@ -5331,7 +5547,7 @@ service IdentityService {
   // credential's holder answers for the tenants it makes.
   rpc AdminRestoreTenant(AdminRestoreTenantRequest) returns (AdminRestoreTenantResponse);
   // AdminRecoverTenantOwnership appoints an owner to a tenant nobody can
-  // govern: no owner or admin of it is a person who both can sign in and
+  // govern: no owner or admin of it is a human who both can sign in and
   // holds an active membership. An account deleted, deactivated or merged
   // away cannot sign in, and a suspended membership is not active. While
   // such an owner or admin remains it is FAILED_PRECONDITION: an owner
@@ -5341,7 +5557,7 @@ service IdentityService {
   // with an active membership, it returns that membership unchanged and
   // records nothing, before judging the account, so a retry gets the first
   // answer. Otherwise user_id must be an account of the project (else
-  // NOT_FOUND) that is an active, signed-up person's with a verified email
+  // NOT_FOUND) that is an active, signed-up human's with a verified email
   // (else FAILED_PRECONDITION); a membership it holds, a suspended one
   // included, becomes an active owner one and keeps a source other than the
   // domain's, and lifting a suspension is audited as a restore when it
@@ -5366,7 +5582,7 @@ service IdentityService {
   // admitted only when, read from the store on every call:
   //   - the request resolves to the staff project (send the staff project's
   //     publishable key in X-Project-Key, or use its auth domain);
-  //   - the account is an active person with a verified email, not managed by
+  //   - the account is an active human with a verified email, not managed by
   //     a tenant, and holds a grant;
   //   - the token's session exists, is not revoked, and was opened by a
   //     sign-in that proved a second factor (a TOTP or recovery code, or a
@@ -5385,7 +5601,7 @@ service IdentityService {
   // login.allowed_methods that exclude every method their account has).
   //
   // AdminGrantPlatformAdmin grants user_id, an account of the staff project
-  // that is an active person with a verified email (NOT_FOUND for an account
+  // that is an active human with a verified email (NOT_FOUND for an account
   // of any other project, INVALID_ARGUMENT for one that is not eligible).
   // Idempotent: granted is false when the account already held a grant.
   // FAILED_PRECONDITION when no staff project is configured.
@@ -5469,23 +5685,22 @@ service IdentityService {
   // INVALID_ARGUMENT for a cursor that does not decode.
   rpc AdminListProjects(AdminListProjectsRequest) returns (AdminListProjectsResponse);
 
-  // Project console (ADR-0022, ADR-0023). The people who own a project
-  // manage it with these RPCs. The caller is an account of the server's
-  // developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization
-  // header carries its access token, the request must resolve to that
-  // project (the console page sends its publishable key in X-Project-Key),
-  // and no admin secret is involved. Served only while
-  // GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane
-  // driver: UNIMPLEMENTED otherwise. Every one of them answers
-  // UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of
-  // another project, for an account that is not an active person (an agent,
-  // an anonymous or managed account, one that is deactivated), and for a
-  // session a recovery hold binds; FAILED_PRECONDITION (email verification
-  // required) until the caller has verified their email. What the console
-  // allows beyond that is the console section of the developer project's
-  // config, read on every call. A caller whose verified email an operator
-  // left a project for (AdminAppointProjectOwner, "verified_email") becomes
-  // its owner on their next call to any of them.
+  // Project console (ADR-0022, ADR-0023). The people who own a project manage
+  // it with these RPCs. The caller is an account of the server's developer
+  // project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries
+  // its access token, the request must resolve to that project (the console
+  // page sends its publishable key in X-Project-Key), and no admin secret is
+  // involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the
+  // postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them
+  // answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token
+  // of another project, for an account that is not an active human (a
+  // non-human identity, an anonymous or managed account, one that is
+  // deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION
+  // (email verification required) until the caller has verified their email.
+  // What the console allows beyond that is the console section of the
+  // developer project's config, read on every call. A caller whose verified
+  // email an operator left a project for (AdminAppointProjectOwner,
+  // "verified_email") becomes its owner on their next call to any of them.
   //
   // CreateProject creates a project the caller owns, with one publishable
   // credential, and records project_created. The project starts with no
@@ -5525,7 +5740,8 @@ service IdentityService {
   // an account of the project; PERMISSION_DENIED (`managed_account`) for an
   // account a tenant manages.
   //
-  // ListProjectUsers pages through the project's accounts, agents left out.
+  // ListProjectUsers pages through the project's accounts, non-human
+  // identities left out.
   rpc ListProjectUsers(ListProjectUsersRequest) returns (ListProjectUsersResponse);
   // GetProjectUser reads one account of the project.
   rpc GetProjectUser(GetProjectUserRequest) returns (GetProjectUserResponse);
@@ -5547,17 +5763,90 @@ service IdentityService {
   // DeleteProjectUser removes an account and everything it owns, for good
   // (action "delete", which a server lists only by choice; user_deleted).
   rpc DeleteProjectUser(DeleteProjectUserRequest) returns (DeleteProjectUserResponse);
-  // SendProjectUserPasswordReset has the server mail the account its
-  // password reset link, as the account's own request for one would (action
-  // "send_password_reset"; admin_reset_password). The caller sets no
-  // password and is handed no token. FAILED_PRECONDITION for an account
-  // with no email address or with no sign-in of its own (an agent, an
-  // anonymous account), and when the server or the project sends no mail.
+  // SendProjectUserPasswordReset has the server mail the account its password
+  // reset link, as the account's own request for one would (action
+  // "send_password_reset"; admin_reset_password). The caller sets no password
+  // and is handed no token. FAILED_PRECONDITION for an account with no email
+  // address or with no sign-in of its own (a non-human identity, an anonymous
+  // account), and when the server or the project sends no mail.
   rpc SendProjectUserPasswordReset(SendProjectUserPasswordResetRequest) returns (SendProjectUserPasswordResetResponse);
   // SetProjectUserRole sets the role an account holds in the project (action
   // "set_role"; user_role_changed). INVALID_ARGUMENT for a role that is not
-  // admin, member or guest, and for an agent account.
+  // admin, member or guest, and for a non-human identity.
   rpc SetProjectUserRole(SetProjectUserRoleRequest) returns (SetProjectUserRoleResponse);
+
+  // A project's members manage its non-human identities with the sixteen
+  // RPCs below, through the same service methods, and the same
+  // authorization chokepoint, as the identity's owner and the operator. Each
+  // names a project and is refused as GetProjectSettings is for one the
+  // caller is not a member of; a member acts as a project admin, so an id
+  // that is not a non-human identity of that project is NOT_FOUND. The
+  // three that read need nothing more. The thirteen that act are each
+  // refused with FAILED_PRECONDITION unless their action is listed in the
+  // developer project's console.owner_non_human_identity_actions
+  // (`owner_action_disabled`), and unless the caller signed in within
+  // console.reauthentication_max_age_seconds (`reauthentication_required`).
+  // Each records its event in the audit log of the project acted on, with
+  // the console account as actor. UNIMPLEMENTED unless the identity service
+  // is wired; FAILED_PRECONDITION when non-human identities are off.
+  //
+  // ListProjectNonHumanIdentities pages through the project's non-human
+  // identities, people left out.
+  rpc ListProjectNonHumanIdentities(ListProjectNonHumanIdentitiesRequest) returns (ListProjectNonHumanIdentitiesResponse);
+  // GetProjectNonHumanIdentity reads one identity of the project.
+  rpc GetProjectNonHumanIdentity(GetProjectNonHumanIdentityRequest) returns (GetProjectNonHumanIdentityResponse);
+  // CreateProjectNonHumanIdentity creates an identity owned by an active
+  // human of the project (action "create"). request.owner_user_id is
+  // required. A retry key (client_request_id) is scoped to the project, and
+  // shared with the operator's and with every other member's: use a random
+  // one.
+  rpc CreateProjectNonHumanIdentity(CreateProjectNonHumanIdentityRequest) returns (CreateProjectNonHumanIdentityResponse);
+  // UpdateProjectNonHumanIdentity replaces an identity's name and avatar
+  // (action "update").
+  rpc UpdateProjectNonHumanIdentity(UpdateProjectNonHumanIdentityRequest) returns (UpdateProjectNonHumanIdentityResponse);
+  // DeactivateProjectNonHumanIdentity suspends an identity and ends its
+  // sessions (action "deactivate").
+  rpc DeactivateProjectNonHumanIdentity(DeactivateProjectNonHumanIdentityRequest) returns (DeactivateProjectNonHumanIdentityResponse);
+  // ReactivateProjectNonHumanIdentity sets a suspended identity back to
+  // active (action "reactivate").
+  rpc ReactivateProjectNonHumanIdentity(ReactivateProjectNonHumanIdentityRequest) returns (ReactivateProjectNonHumanIdentityResponse);
+  // DeleteProjectNonHumanIdentity erases an identity for good (action
+  // "delete", which a server lists only by choice).
+  rpc DeleteProjectNonHumanIdentity(DeleteProjectNonHumanIdentityRequest) returns (DeleteProjectNonHumanIdentityResponse);
+  // TransferProjectNonHumanIdentity offers an identity to another human of
+  // the project, or gives an orphan to one at once (action "transfer").
+  rpc TransferProjectNonHumanIdentity(TransferProjectNonHumanIdentityRequest) returns (TransferProjectNonHumanIdentityResponse);
+  // AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
+  // the one approval a human gives. On top of the checks every action has,
+  // the console session must have proved a second factor and the sign-in
+  // must be within the stricter of the console's window and the project's
+  // non_human_identities.enrollment_reauth_max_age_seconds
+  // (`reauthentication_required`, `second_factor_required`). The identity's
+  // owner is emailed that someone else added the key.
+  rpc AddProjectNonHumanIdentityKey(AddProjectNonHumanIdentityKeyRequest) returns (AddProjectNonHumanIdentityKeyResponse);
+  // ListProjectNonHumanIdentityKeys lists an identity's keys.
+  rpc ListProjectNonHumanIdentityKeys(ListProjectNonHumanIdentityKeysRequest) returns (ListProjectNonHumanIdentityKeysResponse);
+  // RevokeProjectNonHumanIdentityKey revokes one key at once (action
+  // "revoke_key").
+  rpc RevokeProjectNonHumanIdentityKey(RevokeProjectNonHumanIdentityKeyRequest) returns (RevokeProjectNonHumanIdentityKeyResponse);
+  // ListProjectNonHumanIdentitySessions lists an identity's live sessions.
+  rpc ListProjectNonHumanIdentitySessions(ListProjectNonHumanIdentitySessionsRequest) returns (ListProjectNonHumanIdentitySessionsResponse);
+  // RevokeProjectNonHumanIdentitySessions ends one session, or all of an
+  // identity's when session_id is empty (action "revoke_sessions").
+  rpc RevokeProjectNonHumanIdentitySessions(RevokeProjectNonHumanIdentitySessionsRequest) returns (RevokeProjectNonHumanIdentitySessionsResponse);
+  // SetProjectNonHumanIdentityRole sets an identity's project role (action
+  // "set_role"). Nobody gives a role above their own: "admin" needs the
+  // project's non_human_identities.allow_admin_roles.
+  rpc SetProjectNonHumanIdentityRole(SetProjectNonHumanIdentityRoleRequest) returns (SetProjectNonHumanIdentityRoleResponse);
+  // SetProjectNonHumanIdentityAllowedNetworks confines the networks an
+  // identity may sign in, renew and rotate from (action
+  // "set_allowed_networks"); none lets it call from anywhere.
+  rpc SetProjectNonHumanIdentityAllowedNetworks(SetProjectNonHumanIdentityAllowedNetworksRequest) returns (SetProjectNonHumanIdentityAllowedNetworksResponse);
+  // SuspendProjectNonHumanIdentities is the kill switch: it suspends every
+  // identity of the project, or the ones one owner owns, and ends their
+  // sessions (action "suspend_all"). A tenant scope is INVALID_ARGUMENT:
+  // a tenant's memberships are not the console's to cut.
+  rpc SuspendProjectNonHumanIdentities(SuspendProjectNonHumanIdentitiesRequest) returns (SuspendProjectNonHumanIdentitiesResponse);
 
   // Project members. An operator decides who manages a project in the
   // console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED
@@ -5570,7 +5859,7 @@ service IdentityService {
   // lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does
   // not.
   //   - "existing_account" makes a developer account an owner at once
-  //     (project_owner_appointed). The account must be an active person with
+  //     (project_owner_appointed). The account must be an active human with
   //     a verified email that no tenant manages: FAILED_PRECONDITION
   //     (`ineligible_project_owner`) otherwise, NOT_FOUND for no such
   //     account.
@@ -5594,7 +5883,7 @@ service IdentityService {
   // that was waiting.
   rpc AdminAppointProjectOwner(AdminAppointProjectOwnerRequest) returns (AdminAppointProjectOwnerResponse);
   // AdminListProjectMembers lists a project's console members and the
-  // appointments still waiting on a person.
+  // appointments still waiting on a human.
   rpc AdminListProjectMembers(AdminListProjectMembersRequest) returns (AdminListProjectMembersResponse);
   // AdminRemoveProjectMember ends a membership, or withdraws a pending
   // appointment, whose invitation link then stops working
@@ -5674,7 +5963,7 @@ service IdentityService {
   // "retry-after" response metadata.
   rpc LookupUsers(LookupUsersRequest) returns (LookupUsersResponse);
   // MatchTenantMemberPhones matches a service's phone-number hashes (a
-  // person's contacts, say) against the members of one tenant and returns
+  // human's contacts, say) against the members of one tenant and returns
   // the members whose verified number is among them. Like LookupUsers it is
   // called by a service, never an end user: a user's access token does not
   // authorize it, only a directory_reader project credential in the
@@ -5711,255 +6000,432 @@ service IdentityService {
   }
 }
 
-// ─── Non-human identity keys (machine credential) ───────────────────
+// ─── Non-human identities: keys, sign-in and controls ───────────────
 
-// A non-human identity is an identity that is not a person; in this service
-// it is an agent account. A non-human identity key is a key registered for
-// one agent, which its holder exchanges for the agent's access tokens. A
-// person signed in to the project approves it:
-// CreateNonHumanIdentityKeyApproval records, under that person's session, a
-// single-use approval for the agent and a set of labels. A provisioning
-// service then registers, with that approval, the public half of a key pair;
-// whoever holds the private half proves it through
-// CreateAgentMachineChallenge and ExchangeAgentMachineCredential
-// (non_human_identity_key_id) and receives a short access token for the
-// agent whose act.sub is the person who approved it.
+// A non-human identity is an account that is not a human's: a service, a
+// job, an automation. It has an owner, a human of the same project who
+// answers for it, and it signs in by itself with a key of its own. A human
+// with authority over it approves that key once (AddNonHumanIdentityKey);
+// from then on it is an identity like any other, with its own sessions,
+// status, role and memberships, and its tokens do not depend on its owner's
+// sign-in or standing.
 //
-// external_id and labels are the provisioning service's own values: identity
-// stores them and repeats them in the key's tokens, and cannot verify what
-// any of them stands for. external_id is its identifier for one
-// registration: the idempotency key, and the handle it revokes by. labels
-// say whatever else it has to say about the key.
+// Its only credentials are keys. Identity stores the public half; the
+// private half never leaves the identity's own runtime. It has no password,
+// no shared secret and no refresh token: every sign-in and every renewal is
+// a fresh signature.
 //
-// A key is bound to the agent's owner when the approval was given and to the
-// credential that registered it. It is exchanged for a token only while the
-// agent still has that owner, the owner and the person who approved are
-// admitted to the project as an agent's owner is on every other token an
-// agent gets (active, in standing in a tenant that manages the account,
-// email and identity verified where the deployment requires it, a date of
-// birth where the project does, and let in by the project's access mode and
-// deny list), and the registering credential is not revoked.
+// The assertion it signs is a JWT in compact form (a JWS). Its header:
+//
+//   alg  ES256 for an ECDSA P-256 key, the signature as R and S of 32 bytes
+//        each (RFC 7518 section 3.4), or EdDSA for an Ed25519 key
+//   kid  the key_id of the key that signs
+//   typ  non-human-identity-assertion+jwt to sign in or renew,
+//        non-human-identity-rotation+jwt to rotate
+//
+// Its claims:
+//
+//   iss, sub  the non-human identity's id, in both
+//   aud       one value, a string or an array of one: the issuer of
+//             identity's tokens, then "/projects/", then the id of the
+//             project the identity belongs to, exactly
+//   iat, exp  whole seconds; exp at most 60 seconds after iat
+//   jti       an id the identity has never used: 22 to 128 characters of
+//             A-Z, a-z, 0-9, "-" and "_", carrying at least 128 random bits
+//   tenant    sign-in only, optional: a tenant the identity is an active
+//             member of, to sign in to
+//   sid       renewal only: the session to renew
+//   new_key   rotation only: {"name", "alg", "public_key"}, the key to add,
+//             its public key as unpadded base64url of the DER
+//             SubjectPublicKeyInfo
+//
+// An nbf, when present, is honoured. The database's clock judges the
+// assertion: it is good from 10 seconds before its iat until its exp, and
+// its jti once. Sign a new assertion, with a new jti, for every call.
 enum KeyAlgorithm {
   KEY_ALGORITHM_UNSPECIFIED = 0;
-  // Refused by RegisterNonHumanIdentityKey: non-human identity keys are ECDSA
-  // P-256.
-  KEY_ALGORITHM_ED25519 = 1 [deprecated = true];
+  // Ed25519, signed as EdDSA.
+  KEY_ALGORITHM_ED25519 = 1;
+  // ECDSA over P-256 with SHA-256, signed as ES256.
   KEY_ALGORITHM_ECDSA_P256 = 2;
 }
 
-// NonHumanIdentityKeyRevocationReason says why a key stopped. A provisioning
-// service gives one of UNENROLLED, RETIRED, REMOVED and KEY_COMPROMISED to
-// RevokeNonHumanIdentityKey. Identity stores the reason and shows it with the
-// key; every reason stops the key in the same way.
+// NonHumanIdentityKeyRevocationReason says why a key stopped working.
 enum NonHumanIdentityKeyRevocationReason {
   NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNSPECIFIED = 0;
-  // The registration ended in the ordinary way: the agent no longer needs
-  // the key.
-  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_UNENROLLED = 1;
-  // Whatever held the key was taken out of service.
-  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_RETIRED = 2;
-  // The registration was removed for a reason the others do not name. Also
-  // the reason of a key a schema migration revoked because it could not say
-  // who approved it, who owned its agent or which credential registered it.
-  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REMOVED = 3;
-  // The provisioning service no longer trusts the key's holder to keep it
-  // private: the private key may have been exposed, or its holder no longer
-  // passes the provisioning service's own checks.
-  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_KEY_COMPROMISED = 4;
-  // Set by StopNonHumanIdentityKey: the agent's owner or a project admin
-  // stopped the key. RevokeNonHumanIdentityKey refuses it as a reason.
-  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED = 5;
+  // Someone with authority over the identity revoked it.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_REVOKED = 1;
+  // Revoked because its private half may have been exposed.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_COMPROMISED = 2;
+  // The key reached expires_at. Nothing is written when it does: revoked_at
+  // then reads expires_at.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_EXPIRED = 3;
+  // The identity's owner changed (an accepted transfer, an orphan's
+  // reassignment or an account merge). The owner who enrolled the key no
+  // longer answers for the identity, so the key stops with the change and the
+  // new owner enrolls its own. Only the server sets it.
+  NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_OWNER_CHANGED = 4;
 }
 
-message CreateNonHumanIdentityKeyApprovalRequest {
-  // agent_user_id is an active agent account of the caller's project that
-  // the caller owns, or any one when the caller is a project admin.
-  string agent_user_id = 1;
-  // labels are what the person approves the key for, in the provisioning
-  // service's own terms. The approval registers a key only when the
-  // registration carries every one of them with the same value. At most 8
-  // labels; a name is 1 to 32 characters of a-z, 0-9 and "_" that start with
-  // a letter, and a value is 1 to 128 characters of A-Z, a-z, 0-9, "-" and
-  // "_".
-  map<string, string> labels = 2;
-}
-
-message CreateNonHumanIdentityKeyApprovalResponse {
-  string approval_id = 1;
-  google.protobuf.Timestamp expires_at = 2;
-}
-
-message RegisterNonHumanIdentityKeyRequest {
-  // external_id is the provisioning service's identifier for this
-  // registration and its idempotency key: one key per external_id, for life.
-  // RevokeNonHumanIdentityKey names the key by it.
-  string external_id = 1;
-  // agent_user_id is an active agent account of the credential's project; it
-  // becomes the token's sub.
-  string agent_user_id = 2;
-  // labels are the provisioning service's values for the key, under the
-  // limits of an approval's labels. They include every label of the
-  // approval, and may add others. They are copied into every token the key
-  // is exchanged for.
-  map<string, string> labels = 3;
-  // public_key is a DER SubjectPublicKeyInfo of an ECDSA P-256 key.
-  bytes public_key = 5;
-  KeyAlgorithm algorithm = 6;
-  // approval_id is an approval of the credential's project for this agent,
-  // unexpired, not used by another external_id, and made while the agent had
-  // the owner it has now. Its person becomes the act.sub of every token the
-  // key is exchanged for.
-  string approval_id = 7;
-}
-
-message RegisterNonHumanIdentityKeyResponse {
-  string key_id = 1;
-}
-
-message RevokeNonHumanIdentityKeyRequest {
-  string external_id = 1;
-  NonHumanIdentityKeyRevocationReason reason = 2;
-  // deadline is when the key stops working, at most one hour after the call
-  // by the server's clock; unset or past means now. The server enforces it
-  // with no further call: from the deadline every challenge and exchange is
-  // refused, and a token issued after this call expires at the deadline at
-  // the latest. A token issued before this call keeps its own expiry, at most
-  // 300 seconds later. A later call can bring the deadline forward, never
-  // move it back.
-  google.protobuf.Timestamp deadline = 3;
-}
-
-message RevokeNonHumanIdentityKeyResponse {
-  // revoked_at is when the key stops working, after this call; unset when
-  // the external_id has no key.
-  google.protobuf.Timestamp revoked_at = 1;
-}
-
-// NonHumanIdentityKey is one registered key as the agent's owner or a project
-// admin sees it.
+// NonHumanIdentityKey is one public key a non-human identity signs with.
 message NonHumanIdentityKey {
   string key_id = 1;
-  string external_id = 2;
-  string agent_user_id = 3;
-  map<string, string> labels = 4;
-  // approved_by_user_id is the person whose approval the key was registered
-  // with: act.sub of every token the key is exchanged for.
-  string approved_by_user_id = 6;
-  // owner_user_id is the agent's owner when the approval was given. The key
-  // is exchanged for a token only while the agent still has this owner.
-  string owner_user_id = 7;
+  string non_human_identity_id = 2;
+  // name is a label a human chose for it: 1 to 64 characters.
+  string name = 3;
+  KeyAlgorithm algorithm = 4;
+  // public_key is the DER SubjectPublicKeyInfo.
+  bytes public_key = 5;
+  // fingerprint is the SHA-256 of public_key, as 64 lower-case hex
+  // characters.
+  string fingerprint = 6;
+  // created_by is the user who added the key, "operator" for a key the
+  // operator added, or the identity's own id for a key it rotated to.
+  string created_by = 7;
   google.protobuf.Timestamp created_at = 8;
-  // revoked_at is when the key stops working: past for a key that has
-  // stopped, ahead for one that is draining, unset while nothing revoked it.
-  google.protobuf.Timestamp revoked_at = 9;
+  // expires_at is when the key stops working if nothing ends it sooner. A
+  // rotation brings the previous key's forward.
+  google.protobuf.Timestamp expires_at = 9;
+  // last_used_at is the key's last accepted assertion; unset before its
+  // first.
+  google.protobuf.Timestamp last_used_at = 10;
+  // revoked_at is when the key stopped working; for a key that expired it
+  // is expires_at. Unset while the key works.
+  google.protobuf.Timestamp revoked_at = 11;
   // revocation_reason is set whenever revoked_at is.
-  NonHumanIdentityKeyRevocationReason revocation_reason = 10;
+  NonHumanIdentityKeyRevocationReason revocation_reason = 12;
+}
+
+message AddNonHumanIdentityKeyRequest {
+  string non_human_identity_id = 1;
+  string name = 2;
+  KeyAlgorithm algorithm = 3;
+  // public_key is the DER SubjectPublicKeyInfo of an ECDSA P-256 key, in
+  // its canonical encoding, or of an Ed25519 key.
+  bytes public_key = 4;
+  // expires_at is when the key stops working. Unset asks for the project's
+  // longest (non_human_identities.key_max_lifetime_days); otherwise it is
+  // at least an hour ahead and no later than that.
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message AddNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
 }
 
 message ListNonHumanIdentityKeysRequest {
-  // agent_user_id is an agent account of the caller's project that the
-  // caller owns, or any one when the caller is a project admin.
-  string agent_user_id = 1;
-  // after_key_id is the previous page's next_cursor; empty starts the list.
-  string after_key_id = 2;
-  // limit is at most 100; zero means 50.
-  int32 limit = 3;
+  string non_human_identity_id = 1;
 }
 
 message ListNonHumanIdentityKeysResponse {
-  // keys are the agent's non-human identity keys in key_id order. A revoked
-  // key stays listed until the sweeper deletes it, a year after it stopped.
+  // keys are the identity's keys, the ones that have stopped included until
+  // the sweeper deletes them, newest first.
   repeated NonHumanIdentityKey keys = 1;
-  // next_cursor is the last key_id of this page; empty when the page is.
-  string next_cursor = 2;
 }
 
-message StopNonHumanIdentityKeyRequest {
-  // agent_user_id is the agent account the key belongs to.
-  string agent_user_id = 1;
-  // key_id is a key_id ListNonHumanIdentityKeys returned for that agent.
+message RevokeNonHumanIdentityKeyRequest {
+  string non_human_identity_id = 1;
   string key_id = 2;
+  // reason is REVOKED or COMPROMISED; unspecified means REVOKED.
+  NonHumanIdentityKeyRevocationReason reason = 3;
 }
 
-message StopNonHumanIdentityKeyResponse {
-  // revoked_at is when the key stopped working: this call, or the earlier
-  // time something else stopped it.
-  google.protobuf.Timestamp revoked_at = 1;
+message RevokeNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
 }
 
-// NonHumanIdentityKeyService is served only while
-// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED is on, over Connect and HTTP. It
-// has two callers.
+message RotateNonHumanIdentityKeyRequest {
+  // assertion is a non-human-identity-rotation+jwt signed with a key the
+  // identity holds now, carrying the key to add in new_key.
+  string assertion = 1;
+}
+
+message RotateNonHumanIdentityKeyResponse {
+  // key is the key added.
+  NonHumanIdentityKey key = 1;
+  // previous_key is the key that signed, its expires_at brought forward.
+  NonHumanIdentityKey previous_key = 2;
+}
+
+message SignInNonHumanIdentityRequest {
+  // assertion is a non-human-identity-assertion+jwt with no sid.
+  string assertion = 1;
+}
+
+// NonHumanIdentitySessionToken is what a sign-in and a renewal return. There
+// is no refresh token: when the access token nears its end, renew with a new
+// assertion.
+message NonHumanIdentitySessionToken {
+  // access_token is an access token of the same profile as a human's, with
+  // kind "non_human".
+  string access_token = 1;
+  // expires_in is the access token's lifetime in seconds, as every token
+  // response's is.
+  int32 expires_in = 2;
+  // token_type is "Bearer".
+  string token_type = 3;
+  // session_id is the session the token belongs to: the sid to renew.
+  string session_id = 4;
+  // idle_expires_at is when the session ends unless it is renewed first.
+  google.protobuf.Timestamp idle_expires_at = 5;
+  // session_expires_at is when the session ends whatever happens; sign in
+  // again after it.
+  google.protobuf.Timestamp session_expires_at = 6;
+}
+
+message SignInNonHumanIdentityResponse {
+  NonHumanIdentitySessionToken token = 1;
+}
+
+message RenewNonHumanIdentitySessionRequest {
+  // assertion is a non-human-identity-assertion+jwt whose sid is the
+  // session to renew.
+  string assertion = 1;
+}
+
+message RenewNonHumanIdentitySessionResponse {
+  NonHumanIdentitySessionToken token = 1;
+}
+
+// NonHumanIdentitySession is one session of a non-human identity.
+message NonHumanIdentitySession {
+  string session_id = 1;
+  // key_id is the key that signed in.
+  string key_id = 2;
+  // tenant_id is the tenant it signed in to; empty for none.
+  string tenant_id = 3;
+  string ip_address = 4;
+  string user_agent = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp renewed_at = 7;
+  google.protobuf.Timestamp idle_expires_at = 8;
+  google.protobuf.Timestamp expires_at = 9;
+}
+
+message ListNonHumanIdentitySessionsRequest {
+  string non_human_identity_id = 1;
+}
+
+message ListNonHumanIdentitySessionsResponse {
+  // sessions are the identity's live sessions, newest first.
+  repeated NonHumanIdentitySession sessions = 1;
+}
+
+message RevokeNonHumanIdentitySessionsRequest {
+  string non_human_identity_id = 1;
+  // session_id is the one session to end; empty ends them all.
+  string session_id = 2;
+}
+
+message RevokeNonHumanIdentitySessionsResponse {
+  // revoked is how many sessions the call ended.
+  int32 revoked = 1;
+}
+
+message SetNonHumanIdentityRoleRequest {
+  string non_human_identity_id = 1;
+  // role is "member" or "admin".
+  string role = 2;
+}
+
+message SetNonHumanIdentityRoleResponse {
+  User non_human_identity = 1;
+}
+
+message SetNonHumanIdentityAllowedNetworksRequest {
+  string non_human_identity_id = 1;
+  // allowed_networks are up to 32 CIDRs, IPv4 or IPv6, in canonical form;
+  // empty lets it sign in from anywhere.
+  repeated string allowed_networks = 2;
+}
+
+message SetNonHumanIdentityAllowedNetworksResponse {
+  User non_human_identity = 1;
+}
+
+message SuspendNonHumanIdentitiesRequest {
+  oneof scope {
+    // project suspends every non-human identity of the caller's project.
+    bool project = 1;
+    // owner_user_id suspends every non-human identity that human owns.
+    string owner_user_id = 2;
+    // tenant_id suspends the membership of every non-human identity in
+    // that tenant.
+    string tenant_id = 3;
+  }
+  // reason is recorded with each suspension: up to 256 characters.
+  string reason = 4;
+}
+
+message SuspendNonHumanIdentitiesResponse {
+  // non_human_identity_ids are the identities the call suspended.
+  repeated string non_human_identity_ids = 1;
+}
+
+message AddNonHumanIdentityTenantMemberRequest {
+  string tenant_id = 1;
+  string non_human_identity_id = 2;
+}
+
+message AddNonHumanIdentityTenantMemberResponse {
+  TenantMembership membership = 1;
+}
+
+// ─── Non-human identities: the operator's calls ─────────────────────
 //
-// A provisioning service calls RegisterNonHumanIdentityKey and
-// RevokeNonHumanIdentityKey with a non_human_identity_key_provisioner project
-// credential ("<public id>.<secret>") in the
-// X-Non-Human-Identity-Key-Provisioner-Key header; the credential selects the
-// project. PERMISSION_DENIED: no valid credential of that kind. Revoking the
-// credential (AdminRevokeProjectCredential) stops every key it registered:
-// each is refused at its next challenge or exchange, and is not brought back
-// by another credential.
-//
-// A person signed in to the project calls CreateNonHumanIdentityKeyApproval,
-// ListNonHumanIdentityKeys and StopNonHumanIdentityKey, with their access
-// token in the Authorization header.
-service NonHumanIdentityKeyService {
-  // Records that the signed-in person approves a non-human identity key for
-  // the agent under the labels. The approval is single use:
-  // RegisterNonHumanIdentityKey consumes it for one external_id, and it
-  // expires after 24 hours unused. It records who owns the agent, and
-  // registers nothing once the agent has another owner. The key it registers
-  // outlasts the session, so the call needs what RegisterAgentMachine needs:
-  // a sign-in within the last five minutes, and a session the server still
-  // holds, read from the store on this call. UNAUTHENTICATED: no session.
-  // PERMISSION_DENIED: the caller is not an active person, or is neither the
-  // agent's owner nor a project admin, or agent_user_id is not an active
-  // agent account of the project; every such caller gets the same answer.
-  // INVALID_ARGUMENT: a blank or malformed agent_user_id, or labels outside
-  // their limits. FAILED_PRECONDITION (`reauthentication_required`): the
-  // sign-in is older than five minutes or the session has ended; sign in
-  // again. FAILED_PRECONDITION or PERMISSION_DENIED, as at sign-in: the
-  // project no longer admits the caller (an unverified email or identity, a
-  // missing date of birth, the access mode or the deny list).
-  // FAILED_PRECONDITION (`recovery_hold`, RecoveryHoldDetails): a session a
-  // recovery hold binds; UNAUTHENTICATED, too, for a session whose recovery
-  // email the account no longer holds.
-  rpc CreateNonHumanIdentityKeyApproval(CreateNonHumanIdentityKeyApprovalRequest) returns (CreateNonHumanIdentityKeyApprovalResponse);
-  // Registering an external_id again with the same agent, labels, key,
-  // algorithm and approval returns the same key_id, even after the approval
-  // expired. FAILED_PRECONDITION: the external_id already has a different
-  // registration or was revoked, with a key or before it had one, or the key
-  // is registered under another external_id. PERMISSION_DENIED: the
-  // approval_id is blank, unknown, expired, used by another external_id,
-  // names another agent or a label the registration does not carry, or was
-  // made before the agent changed owner; an approval_id is never
-  // INVALID_ARGUMENT. INVALID_ARGUMENT: a blank or malformed field, labels
-  // outside their limits, a key that is not a DER SubjectPublicKeyInfo of an
-  // ECDSA P-256 key, or an agent_user_id that is not an active agent account
-  // of the project.
-  rpc RegisterNonHumanIdentityKey(RegisterNonHumanIdentityKeyRequest) returns (RegisterNonHumanIdentityKeyResponse);
-  // Revoking an external_id whose key already stops at or before the
-  // deadline succeeds and changes nothing. Revoking an external_id that has
-  // no key ends it at once, whatever the deadline: a later
-  // RegisterNonHumanIdentityKey for it is FAILED_PRECONDITION.
-  // INVALID_ARGUMENT: a blank external_id, a reason that is unspecified or
-  // NON_HUMAN_IDENTITY_KEY_REVOCATION_REASON_STOPPED, or a deadline more than
-  // an hour away.
-  rpc RevokeNonHumanIdentityKey(RevokeNonHumanIdentityKeyRequest) returns (RevokeNonHumanIdentityKeyResponse);
-  // Lists an agent's non-human identity keys for the person responsible for
-  // it. As for every action on an agent, the caller must be an active person
-  // who owns the agent, or a project admin. UNAUTHENTICATED: no session.
-  // PERMISSION_DENIED: any other caller, with the same answer whether
-  // agent_user_id names an agent, a person or nothing. INVALID_ARGUMENT: a
-  // blank agent_user_id, a malformed after_key_id or a limit out of range.
-  // FAILED_PRECONDITION: the caller's account is not active.
-  rpc ListNonHumanIdentityKeys(ListNonHumanIdentityKeysRequest) returns (ListNonHumanIdentityKeysResponse);
-  // Stops one of an agent's non-human identity keys at once, for the callers
-  // ListNonHumanIdentityKeys serves and with its refusals. Every challenge and
-  // exchange is refused from this call; a token already issued keeps its own
-  // expiry, at most 300 seconds later. A key that has already stopped keeps
-  // its time, and one that is draining stops now. NOT_FOUND: the agent has no
-  // such key. A stopped key is never started again: approve and register a
-  // key under a new external_id.
-  rpc StopNonHumanIdentityKey(StopNonHumanIdentityKeyRequest) returns (StopNonHumanIdentityKeyResponse);
+// Each request names its project and carries the request of the project's
+// own call it wraps.
+
+message AdminCreateNonHumanIdentityRequest {
+  string project_id = 1;
+  // request.owner_user_id is required: the operator owns nothing.
+  CreateNonHumanIdentityRequest request = 2;
+}
+// AdminCreateNonHumanIdentityResponse is AdminCreateNonHumanIdentity's answer: what CreateNonHumanIdentityResponse carries.
+message AdminCreateNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AdminListNonHumanIdentitiesRequest {
+  string project_id = 1;
+  // request.owner_user_id is required.
+  ListNonHumanIdentitiesRequest request = 2;
+}
+// AdminListNonHumanIdentitiesResponse is AdminListNonHumanIdentities's answer: what ListNonHumanIdentitiesResponse carries.
+message AdminListNonHumanIdentitiesResponse {
+  repeated User non_human_identities = 1;
+}
+
+message AdminGetNonHumanIdentityRequest {
+  string project_id = 1;
+  string non_human_identity_id = 2;
+}
+
+message AdminGetNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AdminUpdateNonHumanIdentityRequest {
+  string project_id = 1;
+  UpdateNonHumanIdentityRequest request = 2;
+}
+// AdminUpdateNonHumanIdentityResponse is AdminUpdateNonHumanIdentity's answer: what UpdateNonHumanIdentityResponse carries.
+message AdminUpdateNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AdminDeactivateNonHumanIdentityRequest {
+  string project_id = 1;
+  DeactivateNonHumanIdentityRequest request = 2;
+}
+// AdminDeactivateNonHumanIdentityResponse is AdminDeactivateNonHumanIdentity's answer: what DeactivateNonHumanIdentityResponse carries.
+message AdminDeactivateNonHumanIdentityResponse {}
+
+message AdminReactivateNonHumanIdentityRequest {
+  string project_id = 1;
+  ReactivateNonHumanIdentityRequest request = 2;
+}
+// AdminReactivateNonHumanIdentityResponse is AdminReactivateNonHumanIdentity's answer: what ReactivateNonHumanIdentityResponse carries.
+message AdminReactivateNonHumanIdentityResponse {}
+
+message AdminDeleteNonHumanIdentityRequest {
+  string project_id = 1;
+  DeleteNonHumanIdentityRequest request = 2;
+}
+// AdminDeleteNonHumanIdentityResponse is AdminDeleteNonHumanIdentity's answer: what DeleteNonHumanIdentityResponse carries.
+message AdminDeleteNonHumanIdentityResponse {}
+
+message AdminTransferNonHumanIdentityRequest {
+  string project_id = 1;
+  TransferNonHumanIdentityRequest request = 2;
+}
+// AdminTransferNonHumanIdentityResponse is AdminTransferNonHumanIdentity's answer: what TransferNonHumanIdentityResponse carries.
+message AdminTransferNonHumanIdentityResponse {
+  User non_human_identity = 1;
+}
+
+message AdminAddNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  AddNonHumanIdentityKeyRequest request = 2;
+}
+// AdminAddNonHumanIdentityKeyResponse is AdminAddNonHumanIdentityKey's answer: what AddNonHumanIdentityKeyResponse carries.
+message AdminAddNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
+
+message AdminListNonHumanIdentityKeysRequest {
+  string project_id = 1;
+  ListNonHumanIdentityKeysRequest request = 2;
+}
+// AdminListNonHumanIdentityKeysResponse is AdminListNonHumanIdentityKeys's answer: what ListNonHumanIdentityKeysResponse carries.
+message AdminListNonHumanIdentityKeysResponse {
+  // keys are the identity's keys, the ones that have stopped included until
+  // the sweeper deletes them, newest first.
+  repeated NonHumanIdentityKey keys = 1;
+}
+
+message AdminRevokeNonHumanIdentityKeyRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentityKeyRequest request = 2;
+}
+// AdminRevokeNonHumanIdentityKeyResponse is AdminRevokeNonHumanIdentityKey's answer: what RevokeNonHumanIdentityKeyResponse carries.
+message AdminRevokeNonHumanIdentityKeyResponse {
+  NonHumanIdentityKey key = 1;
+}
+
+message AdminListNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  ListNonHumanIdentitySessionsRequest request = 2;
+}
+// AdminListNonHumanIdentitySessionsResponse is AdminListNonHumanIdentitySessions's answer: what ListNonHumanIdentitySessionsResponse carries.
+message AdminListNonHumanIdentitySessionsResponse {
+  // sessions are the identity's live sessions, newest first.
+  repeated NonHumanIdentitySession sessions = 1;
+}
+
+message AdminRevokeNonHumanIdentitySessionsRequest {
+  string project_id = 1;
+  RevokeNonHumanIdentitySessionsRequest request = 2;
+}
+// AdminRevokeNonHumanIdentitySessionsResponse is AdminRevokeNonHumanIdentitySessions's answer: what RevokeNonHumanIdentitySessionsResponse carries.
+message AdminRevokeNonHumanIdentitySessionsResponse {
+  // revoked is how many sessions the call ended.
+  int32 revoked = 1;
+}
+
+message AdminSetNonHumanIdentityRoleRequest {
+  string project_id = 1;
+  SetNonHumanIdentityRoleRequest request = 2;
+}
+// AdminSetNonHumanIdentityRoleResponse is AdminSetNonHumanIdentityRole's answer: what SetNonHumanIdentityRoleResponse carries.
+message AdminSetNonHumanIdentityRoleResponse {
+  User non_human_identity = 1;
+}
+
+message AdminSetNonHumanIdentityAllowedNetworksRequest {
+  string project_id = 1;
+  SetNonHumanIdentityAllowedNetworksRequest request = 2;
+}
+// AdminSetNonHumanIdentityAllowedNetworksResponse is AdminSetNonHumanIdentityAllowedNetworks's answer: what SetNonHumanIdentityAllowedNetworksResponse carries.
+message AdminSetNonHumanIdentityAllowedNetworksResponse {
+  User non_human_identity = 1;
+}
+
+message AdminSuspendNonHumanIdentitiesRequest {
+  string project_id = 1;
+  SuspendNonHumanIdentitiesRequest request = 2;
+}
+// AdminSuspendNonHumanIdentitiesResponse is AdminSuspendNonHumanIdentities's answer: what SuspendNonHumanIdentitiesResponse carries.
+message AdminSuspendNonHumanIdentitiesResponse {
+  // non_human_identity_ids are the identities the call suspended.
+  repeated string non_human_identity_ids = 1;
+}
+
+message AdminAddNonHumanIdentityTenantMemberRequest {
+  string project_id = 1;
+  AddNonHumanIdentityTenantMemberRequest request = 2;
+}
+// AdminAddNonHumanIdentityTenantMemberResponse is AdminAddNonHumanIdentityTenantMember's answer: what AddNonHumanIdentityTenantMemberResponse carries.
+message AdminAddNonHumanIdentityTenantMemberResponse {
+  TenantMembership membership = 1;
 }

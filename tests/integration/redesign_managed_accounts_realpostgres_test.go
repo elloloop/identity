@@ -168,7 +168,7 @@ func setUp(h *RedesignHarness, token, password string) (*identitypb.SignUpWithTe
 // TestRedesign_ManagedAccounts_CreateReadSetUpAndList drives a managed
 // account's life against a real Postgres: an owner creates it on the
 // tenant's verified domain and its set-up link goes to the delivery address;
-// the link describes the account; a resend replaces the link; the person sets
+// the link describes the account; a resend replaces the link; the human sets
 // a password with the current link only, which activates the account, joins
 // the tenant and signs in; the used link no longer names the account and is
 // accepted again only by its own account; and the member list and the
@@ -299,7 +299,7 @@ func TestRedesign_ManagedAccounts_CreateReadSetUpAndList(t *testing.T) {
 }
 
 // TestRedesign_ManagedAccounts_CreateRefusals: an address on a domain the
-// tenant has not verified, one a person's account holds, an owner's account
+// tenant has not verified, one a human's account holds, an owner's account
 // asked by an admin, and an address on the project's own account domain are
 // each refused, creating nothing.
 func TestRedesign_ManagedAccounts_CreateRefusals(t *testing.T) {
@@ -318,14 +318,17 @@ func TestRedesign_ManagedAccounts_CreateRefusals(t *testing.T) {
 
 	signupBranded(t, h, "carol@"+mt.domain)
 	_, err = createManaged(mt.owner, "carol", mt.domain, "Carol", delivery, service.RoleMember)
-	requireManagedRefusal(t, "an address a person's account holds", err,
+	requireManagedRefusal(t, "an address a human's account holds", err,
 		connect.CodeAlreadyExists, identitypb.ManagedAccountRefusal_MANAGED_ACCOUNT_REFUSAL_ADDRESS_UNAVAILABLE)
 	if a := accountAt(t, h, "carol@"+mt.domain); a == nil || a.ManagedByTenantID != "" {
-		t.Fatalf("the person's account changed: %+v", a)
+		t.Fatalf("the human's account changed: %+v", a)
 	}
 
-	if _, err := createManaged(mt.admin, "dave", mt.domain, "Dave", delivery, service.RoleOwner); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("an admin creating an owner = %v, want PermissionDenied", err)
+	// No set-up gives ownership, whoever asks: it moves only by transfer.
+	for _, caller := range []*ownerCaller{&mt.admin, &mt.owner} {
+		if _, err := createManaged(*caller, "dave", mt.domain, "Dave", delivery, service.RoleOwner); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("creating an owner = %v, want InvalidArgument", err)
+		}
 	}
 	if accountAt(t, h, "dave@"+mt.domain) != nil {
 		t.Fatal("an admin created an owner's account")

@@ -32,7 +32,7 @@ func TestAuthTime_QrHandoffIsNotASignIn(t *testing.T) {
 
 	init, err := svc.InitiateQrLogin(ctx, "Pixel 8", "agent", "203.0.113.10")
 	require.NoError(t, err)
-	_, err = svc.ApproveQrLogin(ctx, init.SessionID, true, user.ID, SessionSignIn{}, "", "ApproverAgent")
+	_, err = svc.ApproveQrLogin(ctx, init.SessionID, true, user.ID, SessionSignIn{}, "", "ApproverNonHumanIdentity")
 	require.NoError(t, err)
 	res, err := svc.PollQrLogin(ctx, init.SessionID, init.PollSecret, "203.0.113.10", "agent")
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestAuthTime_UnanchoredRefreshHasNone(t *testing.T) {
 }
 
 // A row anchored before migration 0056 has a session start but no sign-in's
-// time on record: its refreshes carry no auth_time until the person signs in
+// time on record: its refreshes carry no auth_time until the human signs in
 // again, which is what every refreshed token did before the migration.
 func TestAuthTime_LegacyAnchoredRowHasNone(t *testing.T) {
 	repo := newFakeRepo()

@@ -85,10 +85,10 @@ func (s *ManagedChildAuthorizationService) check(ctx context.Context, repo Repos
 			guardian = user
 		}
 	}
-	if child == nil || guardian == nil || childID == guardianID || !isActivePerson(child) || !isActivePerson(guardian) {
+	if child == nil || guardian == nil || childID == guardianID || !isActiveHuman(child) || !isActiveHuman(guardian) {
 		return false, nil
 	}
 	now := s.auth.nowFunc()
 	childBand := s.auth.determinerForUser(ctx, child).Determine(child.DateOfBirthMs, now)
-	return childBand.IsMinor && s.auth.isKnownAdultPerson(ctx, guardian), nil
+	return childBand.IsMinor && s.auth.isKnownAdultHuman(ctx, guardian), nil
 }

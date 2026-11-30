@@ -1,8 +1,10 @@
 package connect
 
 import (
+	"context"
 	"encoding/json"
 	"math"
+	"time"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/internal/service"
@@ -68,6 +70,7 @@ func userToProto(u *service.User) *identitypb.User {
 		Kind:                   userKindToProto(u),
 		OwnerUserId:            u.OwnerUserID,
 		PendingOwnerUserId:     u.PendingOwnerUserID,
+		EffectiveRole:          u.EffectiveRole,
 	}
 	if u.DateOfBirthMs != nil {
 		pb.DateOfBirthMs = *u.DateOfBirthMs
@@ -78,16 +81,48 @@ func userToProto(u *service.User) *identitypb.User {
 	if !u.UpdatedAt.IsZero() {
 		pb.UpdatedAt = timestamppb.New(u.UpdatedAt)
 	}
+	// A human always acts with its role; a non-human identity's effective
+	// role depends on its project and is set where it is described
+	// (service.DescribeUsers).
+	if pb.EffectiveRole == "" && !u.IsNonHumanIdentity() {
+		pb.EffectiveRole = u.Role
+	}
+	if state := u.NonHumanIdentityState; state != nil {
+		pb.AllowedNetworks = state.AllowedNetworks
+		pb.UnownedSince = optionalTimestamp(state.UnownedSinceMs)
+		pb.LastActiveAt = optionalTimestamp(state.LastActiveAtMs)
+	}
 	return pb
 }
 
-// userKindToProto reports an account's kind. Every account that is not an
-// agent is a person, including a row written before kinds existed.
-func userKindToProto(u *service.User) identitypb.UserKind {
-	if u.IsAgent() {
-		return identitypb.UserKind_USER_KIND_AGENT
+// userToProtoIn is userToProto of u as it acts in ctx's project, its
+// effective role set (service.DescribeUsers).
+func userToProtoIn(ctx context.Context, u *service.User) *identitypb.User {
+	service.DescribeUsers(ctx, u)
+	return userToProto(u)
+}
+
+// usersToProtoIn is usersToProto of users as they act in ctx's project.
+func usersToProtoIn(ctx context.Context, users []*service.User) []*identitypb.User {
+	service.DescribeUsers(ctx, users...)
+	return usersToProto(users)
+}
+
+// optionalTimestamp is ms as a timestamp, unset for zero.
+func optionalTimestamp(ms int64) *timestamppb.Timestamp {
+	if ms == 0 {
+		return nil
 	}
-	return identitypb.UserKind_USER_KIND_PERSON
+	return timestamppb.New(time.UnixMilli(ms))
+}
+
+// userKindToProto reports an account's kind. Every account that is not a
+// non-human identity is a human, including a row written before kinds existed.
+func userKindToProto(u *service.User) identitypb.UserKind {
+	if u.IsNonHumanIdentity() {
+		return identitypb.UserKind_USER_KIND_NON_HUMAN
+	}
+	return identitypb.UserKind_USER_KIND_HUMAN
 }
 
 func userStatusToProto(s string) identitypb.UserStatus {
@@ -106,6 +141,19 @@ func userStatusToProto(s string) identitypb.UserStatus {
 		return identitypb.UserStatus_USER_STATUS_PENDING_DELETION
 	default:
 		return identitypb.UserStatus_USER_STATUS_UNSPECIFIED
+	}
+}
+
+// protoToUserKinds is the kinds a ListUsers request asks for; unspecified is
+// people only, the listing's default.
+func protoToUserKinds(k identitypb.UserKindFilter) service.UserKinds {
+	switch k {
+	case identitypb.UserKindFilter_USER_KIND_FILTER_NON_HUMAN:
+		return service.UserKindsNonHuman
+	case identitypb.UserKindFilter_USER_KIND_FILTER_ALL:
+		return service.UserKindsAll
+	default:
+		return service.UserKindsHuman
 	}
 }
 

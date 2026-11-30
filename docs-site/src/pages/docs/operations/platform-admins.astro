@@ -11,7 +11,7 @@ import { Code } from "astro-expressive-code/components";
     deployment. They accept the admin secret, and they accept the access token
     of a <strong>platform admin</strong>: an account of the host's staff
     project that has been granted the right to act as the operator. A host can
-    build its own admin UI on these RPCs, with each person signed in as
+    build its own admin UI on these RPCs, with each human signed in as
     themselves, and never put the admin secret in a browser.
   </p>
 
@@ -64,7 +64,7 @@ curl -s $API/CreateFirstPlatformAdmin -H "X-Admin-Secret: $SECRET" \\
   <p>A platform admin's token is admitted only when, read from the store on that call:</p>
   <ul>
     <li>the request resolves to the staff project;</li>
-    <li>the account is an active person with a verified email, not managed by a tenant, and holds a grant;</li>
+    <li>the account is an active human with a verified email, not managed by a tenant, and holds a grant;</li>
     <li>the token's session exists, is not revoked, and was opened by a sign-in that proved a second factor (a TOTP or recovery code, or a passkey with user verification), never by a recovery email;</li>
     <li>for a change, that sign-in is recent enough.</li>
   </ul>
@@ -88,7 +88,7 @@ curl -s $API/CreateFirstPlatformAdmin -H "X-Admin-Secret: $SECRET" \\
   <p>
     <code>AdminGrantPlatformAdmin</code>, <code>AdminRevokePlatformAdmin</code>
     and <code>AdminListPlatformAdmins</code> take either credential. A grant can
-    only be given to an active, verified person of the staff project; an
+    only be given to an active, verified human of the staff project; an
     account of any other project is <code>NOT_FOUND</code>. Grants and
     revocations are audited with the granting platform admin as actor.
   </p>

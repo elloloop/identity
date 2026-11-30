@@ -293,7 +293,7 @@ func TestTenantInvitationDecisionLogs_Accept(t *testing.T) {
 			f.svc.logger = logger
 			caller, token := tc.setup(f)
 
-			_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), caller, token)
+			_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), caller, SessionSignIn{}, token)
 			require.Error(t, err)
 			want := map[string]any{"project_id": mTestProject, "user_id": caller, "reason": tc.reason}
 			if !tc.noIDs {
@@ -315,7 +315,7 @@ func TestTenantInvitationDecisionLogs_Accept(t *testing.T) {
 		f.users.put(mTestProject, mInviteeID, mInvitee)
 		token := f.seed("inv-1", InvitationStatusPending, time.Hour)
 
-		_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, token)
+		_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, token)
 		require.NoError(t, err)
 		require.Equal(t, map[string]any{
 			"project_id": mTestProject, "tenant_id": mTestTenant, "invitation_id": "inv-1", "user_id": mInviteeID,
@@ -332,7 +332,7 @@ func TestTenantInvitationDecisionLogs_Accept(t *testing.T) {
 		f.seedMember(mTestProject, mTestTenant, mInviteeID, RoleOwner)
 		token := f.seed("inv-1", InvitationStatusPending, time.Hour)
 
-		_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, token)
+		_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, token)
 		require.NoError(t, err)
 		line := decisionLine(t, logs, "tenant_invitation_accepted")
 		require.Equal(t, RoleOwner, line["role"], "an owner accepting an admin invitation stays the owner")

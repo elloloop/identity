@@ -167,7 +167,7 @@ func TestAuditEvent_RoundTripsUnderRequestProject(t *testing.T) {
 	svc.audit.Log(ctxA, audit.EventPasswordChanged, audit.WithActor(adminID))
 
 	// Read back from project A: the event must be present.
-	eventsA, _, err := svc.ListAuditEvents(ctxA, adminID, "", "", 0, 0, "", 0)
+	eventsA, _, err := svc.ListAuditEvents(ctxA, adminID, AuditEventFilter{}, "", 0)
 	if err != nil {
 		t.Fatalf("ListAuditEvents(A): %v", err)
 	}
@@ -180,7 +180,7 @@ func TestAuditEvent_RoundTripsUnderRequestProject(t *testing.T) {
 
 	// Read from project B: the event must NOT leak across the project boundary.
 	ctxB := WithProjectScope(context.Background(), &ProjectScope{ProjectID: projB})
-	eventsB, _, err := svc.ListAuditEvents(ctxB, adminID, "", "", 0, 0, "", 0)
+	eventsB, _, err := svc.ListAuditEvents(ctxB, adminID, AuditEventFilter{}, "", 0)
 	if err != nil {
 		t.Fatalf("ListAuditEvents(B): %v", err)
 	}

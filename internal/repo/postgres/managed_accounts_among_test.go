@@ -91,13 +91,29 @@ func TestInvitationStore_OnlyAnOwnerRevokesAnOwnersLink(t *testing.T) {
 	admin := f.account(ctx, t, "admin@acme.com")
 	f.grant(ctx, t, admin, service.RoleAdmin)
 
-	owners, err := store.CreateManagedSetup(ctx, f.annSetup("own", "own@example.net", f.other, service.RoleOwner, service.InvitationLimits{}, 0))
+	// An owner's link is a managed owner's reset link: no link makes an
+	// owner, so the owner is set up as a member and made one by an
+	// operator's upsert, then reset.
+	setUp, err := store.CreateManagedSetup(ctx, f.annSetup("own", "own@example.net", f.other, service.RoleMember, service.InvitationLimits{}, 0))
 	require.NoError(t, err)
+	_, err = store.CompleteManagedSetup(ctx, service.ManagedSetupCompletion{ProjectID: f.projectID, InvitationID: setUp.Invitation.ID, TokenHash: setUp.Invitation.TokenHash, PasswordHash: "hash-of-chosen-password"})
+	require.NoError(t, err)
+	_, err = f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: setUp.User.ID,
+		Source: service.MembershipSourceInvited, Role: service.RoleOwner, Status: service.MembershipStatusActive,
+	})
+	require.NoError(t, err)
+	owners, err := f.ms.ResetManaged(ctx, service.ManagedReset{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: setUp.User.ID, By: f.other, DeliveryEmail: "own@example.net",
+		TokenHash: "own-reset-link", ExpiresAtMs: time.Now().Add(time.Hour).UnixMilli(), Limits: generousLimits(),
+	})
+	require.NoError(t, err)
+	require.Equal(t, service.RoleOwner, owners.Invitation.Role)
 	_, err = store.RevokeManagedSetup(ctx, f.projectID, f.tenantID, owners.Invitation.ID, admin)
 	require.ErrorIs(t, err, service.ErrPermissionDenied, "an admin revoking an owner's link")
 	revoked, err := store.RevokeManagedSetup(ctx, f.projectID, f.tenantID, owners.Invitation.ID, f.other)
 	require.NoError(t, err, "an owner revokes it")
-	require.NotNil(t, revoked.DeletedUser)
+	require.Nil(t, revoked.DeletedUser, "an account that was set up is kept")
 
 	members, err := store.CreateManagedSetup(ctx, f.annSetup("mem", "mem@example.net", admin, service.RoleMember, service.InvitationLimits{}, 0))
 	require.NoError(t, err)

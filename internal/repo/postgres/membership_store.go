@@ -33,13 +33,13 @@ func NewMembershipStore(r *pgRepository) *MembershipStore {
 }
 
 const membershipColumns = `
-	id, project_id, tenant_id, user_id, source, role, status,
+	id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 	created_at_ms, updated_at_ms`
 
 func scanMembership(row pgx.Row) (*service.TenantMembership, error) {
 	var m service.TenantMembership
 	if err := row.Scan(
-		&m.ID, &m.ProjectID, &m.TenantID, &m.UserID, &m.Source, &m.Role, &m.Status,
+		&m.ID, &m.ProjectID, &m.TenantID, &m.UserID, &m.Source, &m.Role, &m.RoleGrantedBy, &m.Status,
 		&m.CreatedAtMs, &m.UpdatedAtMs,
 	); err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func scanMembership(row pgx.Row) (*service.TenantMembership, error) {
 // UpsertMembership inserts or, on a (project, tenant, user) conflict,
 // updates source/role/status in place (keeping id + created_at_ms) and
 // stamps updated_at_ms. A membership from any source but the email's
-// domain is a decision about the person, so it also deletes their removal
+// domain is a decision about the human, so it also deletes their removal
 // record (clearRemoval). Returns the surviving row id.
 func (s *MembershipStore) UpsertMembership(ctx context.Context, m *service.TenantMembership) (string, error) {
 	if m == nil {
@@ -84,14 +84,15 @@ func (s *MembershipStore) UpsertMembership(ctx context.Context, m *service.Tenan
 	}
 	const q = `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
 		ON CONFLICT (project_id, tenant_id, user_id) DO UPDATE SET
-			source        = EXCLUDED.source,
-			role          = EXCLUDED.role,
-			status        = EXCLUDED.status,
-			updated_at_ms = EXCLUDED.updated_at_ms
+			source          = EXCLUDED.source,
+			role            = EXCLUDED.role,
+			role_granted_by = EXCLUDED.role_granted_by,
+			status          = EXCLUDED.status,
+			updated_at_ms   = EXCLUDED.updated_at_ms
 		RETURNING id`
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -107,9 +108,14 @@ func (s *MembershipStore) UpsertMembership(ctx context.Context, m *service.Tenan
 	var outID string
 	if err := tx.QueryRow(
 		ctx, q,
-		id, m.ProjectID, m.TenantID, m.UserID, source, role, status, now,
+		id, m.ProjectID, m.TenantID, m.UserID, source, role, m.RoleGrantedBy, status, now,
 	).Scan(&outID); err != nil {
 		return "", wrapPgErr("UpsertMembership", err)
+	}
+	if role == service.RoleOwner && status == service.MembershipStatusActive {
+		if err := revokeSetupLinksBelowOwner(ctx, tx, m.ProjectID, m.TenantID, m.UserID); err != nil {
+			return "", wrapPgErr("UpsertMembership(links)", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", wrapPgErr("UpsertMembership(commit)", err)
@@ -130,21 +136,22 @@ var grantHoldsRole = `tenant_memberships.status = 'active' AND ` +
 // grantMembershipQuery is GrantMembership's statement. A held role is kept;
 // a membership that came only from the email's domain takes the grant's
 // source, since such a membership counts only while that email is verified
-// and on the tenant's domain, and a grant is a decision about this person;
+// and on the tenant's domain, and a grant is a decision about this human;
 // any other source is left alone, whether the grant raises the role,
 // reactivates the membership or changes nothing. A suspended membership is
 // not written: only RestoreMembership, or an operator's UpsertMembership,
 // lifts a suspension.
 var grantMembershipQuery = `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $7)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $8)
 		ON CONFLICT (project_id, tenant_id, user_id) DO UPDATE SET
-			source        = CASE WHEN tenant_memberships.source = 'domain' THEN EXCLUDED.source ELSE tenant_memberships.source END,
-			role          = CASE WHEN ` + grantHoldsRole + ` THEN tenant_memberships.role ELSE EXCLUDED.role END,
-			status        = 'active',
-			updated_at_ms = EXCLUDED.updated_at_ms
+			source          = CASE WHEN tenant_memberships.source = 'domain' THEN EXCLUDED.source ELSE tenant_memberships.source END,
+			role            = CASE WHEN ` + grantHoldsRole + ` THEN tenant_memberships.role ELSE EXCLUDED.role END,
+			role_granted_by = CASE WHEN ` + grantHoldsRole + ` THEN tenant_memberships.role_granted_by ELSE EXCLUDED.role_granted_by END,
+			status          = 'active',
+			updated_at_ms   = EXCLUDED.updated_at_ms
 		WHERE tenant_memberships.status <> 'suspended'
 		  AND NOT (` + grantHoldsRole + `
 		       AND (tenant_memberships.source <> 'domain' OR EXCLUDED.source = 'domain'))
@@ -163,8 +170,45 @@ var grantMembershipQuery = `
 // membership is service.ErrMemberSuspended and is left as it is. Returns
 // the surviving row, and whether the statement wrote it.
 func (s *MembershipStore) GrantMembership(ctx context.Context, m *service.TenantMembership) (*service.TenantMembership, bool, error) {
+	return s.grant(ctx, "GrantMembership", m, nil)
+}
+
+// GrantInvitedMembership grants userID the membership inv gives, as
+// GrantMembership does, in a transaction that first holds inv's inviter's
+// account and then their membership FOR SHARE, reads that the account still
+// stands (inviterStanding) and the membership is active, and applies rule to
+// the membership's role. A deactivation, a role change or a removal of the
+// inviter writes one of those rows, so it either waits for the grant or is
+// seen by it. Without such an inviter the grant is
+// service.ErrInviterMayNoLongerInvite and nothing is written.
+func (s *MembershipStore) GrantInvitedMembership(ctx context.Context, inv *service.TenantInvitation, userID string, rule service.TenantInviterRule) (*service.TenantMembership, bool, error) {
+	if inv == nil {
+		return nil, false, errors.New("postgres: GrantInvitedMembership: nil invitation")
+	}
+	m := &service.TenantMembership{
+		ProjectID: inv.ProjectID, TenantID: inv.TenantID, UserID: userID,
+		Source: service.MembershipSourceInvited, Role: inv.Role, RoleGrantedBy: inv.InvitedBy,
+	}
+	if rule == nil {
+		return nil, false, errors.New("postgres: GrantInvitedMembership: nil inviter rule")
+	}
+	return s.grant(ctx, "GrantInvitedMembership", m, &inviterNeed{userID: inv.InvitedBy, rule: rule})
+}
+
+// inviterNeed is the standing a grant on an invitation needs of its inviter:
+// an account that stands, an active membership of the tenant, and a role rule
+// admits. An empty userID holds none, so an invitation that names no inviter
+// grants nothing.
+type inviterNeed struct {
+	userID string
+	rule   service.TenantInviterRule
+}
+
+// grant is GrantMembership's body; a non-nil need is checked in its
+// transaction.
+func (s *MembershipStore) grant(ctx context.Context, op string, m *service.TenantMembership, need *inviterNeed) (*service.TenantMembership, bool, error) {
 	if m == nil {
-		return nil, false, errors.New("postgres: GrantMembership: nil membership")
+		return nil, false, fmt.Errorf("postgres: %s: nil membership", op)
 	}
 	if m.ProjectID == "" || m.TenantID == "" || m.UserID == "" {
 		return nil, false, fmt.Errorf("%w: project_id, tenant_id and user_id are required", service.ErrInvalidArgument)
@@ -177,37 +221,96 @@ func (s *MembershipStore) GrantMembership(ctx context.Context, m *service.Tenant
 	if role == "" {
 		role = service.RoleMember
 	}
-	if err := refuseManagedElsewhere(ctx, s.pool, "GrantMembership", m.ProjectID, m.TenantID, m.UserID); err != nil {
+	if err := refuseManagedElsewhere(ctx, s.pool, op, m.ProjectID, m.TenantID, m.UserID); err != nil {
 		return nil, false, err
 	}
-	tx, err := s.pool.Begin(ctx)
+	// The inviter's account is under row-level security, so the transaction is
+	// bound to the membership's project, not to this store's own; the
+	// membership tables are global and read the same either way.
+	tx, err := s.pool.forProject(m.ProjectID).Begin(ctx)
 	if err != nil {
-		return nil, false, wrapPgErr("GrantMembership", err)
+		return nil, false, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockMembership(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID); err != nil {
+	if err := lockMembership(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID); err != nil {
 		return nil, false, err
 	}
-	if err := clearRemoval(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID, source); err != nil {
+	if need != nil {
+		if err := requireInviterHolds(ctx, tx, op, m.ProjectID, m.TenantID, need); err != nil {
+			return nil, false, err
+		}
+	}
+	if err := clearRemoval(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID, source); err != nil {
 		return nil, false, err
 	}
-	granted, changed, err := grantIn(ctx, tx, "GrantMembership", m.ProjectID, m.TenantID, m.UserID, source, role)
+	granted, changed, err := grantIn(ctx, tx, op, m.ProjectID, m.TenantID, m.UserID, source, role, m.RoleGrantedBy)
 	if err != nil {
 		return nil, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, false, wrapPgErr("GrantMembership(commit)", err)
+		return nil, false, wrapPgErr(op+"(commit)", err)
 	}
 	return granted, changed, nil
+}
+
+// inviterStanding is the standing an invitation's inviter's account needs, for
+// the users row aliased u: it can sign in (service.InviterAccountStands, which
+// a test pins this to), is not anonymous and has not been merged away. The
+// open-invitation query and the grant of an invitation both hold the inviter
+// to it, so a sign-up and an acceptance cannot disagree.
+const inviterStanding = `lower(u.status) IN ('', 'active', 'pending_deletion')
+	AND NOT u.is_anonymous AND u.merged_into_user_id = ''`
+
+// inviterIsNonHuman is the users column test that says the account aliased u
+// is a non-human identity; the one place the grant and the open-invitation
+// query read it.
+const inviterIsNonHuman = `u.identity_kind = '` + service.UserKindNonHuman + `'`
+
+// requireInviterHolds holds the inviter's account, then their membership of
+// the tenant, FOR SHARE, and refuses with service.ErrInviterMayNoLongerInvite
+// unless the account stands, the membership is active and need.rule admits its
+// role. The account is locked first, which is where a deactivation writes, so
+// the two orders cannot meet in a cycle: no write locks a membership and then
+// an account.
+func requireInviterHolds(ctx context.Context, tx pgx.Tx, op, projectID, tenantID string, need *inviterNeed) error {
+	var nonHuman bool
+	err := tx.QueryRow(ctx, `SELECT `+inviterIsNonHuman+` FROM users u
+		WHERE u.project_id = $1 AND u.id = $2 AND `+inviterStanding+`
+		FOR SHARE OF u`, projectID, need.userID).Scan(&nonHuman)
+	if noRows(err) {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err != nil {
+		return wrapPgErr(op+"(inviter account)", err)
+	}
+	var held string
+	err = tx.QueryRow(ctx, `SELECT role FROM tenant_memberships
+		WHERE project_id = $1 AND tenant_id = $2 AND user_id = $3 AND status = 'active'
+		FOR SHARE`, projectID, tenantID, need.userID).Scan(&held)
+	if noRows(err) {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err != nil {
+		return wrapPgErr(op+"(inviter)", err)
+	}
+	if !need.rule(nonHuman, held) {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	return nil
 }
 
 // grantIn runs grantMembershipQuery in tx and returns the surviving
 // membership and whether the statement wrote it, or
 // service.ErrMemberSuspended when the membership is suspended. op names the
-// caller in errors.
-func grantIn(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, source, role string) (*service.TenantMembership, bool, error) {
-	granted, err := scanMembership(tx.QueryRow(ctx, grantMembershipQuery, newID(), projectID, tenantID, userID, source, role, nowMs()))
+// caller in errors, and grantedBy is who granted a role the statement writes.
+func grantIn(ctx context.Context, tx pgx.Tx, op, projectID, tenantID, userID, source, role, grantedBy string) (*service.TenantMembership, bool, error) {
+	granted, err := scanMembership(tx.QueryRow(ctx, grantMembershipQuery, newID(), projectID, tenantID, userID, source, role, grantedBy, nowMs()))
 	if err == nil {
+		if granted.Role == service.RoleOwner {
+			if err := revokeSetupLinksBelowOwner(ctx, tx, projectID, tenantID, userID); err != nil {
+				return nil, false, wrapPgErr(op+"(links)", err)
+			}
+		}
 		return granted, true, nil
 	}
 	if !noRows(err) {
@@ -308,7 +411,7 @@ func (s *MembershipStore) JoinByDomain(ctx context.Context, projectID, tenantID,
 	if removed {
 		return nil, false, service.ErrRemovedFromTenant
 	}
-	joined, changed, err := grantIn(ctx, tx, "JoinByDomain", projectID, tenantID, userID, service.MembershipSourceDomain, service.RoleMember)
+	joined, changed, err := grantIn(ctx, tx, "JoinByDomain", projectID, tenantID, userID, service.MembershipSourceDomain, service.RoleMember, userID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -323,25 +426,26 @@ func (s *MembershipStore) JoinByDomain(ctx context.Context, projectID, tenantID,
 // from an operator's addition.
 const addMemberQuery = `
 		INSERT INTO tenant_memberships (
-			id, project_id, tenant_id, user_id, source, role, status,
+			id, project_id, tenant_id, user_id, source, role, role_granted_by, status,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $2, $3, $4, 'added', 'member', 'active', $5, $5)
+		) VALUES ($1, $2, $3, $4, 'added', 'member', $5, 'active', $6, $6)
 		ON CONFLICT (project_id, tenant_id, user_id) DO UPDATE SET
-			source        = 'added',
-			role          = 'member',
-			status        = 'active',
-			updated_at_ms = EXCLUDED.updated_at_ms
+			source          = 'added',
+			role            = 'member',
+			role_granted_by = EXCLUDED.role_granted_by,
+			status          = 'active',
+			updated_at_ms   = EXCLUDED.updated_at_ms
 		RETURNING ` + membershipColumns
 
 // AddMember makes userID an active member of the tenant, role member and
-// source added, unless they hold an active membership already, which is
-// returned unchanged. One transaction takes the membership's lock, then
+// source added, granted by grantedBy, unless they hold an active membership
+// already, which is returned unchanged. One transaction takes the membership's lock, then
 // reads the membership and the removal record, so a concurrent removal,
 // suspension or grant either waits for the addition or is seen by it. A
 // suspended membership is service.ErrMemberSuspended and a removal record
 // service.ErrRemovedFromTenant; neither is changed. Returns the membership
 // and whether this call wrote it.
-func (s *MembershipStore) AddMember(ctx context.Context, projectID, tenantID, userID string) (*service.TenantMembership, bool, error) {
+func (s *MembershipStore) AddMember(ctx context.Context, projectID, tenantID, userID, grantedBy string) (*service.TenantMembership, bool, error) {
 	if projectID == "" || tenantID == "" || userID == "" {
 		return nil, false, fmt.Errorf("%w: project_id, tenant_id and user_id are required", service.ErrInvalidArgument)
 	}
@@ -374,7 +478,7 @@ func (s *MembershipStore) AddMember(ctx context.Context, projectID, tenantID, us
 	if removed {
 		return nil, false, service.ErrRemovedFromTenant
 	}
-	added, err := scanMembership(tx.QueryRow(ctx, addMemberQuery, newID(), projectID, tenantID, userID, nowMs()))
+	added, err := scanMembership(tx.QueryRow(ctx, addMemberQuery, newID(), projectID, tenantID, userID, grantedBy, nowMs()))
 	if err != nil {
 		return nil, false, wrapPgErr("AddMember", err)
 	}
@@ -491,6 +595,39 @@ func (s *MembershipStore) ListActiveTenantsForUser(ctx context.Context, projectI
 	return out, nil
 }
 
+// ListTenantRolesForUser returns every role the user holds in a tenant of the
+// project, ordered by tenant id: one per membership, whatever the status of
+// the membership or of its tenant, and a domain membership whether or not its
+// domain is verified. Nothing that a restore, a verification or a tenant's
+// return could bring back is left out.
+func (s *MembershipStore) ListTenantRolesForUser(ctx context.Context, projectID, userID string) ([]*service.TenantRole, error) {
+	if projectID == "" || userID == "" {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT m.tenant_id, m.role, m.role_granted_by
+		FROM tenant_memberships m
+		JOIN tenants t ON t.project_id = m.project_id AND t.id = m.tenant_id
+		WHERE m.project_id = $1 AND m.user_id = $2
+		ORDER BY m.tenant_id`, projectID, userID)
+	if err != nil {
+		return nil, wrapPgErr("ListTenantRolesForUser", err)
+	}
+	defer rows.Close()
+	var out []*service.TenantRole
+	for rows.Next() {
+		var r service.TenantRole
+		if err := rows.Scan(&r.TenantID, &r.Role, &r.RoleGrantedBy); err != nil {
+			return nil, wrapPgErr("ListTenantRolesForUser scan", err)
+		}
+		out = append(out, &r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrapPgErr("ListTenantRolesForUser rows", err)
+	}
+	return out, nil
+}
+
 // GetActiveTenantForUser returns the tenant when the user may act in it, or
 // (nil, nil).
 func (s *MembershipStore) GetActiveTenantForUser(ctx context.Context, projectID, tenantID, userID, emailDomain string) (*service.UserTenant, error) {
@@ -521,7 +658,7 @@ var matchTenantMemberPhonesQuery = `
 	JOIN users u ON u.project_id = m.project_id AND u.id = m.user_id
 	WHERE m.project_id = $1 AND m.tenant_id = $2 AND m.status = 'active'
 	  AND (m.source <> 'domain' OR (u.email_verified AND ` + onVerifiedDomain("m", "u.email_domain") + `))
-	  AND lower(u.status) IN ('', 'active') AND u.kind <> 'agent' AND NOT u.is_anonymous
+	  AND lower(u.status) IN ('', 'active') AND u.identity_kind <> 'non_human' AND NOT u.is_anonymous
 	  AND u.phone_verified AND u.phone_number <> ''
 	  AND sha256(convert_to(u.phone_number, 'UTF8')) IN (SELECT unnest($3::bytea[]))
 	ORDER BY m.user_id`
@@ -901,13 +1038,16 @@ func lockActiveAnd(ctx context.Context, tx pgx.Tx, projectID, tenantID string, r
 }
 
 // TransferOwnership makes toUserID an owner of the tenant and fromUserID an
-// admin. One transaction locks the tenant's owners and both memberships
-// (lockOwnersAnd), as a removal does, then checks them, so a transfer that
-// waited sees what the write before it did: an owner who has just handed
-// the tenant on cannot hand it on again, and a member just removed cannot
-// be made the owner. fromUserID must
-// be an active owner (service.ErrPermissionDenied) and toUserID an active
-// member (service.ErrNotFound). A domain-sourced membership of toUserID's
+// admin. One transaction takes toUserID's membership lock and account row,
+// then locks the tenant's owners and both memberships (lockOwnersAnd), as a
+// removal does, then checks them, so a transfer that waited sees what the
+// write before it did: an owner who has just handed the tenant on cannot
+// hand it on again, a member just removed cannot be made the owner, and an
+// account whose reset has begun (invited) cannot either. fromUserID must
+// be an active owner (service.ErrPermissionDenied), toUserID an active
+// member (service.ErrNotFound) whose account may own a tenant
+// (service.RequireEligibleTenantOwner). The set-up links of toUserID that no
+// owner issued are revoked with the transfer. A domain-sourced membership of toUserID's
 // becomes an added one, as GrantMembership would make it.
 func (s *MembershipStore) TransferOwnership(ctx context.Context, projectID, tenantID, fromUserID, toUserID string) (*service.TenantMembership, *service.TenantMembership, error) {
 	if projectID == "" || tenantID == "" || fromUserID == "" || toUserID == "" {
@@ -922,6 +1062,13 @@ func (s *MembershipStore) TransferOwnership(ctx context.Context, projectID, tena
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := lockMembership(ctx, tx, "TransferOwnership", projectID, tenantID, toUserID); err != nil {
+		return nil, nil, err
+	}
+	account, err := lockUserRow(ctx, tx, projectID, toUserID)
+	if err != nil {
+		return nil, nil, wrapPgErr("TransferOwnership(account)", err)
+	}
 	held, err := lockOwnersAnd(ctx, tx, projectID, tenantID, fromUserID, toUserID)
 	if err != nil {
 		return nil, nil, wrapPgErr("TransferOwnership(lock)", err)
@@ -929,27 +1076,34 @@ func (s *MembershipStore) TransferOwnership(ctx context.Context, projectID, tena
 	if from := held[fromUserID]; from == nil || from.Role != service.RoleOwner || from.Status != service.MembershipStatusActive {
 		return nil, nil, fmt.Errorf("%w: only an active owner may transfer ownership", service.ErrPermissionDenied)
 	}
-	if to := held[toUserID]; to == nil || to.Status != service.MembershipStatusActive {
+	if to := held[toUserID]; to == nil || to.Status != service.MembershipStatusActive || account == nil {
 		return nil, nil, fmt.Errorf("%w: the new owner is not an active member of the tenant", service.ErrNotFound)
+	}
+	if err := service.RequireEligibleTenantOwner(account); err != nil {
+		return nil, nil, err
 	}
 
 	now := nowMs()
 	to, err := scanMembership(tx.QueryRow(ctx, `
 		UPDATE tenant_memberships SET
-			role          = 'owner',
-			source        = CASE WHEN source = 'domain' THEN 'added' ELSE source END,
-			updated_at_ms = $4
+			role            = 'owner',
+			role_granted_by = $5,
+			source          = CASE WHEN source = 'domain' THEN 'added' ELSE source END,
+			updated_at_ms   = $4
 		WHERE project_id = $1 AND tenant_id = $2 AND user_id = $3
-		RETURNING `+membershipColumns, projectID, tenantID, toUserID, now))
+		RETURNING `+membershipColumns, projectID, tenantID, toUserID, now, fromUserID))
 	if err != nil {
 		return nil, nil, wrapPgErr("TransferOwnership(owner)", err)
 	}
 	from, err := scanMembership(tx.QueryRow(ctx, `
-		UPDATE tenant_memberships SET role = 'admin', updated_at_ms = $4
+		UPDATE tenant_memberships SET role = 'admin', role_granted_by = $3, updated_at_ms = $4
 		WHERE project_id = $1 AND tenant_id = $2 AND user_id = $3
 		RETURNING `+membershipColumns, projectID, tenantID, fromUserID, now))
 	if err != nil {
 		return nil, nil, wrapPgErr("TransferOwnership(previous owner)", err)
+	}
+	if err := revokeSetupLinksBelowOwner(ctx, tx, projectID, tenantID, toUserID); err != nil {
+		return nil, nil, wrapPgErr("TransferOwnership(links)", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, wrapPgErr("TransferOwnership(commit)", err)
@@ -1007,7 +1161,7 @@ func (s *MembershipStore) SetMemberRole(ctx context.Context, change service.Memb
 	case target.Role == change.Role:
 		return target, target.Role, nil
 	case change.Role == service.RoleAdmin && !change.MayBeAdmin:
-		return nil, "", fmt.Errorf("%w: the account is not an active person's with a verified email", service.ErrIneligibleTenantAdmin)
+		return nil, "", fmt.Errorf("%w: the account is not an active human's with a verified email", service.ErrIneligibleTenantAdmin)
 	}
 	if err := keepAGovernor(ctx, tx, target); err != nil {
 		return nil, "", err
@@ -1017,9 +1171,9 @@ func (s *MembershipStore) SetMemberRole(ctx context.Context, change service.Memb
 		source = service.MembershipSourceAdded
 	}
 	updated, err := scanMembership(tx.QueryRow(ctx, `
-		UPDATE tenant_memberships SET role = $4, source = $5, updated_at_ms = $6
+		UPDATE tenant_memberships SET role = $4, source = $5, role_granted_by = $6, updated_at_ms = $7
 		WHERE project_id = $1 AND tenant_id = $2 AND user_id = $3
-		RETURNING `+membershipColumns, change.ProjectID, change.TenantID, change.UserID, change.Role, source, nowMs()))
+		RETURNING `+membershipColumns, change.ProjectID, change.TenantID, change.UserID, change.Role, source, change.By, nowMs()))
 	if err != nil {
 		return nil, "", wrapPgErr("SetMemberRole", err)
 	}
@@ -1297,8 +1451,7 @@ const openInvitationQuery = `SELECT i.id, i.project_id, i.tenant_id, i.token_has
 		JOIN tenant_memberships m ON m.project_id = i.project_id AND m.tenant_id = i.tenant_id
 		  AND m.user_id = i.invited_by AND m.status = 'active' AND m.role IN ('owner', 'admin')
 		JOIN users u ON u.project_id = i.project_id AND u.id = i.invited_by
-		  AND lower(u.status) IN ('', 'active', 'pending_deletion')
-		  AND u.kind <> 'agent' AND NOT u.is_anonymous AND u.merged_into_user_id = ''
+		  AND ` + inviterStanding + ` AND NOT (` + inviterIsNonHuman + `)
 		WHERE i.project_id = $1 AND i.user_id = ''
 		  AND i.status = 'pending' AND (i.expires_at_ms = 0 OR i.expires_at_ms >= $3)
 		  AND t.status IN ('claimed', 'latent') AND t.created_by = ''`

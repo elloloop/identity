@@ -4,19 +4,17 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/elloloop/identity/internal/config"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/protoadapt"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
@@ -38,7 +36,7 @@ import (
 // handler logic: RegisterGRPC and Handler both drive the same
 // *identityconnect.IdentityHandler.
 //
-// The HTTP middleware chain does not run here. Directory, machine and
+// The HTTP middleware chain does not run here. Directory, account-proof and
 // tenant-operator limits are enforced from the same instances, preserving
 // budgets across transports.
 type grpcBridge struct {
@@ -46,12 +44,15 @@ type grpcBridge struct {
 	h *identityconnect.IdentityHandler
 	// directoryLimits holds the per-IP limit of each directory read, by
 	// procedure.
-	directoryLimits       map[string]middleware.PathLimit
-	machineLimits         map[string]middleware.PathLimit
-	operatorLimits        map[string]middleware.PathLimit
-	emailPolicyLimit      middleware.PathLimit
-	invitationReadLimit   middleware.PathLimit
-	invitationSignupLimit middleware.PathLimit
+	directoryLimits    map[string]middleware.PathLimit
+	accountProofLimits map[string]middleware.PathLimit
+	operatorLimits     map[string]middleware.PathLimit
+	// nonHumanIdentityLimits holds the per-IP limit of each call of the
+	// non-human identity surface, by procedure.
+	nonHumanIdentityLimits map[string]middleware.PathLimit
+	emailPolicyLimit       middleware.PathLimit
+	invitationReadLimit    middleware.PathLimit
+	invitationSignupLimit  middleware.PathLimit
 	// adminHelpLimit is RequestAdminHelp's per-IP budget, set only where
 	// managed accounts are enabled; without one the call is not throttled
 	// here, as over HTTP.
@@ -85,10 +86,10 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		}
 		directoryLimits[procedure] = limit
 	}
-	machineLimits := make(map[string]middleware.PathLimit)
-	for _, procedure := range []string{identityv1connect.IdentityServiceClassifyAccountsProcedure, identityv1connect.IdentityServiceGetManagedChildAuthorizationProcedure, identityv1connect.IdentityServiceCreateAgentMachineChallengeProcedure, identityv1connect.IdentityServiceRegisterAgentMachineAgentKeyProcedure, identityv1connect.IdentityServiceRegisterAgentMachineProcedure, identityv1connect.IdentityServiceListAgentMachinesProcedure, identityv1connect.IdentityServiceSelectAgentMachineAgentsProcedure, identityv1connect.IdentityServiceRevokeAgentMachineProcedure, identityv1connect.IdentityServiceExchangeAgentMachineCredentialProcedure, identityv1connect.IdentityServiceListAgentMachineAgentsProcedure, identityv1connect.IdentityServiceIntrospectAgentMachineProcedure} {
+	accountProofLimits := make(map[string]middleware.PathLimit, 2)
+	for _, procedure := range []string{identityv1connect.IdentityServiceClassifyAccountsProcedure, identityv1connect.IdentityServiceGetManagedChildAuthorizationProcedure} {
 		if limit, found := middleware.MatchPathLimit(built.RateLimits, procedure); found {
-			machineLimits[procedure] = limit
+			accountProofLimits[procedure] = limit
 		}
 	}
 	operatorLimits := make(map[string]middleware.PathLimit, len(app.TenantOperatorProcedures))
@@ -102,6 +103,17 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		}
 		operatorLimits[procedure] = limit
 	}
+	nonHumanIdentityLimits := make(map[string]middleware.PathLimit)
+	for _, procedure := range append(slices.Clone(app.NonHumanIdentityAssertionProcedures), app.NonHumanIdentityControlProcedures...) {
+		limit, found := middleware.MatchPathLimit(built.RateLimits, procedure)
+		if !found {
+			// app.Build always configures these; reaching here means the
+			// wiring drifted and the call runs unthrottled on gRPC.
+			logger.Error("non_human_identity_grpc_unthrottled", zap.String("procedure", procedure))
+			continue
+		}
+		nonHumanIdentityLimits[procedure] = limit
+	}
 	emailPolicyLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetProjectEmailDeliveryProcedure)
 	invitationReadLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetTenantInvitationProcedure)
 	invitationSignupLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceSignUpWithTenantInvitationProcedure)
@@ -113,7 +125,8 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		}
 	}
 	return &grpcBridge{
-		machineLimits:          machineLimits,
+		accountProofLimits:     accountProofLimits,
+		nonHumanIdentityLimits: nonHumanIdentityLimits,
 		operatorLimits:         operatorLimits,
 		emailPolicyLimit:       emailPolicyLimit,
 		invitationReadLimit:    invitationReadLimit,
@@ -187,9 +200,9 @@ func (b *grpcBridge) clientIP(ctx context.Context) string {
 	if !ok || p.Addr == nil {
 		return ""
 	}
-	var xff string
+	var xff []string
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		xff = strings.Join(md.Get("x-forwarded-for"), ",")
+		xff = md.Get("x-forwarded-for")
 	}
 	return middleware.ResolveClientIP(p.Addr.String(), xff, b.trustedProxies)
 }
@@ -243,11 +256,59 @@ func invoke[Req, Resp any](
 		creq.Header().Set(middleware.AuthenticatedAMRHeader, service.AMRUnvouched)
 		creq.Header().Del(middleware.AuthenticatedRecoveryEmailIDHeader)
 	}
+	ctx, err := b.admitVerifiedCaller(ctx, creq.Header().Get(middleware.AuthenticatedUserIDHeader))
+	if err != nil {
+		return nil, err
+	}
 	cresp, err := fn(ctx, creq)
 	if err != nil {
 		return nil, toGRPCError(err)
 	}
 	return cresp.Msg, nil
+}
+
+// nonHumanIdentityCallRefusedMessage is the bridge's answer to a call the
+// caller's kind may not make.
+const nonHumanIdentityCallRefusedMessage = "this caller may not make this call"
+
+// admitVerifiedCaller holds the caller the host's interceptor verified to what
+// its token may do over HTTP. The interceptor passes the token's subject and
+// project claim, so the bridge does what the HTTP chain does with them: it
+// resolves the project (the x-project-key credential, else the default
+// project), refuses a token issued for another project, and reads the
+// caller's kind and role from its account in that project to hold a non-human
+// identity to the calls it may make (middleware.NonHumanIdentityMayCall). A
+// caller whose account does not exist in the project is refused, never
+// answered as a human.
+func (b *grpcBridge) admitVerifiedCaller(ctx context.Context, userID string) (context.Context, error) {
+	if userID == "" {
+		return ctx, nil
+	}
+	procedure, _ := grpc.Method(ctx)
+	metadataValue := incomingMetadata(ctx)
+	if key := metadataValue(middleware.ProjectKeyHeader); key != "" && b.projectResolver != nil {
+		scoped, err := b.projectScopeFromKey(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		ctx = scoped
+	}
+	kind, role, err := b.h.VerifiedCaller(ctx, userID, metadataValue(middleware.AuthenticatedProjectHeader))
+	switch {
+	case errors.Is(err, service.ErrPermissionDenied):
+		return nil, status.Error(codes.PermissionDenied, "access token was issued for a different project")
+	case errors.Is(err, service.ErrUnauthenticated):
+		return nil, status.Error(codes.Unauthenticated, "the caller's account was not found")
+	case err != nil:
+		b.logger.Warn("verified_caller_unread", zap.String("procedure", procedure), zap.Error(err))
+		return nil, status.Error(codes.Unavailable, "the caller could not be read")
+	}
+	ctx = middleware.WithVerifiedCaller(ctx, middleware.VerifiedCaller{Kind: kind, Role: role})
+	if middleware.CallerMayCall(kind, role, procedure) {
+		return ctx, nil
+	}
+	b.h.RecordRefusedNonHumanIdentityCall(ctx, userID, procedure, b.clientIP(ctx), incomingMetadata(ctx)("user-agent"))
+	return nil, status.Error(codes.PermissionDenied, nonHumanIdentityCallRefusedMessage)
 }
 
 // toGRPCError converts a Connect handler error into a gRPC status error.
@@ -475,48 +536,48 @@ func (b *grpcBridge) DeleteManagedChildAccount(ctx context.Context, in *identity
 	return invoke(ctx, b, in, b.h.DeleteManagedChildAccount)
 }
 
-func (b *grpcBridge) CreateAgent(ctx context.Context, in *identitypb.CreateAgentRequest) (*identitypb.CreateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.CreateAgent)
+func (b *grpcBridge) CreateNonHumanIdentity(ctx context.Context, in *identitypb.CreateNonHumanIdentityRequest) (*identitypb.CreateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.CreateNonHumanIdentity)
 }
 
-func (b *grpcBridge) ListAgents(ctx context.Context, in *identitypb.ListAgentsRequest) (*identitypb.ListAgentsResponse, error) {
-	return invoke(ctx, b, in, b.h.ListAgents)
+func (b *grpcBridge) ListNonHumanIdentities(ctx context.Context, in *identitypb.ListNonHumanIdentitiesRequest) (*identitypb.ListNonHumanIdentitiesResponse, error) {
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentities)
 }
 
-func (b *grpcBridge) UpdateAgent(ctx context.Context, in *identitypb.UpdateAgentRequest) (*identitypb.UpdateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.UpdateAgent)
+func (b *grpcBridge) UpdateNonHumanIdentity(ctx context.Context, in *identitypb.UpdateNonHumanIdentityRequest) (*identitypb.UpdateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.UpdateNonHumanIdentity)
 }
 
-func (b *grpcBridge) TransferAgent(ctx context.Context, in *identitypb.TransferAgentRequest) (*identitypb.TransferAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.TransferAgent)
+func (b *grpcBridge) TransferNonHumanIdentity(ctx context.Context, in *identitypb.TransferNonHumanIdentityRequest) (*identitypb.TransferNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.TransferNonHumanIdentity)
 }
 
-func (b *grpcBridge) AcceptAgentTransfer(ctx context.Context, in *identitypb.AcceptAgentTransferRequest) (*identitypb.AcceptAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.AcceptAgentTransfer)
+func (b *grpcBridge) AcceptNonHumanIdentityTransfer(ctx context.Context, in *identitypb.AcceptNonHumanIdentityTransferRequest) (*identitypb.AcceptNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.AcceptNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) DeclineAgentTransfer(ctx context.Context, in *identitypb.DeclineAgentTransferRequest) (*identitypb.DeclineAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.DeclineAgentTransfer)
+func (b *grpcBridge) DeclineNonHumanIdentityTransfer(ctx context.Context, in *identitypb.DeclineNonHumanIdentityTransferRequest) (*identitypb.DeclineNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.DeclineNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) CancelAgentTransfer(ctx context.Context, in *identitypb.CancelAgentTransferRequest) (*identitypb.CancelAgentTransferResponse, error) {
-	return invoke(ctx, b, in, b.h.CancelAgentTransfer)
+func (b *grpcBridge) CancelNonHumanIdentityTransfer(ctx context.Context, in *identitypb.CancelNonHumanIdentityTransferRequest) (*identitypb.CancelNonHumanIdentityTransferResponse, error) {
+	return invoke(ctx, b, in, b.h.CancelNonHumanIdentityTransfer)
 }
 
-func (b *grpcBridge) ListIncomingAgentTransfers(ctx context.Context, in *identitypb.ListIncomingAgentTransfersRequest) (*identitypb.ListIncomingAgentTransfersResponse, error) {
-	return invoke(ctx, b, in, b.h.ListIncomingAgentTransfers)
+func (b *grpcBridge) ListIncomingNonHumanIdentityTransfers(ctx context.Context, in *identitypb.ListIncomingNonHumanIdentityTransfersRequest) (*identitypb.ListIncomingNonHumanIdentityTransfersResponse, error) {
+	return invoke(ctx, b, in, b.h.ListIncomingNonHumanIdentityTransfers)
 }
 
-func (b *grpcBridge) DeactivateAgent(ctx context.Context, in *identitypb.DeactivateAgentRequest) (*identitypb.DeactivateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.DeactivateAgent)
+func (b *grpcBridge) DeactivateNonHumanIdentity(ctx context.Context, in *identitypb.DeactivateNonHumanIdentityRequest) (*identitypb.DeactivateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.DeactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) ReactivateAgent(ctx context.Context, in *identitypb.ReactivateAgentRequest) (*identitypb.ReactivateAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.ReactivateAgent)
+func (b *grpcBridge) ReactivateNonHumanIdentity(ctx context.Context, in *identitypb.ReactivateNonHumanIdentityRequest) (*identitypb.ReactivateNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.ReactivateNonHumanIdentity)
 }
 
-func (b *grpcBridge) DeleteAgent(ctx context.Context, in *identitypb.DeleteAgentRequest) (*identitypb.DeleteAgentResponse, error) {
-	return invoke(ctx, b, in, b.h.DeleteAgent)
+func (b *grpcBridge) DeleteNonHumanIdentity(ctx context.Context, in *identitypb.DeleteNonHumanIdentityRequest) (*identitypb.DeleteNonHumanIdentityResponse, error) {
+	return invoke(ctx, b, in, b.h.DeleteNonHumanIdentity)
 }
 
 func (b *grpcBridge) ChangePassword(ctx context.Context, in *identitypb.ChangePasswordRequest) (*identitypb.ChangePasswordResponse, error) {
@@ -1164,103 +1225,24 @@ func (b *grpcBridge) ListOAuthClients(ctx context.Context, in *identitypb.ListOA
 	return invoke(ctx, b, in, b.h.ListOAuthClients)
 }
 
-func (b *grpcBridge) GetAgentAuthorization(ctx context.Context, in *identitypb.GetAgentAuthorizationRequest) (*identitypb.GetAgentAuthorizationResponse, error) {
-	return invoke(ctx, b, in, b.h.GetAgentAuthorization)
+func (b *grpcBridge) GetNonHumanIdentityAuthorization(ctx context.Context, in *identitypb.GetNonHumanIdentityAuthorizationRequest) (*identitypb.GetNonHumanIdentityAuthorizationResponse, error) {
+	return invoke(ctx, b, in, b.h.GetNonHumanIdentityAuthorization)
 }
 
-func (b *grpcBridge) DecideAgentAuthorization(ctx context.Context, in *identitypb.DecideAgentAuthorizationRequest) (*identitypb.DecideAgentAuthorizationResponse, error) {
-	return invoke(ctx, b, in, b.h.DecideAgentAuthorization)
+func (b *grpcBridge) DecideNonHumanIdentityAuthorization(ctx context.Context, in *identitypb.DecideNonHumanIdentityAuthorizationRequest) (*identitypb.DecideNonHumanIdentityAuthorizationResponse, error) {
+	return invoke(ctx, b, in, b.h.DecideNonHumanIdentityAuthorization)
 }
 
-func (b *grpcBridge) ListAgentDelegations(ctx context.Context, in *identitypb.ListAgentDelegationsRequest) (*identitypb.ListAgentDelegationsResponse, error) {
-	return invoke(ctx, b, in, b.h.ListAgentDelegations)
+func (b *grpcBridge) ListNonHumanIdentityDelegations(ctx context.Context, in *identitypb.ListNonHumanIdentityDelegationsRequest) (*identitypb.ListNonHumanIdentityDelegationsResponse, error) {
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentityDelegations)
 }
 
-func (b *grpcBridge) RevokeAgentDelegation(ctx context.Context, in *identitypb.RevokeAgentDelegationRequest) (*identitypb.RevokeAgentDelegationResponse, error) {
-	return invoke(ctx, b, in, b.h.RevokeAgentDelegation)
-}
-
-func (b *grpcBridge) RegisterAgentMachine(ctx context.Context, in *identitypb.RegisterAgentMachineRequest) (*identitypb.RegisterAgentMachineResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceRegisterAgentMachineProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.RegisterAgentMachine)
-}
-
-func (b *grpcBridge) ListAgentMachines(ctx context.Context, in *identitypb.ListAgentMachinesRequest) (*identitypb.ListAgentMachinesResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceListAgentMachinesProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.ListAgentMachines)
-}
-
-func (b *grpcBridge) SelectAgentMachineAgents(ctx context.Context, in *identitypb.SelectAgentMachineAgentsRequest) (*identitypb.SelectAgentMachineAgentsResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceSelectAgentMachineAgentsProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.SelectAgentMachineAgents)
-}
-
-func (b *grpcBridge) RevokeAgentMachine(ctx context.Context, in *identitypb.RevokeAgentMachineRequest) (*identitypb.RevokeAgentMachineResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceRevokeAgentMachineProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.RevokeAgentMachine)
-}
-
-func (b *grpcBridge) ExchangeAgentMachineCredential(ctx context.Context, in *identitypb.ExchangeAgentMachineCredentialRequest) (*identitypb.ExchangeAgentMachineCredentialResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceExchangeAgentMachineCredentialProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.ExchangeAgentMachineCredential)
-}
-
-func (b *grpcBridge) ListAgentMachineAgents(ctx context.Context, in *identitypb.ListAgentMachineAgentsRequest) (*identitypb.ListAgentMachineAgentsResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceListAgentMachineAgentsProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.ListAgentMachineAgents)
-}
-
-func (b *grpcBridge) IntrospectAgentMachine(ctx context.Context, in *identitypb.IntrospectAgentMachineRequest) (*identitypb.IntrospectAgentMachineResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceIntrospectAgentMachineProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.IntrospectAgentMachine)
-}
-
-// Native gRPC bypasses the HTTP chain, so share its exact limiter instances and
-// per-message bound before dispatching any machine-credential operation.
-func (b *grpcBridge) admitMachine(ctx context.Context, procedure string, message proto.Message) error {
-	limit, ok := b.machineLimits[procedure]
-	if !ok || limit.Limiter == nil {
-		return status.Error(codes.FailedPrecondition, "machine access is unavailable")
-	}
-	if err := b.throttle(ctx, limit); err != nil {
-		return err
-	}
-	if proto.Size(message) > config.AgentMachineRequestMaxBytes {
-		return status.Error(codes.ResourceExhausted, "machine request exceeds size limit")
-	}
-	return nil
-}
-
-func (b *grpcBridge) CreateAgentMachineChallenge(ctx context.Context, in *identitypb.CreateAgentMachineChallengeRequest) (*identitypb.CreateAgentMachineChallengeResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceCreateAgentMachineChallengeProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.CreateAgentMachineChallenge)
-}
-
-func (b *grpcBridge) RegisterAgentMachineAgentKey(ctx context.Context, in *identitypb.RegisterAgentMachineAgentKeyRequest) (*identitypb.RegisterAgentMachineAgentKeyResponse, error) {
-	if err := b.admitMachine(ctx, identityv1connect.IdentityServiceRegisterAgentMachineAgentKeyProcedure, in); err != nil {
-		return nil, err
-	}
-	return invoke(ctx, b, in, b.h.RegisterAgentMachineAgentKey)
+func (b *grpcBridge) RevokeNonHumanIdentityDelegation(ctx context.Context, in *identitypb.RevokeNonHumanIdentityDelegationRequest) (*identitypb.RevokeNonHumanIdentityDelegationResponse, error) {
+	return invoke(ctx, b, in, b.h.RevokeNonHumanIdentityDelegation)
 }
 
 func (b *grpcBridge) ClassifyAccounts(ctx context.Context, in *identitypb.ClassifyAccountsRequest) (*identitypb.ClassifyAccountsResponse, error) {
-	if err := b.throttle(ctx, b.machineLimits[identityv1connect.IdentityServiceClassifyAccountsProcedure]); err != nil {
+	if err := b.throttle(ctx, b.accountProofLimits[identityv1connect.IdentityServiceClassifyAccountsProcedure]); err != nil {
 		return nil, err
 	}
 	ctx, err := b.accountProofProjectContext(ctx)
@@ -1271,7 +1253,7 @@ func (b *grpcBridge) ClassifyAccounts(ctx context.Context, in *identitypb.Classi
 }
 
 func (b *grpcBridge) GetManagedChildAuthorization(ctx context.Context, in *identitypb.GetManagedChildAuthorizationRequest) (*identitypb.GetManagedChildAuthorizationResponse, error) {
-	if err := b.throttle(ctx, b.machineLimits[identityv1connect.IdentityServiceGetManagedChildAuthorizationProcedure]); err != nil {
+	if err := b.throttle(ctx, b.accountProofLimits[identityv1connect.IdentityServiceGetManagedChildAuthorizationProcedure]); err != nil {
 		return nil, err
 	}
 	ctx, err := b.accountProofProjectContext(ctx)
@@ -1291,6 +1273,13 @@ func (b *grpcBridge) accountProofProjectContext(ctx context.Context) (context.Co
 	if key == "" {
 		return nil, status.Error(codes.Unauthenticated, "project key is required")
 	}
+	return b.projectScopeFromKey(ctx, key)
+}
+
+// projectScopeFromKey resolves the project a credential names and scopes ctx
+// to it. A key that does not resolve is refused, never downgraded to the
+// default project.
+func (b *grpcBridge) projectScopeFromKey(ctx context.Context, key string) (context.Context, error) {
 	project, err := b.projectResolver.ResolveByCredential(ctx, key)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "project resolution failed")
@@ -1327,4 +1316,222 @@ func (b *grpcBridge) AdminRevokePlatformAdmin(ctx context.Context, in *identityp
 
 func (b *grpcBridge) AdminListPlatformAdmins(ctx context.Context, in *identitypb.AdminListPlatformAdminsRequest) (*identitypb.AdminListPlatformAdminsResponse, error) {
 	return invoke(ctx, b, in, b.h.AdminListPlatformAdmins)
+}
+
+// ─── Non-human identities ───────────────────────────────────────────
+//
+// Every call of the surface is charged against the same per-IP budget it
+// has on HTTP (app.NonHumanIdentityAssertionProcedures and
+// app.NonHumanIdentityControlProcedures) before it runs.
+
+// throttleNonHumanIdentity charges a call to procedure against its budget.
+func (b *grpcBridge) throttleNonHumanIdentity(ctx context.Context, procedure string) error {
+	limit, ok := b.nonHumanIdentityLimits[procedure]
+	if !ok {
+		return nil
+	}
+	return b.throttle(ctx, limit)
+}
+
+func (b *grpcBridge) AddNonHumanIdentityKey(ctx context.Context, in *identitypb.AddNonHumanIdentityKeyRequest) (*identitypb.AddNonHumanIdentityKeyResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAddNonHumanIdentityKeyProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AddNonHumanIdentityKey)
+}
+
+func (b *grpcBridge) ListNonHumanIdentityKeys(ctx context.Context, in *identitypb.ListNonHumanIdentityKeysRequest) (*identitypb.ListNonHumanIdentityKeysResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceListNonHumanIdentityKeysProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentityKeys)
+}
+
+func (b *grpcBridge) RevokeNonHumanIdentityKey(ctx context.Context, in *identitypb.RevokeNonHumanIdentityKeyRequest) (*identitypb.RevokeNonHumanIdentityKeyResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceRevokeNonHumanIdentityKeyProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.RevokeNonHumanIdentityKey)
+}
+
+func (b *grpcBridge) RotateNonHumanIdentityKey(ctx context.Context, in *identitypb.RotateNonHumanIdentityKeyRequest) (*identitypb.RotateNonHumanIdentityKeyResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceRotateNonHumanIdentityKeyProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.RotateNonHumanIdentityKey)
+}
+
+func (b *grpcBridge) SignInNonHumanIdentity(ctx context.Context, in *identitypb.SignInNonHumanIdentityRequest) (*identitypb.SignInNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceSignInNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.SignInNonHumanIdentity)
+}
+
+func (b *grpcBridge) RenewNonHumanIdentitySession(ctx context.Context, in *identitypb.RenewNonHumanIdentitySessionRequest) (*identitypb.RenewNonHumanIdentitySessionResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceRenewNonHumanIdentitySessionProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.RenewNonHumanIdentitySession)
+}
+
+func (b *grpcBridge) ListNonHumanIdentitySessions(ctx context.Context, in *identitypb.ListNonHumanIdentitySessionsRequest) (*identitypb.ListNonHumanIdentitySessionsResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceListNonHumanIdentitySessionsProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.ListNonHumanIdentitySessions)
+}
+
+func (b *grpcBridge) RevokeNonHumanIdentitySessions(ctx context.Context, in *identitypb.RevokeNonHumanIdentitySessionsRequest) (*identitypb.RevokeNonHumanIdentitySessionsResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceRevokeNonHumanIdentitySessionsProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.RevokeNonHumanIdentitySessions)
+}
+
+func (b *grpcBridge) SetNonHumanIdentityRole(ctx context.Context, in *identitypb.SetNonHumanIdentityRoleRequest) (*identitypb.SetNonHumanIdentityRoleResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceSetNonHumanIdentityRoleProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.SetNonHumanIdentityRole)
+}
+
+func (b *grpcBridge) SetNonHumanIdentityAllowedNetworks(ctx context.Context, in *identitypb.SetNonHumanIdentityAllowedNetworksRequest) (*identitypb.SetNonHumanIdentityAllowedNetworksResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.SetNonHumanIdentityAllowedNetworks)
+}
+
+func (b *grpcBridge) SuspendNonHumanIdentities(ctx context.Context, in *identitypb.SuspendNonHumanIdentitiesRequest) (*identitypb.SuspendNonHumanIdentitiesResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceSuspendNonHumanIdentitiesProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.SuspendNonHumanIdentities)
+}
+
+func (b *grpcBridge) AddNonHumanIdentityTenantMember(ctx context.Context, in *identitypb.AddNonHumanIdentityTenantMemberRequest) (*identitypb.AddNonHumanIdentityTenantMemberResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAddNonHumanIdentityTenantMemberProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AddNonHumanIdentityTenantMember)
+}
+
+func (b *grpcBridge) AdminCreateNonHumanIdentity(ctx context.Context, in *identitypb.AdminCreateNonHumanIdentityRequest) (*identitypb.AdminCreateNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminCreateNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminCreateNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminListNonHumanIdentities(ctx context.Context, in *identitypb.AdminListNonHumanIdentitiesRequest) (*identitypb.AdminListNonHumanIdentitiesResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentitiesProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminListNonHumanIdentities)
+}
+
+func (b *grpcBridge) AdminGetNonHumanIdentity(ctx context.Context, in *identitypb.AdminGetNonHumanIdentityRequest) (*identitypb.AdminGetNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminGetNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminGetNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminUpdateNonHumanIdentity(ctx context.Context, in *identitypb.AdminUpdateNonHumanIdentityRequest) (*identitypb.AdminUpdateNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminUpdateNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminUpdateNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminDeactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeactivateNonHumanIdentityRequest) (*identitypb.AdminDeactivateNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeactivateNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminDeactivateNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminReactivateNonHumanIdentity(ctx context.Context, in *identitypb.AdminReactivateNonHumanIdentityRequest) (*identitypb.AdminReactivateNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminReactivateNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminReactivateNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminDeleteNonHumanIdentity(ctx context.Context, in *identitypb.AdminDeleteNonHumanIdentityRequest) (*identitypb.AdminDeleteNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminDeleteNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminDeleteNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminTransferNonHumanIdentity(ctx context.Context, in *identitypb.AdminTransferNonHumanIdentityRequest) (*identitypb.AdminTransferNonHumanIdentityResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminTransferNonHumanIdentityProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminTransferNonHumanIdentity)
+}
+
+func (b *grpcBridge) AdminAddNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityKeyRequest) (*identitypb.AdminAddNonHumanIdentityKeyResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminAddNonHumanIdentityKeyProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminAddNonHumanIdentityKey)
+}
+
+func (b *grpcBridge) AdminListNonHumanIdentityKeys(ctx context.Context, in *identitypb.AdminListNonHumanIdentityKeysRequest) (*identitypb.AdminListNonHumanIdentityKeysResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentityKeysProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminListNonHumanIdentityKeys)
+}
+
+func (b *grpcBridge) AdminRevokeNonHumanIdentityKey(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentityKeyRequest) (*identitypb.AdminRevokeNonHumanIdentityKeyResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminRevokeNonHumanIdentityKeyProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminRevokeNonHumanIdentityKey)
+}
+
+func (b *grpcBridge) AdminListNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminListNonHumanIdentitySessionsRequest) (*identitypb.AdminListNonHumanIdentitySessionsResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminListNonHumanIdentitySessionsProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminListNonHumanIdentitySessions)
+}
+
+func (b *grpcBridge) AdminRevokeNonHumanIdentitySessions(ctx context.Context, in *identitypb.AdminRevokeNonHumanIdentitySessionsRequest) (*identitypb.AdminRevokeNonHumanIdentitySessionsResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminRevokeNonHumanIdentitySessionsProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminRevokeNonHumanIdentitySessions)
+}
+
+func (b *grpcBridge) AdminSetNonHumanIdentityRole(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityRoleRequest) (*identitypb.AdminSetNonHumanIdentityRoleResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSetNonHumanIdentityRoleProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminSetNonHumanIdentityRole)
+}
+
+func (b *grpcBridge) AdminSetNonHumanIdentityAllowedNetworks(ctx context.Context, in *identitypb.AdminSetNonHumanIdentityAllowedNetworksRequest) (*identitypb.AdminSetNonHumanIdentityAllowedNetworksResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSetNonHumanIdentityAllowedNetworksProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminSetNonHumanIdentityAllowedNetworks)
+}
+
+func (b *grpcBridge) AdminSuspendNonHumanIdentities(ctx context.Context, in *identitypb.AdminSuspendNonHumanIdentitiesRequest) (*identitypb.AdminSuspendNonHumanIdentitiesResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminSuspendNonHumanIdentitiesProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminSuspendNonHumanIdentities)
+}
+
+func (b *grpcBridge) AdminAddNonHumanIdentityTenantMember(ctx context.Context, in *identitypb.AdminAddNonHumanIdentityTenantMemberRequest) (*identitypb.AdminAddNonHumanIdentityTenantMemberResponse, error) {
+	if err := b.throttleNonHumanIdentity(ctx, identityv1connect.IdentityServiceAdminAddNonHumanIdentityTenantMemberProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminAddNonHumanIdentityTenantMember)
 }

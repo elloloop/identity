@@ -45,7 +45,7 @@ func TestProjectDOBPolicy_HTTPAndNativeCompletion(t *testing.T) {
 	scoped := repo.WithProject(cfg.DefaultProjectID)
 	ctx := context.Background()
 	for _, address := range []string{"http-parent@example.com", "native-parent@example.com"} {
-		_, err = scoped.CreateUser(ctx, &service.User{Email: address, PasswordHash: hash, Status: service.StatusActive, Kind: service.UserKindPerson, EmailVerified: true})
+		_, err = scoped.CreateUser(ctx, &service.User{Email: address, PasswordHash: hash, Status: service.StatusActive, Kind: service.UserKindHuman, EmailVerified: true})
 		require.NoError(t, err)
 	}
 	server := httptest.NewServer(built.Handler)

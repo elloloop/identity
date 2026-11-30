@@ -68,13 +68,13 @@ const (
 	// ufUsername carries a username account's username, so the admin
 	// surfaces (GetUser, ListUsers) show it and can find the account by it.
 	ufUsername = "24"
-	// ufKind and ufOwnerUserID carry an agent account's kind and owner, so
-	// the admin surfaces tell an agent from a person and can leave agents
-	// out of ListUsers unless they are asked for.
+	// ufKind and ufOwnerUserID carry a non-human identity's kind and owner, so
+	// the admin surfaces tell a non-human identity from a human and can leave
+	// non-human identities out of ListUsers unless they are asked for.
 	ufKind        = "25"
 	ufOwnerUserID = "26"
-	// ufPendingOwnerUserID carries the recipient an agent's transfer waits
-	// on, so the admin surfaces show a transfer in flight.
+	// ufPendingOwnerUserID carries the recipient a non-human identity's
+	// transfer waits on, so the admin surfaces show a transfer in flight.
 	ufPendingOwnerUserID = "27"
 	// ufManagedByTenantID, ufSetUpAt and ufSetupEpoch carry a managed
 	// account's tenant, first set-up time and set-up epoch, so the admin

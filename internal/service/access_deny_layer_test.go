@@ -70,7 +70,7 @@ func TestAccessDenies_BlockedDomainsAndExemptions(t *testing.T) {
 	require.True(t, a.denies(testCfg, canonicalize("someone@rival.example")), "blocked_domains entry")
 	require.True(t, a.denies(testCfg, canonicalize("other@gmail.com")), "personal domain, not exempt")
 	// The exemption is matched canonically, so the dotted/untagged spelling of
-	// the listed address is the same person.
+	// the listed address is the same human.
 	require.False(t, a.denies(testCfg, canonicalize("contractor@gmail.com")), "exempt address")
 	require.False(t, a.denies(testCfg, canonicalize("Contractor+other@gmail.com")), "exempt address, other tag")
 }

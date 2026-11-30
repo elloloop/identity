@@ -375,7 +375,7 @@ is still enforced server-side on every login attempt.)
 ### Apps that cannot take the redirect: the code page (`/auth/code`)
 
 A CLI on a remote server cannot receive the callback's redirect: the browser
-that signs in runs on the person's own machine, not on the server. Such an
+that signs in runs on the human's own machine, not on the server. Such an
 app names identity's own code page as `return_to` and binds the sign-in with
 PKCE:
 
@@ -385,17 +385,17 @@ https://auth.example.com/oauth/start/google
   &code_challenge=<S256(verifier)>&code_challenge_method=S256
 ```
 
-1. The app prints that URL. The person opens it in a browser on the machine
+1. The app prints that URL. The human opens it in a browser on the machine
    they are typing at, and signs in.
 2. The callback lands on `/auth/code?state=<app-state>&code=<otc>`. The page
    shows `<otc>#<app-state>` with a copy button, a warning to paste it only
    into the app where the sign-in started, and how long it lasts. As it loads,
    it removes the code from the address bar and the tab's back/forward
    history.
-3. The person pastes the value into the app. The app checks that the part
+3. The human pastes the value into the app. The app checks that the part
    after `#` is the state it generated (so a value from an earlier attempt is
    told apart), then redeems with `RedeemOAuthCode{code, code_verifier}`.
-4. The app shows which account signed in, so a person who pasted someone
+4. The app shows which account signed in, so a human who pasted someone
    else's code notices.
 
 **The verifier must be random.** A code the page shows is only as safe as
@@ -408,7 +408,7 @@ command-line argument (a shell may treat `#` specially), and split it on the
 last `#`.
 
 The paste has to happen within the one-time code's TTL (a minute), so the
-page suits an app the person can paste into from the browser's machine, such
+page suits an app the human can paste into from the browser's machine, such
 as a terminal with an SSH session to the server. It does not suit a device
 with no input to paste into, such as a TV: that needs the device
 authorization grant (RFC 8628), which identity does not offer. This is a
@@ -431,7 +431,7 @@ provider redirect URI is built from), so it holds whichever host the sign-in
 started on and however `return_to` spelled the page's host.
 
 **What `/oauth/start` checks.** So that an app learns of a mistake before the
-person signs in, a `return_to` naming the code page on the hostname the
+human signs in, a `return_to` naming the code page on the hostname the
 request reached (on any port, after surrounding whitespace is trimmed) is
 refused with 400 unless:
 
@@ -460,8 +460,8 @@ Content-Security-Policy.
 
 **What PKCE does not protect against.** The binding stops anyone who *sees* a
 code from using it. It does not stop someone who *started* the sign-in. That
-person holds the verifier. If they persuade someone to open their start URL,
-sign in, and send them the code from the page, they get that person's
+human holds the verifier. If they persuade someone to open their start URL,
+sign in, and send them the code from the page, they get that human's
 account. This is the same consent-phishing risk as any copy-and-paste or
 device-code sign-in. The page's warning (paste it only into the app where you
 started signing in, and never give it to anyone who asks) is the only
@@ -478,7 +478,7 @@ on:
 ```
 
 A pasted code is consumed by the same one-time-code rules below, so it works
-once and within the code's TTL; the app asks the person to sign in again
+once and within the code's TTL; the app asks the human to sign in again
 after that.
 
 ### The one-time code

@@ -28,7 +28,10 @@
 // migrations out-of-band as a separate Job, so a rolling rollout never
 // races two replicas to apply the same change. Set Config.AutoMigrate
 // to true (or GATEWAY_POSTGRES_AUTO_MIGRATE=true) only for local dev
-// and single-replica environments.
+// and single-replica environments. Without it New() still reads the
+// recorded schema version and refuses to start (ErrSchemaVersion) when
+// it is older, newer or dirty, so a replica never serves from a schema
+// it was not built for.
 //
 // # Project isolation (ADR-0002)
 //

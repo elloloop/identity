@@ -39,10 +39,6 @@ const (
 	// CredentialKindManagedChildReader authorizes only the live guardian-child proof.
 	CredentialKindManagedChildReader = "managed_child_reader"
 	CredentialKindAccountClassifier  = "account_classifier"
-	// CredentialKindNonHumanIdentityKeyProvisioner authorizes
-	// NonHumanIdentityKeyService in its project, presented in
-	// X-Non-Human-Identity-Key-Provisioner-Key.
-	CredentialKindNonHumanIdentityKeyProvisioner = "non_human_identity_key_provisioner"
 	// CredentialKindTenantOperator authorizes the tenant operations
 	// OperatorCredentials names on its own project, in place of the admin
 	// secret, presented in X-Tenant-Operator-Key.
@@ -51,16 +47,15 @@ const (
 
 // Credential public-id prefixes, so a key is self-describing at a glance
 // (Stripe-style): pk_ for publishable, sk_ for secret, dk_ for directory, ck_
-// for managed-child authorization, nk_ for a non-human identity key
-// provisioner, ok_ for a tenant operator, ak_ for an account classifier.
+// for managed-child authorization, ok_ for a tenant operator, ak_ for an
+// account classifier.
 const (
-	publishableKeyPrefix                 = "pk_"
-	secretKeyPrefix                      = "sk_"
-	directoryReaderKeyPrefix             = "dk_"
-	managedChildReaderKeyPrefix          = "ck_"
-	accountClassifierKeyPrefix           = "ak_"
-	nonHumanIdentityKeyProvisionerPrefix = "nk_"
-	tenantOperatorKeyPrefix              = "ok_"
+	publishableKeyPrefix        = "pk_"
+	secretKeyPrefix             = "sk_"
+	directoryReaderKeyPrefix    = "dk_"
+	managedChildReaderKeyPrefix = "ck_"
+	accountClassifierKeyPrefix  = "ak_"
+	tenantOperatorKeyPrefix     = "ok_"
 )
 
 // rawKeySeparator joins a credential's public id and secret half in the raw
@@ -267,9 +262,16 @@ type ControlPlaneAdminService struct {
 	// project (WithProjectConsole). nil unless the console is served, which
 	// makes the project-member admin RPCs return ErrUnimplemented.
 	console *ProjectConsoleService
+	// nonHumanIdentities runs the operator's calls on a project's non-human
+	// identities (WithNonHumanIdentities); zero makes them ErrUnimplemented.
+	nonHumanIdentities nonHumanIdentityOperator
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess
+	// sessions is the session cache a tenant's suspension drops every entry
+	// of (WithSessionInvalidator), so a session that chose the tenant stops
+	// at once on this replica; nil drops none.
+	sessions SessionInvalidator
 	// resolver is the DNS TXT-lookup boundary VerifyProjectAuthDomain uses to
 	// confirm a custom domain's ownership challenge. Injected so tests drive
 	// the present/absent paths without real DNS.
@@ -427,9 +429,8 @@ func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Cont
 }
 
 // AdminRevokeProjectCredential revokes one of a project's credentials, of any
-// kind. A revoked directory_reader, non_human_identity_key_provisioner or
-// tenant_operator key is refused on its next call, which reads the credential
-// uncached. A revoked publishable, secret or mTLS key stops resolving a
+// kind. A revoked directory_reader or tenant_operator key is refused on
+// its next call, which reads the credential uncached. A revoked publishable, secret or mTLS key stops resolving a
 // project once each replica's project-resolution cache expires it, within
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an already-revoked
 // credential is a no-op; a credential id the project does not own is
@@ -749,8 +750,14 @@ func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, call
 		if err := s.admitAppointment(ctx, projectID, governors, userID); err != nil {
 			return nil, err
 		}
-	} else if _, err := s.projectAccount(ctx, projectID, userID); err != nil {
-		return nil, err
+	} else {
+		user, err := s.projectAccount(ctx, projectID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.requireGrantableTenantAdmin(ctx, projectID, user, role); err != nil {
+			return nil, err
+		}
 	}
 	previous, err := s.memberships.GetMembership(ctx, projectID, tenantID, userID)
 	if err != nil {
@@ -760,12 +767,13 @@ func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, call
 		return nil, err
 	}
 	m := &TenantMembership{
-		ProjectID: projectID,
-		TenantID:  tenantID,
-		UserID:    userID,
-		Source:    MembershipSourceAdded,
-		Role:      role,
-		Status:    MembershipStatusActive,
+		ProjectID:     projectID,
+		TenantID:      tenantID,
+		UserID:        userID,
+		Source:        MembershipSourceAdded,
+		Role:          role,
+		RoleGrantedBy: OperatorActorID,
+		Status:        MembershipStatusActive,
 	}
 	id, err := s.memberships.UpsertMembership(ctx, m)
 	if err != nil {
@@ -879,7 +887,7 @@ func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context,
 		PasswordHash:  hash,
 		Role:          RoleAdmin,
 		Status:        StatusActive,
-		Kind:          UserKindPerson,
+		Kind:          UserKindHuman,
 		EmailVerified: true,
 		CreatedAt:     now,
 		UpdatedAt:     now,
@@ -945,14 +953,12 @@ func normalizeCredentialKind(kind string) (canonical, prefix string, err error) 
 		return CredentialKindManagedChildReader, managedChildReaderKeyPrefix, nil
 	case CredentialKindDirectoryReader:
 		return CredentialKindDirectoryReader, directoryReaderKeyPrefix, nil
-	case CredentialKindNonHumanIdentityKeyProvisioner:
-		return CredentialKindNonHumanIdentityKeyProvisioner, nonHumanIdentityKeyProvisionerPrefix, nil
 	case CredentialKindTenantOperator:
 		return CredentialKindTenantOperator, tenantOperatorKeyPrefix, nil
 	default:
-		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q, %q or %q)",
+		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q or %q)",
 			ErrInvalidArgument, kind, CredentialKindPublishable, CredentialKindSecret, CredentialKindDirectoryReader,
-			CredentialKindNonHumanIdentityKeyProvisioner, CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
+			CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
 	}
 }
 

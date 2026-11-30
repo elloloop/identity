@@ -29,7 +29,7 @@ const (
 // mailbox, both verified, are merged, keeping the account a sign-in provider
 // is linked to; anything it cannot decide safely is reported, not touched.
 // With apply false it writes nothing and reports what it would do, which is
-// exactly what apply then does. Merges are audited, announced to the person
+// exactly what apply then does. Merges are audited, announced to the human
 // and emitted as user.merged events like any other. It is idempotent.
 //
 // Call it on a Server built by New; Start is not needed. A process that exits

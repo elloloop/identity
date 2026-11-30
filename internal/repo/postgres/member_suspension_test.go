@@ -600,12 +600,12 @@ func TestDomainMembershipSuspensionSurvivesTheEmailLeaving(t *testing.T) {
 	require.NoError(t, err)
 	at := time.Now().UnixMilli()
 
-	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "person@"+domainNowhere, at))
+	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "human@"+domainNowhere, at))
 	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.outsider, "outsider@"+domainNowhere, at))
 	assert.Equal(t, service.MembershipStatusSuspended, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 	assert.Equal(t, service.MembershipStatusInactive, f.membershipStatus(ctx, t, f.tenant, f.outsider), "an active one still ends")
 
-	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "person@"+govDomain, at))
+	require.NoError(t, f.repo.UpdateUserEmail(ctx, f.onDomain, "human@"+govDomain, at))
 	assert.Equal(t, service.MembershipStatusSuspended, f.membershipStatus(ctx, t, f.tenant, f.onDomain))
 
 	// The restore reads the email under row-level security, through a
@@ -732,7 +732,7 @@ func TestSuspendTenantMembersMigrationRoundTrip(t *testing.T) {
 // all ASCII in the tenants they are suspended from. A role that row-level
 // security binds cannot run the statement at all. Run as the guide says,
 // it removes every suspended member, recording each removal, revokes each
-// removed person's pending invitations whose address canonicalizes, as
+// removed human's pending invitations whose address canonicalizes, as
 // acceptance does, to their canonical mailbox in the tenant they were
 // removed from, leaves every other invitation as it was, and lists what it
 // changed. The accounts' emails are stored as typed, as accounts made
@@ -778,7 +778,7 @@ func decideSuspensionsInSQL(ctx context.Context, t *testing.T, raw *pgx.Conn) {
 	// An invitation is stored canonicalized once, so one typed with two
 	// trailing dots keeps one, and one typed with a space other than ASCII's
 	// before its dot keeps the space; acceptance canonicalizes it again and
-	// admits the person.
+	// admits the human.
 	storedOnce := func(typed, account string) string {
 		t.Helper()
 		stored, usable := emailaddr.Mailbox(typed)

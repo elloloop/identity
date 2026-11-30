@@ -48,19 +48,52 @@ type accountActor struct {
 	id string
 	// graph is the actor the project's store runs the write as.
 	graph string
+	// nonHuman is whether the actor is a non-human identity, which has no
+	// authority over another (refuseNonHumanTarget).
+	nonHuman bool
+	// role is the role the actor acts with in the project, which no role it
+	// gives may outrank (assignableRole). Empty ranks as a member.
+	role string
 }
 
 // projectAdminActor is an admin of the request's project acting as their own
-// account.
-func projectAdminActor(userID string) accountActor {
-	return accountActor{id: userID, graph: actorStr(userID)}
+// account, with the role it acts with there (effectiveRole).
+func projectAdminActor(ctx context.Context, admin *User) accountActor {
+	return accountActor{id: admin.ID, graph: actorStr(admin.ID), nonHuman: admin.IsNonHumanIdentity(), role: effectiveRole(ctx, admin)}
 }
 
 // projectOwnerActor is a console account acting on a project it is a member
-// of. Its id is recorded, and the write runs as the project's own
-// maintenance actor, since the account is not one of the project's.
-func projectOwnerActor(consoleUserID string) accountActor {
-	return accountActor{id: consoleUserID, graph: tenantAdminActor}
+// of, as the role its membership gives (ProjectRoleOwner or ProjectRoleAdmin).
+// Its id is recorded, and the write runs as the project's own maintenance
+// actor, since the account is not one of the project's.
+func projectOwnerActor(consoleUserID, projectRole string) accountActor {
+	return accountActor{id: consoleUserID, graph: tenantAdminActor, role: projectRole}
+}
+
+// roleGuest is the project role of an account that may sign in and holds no
+// other standing.
+const roleGuest = "guest"
+
+// assignableRole is the one rule for the project role an account is given,
+// whichever call gives it (an invitation, a created account, an update, the
+// console): nobody gives a role above the one they act with, and the role is
+// one an account may hold, admin, member or guest (member when unset). It
+// returns the role as it is stored.
+func (a accountActor) assignableRole(role string) (string, error) {
+	role = strings.ToLower(strings.TrimSpace(role))
+	if a.nonHuman && roleRank(role) > roleRank(RoleMember) {
+		return "", fmt.Errorf("%w: a non-human identity gives no role above member", ErrPermissionDenied)
+	}
+	if roleRank(role) > roleRank(a.role) {
+		return "", fmt.Errorf("%w: a role above your own cannot be given", ErrPermissionDenied)
+	}
+	switch role {
+	case "":
+		return RoleMember, nil
+	case RoleAdmin, RoleMember, roleGuest:
+		return role, nil
+	}
+	return "", fmt.Errorf("%w: role must be %s|%s|%s", ErrInvalidArgument, RoleAdmin, RoleMember, roleGuest)
 }
 
 // userInvitationTTL is how long an account invitation's link can be redeemed.
@@ -82,6 +115,12 @@ type accountInvite struct {
 	// the token goes only into the email, has no other way to send it again.
 	Reissue bool
 }
+
+// ErrInviteRoleDiffers refuses sending a waiting account's invitation again
+// as a role other than the one it was invited as. A re-send gives the
+// invitation again; it is not how a role is changed, which the role-setting
+// path does.
+var ErrInviteRoleDiffers = errors.New("invite_role_differs: this address was invited with a different role; change the role instead of inviting again")
 
 // errInviteeHasAccount refuses an invitation of an address an account of the
 // project already holds.
@@ -160,7 +199,7 @@ func requireAdminActor(ctx context.Context, db DB, tenantID, actorID string) (*U
 		return nil, errors.New("actor user not found")
 	}
 	u := userFromNode(node)
-	if strings.ToLower(u.Role) != "admin" {
+	if !strings.EqualFold(effectiveRole(ctx, u), RoleAdmin) {
 		return nil, errors.New("admin role required")
 	}
 	return u, nil
@@ -175,12 +214,11 @@ func (s *AdminService) requireAdmin(ctx context.Context, actorID string) (*User,
 // reactivates an account, sets a role or sets another account's password:
 // each outlasts the session, so a session a recovery hold binds, or whose
 // recovery email is gone, is refused (refuseHeldSession).
-func (s *AdminService) requireAdminChange(ctx context.Context, actorID string, signIn SessionSignIn) error {
+func (s *AdminService) requireAdminChange(ctx context.Context, actorID string, signIn SessionSignIn) (*User, error) {
 	if err := refuseHeldSession(ctx, s.repo(ctx), s.logger, actorID, signIn, nowMs()); err != nil {
-		return err
+		return nil, err
 	}
-	_, err := s.requireAdmin(ctx, actorID)
-	return err
+	return s.requireAdmin(ctx, actorID)
 }
 
 // ErrAdminOwnAccount is returned when an admin asks an admin RPC to delete or
@@ -200,10 +238,14 @@ func (s *AdminService) InviteUser(
 	actorID string, signIn SessionSignIn, email, name, role, recoveryEmail string,
 	quotaBytes int64, createImmediately bool,
 ) (*InviteResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
 		return nil, err
 	}
-	return s.inviteAccount(ctx, projectAdminActor(actorID), accountInvite{
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "invite_user"); err != nil {
+		return nil, err
+	}
+	return s.inviteAccount(ctx, projectAdminActor(ctx, admin), accountInvite{
 		Email: email, Name: name, Role: role, RecoveryEmail: recoveryEmail,
 		QuotaBytes: quotaBytes, CreateImmediately: createImmediately,
 	})
@@ -242,9 +284,13 @@ func (s *AdminService) inviteAccount(ctx context.Context, by accountActor, req a
 // prepareInvitation finds or creates the account req invites to the request's
 // project and issues its invitation, sending nothing. The account is created
 // when the address has none; one still waiting for an invitation is reused
-// when req.Reissue allows; any other is errInviteeHasAccount.
+// when req.Reissue allows, and then only as the role it was invited as
+// (ErrInviteRoleDiffers); any other is errInviteeHasAccount.
 func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, req accountInvite) (*User, issuedInvitation, string, error) {
-	req, err := s.admissibleInvite(ctx, req)
+	// A re-send that names no role is the same invitation again; only a role
+	// it names can differ from the one stored.
+	roleNamed := strings.TrimSpace(req.Role) != ""
+	req, err := s.admissibleInvite(ctx, by, req)
 	if err != nil {
 		return nil, issuedInvitation{}, "", err
 	}
@@ -260,6 +306,9 @@ func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, r
 		// A managed account never set up also waits in this status; its
 		// set-up link is its tenant's to send.
 		err = refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "invitation_reissue")
+		if err == nil && roleNamed && req.Role != user.Role {
+			err = ErrInviteRoleDiffers
+		}
 	default:
 		err = errInviteeHasAccount
 	}
@@ -276,7 +325,7 @@ func (s *AdminService) prepareInvitation(ctx context.Context, by accountActor, r
 // admissibleInvite returns req with its address, role and name in the form
 // they are stored in, or the reason the request's project takes no such
 // invitation.
-func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) (accountInvite, error) {
+func (s *AdminService) admissibleInvite(ctx context.Context, by accountActor, req accountInvite) (accountInvite, error) {
 	email := strings.TrimSpace(req.Email)
 	if email == "" || !strings.Contains(email, "@") {
 		return accountInvite{}, errors.New("valid email is required")
@@ -302,12 +351,15 @@ func (s *AdminService) admissibleInvite(ctx context.Context, req accountInvite) 
 	if accountsFor(ProjectScopeFromContext(ctx)).emailSignup() == SignupOff {
 		return accountInvite{}, ErrAccountKindOff
 	}
-	role, err := normalizeAssignableRole(req.Role)
+	role, err := by.assignableRole(req.Role)
 	if err != nil {
 		return accountInvite{}, err
 	}
 	req.Role = role
-	req.Name = strings.TrimSpace(req.Name)
+	req.Name, err = NormalizeHumanName("name", req.Name)
+	if err != nil {
+		return accountInvite{}, err
+	}
 	if req.Name == "" {
 		req.Name = strings.Split(req.Email, "@")[0]
 	}
@@ -424,13 +476,14 @@ func (s *AdminService) issueInvitation(ctx context.Context, user *User, invitedB
 // takes effect immediately rather than at the next token's natural
 // expiry. The user row is retained (reversible via ReactivateUser).
 func (s *AdminService) DeactivateUser(ctx context.Context, actorID, targetUserID, reason string) error {
-	if _, err := s.requireAdmin(ctx, actorID); err != nil {
+	admin, err := s.requireAdmin(ctx, actorID)
+	if err != nil {
 		return err
 	}
 	if targetUserID == actorID {
 		return fmt.Errorf("%w: admins cannot deactivate themselves", ErrAdminOwnAccount)
 	}
-	return s.deactivateAccount(ctx, projectAdminActor(actorID), targetUserID, reason)
+	return s.deactivateAccount(ctx, projectAdminActor(ctx, admin), targetUserID, reason)
 }
 
 // deactivateAccount deactivates targetUserID, an account of the request's
@@ -446,6 +499,9 @@ func (s *AdminService) deactivateAccount(ctx context.Context, by accountActor, t
 	}
 	if node == nil {
 		return errors.New("user not found")
+	}
+	if err := refuseNonHumanTarget(ctx, s.audit, by, userFromNode(node), "admin_deactivate_user", humansUseIdentityControls); err != nil {
+		return err
 	}
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(node), "admin_deactivate_user"); err != nil {
 		return err
@@ -483,10 +539,11 @@ func (s *AdminService) deactivateAccount(ctx context.Context, by accountActor, t
 // ReactivateUser sets a deactivated user back to active. It gives back a
 // way in, so a session a recovery hold binds is refused (requireAdminChange).
 func (s *AdminService) ReactivateUser(ctx context.Context, actorID string, signIn SessionSignIn, targetUserID string) error {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
 		return err
 	}
-	return s.reactivateAccount(ctx, projectAdminActor(actorID), targetUserID)
+	return s.reactivateAccount(ctx, projectAdminActor(ctx, admin), targetUserID)
 }
 
 // reactivateAccount sets targetUserID, a deactivated account of the request's
@@ -503,29 +560,35 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 	if node == nil {
 		return errors.New("user not found")
 	}
+	if err := refuseNonHumanTarget(ctx, s.audit, by, userFromNode(node), "admin_reactivate_user", humansUseIdentityControls); err != nil {
+		return err
+	}
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), userFromNode(node), "admin_reactivate_user"); err != nil {
 		return err
 	}
 
-	// Refuse to move an account out of pending_parental_consent via the
-	// ordinary reactivation path. The only valid exit from that state is the
-	// dedicated parental-consent flow; activating here would bypass the COPPA
-	// consent gate (issue #256).
-	if pstrOr(node.Payload, ufStatus, "active") == StatusPendingParentalConsent {
-		return ErrParentalConsentRequired
-	}
 	// A merged account is retired for good: its sign-in now belongs to the
 	// account it was merged into.
 	if pstr(node.Payload, ufMergedInto) != "" {
 		return fmt.Errorf("%w: a merged account cannot be reactivated", ErrMergeRefused)
 	}
+	if err := reactivationRefusal(pstr(node.Payload, ufStatus)); err != nil {
+		return err
+	}
 
+	// The write holds only while the account is still as it was read: another
+	// writer may have changed its status (a deletion scheduled, a consent
+	// withdrawn) or merged it since, and reactivating then would undo that.
 	now := nowMs()
 	op := graph.Operation{
 		Type: graph.OpUpdateNode, TypeID: typeUser, NodeID: targetUserID,
-		Patch: map[string]any{ufStatus: "active", ufDeactivatedAt: int64(0), ufUpdatedAt: now},
+		Patch:  map[string]any{ufStatus: "active", ufDeactivatedAt: int64(0), ufUpdatedAt: now},
+		Expect: map[string]any{ufStatus: pstr(node.Payload, ufStatus), ufMergedInto: ""},
 	}
 	if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), by.graph, []graph.Operation{op}); err != nil {
+		if errors.Is(err, graph.ErrPreconditionFailed) {
+			return fmt.Errorf("%w: the account changed while it was being reactivated; read it again and retry", ErrAccountNotDeactivated)
+		}
 		return fmt.Errorf("reactivate user: %w", err)
 	}
 
@@ -536,12 +599,47 @@ func (s *AdminService) reactivateAccount(ctx context.Context, by accountActor, t
 	return nil
 }
 
+// ErrAccountNotDeactivated refuses to reactivate an account that is not
+// deactivated: each other state has its own way back, which reactivation
+// must not short-circuit. Mapped to FAILED_PRECONDITION.
+var ErrAccountNotDeactivated = errors.New("account is not deactivated")
+
+// reactivationRefusal is nil for the one status ReactivateUser moves to
+// active, deactivated, and says why for every other:
+//   - active (or none) has nothing to undo;
+//   - pending_parental_consent leaves only by the parental-consent flow, the
+//     COPPA gate (issue #256);
+//   - pending_deletion leaves only by its owner's own sign-in in the grace
+//     window, which cancels the deletion;
+//   - invited leaves only by accepting the invitation, which sets a
+//     password;
+//   - any other status, one this server does not know, is refused.
+func reactivationRefusal(status string) error {
+	switch strings.ToLower(status) {
+	case StatusDeactivated:
+		return nil
+	case "", StatusActive:
+		return fmt.Errorf("%w: the account is already active", ErrAccountNotDeactivated)
+	case StatusPendingParentalConsent:
+		return ErrParentalConsentRequired
+	case StatusPendingDeletion:
+		return fmt.Errorf("%w: an account scheduled for deletion is restored by its owner signing in", ErrAccountNotDeactivated)
+	case StatusInvited:
+		return fmt.Errorf("%w: an invited account becomes active by accepting its invitation", ErrAccountNotDeactivated)
+	}
+	return fmt.Errorf("%w: status %q", ErrAccountNotDeactivated, status)
+}
+
 // ResetUserPassword generates a temp password or reset token for a user
 // other than the caller (ErrAdminOwnAccount).
 func (s *AdminService) ResetUserPassword(
 	ctx context.Context, actorID string, signIn SessionSignIn, targetUserID string, generateTemp bool,
 ) (*ResetPasswordResult, error) {
-	if err := s.requireAdminChange(ctx, actorID, signIn); err != nil {
+	admin, err := s.requireAdminChange(ctx, actorID, signIn)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseNonHumanCredentialCall(ctx, s.audit, admin, "reset_user_password"); err != nil {
 		return nil, err
 	}
 	if targetUserID == "" {
@@ -579,7 +677,7 @@ func (s *AdminService) ResetUserPassword(
 			Type: graph.OpCreateNode, TypeID: typePasswordReset,
 			Data: map[string]any{
 				prfTokenHash: tokenHash, prfUserID: targetUserID, prfEmail: target.Email,
-				prfExpiresAt: now + int64(s.cfg.PasswordResetExpirySeconds)*1000,
+				prfExpiresAt: now + s.cfg.PasswordResetExpiry().Milliseconds(),
 				prfCreatedAt: now,
 			},
 		}
@@ -601,7 +699,7 @@ func (s *AdminService) ResetUserPassword(
 
 // passwordResettableAccount returns targetUserID, an account of the request's
 // project, when its password may be reset by someone other than its holder:
-// a personal account of a person with a sign-in of their own.
+// a personal account of a human with a sign-in of their own.
 func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUserID string) (*User, error) {
 	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(targetUserID), typeUser, targetUserID)
 	if err != nil {
@@ -614,9 +712,9 @@ func (s *AdminService) passwordResettableAccount(ctx context.Context, targetUser
 	if err := refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), target, "admin_reset_user_password"); err != nil {
 		return nil, err
 	}
-	// An agent account has no sign-in method, and a password would be one.
-	if target.IsAgent() {
-		return nil, ErrAgentCredential
+	// A non-human identity has no sign-in method, and a password would be one.
+	if target.IsNonHumanIdentity() {
+		return nil, ErrNonHumanIdentityCredential
 	}
 	// The sixth door onto the same invariant: attaching a password here
 	// would leave is_anonymous set, so the account becomes password-loginable

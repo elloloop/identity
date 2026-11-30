@@ -46,7 +46,7 @@ var ErrGuardianRightsExpired = errors.New("the managed account has reached the a
 // GuardianDeletionParticipantsAllowed is the repository's final erasure gate.
 // Re-gating a child on consent withdrawal must defeat a concurrent deletion.
 func GuardianDeletionParticipantsAllowed(guardian, child *User) bool {
-	return isActivePerson(guardian) && isPermanentPerson(child) &&
+	return isActiveHuman(guardian) && isPermanentHuman(child) &&
 		(isActiveStatus(child.Status) || strings.ToLower(child.Status) == StatusDeactivated || strings.ToLower(child.Status) == StatusPendingDeletion)
 }
 
@@ -114,12 +114,12 @@ func (s *AuthService) guardianProfileAllowed(ctx context.Context, user *User) bo
 	if scope == nil || !scope.Guardian.RequireAdultProfile {
 		return true
 	}
-	return s.isKnownAdultPerson(ctx, user)
+	return s.isKnownAdultHuman(ctx, user)
 }
 
-// isKnownAdultPerson is shared by strict guardian admission and machine proofs.
-func (s *AuthService) isKnownAdultPerson(ctx context.Context, user *User) bool {
-	return isActivePerson(user) && s.determinerForUser(ctx, user).Determine(user.DateOfBirthMs, s.nowFunc()).Band == agegate.BandAdult
+// isKnownAdultHuman is shared by strict guardian admission and machine proofs.
+func (s *AuthService) isKnownAdultHuman(ctx context.Context, user *User) bool {
+	return isActiveHuman(user) && s.determinerForUser(ctx, user).Determine(user.DateOfBirthMs, s.nowFunc()).Band == agegate.BandAdult
 }
 
 var errGuardianAdultProfileRequired = fmt.Errorf("%w: a known adult profile is required", ErrPermissionDenied)
@@ -270,7 +270,7 @@ func (s *AuthService) SetManagedChildPassword(
 		"password_change_required": false,
 		"updated_at":               now,
 		// Clear the lockout with the credential, exactly as the self-service
-		// ResetPassword does: whoever tripped it is usually the person the
+		// ResetPassword does: whoever tripped it is usually the human the
 		// new password is for, and this is the ONLY recovery path an
 		// email-less managed child has — leaving the lockout would keep the
 		// account unusable behind a password that is already correct.

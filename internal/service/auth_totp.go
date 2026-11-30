@@ -33,8 +33,8 @@ func (s *AuthService) BeginTotpSetup(ctx context.Context, userID string, signIn 
 	if user == nil {
 		return "", "", nil, fmt.Errorf("%w: user not found", ErrNotFound)
 	}
-	if user.IsAgent() {
-		return "", "", nil, ErrAgentCredential
+	if user.IsNonHumanIdentity() {
+		return "", "", nil, ErrNonHumanIdentityCredential
 	}
 
 	// Clean up any previously-started (unverified) enrollment.

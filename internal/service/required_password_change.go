@@ -206,8 +206,8 @@ func (s *AuthService) countFailedSecondFactor(ctx context.Context, user *User, i
 			audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 			audit.WithSuccess(false),
 			audit.WithDetails(map[string]any{
-				"lockout_seconds": s.cfg.LoginLockoutSeconds,
-				"max_attempts":    s.cfg.LoginMaxFailedAttempts,
+				"lockout_seconds": int(s.cfg.LoginLockout().Seconds()),
+				"max_attempts":    s.cfg.MaxFailedLogins(),
 			}),
 		)
 	}

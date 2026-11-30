@@ -27,10 +27,10 @@ var (
 	ErrOwnerAdmissionDisabled = errors.New("owner_admission_disabled: this server does not admit a project's owner this way")
 
 	// ErrIneligibleProjectOwner refuses to appoint an account the console
-	// would not admit: only an active person of the developer project with a
+	// would not admit: only an active human of the developer project with a
 	// verified email, whose account no tenant manages, can own a project.
 	// Mapped to CodeFailedPrecondition.
-	ErrIneligibleProjectOwner = errors.New("ineligible_project_owner: only an active person of the developer project with a verified email can own a project")
+	ErrIneligibleProjectOwner = errors.New("ineligible_project_owner: only an active human of the developer project with a verified email can own a project")
 
 	// ErrOwnerHasAccount refuses an owner invitation for an address whose
 	// developer account is already set up: an invitation sets an account up,
@@ -40,7 +40,7 @@ var (
 )
 
 // OwnerAppointment asks appointOwner to make someone the owner of ProjectID
-// by Method. An invitation and a claim name the person by Email; an existing
+// by Method. An invitation and a claim name the human by Email; an existing
 // account by UserID or by Email.
 type OwnerAppointment struct {
 	ProjectID string
@@ -59,7 +59,7 @@ type ProjectMemberAccount struct {
 }
 
 // OwnerAppointmentResult is what an appointment did: Member when an account
-// became an owner at once, Pending when the appointment waits on the person.
+// became an owner at once, Pending when the appointment waits on the human.
 type OwnerAppointmentResult struct {
 	Member  *ProjectMemberAccount
 	Pending *OwnerAdmission
@@ -209,7 +209,7 @@ func (s *ProjectConsoleService) developerAccount(devCtx context.Context, req Own
 // server whose mail is not delivered refuses.
 func (s *ProjectConsoleService) inviteOwner(devCtx context.Context, project *AdminProject, req OwnerAppointment) (*OwnerAppointmentResult, error) {
 	if strings.TrimSpace(req.UserID) != "" {
-		return nil, fmt.Errorf("%w: an invitation names the person by email", ErrInvalidArgument)
+		return nil, fmt.Errorf("%w: an invitation names the human by email", ErrInvalidArgument)
 	}
 	if !s.mailDelivers || ProjectScopeFromContext(devCtx).EmailDelivery.Disabled {
 		return nil, ErrEmailDeliveryDisabled
@@ -248,7 +248,7 @@ func (s *ProjectConsoleService) inviteOwner(devCtx context.Context, project *Adm
 // address becomes an owner of project (claimOwnerships).
 func (s *ProjectConsoleService) recordOwnerClaim(devCtx context.Context, project *AdminProject, req OwnerAppointment) (*OwnerAppointmentResult, error) {
 	if strings.TrimSpace(req.UserID) != "" {
-		return nil, fmt.Errorf("%w: a claim names the person by email", ErrInvalidArgument)
+		return nil, fmt.Errorf("%w: a claim names the human by email", ErrInvalidArgument)
 	}
 	emailAddr, err := normalizeInvitationEmail(req.Email)
 	if err != nil {
@@ -336,7 +336,7 @@ func (s *ProjectConsoleService) RedeemOwnerInvitations(ctx context.Context, user
 
 // listMembers returns everyone an operator would want to see on projectID:
 // its members, with the developer account behind each, and the appointments
-// still waiting on a person.
+// still waiting on a human.
 func (s *ProjectConsoleService) listMembers(ctx context.Context, projectID string) ([]*ProjectMemberAccount, []*OwnerAdmission, error) {
 	project, err := s.appointableProject(ctx, projectID)
 	if err != nil {
@@ -366,7 +366,7 @@ func (s *ProjectConsoleService) listMembers(ctx context.Context, projectID strin
 }
 
 // removeMember ends a membership of projectID (userID) or withdraws an
-// appointment still waiting on a person (admissionID); exactly one is named.
+// appointment still waiting on a human (admissionID); exactly one is named.
 // ErrNotFound when the project has no such member or appointment. A project
 // may be left with no owner: it keeps running, and the operator appoints
 // another.
@@ -384,6 +384,9 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 		return err
 	}
 	if userID != "" {
+		if err := s.endCreationReceipts(ctx, project.ID, userID); err != nil {
+			return err
+		}
 		removed, err := s.members.RemoveProjectMember(devCtx, project.ID, userID)
 		if err != nil {
 			return err
@@ -409,7 +412,24 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 	return nil
 }
 
-// auditOwnerPending records an appointment that waits on the person. The
+// endCreationReceipts ends the replay of the creations accountID made in
+// projectID as a console member (NonHumanIdentityCreation.WithoutAccount):
+// nothing in the project's own store changes when the membership ends, so
+// nothing there would end them. It runs before the membership ends, so a
+// failure leaves the member in place and the call can be repeated; the
+// receipts of a member who stays only stop replaying.
+func (s *ProjectConsoleService) endCreationReceipts(ctx context.Context, projectID, accountID string) error {
+	if s.nonHumanIdentities == nil {
+		return nil
+	}
+	projectCtx, err := s.projectContext(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	return s.nonHumanIdentities.EndConsoleCreations(projectCtx, accountID)
+}
+
+// auditOwnerPending records an appointment that waits on the human. The
 // address is in the admission, not in the trail.
 func (s *ProjectConsoleService) auditOwnerPending(devCtx context.Context, admission *OwnerAdmission) {
 	s.audit.Log(devCtx, audit.EventProjectOwnerAdmissionPending,

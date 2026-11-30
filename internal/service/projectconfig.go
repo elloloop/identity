@@ -122,6 +122,11 @@ type ProjectConfig struct {
 	// A control-plane project only. See ProjectPhoneConfig.
 	Phone ProjectPhoneConfig `json:"phone"`
 
+	// NonHumanIdentities holds the project's policy for its non-human
+	// identities: who creates them, their keys, their tokens and when they
+	// are suspended. See ProjectNonHumanIdentitiesConfig.
+	NonHumanIdentities ProjectNonHumanIdentitiesConfig `json:"non_human_identities"`
+
 	// Console holds what the project console lets project owners do: create
 	// projects, be appointed owner, act on their projects' users, and which
 	// settings they edit. It takes effect only in the developer project's
@@ -142,7 +147,8 @@ type ProjectEmailDeliveryConfig struct {
 type ProjectGuardianConfig struct {
 	// RequireStepUp disallows the deployment-wide passwordless exception.
 	RequireStepUp bool `json:"require_step_up"`
-	// RequireAdultProfile requires an active person with a known adult age band.
+	// RequireAdultProfile requires an active human with a known adult age
+	// band.
 	RequireAdultProfile bool `json:"require_adult_profile"`
 }
 
@@ -434,6 +440,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.Phone.validate(); err != nil {
+		return err
+	}
+	if err := c.NonHumanIdentities.validate(); err != nil {
 		return err
 	}
 	return c.Console.validate()
@@ -984,7 +993,7 @@ func (a ProjectAccessConfig) validate() error {
 // The rules are the same "fail loud rather than serve an inert field" posture
 // validate() takes for the allowlist: a configured field that has no effect is
 // a misconfiguration an operator wants to hear about at boot, not discover
-// when the wrong person gets in.
+// when the wrong human gets in.
 func (a ProjectAccessConfig) validateDenyLayer() error {
 	// A deny layer only ever subtracts, so on a mode that admits nobody —
 	// explicit "closed" or unset, which modeAdmits treats identically under

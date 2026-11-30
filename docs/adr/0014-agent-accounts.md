@@ -114,8 +114,15 @@ permanently end replay after authority loss, including transfer-back or
 reactivation. Receipts survive account erasure until project deletion.
 Transfer acceptance/reassignment still checks recipient capacity before its
 write, so a concurrent transfer and creation can exceed the limit; atomic
-creation does not close that separate transfer race. A merge can also carry
-an owner past the cap, so listing and revocation page through every agent.
+creation does not close that separate transfer race. A merge moves the
+retired account's agents to the survivor, so it is held to the same cap: when
+together the two accounts own more agents than the project's
+`max_per_owner` (of any status, as creation counts them), the merge is
+refused with `FAILED_PRECONDITION` and changes nothing. A merge that moves no
+agent is never refused, so a survivor already above a cap lowered since keeps
+what it has. The count runs in the merge's transaction under the lock on the
+survivor's row that creation takes before it counts, so a creation racing a
+merge cannot pass the cap between them.
 
 An agent's role is always `member`. Its role in an application is the
 application's to decide.
@@ -164,9 +171,13 @@ can tell "not offered here" from "not allowed".
 
 ### Agents stay out of person-shaped surfaces
 
-The admin `ListUsers` omits agents unless `include_agents` is set; the
-admin `UpdateUser` refuses one (its profile is edited through `UpdateAgent`,
-which keeps the validation and the audit in one place); the directory lookup
+The admin `ListUsers` lists people unless its `kind` filter asks for
+non-human identities or all accounts; the
+admin `UpdateUser`, like the other generic account calls (deactivate,
+reactivate, delete, quota), refuses one with `FAILED_PRECONDITION` for a human
+admin, who is pointed to the identity RPCs (its profile is edited through
+`UpdateAgent`, which keeps the validation and the audit in one place), and
+`PERMISSION_DENIED`, audited, for a non-human caller; the directory lookup
 (which resolves email addresses) and SCIM never see them.
 Merging moves a retired owner's agents to the survivor and refuses to merge
 an agent.

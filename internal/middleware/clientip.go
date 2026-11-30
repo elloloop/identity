@@ -59,7 +59,7 @@ func ParseTrustedProxies(raw string) ([]*net.IPNet, error) {
 func ClientIPMiddleware(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := ResolveClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"), trusted)
+			ip := ResolveClientIP(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), trusted)
 			r.Header.Set(ClientIPHeader, ip)
 			ctx := context.WithValue(r.Context(), clientIPCtxKey{}, ip)
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -75,32 +75,45 @@ func ClientIPFromContext(ctx context.Context) string {
 }
 
 // ResolveClientIP returns the client address for a connection from peerAddr
-// ("host" or "host:port") carrying the X-Forwarded-For value xff: the peer
-// itself unless it is a trusted proxy, and otherwise the first untrusted hop
-// of xff read right-to-left. It is transport-neutral so the HTTP chain and
-// the native gRPC surface attribute a caller identically.
-func ResolveClientIP(peerAddr, xff string, trusted []*net.IPNet) string {
+// ("host" or "host:port") carrying the X-Forwarded-For header lines xff: the
+// peer itself unless it is a trusted proxy, and otherwise the first untrusted
+// hop of xff read right-to-left. Every line counts, in order, as one list: a
+// proxy may add its own line rather than append to the client's, and reading
+// only the first would let the client pick its own address. It is
+// transport-neutral so the HTTP chain and the native gRPC surface attribute
+// a caller identically.
+func ResolveClientIP(peerAddr string, xff []string, trusted []*net.IPNet) string {
 	peer := stripPort(peerAddr)
 	if len(trusted) == 0 || !ipIn(peer, trusted) {
 		return peer
 	}
 	// Peer is a trusted proxy; honour X-Forwarded-For. Walk
 	// right-to-left, stopping at the first untrusted hop.
-	if xff == "" {
+	hops := forwardedHops(xff)
+	if len(hops) == 0 {
 		return peer
 	}
-	parts := strings.Split(xff, ",")
-	for i := len(parts) - 1; i >= 0; i-- {
-		candidate := strings.TrimSpace(parts[i])
-		if candidate == "" {
-			continue
-		}
-		if !ipIn(candidate, trusted) {
-			return candidate
+	for i := len(hops) - 1; i >= 0; i-- {
+		if !ipIn(hops[i], trusted) {
+			return hops[i]
 		}
 	}
 	// All hops are trusted — fall back to the left-most entry.
-	return strings.TrimSpace(parts[0])
+	return hops[0]
+}
+
+// forwardedHops flattens X-Forwarded-For header lines into one ordered list of
+// hops, client side first, dropping empty entries.
+func forwardedHops(lines []string) []string {
+	var hops []string
+	for _, line := range lines {
+		for _, hop := range strings.Split(line, ",") {
+			if hop = strings.TrimSpace(hop); hop != "" {
+				hops = append(hops, hop)
+			}
+		}
+	}
+	return hops
 }
 
 func stripPort(addr string) string {

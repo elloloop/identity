@@ -196,9 +196,10 @@ func TestBuildRateLimits_AssurancePathsLimited(t *testing.T) {
 	}
 }
 
-// TestBuildRateLimits_AgentCreationLimited asserts CreateAgent is metered on
-// its own budget: every admitted call inserts a user row.
-func TestBuildRateLimits_AgentCreationLimited(t *testing.T) {
+// TestBuildRateLimits_NonHumanIdentityCreationLimited asserts
+// CreateNonHumanIdentity is metered on its own budget: every admitted call
+// inserts a user row.
+func TestBuildRateLimits_NonHumanIdentityCreationLimited(t *testing.T) {
 	cfg := &config.Config{
 		RateLimitWindowSeconds: 60,
 		RateLimitSignupPerIP:   2,
@@ -213,16 +214,16 @@ func TestBuildRateLimits_AgentCreationLimited(t *testing.T) {
 	limits := buildRateLimits(cfg)
 	var tag string
 	for _, l := range limits {
-		if l.PathPrefix == "/identity.v1.IdentityService/CreateAgent" {
+		if l.PathPrefix == "/identity.v1.IdentityService/CreateNonHumanIdentity" {
 			tag = l.Tag
 		}
 	}
-	require.Equal(t, "agent_create", tag, "CreateAgent must carry its own rate limit")
+	require.Equal(t, "non_human_identity_create", tag, "CreateNonHumanIdentity must carry its own rate limit")
 
 	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateAgent", "7.7.7.8", 2)
+	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateNonHumanIdentity", "7.7.7.8", 2)
 }
 
 // TestBuildRateLimits_ManagedMinorPathsLimited asserts the endpoints the
@@ -432,7 +433,9 @@ func TestBuildRateLimits_WindowFromConfig(t *testing.T) {
 	assert.Equal(t, 90*time.Second, pl.Limiter.Window())
 	assert.Equal(t, 90, pl.RetryAfterSeconds())
 
-	assert.Equal(t, time.Minute, rateLimitWindow(&config.Config{}))
+	pl, ok = middleware.MatchPathLimit(buildRateLimits(&config.Config{RateLimitDirectoryPerIP: 1}), "/identity.v1.IdentityService/LookupUsers")
+	require.True(t, ok)
+	assert.Equal(t, time.Minute, pl.Limiter.Window(), "a window left at zero is the default minute")
 }
 
 // TestBuildRateLimits_UsernameSignupLimited asserts UsernameSignup is on the
@@ -546,40 +549,39 @@ func TestBuildRateLimits_QrLoginLimited(t *testing.T) {
 	}
 }
 
-func TestBuildRateLimitsAgentMachinePaths(t *testing.T) {
+// The delegated OAuth calls share the protocol budget, introspection has its
+// own, and neither reaches CreateNonHumanIdentity, which stays on the sign-up
+// budget.
+func TestBuildRateLimitsNonHumanIdentityDelegationPaths(t *testing.T) {
 	limits := buildRateLimits(&config.Config{
-		AgentOAuthEnabled: true, RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP: 1, AgentOAuthProtocolPerIP: 3, AgentOAuthIntrospectionPerIP: 5, AgentMachineChallengePerIP: 4,
+		NonHumanIdentityDelegationEnabled: true, RateLimitWindowSeconds: 60,
+		RateLimitSignupPerIP: 1, NonHumanIdentityDelegationProtocolPerIP: 3, NonHumanIdentityDelegationIntrospectionPerIP: 5,
 	})
-	challenge, ok := middleware.MatchPathLimit(limits, identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure)
-	require.True(t, ok)
-	require.Equal(t, "agent_machine_challenge", challenge.Tag)
 	for _, path := range []string{
-		identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure,
-		identityconnectgen.IdentityServiceRegisterAgentMachineProcedure,
-		identityconnectgen.IdentityServiceListAgentMachinesProcedure,
-		identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure,
-		identityconnectgen.IdentityServiceRevokeAgentMachineProcedure,
-		identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure,
-		identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure,
+		nonHumanIdentityDelegationAuthorizePath,
+		nonHumanIdentityDelegationTokenPath,
+		nonHumanIdentityDelegationRevokePath,
+		identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure,
+		identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure,
+		identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure,
+		identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure,
 	} {
 		t.Run(path, func(t *testing.T) {
 			limit, ok := middleware.MatchPathLimit(limits, path)
 			require.True(t, ok)
-			require.Equal(t, "agent_oauth_protocol", limit.Tag)
+			require.Equal(t, "non_human_identity_delegation_protocol", limit.Tag)
 		})
 	}
-	limit, ok := middleware.MatchPathLimit(limits, identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure)
+	limit, ok := middleware.MatchPathLimit(limits, nonHumanIdentityDelegationIntrospectPath)
 	require.True(t, ok)
-	require.Equal(t, "agent_machine_introspection", limit.Tag)
+	require.Equal(t, "non_human_identity_delegation_introspection", limit.Tag)
 
 	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, "203.0.113.9", 4)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, "203.0.113.9", 3)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateAgentProcedure, "203.0.113.9", 1)
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, "203.0.113.9", 5)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, "203.0.113.9", 3)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateNonHumanIdentityProcedure, "203.0.113.9", 1)
+	assertQuotaExhausts(t, handler, nonHumanIdentityDelegationIntrospectPath, "203.0.113.9", 5)
 }
 
 // TestBuildRateLimits_TenantCreationLimited asserts CreateTenant is metered on
@@ -848,4 +850,18 @@ func TestBuildRateLimits_AdminHelpLimitedWithManagedAccounts(t *testing.T) {
 	assert.True(t, limit.Allow("9.9.9.9", now))
 	assert.True(t, limit.Allow("9.9.9.9", now))
 	assert.False(t, limit.Allow("9.9.9.9", now), "the third request in the window is over the budget")
+}
+
+// The per-identity sign-in budget counts over the same window as every
+// per-address limit: a window left at zero is the default minute, not one
+// that renews on every attempt and so never limits.
+func TestNonHumanIdentityLimiter_ZeroWindowIsTheDefaultMinute(t *testing.T) {
+	for _, window := range []int{0, -5, 60} {
+		limiter := nonHumanIdentityLimiter(&config.Config{RateLimitWindowSeconds: window, RateLimitNonHumanIdentityPerIdentity: 2})
+		now := time.Now()
+		assert.True(t, limiter.Allow("acme\x00identity", now), "window %d: first", window)
+		assert.True(t, limiter.Allow("acme\x00identity", now.Add(time.Second)), "window %d: second", window)
+		assert.False(t, limiter.Allow("acme\x00identity", now.Add(2*time.Second)), "window %d: a third within the minute", window)
+		assert.True(t, limiter.Allow("acme\x00identity", now.Add(time.Minute+time.Second)), "window %d: the next window", window)
+	}
 }

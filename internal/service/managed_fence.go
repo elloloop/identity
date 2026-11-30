@@ -21,7 +21,7 @@ var errManagedSessionEnded = fmt.Errorf("%w: the session has ended", ErrUnauthen
 // active and the session behind signIn is one of its own that has not been
 // revoked, read from repo rather than any session cache. It guards every
 // change that attaches a way into the account (a passkey, two-step, a
-// phone, a provider link, a password, an agent) and every
+// phone, a provider link, a password, a non-human identity) and every
 // tenant-admin call, so a token outliving a reset, suspension or removal
 // does nothing. A personal account is never read for. Each refusal is
 // logged with path.
@@ -72,30 +72,21 @@ func (s *AuthService) fenceManagedCaller(ctx context.Context, userID string, sig
 	return s.refuseManagedAccount(ctx, user, path)
 }
 
-// accessTokenExpiry is how long an access token issued to user lasts: an
-// account a tenant manages, and an agent such an account owns, get
+// accessTokenExpiry is how long an access token issued to user, a human,
+// lasts: an account a tenant manages gets
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS, so a service that verifies
 // tokens itself stops honouring one within a minute of a suspension, removal
-// or reset; every other account GATEWAY_JWT_EXPIRY_SECONDS. An agent with
-// no owner, or whose owner cannot be read, gets the short lifetime.
-func (s *AuthService) accessTokenExpiry(ctx context.Context, user *User) time.Duration {
+// or reset; every other account GATEWAY_JWT_EXPIRY_SECONDS. A non-human
+// identity's lifetime is its project's (accessTokenLifetime).
+func (s *AuthService) accessTokenExpiry(user *User) time.Duration {
 	if user.ManagedByTenantID != "" {
 		return s.cfg.ManagedAccessTokenExpiry()
-	}
-	if user.IsAgent() {
-		if user.OwnerUserID == "" {
-			return s.cfg.ManagedAccessTokenExpiry()
-		}
-		owner, err := s.repo(ctx).GetUser(ctx, user.OwnerUserID)
-		if err != nil || owner == nil || owner.ManagedByTenantID != "" {
-			return s.cfg.ManagedAccessTokenExpiry()
-		}
 	}
 	return s.cfg.JWTExpiry()
 }
 
 // accessTokenExpiresIn is how long, in whole seconds, the access token a
-// sign-in issues to user, a person, lasts.
+// sign-in issues to user, a human, lasts.
 func (s *AuthService) accessTokenExpiresIn(user *User) int32 {
 	expiry := s.cfg.JWTExpiry()
 	if user.ManagedByTenantID != "" {
@@ -104,8 +95,8 @@ func (s *AuthService) accessTokenExpiresIn(user *User) int32 {
 	return secondsToInt32(int(expiry / time.Second))
 }
 
-// managedTokenCapMs caps expiresAtMs, a delegated or machine token's expiry
-// issued at nowMs for an agent whose owner is owner, at
+// managedTokenCapMs caps expiresAtMs, a delegated token's expiry
+// issued at nowMs for a non-human identity whose owner is owner, at
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS when a tenant manages the
 // owner, or when there is no owner to judge.
 func managedTokenCapMs(cfg *config.Config, owner *User, nowMs, expiresAtMs int64) int64 {

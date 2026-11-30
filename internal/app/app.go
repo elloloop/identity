@@ -318,14 +318,11 @@ var TenantOperatorProcedures = []string{
 	identityconnectgen.IdentityServiceGetLoginPolicyProcedure,
 }
 
-// rateLimitWindow is the window every per-IP limiter counts over:
-// GATEWAY_RATE_LIMIT_WINDOW_SECONDS, or one minute when that is unset.
-func rateLimitWindow(cfg *config.Config) time.Duration {
-	window := time.Duration(cfg.RateLimitWindowSeconds) * time.Second
-	if window <= 0 {
-		return time.Minute
-	}
-	return window
+// nonHumanIdentityLimiter is the budget of signed attempts per non-human
+// identity, over the same window as every per-address limit: a window left
+// unset is the default minute, never one that renews on every attempt.
+func nonHumanIdentityLimiter(cfg *config.Config) *middleware.FixedWindowLimiter {
+	return middleware.NewFixedWindowLimiter(cfg.RateLimitWindow(), cfg.RateLimitNonHumanIdentityPerIdentity, 0)
 }
 
 // buildRateLimits maps the unauthenticated, abuse-prone RPC paths to
@@ -333,7 +330,7 @@ func rateLimitWindow(cfg *config.Config) time.Duration {
 // wiring (which path gets which quota) is unit-testable without standing up
 // the whole app.
 func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
-	window := rateLimitWindow(cfg)
+	window := cfg.RateLimitWindow()
 	// One limiter instance shared by every guardian-management path, so the
 	// budget is the surface's, not each RPC's. The login budget is the right
 	// analogue: the cost driver is the same password verification.
@@ -488,20 +485,21 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
-			// Agent creation is account creation by an authenticated person:
-			// each admitted call inserts a user row. The per-owner cap bounds
-			// how many an owner holds, not how fast rows churn through
-			// create and delete. Its own budget, the size of the signup
-			// budget, for the same reason as the parent-creates-child path.
-			PathPrefix: "/identity.v1.IdentityService/CreateAgent", Tag: "agent_create",
+			// Non-human identity creation is account creation by an
+			// authenticated human: each admitted call inserts a user row. The
+			// per-owner cap bounds how many an owner holds, not how fast rows
+			// churn through create and delete. Its own budget, the size of the
+			// signup budget, for the same reason as the parent-creates-child
+			// path.
+			PathPrefix: "/identity.v1.IdentityService/CreateNonHumanIdentity", Tag: "non_human_identity_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
-			// Tenant creation by an authenticated person: each admitted call
+			// Tenant creation by an authenticated human: each admitted call
 			// inserts a tenant and a membership row. The per-user limit
 			// bounds what one account makes; this bounds one address making
 			// accounts to get around it. The signup budget, for the same
-			// reason as agent creation.
+			// reason as non-human identity creation.
 			PathPrefix: "/identity.v1.IdentityService/CreateTenant", Tag: "tenant_create",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
@@ -524,7 +522,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		},
 		{
 			// A project member's reset link for a user is an email too: the
-			// budget of the reset a person asks for themselves.
+			// budget of the reset a human asks for themselves.
 			PathPrefix: identityconnectgen.IdentityServiceSendProjectUserPasswordResetProcedure, Tag: "project_user_reset",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitResetPerIP, 0),
 		},
@@ -682,31 +680,14 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		// on top of the tenant's and each source's daily caps.
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
-	if cfg.AgentOAuthEnabled || cfg.NonHumanIdentityKeysEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, Tag: "agent_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentMachineChallengePerIP, 0)})
-	}
-	if cfg.AgentOAuthEnabled {
-		protocol := middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)
-		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineProcedure, identityconnectgen.IdentityServiceListAgentMachinesProcedure, identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure, identityconnectgen.IdentityServiceRevokeAgentMachineProcedure, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "agent_oauth_protocol", Limiter: protocol})
+	if cfg.NonHumanIdentityDelegationEnabled {
+		protocol := middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationProtocolPerIP, 0)
+		for _, path := range []string{nonHumanIdentityDelegationAuthorizePath, nonHumanIdentityDelegationTokenPath, nonHumanIdentityDelegationRevokePath, identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure, identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure} {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_delegation_protocol", Limiter: protocol})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, Tag: "agent_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
-		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
+		limits = append(limits, middleware.PathLimit{PathPrefix: nonHumanIdentityDelegationIntrospectPath, Tag: "non_human_identity_delegation_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationIntrospectionPerIP, 0)})
 	}
-	if cfg.NonHumanIdentityKeysEnabled && !cfg.AgentOAuthEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, Tag: "agent_oauth_protocol", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)})
-	}
-	if cfg.NonHumanIdentityKeysEnabled {
-		// A person's calls come first, so they are counted apart from the
-		// provisioner's, which the service-wide prefix below matches: an
-		// approval on one budget, and seeing and stopping keys on another.
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.NonHumanIdentityKeyServiceCreateNonHumanIdentityKeyApprovalProcedure, Tag: "non_human_identity_key_approval", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
-		owner := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
-		for _, path := range []string{identityconnectgen.NonHumanIdentityKeyServiceListNonHumanIdentityKeysProcedure, identityconnectgen.NonHumanIdentityKeyServiceStopNonHumanIdentityKeyProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_key_owner", Limiter: owner})
-		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: "/" + identityconnectgen.NonHumanIdentityKeyServiceName + "/", Tag: "non_human_identity_key_provisioner", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)})
-	}
+	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
 		limits = append(limits, middleware.PathLimit{
@@ -929,6 +910,8 @@ func New(deps Deps) (*Built, error) {
 		// A nil reader refuses every tenant selection: the switch is off,
 		// or the driver has no governance stores (memory, SQLite).
 		WithTenantSelection(tenantGov.selection).
+		// The reach rule reads tenant roles whether or not selection is on.
+		WithTenantReach(tenantReachReader(deps)).
 		WithOpenInvitations(deps.InvitationStore).
 		WithManagedAccounts(deps.ManagedSetups, deps.TenantStore).
 		WithManagedMemberships(managedMembershipReader(deps), managedTenantStatusReader(deps)).
@@ -941,7 +924,8 @@ func New(deps Deps) (*Built, error) {
 		WithNativeOAuth(nativeVerifier).
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
-		WithReturnAllowlist(returnAllow)
+		WithReturnAllowlist(returnAllow).
+		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
 	// Dispatch credential emails asynchronously in the served deployment so SMTP
 	// latency cannot time the gated send/no-send decision. Tests that read the
 	// mailer synchronously opt out via Deps.SynchronousEmailSend.
@@ -975,7 +959,8 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.AnonymousRetentionDays,
 		logger,
 	)
-	configureAgentOAuthSweep(sweep, deps)
+	configureNonHumanIdentityDelegationSweep(sweep, deps)
+	configureNonHumanIdentitySweep(sweep, deps, authSvc)
 	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
 	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
 	// COPPA data-minimization: one minimizer derived from the age gate +
@@ -1008,25 +993,16 @@ func New(deps Deps) (*Built, error) {
 
 	domainSvc := buildDomainService(deps, repo, auditLog, logger)
 	users := service.RepositoryUserDirectory(repo)
-	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessionInvalidator(sessionCache))
+	sessions := sessionInvalidator(sessionCache)
+	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessions)
 	if membershipSvc != nil {
-		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc)
+		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
 	}
-	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger)
+	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
+	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
-	var nonHumanIdentityKeys *service.NonHumanIdentityKeyService
-	if deps.Config.NonHumanIdentityKeysEnabled {
-		if nonHumanIdentityKeys, err = buildNonHumanIdentityKeys(deps, authSvc, logger); err != nil {
-			return nil, err
-		}
-	}
-	configureNonHumanIdentityKeySweep(sweep, deps, nonHumanIdentityKeys)
-	exchanges, err := identityconnect.NewAgentExchangeMetrics(deps.MetricsRegistry)
-	if err != nil {
-		return nil, fmt.Errorf("agent exchange metrics: %w", err)
-	}
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
 	handler.WithProjectConsole(consoleSvc)
@@ -1042,10 +1018,9 @@ func New(deps Deps) (*Built, error) {
 		}
 	}
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
-	handler.WithNonHumanIdentityKeys(nonHumanIdentityKeys).WithAgentExchangeMetrics(exchanges)
 
 	mux := http.NewServeMux()
-	if err := mountIdentityService(mux, deps, authSvc, handler, nonHumanIdentityKeys, returnAllow); err != nil {
+	if err := mountIdentityService(mux, deps, authSvc, handler, returnAllow); err != nil {
 		return nil, err
 	}
 
@@ -1101,6 +1076,7 @@ func New(deps Deps) (*Built, error) {
 	// Project-scope guard runs just after auth (which surfaces the verified
 	// project), rejecting an access token replayed across projects.
 	chain = middleware.NewProjectScopeGuard()(chain)
+	chain = middleware.NonHumanIdentityGate(authSvc)(chain)
 	chain = middleware.SessionAuthMiddleware(
 		deps.Signer, tenantGov.tokens, deps.Config.JWTAudience,
 		deps.Config.JWTRequireAudience, sessionCache,
@@ -1154,7 +1130,7 @@ func New(deps Deps) (*Built, error) {
 		projectResolver,
 		logger,
 	)(chain)
-	chain = agentOAuthRequestBounds(deps.Config, chain)
+	chain = nonHumanIdentityDelegationRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)
@@ -1496,6 +1472,18 @@ func tenantSelectionReader(deps Deps) service.UserTenantReader {
 	return deps.MembershipStore
 }
 
+// tenantReachReader is what the reach rule reads a non-human identity's
+// tenant roles through: the membership store wherever there is one, whatever
+// GATEWAY_TENANT_SELECTION_ENABLED says, since the rule holds on a project that
+// selects no tenant. A nil interface, never a typed nil, in a build with no
+// tenants.
+func tenantReachReader(deps Deps) service.UserTenantReader {
+	if deps.MembershipStore == nil {
+		return nil
+	}
+	return deps.MembershipStore
+}
+
 // tokenTenants is the rule the access-token check holds a token's "tenant"
 // claim to: the internal storage tenant key (DefaultTenantID), or a claimed
 // tenant of the token's project that RefreshToken selected for a member,
@@ -1566,7 +1554,7 @@ func buildMembershipService(deps Deps, accounts service.Repository, users servic
 		logger,
 	).WithAudit(auditLog).WithDomains(deps.DomainStore).WithAccounts(accounts).WithActiveProjects(deps.ActiveProjects).
 		WithManagedSetups(deps.ManagedSetups).
-		WithManagedAddressCheckBudget(deps.Config.RateLimitManagedAddressCheckPerTenant, rateLimitWindow(deps.Config).Milliseconds()).
+		WithManagedAddressCheckBudget(deps.Config.RateLimitManagedAddressCheckPerTenant, deps.Config.RateLimitWindow().Milliseconds()).
 		WithManagedMembers(deps.ManagedMembers, sessions)
 }
 
@@ -1612,7 +1600,7 @@ func configureStaff(svc *service.ControlPlaneAdminService, deps Deps, repo servi
 		zap.Duration("reauth_max_age", deps.Config.StaffReauthMaxAge()))
 }
 
-func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger) *service.ControlPlaneAdminService {
+func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger, sessions service.SessionInvalidator) *service.ControlPlaneAdminService {
 	if deps.ControlPlaneStore == nil || deps.TenantStore == nil || deps.MembershipStore == nil || users == nil {
 		return nil
 	}
@@ -1635,7 +1623,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config)
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions)
 }
 
 // consoleAccounts is the account-side wiring the project console is built
@@ -1672,6 +1660,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		Users:              accounts.users,
 		Accounts:           accounts.admin,
 		Resets:             accounts.auth,
+		NonHumanIdentities: accounts.auth,
 		Repo:               accounts.repo,
 		MailDelivers:       mailDelivers,
 		Audit:              auditLog,
@@ -1724,7 +1713,7 @@ func buildAccountClassification(deps Deps, auth *service.AuthService, logger *za
 		logger.Info("account_classification_disabled", zap.String("hint", "ClassifyAccounts requires a project resolver and account_classifier credentials from the postgres control plane"))
 		return nil
 	}
-	logger.Info("account_classification_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitAccountClassificationPerIP), zap.Duration("rate_limit_window", rateLimitWindow(deps.Config)))
+	logger.Info("account_classification_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitAccountClassificationPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
 	return service.NewAccountClassificationService(deps.DirectoryCredentials, auth)
 }
 
@@ -1735,7 +1724,7 @@ func buildManagedChildAuthorization(deps Deps, auth *service.AuthService, logger
 		logger.Info("managed_child_authorization_disabled", zap.String("hint", "GetManagedChildAuthorization needs a project resolver and managed_child_reader credentials from the postgres control plane"))
 		return nil
 	}
-	logger.Info("managed_child_authorization_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitManagedChildAuthPerIP), zap.Duration("rate_limit_window", rateLimitWindow(deps.Config)))
+	logger.Info("managed_child_authorization_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitManagedChildAuthPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
 	return service.NewManagedChildAuthorizationService(deps.DirectoryCredentials, auth)
 }
 
@@ -1750,7 +1739,7 @@ func buildDirectoryService(deps Deps, users service.Repository, auditLog *audit.
 			zap.String("hint", "LookupUsers and MatchTenantMemberPhones need directory_reader credentials, which only the postgres driver's control plane holds"))
 		return nil
 	}
-	window := rateLimitWindow(deps.Config)
+	window := deps.Config.RateLimitWindow()
 	logger.Info("directory_lookup_enabled",
 		zap.Int("rate_limit_per_ip", deps.Config.RateLimitDirectoryPerIP),
 		zap.Duration("rate_limit_window", window),
@@ -1976,4 +1965,78 @@ func managedTenantStatusReader(deps Deps) service.ManagedTenantStatusReader {
 		return nil
 	}
 	return deps.TenantStore
+}
+
+// NonHumanIdentityAssertionProcedures are the calls a non-human identity
+// makes on an assertion of its own key, with no token.
+var NonHumanIdentityAssertionProcedures = []string{
+	identityconnectgen.IdentityServiceSignInNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceRenewNonHumanIdentitySessionProcedure,
+	identityconnectgen.IdentityServiceRotateNonHumanIdentityKeyProcedure,
+}
+
+// NonHumanIdentityControlProcedures are the calls that act on non-human
+// identities: their owners' and project admins', a project's console
+// members', and the operator's.
+var NonHumanIdentityControlProcedures = []string{
+	identityconnectgen.IdentityServiceAddNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceRevokeNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceRevokeNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceSetNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceSetNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceSuspendNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAddNonHumanIdentityTenantMemberProcedure,
+	identityconnectgen.IdentityServiceAdminCreateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAdminGetNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminUpdateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminDeactivateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminReactivateNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminDeleteNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminTransferNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAdminAddNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceAdminRevokeNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceAdminListNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceAdminRevokeNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceAdminSetNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceAdminSetNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceAdminSuspendNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceAdminAddNonHumanIdentityTenantMemberProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentitiesProcedure,
+	identityconnectgen.IdentityServiceGetProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceCreateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceUpdateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceDeactivateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceReactivateProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceDeleteProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceTransferProjectNonHumanIdentityProcedure,
+	identityconnectgen.IdentityServiceAddProjectNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentityKeysProcedure,
+	identityconnectgen.IdentityServiceRevokeProjectNonHumanIdentityKeyProcedure,
+	identityconnectgen.IdentityServiceListProjectNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceRevokeProjectNonHumanIdentitySessionsProcedure,
+	identityconnectgen.IdentityServiceSetProjectNonHumanIdentityRoleProcedure,
+	identityconnectgen.IdentityServiceSetProjectNonHumanIdentityAllowedNetworksProcedure,
+	identityconnectgen.IdentityServiceSuspendProjectNonHumanIdentitiesProcedure,
+}
+
+// nonHumanIdentityRateLimits holds every call of the non-human identity
+// surface to GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP per client address:
+// one budget for the assertion calls, which anyone can reach without a
+// token, and one for the controls. The per-identity limit is the service's.
+func nonHumanIdentityRateLimits(window time.Duration, cfg *config.Config) []middleware.PathLimit {
+	var limits []middleware.PathLimit
+	for tag, procedures := range map[string][]string{
+		"non_human_identity_assertion": NonHumanIdentityAssertionProcedures,
+		"non_human_identity_control":   NonHumanIdentityControlProcedures,
+	} {
+		limiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitNonHumanIdentityPerIP, 0)
+		for _, path := range procedures {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: tag, Limiter: limiter})
+		}
+	}
+	return limits
 }

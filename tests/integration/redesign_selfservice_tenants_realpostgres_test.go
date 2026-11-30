@@ -67,7 +67,7 @@ func TestRedesign_TenantSelection_OffByDefault(t *testing.T) {
 }
 
 // TestRedesign_SelfServiceTenants_EndToEnd drives a self-service tenant
-// through its life over the wire: a person signs up, verifies their email,
+// through its life over the wire: a human signs up, verifies their email,
 // creates a tenant and sees it in ListMyTenants; a refresh that selects it
 // mints a token whose tenant claim is that tenant, and the token
 // authenticates; suspending the tenant ends the token at its next request,
@@ -155,7 +155,7 @@ func TestRedesign_SelfServiceTenants_EndToEnd(t *testing.T) {
 	}
 }
 
-// TestRedesign_SelfServiceTenants_CallerInAnotherProject: a person who signed
+// TestRedesign_SelfServiceTenants_CallerInAnotherProject: a human who signed
 // up in a project other than the deployment's default can create a tenant
 // there and accept an invitation to one, each landing in that project.
 func TestRedesign_SelfServiceTenants_CallerInAnotherProject(t *testing.T) {
@@ -237,7 +237,7 @@ func TestRedesign_SelfServiceTenants_CallerInAnotherProject(t *testing.T) {
 	}
 }
 
-// TestRedesign_SelfServiceTenants_DomainSquatting: a person who creates a
+// TestRedesign_SelfServiceTenants_DomainSquatting: a human who creates a
 // tenant and registers a company's domain they do not own captures none of
 // the company's signups, and the company can still register and verify its
 // domain; the record the company publishes does not verify the other claim.
@@ -343,7 +343,7 @@ func TestRedesign_SelfServiceTenants_VerifiedDomainMemberMovesOffTheDomain(t *te
 	ctx := context.Background()
 	companyTenant, domain := companyWithVerifiedDomain(t, h)
 
-	addr := "person@" + domain
+	addr := "human@" + domain
 	member := signupDomainMember(t, h, addr, companyTenant)
 	if _, err := h.Client.VerifyEmail(ctx, connect.NewRequest(&identitypb.VerifyEmailRequest{
 		Token: extractMailedToken(t, h, addr),
@@ -368,7 +368,7 @@ func TestRedesign_SelfServiceTenants_VerifiedDomainMemberMovesOffTheDomain(t *te
 	}
 	member.refresh = selected.Msg.GetRefreshToken()
 
-	moved := fmt.Sprintf("person-%d@elsewhere.example.com", time.Now().UnixNano())
+	moved := fmt.Sprintf("human-%d@elsewhere.example.com", time.Now().UnixNano())
 	member = changeEmailAndSignIn(t, h, member, moved)
 	requireNotInTenant(t, h, "verified, moved off the domain", member.access, member.refresh, companyTenant)
 }

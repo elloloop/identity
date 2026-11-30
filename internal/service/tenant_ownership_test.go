@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -20,11 +21,12 @@ const ownTenant = "t-own"
 // that may not own a tenant, and returns their ids.
 func ineligibleOwners(users *fakeUserDirectory, project string) []string {
 	users.set(project, &User{ID: "anon", IsAnonymous: true, Status: StatusActive, EmailVerified: true})
-	users.set(project, &User{ID: "agent", Kind: UserKindAgent, OwnerUserID: "someone", Status: StatusActive, EmailVerified: true})
+	users.set(project, &User{ID: "agent", Kind: UserKindNonHuman, OwnerUserID: "someone", Status: StatusActive, EmailVerified: true})
 	users.set(project, &User{ID: "merged", Email: "m@example.test", MergedIntoUserID: "someone", Status: StatusActive, EmailVerified: true})
 	users.set(project, &User{ID: "inactive", Email: "i@example.test", Status: StatusDeactivated, EmailVerified: true})
 	users.set(project, &User{ID: "unverified", Email: "u@example.test", Status: StatusActive})
-	return []string{"anon", "agent", "merged", "inactive", "unverified"}
+	users.set(project, &User{ID: "resetting", Email: "r@example.test", Status: StatusInvited, EmailVerified: true})
+	return []string{"anon", "agent", "merged", "inactive", "unverified", "resetting"}
 }
 
 // ── TransferTenantOwnership ───────────────────────────────────────────────
@@ -59,7 +61,7 @@ func (f *selfServiceFixture) role(t *testing.T, userID string) string {
 func TestTransferTenantOwnership_HandsTheTenantOnAndAudits(t *testing.T) {
 	f := newOwnershipFixture()
 
-	out, err := f.svc.TransferTenantOwnership(withTenantsProject(false), ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", "203.0.113.7", "test-agent")
+	out, err := f.svc.TransferTenantOwnership(withTenantsProject(false), ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+ssOtherID+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	assert.Equal(t, ssOtherID, out.Owner.UserID)
@@ -190,6 +192,22 @@ func TestTransferTenantOwnership_RefusesAccountsThatCannotOwn(t *testing.T) {
 		assert.Equal(t, RoleMember, f.role(t, id), id)
 	}
 	assert.Equal(t, RoleOwner, f.role(t, ssOwnerID))
+	assert.Zero(t, f.audit.countByEventType(string(audit.EventTenantOwnershipTransferred)))
+}
+
+// The service's refusal is only an early one: the store applies the rule
+// again under the account's lock and is the authority. An account whose
+// reset began after the service read it is refused by the store, and the
+// refusal reaches the caller typed, with nothing audited.
+func TestTransferTenantOwnership_StoreRefusalOfAnAccountThatCannotOwnIsTyped(t *testing.T) {
+	f := newOwnershipFixture()
+	f.members.transferErr = fmt.Errorf("%w: the account is not an active human's", ErrIneligibleTenantOwner)
+
+	_, err := f.svc.TransferTenantOwnership(withTenantsProject(false), ssOwnerID, SessionSignIn{}, ownTenant, ssOtherID, "", "")
+
+	require.ErrorIs(t, err, ErrIneligibleTenantOwner)
+	assert.Equal(t, RoleOwner, f.role(t, ssOwnerID))
+	assert.Equal(t, RoleMember, f.role(t, ssOtherID))
 	assert.Zero(t, f.audit.countByEventType(string(audit.EventTenantOwnershipTransferred)))
 }
 
@@ -329,8 +347,8 @@ func TestAdminRecoverTenantOwnership_WhenNobodyCanGovern(t *testing.T) {
 			f.users.set("proj", &User{ID: "old-admin", Email: "a@example.test", Status: StatusActive, EmailVerified: true})
 			f.seedMembership("old-admin", MembershipSourceInvited, RoleAdmin, MembershipStatusSuspended)
 		},
-		"admin an agent": func(f *adminFixture) {
-			f.users.set("proj", &User{ID: "bot", Kind: UserKindAgent, OwnerUserID: "gone", Status: StatusActive})
+		"admin a non-human identity": func(f *adminFixture) {
+			f.users.set("proj", &User{ID: "bot", Kind: UserKindNonHuman, OwnerUserID: "gone", Status: StatusActive})
 			f.seedMembership("bot", MembershipSourceAdded, RoleAdmin, MembershipStatusActive)
 		},
 	} {

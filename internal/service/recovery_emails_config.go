@@ -24,7 +24,7 @@ const (
 	// days, time for the owner to read the notice and act.
 	defaultRecoveryHoldSeconds = 7 * 24 * 60 * 60
 	// maxRecoveryHoldSeconds bounds the hold at thirty days: past that it
-	// keeps a person who lost their primary mailbox from securing their own
+	// keeps a human who lost their primary mailbox from securing their own
 	// account more than it protects them.
 	maxRecoveryHoldSeconds = 30 * 24 * 60 * 60
 )

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -122,7 +121,7 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 		hfEmail:           email,
 		hfReason:          reason,
 		hfSourceIP:        sourceIP,
-		hfUserAgent:       truncate(userAgent, 512),
+		hfUserAgent:       truncate(userAgent, maxStoredUserAgentBytes),
 		hfStatus:          "pending",
 		hfResolvedBy:      "",
 		hfResolutionNotes: "",
@@ -168,12 +167,6 @@ func (s *HelpService) ListHelpRequests(
 	if limit > 500 {
 		limit = 500
 	}
-	offset := 0
-	if cursor != "" {
-		if parsed, err := strconv.Atoi(cursor); err == nil {
-			offset = parsed
-		}
-	}
 
 	// Fetch help requests with optional status filter.
 	filter := map[string]any{}
@@ -185,18 +178,9 @@ func (s *HelpService) ListHelpRequests(
 		return nil, "", 0, fmt.Errorf("list help requests: %w", err)
 	}
 
-	totalCount := len(nodes)
-	end := offset + limit
-	if end > totalCount {
-		end = totalCount
-	}
-	var page []*graph.Node
-	if offset < totalCount {
-		page = nodes[offset:end]
-	}
-	nextCursor := ""
-	if end < totalCount {
-		nextCursor = strconv.Itoa(end)
+	page, nextCursor, err := pageByOffset(nodes, cursor, limit)
+	if err != nil {
+		return nil, "", 0, err
 	}
 
 	requests := make([]*HelpRequest, 0, len(page))
@@ -279,15 +263,6 @@ func (s *HelpService) ResolveHelpRequest(
 
 // requireAdmin checks that the actor is an admin.
 func (s *HelpService) requireAdmin(ctx context.Context, actorID string) error {
-	node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), actorStr(actorID), typeUser, actorID)
-	if err != nil {
-		return fmt.Errorf("fetch actor: %w", err)
-	}
-	if node == nil {
-		return errors.New("actor user not found")
-	}
-	if strings.ToLower(pstr(node.Payload, ufRole)) != "admin" {
-		return errors.New("admin role required")
-	}
-	return nil
+	_, err := requireAdminActor(ctx, s.db(ctx), s.projectID(ctx), actorID)
+	return err
 }

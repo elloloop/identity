@@ -165,7 +165,7 @@ func TestHostedOAuth_EndToEnd(t *testing.T) {
 
 // TestHostedOAuth_CodePageEndToEnd walks the flow for an app that cannot
 // take the redirect (a CLI on another machine): it names identity's code page
-// as return_to and sends a PKCE challenge, the person copies code#state from
+// as return_to and sends a PKCE challenge, the human copies code#state from
 // the page, and the app redeems the code with its verifier.
 //
 //	GET /oauth/start/google?return_to=<identity>/auth/code?state=..&code_challenge=..
@@ -232,7 +232,7 @@ func TestHostedOAuth_CodePageEndToEnd(t *testing.T) {
 	}
 	code := landed.Query().Get("code")
 
-	// The person's browser loads the page.
+	// The human's browser loads the page.
 	pageResp, err := client.Do(viaProxy(landed.RequestURI()))
 	if err != nil {
 		t.Fatalf("GET /auth/code: %v", err)

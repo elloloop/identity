@@ -42,6 +42,40 @@ func TestHandler_VerifyEmailLoginCode_HappyPath(t *testing.T) {
 	assert.Equal(t, "otp@test.com", resp.Msg.User.Email)
 }
 
+// An account with TOTP is not signed in by a code or a link alone: the
+// answer carries no tokens and the challenge VerifyTotp completes, as
+// PasswordLogin's does, so the client can finish the sign-in.
+func TestHandler_PasswordlessSignInOfATotpAccountReturnsItsChallenge(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	for _, email := range []string{"totp-code@example.test", "totp-link@example.test"} {
+		u := h.repo.seedUser(&service.User{Email: email, Role: "member", Status: service.StatusActive, EmailVerified: true, TotpRequired: true})
+		_, err := h.repo.CreateTotpCredential(ctx, &service.TotpCredRecord{UserID: u.ID, SecretEncrypted: "totp-secret", Verified: true})
+		require.NoError(t, err)
+	}
+
+	_, err := h.repo.UpsertEmailLoginCode(ctx, &service.EmailLoginCodeRecord{
+		Email: "totp-code@example.test", CodeHash: sha256Hex("246810"), ExpiresAt: 9_000_000_000_000, CreatedAt: 1, MaxAttempts: 5,
+	})
+	require.NoError(t, err)
+	code, err := h.client.VerifyEmailLoginCode(ctx, withClientHeaders(connect.NewRequest(&identitypb.VerifyEmailLoginCodeRequest{Email: "totp-code@example.test", Code: "246810"})))
+	require.NoError(t, err)
+	assert.True(t, code.Msg.GetTotpRequired())
+	assert.NotEmpty(t, code.Msg.GetLoginChallengeId())
+	assert.Empty(t, code.Msg.GetAccessToken())
+	assert.Empty(t, code.Msg.GetRefreshToken())
+
+	_, err = h.repo.CreateMagicLinkToken(ctx, &service.MagicLinkTokenRecord{
+		TokenHash: sha256Hex("totp-link"), Email: "totp-link@example.test", ReturnTo: "https://app.test/done", ExpiresAt: 9_000_000_000_000, CreatedAt: 1,
+	})
+	require.NoError(t, err)
+	link, err := h.client.RedeemMagicLink(ctx, withClientHeaders(connect.NewRequest(&identitypb.RedeemMagicLinkRequest{Token: "totp-link"})))
+	require.NoError(t, err)
+	assert.True(t, link.Msg.GetTotpRequired())
+	assert.NotEmpty(t, link.Msg.GetLoginChallengeId())
+	assert.Empty(t, link.Msg.GetAccessToken())
+}
+
 func TestHandler_VerifyEmailLoginCode_WrongCodeUnauthenticated(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

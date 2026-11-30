@@ -13,7 +13,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "turns on self-service MergeAccounts: a person merging another of their accounts into the one they are signed in to.",
+    "description": "turns on self-service MergeAccounts: a human merging another of their accounts into the one they are signed in to.",
     "category": "Other",
     "anchor": "other"
   },
@@ -70,105 +70,6 @@
     "description": "requires every account to carry a date of birth before it can hold a session.",
     "category": "Age gating (COPPA)",
     "anchor": "age-gating-coppa"
-  },
-  {
-    "name": "GATEWAY_AGENTS_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "turns on agent accounts: non-human accounts a person owns, managed by their owner or a project admin through CreateAgent and the other agent RPCs.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENTS_MAX_PER_OWNER",
-    "type": "integer",
-    "default": "25",
-    "required": false,
-    "description": "caps how many agent accounts one person may own, from 0 to 500 (0 selects the default, 25); creating or transferring an agent past it is refused.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
-    "type": "integer",
-    "default": "60",
-    "required": false,
-    "description": "sets the CreateAgentMachineChallenge budget per client address per rate-limit window, on its own and not out of the protocol budget: the call takes no credential, so the address is what it can be held to.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENT_MACHINE_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "enables durable owner-managed machine public-key authentication.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "bounds delegated access JWTs to 1–900 seconds.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_CONSENT_SECONDS",
-    "type": "integer",
-    "default": "86400",
-    "required": false,
-    "description": "bounds an explicit grant's lifetime, also capped by its original human session.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": true,
-    "description": "enables native OAuth-only delegated agent access.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP",
-    "type": "integer",
-    "default": "1200",
-    "required": false,
-    "description": "sets the authenticated resource budget.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP",
-    "type": "integer",
-    "default": "30",
-    "required": false,
-    "description": "sets the protocol budget per configured rate-limit window.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS",
-    "type": "integer",
-    "default": "3600",
-    "required": false,
-    "description": "bounds a refresh credential's idle lifetime.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
-    "category": "Other",
-    "anchor": "other"
   },
   {
     "name": "GATEWAY_ALLOWED_ORIGINS",
@@ -877,7 +778,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is the access-token (JWT) lifetime in seconds; capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode \"ttl\".",
+    "description": "is the access-token (JWT) lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
   },
@@ -885,7 +786,7 @@
     "name": "GATEWAY_JWT_ISSUER",
     "type": "string",
     "default": "",
-    "required": false,
+    "required": true,
     "description": "when non-empty, is stamped on every minted token as the \"iss\" claim, so a verifier can pin the issuer.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
@@ -949,7 +850,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the window (seconds) after a password success in which the user must complete the 2FA challenge.",
+    "description": "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -958,7 +859,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is how long (seconds) an account stays locked after the threshold is hit.",
+    "description": "is how long (seconds) an account stays locked after the threshold is hit, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -967,7 +868,7 @@
     "type": "integer",
     "default": "5",
     "required": false,
-    "description": "is the consecutive failed-login count that triggers a lockout.",
+    "description": "is the consecutive failed-login count that triggers a lockout, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -1080,13 +981,76 @@
     "anchor": "oauth"
   },
   {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED",
+    "name": "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED",
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "serves NonHumanIdentityKeyService and lets CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a non_human_identity_key_id.",
-    "category": "Agent accounts",
-    "anchor": "agent-accounts"
+    "description": "turns on non-human identities: non-human accounts a human owns, managed by their owner or a project admin through CreateNonHumanIdentity and the other non-human identity RPCs.",
+    "category": "Non-human identities",
+    "anchor": "non-human-identities"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS",
+    "type": "integer",
+    "default": "300",
+    "required": false,
+    "description": "bounds delegated access JWTs to 1–900 seconds.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS",
+    "type": "integer",
+    "default": "86400",
+    "required": false,
+    "description": "bounds an explicit grant's lifetime, also capped by its original human session.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "enables native OAuth-only delegated non-human identity access.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP",
+    "type": "integer",
+    "default": "1200",
+    "required": false,
+    "description": "sets the authenticated resource budget.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP",
+    "type": "integer",
+    "default": "30",
+    "required": false,
+    "description": "sets the protocol budget per configured rate-limit window.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS",
+    "type": "integer",
+    "default": "3600",
+    "required": false,
+    "description": "bounds a refresh credential's idle lifetime.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
@@ -1408,7 +1372,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the lifetime in seconds of registration / login challenges.",
+    "description": "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
     "category": "Passkeys / WebAuthn",
     "anchor": "passkeys-webauthn"
   },
@@ -1507,7 +1471,7 @@
     "type": "integer",
     "default": "900",
     "required": false,
-    "description": "is the recovery-email reset-link lifetime in seconds.",
+    "description": "is the recovery-email reset-link lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "Password \u0026 lockout",
     "anchor": "password-and-lockout"
   },
@@ -1633,7 +1597,7 @@
     "type": "integer",
     "default": "300",
     "required": false,
-    "description": "is the QR login-session lifetime in seconds.",
+    "description": "is the QR login-session lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
     "category": "QR cross-device login",
     "anchor": "qr-cross-device-login"
   },
@@ -1669,7 +1633,7 @@
     "type": "integer",
     "default": "120",
     "required": false,
-    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a provisioning service makes (non_human_identity_key_provisioner) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1724,6 +1688,24 @@
     "default": "1200",
     "required": false,
     "description": "is the per-IP cap per window for live guardian-child authorization checks across HTTP and native gRPC.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
+    "name": "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY",
+    "type": "integer",
+    "default": "30",
+    "required": false,
+    "description": "is the cap per window on one non-human identity's sign-ins, renewals and rotations, counted once its signature verifies, so nobody without its key can spend it.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
+    "name": "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP",
+    "type": "integer",
+    "default": "120",
+    "required": false,
+    "description": "is the per-IP cap per window on each call of the non-human identity surface, across the HTTP and native gRPC surfaces.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1813,7 +1795,7 @@
     "type": "integer",
     "default": "60",
     "required": false,
-    "description": "is the sliding window length (seconds) for the per-IP limiter.",
+    "description": "is the window length (seconds) every rate limit counts over, where zero selects the default and a negative value is refused at boot; it is never a window that renews on every call.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1822,7 +1804,7 @@
     "type": "integer",
     "default": "604800",
     "required": false,
-    "description": "is the refresh-token lifetime in seconds.",
+    "description": "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
   },

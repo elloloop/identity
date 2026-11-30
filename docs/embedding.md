@@ -140,6 +140,17 @@ metadata. Two rules it must follow, both of them load-bearing:
    win. Delete every `x-authenticated-` key before appending your own,
    including any a later identity release starts reading.
 
+The bridge holds every call that carries `x-authenticated-user-id` to the
+project it runs in, as the HTTP chain does. Forward the token's `project`
+claim as `x-authenticated-project` (it is not read from the client, so
+delete any value the client sent): a token issued for a project other than
+the one the call resolves to is refused `PERMISSION_DENIED`. The call
+resolves to the project its `x-project-key` metadata names, else to the
+default project. A caller whose account does not exist in that project is
+refused `UNAUTHENTICATED`; it is never treated as a human. A token without a
+`project` claim carries nothing to check, so forward the claim whenever the
+token has one.
+
 `MergeAccounts` and the recovery-email changes also read
 `x-authenticated-auth-time`, the token's `auth_time` claim (epoch seconds,
 the session's sign-in; a refresh keeps it, a QR hand-off or anonymous session
@@ -167,7 +178,7 @@ address. In a project whose recovery emails sign in
 (`recovery_emails.sign_in`) such a session makes none of the calls a hold
 refuses (the account security changes, and the calls that hand out access
 that outlasts the session, such as `CreateTenantInvitation`, `InviteUser` or
-`DecideAgentAuthorization`) and approves no QR sign-in
+`DecideNonHumanIdentityAuthorization`) and approves no QR sign-in
 (`FAILED_PRECONDITION`, `recovery_session`), and
 `ListMyTenants` lists only its explicit memberships, hold or not, leaving out
 every tenant it belongs to through its email's domain (`RefreshToken` still
@@ -224,6 +235,9 @@ func authInterceptor(kp jwt.KeyProvider, tenant, audience string, requireAud boo
                 strings.TrimPrefix(toks[0], "Bearer "), kp, tenant, audience, requireAud)
             if err == nil {
                 md.Set("x-authenticated-user-id", claims.Sub)
+                if claims.Project != "" {
+                    md.Set("x-authenticated-project", claims.Project)
+                }
                 if claims.AuthTime > 0 {
                     md.Set("x-authenticated-auth-time", strconv.FormatInt(claims.AuthTime, 10))
                 }
@@ -244,7 +258,7 @@ This interceptor owns every sign-in key, so a host that installs it sets
 `opts.GRPCTrustAuthTime = true` and `opts.GRPCTrustAMR = true` before
 `identityserver.New`.
 
-**Rate limits are the host's responsibility too, with four exceptions.**
+**Rate limits are the host's responsibility too, with three exceptions.**
 The per-IP limits on the sign-up, sign-in and other abuse-prone RPCs live in
 the HTTP chain; apply your own in an interceptor. Among them are the
 recovery-email and phone calls, each of which mails or texts someone or
@@ -270,16 +284,6 @@ itself, from the same per-IP budgets the HTTP surface uses:
   `GetLoginPolicy`) when the call presents `X-Tenant-Operator-Key`, one
   budget across them all (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`). A call made
   with the admin secret alone is not counted.
-- The agent machine calls, whenever agent OAuth serves them, from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` and
-  `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` budgets, except
-  `CreateAgentMachineChallenge`, which has its own
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` budget. With
-  `GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED` on and agent OAuth off, the bridge
-  throttles `CreateAgentMachineChallenge` from
-  `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP` and
-  `ExchangeAgentMachineCredential` from the
-  `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` budget.
 
 A throttled call fails with `RESOURCE_EXHAUSTED` and a `retry-after` response
 metadata value in seconds. The caller is the connection's peer address, or the

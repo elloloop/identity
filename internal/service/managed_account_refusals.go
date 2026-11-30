@@ -9,7 +9,7 @@ import (
 )
 
 // ErrManagedAccount refuses, to an account a tenant manages, an operation
-// only a person's own account may take: the tenant that manages it decides
+// only a human's own account may take: the tenant that manages it decides
 // what it holds, where it belongs and when it ends. Mapped to
 // CodePermissionDenied.
 var ErrManagedAccount = errors.New("managed_account: this account is managed by its organization; ask one of its owners or admins")
@@ -114,7 +114,7 @@ func (s *AdminService) endManagedSetupLinks(ctx context.Context, u *User) error 
 
 // refuseManagedRecoveryEmail refuses a managed account adding a recovery
 // email, with ErrManagedAccountsNotAdmitted (POLICY): its tenant recovers it
-// by resetting it to a set-up link, and an address of the person's own would
+// by resetting it to a set-up link, and an address of the human's own would
 // be a way into the tenant's account the tenant does not control.
 func (s *AuthService) refuseManagedRecoveryEmail(ctx context.Context, user *User) error {
 	if refuseManagedAccountPath(ctx, s.logger, s.projectID(ctx), user, "recovery_email") == nil {

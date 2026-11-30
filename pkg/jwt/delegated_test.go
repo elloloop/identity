@@ -12,7 +12,7 @@ import (
 
 func delegatedClaims() DelegatedAccessClaims {
 	now := time.Now().Unix()
-	return DelegatedAccessClaims{Sub: "agent", Kind: "agent", Actor: DelegatedActor{Sub: "human"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: now, ExpiresAt: now + 60, JWTID: "jti"}
+	return DelegatedAccessClaims{Sub: "agent", Kind: "non_human", Actor: DelegatedActor{Sub: "human"}, Issuer: "https://auth.example.test", Project: "project", Audience: []string{"https://files.example.test"}, ClientID: "desktop", Scope: "files:read", GrantID: "grant", SID: "sid", IssuedAt: now, ExpiresAt: now + 60, JWTID: "jti"}
 }
 
 func TestDelegatedTokenProfileAndBindings(t *testing.T) {
@@ -51,7 +51,7 @@ func TestDelegatedClaimsRejectIncompleteOrConfusedPrincipals(t *testing.T) {
 	require.NotContains(t, m, "email")
 	require.NotContains(t, m, "role")
 	require.NotContains(t, m, "auth_time")
-	for _, mutate := range []func(*DelegatedAccessClaims){func(c *DelegatedAccessClaims) { c.Sub = "" }, func(c *DelegatedAccessClaims) { c.Kind = "person" }, func(c *DelegatedAccessClaims) { c.Actor.Sub = c.Sub }, func(c *DelegatedAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *DelegatedAccessClaims) { c.ExpiresAt = c.IssuedAt }, func(c *DelegatedAccessClaims) { c.SID = "" }, func(c *DelegatedAccessClaims) { c.Scope = "" }, func(c *DelegatedAccessClaims) { c.GrantID = "" }, func(c *DelegatedAccessClaims) { c.ClientID = "" }, func(c *DelegatedAccessClaims) { c.JWTID = "" }, func(c *DelegatedAccessClaims) { c.Project = "" }, func(c *DelegatedAccessClaims) { c.Issuer = "" }} {
+	for _, mutate := range []func(*DelegatedAccessClaims){func(c *DelegatedAccessClaims) { c.Sub = "" }, func(c *DelegatedAccessClaims) { c.Kind = "human" }, func(c *DelegatedAccessClaims) { c.Actor.Sub = c.Sub }, func(c *DelegatedAccessClaims) { c.Audience = append(c.Audience, "urn:other") }, func(c *DelegatedAccessClaims) { c.ExpiresAt = c.IssuedAt }, func(c *DelegatedAccessClaims) { c.SID = "" }, func(c *DelegatedAccessClaims) { c.Scope = "" }, func(c *DelegatedAccessClaims) { c.GrantID = "" }, func(c *DelegatedAccessClaims) { c.ClientID = "" }, func(c *DelegatedAccessClaims) { c.JWTID = "" }, func(c *DelegatedAccessClaims) { c.Project = "" }, func(c *DelegatedAccessClaims) { c.Issuer = "" }} {
 		next := c
 		mutate(&next)
 		_, err := next.ClaimsMap()

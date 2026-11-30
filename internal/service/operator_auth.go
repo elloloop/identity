@@ -149,7 +149,7 @@ func (s *ControlPlaneAdminService) authorize(ctx context.Context, caller Operato
 //     accounts' (the project guard holds the token to the request's project);
 //   - the session was not opened by a recovery email, nor is it one nobody
 //     vouched for, and a sign-in opened it (auth_time is set);
-//   - the account is an active person with a verified email, not one a
+//   - the account is an active human with a verified email, not one a
 //     tenant manages;
 //   - the session exists, is not revoked, is the account's, and was opened
 //     with a second factor;
@@ -184,7 +184,7 @@ func (s *ControlPlaneAdminService) authorizeStaff(ctx context.Context, caller St
 	if err != nil {
 		return operatorPrincipal{}, fmt.Errorf("%w: reading the platform admin: %s", ErrServiceUnavailable, err.Error())
 	}
-	if !isActivePerson(user) || !user.EmailVerified || user.ManagedByTenantID != "" {
+	if !isActiveHuman(user) || !user.EmailVerified || user.ManagedByTenantID != "" {
 		return refuse(staffRefusedNotEligible)
 	}
 	session, err := repo.GetSessionBySid(ctx, caller.SignIn.SessionID)

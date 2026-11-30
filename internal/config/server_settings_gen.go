@@ -18,7 +18,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AccountMergeEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "turns on self-service MergeAccounts: a person merging another of their accounts into the one they are signed in to.",
+		Description: "turns on self-service MergeAccounts: a human merging another of their accounts into the one they are signed in to.",
 		Category:    "Other",
 	},
 	{
@@ -67,94 +67,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "false",
 		Description: "requires every account to carry a date of birth before it can hold a session.",
 		Category:    "Age gating (COPPA)",
-	},
-	{
-		Name:        "GATEWAY_AGENTS_ENABLED",
-		Value:       func(c *Config) any { return c.AgentsEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "turns on agent accounts: non-human accounts a person owns, managed by their owner or a project admin through CreateAgent and the other agent RPCs.",
-		Category:    "Agent accounts",
-	},
-	{
-		Name:        "GATEWAY_AGENTS_MAX_PER_OWNER",
-		Value:       func(c *Config) any { return c.AgentsMaxPerOwner },
-		Type:        SettingTypeInteger,
-		Default:     "25",
-		Description: "caps how many agent accounts one person may own, from 0 to 500 (0 selects the default, 25); creating or transferring an agent past it is refused.",
-		Category:    "Agent accounts",
-	},
-	{
-		Name:        "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP",
-		Value:       func(c *Config) any { return c.AgentMachineChallengePerIP },
-		Type:        SettingTypeInteger,
-		Default:     "60",
-		Description: "sets the CreateAgentMachineChallenge budget per client address per rate-limit window, on its own and not out of the protocol budget: the call takes no credential, so the address is what it can be held to.",
-		Category:    "Agent accounts",
-	},
-	{
-		Name:        "GATEWAY_AGENT_MACHINE_ENABLED",
-		Value:       func(c *Config) any { return c.AgentMachineEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "enables durable owner-managed machine public-key authentication.",
-		Category:    "Agent accounts",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS",
-		Value:       func(c *Config) any { return c.AgentOAuthAccessSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "bounds delegated access JWTs to 1–900 seconds.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_CONSENT_SECONDS",
-		Value:       func(c *Config) any { return c.AgentOAuthConsentSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "86400",
-		Description: "bounds an explicit grant's lifetime, also capped by its original human session.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_ENABLED",
-		Value:       func(c *Config) any { return c.AgentOAuthEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Required:    true,
-		Description: "enables native OAuth-only delegated agent access.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP",
-		Value:       func(c *Config) any { return c.AgentOAuthIntrospectionPerIP },
-		Type:        SettingTypeInteger,
-		Default:     "1200",
-		Description: "sets the authenticated resource budget.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP",
-		Value:       func(c *Config) any { return c.AgentOAuthProtocolPerIP },
-		Type:        SettingTypeInteger,
-		Default:     "30",
-		Description: "sets the protocol budget per configured rate-limit window.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS",
-		Value:       func(c *Config) any { return c.AgentOAuthRefreshIdleSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "3600",
-		Description: "bounds a refresh credential's idle lifetime.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON",
-		Value:       func(c *Config) any { return c.AgentOAuthResourceCredentialsJSON },
-		Type:        SettingTypeString,
-		Description: "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
-		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_ALLOWED_ORIGINS",
@@ -763,13 +675,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.JWTExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is the access-token (JWT) lifetime in seconds; capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode \"ttl\".",
+		Description: "is the access-token (JWT) lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "JWT & tokens",
 	},
 	{
 		Name:        "GATEWAY_JWT_ISSUER",
 		Value:       func(c *Config) any { return c.JWTIssuer },
 		Type:        SettingTypeString,
+		Required:    true,
 		Description: "when non-empty, is stamped on every minted token as the \"iss\" claim, so a verifier can pin the issuer.",
 		Category:    "JWT & tokens",
 	},
@@ -824,7 +737,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the window (seconds) after a password success in which the user must complete the 2FA challenge.",
+		Description: "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -832,7 +745,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginLockoutSeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is how long (seconds) an account stays locked after the threshold is hit.",
+		Description: "is how long (seconds) an account stays locked after the threshold is hit, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -840,7 +753,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.LoginMaxFailedAttempts },
 		Type:        SettingTypeInteger,
 		Default:     "5",
-		Description: "is the consecutive failed-login count that triggers a lockout.",
+		Description: "is the consecutive failed-login count that triggers a lockout, where zero selects the default and a negative value is refused at boot; the lockout cannot be turned off.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -935,12 +848,67 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OAuth",
 	},
 	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED",
-		Value:       func(c *Config) any { return c.NonHumanIdentityKeysEnabled },
+		Name:        "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED",
+		Value:       func(c *Config) any { return c.NonHumanIdentitiesEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "serves NonHumanIdentityKeyService and lets CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a non_human_identity_key_id.",
-		Category:    "Agent accounts",
+		Description: "turns on non-human identities: non-human accounts a human owns, managed by their owner or a project admin through CreateNonHumanIdentity and the other non-human identity RPCs.",
+		Category:    "Non-human identities",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationAccessSeconds },
+		Type:        SettingTypeInteger,
+		Default:     "300",
+		Description: "bounds delegated access JWTs to 1–900 seconds.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationConsentSeconds },
+		Type:        SettingTypeInteger,
+		Default:     "86400",
+		Description: "bounds an explicit grant's lifetime, also capped by its original human session.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationEnabled },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "enables native OAuth-only delegated non-human identity access.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationIntrospectionPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "1200",
+		Description: "sets the authenticated resource budget.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationProtocolPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "30",
+		Description: "sets the protocol budget per configured rate-limit window.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationRefreshIdleSeconds },
+		Type:        SettingTypeInteger,
+		Default:     "3600",
+		Description: "bounds a refresh credential's idle lifetime.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
+		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationResourceCredentialsJSON },
+		Type:        SettingTypeString,
+		Description: "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
@@ -1206,7 +1174,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PasskeyChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the lifetime in seconds of registration / login challenges.",
+		Description: "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Passkeys / WebAuthn",
 	},
 	{
@@ -1293,7 +1261,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PasswordResetExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "900",
-		Description: "is the recovery-email reset-link lifetime in seconds.",
+		Description: "is the recovery-email reset-link lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "Password & lockout",
 	},
 	{
@@ -1404,7 +1372,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.QRLoginExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "300",
-		Description: "is the QR login-session lifetime in seconds.",
+		Description: "is the QR login-session lifetime in seconds, where zero selects the default and a negative value is refused at boot.",
 		Category:    "QR cross-device login",
 	},
 	{
@@ -1436,7 +1404,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitDirectoryPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "120",
-		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), the NonHumanIdentityKeyService calls a provisioning service makes (non_human_identity_key_provisioner) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces, and the NonHumanIdentityKeyService calls a person makes (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with StopNonHumanIdentityKey) over HTTP, called with a person's session; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1485,6 +1453,22 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeInteger,
 		Default:     "1200",
 		Description: "is the per-IP cap per window for live guardian-child authorization checks across HTTP and native gRPC.",
+		Category:    "Rate limiting",
+	},
+	{
+		Name:        "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY",
+		Value:       func(c *Config) any { return c.RateLimitNonHumanIdentityPerIdentity },
+		Type:        SettingTypeInteger,
+		Default:     "30",
+		Description: "is the cap per window on one non-human identity's sign-ins, renewals and rotations, counted once its signature verifies, so nobody without its key can spend it.",
+		Category:    "Rate limiting",
+	},
+	{
+		Name:        "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP",
+		Value:       func(c *Config) any { return c.RateLimitNonHumanIdentityPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "120",
+		Description: "is the per-IP cap per window on each call of the non-human identity surface, across the HTTP and native gRPC surfaces.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1564,7 +1548,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitWindowSeconds },
 		Type:        SettingTypeInteger,
 		Default:     "60",
-		Description: "is the sliding window length (seconds) for the per-IP limiter.",
+		Description: "is the window length (seconds) every rate limit counts over, where zero selects the default and a negative value is refused at boot; it is never a window that renews on every call.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1572,7 +1556,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RefreshExpirySeconds },
 		Type:        SettingTypeInteger,
 		Default:     "604800",
-		Description: "is the refresh-token lifetime in seconds.",
+		Description: "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
 		Category:    "JWT & tokens",
 	},
 	{
@@ -2135,278 +2119,276 @@ var serverSettingSpecs = []serverSettingSpec{
 // The name of every GATEWAY_* variable, for text elsewhere that refers to
 // one, such as a settings description. Only Load reads the environment.
 const (
-	EnvAccountDeletionGraceDays                      = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS"
-	EnvAccountMergeEnabled                           = "GATEWAY_ACCOUNT_MERGE_ENABLED"
-	EnvAccountMergeReauthMaxAgeSeconds               = "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS"
-	EnvAdminApiSecret                                = "GATEWAY_ADMIN_API_SECRET"
-	EnvAgegateAdultAge                               = "GATEWAY_AGEGATE_ADULT_AGE"
-	EnvAgegateChildMaxAge                            = "GATEWAY_AGEGATE_CHILD_MAX_AGE"
-	EnvAgegateEnabled                                = "GATEWAY_AGEGATE_ENABLED"
-	EnvAgegateRequireDob                             = "GATEWAY_AGEGATE_REQUIRE_DOB"
-	EnvAgentsEnabled                                 = "GATEWAY_AGENTS_ENABLED"
-	EnvAgentsMaxPerOwner                             = "GATEWAY_AGENTS_MAX_PER_OWNER"
-	EnvAgentMachineChallengePerIp                    = "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP"
-	EnvAgentMachineEnabled                           = "GATEWAY_AGENT_MACHINE_ENABLED"
-	EnvAgentOauthAccessSeconds                       = "GATEWAY_AGENT_OAUTH_ACCESS_SECONDS"
-	EnvAgentOauthConsentSeconds                      = "GATEWAY_AGENT_OAUTH_CONSENT_SECONDS"
-	EnvAgentOauthEnabled                             = "GATEWAY_AGENT_OAUTH_ENABLED"
-	EnvAgentOauthIntrospectionPerIp                  = "GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP"
-	EnvAgentOauthProtocolPerIp                       = "GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP"
-	EnvAgentOauthRefreshIdleSeconds                  = "GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS"
-	EnvAgentOauthResourceCredentialsJson             = "GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON"
-	EnvAllowedOrigins                                = "GATEWAY_ALLOWED_ORIGINS"
-	EnvAnonymousEnabled                              = "GATEWAY_ANONYMOUS_ENABLED"
-	EnvAnonymousRequireAssurance                     = "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE"
-	EnvAnonymousRetentionDays                        = "GATEWAY_ANONYMOUS_RETENTION_DAYS"
-	EnvAppBaseUrl                                    = "GATEWAY_APP_BASE_URL"
-	EnvAssuranceAllowProjectOnly                     = "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY"
-	EnvAssuranceAndroidCertSha256Digests             = "GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS"
-	EnvAssuranceAndroidPackageName                   = "GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME"
-	EnvAssuranceAndroidSaKeyJson                     = "GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON"
-	EnvAssuranceChallengeTtlSeconds                  = "GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS"
-	EnvAssuranceDeviceRetentionDays                  = "GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS"
-	EnvAssuranceEnabled                              = "GATEWAY_ASSURANCE_ENABLED"
-	EnvAssuranceEnforceEmailLoginCode                = "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE"
-	EnvAssuranceEnforceMagicLink                     = "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK"
-	EnvAssuranceEnforcePasskeySignup                 = "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP"
-	EnvAssuranceEnforcePasswordLogin                 = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN"
-	EnvAssuranceEnforcePasswordReset                 = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET"
-	EnvAssuranceEnforcePasswordSignup                = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP"
-	EnvAssuranceIosBundleId                          = "GATEWAY_ASSURANCE_IOS_BUNDLE_ID"
-	EnvAssuranceIosEnv                               = "GATEWAY_ASSURANCE_IOS_ENV"
-	EnvAssuranceIosTeamId                            = "GATEWAY_ASSURANCE_IOS_TEAM_ID"
-	EnvAssuranceRecaptchaScoreThreshold              = "GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD"
-	EnvAssuranceRecaptchaSecret                      = "GATEWAY_ASSURANCE_RECAPTCHA_SECRET"
-	EnvAssuranceTokenTtlSeconds                      = "GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS"
-	EnvAssuranceTurnstileSecret                      = "GATEWAY_ASSURANCE_TURNSTILE_SECRET"
-	EnvAssuranceTurnstileSiteKey                     = "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY"
-	EnvAssuranceWebProvider                          = "GATEWAY_ASSURANCE_WEB_PROVIDER"
-	EnvAssuranceWebTokenTtlSeconds                   = "GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS"
-	EnvAuditQueueSize                                = "GATEWAY_AUDIT_QUEUE_SIZE"
-	EnvAuditRetentionDays                            = "GATEWAY_AUDIT_RETENTION_DAYS"
-	EnvAuthAllowLocal                                = "GATEWAY_AUTH_ALLOW_LOCAL"
-	EnvAuthRequireVerifiedEmail                      = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
-	EnvConnectPort                                   = "GATEWAY_CONNECT_PORT"
-	EnvConsoleEnabled                                = "GATEWAY_CONSOLE_ENABLED"
-	EnvCookieDomain                                  = "GATEWAY_COOKIE_DOMAIN"
-	EnvCookieSamesite                                = "GATEWAY_COOKIE_SAMESITE"
-	EnvCookieSecure                                  = "GATEWAY_COOKIE_SECURE"
-	EnvDefaultEmailDomain                            = "GATEWAY_DEFAULT_EMAIL_DOMAIN"
-	EnvDefaultProduct                                = "GATEWAY_DEFAULT_PRODUCT"
-	EnvDefaultProjectAccessMode                      = "GATEWAY_DEFAULT_PROJECT_ACCESS_MODE"
-	EnvDefaultProjectAdmitDomainJoin                 = "GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN"
-	EnvDefaultProjectAdmitManagedAccounts            = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS"
-	EnvDefaultProjectAdmitManagedAccountsSelfService = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE"
-	EnvDefaultProjectAdmitTenantInvitations          = "GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS"
-	EnvDefaultProjectAllowedDomains                  = "GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS"
-	EnvDefaultProjectAllowedEmails                   = "GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS"
-	EnvDefaultProjectAuthDomains                     = "GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS"
-	EnvDefaultProjectBlockedEmailDomains             = "GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS"
-	EnvDefaultProjectBlockPublicEmailDomains         = "GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS"
-	EnvDefaultProjectEmailSignup                     = "GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP"
-	EnvDefaultProjectExemptEmails                    = "GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS"
-	EnvDefaultProjectId                              = "GATEWAY_DEFAULT_PROJECT_ID"
-	EnvDefaultProjectUsernameSignup                  = "GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP"
-	EnvDefaultTenantId                               = "GATEWAY_DEFAULT_TENANT_ID"
-	EnvDeveloperProjectId                            = "GATEWAY_DEVELOPER_PROJECT_ID"
-	EnvDisableFirstAdminBootstrap                    = "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP"
-	EnvEmailBrandFrom                                = "GATEWAY_EMAIL_BRAND_FROM"
-	EnvEmailBrandFromName                            = "GATEWAY_EMAIL_BRAND_FROM_NAME"
-	EnvEmailBrandLogoUrl                             = "GATEWAY_EMAIL_BRAND_LOGO_URL"
-	EnvEmailBrandPrimaryColor                        = "GATEWAY_EMAIL_BRAND_PRIMARY_COLOR"
-	EnvEmailBrandProductName                         = "GATEWAY_EMAIL_BRAND_PRODUCT_NAME"
-	EnvEmailBrandSupportEmail                        = "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"
-	EnvEmailLinkBaseUrl                              = "GATEWAY_EMAIL_LINK_BASE_URL"
-	EnvEmailListUnsubscribe                          = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
-	EnvEmailSendCooldownSeconds                      = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
-	EnvEmailServiceHost                              = "GATEWAY_EMAIL_SERVICE_HOST"
-	EnvEmailServicePort                              = "GATEWAY_EMAIL_SERVICE_PORT"
-	EnvEmailTokenExpirySeconds                       = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
-	EnvExportMaxAuditEvents                          = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
-	EnvGrpcPort                                      = "GATEWAY_GRPC_PORT"
-	EnvGuardianStepupAllowNoPassword                 = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
-	EnvHttpMaxBodyBytes                              = "GATEWAY_HTTP_MAX_BODY_BYTES"
-	EnvIdvAzureEndpoint                              = "GATEWAY_IDV_AZURE_ENDPOINT"
-	EnvIdvAzureKey                                   = "GATEWAY_IDV_AZURE_KEY"
-	EnvIdvAzureSessionTtlSeconds                     = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
-	EnvIdvProvider                                   = "GATEWAY_IDV_PROVIDER"
-	EnvIdvRequired                                   = "GATEWAY_IDV_REQUIRED"
-	EnvJwtAudience                                   = "GATEWAY_JWT_AUDIENCE"
-	EnvJwtExpirySeconds                              = "GATEWAY_JWT_EXPIRY_SECONDS"
-	EnvJwtIssuer                                     = "GATEWAY_JWT_ISSUER"
-	EnvJwtKeysFile                                   = "GATEWAY_JWT_KEYS_FILE"
-	EnvJwtKmsAwsRegion                               = "GATEWAY_JWT_KMS_AWS_REGION"
-	EnvJwtKmsKeys                                    = "GATEWAY_JWT_KMS_KEYS"
-	EnvJwtProjectAudience                            = "GATEWAY_JWT_PROJECT_AUDIENCE"
-	EnvJwtRequireAud                                 = "GATEWAY_JWT_REQUIRE_AUD"
-	EnvJwtSigner                                     = "GATEWAY_JWT_SIGNER"
-	EnvLoginChallengeExpirySeconds                   = "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS"
-	EnvLoginLockoutSeconds                           = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
-	EnvLoginMaxFailedAttempts                        = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
-	EnvManagedAccessTokenExpirySeconds               = "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS"
-	EnvManagedAccountsEnabled                        = "GATEWAY_MANAGED_ACCOUNTS_ENABLED"
-	EnvManagedHelpMaxPerSource                       = "GATEWAY_MANAGED_HELP_MAX_PER_SOURCE"
-	EnvManagedHelpMaxPerTenant                       = "GATEWAY_MANAGED_HELP_MAX_PER_TENANT"
-	EnvMetricsPort                                   = "GATEWAY_METRICS_PORT"
-	EnvMicrosoftTenantId                             = "GATEWAY_MICROSOFT_TENANT_ID"
-	EnvMinorDataMinimization                         = "GATEWAY_MINOR_DATA_MINIMIZATION"
-	EnvNativeOauthAppleAudiences                     = "GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES"
-	EnvNativeOauthEnabled                            = "GATEWAY_NATIVE_OAUTH_ENABLED"
-	EnvNativeOauthGoogleAudiences                    = "GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES"
-	EnvNativeOauthMicrosoftAudiences                 = "GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES"
-	EnvNativeOauthProductProjects                    = "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS"
-	EnvNonHumanIdentityKeysEnabled                   = "GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED"
-	EnvOauthAllowedReturnUrls                        = "GATEWAY_OAUTH_ALLOWED_RETURN_URLS"
-	EnvOauthAppleClientId                            = "GATEWAY_OAUTH_APPLE_CLIENT_ID"
-	EnvOauthAppleKeyId                               = "GATEWAY_OAUTH_APPLE_KEY_ID"
-	EnvOauthApplePrivateKey                          = "GATEWAY_OAUTH_APPLE_PRIVATE_KEY"
-	EnvOauthAppleTeamId                              = "GATEWAY_OAUTH_APPLE_TEAM_ID"
-	EnvOauthGithubClientId                           = "GATEWAY_OAUTH_GITHUB_CLIENT_ID"
-	EnvOauthGithubClientSecret                       = "GATEWAY_OAUTH_GITHUB_CLIENT_SECRET"
-	EnvOauthGoogleAuthorizationUrl                   = "GATEWAY_OAUTH_GOOGLE_AUTHORIZATION_URL"
-	EnvOauthGoogleClientId                           = "GATEWAY_OAUTH_GOOGLE_CLIENT_ID"
-	EnvOauthGoogleClientSecret                       = "GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET"
-	EnvOauthGoogleDiscoveryUrl                       = "GATEWAY_OAUTH_GOOGLE_DISCOVERY_URL"
-	EnvOauthGoogleIssuer                             = "GATEWAY_OAUTH_GOOGLE_ISSUER"
-	EnvOauthGoogleJwksUrl                            = "GATEWAY_OAUTH_GOOGLE_JWKS_URL"
-	EnvOauthGoogleTokenUrl                           = "GATEWAY_OAUTH_GOOGLE_TOKEN_URL"
-	EnvOauthGoogleUserinfoUrl                        = "GATEWAY_OAUTH_GOOGLE_USERINFO_URL"
-	EnvOauthHubSharing                               = "GATEWAY_OAUTH_HUB_SHARING"
-	EnvOauthMicrosoftAllowedTenants                  = "GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS"
-	EnvOauthMicrosoftClientId                        = "GATEWAY_OAUTH_MICROSOFT_CLIENT_ID"
-	EnvOauthMicrosoftClientSecret                    = "GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET"
-	EnvOauthOidcClientId                             = "GATEWAY_OAUTH_OIDC_CLIENT_ID"
-	EnvOauthOidcClientSecret                         = "GATEWAY_OAUTH_OIDC_CLIENT_SECRET"
-	EnvOauthOidcDiscoveryUrl                         = "GATEWAY_OAUTH_OIDC_DISCOVERY_URL"
-	EnvOauthOidcEnabled                              = "GATEWAY_OAUTH_OIDC_ENABLED"
-	EnvOauthOidcIssuer                               = "GATEWAY_OAUTH_OIDC_ISSUER"
-	EnvOauthOidcProviderKey                          = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
-	EnvOauthOidcScopes                               = "GATEWAY_OAUTH_OIDC_SCOPES"
-	EnvOauthPrompt                                   = "GATEWAY_OAUTH_PROMPT"
-	EnvOtelDeploymentEnv                             = "GATEWAY_OTEL_DEPLOYMENT_ENV"
-	EnvOtelEnabled                                   = "GATEWAY_OTEL_ENABLED"
-	EnvOtelExporterEndpoint                          = "GATEWAY_OTEL_EXPORTER_ENDPOINT"
-	EnvOtelExporterProtocol                          = "GATEWAY_OTEL_EXPORTER_PROTOCOL"
-	EnvOtelLogsEnabled                               = "GATEWAY_OTEL_LOGS_ENABLED"
-	EnvOtelLogsEndpoint                              = "GATEWAY_OTEL_LOGS_ENDPOINT"
-	EnvOtelSampleRatio                               = "GATEWAY_OTEL_SAMPLE_RATIO"
-	EnvOtelServiceVersion                            = "GATEWAY_OTEL_SERVICE_VERSION"
-	EnvPasskeyChallengeExpirySeconds                 = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
-	EnvPasskeyOrigin                                 = "GATEWAY_PASSKEY_ORIGIN"
-	EnvPasskeyRelyingParties                         = "GATEWAY_PASSKEY_RELYING_PARTIES"
-	EnvPasskeyRpId                                   = "GATEWAY_PASSKEY_RP_ID"
-	EnvPasskeyRpName                                 = "GATEWAY_PASSKEY_RP_NAME"
-	EnvPasskeySignupEnabled                          = "GATEWAY_PASSKEY_SIGNUP_ENABLED"
-	EnvPasswordlessCodeMaxAttempts                   = "GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS"
-	EnvPasswordlessCodeTtlSeconds                    = "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS"
-	EnvPasswordlessMagicLinkTtlSeconds               = "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS"
-	EnvPasswordlessSignupEnabled                     = "GATEWAY_PASSWORDLESS_SIGNUP_ENABLED"
-	EnvPasswordResetEnabled                          = "GATEWAY_PASSWORD_RESET_ENABLED"
-	EnvPasswordResetExpirySeconds                    = "GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS"
-	EnvPasswordSignupEnabled                         = "GATEWAY_PASSWORD_SIGNUP_ENABLED"
-	EnvPhoneCodeCooldownSeconds                      = "GATEWAY_PHONE_CODE_COOLDOWN_SECONDS"
-	EnvPhoneCodeMaxAttempts                          = "GATEWAY_PHONE_CODE_MAX_ATTEMPTS"
-	EnvPhoneCodeTtlSeconds                           = "GATEWAY_PHONE_CODE_TTL_SECONDS"
-	EnvPostgresAutoMigrate                           = "GATEWAY_POSTGRES_AUTO_MIGRATE"
-	EnvPostgresConnTimeoutMs                         = "GATEWAY_POSTGRES_CONN_TIMEOUT_MS"
-	EnvPostgresDsn                                   = "GATEWAY_POSTGRES_DSN"
-	EnvPostgresMaxConns                              = "GATEWAY_POSTGRES_MAX_CONNS"
-	EnvProjectResolutionCacheMaxEntries              = "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES"
-	EnvProjectResolutionCacheTtlSeconds              = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
-	EnvProjectSecretsKey                             = "GATEWAY_PROJECT_SECRETS_KEY"
-	EnvPublicEmailDomains                            = "GATEWAY_PUBLIC_EMAIL_DOMAINS"
-	EnvQrLoginBaseUrl                                = "GATEWAY_QR_LOGIN_BASE_URL"
-	EnvQrLoginExpirySeconds                          = "GATEWAY_QR_LOGIN_EXPIRY_SECONDS"
-	EnvRateLimitAccountClassificationPerIp           = "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP"
-	EnvRateLimitAssurancePerIp                       = "GATEWAY_RATE_LIMIT_ASSURANCE_PER_IP"
-	EnvRateLimitBootstrapPerIp                       = "GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP"
-	EnvRateLimitDirectoryPerIp                       = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
-	EnvRateLimitDomainPerIp                          = "GATEWAY_RATE_LIMIT_DOMAIN_PER_IP"
-	EnvRateLimitIdvPerIp                             = "GATEWAY_RATE_LIMIT_IDV_PER_IP"
-	EnvRateLimitInvitationPerIp                      = "GATEWAY_RATE_LIMIT_INVITATION_PER_IP"
-	EnvRateLimitLoginPerIp                           = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"
-	EnvRateLimitManagedAddressCheckPerTenant         = "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT"
-	EnvRateLimitManagedChildAuthPerIp                = "GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP"
-	EnvRateLimitPasswordlessPerIp                    = "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP"
-	EnvRateLimitPhoneMatchPerTenant                  = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
-	EnvRateLimitPhonePerIp                           = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
-	EnvRateLimitQrPollPerIp                          = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
-	EnvRateLimitResetPerIp                           = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
-	EnvRateLimitScimPerIp                            = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
-	EnvRateLimitSignupPerIp                          = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
-	EnvRateLimitUsernameTakenPerIp                   = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"
-	EnvRateLimitVerifyPerIp                          = "GATEWAY_RATE_LIMIT_VERIFY_PER_IP"
-	EnvRateLimitWindowSeconds                        = "GATEWAY_RATE_LIMIT_WINDOW_SECONDS"
-	EnvRefreshExpirySeconds                          = "GATEWAY_REFRESH_EXPIRY_SECONDS"
-	EnvRepoDriver                                    = "GATEWAY_REPO_DRIVER"
-	EnvRequireVerifiedAuthDomain                     = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
-	EnvRevocationMode                                = "GATEWAY_REVOCATION_MODE"
-	EnvSamlEntityId                                  = "GATEWAY_SAML_ENTITY_ID"
-	EnvSamlIdpEnabled                                = "GATEWAY_SAML_IDP_ENABLED"
-	EnvSamlSigningCert                               = "GATEWAY_SAML_SIGNING_CERT"
-	EnvSamlSigningKey                                = "GATEWAY_SAML_SIGNING_KEY"
-	EnvSamlSloUrl                                    = "GATEWAY_SAML_SLO_URL"
-	EnvSamlSsoUrl                                    = "GATEWAY_SAML_SSO_URL"
-	EnvScimBearerToken                               = "GATEWAY_SCIM_BEARER_TOKEN"
-	EnvScimEnabled                                   = "GATEWAY_SCIM_ENABLED"
-	EnvScimProjectId                                 = "GATEWAY_SCIM_PROJECT_ID"
-	EnvSelfServiceTenantsEnabled                     = "GATEWAY_SELF_SERVICE_TENANTS_ENABLED"
-	EnvSelfServiceTenantsMaxPerUser                  = "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER"
-	EnvSelfServiceTenantsWindowSeconds               = "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS"
-	EnvSessionCacheTtlSeconds                        = "GATEWAY_SESSION_CACHE_TTL_SECONDS"
-	EnvSignupEmailCooldownSeconds                    = "GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS"
-	EnvSmsAwsAccessKeyId                             = "GATEWAY_SMS_AWS_ACCESS_KEY_ID"
-	EnvSmsAwsRegion                                  = "GATEWAY_SMS_AWS_REGION"
-	EnvSmsAwsSecretAccessKey                         = "GATEWAY_SMS_AWS_SECRET_ACCESS_KEY"
-	EnvSmsAwsSenderId                                = "GATEWAY_SMS_AWS_SENDER_ID"
-	EnvSmsAzureConnectionString                      = "GATEWAY_SMS_AZURE_CONNECTION_STRING"
-	EnvSmsAzureFrom                                  = "GATEWAY_SMS_AZURE_FROM"
-	EnvSmsEnabled                                    = "GATEWAY_SMS_ENABLED"
-	EnvSmsProvider                                   = "GATEWAY_SMS_PROVIDER"
-	EnvSmsTwilioAccountSid                           = "GATEWAY_SMS_TWILIO_ACCOUNT_SID"
-	EnvSmsTwilioAuthToken                            = "GATEWAY_SMS_TWILIO_AUTH_TOKEN"
-	EnvSmsTwilioFrom                                 = "GATEWAY_SMS_TWILIO_FROM"
-	EnvSmtpFrom                                      = "GATEWAY_SMTP_FROM"
-	EnvSmtpHost                                      = "GATEWAY_SMTP_HOST"
-	EnvSmtpPass                                      = "GATEWAY_SMTP_PASS"
-	EnvSmtpPort                                      = "GATEWAY_SMTP_PORT"
-	EnvSmtpProviders                                 = "GATEWAY_SMTP_PROVIDERS"
-	EnvSmtpTls                                       = "GATEWAY_SMTP_TLS"
-	EnvSmtpUser                                      = "GATEWAY_SMTP_USER"
-	EnvSqliteMaxConns                                = "GATEWAY_SQLITE_MAX_CONNS"
-	EnvSqlitePath                                    = "GATEWAY_SQLITE_PATH"
-	EnvStaffProjectId                                = "GATEWAY_STAFF_PROJECT_ID"
-	EnvStaffReauthMaxAgeSeconds                      = "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"
-	EnvSweeperBatchSize                              = "GATEWAY_SWEEPER_BATCH_SIZE"
-	EnvSweeperGraceSeconds                           = "GATEWAY_SWEEPER_GRACE_SECONDS"
-	EnvSweeperIntervalSeconds                        = "GATEWAY_SWEEPER_INTERVAL_SECONDS"
-	EnvTemplatemsgProvider                           = "GATEWAY_TEMPLATEMSG_PROVIDER"
-	EnvTemplatemsgWhatsappAccessToken                = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
-	EnvTemplatemsgWhatsappApiVersion                 = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"
-	EnvTemplatemsgWhatsappCodeButton                 = "GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON"
-	EnvTemplatemsgWhatsappLanguage                   = "GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE"
-	EnvTemplatemsgWhatsappPhoneNumberId              = "GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID"
-	EnvTenantDomainAttemptsMaxPerTenant              = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT"
-	EnvTenantDomainAttemptsWindowSeconds             = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS"
-	EnvTenantInvitationExpirySeconds                 = "GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS"
-	EnvTenantInvitationMaxPerInviter                 = "GATEWAY_TENANT_INVITATION_MAX_PER_INVITER"
-	EnvTenantInvitationMaxPerRecipient               = "GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT"
-	EnvTenantInvitationMaxPerTenant                  = "GATEWAY_TENANT_INVITATION_MAX_PER_TENANT"
-	EnvTenantInvitationPageUrl                       = "GATEWAY_TENANT_INVITATION_PAGE_URL"
-	EnvTenantInvitationResendCooldownSeconds         = "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS"
-	EnvTenantInvitationWindowSeconds                 = "GATEWAY_TENANT_INVITATION_WINDOW_SECONDS"
-	EnvTenantMembersPageUrl                          = "GATEWAY_TENANT_MEMBERS_PAGE_URL"
-	EnvTenantSelectionEnabled                        = "GATEWAY_TENANT_SELECTION_ENABLED"
-	EnvTenantStatusCacheTtlSeconds                   = "GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS"
-	EnvTotpEncryptionKey                             = "GATEWAY_TOTP_ENCRYPTION_KEY"
-	EnvTotpIssuer                                    = "GATEWAY_TOTP_ISSUER"
-	EnvTotpRecoveryPepper                            = "GATEWAY_TOTP_RECOVERY_PEPPER"
-	EnvTrustedProxies                                = "GATEWAY_TRUSTED_PROXIES"
-	EnvWebhooksBackoffBaseSeconds                    = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"
-	EnvWebhooksBackoffMaxSeconds                     = "GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS"
-	EnvWebhooksBatchSize                             = "GATEWAY_WEBHOOKS_BATCH_SIZE"
-	EnvWebhooksEnabled                               = "GATEWAY_WEBHOOKS_ENABLED"
-	EnvWebhooksMaxAttempts                           = "GATEWAY_WEBHOOKS_MAX_ATTEMPTS"
-	EnvWebhooksWorkerIntervalSeconds                 = "GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS"
-	EnvWebhookSubscriptions                          = "GATEWAY_WEBHOOK_SUBSCRIPTIONS"
+	EnvAccountDeletionGraceDays                          = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS"
+	EnvAccountMergeEnabled                               = "GATEWAY_ACCOUNT_MERGE_ENABLED"
+	EnvAccountMergeReauthMaxAgeSeconds                   = "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS"
+	EnvAdminApiSecret                                    = "GATEWAY_ADMIN_API_SECRET"
+	EnvAgegateAdultAge                                   = "GATEWAY_AGEGATE_ADULT_AGE"
+	EnvAgegateChildMaxAge                                = "GATEWAY_AGEGATE_CHILD_MAX_AGE"
+	EnvAgegateEnabled                                    = "GATEWAY_AGEGATE_ENABLED"
+	EnvAgegateRequireDob                                 = "GATEWAY_AGEGATE_REQUIRE_DOB"
+	EnvAllowedOrigins                                    = "GATEWAY_ALLOWED_ORIGINS"
+	EnvAnonymousEnabled                                  = "GATEWAY_ANONYMOUS_ENABLED"
+	EnvAnonymousRequireAssurance                         = "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE"
+	EnvAnonymousRetentionDays                            = "GATEWAY_ANONYMOUS_RETENTION_DAYS"
+	EnvAppBaseUrl                                        = "GATEWAY_APP_BASE_URL"
+	EnvAssuranceAllowProjectOnly                         = "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY"
+	EnvAssuranceAndroidCertSha256Digests                 = "GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS"
+	EnvAssuranceAndroidPackageName                       = "GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME"
+	EnvAssuranceAndroidSaKeyJson                         = "GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON"
+	EnvAssuranceChallengeTtlSeconds                      = "GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS"
+	EnvAssuranceDeviceRetentionDays                      = "GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS"
+	EnvAssuranceEnabled                                  = "GATEWAY_ASSURANCE_ENABLED"
+	EnvAssuranceEnforceEmailLoginCode                    = "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE"
+	EnvAssuranceEnforceMagicLink                         = "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK"
+	EnvAssuranceEnforcePasskeySignup                     = "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP"
+	EnvAssuranceEnforcePasswordLogin                     = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN"
+	EnvAssuranceEnforcePasswordReset                     = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET"
+	EnvAssuranceEnforcePasswordSignup                    = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP"
+	EnvAssuranceIosBundleId                              = "GATEWAY_ASSURANCE_IOS_BUNDLE_ID"
+	EnvAssuranceIosEnv                                   = "GATEWAY_ASSURANCE_IOS_ENV"
+	EnvAssuranceIosTeamId                                = "GATEWAY_ASSURANCE_IOS_TEAM_ID"
+	EnvAssuranceRecaptchaScoreThreshold                  = "GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD"
+	EnvAssuranceRecaptchaSecret                          = "GATEWAY_ASSURANCE_RECAPTCHA_SECRET"
+	EnvAssuranceTokenTtlSeconds                          = "GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS"
+	EnvAssuranceTurnstileSecret                          = "GATEWAY_ASSURANCE_TURNSTILE_SECRET"
+	EnvAssuranceTurnstileSiteKey                         = "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY"
+	EnvAssuranceWebProvider                              = "GATEWAY_ASSURANCE_WEB_PROVIDER"
+	EnvAssuranceWebTokenTtlSeconds                       = "GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS"
+	EnvAuditQueueSize                                    = "GATEWAY_AUDIT_QUEUE_SIZE"
+	EnvAuditRetentionDays                                = "GATEWAY_AUDIT_RETENTION_DAYS"
+	EnvAuthAllowLocal                                    = "GATEWAY_AUTH_ALLOW_LOCAL"
+	EnvAuthRequireVerifiedEmail                          = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
+	EnvConnectPort                                       = "GATEWAY_CONNECT_PORT"
+	EnvConsoleEnabled                                    = "GATEWAY_CONSOLE_ENABLED"
+	EnvCookieDomain                                      = "GATEWAY_COOKIE_DOMAIN"
+	EnvCookieSamesite                                    = "GATEWAY_COOKIE_SAMESITE"
+	EnvCookieSecure                                      = "GATEWAY_COOKIE_SECURE"
+	EnvDefaultEmailDomain                                = "GATEWAY_DEFAULT_EMAIL_DOMAIN"
+	EnvDefaultProduct                                    = "GATEWAY_DEFAULT_PRODUCT"
+	EnvDefaultProjectAccessMode                          = "GATEWAY_DEFAULT_PROJECT_ACCESS_MODE"
+	EnvDefaultProjectAdmitDomainJoin                     = "GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN"
+	EnvDefaultProjectAdmitManagedAccounts                = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS"
+	EnvDefaultProjectAdmitManagedAccountsSelfService     = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE"
+	EnvDefaultProjectAdmitTenantInvitations              = "GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS"
+	EnvDefaultProjectAllowedDomains                      = "GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS"
+	EnvDefaultProjectAllowedEmails                       = "GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS"
+	EnvDefaultProjectAuthDomains                         = "GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS"
+	EnvDefaultProjectBlockedEmailDomains                 = "GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS"
+	EnvDefaultProjectBlockPublicEmailDomains             = "GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS"
+	EnvDefaultProjectEmailSignup                         = "GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP"
+	EnvDefaultProjectExemptEmails                        = "GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS"
+	EnvDefaultProjectId                                  = "GATEWAY_DEFAULT_PROJECT_ID"
+	EnvDefaultProjectUsernameSignup                      = "GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP"
+	EnvDefaultTenantId                                   = "GATEWAY_DEFAULT_TENANT_ID"
+	EnvDeveloperProjectId                                = "GATEWAY_DEVELOPER_PROJECT_ID"
+	EnvDisableFirstAdminBootstrap                        = "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP"
+	EnvEmailBrandFrom                                    = "GATEWAY_EMAIL_BRAND_FROM"
+	EnvEmailBrandFromName                                = "GATEWAY_EMAIL_BRAND_FROM_NAME"
+	EnvEmailBrandLogoUrl                                 = "GATEWAY_EMAIL_BRAND_LOGO_URL"
+	EnvEmailBrandPrimaryColor                            = "GATEWAY_EMAIL_BRAND_PRIMARY_COLOR"
+	EnvEmailBrandProductName                             = "GATEWAY_EMAIL_BRAND_PRODUCT_NAME"
+	EnvEmailBrandSupportEmail                            = "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"
+	EnvEmailLinkBaseUrl                                  = "GATEWAY_EMAIL_LINK_BASE_URL"
+	EnvEmailListUnsubscribe                              = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
+	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
+	EnvEmailServiceHost                                  = "GATEWAY_EMAIL_SERVICE_HOST"
+	EnvEmailServicePort                                  = "GATEWAY_EMAIL_SERVICE_PORT"
+	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
+	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
+	EnvGrpcPort                                          = "GATEWAY_GRPC_PORT"
+	EnvGuardianStepupAllowNoPassword                     = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
+	EnvHttpMaxBodyBytes                                  = "GATEWAY_HTTP_MAX_BODY_BYTES"
+	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
+	EnvIdvAzureKey                                       = "GATEWAY_IDV_AZURE_KEY"
+	EnvIdvAzureSessionTtlSeconds                         = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
+	EnvIdvProvider                                       = "GATEWAY_IDV_PROVIDER"
+	EnvIdvRequired                                       = "GATEWAY_IDV_REQUIRED"
+	EnvJwtAudience                                       = "GATEWAY_JWT_AUDIENCE"
+	EnvJwtExpirySeconds                                  = "GATEWAY_JWT_EXPIRY_SECONDS"
+	EnvJwtIssuer                                         = "GATEWAY_JWT_ISSUER"
+	EnvJwtKeysFile                                       = "GATEWAY_JWT_KEYS_FILE"
+	EnvJwtKmsAwsRegion                                   = "GATEWAY_JWT_KMS_AWS_REGION"
+	EnvJwtKmsKeys                                        = "GATEWAY_JWT_KMS_KEYS"
+	EnvJwtProjectAudience                                = "GATEWAY_JWT_PROJECT_AUDIENCE"
+	EnvJwtRequireAud                                     = "GATEWAY_JWT_REQUIRE_AUD"
+	EnvJwtSigner                                         = "GATEWAY_JWT_SIGNER"
+	EnvLoginChallengeExpirySeconds                       = "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS"
+	EnvLoginLockoutSeconds                               = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
+	EnvLoginMaxFailedAttempts                            = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
+	EnvManagedAccessTokenExpirySeconds                   = "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS"
+	EnvManagedAccountsEnabled                            = "GATEWAY_MANAGED_ACCOUNTS_ENABLED"
+	EnvManagedHelpMaxPerSource                           = "GATEWAY_MANAGED_HELP_MAX_PER_SOURCE"
+	EnvManagedHelpMaxPerTenant                           = "GATEWAY_MANAGED_HELP_MAX_PER_TENANT"
+	EnvMetricsPort                                       = "GATEWAY_METRICS_PORT"
+	EnvMicrosoftTenantId                                 = "GATEWAY_MICROSOFT_TENANT_ID"
+	EnvMinorDataMinimization                             = "GATEWAY_MINOR_DATA_MINIMIZATION"
+	EnvNativeOauthAppleAudiences                         = "GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES"
+	EnvNativeOauthEnabled                                = "GATEWAY_NATIVE_OAUTH_ENABLED"
+	EnvNativeOauthGoogleAudiences                        = "GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES"
+	EnvNativeOauthMicrosoftAudiences                     = "GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES"
+	EnvNativeOauthProductProjects                        = "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS"
+	EnvNonHumanIdentitiesEnabled                         = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
+	EnvNonHumanIdentityDelegationAccessSeconds           = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS"
+	EnvNonHumanIdentityDelegationConsentSeconds          = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS"
+	EnvNonHumanIdentityDelegationEnabled                 = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED"
+	EnvNonHumanIdentityDelegationIntrospectionPerIp      = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP"
+	EnvNonHumanIdentityDelegationProtocolPerIp           = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP"
+	EnvNonHumanIdentityDelegationRefreshIdleSeconds      = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS"
+	EnvNonHumanIdentityDelegationResourceCredentialsJson = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON"
+	EnvOauthAllowedReturnUrls                            = "GATEWAY_OAUTH_ALLOWED_RETURN_URLS"
+	EnvOauthAppleClientId                                = "GATEWAY_OAUTH_APPLE_CLIENT_ID"
+	EnvOauthAppleKeyId                                   = "GATEWAY_OAUTH_APPLE_KEY_ID"
+	EnvOauthApplePrivateKey                              = "GATEWAY_OAUTH_APPLE_PRIVATE_KEY"
+	EnvOauthAppleTeamId                                  = "GATEWAY_OAUTH_APPLE_TEAM_ID"
+	EnvOauthGithubClientId                               = "GATEWAY_OAUTH_GITHUB_CLIENT_ID"
+	EnvOauthGithubClientSecret                           = "GATEWAY_OAUTH_GITHUB_CLIENT_SECRET"
+	EnvOauthGoogleAuthorizationUrl                       = "GATEWAY_OAUTH_GOOGLE_AUTHORIZATION_URL"
+	EnvOauthGoogleClientId                               = "GATEWAY_OAUTH_GOOGLE_CLIENT_ID"
+	EnvOauthGoogleClientSecret                           = "GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET"
+	EnvOauthGoogleDiscoveryUrl                           = "GATEWAY_OAUTH_GOOGLE_DISCOVERY_URL"
+	EnvOauthGoogleIssuer                                 = "GATEWAY_OAUTH_GOOGLE_ISSUER"
+	EnvOauthGoogleJwksUrl                                = "GATEWAY_OAUTH_GOOGLE_JWKS_URL"
+	EnvOauthGoogleTokenUrl                               = "GATEWAY_OAUTH_GOOGLE_TOKEN_URL"
+	EnvOauthGoogleUserinfoUrl                            = "GATEWAY_OAUTH_GOOGLE_USERINFO_URL"
+	EnvOauthHubSharing                                   = "GATEWAY_OAUTH_HUB_SHARING"
+	EnvOauthMicrosoftAllowedTenants                      = "GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS"
+	EnvOauthMicrosoftClientId                            = "GATEWAY_OAUTH_MICROSOFT_CLIENT_ID"
+	EnvOauthMicrosoftClientSecret                        = "GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET"
+	EnvOauthOidcClientId                                 = "GATEWAY_OAUTH_OIDC_CLIENT_ID"
+	EnvOauthOidcClientSecret                             = "GATEWAY_OAUTH_OIDC_CLIENT_SECRET"
+	EnvOauthOidcDiscoveryUrl                             = "GATEWAY_OAUTH_OIDC_DISCOVERY_URL"
+	EnvOauthOidcEnabled                                  = "GATEWAY_OAUTH_OIDC_ENABLED"
+	EnvOauthOidcIssuer                                   = "GATEWAY_OAUTH_OIDC_ISSUER"
+	EnvOauthOidcProviderKey                              = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
+	EnvOauthOidcScopes                                   = "GATEWAY_OAUTH_OIDC_SCOPES"
+	EnvOauthPrompt                                       = "GATEWAY_OAUTH_PROMPT"
+	EnvOtelDeploymentEnv                                 = "GATEWAY_OTEL_DEPLOYMENT_ENV"
+	EnvOtelEnabled                                       = "GATEWAY_OTEL_ENABLED"
+	EnvOtelExporterEndpoint                              = "GATEWAY_OTEL_EXPORTER_ENDPOINT"
+	EnvOtelExporterProtocol                              = "GATEWAY_OTEL_EXPORTER_PROTOCOL"
+	EnvOtelLogsEnabled                                   = "GATEWAY_OTEL_LOGS_ENABLED"
+	EnvOtelLogsEndpoint                                  = "GATEWAY_OTEL_LOGS_ENDPOINT"
+	EnvOtelSampleRatio                                   = "GATEWAY_OTEL_SAMPLE_RATIO"
+	EnvOtelServiceVersion                                = "GATEWAY_OTEL_SERVICE_VERSION"
+	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
+	EnvPasskeyOrigin                                     = "GATEWAY_PASSKEY_ORIGIN"
+	EnvPasskeyRelyingParties                             = "GATEWAY_PASSKEY_RELYING_PARTIES"
+	EnvPasskeyRpId                                       = "GATEWAY_PASSKEY_RP_ID"
+	EnvPasskeyRpName                                     = "GATEWAY_PASSKEY_RP_NAME"
+	EnvPasskeySignupEnabled                              = "GATEWAY_PASSKEY_SIGNUP_ENABLED"
+	EnvPasswordlessCodeMaxAttempts                       = "GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS"
+	EnvPasswordlessCodeTtlSeconds                        = "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS"
+	EnvPasswordlessMagicLinkTtlSeconds                   = "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS"
+	EnvPasswordlessSignupEnabled                         = "GATEWAY_PASSWORDLESS_SIGNUP_ENABLED"
+	EnvPasswordResetEnabled                              = "GATEWAY_PASSWORD_RESET_ENABLED"
+	EnvPasswordResetExpirySeconds                        = "GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS"
+	EnvPasswordSignupEnabled                             = "GATEWAY_PASSWORD_SIGNUP_ENABLED"
+	EnvPhoneCodeCooldownSeconds                          = "GATEWAY_PHONE_CODE_COOLDOWN_SECONDS"
+	EnvPhoneCodeMaxAttempts                              = "GATEWAY_PHONE_CODE_MAX_ATTEMPTS"
+	EnvPhoneCodeTtlSeconds                               = "GATEWAY_PHONE_CODE_TTL_SECONDS"
+	EnvPostgresAutoMigrate                               = "GATEWAY_POSTGRES_AUTO_MIGRATE"
+	EnvPostgresConnTimeoutMs                             = "GATEWAY_POSTGRES_CONN_TIMEOUT_MS"
+	EnvPostgresDsn                                       = "GATEWAY_POSTGRES_DSN"
+	EnvPostgresMaxConns                                  = "GATEWAY_POSTGRES_MAX_CONNS"
+	EnvProjectResolutionCacheMaxEntries                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES"
+	EnvProjectResolutionCacheTtlSeconds                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
+	EnvProjectSecretsKey                                 = "GATEWAY_PROJECT_SECRETS_KEY"
+	EnvPublicEmailDomains                                = "GATEWAY_PUBLIC_EMAIL_DOMAINS"
+	EnvQrLoginBaseUrl                                    = "GATEWAY_QR_LOGIN_BASE_URL"
+	EnvQrLoginExpirySeconds                              = "GATEWAY_QR_LOGIN_EXPIRY_SECONDS"
+	EnvRateLimitAccountClassificationPerIp               = "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP"
+	EnvRateLimitAssurancePerIp                           = "GATEWAY_RATE_LIMIT_ASSURANCE_PER_IP"
+	EnvRateLimitBootstrapPerIp                           = "GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP"
+	EnvRateLimitDirectoryPerIp                           = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
+	EnvRateLimitDomainPerIp                              = "GATEWAY_RATE_LIMIT_DOMAIN_PER_IP"
+	EnvRateLimitIdvPerIp                                 = "GATEWAY_RATE_LIMIT_IDV_PER_IP"
+	EnvRateLimitInvitationPerIp                          = "GATEWAY_RATE_LIMIT_INVITATION_PER_IP"
+	EnvRateLimitLoginPerIp                               = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"
+	EnvRateLimitManagedAddressCheckPerTenant             = "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT"
+	EnvRateLimitManagedChildAuthPerIp                    = "GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP"
+	EnvRateLimitNonHumanIdentityPerIdentity              = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY"
+	EnvRateLimitNonHumanIdentityPerIp                    = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP"
+	EnvRateLimitPasswordlessPerIp                        = "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP"
+	EnvRateLimitPhoneMatchPerTenant                      = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
+	EnvRateLimitPhonePerIp                               = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
+	EnvRateLimitQrPollPerIp                              = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
+	EnvRateLimitResetPerIp                               = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
+	EnvRateLimitScimPerIp                                = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
+	EnvRateLimitSignupPerIp                              = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
+	EnvRateLimitUsernameTakenPerIp                       = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"
+	EnvRateLimitVerifyPerIp                              = "GATEWAY_RATE_LIMIT_VERIFY_PER_IP"
+	EnvRateLimitWindowSeconds                            = "GATEWAY_RATE_LIMIT_WINDOW_SECONDS"
+	EnvRefreshExpirySeconds                              = "GATEWAY_REFRESH_EXPIRY_SECONDS"
+	EnvRepoDriver                                        = "GATEWAY_REPO_DRIVER"
+	EnvRequireVerifiedAuthDomain                         = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
+	EnvRevocationMode                                    = "GATEWAY_REVOCATION_MODE"
+	EnvSamlEntityId                                      = "GATEWAY_SAML_ENTITY_ID"
+	EnvSamlIdpEnabled                                    = "GATEWAY_SAML_IDP_ENABLED"
+	EnvSamlSigningCert                                   = "GATEWAY_SAML_SIGNING_CERT"
+	EnvSamlSigningKey                                    = "GATEWAY_SAML_SIGNING_KEY"
+	EnvSamlSloUrl                                        = "GATEWAY_SAML_SLO_URL"
+	EnvSamlSsoUrl                                        = "GATEWAY_SAML_SSO_URL"
+	EnvScimBearerToken                                   = "GATEWAY_SCIM_BEARER_TOKEN"
+	EnvScimEnabled                                       = "GATEWAY_SCIM_ENABLED"
+	EnvScimProjectId                                     = "GATEWAY_SCIM_PROJECT_ID"
+	EnvSelfServiceTenantsEnabled                         = "GATEWAY_SELF_SERVICE_TENANTS_ENABLED"
+	EnvSelfServiceTenantsMaxPerUser                      = "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER"
+	EnvSelfServiceTenantsWindowSeconds                   = "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS"
+	EnvSessionCacheTtlSeconds                            = "GATEWAY_SESSION_CACHE_TTL_SECONDS"
+	EnvSignupEmailCooldownSeconds                        = "GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS"
+	EnvSmsAwsAccessKeyId                                 = "GATEWAY_SMS_AWS_ACCESS_KEY_ID"
+	EnvSmsAwsRegion                                      = "GATEWAY_SMS_AWS_REGION"
+	EnvSmsAwsSecretAccessKey                             = "GATEWAY_SMS_AWS_SECRET_ACCESS_KEY"
+	EnvSmsAwsSenderId                                    = "GATEWAY_SMS_AWS_SENDER_ID"
+	EnvSmsAzureConnectionString                          = "GATEWAY_SMS_AZURE_CONNECTION_STRING"
+	EnvSmsAzureFrom                                      = "GATEWAY_SMS_AZURE_FROM"
+	EnvSmsEnabled                                        = "GATEWAY_SMS_ENABLED"
+	EnvSmsProvider                                       = "GATEWAY_SMS_PROVIDER"
+	EnvSmsTwilioAccountSid                               = "GATEWAY_SMS_TWILIO_ACCOUNT_SID"
+	EnvSmsTwilioAuthToken                                = "GATEWAY_SMS_TWILIO_AUTH_TOKEN"
+	EnvSmsTwilioFrom                                     = "GATEWAY_SMS_TWILIO_FROM"
+	EnvSmtpFrom                                          = "GATEWAY_SMTP_FROM"
+	EnvSmtpHost                                          = "GATEWAY_SMTP_HOST"
+	EnvSmtpPass                                          = "GATEWAY_SMTP_PASS"
+	EnvSmtpPort                                          = "GATEWAY_SMTP_PORT"
+	EnvSmtpProviders                                     = "GATEWAY_SMTP_PROVIDERS"
+	EnvSmtpTls                                           = "GATEWAY_SMTP_TLS"
+	EnvSmtpUser                                          = "GATEWAY_SMTP_USER"
+	EnvSqliteMaxConns                                    = "GATEWAY_SQLITE_MAX_CONNS"
+	EnvSqlitePath                                        = "GATEWAY_SQLITE_PATH"
+	EnvStaffProjectId                                    = "GATEWAY_STAFF_PROJECT_ID"
+	EnvStaffReauthMaxAgeSeconds                          = "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"
+	EnvSweeperBatchSize                                  = "GATEWAY_SWEEPER_BATCH_SIZE"
+	EnvSweeperGraceSeconds                               = "GATEWAY_SWEEPER_GRACE_SECONDS"
+	EnvSweeperIntervalSeconds                            = "GATEWAY_SWEEPER_INTERVAL_SECONDS"
+	EnvTemplatemsgProvider                               = "GATEWAY_TEMPLATEMSG_PROVIDER"
+	EnvTemplatemsgWhatsappAccessToken                    = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
+	EnvTemplatemsgWhatsappApiVersion                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"
+	EnvTemplatemsgWhatsappCodeButton                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON"
+	EnvTemplatemsgWhatsappLanguage                       = "GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE"
+	EnvTemplatemsgWhatsappPhoneNumberId                  = "GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID"
+	EnvTenantDomainAttemptsMaxPerTenant                  = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT"
+	EnvTenantDomainAttemptsWindowSeconds                 = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS"
+	EnvTenantInvitationExpirySeconds                     = "GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS"
+	EnvTenantInvitationMaxPerInviter                     = "GATEWAY_TENANT_INVITATION_MAX_PER_INVITER"
+	EnvTenantInvitationMaxPerRecipient                   = "GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT"
+	EnvTenantInvitationMaxPerTenant                      = "GATEWAY_TENANT_INVITATION_MAX_PER_TENANT"
+	EnvTenantInvitationPageUrl                           = "GATEWAY_TENANT_INVITATION_PAGE_URL"
+	EnvTenantInvitationResendCooldownSeconds             = "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS"
+	EnvTenantInvitationWindowSeconds                     = "GATEWAY_TENANT_INVITATION_WINDOW_SECONDS"
+	EnvTenantMembersPageUrl                              = "GATEWAY_TENANT_MEMBERS_PAGE_URL"
+	EnvTenantSelectionEnabled                            = "GATEWAY_TENANT_SELECTION_ENABLED"
+	EnvTenantStatusCacheTtlSeconds                       = "GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS"
+	EnvTotpEncryptionKey                                 = "GATEWAY_TOTP_ENCRYPTION_KEY"
+	EnvTotpIssuer                                        = "GATEWAY_TOTP_ISSUER"
+	EnvTotpRecoveryPepper                                = "GATEWAY_TOTP_RECOVERY_PEPPER"
+	EnvTrustedProxies                                    = "GATEWAY_TRUSTED_PROXIES"
+	EnvWebhooksBackoffBaseSeconds                        = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"
+	EnvWebhooksBackoffMaxSeconds                         = "GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS"
+	EnvWebhooksBatchSize                                 = "GATEWAY_WEBHOOKS_BATCH_SIZE"
+	EnvWebhooksEnabled                                   = "GATEWAY_WEBHOOKS_ENABLED"
+	EnvWebhooksMaxAttempts                               = "GATEWAY_WEBHOOKS_MAX_ATTEMPTS"
+	EnvWebhooksWorkerIntervalSeconds                     = "GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS"
+	EnvWebhookSubscriptions                              = "GATEWAY_WEBHOOK_SUBSCRIPTIONS"
 )

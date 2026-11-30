@@ -93,7 +93,7 @@ func (s *AccountClassificationService) ClassifyAccounts(ctx context.Context, pre
 	classes := make(map[string]AccountClassification, len(users))
 	now := s.auth.nowFunc()
 	for _, user := range users {
-		if !isActivePerson(user) || user.Status != StatusActive || user.Kind != UserKindPerson {
+		if !isActiveHuman(user) || user.Status != StatusActive || user.Kind != UserKindHuman {
 			continue
 		}
 		gate := s.auth.determinerForUser(ctx, user)

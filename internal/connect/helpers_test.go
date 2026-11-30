@@ -83,9 +83,13 @@ var nodeIDSeq atomic.Int64
 
 func nextID() string { return fmt.Sprintf("n-%d", nodeIDSeq.Add(1)) }
 
+// It embeds service.StubRepository for the operations no handler test
+// drives, such as a non-human identity's keys and sessions.
 type fakeRepo struct {
-	agentCreations map[[2]string]service.AgentCreationReceipt
-	mu             sync.Mutex
+	service.StubRepository
+
+	nonHumanIdentityCreations map[[2]string]service.NonHumanIdentityCreationReceipt
+	mu                        sync.Mutex
 
 	users               map[string]*service.User
 	refreshTokens       map[string]*service.RefreshTokenRecord
@@ -116,6 +120,7 @@ type fakeRepo struct {
 	guardianDeletions   map[[2]string]int64
 	sessions            map[string]*service.SessionRecord
 	auditEvents         []*service.AuditEvent
+	suspendedBy         map[string]service.NonHumanIdentityAuthority
 
 	// Optional error injections for specific calls.
 	errFindUser   error
@@ -130,29 +135,29 @@ func (r *fakeRepo) WithProject(string) service.Repository { return r }
 
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
-		agentCreations:     make(map[[2]string]service.AgentCreationReceipt),
-		users:              make(map[string]*service.User),
-		refreshTokens:      make(map[string]*service.RefreshTokenRecord),
-		passkeyCreds:       make(map[string]*service.PasskeyCredRecord),
-		passkeyChallenges:  make(map[string]*service.PasskeyChallengeRecord),
-		qrSessions:         make(map[string]*service.QrLoginSessionRecord),
-		oauthOneTimeCodes:  make(map[string]*service.OAuthOneTimeCodeRecord),
-		nativeRedemptions:  make(map[string]*service.NativeTokenRedemptionRecord),
-		emailLoginCodes:    make(map[string]*service.EmailLoginCodeRecord),
-		magicLinkTokens:    make(map[string]*service.MagicLinkTokenRecord),
-		phoneVerifyCodes:   make(map[string]*service.PhoneVerificationCodeRecord),
-		recoveryEmailCodes: make(map[string]*service.RecoveryEmailCodeRecord),
-		recoveryEmails:     make(map[string][]*service.RecoveryEmail),
-		phoneClaims:        make(map[string]phoneClaim),
-		totpCreds:          make(map[string]*service.TotpCredRecord),
-		recoveryCodes:      make(map[string]*service.RecoveryCodeRecord),
-		loginChallenges:    make(map[string]*service.LoginChallengeRecord),
-		invitations:        make(map[string]*service.InvitationRecord),
-		passwordResets:     make(map[string]*service.PasswordResetToken),
-		emailVerifications: make(map[string]*service.EmailVerificationToken),
-		emailChanges:       make(map[string]*service.EmailChangeToken),
-		oauthIdentities:    make(map[string]*service.OAuthIdentity),
-		sessions:           make(map[string]*service.SessionRecord),
+		nonHumanIdentityCreations: make(map[[2]string]service.NonHumanIdentityCreationReceipt),
+		users:                     make(map[string]*service.User),
+		refreshTokens:             make(map[string]*service.RefreshTokenRecord),
+		passkeyCreds:              make(map[string]*service.PasskeyCredRecord),
+		passkeyChallenges:         make(map[string]*service.PasskeyChallengeRecord),
+		qrSessions:                make(map[string]*service.QrLoginSessionRecord),
+		oauthOneTimeCodes:         make(map[string]*service.OAuthOneTimeCodeRecord),
+		nativeRedemptions:         make(map[string]*service.NativeTokenRedemptionRecord),
+		emailLoginCodes:           make(map[string]*service.EmailLoginCodeRecord),
+		magicLinkTokens:           make(map[string]*service.MagicLinkTokenRecord),
+		phoneVerifyCodes:          make(map[string]*service.PhoneVerificationCodeRecord),
+		recoveryEmailCodes:        make(map[string]*service.RecoveryEmailCodeRecord),
+		recoveryEmails:            make(map[string][]*service.RecoveryEmail),
+		phoneClaims:               make(map[string]phoneClaim),
+		totpCreds:                 make(map[string]*service.TotpCredRecord),
+		recoveryCodes:             make(map[string]*service.RecoveryCodeRecord),
+		loginChallenges:           make(map[string]*service.LoginChallengeRecord),
+		invitations:               make(map[string]*service.InvitationRecord),
+		passwordResets:            make(map[string]*service.PasswordResetToken),
+		emailVerifications:        make(map[string]*service.EmailVerificationToken),
+		emailChanges:              make(map[string]*service.EmailChangeToken),
+		oauthIdentities:           make(map[string]*service.OAuthIdentity),
+		sessions:                  make(map[string]*service.SessionRecord),
 	}
 }
 
@@ -258,6 +263,11 @@ func (r *fakeRepo) CreateUser(_ context.Context, u *service.User) (string, error
 func (r *fakeRepo) UpdateUser(_ context.Context, userID string, fields map[string]any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.updateUserLocked(userID, fields)
+}
+
+// updateUserLocked is UpdateUser with r.mu held.
+func (r *fakeRepo) updateUserLocked(userID string, fields map[string]any) error {
 	u, ok := r.users[userID]
 	if !ok {
 		return fmt.Errorf("user %s not found", userID)
@@ -328,8 +338,8 @@ func (r *fakeRepo) UpdateUser(_ context.Context, userID string, fields map[strin
 			}
 		}
 	}
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return nil
 }
@@ -973,6 +983,30 @@ func (r *fakeRepo) UpdateInvitation(_ context.Context, nodeID string, fields map
 	return nil
 }
 
+func (r *fakeRepo) AcceptInvitation(_ context.Context, a service.InvitationAcceptance) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inv, ok := r.invitations[a.Invitation.NodeID]
+	if !ok {
+		return fmt.Errorf("invitation %s not found", a.Invitation.NodeID)
+	}
+	if inv.AcceptedAt > 0 {
+		return service.ErrInvitationUsed
+	}
+	var inviter *service.User
+	if u, ok := r.users[inv.InvitedBy]; ok {
+		inviter = u.Clone()
+	}
+	if !a.Inviter.Admits(inviter, "") {
+		return service.ErrInviterMayNoLongerInvite
+	}
+	if err := r.updateUserLocked(a.UserID, a.Activation); err != nil {
+		return err
+	}
+	inv.AcceptedAt = a.AcceptedAtMs
+	return nil
+}
+
 func (r *fakeRepo) CreatePasswordResetToken(_ context.Context, t *service.PasswordResetToken) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1380,8 +1414,8 @@ func (r *fakeRepo) SetDateOfBirthOnce(_ context.Context, userID string, dobMs in
 		u.Status = status
 	}
 	u.UpdatedAt = time.UnixMilli(nowMs)
-	if service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	}
 	return true, nil
 }
@@ -1910,6 +1944,14 @@ func (f *fakeDB) ExecuteAtomic(_ context.Context, _, _ string, ops []graph.Opera
 	if f.err != nil {
 		return nil, f.err
 	}
+	if err := graph.CheckExpectations(ops, func(typeID int, id string) *graph.Node {
+		if n := f.nodes[id]; n != nil && n.TypeID == typeID {
+			return n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	var created []string
 	for _, op := range ops {
 		switch op.Type {
@@ -2243,10 +2285,11 @@ func authedReq[T any](r *connect.Request[T], userID string) *connect.Request[T] 
 	return r
 }
 
-// withClientHeaders attaches IP / UA headers (used by handlers that read them).
+// withClientHeaders attaches the client address the ClientIPMiddleware would
+// have resolved, which this harness does not run, and a user agent.
 func withClientHeaders[T any](r *connect.Request[T]) *connect.Request[T] {
-	r.Header().Set("X-Forwarded-For", "10.0.0.1")
-	r.Header().Set("User-Agent", "test-agent/1.0")
+	r.Header().Set("X-Client-IP", "10.0.0.1")
+	r.Header().Set("User-Agent", "test-non-human-identity/1.0")
 	return r
 }
 
@@ -2425,44 +2468,44 @@ func (r *fakeRepo) AssignAccountAddress(_ context.Context, userID, address strin
 	return address, nil
 }
 
-// SettleAgentTransfer settles the transfer under the store's lock, only
-// while it still waits on pendingOwnerID.
-func (r *fakeRepo) SettleAgentTransfer(_ context.Context, agentID, pendingOwnerID string, accept bool, atMs int64) (bool, error) {
-	if agentID == "" || pendingOwnerID == "" {
-		return false, errors.New("SettleAgentTransfer: missing agent or pending owner id")
+// SettleNonHumanIdentityTransfer settles the transfer under the store's lock,
+// only while it still waits on pendingOwnerID.
+func (r *fakeRepo) SettleNonHumanIdentityTransfer(_ context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, []string, error) {
+	if nonHumanIdentityID == "" || pendingOwnerID == "" {
+		return false, nil, errors.New("SettleNonHumanIdentityTransfer: missing non-human identity or pending owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
-		return false, nil
+		return false, nil, nil
 	}
 	before := *u
-	changed := u.SettleAgentTransfer(pendingOwnerID, accept, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SettleNonHumanIdentityTransfer(pendingOwnerID, accept, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
-	return changed, nil
+	return changed, nil, nil
 }
 
-// SetAgentOwnership writes the agent's owners under the store's lock, only
-// while expectedOwnerID still owns it.
-func (r *fakeRepo) SetAgentOwnership(_ context.Context, agentID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, error) {
-	if agentID == "" || expectedOwnerID == "" || ownerID == "" {
-		return false, errors.New("SetAgentOwnership: missing agent or owner id")
+// SetNonHumanIdentityOwnership writes the non-human identity's owners under
+// the store's lock, only while expectedOwnerID still owns it.
+func (r *fakeRepo) SetNonHumanIdentityOwnership(_ context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, []string, error) {
+	if nonHumanIdentityID == "" || expectedOwnerID == "" || ownerID == "" {
+		return false, nil, errors.New("SetNonHumanIdentityOwnership: missing non-human identity or owner id")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := r.users[agentID]
+	u := r.users[nonHumanIdentityID]
 	if u == nil {
-		return false, nil
+		return false, nil, nil
 	}
 	before := *u
-	changed := u.SetAgentOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if changed && service.AgentCreationAuthorityLost(&before, u) {
-		service.InvalidateAgentCreationReceipts(r.agentCreations, agentID)
+	changed := u.SetNonHumanIdentityOwnership(expectedOwnerID, ownerID, pendingOwnerID, atMs)
+	if changed && service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+		service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, nonHumanIdentityID)
 	}
-	return changed, nil
+	return changed, nil, nil
 }
 
 // ApplyAccountMerge is the merge under the store's lock: the records change
@@ -2471,16 +2514,16 @@ func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// A missing account is nil, which ApplyToUsers refuses.
-	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails); err != nil {
+	if err := m.ApplyToUsers(r.users[m.SurvivorID], r.users[m.OtherID], r.recoveryEmails, service.OwnedNonHumanIdentities(r.users)); err != nil {
 		return err
 	}
 	r.mergePhoneClaimsLocked(m)
-	service.InvalidateAgentCreationReceipts(r.agentCreations, m.OtherID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, m.OtherID)
 	for _, u := range r.users {
 		before := *u
-		m.ApplyToAgent(u)
-		if service.AgentCreationAuthorityLost(&before, u) {
-			service.InvalidateAgentCreationReceipts(r.agentCreations, u.ID)
+		m.ApplyToNonHumanIdentity(u)
+		if service.NonHumanIdentityCreationAuthorityLost(&before, u) {
+			service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, u.ID)
 		}
 	}
 	for _, oi := range r.oauthIdentities {
@@ -2529,7 +2572,7 @@ func (r *fakeRepo) ConsumeReauthenticationChallenge(_ context.Context, nodeID, u
 }
 
 func (r *fakeRepo) deleteUserRowsLocked(userID string) {
-	service.InvalidateAgentCreationReceipts(r.agentCreations, userID)
+	service.InvalidateNonHumanIdentityCreationReceipts(r.nonHumanIdentityCreations, userID)
 	for id, t := range r.refreshTokens {
 		if t.UserID == userID {
 			delete(r.refreshTokens, id)

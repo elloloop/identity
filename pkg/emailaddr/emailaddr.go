@@ -3,7 +3,7 @@
 // address the service stores, and every address it looks an account up by, is
 // in the form Canonicalize returns. A service that keeps its own records keyed
 // by an account's email compares in the same form by calling Canonicalize on
-// both sides, so a person who signs up as one spelling and is invited or
+// both sides, so a human who signs up as one spelling and is invited or
 // searched for as another is still recognised.
 package emailaddr
 

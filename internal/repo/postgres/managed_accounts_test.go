@@ -78,6 +78,20 @@ func (f *managedFixture) setUpAccount(ctx context.Context, t *testing.T, role st
 	return issued.User.ID
 }
 
+// setUpOwner sets ann@acme.com up as a managed member and makes her an
+// owner beside f.other, as an operator's upsert does: no set-up link gives
+// ownership.
+func (f *managedFixture) setUpOwner(ctx context.Context, t *testing.T) string {
+	t.Helper()
+	ann := f.setUpAccount(ctx, t, service.RoleMember)
+	_, err := f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: ann,
+		Source: service.MembershipSourceInvited, Role: service.RoleOwner, Status: service.MembershipStatusActive,
+	})
+	require.NoError(t, err)
+	return ann
+}
+
 func (f *managedFixture) readUser(ctx context.Context, t *testing.T, id string) *service.User {
 	t.Helper()
 	u, err := f.accounts.GetUser(ctx, id)
@@ -125,11 +139,11 @@ func (f *managedFixture) refreshTokens(ctx context.Context, t *testing.T, userID
 	return n
 }
 
-// agentOf creates an agent account userID owns.
-func (f *managedFixture) agentOf(ctx context.Context, t *testing.T, userID string) string {
+// nonHumanIdentityOf creates a non-human identity userID owns.
+func (f *managedFixture) nonHumanIdentityOf(ctx context.Context, t *testing.T, userID string) string {
 	t.Helper()
 	now := time.Now()
-	id, err := f.accounts.CreateUser(ctx, &service.User{Name: "Helper", Status: service.StatusActive, Kind: service.UserKindAgent, OwnerUserID: userID, CreatedAt: now, UpdatedAt: now})
+	id, err := f.accounts.CreateUser(ctx, &service.User{Name: "Helper", Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: userID, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
 	return id
 }
@@ -232,10 +246,12 @@ func TestManagedSetup_CreateRefusals(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrPermissionDenied, "a non-member may not invite")
 
 	f.grant(ctx, t, f.user, service.RoleAdmin)
-	s = f.setup("bob@acme.com", "x@example.com", f.user)
-	s.Role = service.RoleOwner
-	_, err = f.is.CreateManagedSetup(ctx, s)
-	require.ErrorIs(t, err, service.ErrPermissionDenied, "only an owner issues an owner's link")
+	for _, by := range []string{f.user, f.other} {
+		s = f.setup("bob@acme.com", "x@example.com", by)
+		s.Role = service.RoleOwner
+		_, err = f.is.CreateManagedSetup(ctx, s)
+		require.ErrorIs(t, err, service.ErrInvalidArgument, "no link gives ownership, whoever issues it")
+	}
 
 	s = f.setup("bob@acme.com", "x@example.com", f.other)
 	s.Limits.MaxPerTenant = 0
@@ -261,16 +277,21 @@ func TestManagedSetup_CreateRefusals(t *testing.T) {
 	}
 }
 
-// TestManagedSetup_ResendOfOwnerLinkNeedsOwner: an admin may not replace
-// an owner's pending link.
-func TestManagedSetup_ResendOfOwnerLinkNeedsOwner(t *testing.T) {
+// TestManagedSetup_OwnerLinkIsNeverRedeemed: a link that would grant
+// ownership to an account with no membership, as one issued before 0081
+// would, sets nothing up whoever issued it: the account stays invited and
+// holds no membership.
+func TestManagedSetup_OwnerLinkIsNeverRedeemed(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	s := f.setup("ann@acme.com", "x@example.com", f.other)
-	s.Role = service.RoleOwner
-	f.create(ctx, t, s)
-	f.grant(ctx, t, f.user, service.RoleAdmin)
-	_, err := f.is.CreateManagedSetup(ctx, f.setup("ann@acme.com", "x@example.com", f.user))
+	issued := f.create(ctx, t, f.setup("ann@acme.com", "x@example.com", f.other))
+	_, err := f.ms.pool.Exec(ctx, `UPDATE tenant_invitations SET role = 'owner' WHERE project_id = $1 AND id = $2`, f.projectID, issued.Invitation.ID)
+	require.NoError(t, err)
+	_, err = f.complete(ctx, issued.Invitation)
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
+	assert.Equal(t, service.StatusInvited, f.readUser(ctx, t, issued.User.ID).Status)
+	held, err := f.ms.GetMembership(ctx, f.projectID, f.tenantID, issued.User.ID)
+	require.NoError(t, err)
+	assert.Nil(t, held)
 }
 
 // TestManagedSetup_CompleteRefusals: an expired link, a domain the tenant
@@ -388,15 +409,15 @@ func TestManagedAddressHolders(t *testing.T) {
 	assert.Equal(t, service.ManagedAddressDomainUnverified, got["ann@acme.com"], "another tenant learns nothing about acme.com")
 }
 
-// TestSuspendManaged: a suspension ends the account's sessions, refresh
-// tokens and agents in the same write, and is refused for a caller who is
+// TestSuspendManaged: a suspension ends the account's sessions and refresh
+// tokens in the same write and leaves its non-human identities alone, and is refused for a caller who is
 // not an owner or admin and for a personal account.
 func TestSuspendManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
-	agentSID := f.signIn(ctx, t, agent)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
+	nonHumanIdentitySID := f.signIn(ctx, t, nonHumanIdentity)
 
 	_, err := f.ms.SuspendManaged(ctx, f.projectID, f.tenantID, ann, f.user)
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
@@ -408,13 +429,11 @@ func TestSuspendManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, change.Changed)
 	assert.Equal(t, service.MembershipStatusSuspended, change.Membership.Status)
-	assert.ElementsMatch(t, []string{sid, agentSID}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.Equal(t, []string{sid}, change.RevokedSessionIDs)
 	assert.False(t, f.sessionLive(ctx, t, sid))
-	assert.False(t, f.sessionLive(ctx, t, agentSID))
+	assert.True(t, f.sessionLive(ctx, t, nonHumanIdentitySID), "a non-human identity's session does not follow its owner")
 	assert.Zero(t, f.refreshTokens(ctx, t, ann))
-	assert.Zero(t, f.refreshTokens(ctx, t, agent))
-	assert.Equal(t, service.StatusDeactivated, f.readUser(ctx, t, agent).Status)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, nonHumanIdentity).Status)
 	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, ann).Status)
 
 	again, err := f.ms.SuspendManaged(ctx, f.projectID, f.tenantID, ann, f.other)
@@ -427,7 +446,7 @@ func TestSuspendManaged(t *testing.T) {
 // suspended or removed.
 func TestSuspendManaged_KeepsAnOwner(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	ann := f.setUpAccount(ctx, t, service.RoleOwner)
+	ann := f.setUpOwner(ctx, t)
 	_, err := f.ms.RemoveMembership(ctx, f.projectID, f.tenantID, f.other)
 	require.NoError(t, err)
 	f.grant(ctx, t, f.user, service.RoleAdmin)
@@ -438,19 +457,20 @@ func TestSuspendManaged_KeepsAnOwner(t *testing.T) {
 }
 
 // TestRemoveManaged: a removal deactivates the account, keeps its id and
-// address, records the removal and ends its sessions, agents and links.
+// address, records the removal and ends its sessions and links, and leaves
+// its non-human identities active.
 func TestRemoveManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
 
 	change, err := f.ms.RemoveManaged(ctx, f.projectID, f.tenantID, ann, f.other)
 	require.NoError(t, err)
 	assert.True(t, change.Changed)
 	assert.Equal(t, ann, change.Membership.UserID)
 	assert.Equal(t, []string{sid}, change.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, change.DeactivatedAgentIDs)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, nonHumanIdentity).Status)
 	assert.Nil(t, f.membership(ctx, t, ann))
 	removed, err := f.ms.IsRemoved(ctx, f.projectID, f.tenantID, ann)
 	require.NoError(t, err)
@@ -482,7 +502,7 @@ func TestResetManaged(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleAdmin)
 	sid := f.signIn(ctx, t, ann)
-	agent := f.agentOf(ctx, t, ann)
+	nonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
 	now := time.Now().UnixMilli()
 	require.NoError(t, f.accounts.AddRecoveryEmail(ctx, &service.RecoveryEmail{UserID: ann, Email: "ann.home@example.com", VerifiedAt: now}, 5))
 	_, err := f.accounts.CreatePasskeyCredential(ctx, &service.PasskeyCredRecord{CredentialID: "cred-ann", UserID: ann, PublicKey: "pk", CreatedAt: now})
@@ -504,7 +524,7 @@ func TestResetManaged(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"ann@acme.com", "ann.home@example.com"}, done.NoticeEmails)
 	assert.Equal(t, []string{sid}, done.RevokedSessionIDs)
-	assert.Equal(t, []string{agent}, done.DeactivatedAgentIDs)
+	assert.Equal(t, service.StatusActive, f.readUser(ctx, t, nonHumanIdentity).Status, "a reset leaves the account's non-human identities active")
 
 	account := f.readUser(ctx, t, ann)
 	assert.Equal(t, service.StatusInvited, account.Status)
@@ -546,7 +566,7 @@ func TestResetManaged(t *testing.T) {
 // holds.
 func TestResetManaged_Refusals(t *testing.T) {
 	ctx, f := newManagedFixture(t)
-	ann := f.setUpAccount(ctx, t, service.RoleOwner)
+	ann := f.setUpOwner(ctx, t)
 
 	_, err := f.ms.ResetManaged(ctx, f.reset(ann, "x@example.com", f.user))
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
@@ -757,15 +777,17 @@ func TestManagedSetup_CompleteNeedsTheIssuer(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrPermissionDenied, "the issuer was removed")
 	assert.Equal(t, service.StatusInvited, f.readUser(ctx, t, byAdmin.User.ID).Status)
 
-	owner := f.accountWithID(ctx, t, "", "second.owner@acme.com")
-	f.grant(ctx, t, owner, service.RoleOwner)
-	s := f.setup("bob@acme.com", "x@example.com", owner)
-	s.Role = service.RoleOwner
-	ownerLink := f.create(ctx, t, s)
-	_, _, err = f.ms.TransferOwnership(ctx, f.projectID, f.tenantID, owner, f.other)
+	// An admin's link whose issuer was demoted to member is refused too.
+	demoted := f.accountWithID(ctx, t, "", "second.admin@acme.com")
+	f.grant(ctx, t, demoted, service.RoleAdmin)
+	byDemoted := f.create(ctx, t, f.setup("bob@acme.com", "x@example.com", demoted))
+	_, err = f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: demoted,
+		Source: service.MembershipSourceInvited, Role: service.RoleMember, Status: service.MembershipStatusActive,
+	})
 	require.NoError(t, err)
-	_, err = f.complete(ctx, ownerLink.Invitation)
-	require.ErrorIs(t, err, service.ErrPermissionDenied, "the issuer of an owner's link is no longer an owner")
+	_, err = f.complete(ctx, byDemoted.Invitation)
+	require.ErrorIs(t, err, service.ErrPermissionDenied, "the link's issuer is no longer an owner or admin")
 
 	byOther := f.create(ctx, t, f.setup("cy@acme.com", "x@example.com", f.other))
 	_, err = f.complete(ctx, &service.TenantInvitation{ID: byOther.Invitation.ID, TokenHash: "not-the-links-token"})
@@ -820,7 +842,7 @@ func TestManagedAccount_NoMembershipElsewhere(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrManagedElsewhere, "an invitation accepted elsewhere")
 	_, _, err = f.ms.JoinByDomain(ctx, f.projectID, other, ann, f.domainID)
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
-	_, _, err = f.ms.AddMember(ctx, f.projectID, other, ann)
+	_, _, err = f.ms.AddMember(ctx, f.projectID, other, ann, service.OperatorActorID)
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
 	_, err = f.ms.UpsertMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: ann})
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
@@ -952,22 +974,22 @@ func TestManagedAutoForm_SuspendedManagingTenant(t *testing.T) {
 	assert.Equal(t, service.MembershipSourceInvited, m.Source, "the membership it holds keeps its source")
 }
 
-// An agent a managed account owns is held to its owner's tenant, while an
-// agent a person owns is not.
-func TestManagedAccount_AgentsFollowTheirOwnersTenant(t *testing.T) {
+// A non-human identity a managed account owns is held to its owner's tenant,
+// while a non-human identity a human owns is not.
+func TestManagedAccount_NonHumanIdentitiesFollowTheirOwnersTenant(t *testing.T) {
 	ctx, f := newManagedFixture(t)
 	ann := f.setUpAccount(ctx, t, service.RoleMember)
-	annsAgent := f.agentOf(ctx, t, ann)
-	personsAgent := f.agentOf(ctx, t, f.user)
+	annsNonHumanIdentity := f.nonHumanIdentityOf(ctx, t, ann)
+	humansNonHumanIdentity := f.nonHumanIdentityOf(ctx, t, f.user)
 	other, err := f.tenants.CreateTenant(ctx, &service.Tenant{ProjectID: f.projectID, Status: service.TenantStatusClaimed})
 	require.NoError(t, err)
 
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: annsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: annsNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
-	_, _, err = f.ms.AddMember(ctx, f.projectID, other, annsAgent)
+	_, _, err = f.ms.AddMember(ctx, f.projectID, other, annsNonHumanIdentity, service.OperatorActorID)
 	require.ErrorIs(t, err, service.ErrManagedElsewhere)
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: f.tenantID, UserID: annsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
-	require.NoError(t, err, "the managing tenant is the agent's own")
-	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: personsAgent, Source: service.MembershipSourceAdded, Role: service.RoleMember})
-	require.NoError(t, err, "a person's agent is unaffected")
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: f.tenantID, UserID: annsNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	require.NoError(t, err, "the managing tenant is the non-human identity's own")
+	_, _, err = f.ms.GrantMembership(ctx, &service.TenantMembership{ProjectID: f.projectID, TenantID: other, UserID: humansNonHumanIdentity, Source: service.MembershipSourceAdded, Role: service.RoleMember})
+	require.NoError(t, err, "a human's non-human identity is unaffected")
 }

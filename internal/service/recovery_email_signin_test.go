@@ -31,7 +31,7 @@ func (f *recoveryEmailFixture) signInWith(ctx context.Context, t *testing.T, add
 	if err := f.svc.RequestEmailLoginCode(ctx, addr); err != nil {
 		t.Fatalf("RequestEmailLoginCode(%s): %v", addr, err)
 	}
-	return f.svc.VerifyEmailLoginCode(ctx, addr, f.codeMailedTo(t, strings.ToLower(addr)), "203.0.113.7", "test-agent")
+	return f.svc.VerifyEmailLoginCode(ctx, addr, f.codeMailedTo(t, strings.ToLower(addr)), "203.0.113.7", "test-non-human-identity")
 }
 
 func (f *recoveryEmailFixture) userCount() int {
@@ -69,8 +69,8 @@ func TestRecoveryEmailSignIn_LandsInTheHoldingAccountAndTellsItsOtherAddresses(t
 		// is over outlasts the address.
 		for _, says := range []string{
 			"spare@example.net", "cannot add or remove", "hand out access that would outlast it",
-			"remove the address, which ends the session", "connected agents and their delegations",
-			"agent machines and non-human identity keys", "owners and roles of your tenants",
+			"remove the address, which ends the session", "connected non-human identities and their delegations",
+			"non-human identity keys", "owners and roles of your tenants",
 		} {
 			if !strings.Contains(got[len(got)-1].Text, says) {
 				t.Fatalf("the notice to %s does not say %q:\n%s", addr, says, got[len(got)-1].Text)
@@ -128,53 +128,28 @@ func (f *recoveryEmailFixture) heldChanges(userID string, session SessionSignIn)
 	return changes
 }
 
-// heldAgentStore is the fixture's store as AgentOAuthService finds a machine
-// registry in it. The hold refuses before the registry is read, so none is
-// behind it.
-type heldAgentStore struct {
-	*fakeRepo
-	AgentMachineRepository
-}
-
-func (r heldAgentStore) WithProject(string) Repository { return r }
-
 // heldGrants are the calls that hand out authority outlasting the session,
-// each asked for by session from userID's account: a delegation to an
-// agent, an agent machine and the agents it acts as, a non-human identity key's
-// approval, an OAuth client, a guardian's control over a child, an agent's
-// new owner, and who belongs to a tenant and with what role.
+// each asked for by session from userID's account: a delegation to a non-human
+// identity, an OAuth client, a guardian's control over a child, a non-human
+// identity's new owner, and who belongs to a tenant and with what role.
 func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) map[string]func() error {
 	now := func() time.Time { return f.now }
-	f.svc.cfg.AgentMachineEnabled = true
-	agents := &AgentOAuthService{auth: f.svc, base: heldAgentStore{fakeRepo: f.repo}}
-	human := AgentOAuthHuman{UserID: userID, SignIn: session}
+	nonHumanIdentities := &NonHumanIdentityDelegationService{auth: f.svc, base: f.repo}
+	human := NonHumanIdentityDelegationHuman{UserID: userID, SignIn: session}
 	if human.SignIn.SessionID == "" {
 		human.SignIn.SessionID = "sid-held"
 	}
-	keys := &NonHumanIdentityKeyService{auth: f.svc, base: f.repo}
 	members := NewMembershipService(newFakeInvitationStore(), newFakeMembershipStore(), newFakeTenantStore(), newFakeUserDirectory(), f.mailer, true, &config.Config{}, nil).WithAccounts(f.repo)
 	members.nowFunc = now
 	domains := NewDomainService(newFakeDomainStore(), newFakeTenantStore(), newFakeMembershipStore(), nil, &config.Config{}, nil).WithAccounts(f.repo)
 	domains.nowFunc = now
 	return map[string]func() error{
-		"GetAgentAuthorization": func() error {
-			_, err := agents.GetConsent(f.ctx, human, "request-1", 0)
+		"GetNonHumanIdentityAuthorization": func() error {
+			_, err := nonHumanIdentities.GetConsent(f.ctx, human, "request-1", 0)
 			return err
 		},
-		"DecideAgentAuthorization": func() error {
-			_, err := agents.Decide(f.ctx, human, "request-1", 1, true, "agent-1")
-			return err
-		},
-		"RegisterAgentMachine": func() error {
-			_, err := agents.RegisterMachine(f.ctx, human, AgentMachineRegistration{ID: "machine-1", ClientID: "client-1"})
-			return err
-		},
-		"SelectAgentMachineAgents": func() error {
-			_, err := agents.SelectMachineAgents(f.ctx, human, "machine-1", 1, true, nil, nil)
-			return err
-		},
-		"CreateNonHumanIdentityKeyApproval": func() error {
-			_, err := keys.CreateNonHumanIdentityKeyApproval(f.ctx, human, "agent-1", nil)
+		"DecideNonHumanIdentityAuthorization": func() error {
+			_, err := nonHumanIdentities.Decide(f.ctx, human, "request-1", 1, true, "non-human-identity-1")
 			return err
 		},
 		"CreateOAuthClient": func() error {
@@ -216,8 +191,8 @@ func (f *recoveryEmailFixture) heldGrants(userID string, session SessionSignIn) 
 		"DeleteManagedChildAccount": func() error {
 			return f.svc.DeleteManagedChildAccount(f.ctx, userID, session, "child-1", "Str0ng!Pass1", nil, "", "")
 		},
-		"TransferAgent": func() error {
-			_, err := f.svc.TransferAgent(f.ctx, userID, session, "agent-1", "someone-else", "", "")
+		"TransferNonHumanIdentity": func() error {
+			_, err := f.svc.TransferNonHumanIdentity(f.ctx, HumanCaller(userID, session, "", ""), "non-human-identity-1", "someone-else")
 			return err
 		},
 		"CreateTenantInvitation": func() error {
@@ -344,6 +319,7 @@ func (f *recoveryEmailFixture) heldSecurityChanges(userID string, session Sessio
 func TestRecoveryEmailSignIn_MarksTheSessionAndHoldsOnlyIt(t *testing.T) {
 	f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 	f.svc.cfg.SMSEnabled = true
+	f.svc.cfg.NonHumanIdentitiesEnabled = true
 	user := seedVerified(f.repo, "owner@example.com", "")
 	f.add(t, user, "spare@example.net")
 	f.repo.mu.Lock()
@@ -428,6 +404,7 @@ func TestRecoveryHold_ARemovedAddressEndsItsSessionsChangesInEitherMode(t *testi
 			f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 			f.svc.cfg.RevocationMode = mode
 			f.svc.cfg.SMSEnabled = true
+			f.svc.cfg.NonHumanIdentitiesEnabled = true
 			f.svc.cfg.AccountMergeEnabled = true
 			user := seedVerified(f.repo, "owner@example.com", "")
 			f.add(t, user, "spare@example.net")
@@ -620,7 +597,7 @@ func TestRecoveryEmailSignIn_AddressRemovedMidSignInSendsNoNotice(t *testing.T) 
 		t.Fatalf("RequestEmailLoginCode: %v", err)
 	}
 	code, sent := f.codeMailedTo(t, "spare@example.net"), f.mailer.count()
-	if _, err := f.svc.VerifyEmailLoginCode(f.ctx, "spare@example.net", code, "203.0.113.7", "test-agent"); !errors.Is(err, ErrUnauthenticated) {
+	if _, err := f.svc.VerifyEmailLoginCode(f.ctx, "spare@example.net", code, "203.0.113.7", "test-non-human-identity"); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("sign-in by an address removed as it was opened = %v, want ErrUnauthenticated", err)
 	}
 	if n := f.mailer.count() - sent; n != 0 {
@@ -962,7 +939,7 @@ func TestRecoveryEmailSignIn_MagicLinkSignsInToTheHoldingAccount(t *testing.T) {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 	links := f.mailedTo("spare@example.net")
-	result, err := f.svc.RedeemMagicLink(f.ctx, extractTokenFromLink(t, links[len(links)-1].Text), "203.0.113.7", "test-agent")
+	result, err := f.svc.RedeemMagicLink(f.ctx, extractTokenFromLink(t, links[len(links)-1].Text), "203.0.113.7", "test-non-human-identity")
 	if err != nil || result.User.ID != user.ID || result.AccessToken == "" {
 		t.Fatalf("RedeemMagicLink = %+v %v, want the holding account", result, err)
 	}

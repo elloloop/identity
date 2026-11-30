@@ -47,9 +47,14 @@ func (f *fakeManagedMembers) ResetManaged(_ context.Context, r ManagedReset) (*M
 }
 
 // recordingInvalidator records the sessions dropped from the session cache.
-type recordingInvalidator struct{ sids []string }
+type recordingInvalidator struct {
+	sids []string
+	all  int
+}
 
 func (r *recordingInvalidator) Invalidate(sid string) { r.sids = append(r.sids, sid) }
+
+func (r *recordingInvalidator) InvalidateAll() { r.all++ }
 
 type managedFixture struct {
 	*selfServiceFixture
@@ -99,9 +104,8 @@ func managedChange(status string) *ManagedMemberChange {
 			ProjectID: ssProject, TenantID: ownTenant, UserID: managedMemberID,
 			Source: MembershipSourceInvited, Role: RoleMember, Status: status,
 		},
-		Changed:             true,
-		RevokedSessionIDs:   []string{"sid-1", "sid-2"},
-		DeactivatedAgentIDs: []string{"agent-1"},
+		Changed:           true,
+		RevokedSessionIDs: []string{"sid-1", "sid-2"},
 	}
 }
 
@@ -115,7 +119,7 @@ func TestSuspendTenantMember_ManagedAccountSignsOutEverywhere(t *testing.T) {
 		return managedChange(MembershipStatusSuspended), nil
 	}
 
-	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent")
+	got, err := f.svc.SuspendTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, MembershipStatusSuspended, got.Status)
@@ -123,7 +127,6 @@ func TestSuspendTenantMember_ManagedAccountSignsOutEverywhere(t *testing.T) {
 	assert.Equal(t, []map[string]any{{
 		"project_id": ssProject, "tenant_id": ownTenant, "role": RoleMember, "source": MembershipSourceInvited,
 		"status": MembershipStatusSuspended, "managed": true, "sessions_ended": float64(2),
-		"agents_deactivated": []any{"agent-1"},
 	}}, f.audit.detailsOf(string(audit.EventTenantMemberSuspended)))
 	assert.Equal(t, MembershipStatusActive, f.membership(t, managedMemberID).Status,
 		"the ordinary suspension is not used for a managed account")
@@ -150,7 +153,7 @@ func TestRemoveTenantMember_ManagedAccountIsDeactivatedAndSignedOut(t *testing.T
 		return managedChange(MembershipStatusActive), nil
 	}
 
-	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-agent"))
+	require.NoError(t, f.svc.RemoveTenantMember(managedProject(true, false), ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "203.0.113.7", "test-non-human-identity"))
 	assert.Equal(t, []string{ssProject, ownTenant, managedMemberID, ssOwnerID}, asked)
 	assert.Equal(t, []string{"sid-1", "sid-2"}, f.sessions.sids)
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(string(audit.EventTenantMemberRemoved), ssOwnerID, managedMemberID))
@@ -253,9 +256,8 @@ func (f *managedFixture) programResetOf(t *testing.T, got *ManagedReset, role st
 				Role: role, Status: InvitationStatusPending, ExpiresAtMs: r.ExpiresAtMs, TokenHash: r.TokenHash,
 				TokenOnlyInEmail: true, UserID: managedMemberID, DeliveryEmail: r.DeliveryEmail, SetupEpoch: 2,
 			},
-			NoticeEmails:        []string{managedAddress, managedRecovery},
-			RevokedSessionIDs:   []string{"sid-1"},
-			DeactivatedAgentIDs: []string{"agent-1"},
+			NoticeEmails:      []string{managedAddress, managedRecovery},
+			RevokedSessionIDs: []string{"sid-1"},
 		}, nil
 	}
 }
@@ -265,7 +267,7 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	var asked ManagedReset
 	f.programReset(t, &asked)
 
-	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-agent")
+	out, err := f.svc.ResetManagedAccount(managedProject(true, false), ssOwnerID, freshSignIn(), " "+ownTenant+" ", " "+managedMemberID+" ", " Ann.New@Example.net ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 
 	cfg := f.svc.config()
@@ -299,10 +301,9 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	assert.Equal(t, []map[string]any{{
 		"project_id": ssProject, "tenant_id": ownTenant, "role": RoleMember,
 		"delivery_email": redactEmail(managedDelivery), "sessions_ended": float64(1),
-		"agents_deactivated": []any{"agent-1"}, "review": managedResetReviewNote,
-		"owners_notice_due": false,
+		"review": managedResetReviewNote, "owners_notice_due": false,
 	}}, f.audit.detailsOf(string(audit.EventManagedAccountReset)))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(string(audit.EventManagedAccountReset)))
 }
 
 func TestResetManagedAccount_AFailedLinkSendDoesNotFailTheReset(t *testing.T) {
@@ -643,19 +644,10 @@ func TestResetManagedAccount_InvalidArgumentsAreLogged(t *testing.T) {
 	}
 }
 
-// Restoring a managed account says how many of its agents stay
-// deactivated, in the result, the log and the audit entry; a personal
-// member's restore reads no agents and its audit entry is as before.
-func TestRestoreTenantMember_ManagedAccountReportsItsAgentsLeftOff(t *testing.T) {
+// Restoring a managed account is audited as managed, and a personal member's
+// restore is audited as before.
+func TestRestoreTenantMember_ManagedAccountIsAuditedAsManaged(t *testing.T) {
 	f := newManagedFixture(t)
-	repo := newFakeRepo()
-	f.svc.WithAccounts(repo)
-	for _, status := range []string{StatusDeactivated, StatusDeactivated, StatusActive} {
-		a := seedAgent(repo, managedMemberID)
-		repo.mu.Lock()
-		repo.users[a.ID].Status = status
-		repo.mu.Unlock()
-	}
 	ctx := managedProject(true, false)
 	for _, id := range []string{managedMemberID, ssOtherID} {
 		_, err := f.members.UpsertMembership(context.Background(), &TenantMembership{
@@ -667,27 +659,15 @@ func TestRestoreTenantMember_ManagedAccountReportsItsAgentsLeftOff(t *testing.T)
 
 	got, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, MembershipStatusActive, got.Membership.Status)
-	assert.Equal(t, 2, got.AgentsLeftDeactivated)
+	assert.Equal(t, MembershipStatusActive, got.Status)
 	details := f.audit.detailsOf(string(audit.EventTenantMemberRestored))
 	require.Len(t, details, 1)
 	assert.Equal(t, true, details[0]["managed"])
-	assert.Equal(t, float64(2), details[0]["agents_left_deactivated"])
 
 	personal, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, ssOtherID, "", "")
 	require.NoError(t, err)
-	assert.Zero(t, personal.AgentsLeftDeactivated)
+	assert.Equal(t, MembershipStatusActive, personal.Status)
 	details = f.audit.detailsOf(string(audit.EventTenantMemberRestored))
 	require.Len(t, details, 2)
-	assert.NotContains(t, details[1], "agents_left_deactivated")
-
-	f.svc.WithAccounts(nil)
-	_, err = f.members.UpsertMembership(context.Background(), &TenantMembership{
-		ProjectID: ssProject, TenantID: ownTenant, UserID: managedMemberID,
-		Source: MembershipSourceInvited, Role: RoleMember, Status: MembershipStatusSuspended,
-	})
-	require.NoError(t, err)
-	_, err = f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, managedMemberID, "", "")
-	require.ErrorIs(t, err, ErrServiceUnavailable, "a managed account's agents that cannot be read refuse the restore before it writes")
-	assert.Equal(t, MembershipStatusSuspended, f.membership(t, managedMemberID).Status)
+	assert.NotContains(t, details[1], "managed")
 }

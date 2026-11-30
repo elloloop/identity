@@ -18,8 +18,8 @@
 
 SHELL := /bin/bash
 
-GOLANGCI_LINT_VERSION ?= v2.12.1
-GOVULNCHECK_VERSION   ?= v1.1.4
+GOLANGCI_LINT_VERSION ?= v2.15.0
+GOVULNCHECK_VERSION   ?= v1.9.0
 
 GO              ?= go
 GOLANGCI_LINT   ?= golangci-lint

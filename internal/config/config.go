@@ -123,6 +123,18 @@ const (
 	// unthrottled.
 	DefaultRateLimitDirectoryPerIP = 120
 
+	// DefaultRateLimitNonHumanIdentityPerIP is the per-IP cap per window on
+	// each call of the non-human identity surface when none is configured
+	// or the configured value is zero: the sign-in, renewal and rotation an
+	// assertion authenticates, and the controls.
+	DefaultRateLimitNonHumanIdentityPerIP = 120
+
+	// DefaultRateLimitNonHumanIdentityPerIdentity is how many sign-ins,
+	// renewals and rotations one non-human identity may make per window
+	// when none is configured or the configured value is zero. A renewal
+	// every few minutes needs a handful; the rest bounds a stolen key.
+	DefaultRateLimitNonHumanIdentityPerIdentity = 30
+
 	// DefaultRateLimitManagedChildAuthPerIP budgets per-operation checks from
 	// shared backend egress separately from account-directory enumeration.
 	DefaultRateLimitManagedChildAuthPerIP = 1200
@@ -172,14 +184,6 @@ const DefaultPostgresConnTimeoutMs = 5000
 // clamp) so the boundary default matches the service's own fallback.
 const DefaultExportMaxAuditEvents = 1000
 
-// DefaultAgentsMaxPerOwner is the default cap on how many agent accounts one
-// person may own when GATEWAY_AGENTS_MAX_PER_OWNER is unset or 0.
-const DefaultAgentsMaxPerOwner = 25
-
-// MaxAgentsMaxPerOwner is the largest GATEWAY_AGENTS_MAX_PER_OWNER accepted:
-// one listing page, so ListAgents always returns every agent an owner has.
-const MaxAgentsMaxPerOwner = 500
-
 // DefaultSelfServiceTenantsMaxPerUser is how many tenants one user may create
 // through CreateTenant in each window when
 // GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER is unset or 0.
@@ -188,7 +192,7 @@ const DefaultSelfServiceTenantsMaxPerUser = 10
 // MaxSelfServiceTenantsMaxPerUser is the largest
 // GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER accepted. Each tenant is a row
 // set an operator may have to clean up, so the cap stays far below anything
-// a person creates by hand.
+// a human creates by hand.
 const MaxSelfServiceTenantsMaxPerUser = 1000
 
 // DefaultSelfServiceTenantsWindowSeconds is the window the per-user creation
@@ -327,6 +331,23 @@ const MaxTenantStatusCacheTTLSeconds = 300
 // trail indefinitely — the explicit opt-out for a legal hold or a longer
 // statutory retention obligation.
 const DefaultAuditRetentionDays = 730
+
+// The defaults of the windows, lifetimes and lockout a Config built in code
+// leaves at zero, and the ones GATEWAY_* variables left unset get. A zero
+// never means "no limit" or "expires at once": the getters below answer the
+// default for it, and Validate refuses a negative value.
+const (
+	DefaultRateLimitWindowSeconds        = 60
+	DefaultJWTExpirySeconds              = 900
+	DefaultRefreshExpirySeconds          = 604800
+	DefaultPasswordResetExpirySeconds    = 900
+	DefaultLoginChallengeExpirySeconds   = 300
+	DefaultPasskeyChallengeExpirySeconds = 300
+	DefaultQRLoginExpirySeconds          = 300
+	DefaultLoginMaxFailedAttempts        = 5
+	DefaultLoginLockoutSeconds           = 900
+	DefaultHTTPMaxBodyBytes              = 1 << 20
+)
 
 // DefaultProjectIDFallback is the project id used when none is configured.
 // It is the env-loader default for GATEWAY_DEFAULT_PROJECT_ID and the value
@@ -583,8 +604,10 @@ type Config struct {
 	JWTKMSKeys string
 	// JWTKMSAWSRegion is the AWS region for the "kms_aws" signer.
 	JWTKMSAWSRegion string
-	// JWTExpirySeconds is the access-token (JWT) lifetime in seconds; capped at
-	// 900 (RevocationModeTTLAccessTokenCap) under revocation mode "ttl".
+	// JWTExpirySeconds is the access-token (JWT) lifetime in seconds, where
+	// zero selects the default and a negative value is refused at boot. It is
+	// capped at 900 (RevocationModeTTLAccessTokenCap) under revocation mode
+	// "ttl". Read it through JWTExpiry.
 	JWTExpirySeconds int
 
 	// JWTAudience, when non-empty, is stamped on minted access tokens as the
@@ -604,7 +627,9 @@ type Config struct {
 	// then require that project as its audience with a standard aud check.
 	JWTProjectAudience bool
 
-	// RefreshExpirySeconds is the refresh-token lifetime in seconds (default 7 days).
+	// RefreshExpirySeconds is the refresh-token lifetime in seconds, where zero
+	// selects the default (7 days) and a negative value is refused at boot.
+	// Read it through RefreshExpiry.
 	RefreshExpirySeconds int
 
 	// RevocationMode selects how a DeleteRefreshTokensForUser propagates to
@@ -993,7 +1018,7 @@ type Config struct {
 	// sign-in a tenant invitation admits, still work).
 	PasswordSignupEnabled bool
 
-	// AccountMergeEnabled turns on self-service MergeAccounts: a person
+	// AccountMergeEnabled turns on self-service MergeAccounts: a human
 	// merging another of their accounts into the one they are signed in to.
 	// A merge retires an account for good and announces it to applications
 	// only through the user.merged webhook, so it is OFF by default; turn it
@@ -1014,7 +1039,9 @@ type Config struct {
 	// PasswordResetEnabled gates RequestPasswordReset; when false the RPC stays
 	// enumeration-safe but is a no-op (admin resets still work).
 	PasswordResetEnabled bool
-	// PasswordResetExpirySeconds is the recovery-email reset-link lifetime in seconds.
+	// PasswordResetExpirySeconds is the recovery-email reset-link lifetime in
+	// seconds, where zero selects the default and a negative value is refused
+	// at boot. Read it through PasswordResetExpiry.
 	PasswordResetExpirySeconds int
 
 	// GuardianStepUpAllowNoPassword weakens guardian step-up: a guardian whose
@@ -1117,7 +1144,9 @@ type Config struct {
 	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
 	PhoneCodeMaxAttempts int
-	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between phone-verification sends.
+	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between
+	// phone-verification sends. Zero turns the cooldown off; a negative value
+	// is refused at boot.
 	PhoneCodeCooldownSeconds int
 
 	// SAML 2.0 Identity Provider. Disabled by default; the server mounts no
@@ -1156,7 +1185,9 @@ type Config struct {
 	TOTPRecoveryPepper string
 
 	// LoginChallengeExpirySeconds is the window (seconds) after a password
-	// success in which the user must complete the 2FA challenge.
+	// success in which the user must complete the 2FA challenge, where zero
+	// selects the default and a negative value is refused at boot. Read it
+	// through LoginChallengeExpiry.
 	LoginChallengeExpirySeconds int
 
 	// WebAuthn / Passkeys.
@@ -1173,7 +1204,9 @@ type Config struct {
 	PasskeyRelyingPartiesJSON string
 	// passkeyRelyingParties is PasskeyRelyingPartiesJSON parsed, by host.
 	passkeyRelyingParties map[string]PasskeyRelyingParty
-	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration / login challenges.
+	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
+	// and login challenges, where zero selects the default and a negative
+	// value is refused at boot. Read it through PasskeyChallengeExpiry.
 	PasskeyChallengeExpirySeconds int
 	// PasskeySignupEnabled gates passkey-first signup (the unauthenticated
 	// BeginPasskeySignup / CompletePasskeySignup pair that creates a brand-new
@@ -1185,14 +1218,22 @@ type Config struct {
 
 	// QRLoginBaseURL is the base URL embedded in the cross-device login QR code.
 	QRLoginBaseURL string
-	// QRLoginExpirySeconds is the QR login-session lifetime in seconds.
+	// QRLoginExpirySeconds is the QR login-session lifetime in seconds, where
+	// zero selects the default and a negative value is refused at boot. Read
+	// it through QRLoginExpiry.
 	QRLoginExpirySeconds int
 
 	// Login security (failed-login lockout).
 
-	// LoginMaxFailedAttempts is the consecutive failed-login count that triggers a lockout.
+	// LoginMaxFailedAttempts is the consecutive failed-login count that
+	// triggers a lockout, where zero selects the default and a negative value
+	// is refused at boot; the lockout cannot be turned off. Read it through
+	// MaxFailedLogins.
 	LoginMaxFailedAttempts int
-	// LoginLockoutSeconds is how long (seconds) an account stays locked after the threshold is hit.
+	// LoginLockoutSeconds is how long (seconds) an account stays locked after
+	// the threshold is hit, where zero selects the default and a negative
+	// value is refused at boot; the lockout cannot be turned off. Read it
+	// through LoginLockout.
 	LoginLockoutSeconds int
 
 	// DefaultEmailDomain is the DEFAULT project's account domain: when set,
@@ -1382,14 +1423,16 @@ type Config struct {
 
 	// Per-recipient cooldown between transactional email sends. Defeats
 	// inbox-bombing via repeated unauthenticated RequestPasswordReset /
-	// SendEmailVerification calls. In-memory per replica.
+	// SendEmailVerification calls. In-memory per replica. Zero turns the
+	// cooldown off and a negative value is refused at boot.
 	EmailSendCooldownSeconds int // GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS (default 60)
 
 	// Per-email cooldown on PasswordSignup. Throttled signups return
 	// the same anti-enumeration decoy as a duplicate-email signup so the
 	// endpoint cannot be used to probe for which addresses are
 	// rate-limited (which would itself reveal recent attempts).
-	// Complements the per-IP rate limit at the middleware layer.
+	// Complements the per-IP rate limit at the middleware layer. Zero turns
+	// the cooldown off; a negative value is refused at boot.
 	SignupEmailCooldownSeconds int // GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS (default 60)
 
 	// Audit log queue depth for the async flusher. Drops happen if the
@@ -1399,7 +1442,9 @@ type Config struct {
 
 	// Maximum HTTP request body size in bytes, enforced via
 	// http.MaxBytesHandler so a slow-POST / oversize-payload attacker
-	// can't exhaust memory. Default 1 MiB — auth RPC bodies are tiny.
+	// can't exhaust memory. Default 1 MiB — auth RPC bodies are tiny. Zero
+	// selects the default, not a server that refuses every body, and a
+	// negative value is refused at boot; read it through MaxBodyBytes.
 	HTTPMaxBodyBytes int64 // GATEWAY_HTTP_MAX_BODY_BYTES (default 1048576)
 
 	// Trusted proxies: comma-separated list of CIDRs whose
@@ -1412,13 +1457,16 @@ type Config struct {
 	// IP; quotas are requests per window per IP. Set a quota to 0 to disable
 	// that per-endpoint limiter.
 
-	// RateLimitWindowSeconds is the sliding window length (seconds) for the per-IP limiter.
+	// RateLimitWindowSeconds is the window length (seconds) every rate limit
+	// counts over, where zero selects the default and a negative value is
+	// refused at boot; it is never a window that renews on every call. Read
+	// it through RateLimitWindow.
 	RateLimitWindowSeconds int
 	// RateLimitSignupPerIP is the per-IP request cap per window on the
 	// account-creating RPCs. PasswordSignup, UsernameSignup and
 	// SignUpWithTenantInvitation share one budget; SignInAnonymously,
 	// UpgradeAnonymousAccount, CreateManagedChildAccount, BeginPasskeySignup
-	// and CreateAgent each get their own budget of the same size.
+	// and CreateNonHumanIdentity each get their own budget of the same size.
 	RateLimitSignupPerIP int
 	// RateLimitUsernameTakenPerIP caps how many "that username is taken"
 	// answers UsernameSignup gives one client IP per rate-limit window
@@ -1467,13 +1515,9 @@ type Config struct {
 	RateLimitBootstrapPerIP int
 	// RateLimitDirectoryPerIP is the per-IP cap per window on each surface a
 	// project credential authenticates: LookupUsers and
-	// MatchTenantMemberPhones (directory_reader, a budget each), the
-	// NonHumanIdentityKeyService calls a provisioning service makes
-	// (non_human_identity_key_provisioner) and the tenant operations called
-	// with a tenant_operator credential, across the HTTP and native gRPC
-	// surfaces, and the NonHumanIdentityKeyService calls a person makes
-	// (CreateNonHumanIdentityKeyApproval, and ListNonHumanIdentityKeys with
-	// StopNonHumanIdentityKey) over HTTP, called with a person's session;
+	// MatchTenantMemberPhones (directory_reader, a budget each) and the
+	// tenant operations called with a tenant_operator credential, across the
+	// HTTP and native gRPC surfaces;
 	// unlike the other per-IP caps it cannot be switched off, so zero selects
 	// the default and a negative value is refused at boot. Each surface has
 	// its own budget per client IP, which covers both transports; a
@@ -1481,6 +1525,19 @@ type Config struct {
 	// authorization uses its independent RateLimitManagedChildAuthPerIP
 	// budget.
 	RateLimitDirectoryPerIP int
+	// RateLimitNonHumanIdentityPerIP is the per-IP cap per window on each
+	// call of the non-human identity surface, across the HTTP and native gRPC
+	// surfaces. It cannot be switched off: zero selects
+	// DefaultRateLimitNonHumanIdentityPerIP and a negative value is refused
+	// at boot. Driven by GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP.
+	RateLimitNonHumanIdentityPerIP int
+	// RateLimitNonHumanIdentityPerIdentity is the cap per window on one
+	// non-human identity's sign-ins, renewals and rotations, counted once its
+	// signature verifies, so nobody without its key can spend it. Zero
+	// selects DefaultRateLimitNonHumanIdentityPerIdentity; negative is
+	// refused at boot. Driven by
+	// GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY.
+	RateLimitNonHumanIdentityPerIdentity int
 	// RateLimitManagedChildAuthPerIP is the per-IP cap per window for live
 	// guardian-child authorization checks across HTTP and native gRPC.
 	// Zero selects DefaultRateLimitManagedChildAuthPerIP; negative is invalid.
@@ -1531,6 +1588,8 @@ type Config struct {
 	PostgresConnTimeoutMs int
 	// PostgresAutoMigrate runs pending migrations on connect; leave false in
 	// production and run migrations out-of-band (a rolling deploy can race replicas).
+	// While false the server refuses to start on a schema that is older, newer or
+	// dirty, so run `identity migrate` first.
 	PostgresAutoMigrate bool
 
 	// SQLite (lightweight embedded / single-node persistence driver), selected
@@ -1591,58 +1650,48 @@ type Config struct {
 	// a non-positive value falls back to the safe default.
 	ExportMaxAuditEvents int
 
-	// AgentsEnabled turns on agent accounts: non-human accounts a person
-	// owns, managed by their owner or a project admin through CreateAgent
-	// and the other agent RPCs. Off, those RPCs answer FAILED_PRECONDITION;
-	// agents created while it was on stay as they are and still cannot sign
-	// in. Driven by GATEWAY_AGENTS_ENABLED (default false).
-	AgentsEnabled bool
-	// AgentOAuthEnabled enables native OAuth-only delegated agent access.
-	// Requires agents, session revocation, HTTPS issuer and authenticated
-	// resource credentials. GATEWAY_AGENT_OAUTH_ENABLED defaults to false.
-	AgentOAuthEnabled bool
-	// AgentMachineEnabled enables durable owner-managed machine public-key authentication.
-	// GATEWAY_AGENT_MACHINE_ENABLED; disabled by default, requires delegated OAuth.
-	AgentMachineEnabled bool
-	// NonHumanIdentityKeysEnabled serves NonHumanIdentityKeyService and lets
-	// CreateAgentMachineChallenge and ExchangeAgentMachineCredential accept a
-	// non_human_identity_key_id. Off, the service is not mounted and a
-	// non-human identity key exchange is refused. Requires the postgres
-	// driver, agents, session revocation, an HTTPS issuer (as
-	// GATEWAY_AGENT_OAUTH_ENABLED does) and GATEWAY_JWT_AUDIENCE, the
-	// audience every non-human identity token carries.
-	// GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED defaults to false.
-	NonHumanIdentityKeysEnabled bool
-	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
-	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
-	AgentOAuthAccessSeconds int
-	// AgentOAuthConsentSeconds bounds an explicit grant's lifetime, also
-	// capped by its original human session. GATEWAY_AGENT_OAUTH_CONSENT_SECONDS
-	// defaults to 86400 and cannot exceed thirty days.
-	AgentOAuthConsentSeconds int
-	// AgentOAuthRefreshIdleSeconds bounds a refresh credential's idle lifetime.
-	// GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS defaults to 3600.
-	AgentOAuthRefreshIdleSeconds int
-	// AgentOAuthResourceCredentialsJSON is a bounded JSON array of project,
-	// resource audience, credential ID and SHA-256 secret digest bindings.
-	// GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON contains no plaintext secret.
-	AgentOAuthResourceCredentialsJSON string
-	// AgentOAuthProtocolPerIP sets the protocol budget per configured rate-limit window.
-	// GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP defaults to 30; zero selects default.
-	AgentOAuthProtocolPerIP int
-	// AgentMachineChallengePerIP sets the CreateAgentMachineChallenge budget
-	// per client address per rate-limit window (default 60; zero selects the
-	// default and a negative value fails boot), on its own and not out of the
-	// protocol budget: the call takes no credential, so the address is what it
-	// can be held to. Driven by GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP.
-	AgentMachineChallengePerIP int
-	// AgentOAuthIntrospectionPerIP sets the authenticated resource
-	// budget. GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP defaults to 1200.
-	AgentOAuthIntrospectionPerIP int
-	// AgentsMaxPerOwner caps how many agent accounts one person may own, from
-	// 0 to 500 (0 selects the default, 25); creating or transferring an
-	// agent past it is refused. Driven by GATEWAY_AGENTS_MAX_PER_OWNER.
-	AgentsMaxPerOwner int
+	// NonHumanIdentitiesEnabled turns on non-human identities: non-human
+	// accounts a human owns, managed by their owner or a project admin through
+	// CreateNonHumanIdentity and the other non-human identity RPCs. Off, those
+	// RPCs answer FAILED_PRECONDITION; non-human identities created while it
+	// was on stay as they are and still cannot sign in. Driven by
+	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (default false).
+	NonHumanIdentitiesEnabled bool
+	// NonHumanIdentityDelegationEnabled enables native OAuth-only delegated
+	// non-human identity access. Requires non-human identities, session
+	// revocation, HTTPS issuer and authenticated resource credentials.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED defaults to false.
+	NonHumanIdentityDelegationEnabled bool
+	// NonHumanIdentityDelegationAccessSeconds bounds delegated access JWTs to
+	// 1–900 seconds. GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS
+	// defaults to 300.
+	NonHumanIdentityDelegationAccessSeconds int
+	// NonHumanIdentityDelegationConsentSeconds bounds an explicit grant's
+	// lifetime, also capped by its original human session.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS defaults to 86400
+	// and cannot exceed thirty days.
+	NonHumanIdentityDelegationConsentSeconds int
+	// NonHumanIdentityDelegationRefreshIdleSeconds bounds a refresh
+	// credential's idle lifetime.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS defaults to
+	// 3600.
+	NonHumanIdentityDelegationRefreshIdleSeconds int
+	// NonHumanIdentityDelegationResourceCredentialsJSON is a bounded JSON
+	// array of project, resource audience, credential ID and SHA-256 secret
+	// digest bindings.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON contains
+	// no plaintext secret.
+	NonHumanIdentityDelegationResourceCredentialsJSON string
+	// NonHumanIdentityDelegationProtocolPerIP sets the protocol budget per
+	// configured rate-limit window.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP defaults to 30;
+	// zero selects default.
+	NonHumanIdentityDelegationProtocolPerIP int
+	// NonHumanIdentityDelegationIntrospectionPerIP sets the authenticated
+	// resource budget.
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP defaults to
+	// 1200.
+	NonHumanIdentityDelegationIntrospectionPerIP int
 
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
@@ -1805,7 +1854,7 @@ func Load() *Config {
 	// interpolating an undefined ${VAR}, a k8s `value: ""`, and a blank
 	// env_file line all produce exactly that input.
 	if v, ok := os.LookupEnv("GATEWAY_ANONYMOUS_RETENTION_DAYS"); !ok || strings.TrimSpace(v) == "" {
-		if refreshDays := c.RefreshExpirySeconds / secondsPerDay; c.AnonymousRetentionDays > 0 &&
+		if refreshDays := int(c.RefreshExpiry() / (secondsPerDay * time.Second)); c.AnonymousRetentionDays > 0 &&
 			c.AnonymousRetentionDays <= refreshDays {
 			c.AnonymousRetentionRaisedFrom = c.AnonymousRetentionDays
 			c.AnonymousRetentionDays = refreshDays + 1
@@ -1858,13 +1907,13 @@ func loadFromEnv() *Config {
 		JWTKeysFile:        envStr("GATEWAY_JWT_KEYS_FILE", ""),
 		JWTKMSKeys:         envStr("GATEWAY_JWT_KMS_KEYS", ""),
 		JWTKMSAWSRegion:    envStr("GATEWAY_JWT_KMS_AWS_REGION", ""),
-		JWTExpirySeconds:   envInt("GATEWAY_JWT_EXPIRY_SECONDS", 900),
+		JWTExpirySeconds:   envInt("GATEWAY_JWT_EXPIRY_SECONDS", DefaultJWTExpirySeconds),
 		JWTAudience:        envStr("GATEWAY_JWT_AUDIENCE", ""),
 		JWTRequireAudience: envBool("GATEWAY_JWT_REQUIRE_AUD", false),
 		JWTIssuer:          envStr("GATEWAY_JWT_ISSUER", ""),
 		JWTProjectAudience: envBool("GATEWAY_JWT_PROJECT_AUDIENCE", false),
 
-		RefreshExpirySeconds: envInt("GATEWAY_REFRESH_EXPIRY_SECONDS", 604800),
+		RefreshExpirySeconds: envInt("GATEWAY_REFRESH_EXPIRY_SECONDS", DefaultRefreshExpirySeconds),
 
 		RevocationMode:         revocationModeFromEnv("GATEWAY_REVOCATION_MODE", RevocationModeTTL),
 		SessionCacheTTLSeconds: envInt("GATEWAY_SESSION_CACHE_TTL_SECONDS", 60),
@@ -1964,7 +2013,7 @@ func loadFromEnv() *Config {
 		AccountMergeEnabled:             envBool("GATEWAY_ACCOUNT_MERGE_ENABLED", false),
 		AccountMergeReauthMaxAgeSeconds: envInt("GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS", DefaultAccountMergeReauthMaxAgeSeconds),
 		PasswordResetEnabled:            envBool("GATEWAY_PASSWORD_RESET_ENABLED", true),
-		PasswordResetExpirySeconds:      envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", 900),
+		PasswordResetExpirySeconds:      envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", DefaultPasswordResetExpirySeconds),
 
 		GuardianStepUpAllowNoPassword: envBool("GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD", false),
 
@@ -2007,20 +2056,20 @@ func loadFromEnv() *Config {
 		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", "Identity"),
 		TOTPRecoveryPepper: envStr("GATEWAY_TOTP_RECOVERY_PEPPER", ""),
 
-		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", 300),
+		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
 		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", "localhost"),
 		PasskeyRPName:                 envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
 		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", "http://localhost:9002"),
 		PasskeyRelyingPartiesJSON:     envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
-		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", 300),
+		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
 		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
-		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", 300),
+		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
-		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", 5),
-		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", 900),
+		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
+		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", DefaultLoginLockoutSeconds),
 
 		DefaultEmailDomain: envStr("GATEWAY_DEFAULT_EMAIL_DOMAIN", ""),
 		PublicEmailDomains: envStr("GATEWAY_PUBLIC_EMAIL_DOMAINS", ""),
@@ -2070,14 +2119,14 @@ func loadFromEnv() *Config {
 		TenantDomainAttemptsMaxPerTenant:      envInt("GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT", DefaultTenantDomainAttemptsMaxPerTenant),
 		TenantDomainAttemptsWindowSeconds:     envInt("GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS", DefaultTenantDomainAttemptsWindowSeconds),
 
-		HTTPMaxBodyBytes: int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
+		HTTPMaxBodyBytes: int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", DefaultHTTPMaxBodyBytes)),
 
 		TrustedProxies: envStr(
 			"GATEWAY_TRUSTED_PROXIES",
 			"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32,::1/128",
 		),
 
-		RateLimitWindowSeconds:                envInt("GATEWAY_RATE_LIMIT_WINDOW_SECONDS", 60),
+		RateLimitWindowSeconds:                envInt("GATEWAY_RATE_LIMIT_WINDOW_SECONDS", DefaultRateLimitWindowSeconds),
 		RateLimitSignupPerIP:                  envInt("GATEWAY_RATE_LIMIT_SIGNUP_PER_IP", 10),
 		RateLimitUsernameTakenPerIP:           envInt("GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP", 5),
 		RateLimitLoginPerIP:                   envInt("GATEWAY_RATE_LIMIT_LOGIN_PER_IP", 30),
@@ -2091,6 +2140,8 @@ func loadFromEnv() *Config {
 		RateLimitIDVPerIP:                     envInt("GATEWAY_RATE_LIMIT_IDV_PER_IP", 5),
 		RateLimitBootstrapPerIP:               envInt("GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP", 5),
 		RateLimitDirectoryPerIP:               envInt("GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP", DefaultRateLimitDirectoryPerIP),
+		RateLimitNonHumanIdentityPerIP:        envInt("GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP", DefaultRateLimitNonHumanIdentityPerIP),
+		RateLimitNonHumanIdentityPerIdentity:  envInt("GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY", DefaultRateLimitNonHumanIdentityPerIdentity),
 		RateLimitPhoneMatchPerTenant:          envInt("GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT", DefaultRateLimitPhoneMatchPerTenant),
 		RateLimitManagedAddressCheckPerTenant: envInt("GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT", DefaultRateLimitManagedAddressCheckPerTenant),
 		RateLimitSCIMPerIP:                    envInt("GATEWAY_RATE_LIMIT_SCIM_PER_IP", DefaultRateLimitSCIMPerIP),
@@ -2119,32 +2170,28 @@ func loadFromEnv() *Config {
 		SweeperBatchSize:       envInt("GATEWAY_SWEEPER_BATCH_SIZE", 500),
 		SweeperGraceSeconds:    envInt("GATEWAY_SWEEPER_GRACE_SECONDS", 60),
 
-		AccountDeletionGraceDays:          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
-		ExportMaxAuditEvents:              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
-		AgentsEnabled:                     envBool("GATEWAY_AGENTS_ENABLED", false),
-		AgentOAuthProtocolPerIP:           envInt("GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP", DefaultAgentOAuthProtocolPerIP),
-		AgentMachineChallengePerIP:        envInt("GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP", DefaultAgentMachineChallengePerIP),
-		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
-		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
-		AgentMachineEnabled:               envBool("GATEWAY_AGENT_MACHINE_ENABLED", false),
-		NonHumanIdentityKeysEnabled:       envBool("GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED", false),
-		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
-		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
-		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
-		AgentOAuthResourceCredentialsJSON: envStr("GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON", ""),
-		AgentsMaxPerOwner:                 envInt("GATEWAY_AGENTS_MAX_PER_OWNER", DefaultAgentsMaxPerOwner),
-		SelfServiceTenantsEnabled:         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
-		SelfServiceTenantsMaxPerUser:      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
-		SelfServiceTenantsWindowSeconds:   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
-		ConsoleEnabled:                    envBool("GATEWAY_CONSOLE_ENABLED", false),
-		DeveloperProjectID:                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
-		TenantSelectionEnabled:            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
-		ManagedAccountsEnabled:            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
-		ManagedAccessTokenExpirySeconds:   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
-		ManagedHelpMaxPerTenant:           envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
-		ManagedHelpMaxPerSource:           envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
-		TenantStatusCacheTTLSeconds:       envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
-		AuditRetentionDays:                envInt("GATEWAY_AUDIT_RETENTION_DAYS", DefaultAuditRetentionDays),
+		AccountDeletionGraceDays:                          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
+		ExportMaxAuditEvents:                              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
+		NonHumanIdentitiesEnabled:                         envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
+		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
+		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
+		NonHumanIdentityDelegationEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", false),
+		NonHumanIdentityDelegationAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", DefaultNonHumanIdentityDelegationAccessSeconds),
+		NonHumanIdentityDelegationConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", DefaultNonHumanIdentityDelegationConsentSeconds),
+		NonHumanIdentityDelegationRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityDelegationRefreshIdleSeconds),
+		NonHumanIdentityDelegationResourceCredentialsJSON: envStr("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", ""),
+		SelfServiceTenantsEnabled:                         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
+		SelfServiceTenantsMaxPerUser:                      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
+		SelfServiceTenantsWindowSeconds:                   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
+		ConsoleEnabled:                                    envBool("GATEWAY_CONSOLE_ENABLED", false),
+		DeveloperProjectID:                                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
+		TenantSelectionEnabled:                            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
+		ManagedAccountsEnabled:                            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
+		ManagedAccessTokenExpirySeconds:                   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
+		ManagedHelpMaxPerTenant:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
+		ManagedHelpMaxPerSource:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
+		TenantStatusCacheTTLSeconds:                       envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
+		AuditRetentionDays:                                envInt("GATEWAY_AUDIT_RETENTION_DAYS", DefaultAuditRetentionDays),
 
 		WebhooksEnabled:               envBool("GATEWAY_WEBHOOKS_ENABLED", false),
 		WebhooksMaxAttempts:           envInt("GATEWAY_WEBHOOKS_MAX_ATTEMPTS", 6),
@@ -2422,9 +2469,70 @@ func (c *Config) DefaultPrimaryAuthDomain() string {
 	return ""
 }
 
-// JWTExpiry returns the JWT expiry as a time.Duration.
+// secondsOrDefault is a configured number of seconds as a getter answers it:
+// def when the value is unset (0 or below), never a zero that would expire at
+// once or never.
+func secondsOrDefault(v, def int) time.Duration {
+	if v <= 0 {
+		v = def
+	}
+	return time.Duration(v) * time.Second
+}
+
+// JWTExpiry is the lifetime of an access token: the configured value, or the
+// default when unset.
 func (c *Config) JWTExpiry() time.Duration {
-	return time.Duration(c.JWTExpirySeconds) * time.Second
+	return secondsOrDefault(c.JWTExpirySeconds, DefaultJWTExpirySeconds)
+}
+
+// RateLimitWindow is the window every rate limit counts over: the configured
+// value, or the default when unset, never a window that renews on every call.
+func (c *Config) RateLimitWindow() time.Duration {
+	return secondsOrDefault(c.RateLimitWindowSeconds, DefaultRateLimitWindowSeconds)
+}
+
+// LoginChallengeExpiry is how long a user has to complete the second factor
+// after a password: the configured value, or the default when unset.
+func (c *Config) LoginChallengeExpiry() time.Duration {
+	return secondsOrDefault(c.LoginChallengeExpirySeconds, DefaultLoginChallengeExpirySeconds)
+}
+
+// PasskeyChallengeExpiry is the lifetime of a passkey registration or login
+// challenge: the configured value, or the default when unset.
+func (c *Config) PasskeyChallengeExpiry() time.Duration {
+	return secondsOrDefault(c.PasskeyChallengeExpirySeconds, DefaultPasskeyChallengeExpirySeconds)
+}
+
+// QRLoginExpiry is the lifetime of a QR login session: the configured value,
+// or the default when unset.
+func (c *Config) QRLoginExpiry() time.Duration {
+	return secondsOrDefault(c.QRLoginExpirySeconds, DefaultQRLoginExpirySeconds)
+}
+
+// LoginLockout is how long an account stays locked once it reaches
+// MaxFailedLogins: the configured value, or the default when unset, never a
+// lockout that ends the moment it starts.
+func (c *Config) LoginLockout() time.Duration {
+	return secondsOrDefault(c.LoginLockoutSeconds, DefaultLoginLockoutSeconds)
+}
+
+// MaxFailedLogins is the consecutive failed sign-ins that lock an account: the
+// configured value, or the default when unset, never one that locks it on the
+// first failure.
+func (c *Config) MaxFailedLogins() int {
+	if c.LoginMaxFailedAttempts <= 0 {
+		return DefaultLoginMaxFailedAttempts
+	}
+	return c.LoginMaxFailedAttempts
+}
+
+// MaxBodyBytes is the largest request body the server reads: the configured
+// value, or the default when unset, never one that refuses every body.
+func (c *Config) MaxBodyBytes() int64 {
+	if c.HTTPMaxBodyBytes <= 0 {
+		return DefaultHTTPMaxBodyBytes
+	}
+	return c.HTTPMaxBodyBytes
 }
 
 // ManagedAccessTokenExpiry is the lifetime of an access token issued to an
@@ -2469,14 +2577,16 @@ func (c *Config) AssuranceAndroidCertDigestList() []string {
 	return out
 }
 
-// RefreshExpiry returns the refresh token expiry as a time.Duration.
+// RefreshExpiry is the lifetime of a refresh token, and so of a session that
+// no tenant policy bounds: the configured value, or the default when unset.
 func (c *Config) RefreshExpiry() time.Duration {
-	return time.Duration(c.RefreshExpirySeconds) * time.Second
+	return secondsOrDefault(c.RefreshExpirySeconds, DefaultRefreshExpirySeconds)
 }
 
-// PasswordResetExpiry returns the password reset expiry as a time.Duration.
+// PasswordResetExpiry is the lifetime of a password-reset link: the configured
+// value, or the default when unset.
 func (c *Config) PasswordResetExpiry() time.Duration {
-	return time.Duration(c.PasswordResetExpirySeconds) * time.Second
+	return secondsOrDefault(c.PasswordResetExpirySeconds, DefaultPasswordResetExpirySeconds)
 }
 
 // EmailServiceAddress returns the host:port for the email service.
@@ -2563,7 +2673,12 @@ func revocationModeFromEnv(key string, def RevocationMode) RevocationMode {
 const (
 	releaseV4 = "v4.0.0"
 	releaseV5 = "v5.0.0"
+	releaseV6 = "v6.0.0"
 )
+
+// envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
+// human's and of everything they do, their sign-in included.
+const envNonHumanIdentitiesEnabled = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -2577,24 +2692,41 @@ type removedEnvVar struct {
 // variables by design, so a rename would otherwise take effect SILENTLY — for
 // the v4.0.0 assurance rename that means an operator who pulls the new image
 // keeps their old GATEWAY_CAPTCHA_* values, gets AssuranceEnabled=false, and
-// loses anti-automation on six auth endpoints with no signal at all; for the
-// v5.0.0 non-human identity key rename it means the feature is switched off
-// while its provisioning services and key holders keep calling. Validate
-// fails boot instead.
+// loses anti-automation on six auth endpoints with no signal at all. The two
+// switches of the key-provisioning feature that v5.0.0 renamed and v6.0.0
+// removed name the switch that now covers a key of an identity's own, and so
+// do the two settings of machine registration, which v6.0.0 removed for an
+// identity that signs in by itself. v6.0.0 also renamed the switch of the
+// accounts that are not a human's and of their delegated access: the eight
+// variables of the two carry their v5 names here, each pointing to the
+// variable that replaces it, and the per-owner cap, which became a project
+// setting, to that setting. Validate fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
-	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
-	"GATEWAY_CAPTCHA_PROVIDER":                  {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":          {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":        {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":          {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD": {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":   {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":    {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
-	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {EnvNonHumanIdentityKeysEnabled, releaseV5},
+	"GATEWAY_CAPTCHA_ENABLED":                       {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
+	"GATEWAY_CAPTCHA_PROVIDER":                      {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":              {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":            {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":              {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD":     {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":       {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":      {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":            {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":        {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
+	"GATEWAY_TEAMMATE_KEYS_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV5},
+	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":       {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_ENABLED":                        {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_MAX_PER_OWNER":                  {"the project setting non_human_identities.max_per_owner", releaseV6},
+	"GATEWAY_AGENT_OAUTH_ENABLED":                   {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", releaseV6},
+	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":            {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", releaseV6},
+	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", releaseV6},
+	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", releaseV6},
+	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", releaseV6},
+	"GATEWAY_AGENT_MACHINE_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":        {envNonHumanIdentitiesEnabled, releaseV6},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -2629,10 +2761,7 @@ func detectRemovedEnvVars() error {
 }
 
 func (c *Config) Validate() error {
-	if err := c.ValidateAgentOAuth(); err != nil {
-		return err
-	}
-	if err := c.ValidateNonHumanIdentityKeys(); err != nil {
+	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {
@@ -2670,15 +2799,15 @@ func (c *Config) Validate() error {
 	if err := c.validateStaff(); err != nil {
 		return err
 	}
+	if err := c.validateLifetimes(); err != nil {
+		return err
+	}
 
 	if err := c.validateRateLimits(); err != nil {
 		return err
 	}
-	if c.AgentsMaxPerOwner < 0 || c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner {
-		return fmt.Errorf(
-			"config: GATEWAY_AGENTS_MAX_PER_OWNER=%d must be between 0 and %d (0 selects the default, %d)",
-			c.AgentsMaxPerOwner, MaxAgentsMaxPerOwner, DefaultAgentsMaxPerOwner,
-		)
+	if err := c.validateNonHumanIdentities(); err != nil {
+		return err
 	}
 	if err := c.validateTenantGovernance(); err != nil {
 		return err
@@ -2747,6 +2876,40 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// validateLifetimes refuses a negative window, lifetime, lockout or cooldown.
+// Zero is a choice for each: the default where the getter answers it (see
+// JWTExpiry), or off where the field says so (the cooldowns).
+func (c *Config) validateLifetimes() error {
+	for _, setting := range []struct {
+		env   string
+		value int64
+		note  string
+	}{
+		{EnvRateLimitWindowSeconds, int64(c.RateLimitWindowSeconds), defaultNote(DefaultRateLimitWindowSeconds)},
+		{EnvJwtExpirySeconds, int64(c.JWTExpirySeconds), defaultNote(DefaultJWTExpirySeconds)},
+		{EnvRefreshExpirySeconds, int64(c.RefreshExpirySeconds), defaultNote(DefaultRefreshExpirySeconds)},
+		{EnvPasswordResetExpirySeconds, int64(c.PasswordResetExpirySeconds), defaultNote(DefaultPasswordResetExpirySeconds)},
+		{EnvLoginChallengeExpirySeconds, int64(c.LoginChallengeExpirySeconds), defaultNote(DefaultLoginChallengeExpirySeconds)},
+		{EnvPasskeyChallengeExpirySeconds, int64(c.PasskeyChallengeExpirySeconds), defaultNote(DefaultPasskeyChallengeExpirySeconds)},
+		{EnvQrLoginExpirySeconds, int64(c.QRLoginExpirySeconds), defaultNote(DefaultQRLoginExpirySeconds)},
+		{EnvLoginMaxFailedAttempts, int64(c.LoginMaxFailedAttempts), defaultNote(DefaultLoginMaxFailedAttempts)},
+		{EnvLoginLockoutSeconds, int64(c.LoginLockoutSeconds), defaultNote(DefaultLoginLockoutSeconds)},
+		{EnvHttpMaxBodyBytes, c.HTTPMaxBodyBytes, defaultNote(DefaultHTTPMaxBodyBytes)},
+		{EnvEmailSendCooldownSeconds, int64(c.EmailSendCooldownSeconds), "0 turns it off"},
+		{EnvSignupEmailCooldownSeconds, int64(c.SignupEmailCooldownSeconds), "0 turns it off"},
+		{EnvPhoneCodeCooldownSeconds, int64(c.PhoneCodeCooldownSeconds), "0 turns it off"},
+	} {
+		if setting.value < 0 {
+			return fmt.Errorf("config: %s must not be negative (%s)", setting.env, setting.note)
+		}
+	}
+	return nil
+}
+
+func defaultNote(def int) string {
+	return fmt.Sprintf("0 selects the default, %d", def)
 }
 
 // validateEmailLinkBaseURL fails boot on a GATEWAY_EMAIL_LINK_BASE_URL that
@@ -3041,6 +3204,18 @@ func (c *Config) validateRateLimits() error {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitManagedChildAuthPerIP, DefaultRateLimitManagedChildAuthPerIP)
 	}
 	switch {
+	case c.RateLimitNonHumanIdentityPerIP == 0:
+		c.RateLimitNonHumanIdentityPerIP = DefaultRateLimitNonHumanIdentityPerIP
+	case c.RateLimitNonHumanIdentityPerIP < 0:
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitNonHumanIdentityPerIP, DefaultRateLimitNonHumanIdentityPerIP)
+	}
+	switch {
+	case c.RateLimitNonHumanIdentityPerIdentity == 0:
+		c.RateLimitNonHumanIdentityPerIdentity = DefaultRateLimitNonHumanIdentityPerIdentity
+	case c.RateLimitNonHumanIdentityPerIdentity < 0:
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY=%d must not be negative (0 selects the default, %d; the limit cannot be disabled)", c.RateLimitNonHumanIdentityPerIdentity, DefaultRateLimitNonHumanIdentityPerIdentity)
+	}
+	switch {
 	case c.RateLimitDirectoryPerIP == 0:
 		c.RateLimitDirectoryPerIP = DefaultRateLimitDirectoryPerIP
 	case c.RateLimitDirectoryPerIP < 0:
@@ -3210,7 +3385,7 @@ func (c *Config) validateAnonymous() error {
 	// cannot re-establish under the same id.
 	if c.AnonymousRetentionDays > 0 {
 		retention := time.Duration(c.AnonymousRetentionDays) * 24 * time.Hour
-		refresh := time.Duration(c.RefreshExpirySeconds) * time.Second
+		refresh := c.RefreshExpiry()
 		if retention <= refresh {
 			return fmt.Errorf(
 				"config: GATEWAY_ANONYMOUS_RETENTION_DAYS (%s) must exceed GATEWAY_REFRESH_EXPIRY_SECONDS (%s) — "+
@@ -3435,21 +3610,6 @@ const DefaultAccountMergeReauthMaxAgeSeconds = 300
 // MaxAccountMergeReauthMaxAgeSeconds caps the window: a sign-in an hour old is
 // as recent as "recent" gets. Beyond it the check stops meaning anything.
 const MaxAccountMergeReauthMaxAgeSeconds = 3600
-
-// AgentsPerOwnerLimit is how many agent accounts one person may own: the
-// configured value, or the default when unset.
-func (c *Config) AgentsPerOwnerLimit() int {
-	switch {
-	case c.AgentsMaxPerOwner <= 0:
-		return DefaultAgentsMaxPerOwner
-	case c.AgentsMaxPerOwner > MaxAgentsMaxPerOwner:
-		// Validate refuses this at boot; a Config built in code without it
-		// still never lists fewer agents than an owner holds.
-		return MaxAgentsMaxPerOwner
-	default:
-		return c.AgentsMaxPerOwner
-	}
-}
 
 // boundedSetting is a configured value as a getter answers it: def when the
 // value is unset (0 or below), ceiling when it is above ceiling. Validate
@@ -3696,4 +3856,22 @@ func (c *Config) AccountMergeReauthMaxAge() time.Duration {
 	default:
 		return time.Duration(c.AccountMergeReauthMaxAgeSeconds) * time.Second
 	}
+}
+
+// validateNonHumanIdentities refuses a server that turns non-human identities
+// on without what their sign-in stands on: an issuer, which their
+// assertions' audience names, and session revocation, under which their
+// sessions, and the second factor of the human who enrolls a key, are read
+// from the store.
+func (c *Config) validateNonHumanIdentities() error {
+	if !c.NonHumanIdentitiesEnabled {
+		return nil
+	}
+	if c.RevocationMode != RevocationModeSession {
+		return fmt.Errorf("config: %s requires GATEWAY_REVOCATION_MODE=%s", envNonHumanIdentitiesEnabled, RevocationModeSession)
+	}
+	if strings.TrimSpace(c.JWTIssuer) == "" {
+		return fmt.Errorf("config: %s requires GATEWAY_JWT_ISSUER: a non-human identity's assertion names it as its audience", envNonHumanIdentitiesEnabled)
+	}
+	return nil
 }

@@ -21,17 +21,18 @@ type ManagedTenantStatusReader interface {
 	GetTenantStatus(ctx context.Context, projectID, tenantID string) (string, error)
 }
 
-// errManagedStandingUnread is a managed account refused because its
-// standing in its tenant could not be read: fail closed, but over no fault
-// of the account's, so it is ErrUnavailable (retryable) as well as
-// ErrAccountNotActive, a refresh keeps its token and an agent's grant stays
-// for a retry.
+// errManagedStandingUnread is a managed account refused because its standing
+// in its tenant could not be read: fail closed, but over no fault of the
+// account's, so it is ErrUnavailable (retryable) as well as
+// ErrAccountNotActive, a refresh keeps its token and a non-human identity's
+// grant stays for a retry.
 var errManagedStandingUnread = fmt.Errorf("%w: %w: the account's standing in its tenant could not be read", ErrUnavailable, ErrAccountNotActive)
 
-// managedStanding judges whether a managed account may hold a session or
-// stand behind an agent: the one rule every service that mints a token for
-// a person or an agent asks. Its zero value reads nothing and refuses every
-// managed account (errManagedStandingUnread); personal accounts always pass.
+// managedStanding judges whether a managed account may hold a session or stand
+// behind a non-human identity: the one rule every service that mints a token
+// for a human or a non-human identity asks. Its zero value reads nothing and
+// refuses every managed account (errManagedStandingUnread); personal accounts
+// always pass.
 type managedStanding struct {
 	memberships ManagedMembershipReader
 	tenants     ManagedTenantStatusReader
@@ -85,16 +86,6 @@ func (j managedStanding) refuse(ctx context.Context, projectID string, user *Use
 	return nil
 }
 
-// ownerStands is the one rule for whether owner may stand behind an agent
-// now: an active permanent person (else errAgentOwnerNotActive) who, when a
-// tenant manages the account, is in standing in it (managedStanding).
-func (j managedStanding) ownerStands(ctx context.Context, projectID string, owner *User, surface string) error {
-	if !isEligibleAgentOwner(owner) {
-		return errAgentOwnerNotActive
-	}
-	return j.refuse(ctx, projectID, owner, surface)
-}
-
 // WithManagedMemberships wires the readers that decide whether a managed
 // account may hold a session, and returns the service for chaining. Without
 // both, every managed account is refused a session.
@@ -107,11 +98,11 @@ func (s *AuthService) WithManagedMemberships(memberships ManagedMembershipReader
 // standing the request has already judged and admitted.
 type managedStandingKey struct{}
 
-// withManagedStanding records that the request admitted userID's standing,
-// so the token issue that follows does not read it again: a refresh judges
-// the standing, the account's or an agent's owner's, before it consumes the
-// token, and a second read failing after the consume would spend the token
-// for nothing.
+// withManagedStanding records that the request admitted userID's standing, so
+// the token issue that follows does not read it again: a refresh judges the
+// standing, the account's or a non-human identity's owner's, before it
+// consumes the token, and a second read failing after the consume would spend
+// the token for nothing.
 func withManagedStanding(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, managedStandingKey{}, userID)
 }
@@ -136,14 +127,17 @@ func (s *AuthService) refuseManagedAccount(ctx context.Context, user *User, surf
 // only because its standing could not be read.
 func isManagedStandingUnread(err error) bool { return errors.Is(err, errManagedStandingUnread) }
 
-// agentOwnerStanding is managedStanding.ownerStands in the request's
-// project, used at creation, transfer, every agent session and every agent
-// OAuth or machine exchange; an owner this request already admitted is not
-// read again. So suspending or removing a managed member stops their agents
-// at the next refresh or exchange, and restoring them lets the agents back.
-func (s *AuthService) agentOwnerStanding(ctx context.Context, owner *User) error {
-	if !isEligibleAgentOwner(owner) {
-		return errAgentOwnerNotActive
+// nonHumanIdentityOwnerStanding is whether owner may answer for a non-human
+// identity in the request's project: an active permanent human (else
+// errNonHumanIdentityOwnerNotActive) who, when a tenant manages the account,
+// is in standing in it. It is asked when an identity is created, offered in a
+// transfer or taken in one, and at every delegated exchange, where the
+// identity borrows the human's authority; an owner this request already
+// admitted is not read again. An identity's own sessions never ask it
+// (ADR-0025 §9): an owner's standing is not the identity's.
+func (s *AuthService) nonHumanIdentityOwnerStanding(ctx context.Context, owner *User) error {
+	if !isEligibleNonHumanIdentityOwner(owner) {
+		return errNonHumanIdentityOwnerNotActive
 	}
-	return s.refuseManagedAccount(ctx, owner, "agent_owner")
+	return s.refuseManagedAccount(ctx, owner, "non_human_identity_owner")
 }

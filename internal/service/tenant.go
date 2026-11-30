@@ -172,7 +172,7 @@ type Domain struct {
 	// challenge named the tenant: it still verifies with the value it was
 	// given then (see dnsTXTChallenge). Registrations made since never do.
 	LegacyTXTChallenge bool
-	// AllowJoin lets a person whose verified email is on the domain join the
+	// AllowJoin lets a human whose verified email is on the domain join the
 	// tenant themselves (JoinTenantByDomain) while the domain is verified.
 	// Off on a new domain; a tenant admin sets it with SetDomainJoin.
 	AllowJoin bool
@@ -237,10 +237,10 @@ type DomainStore interface {
 	// first.
 	ListDomainsByTenant(ctx context.Context, projectID, tenantID string) ([]*Domain, error)
 	// SetDomainAllowJoin sets a domain's AllowJoin and returns the domain as
-	// it then stands, with whether the call changed it: (nil, false, nil)
-	// for an unknown id, and the domain with false when it already has the
-	// value. The write must not count as a change of the domain's status,
-	// tenant or name, which withdraws agent authority (migration 0046).
+	// it then stands, with whether the call changed it: (nil, false, nil) for
+	// an unknown id, and the domain with false when it already has the value.
+	// The write must not count as a change of the domain's status, tenant or
+	// name, which withdraws non-human identity authority (migration 0046).
 	SetDomainAllowJoin(ctx context.Context, projectID, domainID string, allowJoin bool) (*Domain, bool, error)
 	// RecordDomainAttempt counts one domain registration or verification by
 	// a tenant: ErrDomainAttemptsLimited past the cap in a, else the attempt

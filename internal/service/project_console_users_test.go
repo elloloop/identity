@@ -144,7 +144,7 @@ func TestProjectUsers_ListIsBounded(t *testing.T) {
 func TestProjectUsers_ViewLeavesOutSecretsAndChildDetails(t *testing.T) {
 	allowed := map[string]bool{
 		"ID": true, "Email": true, "Username": true, "Name": true, "Role": true, "Status": true,
-		"EmailVerified": true, "Agent": true, "Child": true, "CreatedAt": true, "LastLoginAtMs": true,
+		"EmailVerified": true, "NonHumanIdentity": true, "Child": true, "CreatedAt": true, "LastLoginAtMs": true,
 	}
 	view := reflect.TypeFor[ProjectUser]()
 	for i := range view.NumField() {
@@ -375,11 +375,11 @@ func TestProjectUsers_ActOnlyOnTheProjectsOwnAccounts(t *testing.T) {
 
 func TestProjectUsers_Invite(t *testing.T) {
 	f := newUsersFixture(t)
-	invited, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, " New.Person@Example.com ", "", "guest")
+	invited, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, " New.Human@Example.com ", "", "guest")
 	if err != nil {
 		t.Fatalf("InviteProjectUser: %v", err)
 	}
-	if !sent || invited.Email != "new.person@example.com" || invited.Status != StatusInvited || invited.Role != "guest" {
+	if !sent || invited.Email != "new.human@example.com" || invited.Status != StatusInvited || invited.Role != "guest" {
 		t.Errorf("invited = %+v sent = %v, want a guest waiting for its invitation", invited, sent)
 	}
 	if f.status(testUsersProject, invited.ID) != StatusInvited {
@@ -388,7 +388,7 @@ func TestProjectUsers_Invite(t *testing.T) {
 	if nodes, _ := f.dbs.of(testConsoleProject).QueryNodes(context.Background(), "", "", typeUser, nil); len(nodes) != 0 {
 		t.Error("the account was created in the developer project")
 	}
-	if len(f.mail.sent) != 1 || f.mail.sent[0].To != "new.person@example.com" || !strings.Contains(f.mail.sent[0].Text, appAuthPathPrefix+emailLinkPageAcceptInvitation+"?token=") {
+	if len(f.mail.sent) != 1 || f.mail.sent[0].To != "new.human@example.com" || !strings.Contains(f.mail.sent[0].Text, appAuthPathPrefix+emailLinkPageAcceptInvitation+"?token=") {
 		t.Fatalf("mail = %+v, want the project's invitation link sent to the address", f.mail.sent)
 	}
 	events := f.auditOf(audit.EventUserInvited)
@@ -396,10 +396,24 @@ func TestProjectUsers_Invite(t *testing.T) {
 		t.Errorf("audit = %v, want user_invited in the project by the owner", f.audit.events)
 	}
 
-	// The address still waits: inviting it again sends a new link.
-	again, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.person@example.com", "", "admin")
+	// The address still waits: inviting it again, as the role it was invited
+	// as, sends a new link.
+	again, sent, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.human@example.com", "", "guest")
 	if err != nil || !sent || again.ID != invited.ID || again.Role != "guest" || len(f.mail.sent) != 2 {
 		t.Fatalf("a second invitation: %+v sent %v err %v (%d mails), want the same account, its role kept, mailed again", again, sent, err, len(f.mail.sent))
+	}
+	// So does a re-send that names no role, as the console's "send again" does.
+	again, sent, err = f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.human@example.com", "", "")
+	if err != nil || !sent || again.ID != invited.ID || again.Role != "guest" || len(f.mail.sent) != 3 {
+		t.Fatalf("a re-send naming no role: %+v sent %v err %v (%d mails), want the same invitation again", again, sent, err, len(f.mail.sent))
+	}
+	// A role other than the one it was invited as is not given by inviting
+	// again: nothing is sent and the role stays.
+	if _, _, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "new.human@example.com", "", "admin"); !errors.Is(err, ErrInviteRoleDiffers) {
+		t.Errorf("a re-send as another role: err = %v, want ErrInviteRoleDiffers", err)
+	}
+	if len(f.mail.sent) != 3 || f.status(testUsersProject, invited.ID) != StatusInvited {
+		t.Errorf("a refused re-send mailed %d links, want 3 and the account still waiting", len(f.mail.sent))
 	}
 	// An address whose account is set up is refused.
 	if _, _, err := f.svc.InviteProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "alice@example.com", "", ""); !errors.Is(err, errInviteeHasAccount) {
@@ -448,6 +462,14 @@ func TestProjectUsers_DeactivateAndReactivate(t *testing.T) {
 	}
 	if f.status(testUsersProject, testUserAlice) != StatusActive || len(f.auditOf(audit.EventUserReactivated)) != 1 {
 		t.Error("the user was not reactivated and audited")
+	}
+	// The console's reactivation is ReactivateUser's: an account that is not
+	// deactivated is refused, and nothing is written or recorded.
+	if err := f.svc.ReactivateProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, testUserAlice); !errors.Is(err, ErrAccountNotDeactivated) {
+		t.Errorf("reactivating an active user = %v, want ErrAccountNotDeactivated", err)
+	}
+	if len(f.auditOf(audit.EventUserReactivated)) != 1 {
+		t.Error("a refused reactivation was recorded")
 	}
 	if err := f.svc.DeactivateProjectUser(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, "", ""); err == nil {
 		t.Error("a blank user_id was accepted")
@@ -557,7 +579,7 @@ func TestAdminService_StillAuthorizesItsOwnAdmins(t *testing.T) {
 	if _, err := svc.UpdateUser(ctx, "member-1", SessionSignIn{}, "admin-1", "", "guest", ""); err == nil {
 		t.Fatal("a member changed an admin's role")
 	}
-	if _, _, _, err := svc.ListUsers(ctx, "member-1", "", "", "", 0, false); err == nil {
+	if _, _, _, err := svc.ListUsers(ctx, "member-1", "", "", "", 0, UserKindsHuman); err == nil {
 		t.Fatal("a member listed the project's users")
 	}
 	if _, err := svc.UpdateUser(ctx, "admin-1", SessionSignIn{}, "member-1", "", "guest", ""); err != nil {

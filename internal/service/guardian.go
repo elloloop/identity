@@ -77,9 +77,8 @@ const (
 )
 
 // guardianPage clamps a requested page size and decodes the opaque cursor
-// (an offset). A malformed cursor starts from the beginning rather than
-// erroring — it is a pagination hint, not a credential.
-func guardianPage(limit int32, cursor string) (size, offset int) {
+// (an offset), refusing one that is not (parseOffsetCursor).
+func guardianPage(limit int32, cursor string) (size, offset int, err error) {
 	size = int(limit)
 	if size <= 0 {
 		size = defaultGuardianPageSize
@@ -87,12 +86,8 @@ func guardianPage(limit int32, cursor string) (size, offset int) {
 	if size > maxGuardianPageSize {
 		size = maxGuardianPageSize
 	}
-	if cursor != "" {
-		if n, err := strconv.Atoi(cursor); err == nil && n > 0 {
-			offset = n
-		}
-	}
-	return size, offset
+	offset, err = parseOffsetCursor(cursor)
+	return size, offset, err
 }
 
 // trimGuardianPage takes the limit+1 rows the query returned and splits them
@@ -159,7 +154,10 @@ func (s *AuthService) ListManagedChildren(
 	if guardianUserID == "" {
 		return nil, "", ErrUnauthenticated
 	}
-	size, offset := guardianPage(limit, cursor)
+	size, offset, err := guardianPage(limit, cursor)
+	if err != nil {
+		return nil, "", err
+	}
 	// One extra row answers "is there another page?" without a second query
 	// and without reading the whole edge set.
 	edges, err := s.repo(ctx).ListChildrenOfGuardian(ctx, guardianUserID, size+1, offset)
@@ -206,7 +204,10 @@ func (s *AuthService) GetGuardians(
 			return nil, "", fmt.Errorf("%w: caller is not a guardian of this account", ErrPermissionDenied)
 		}
 	}
-	size, offset := guardianPage(limit, cursor)
+	size, offset, err := guardianPage(limit, cursor)
+	if err != nil {
+		return nil, "", err
+	}
 	edges, err := repo.ListGuardiansOfChild(ctx, childUserID, size+1, offset)
 	if err != nil {
 		return nil, "", fmt.Errorf("list guardians of child: %w", err)

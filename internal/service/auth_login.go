@@ -81,8 +81,12 @@ func finishPasswordSignupFloor(start time.Time) {
 	}
 }
 
+// fallbackDisplayName is the name an account is created under: the preferred
+// one when it is a name NormalizeHumanName accepts, else the address's local
+// part. A caller whose preferred name a person typed refuses a bad one first;
+// one an identity provider sent reaches here as it came.
 func fallbackDisplayName(email, preferred string) string {
-	if name := strings.TrimSpace(preferred); name != "" {
+	if name := cleanProviderName(preferred); name != "" {
 		return name
 	}
 	if local, _, ok := strings.Cut(email, "@"); ok && local != "" {
@@ -134,6 +138,9 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	email = strings.TrimSpace(strings.ToLower(email))
 	if err := validateEmailFormat(email); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+	}
+	if name, err = NormalizeHumanName("name", name); err != nil {
+		return nil, err
 	}
 	// Canonicalize for dedup + storage: dot-stripping for @gmail.com /
 	// @googlemail.com local parts, universal '+' tag stripping,
@@ -663,8 +670,8 @@ func (s *AuthService) verifyPasswordCredential(ctx context.Context, email, passw
 				audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 				audit.WithSuccess(false),
 				audit.WithDetails(map[string]any{
-					"lockout_seconds": s.cfg.LoginLockoutSeconds,
-					"max_attempts":    s.cfg.LoginMaxFailedAttempts,
+					"lockout_seconds": int(s.cfg.LoginLockout().Seconds()),
+					"max_attempts":    s.cfg.MaxFailedLogins(),
 				}),
 			)
 		}
@@ -1570,9 +1577,9 @@ func (s *AuthService) externalProofSweepFailed(userID string, proof externalProo
 // fails the login; a failed profile patch is logged.
 func (s *AuthService) applyOAuthProfileUpdates(ctx context.Context, u *User, identity *oauth.Identity, email string, nowMs int64) error {
 	patch := make(map[string]any)
-	if identity.Name != "" && identity.Name != u.Name {
-		patch["name"] = identity.Name
-		u.Name = identity.Name
+	if name := cleanProviderName(identity.Name); name != "" && name != u.Name {
+		patch["name"] = name
+		u.Name = name
 	}
 	if identity.AvatarURL != "" && identity.AvatarURL != u.AvatarURL {
 		patch["avatar_url"] = identity.AvatarURL
@@ -1693,9 +1700,11 @@ func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr
 		return fmt.Errorf("%w: account is %s", ErrAccountNotActive, status)
 	}
 
-	// An agent is never verified itself: its owner's verification is the
-	// one that counts, judged by checkAgentStanding at every token issue.
-	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsAgent() {
+	// A non-human identity is never verified itself: identity verification
+	// proves a person, and an identity's standing is its own (ADR-0025 §9).
+	// Where it acts for its owner, the delegated exchange holds the owner to
+	// theirs.
+	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsNonHumanIdentity() {
 		return ErrIDVRequired
 	}
 	return nil
@@ -1710,6 +1719,10 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	}
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
+	}
+	name, err := NormalizeHumanName("name", name)
+	if err != nil {
+		return nil, err
 	}
 	// Global baseline check up front (before any token lookup); the
 	// tenant-specific tightening runs once the owning user is resolved.
@@ -1803,8 +1816,8 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		"updated_at":               now,
 	}
 	if name != "" {
-		patch["name"] = strings.TrimSpace(name)
-		user.Name = strings.TrimSpace(name)
+		patch["name"] = name
+		user.Name = name
 	}
 	// An owner invitation's token goes only into its email, so redeeming it
 	// proves the address.
@@ -1814,22 +1827,21 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		user.EmailVerified = true
 		user.EmailVerifiedAt = now
 	}
-	if err := s.repo(ctx).UpdateUser(ctx, user.ID, patch); err != nil {
-		return nil, fmt.Errorf("updating user: %w", err)
+	if ownerInvitation {
+		if err := s.activateOwnerInvitee(ctx, inv, user, patch, now, ipAddr, userAgent); err != nil {
+			return nil, err
+		}
+	} else if err := s.repo(ctx).AcceptInvitation(ctx, InvitationAcceptance{
+		Invitation:   inv,
+		UserID:       user.ID,
+		Activation:   patch,
+		AcceptedAtMs: now,
+		Inviter:      inviterAuthority(ctx, inv),
+	}); err != nil {
+		return nil, err
 	}
 	user.Status = StatusActive
 	user.UpdatedAt = msToTime(now)
-
-	// The ownership is granted before the invitation is marked accepted, so
-	// a failure here leaves the link good for another try.
-	if ownerInvitation {
-		if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
-			return nil, err
-		}
-	}
-
-	// Mark invitation as accepted.
-	_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": now})
 
 	// The invitation token is shown to the inviting admin as well as mailed,
 	// so redeeming it proves nothing about the address. While verification is
@@ -1857,6 +1869,23 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		RefreshToken: refreshToken,
 		ExpiresIn:    s.accessTokenExpiresIn(user),
 	}, nil
+}
+
+// activateOwnerInvitee sets up user, the account an operator's owner
+// invitation is for, and grants it the ownership. The ownership is granted
+// before the invitation is marked accepted, so a failure here leaves the link
+// good for another try. An owner invitation names no inviter of the project,
+// so it needs no check of one.
+func (s *AuthService) activateOwnerInvitee(ctx context.Context, inv *InvitationRecord, user *User, patch map[string]any, now int64, ipAddr, userAgent string) error {
+	if err := s.repo(ctx).UpdateUser(ctx, user.ID, patch); err != nil {
+		return fmt.Errorf("updating user: %w", err)
+	}
+	user.Status = StatusActive
+	if err := s.ownerInvitations.RedeemOwnerInvitations(ctx, user, ipAddr, userAgent); err != nil {
+		return err
+	}
+	_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": now})
+	return nil
 }
 
 // checkOwnerInvitation admits inv, an invitation an operator sent to make

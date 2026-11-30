@@ -218,7 +218,7 @@ func TestAdminListUsers_QueryFails(t *testing.T) {
 	db.failQueryNodes = true
 	svc := newAdminWithDB(db)
 
-	_, _, _, err := svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, false)
+	_, _, _, err := svc.ListUsers(context.Background(), "admin-1", "", "", "", 50, UserKindsHuman)
 	require.Error(t, err)
 }
 
@@ -482,7 +482,7 @@ func TestProfileListAuditEvents_QueryFails(t *testing.T) {
 	db.failQueryAfter = 1
 	svc := newProfileWithDB(db)
 
-	_, _, err := svc.ListAuditEvents(context.Background(), "admin-1", "", "", 0, 0, "", 50)
+	_, _, err := svc.ListAuditEvents(context.Background(), "admin-1", AuditEventFilter{}, "", 50)
 	require.Error(t, err)
 }
 
@@ -491,6 +491,6 @@ func TestProfileListAuditEvents_GetActorFails(t *testing.T) {
 	db.failGetNode = true
 	svc := newProfileWithDB(db)
 
-	_, _, err := svc.ListAuditEvents(context.Background(), "u", "", "", 0, 0, "", 50)
+	_, _, err := svc.ListAuditEvents(context.Background(), "u", AuditEventFilter{}, "", 50)
 	require.Error(t, err)
 }

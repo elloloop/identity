@@ -18,7 +18,7 @@ import (
 func suspensionFixture(t *testing.T) *joinFixture {
 	t.Helper()
 	f := newJoinFixture()
-	_, err := f.svc.JoinTenantByDomain(withTenantsProject(false), joinerID, ownTenant, "", "")
+	_, err := f.svc.JoinTenantByDomain(withTenantsProject(false), joinerID, SessionSignIn{}, ownTenant, "", "")
 	require.NoError(t, err)
 	return f
 }
@@ -39,7 +39,7 @@ func TestSuspendTenantMember_SuspendsAndRestoresAndAudits(t *testing.T) {
 	ctx := withTenantsProject(false)
 	suspended, restored := string(audit.EventTenantMemberSuspended), string(audit.EventTenantMemberRestored)
 
-	got, err := f.svc.SuspendTenantMember(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+joinerID+" ", "203.0.113.7", "test-agent")
+	got, err := f.svc.SuspendTenantMember(ctx, ssOwnerID, SessionSignIn{}, " "+ownTenant+" ", " "+joinerID+" ", "203.0.113.7", "test-non-human-identity")
 	require.NoError(t, err)
 	assert.Equal(t, MembershipStatusSuspended, got.Status)
 	assert.Equal(t, RoleMember, got.Role)
@@ -50,7 +50,7 @@ func TestSuspendTenantMember_SuspendsAndRestoresAndAudits(t *testing.T) {
 		"project_id": ssProject, "tenant_id": ownTenant,
 		"role": RoleMember, "source": MembershipSourceDomain, "status": MembershipStatusSuspended,
 	}}, f.audit.detailsOf(suspended))
-	assert.Equal(t, [][2]string{{"203.0.113.7", "test-agent"}}, f.audit.clientsOf(suspended))
+	assert.Equal(t, [][2]string{{"203.0.113.7", "test-non-human-identity"}}, f.audit.clientsOf(suspended))
 
 	mine, err := f.svc.ListMyTenants(ctx, joinerID, SessionSignIn{})
 	require.NoError(t, err)
@@ -65,11 +65,11 @@ func TestSuspendTenantMember_SuspendsAndRestoresAndAudits(t *testing.T) {
 	assert.Equal(t, got, again)
 	assert.Equal(t, 1, f.audit.countByEventType(suspended))
 
-	back, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "198.51.100.2", "other-agent")
+	back, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "198.51.100.2", "other-non-human-identity")
 	require.NoError(t, err)
-	assert.Equal(t, MembershipStatusActive, back.Membership.Status)
-	assert.Equal(t, RoleMember, back.Membership.Role)
-	assert.Equal(t, MembershipSourceDomain, back.Membership.Source)
+	assert.Equal(t, MembershipStatusActive, back.Status)
+	assert.Equal(t, RoleMember, back.Role)
+	assert.Equal(t, MembershipSourceDomain, back.Source)
 	assert.Equal(t, 1, f.audit.countByEventTypeActorTarget(restored, ssOwnerID, joinerID))
 	assert.Equal(t, []map[string]any{{
 		"project_id": ssProject, "tenant_id": ownTenant,
@@ -111,7 +111,7 @@ func TestSuspendTenantMember_KeepsTheMemberOut(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Empty(t, f.joinable(t, joinerID))
-	_, err = f.svc.JoinTenantByDomain(ctx, joinerID, ownTenant, "", "")
+	_, err = f.svc.JoinTenantByDomain(ctx, joinerID, SessionSignIn{}, ownTenant, "", "")
 	require.ErrorIs(t, err, ErrMemberSuspended)
 	assert.Equal(t, MembershipStatusSuspended, f.membership(t, joinerID).Status)
 	assert.Equal(t, 1, f.audit.countByEventType(string(audit.EventTenantJoinedByDomain)), "only the first join is recorded")
@@ -138,7 +138,7 @@ func TestSuspendTenantMember_AnInvitationDoesNotLiftIt(t *testing.T) {
 	_, err := f.svc.SuspendTenantMember(ctx, mAdminID, SessionSignIn{}, mTestTenant, mInviteeID, "", "")
 	require.NoError(t, err)
 
-	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	_, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrMemberSuspended)
 	m, _ := f.memberships.GetMembership(context.Background(), mTestProject, mTestTenant, mInviteeID)
 	assert.Equal(t, MembershipStatusSuspended, m.Status)
@@ -150,7 +150,7 @@ func TestSuspendTenantMember_AnInvitationDoesNotLiftIt(t *testing.T) {
 	// Once restored, the invitation is accepted as any other.
 	_, err = f.svc.RestoreTenantMember(ctx, mAdminID, SessionSignIn{}, mTestTenant, mInviteeID, "", "")
 	require.NoError(t, err)
-	m, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, rawToken)
+	m, err = f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, rawToken)
 	require.NoError(t, err)
 	assert.Equal(t, RoleAdmin, m.Role)
 	assert.Equal(t, MembershipStatusActive, m.Status)
@@ -188,7 +188,7 @@ func TestRestoreTenantMember_ADomainMemberOffTheDomainEnds(t *testing.T) {
 
 	got, err := f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, joinerID, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, MembershipStatusInactive, got.Membership.Status)
+	assert.Equal(t, MembershipStatusInactive, got.Status)
 	assert.Equal(t, MembershipStatusInactive, f.membership(t, joinerID).Status)
 	assert.Equal(t, MembershipStatusInactive, f.audit.detailsOf(string(audit.EventTenantMemberRestored))[0]["status"])
 
@@ -200,7 +200,7 @@ func TestRestoreTenantMember_ADomainMemberOffTheDomainEnds(t *testing.T) {
 	f.users.set(ssProject, &User{ID: ssOtherID, Email: "other@elsewhere.test", Status: StatusActive, EmailVerified: true})
 	got, err = f.svc.RestoreTenantMember(ctx, ssOwnerID, SessionSignIn{}, ownTenant, ssOtherID, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, MembershipStatusActive, got.Membership.Status)
+	assert.Equal(t, MembershipStatusActive, got.Status)
 }
 
 func TestSuspendAndRestoreTenantMember_Refusals(t *testing.T) {

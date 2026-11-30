@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -171,6 +173,7 @@ var (
 		dbUfEmailVerified:          {col: "email_verified", kind: dbKindBool},
 		dbUfEmailVerifiedAt:        {col: "email_verified_at_ms", kind: dbKindInt64},
 		dbUfPasswordChangeRequired: {col: "password_change_required", kind: dbKindBool},
+		dbUfMergedInto:             {col: "merged_into_user_id", kind: dbKindString},
 	}
 	groupQueryFields = map[string]dbFieldSpec{
 		dbGfName:        {col: "name", kind: dbKindString},
@@ -626,11 +629,11 @@ func (r *pgRepository) updateAtomicNode(ctx context.Context, tx pgx.Tx, op graph
 				return err
 			}
 		}
-		return updateBySpecs(ctx, tx, r.projectID, "users", op.NodeID, op.Patch, userQueryFields)
+		return updateBySpecs(ctx, tx, r.projectID, "users", op.NodeID, op.Patch, op.Expect, userQueryFields)
 	case dbTypeWorkingGroup:
-		return updateBySpecs(ctx, tx, r.projectID, "groups", op.NodeID, op.Patch, groupQueryFields)
+		return updateBySpecs(ctx, tx, r.projectID, "groups", op.NodeID, op.Patch, op.Expect, groupQueryFields)
 	case dbTypeAdminHelpReq:
-		return updateBySpecs(ctx, tx, r.projectID, "admin_help_requests", op.NodeID, op.Patch, map[string]dbFieldSpec{
+		return updateBySpecs(ctx, tx, r.projectID, "admin_help_requests", op.NodeID, op.Patch, op.Expect, map[string]dbFieldSpec{
 			dbHfEmail:           {col: "email", kind: dbKindString},
 			dbHfReason:          {col: "reason", kind: dbKindString},
 			dbHfSourceIP:        {col: "source_ip", kind: dbKindString},
@@ -641,17 +644,17 @@ func (r *pgRepository) updateAtomicNode(ctx context.Context, tx pgx.Tx, op graph
 			dbHfResolvedAt:      {col: "resolved_at_ms", kind: dbKindInt64},
 		})
 	case dbTypePasskey:
-		return updateBySpecs(ctx, tx, r.projectID, "passkeys", op.NodeID, op.Patch, map[string]dbFieldSpec{
+		return updateBySpecs(ctx, tx, r.projectID, "passkeys", op.NodeID, op.Patch, op.Expect, map[string]dbFieldSpec{
 			dbPkfDeviceName: {col: "device_name", kind: dbKindString},
 			dbPkfLastUsedAt: {col: "last_used_at_ms", kind: dbKindInt64},
 			"4":             {col: "sign_count", kind: dbKindInt64},
 		})
 	case dbTypePasskeyChallenge:
-		return updateBySpecs(ctx, tx, r.projectID, "passkey_challenges", op.NodeID, op.Patch, map[string]dbFieldSpec{
+		return updateBySpecs(ctx, tx, r.projectID, "passkey_challenges", op.NodeID, op.Patch, op.Expect, map[string]dbFieldSpec{
 			"1": {col: "challenge", kind: dbKindString},
 		})
 	case dbTypeQrLoginSession:
-		return updateBySpecs(ctx, tx, r.projectID, "qr_login_sessions", op.NodeID, op.Patch, map[string]dbFieldSpec{
+		return updateBySpecs(ctx, tx, r.projectID, "qr_login_sessions", op.NodeID, op.Patch, op.Expect, map[string]dbFieldSpec{
 			"2":  {col: "status", kind: dbKindString},
 			"3":  {col: "user_id", kind: dbKindString},
 			"7":  {col: "approved_device_info", kind: dbKindString},
@@ -1191,9 +1194,13 @@ func buildSelectQuery(base string, projectID string, filter map[string]any, spec
 	return sb.String(), args
 }
 
-func updateBySpecs(ctx context.Context, tx pgx.Tx, projectID, table, nodeID string, fields map[string]any, specs map[string]dbFieldSpec) error {
+// updateBySpecs applies fields to the node's row. When expect is not empty the
+// write is conditional: the same UPDATE states each expected column's value,
+// so a row that holds others (or is gone) is graph.ErrPreconditionFailed and
+// nothing is written, however a concurrent writer interleaves.
+func updateBySpecs(ctx context.Context, tx pgx.Tx, projectID, table, nodeID string, fields, expect map[string]any, specs map[string]dbFieldSpec) error {
 	sets := make([]string, 0, len(fields))
-	args := make([]any, 0, len(fields)+2)
+	args := make([]any, 0, len(fields)+len(expect)+2)
 	idx := 1
 	for fieldID, value := range fields {
 		spec, ok := specs[fieldID]
@@ -1229,15 +1236,43 @@ func updateBySpecs(ctx context.Context, tx pgx.Tx, projectID, table, nodeID stri
 		return nil
 	}
 	args = append(args, projectID, nodeID)
-	_, err := tx.Exec(
-		ctx,
-		fmt.Sprintf(`UPDATE %s SET %s WHERE project_id = $%d AND id = $%d`, table, strings.Join(sets, ", "), idx, idx+1),
-		args...,
-	)
+	conditions := []string{fmt.Sprintf(`project_id = $%d`, idx), fmt.Sprintf(`id = $%d`, idx+1)}
+	idx += 2
+	for _, fieldID := range slices.Sorted(maps.Keys(expect)) {
+		spec, ok := specs[fieldID]
+		if !ok {
+			return fmt.Errorf("postgres: ExecuteAtomic(update): field %s of %s cannot be expected", fieldID, table)
+		}
+		want, ok := expectedValue(spec, expect[fieldID])
+		if !ok {
+			return fmt.Errorf("postgres: ExecuteAtomic(update): expected value of field %s of %s is not a %s", fieldID, table, spec.kind)
+		}
+		conditions = append(conditions, fmt.Sprintf(`%s = $%d`, spec.col, idx))
+		args = append(args, want)
+		idx++
+	}
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s WHERE %s`, table, strings.Join(sets, ", "), strings.Join(conditions, " AND ")), args...)
 	if err != nil {
 		return wrapPgErr("ExecuteAtomic(update)", err)
 	}
+	if len(expect) > 0 && tag.RowsAffected() == 0 {
+		return graph.ErrPreconditionFailed
+	}
 	return nil
+}
+
+// expectedValue converts a value of a node's Expect to the type of the column
+// spec names.
+func expectedValue(spec dbFieldSpec, v any) (any, bool) {
+	switch spec.kind {
+	case dbKindString:
+		return nullableString(v)
+	case dbKindBool:
+		return nullableBool(v)
+	case dbKindInt64:
+		return nullableInt64(v)
+	}
+	return nil, false
 }
 
 // RegisterUserInTenant is a no-op on the postgres driver. Unlike

@@ -416,12 +416,12 @@ func TestEnforceLoginPolicy_LatentTenant_NoRestriction(t *testing.T) {
 // suspension stops selection and administration and never loosens sign-in
 // controls. Each control the policy sets gives the same answer for both
 // statuses — the allowed methods, SSO, 2FA, the password minimum, the idle
-// and absolute session timeouts, and an agent grant's expiry.
+// and absolute session timeouts, and a non-human identity grant's expiry.
 func TestLoginPolicy_SuspendedTenantStillGoverns(t *testing.T) {
 	for _, status := range []string{TenantStatusClaimed, TenantStatusSuspended} {
 		t.Run(status, func(t *testing.T) {
 			svc, _, _ := newAuthSvcWithMailer(t)
-			svc.cfg.AgentOAuthConsentSeconds = 86400
+			svc.cfg.NonHumanIdentityDelegationConsentSeconds = 86400
 			svc.cfg.RefreshExpirySeconds = 86400
 			g := claimedPasswordOnlyGovernance()
 			g.Tenants.(*lpTenantStore).byID["proj-1|tenant-acme"].Status = status
@@ -444,7 +444,7 @@ func TestLoginPolicy_SuspendedTenantStillGoverns(t *testing.T) {
 			require.NoError(t, svc.enforceSessionTimeout(ctx, "alice@acme.com", now, now-10*msPerSecond, now))
 
 			session := &SessionRecord{CreatedAtMs: now - 10*msPerSecond}
-			expiry, err := (&AgentOAuthService{auth: svc}).grantExpiry(ctx, &User{Email: "alice@acme.com"}, session)
+			expiry, err := (&NonHumanIdentityDelegationService{auth: svc}).grantExpiry(ctx, &User{Email: "alice@acme.com"}, session)
 			require.NoError(t, err)
 			require.Equal(t, session.CreatedAtMs+60*msPerSecond, expiry)
 
@@ -607,12 +607,12 @@ func TestRedeemOAuthCode_DeniedByPolicy(t *testing.T) {
 	require.NoError(t, err)
 	cb, err := svc.CompleteHostedOAuth(ctx, "google",
 		fakeOAuthCode("alice@acme.com", "Alice", "", "google"),
-		stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-agent", []string{"csrf-123"})
+		stateTokenFromAuthURL(t, begin.AuthorizationURL), "", "1.2.3.4", "test-non-human-identity", []string{"csrf-123"})
 	require.NoError(t, err)
 
 	// Policy is consulted at redeem, the point tokens would be issued.
 	svc.WithLoginGovernance(claimedPasswordOnlyGovernance())
-	_, err = svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-agent")
+	_, err = svc.RedeemOAuthCode(ctx, cb.Code, "", "1.2.3.4", "test-non-human-identity")
 	require.ErrorIs(t, err, ErrPermissionDenied,
 		"oauth redeem must be denied for a password-only tenant")
 }

@@ -2,15 +2,19 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/graph"
 	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
@@ -59,6 +63,12 @@ func newHostedTestHandler(t *testing.T, allowlist string, reg *oauth.Registry) h
 
 func newHostedTestHandlerWith(t *testing.T, allowlist string, reg *oauth.Registry, configure func(*config.Config)) http.Handler {
 	t.Helper()
+	repo := memory.New()
+	return newHostedTestHandlerOn(t, repo, repo, allowlist, reg, configure)
+}
+
+func newHostedTestHandlerOn(t *testing.T, repo service.Repository, db service.DB, allowlist string, reg *oauth.Registry, configure func(*config.Config)) http.Handler {
+	t.Helper()
 	signer := jwttest.NewSigner(t, "hosted-app-test")
 	pkSvc, err := passkeys.NewWebAuthnService(passkeys.Config{
 		RPID: "localhost", RPName: "Test", Origin: "http://localhost:9002",
@@ -66,7 +76,6 @@ func newHostedTestHandlerWith(t *testing.T, allowlist string, reg *oauth.Registr
 	if err != nil {
 		t.Fatalf("NewWebAuthnService: %v", err)
 	}
-	repo := memory.New()
 	cfg := &config.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
 		DefaultTenantID: "tenant",
 		// Open the env default project so the hosted-OAuth flow exercises the
@@ -89,7 +98,7 @@ func newHostedTestHandlerWith(t *testing.T, allowlist string, reg *oauth.Registr
 		Logger:             zap.NewNop(),
 		Signer:             signer,
 		Repo:               repo,
-		DB:                 repo,
+		DB:                 db,
 		Passkeys:           pkSvc,
 		TOTPKey:            []byte("01234567890123456789012345678901"),
 		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
@@ -568,25 +577,76 @@ func TestCallbackURL(t *testing.T) {
 	}
 }
 
-func TestClientIPFromRequest(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	r.RemoteAddr = "203.0.113.5:5555"
-	if got := clientIPFromRequest(r); got != "203.0.113.5" {
-		t.Errorf("RemoteAddr IP = %q", got)
+// writeRecorder remembers every batch written through the DB, so a test can
+// see what the service attributed a request to.
+type writeRecorder struct {
+	service.DB
+	mu      sync.Mutex
+	written strings.Builder
+}
+
+func (w *writeRecorder) ExecuteAtomic(ctx context.Context, tenantID, actor string, ops []graph.Operation) (*graph.CommitResult, error) {
+	if raw, err := json.Marshal(ops); err == nil {
+		w.mu.Lock()
+		w.written.Write(raw)
+		w.mu.Unlock()
+	}
+	return w.DB.ExecuteAtomic(ctx, tenantID, actor, ops)
+}
+
+func (w *writeRecorder) contains(s string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Contains(w.written.String(), s)
+}
+
+// The callback attributes the sign-in to the address the client-IP middleware
+// resolved. A caller behind no trusted proxy cannot choose its audited address
+// by sending X-Forwarded-For.
+func TestHostedHTTP_CallbackAuditsTheResolvedClientIP(t *testing.T) {
+	const (
+		peerIP    = "203.0.113.5"
+		spoofedIP = "198.51.100.7"
+	)
+	repo := memory.New()
+	writes := &writeRecorder{DB: repo}
+	h := newHostedTestHandlerOn(t, repo, writes, "https://app.test/", hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
+
+	startRR := httptest.NewRecorder()
+	h.ServeHTTP(startRR, httptest.NewRequest(http.MethodGet,
+		"/oauth/start/google?return_to="+url.QueryEscape("https://app.test/finish"), nil))
+	loc, _ := url.Parse(startRR.Header().Get("Location"))
+
+	cbReq := httptest.NewRequest(http.MethodGet, "/oauth/callback/google?state="+url.QueryEscape(loc.Query().Get("state"))+"&code=auth-xyz", nil)
+	cbReq.RemoteAddr = peerIP + ":5555"
+	cbReq.Header.Set("X-Forwarded-For", spoofedIP)
+	for _, c := range startRR.Result().Cookies() {
+		cbReq.AddCookie(c)
+	}
+	cbRR := httptest.NewRecorder()
+	h.ServeHTTP(cbRR, cbReq)
+	if cbRR.Code != http.StatusFound {
+		t.Fatalf("callback status = %d, want 302; body=%q", cbRR.Code, cbRR.Body.String())
 	}
 
-	r.Header.Set("X-Forwarded-For", "198.51.100.7, 10.0.0.1")
-	if got := clientIPFromRequest(r); got != "198.51.100.7" {
-		t.Errorf("XFF IP = %q", got)
+	deadline := time.Now().Add(5 * time.Second)
+	for !writes.contains(peerIP) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the sign-in was never attributed to the peer %s", peerIP)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if writes.contains(spoofedIP) {
+		t.Fatalf("the sign-in was attributed to the X-Forwarded-For value %s", spoofedIP)
 	}
 }
 
 func TestHostedHTTP_CancellationReturnsOnlyWithSignedBrowserBoundState(t *testing.T) {
 	for _, kind := range []string{"valid", "no-cookie", "tampered", "wrong-provider"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHostedTestHandler(t, "https://app.test/auth/agent-consent", hostedTestRegistry(&appTestStubProvider{}))
+			h := newHostedTestHandler(t, "https://app.test/auth/non-human-identity-consent", hostedTestRegistry(&appTestStubProvider{}))
 			start := httptest.NewRecorder()
-			h.ServeHTTP(start, httptest.NewRequest(http.MethodGet, "/oauth/start/google?return_to="+url.QueryEscape("https://app.test/auth/agent-consent?request_id=original&login_state=browser-bound"), nil))
+			h.ServeHTTP(start, httptest.NewRequest(http.MethodGet, "/oauth/start/google?return_to="+url.QueryEscape("https://app.test/auth/non-human-identity-consent?request_id=original&login_state=browser-bound"), nil))
 			location, err := url.Parse(start.Header().Get("Location"))
 			if err != nil || start.Code != 302 {
 				t.Fatal("start failed")
@@ -615,7 +675,7 @@ func TestHostedHTTP_CancellationReturnsOnlyWithSignedBrowserBoundState(t *testin
 			if err != nil || w.Code != 302 {
 				t.Fatal("valid cancellation failed")
 			}
-			if destination.Host != "app.test" || destination.Path != "/auth/agent-consent" || destination.Query().Get("request_id") != "original" || destination.Query().Get("error") != "access_denied" || destination.Query().Has("code") || strings.Contains(w.Header().Get("Location"), "private-provider-message") {
+			if destination.Host != "app.test" || destination.Path != "/auth/non-human-identity-consent" || destination.Query().Get("request_id") != "original" || destination.Query().Get("error") != "access_denied" || destination.Query().Has("code") || strings.Contains(w.Header().Get("Location"), "private-provider-message") {
 				t.Fatal("cancellation changed request, exposed provider data or granted code")
 			}
 			if len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge >= 0 {
@@ -783,7 +843,7 @@ func TestHostedHTTP_CodePageOnAnotherHostNeedsItsOwnEntry(t *testing.T) {
 
 // A sign-in may return to this server's code page only when an allowlist
 // entry names the page exactly, the app sent an S256 challenge, and any state
-// is one the page shows. Each refusal comes at /start, before the person signs
+// is one the page shows. Each refusal comes at /start, before the human signs
 // in, and an app's own page of the same path on another host is not affected.
 func TestHostedHTTP_StartChecksACodePageReturn(t *testing.T) {
 	const (

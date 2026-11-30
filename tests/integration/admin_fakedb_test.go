@@ -91,6 +91,14 @@ func (f *adminFakeDB) QueryNodes(_ context.Context, _, _ string, typeID int, fil
 func (f *adminFakeDB) ExecuteAtomic(_ context.Context, _, _ string, ops []graph.Operation) (*graph.CommitResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := graph.CheckExpectations(ops, func(typeID int, id string) *graph.Node {
+		if n := f.nodes[id]; n != nil && n.TypeID == typeID {
+			return n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	var created []string
 	for _, op := range ops {
 		switch op.Type {
