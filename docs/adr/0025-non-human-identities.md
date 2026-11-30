@@ -98,9 +98,9 @@ it; it cannot multiply.
 one of the identity's keys.
 
 - Header: `alg` (`ES256` or `EdDSA`), `kid` (the key id) and `typ`
-  (`nhi-assertion+jwt`). The type is the assertion's own (RFC 8725 §3.11):
-  nothing else the key signs can be replayed as one, and a rotation is a
-  second type, `nhi-rotation+jwt`.
+  (`non-human-identity-assertion+jwt`). The type is the assertion's own
+  (RFC 8725 §3.11): nothing else the key signs can be replayed as one, and a
+  rotation is a second type, `non-human-identity-rotation+jwt`.
 - Claims: `iss` and `sub` are the identity's id. `aud` is one value, defined
   once: the issuer of identity's tokens, then `/projects/`, then the project
   id. `iat` and `exp` are whole seconds, `exp` at most 60 seconds after
@@ -129,10 +129,14 @@ beside the session record that access tokens are already checked against in
 enrollment already does: only there is a human's session, and its second
 factor, read from the store.
 
-- The session lives under the project's session policy: it ends an idle
-  timeout after its last renewal and an absolute timeout after it began.
-  Where the policy sets no idle timeout, the refresh-token lifetime stands in
-  for it, since that is what bounds a human's idle session.
+- The session lives under the session policy in force when it opens: it
+  ends an idle timeout after its last renewal and an absolute timeout after
+  it began. The policy is the login policy of the tenant it signs in to, if
+  that sets timeouts. Where nothing sets an idle timeout, the refresh-token
+  lifetime stands in for it, since that is what bounds a human's idle
+  session. The session stores both limits when it opens, so a renewal, a
+  listing and the sweep judge it without reading the policy again, and a
+  later change to the policy does not reach a session already open.
 - `RenewNonHumanIdentitySession` takes a new assertion that names the session
   in `sid`, is checked as a sign-in is, and returns a new access token.
 - Signing out and revoking sessions work as they do for a human: `Logout`,
@@ -266,8 +270,6 @@ without keys, and enroll one after the upgrade.
   password or is suspended. An operator who relied on that uses the kill
   switch for the owner.
 - A deployment in `ttl` revocation mode cannot turn the feature on.
-- The assertion's `typ` values abbreviate the name. They are wire constants,
-  not identifiers; every identifier spells it out.
 
 ## Alternatives considered
 

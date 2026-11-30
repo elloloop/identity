@@ -12744,7 +12744,8 @@ components:
            alg  ES256 for an ECDSA P-256 key, the signature as R and S of 32 bytes
                 each (RFC 7518 section 3.4), or EdDSA for an Ed25519 key
            kid  the key_id of the key that signs
-           typ  nhi-assertion+jwt to sign in or renew, nhi-rotation+jwt to rotate
+           typ  non-human-identity-assertion+jwt to sign in or renew,
+                non-human-identity-rotation+jwt to rotate
 
          Its claims:
 
@@ -15555,7 +15556,9 @@ components:
         assertion:
           type: string
           title: assertion
-          description: assertion is an nhi-assertion+jwt whose sid is the session to renew.
+          description: |-
+            assertion is a non-human-identity-assertion+jwt whose sid is the
+             session to renew.
       title: RenewNonHumanIdentitySessionRequest
       additionalProperties: false
     identity.v1.RenewNonHumanIdentitySessionResponse:
@@ -16019,8 +16022,8 @@ components:
           type: string
           title: assertion
           description: |-
-            assertion is an nhi-rotation+jwt signed with a key the identity holds
-             now, carrying the key to add in new_key.
+            assertion is a non-human-identity-rotation+jwt signed with a key the
+             identity holds now, carrying the key to add in new_key.
       title: RotateNonHumanIdentityKeyRequest
       additionalProperties: false
     identity.v1.RotateNonHumanIdentityKeyResponse:
@@ -16524,7 +16527,7 @@ components:
         assertion:
           type: string
           title: assertion
-          description: assertion is an nhi-assertion+jwt with no sid.
+          description: assertion is a non-human-identity-assertion+jwt with no sid.
       title: SignInNonHumanIdentityRequest
       additionalProperties: false
     identity.v1.SignInNonHumanIdentityResponse:

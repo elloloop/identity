@@ -25,11 +25,20 @@
 --     account: the networks it may sign in from, when it lost its owner,
 --     when it was last active and when it last rotated a key.
 --
--- Two triggers on users keep unowned_since_ms. Deleting an account that owns
--- none (owner_user_id = '', a human's) stamps each account it owned, whose
--- owner_user_id goes on naming it; a change of an account's owner clears the
--- stamp. They are triggers so that every writer of users is covered. Both
--- set app.current_project_id for their statement and restore it, as the
+--   A session stores its absolute deadline (expires_at_ms) and its idle
+--   timeout when it opens, from the session policy then in force, so a
+--   renewal, a listing and the sweep judge it without that policy.
+--
+-- Three triggers on users keep what an identity's state says about its
+-- account, so that every writer of users is covered:
+--   - Deleting an account that owns none (owner_user_id = '', a human's)
+--     stamps unowned_since_ms on each account it owned, whose owner_user_id
+--     goes on naming it.
+--   - A change of an account's owner clears the stamp.
+--   - An account that has an owner (a non-human identity) set back to active
+--     gets last_active_at_ms now, so a reactivated identity has the whole
+--     dormancy period again.
+-- Each sets app.current_project_id for its statement and restores it, as the
 -- control-plane triggers of 0041 do.
 --
 -- Clock: clock_timestamp(), the database's, here and in every statement of
@@ -104,11 +113,15 @@ CREATE TABLE non_human_identity_sessions (
  user_agent TEXT NOT NULL DEFAULT '',
  created_at_ms BIGINT NOT NULL,
  renewed_at_ms BIGINT NOT NULL,
- PRIMARY KEY (project_id, sid)
+ expires_at_ms BIGINT NOT NULL DEFAULT 0,
+ idle_timeout_ms BIGINT NOT NULL DEFAULT 0 CONSTRAINT non_human_identity_sessions_idle_timeout_ms_check CHECK (idle_timeout_ms >= 0),
+ PRIMARY KEY (project_id, sid),
+ CONSTRAINT non_human_identity_sessions_expires_check CHECK (expires_at_ms = 0 OR expires_at_ms > created_at_ms)
 );
 CREATE INDEX non_human_identity_sessions_identity_idx ON non_human_identity_sessions (project_id, identity_id, created_at_ms DESC, sid DESC);
 CREATE INDEX non_human_identity_sessions_key_idx ON non_human_identity_sessions (project_id, key_id);
-CREATE INDEX non_human_identity_sessions_renewed_idx ON non_human_identity_sessions (project_id, renewed_at_ms, sid);
+CREATE INDEX non_human_identity_sessions_expires_idx ON non_human_identity_sessions (project_id, expires_at_ms, sid) WHERE expires_at_ms <> 0;
+CREATE INDEX non_human_identity_sessions_idle_idx ON non_human_identity_sessions (project_id, (renewed_at_ms + idle_timeout_ms), sid) WHERE idle_timeout_ms <> 0;
 ALTER TABLE non_human_identity_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE non_human_identity_sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY non_human_identity_sessions_project_isolation ON non_human_identity_sessions
@@ -154,3 +167,17 @@ BEGIN
 END; $$;
 CREATE TRIGGER non_human_identity_owner_update AFTER UPDATE OF owner_user_id ON users FOR EACH ROW
  WHEN (OLD.owner_user_id IS DISTINCT FROM NEW.owner_user_id) EXECUTE FUNCTION mark_non_human_identity_owned();
+
+CREATE FUNCTION mark_non_human_identity_reactivated() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE prior_project TEXT := current_setting('app.current_project_id', true);
+BEGIN
+ PERFORM set_config('app.current_project_id', NEW.project_id, true);
+ INSERT INTO non_human_identity_states (project_id, identity_id, last_active_at_ms)
+  VALUES (NEW.project_id, NEW.id, (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT)
+ ON CONFLICT (project_id, identity_id) DO UPDATE SET last_active_at_ms = GREATEST(non_human_identity_states.last_active_at_ms, EXCLUDED.last_active_at_ms);
+ PERFORM set_config('app.current_project_id', COALESCE(prior_project, ''), true);
+ RETURN NULL;
+END; $$;
+CREATE TRIGGER non_human_identity_reactivated AFTER UPDATE OF status ON users FOR EACH ROW
+ WHEN (NEW.owner_user_id <> '' AND lower(NEW.status) IN ('', 'active') AND lower(OLD.status) NOT IN ('', 'active'))
+ EXECUTE FUNCTION mark_non_human_identity_reactivated();

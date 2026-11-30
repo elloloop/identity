@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,13 @@ const (
 	// nonHumanIdentityAccountLock is the advisory lock that serialises what
 	// counts an identity's keys: adding one and rotating.
 	nonHumanIdentityAccountLock = "non_human_identity_keys"
+	// nonHumanIdentitySessionEnded holds for the non_human_identity_sessions
+	// row aliased n, joined to its sessions row s (NULL when gone), at the
+	// clock row aliased clock, when the session is revoked or past either of
+	// its deadlines (service.NonHumanIdentitySession.Within).
+	nonHumanIdentitySessionEnded = `(s.sid IS NULL OR s.revoked_at_ms <> 0
+  OR (n.expires_at_ms <> 0 AND n.expires_at_ms <= clock.now_ms)
+  OR (n.idle_timeout_ms <> 0 AND n.renewed_at_ms + n.idle_timeout_ms <= clock.now_ms))`
 )
 
 func scanNonHumanIdentityKeyAsOf(row pgx.Row) (*service.NonHumanIdentityKey, error) {
@@ -55,10 +63,24 @@ type pgxQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// requireProjectAccount refuses with ErrNotFound an id that names no account
+// of this project. The foreign keys of the tables below reference users(id)
+// alone, which an account of another project would pass.
+func (r *pgRepository) requireProjectAccount(ctx context.Context, q pgxQuerier, userID string) error {
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE project_id=$1 AND id=$2)`, r.projectID, userID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return service.ErrNotFound
+	}
+	return nil
+}
+
 // insertNonHumanIdentityKey stores key, created at nowMs and expiring
 // lifetime later, in tx, which holds the identity's lock. It refuses with
 // ErrNonHumanIdentityKeyLimit when the identity already has the keys it may
-// have at nowMs.
+// have at nowMs, before the public key's uniqueness is tried.
 func (r *pgRepository) insertNonHumanIdentityKey(ctx context.Context, tx pgx.Tx, key *service.NonHumanIdentityKey, lifetime time.Duration, nowMs int64) (*service.NonHumanIdentityKey, error) {
 	var working int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM non_human_identity_keys k WHERE k.project_id=$1 AND k.identity_id=$2 AND $3<`+nonHumanIdentityKeyStops, r.projectID, key.IdentityID, nowMs).Scan(&working); err != nil {
@@ -79,6 +101,9 @@ func (r *pgRepository) insertNonHumanIdentityKey(ctx context.Context, tx pgx.Tx,
 
 func (r *pgRepository) AddNonHumanIdentityKey(ctx context.Context, key *service.NonHumanIdentityKey, lifetime time.Duration) (*service.NonHumanIdentityKey, error) {
 	const op = "AddNonHumanIdentityKey"
+	if key == nil || key.ID == "" || key.IdentityID == "" || lifetime <= 0 {
+		return nil, service.ErrInvalidArgument
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -86,6 +111,9 @@ func (r *pgRepository) AddNonHumanIdentityKey(ctx context.Context, key *service.
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err = lockXact(ctx, tx, op, advisoryKey(nonHumanIdentityAccountLock, r.projectID, key.IdentityID)); err != nil {
 		return nil, err
+	}
+	if err = r.requireProjectAccount(ctx, tx, key.IdentityID); err != nil {
+		return nil, wrapPgErr(op, err)
 	}
 	var nowMs int64
 	if err = tx.QueryRow(ctx, `SELECT `+nonHumanIdentityClock).Scan(&nowMs); err != nil {
@@ -127,6 +155,9 @@ func (r *pgRepository) ListNonHumanIdentityKeys(ctx context.Context, identityID 
 	return keys, wrapPgErr(op, rows.Err())
 }
 
+// RevokeNonHumanIdentityKey ends the key's sessions whether or not this call
+// stopped the key, so a revocation retried after a failure between the two
+// writes, or a key that expired with sessions open, leaves none of them live.
 func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID, keyID, reason string) (service.NonHumanIdentityKeyRevocation, error) {
 	const op = "RevokeNonHumanIdentityKey"
 	var out service.NonHumanIdentityKeyRevocation
@@ -146,10 +177,8 @@ func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID
 	if out.Key == nil || out.Key.IdentityID != identityID {
 		return service.NonHumanIdentityKeyRevocation{}, service.ErrNotFound
 	}
-	if out.Changed {
-		if out.EndedSessions, err = r.revokeNonHumanIdentitySessions(ctx, tx, `n.key_id=$2`, keyID); err != nil {
-			return out, wrapPgErr(op, err)
-		}
+	if out.EndedSessions, err = r.revokeNonHumanIdentitySessions(ctx, tx, `n.identity_id=$2 AND n.key_id=$3`, identityID, keyID); err != nil {
+		return out, wrapPgErr(op, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return out, wrapPgErr(op, err)
@@ -157,11 +186,29 @@ func (r *pgRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID
 	return out, nil
 }
 
+// collectIDs reads the one text column of every row, ascending.
+func collectIDs(rows pgx.Rows) ([]string, error) {
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
 // revokeNonHumanIdentitySessions revokes, at the database's clock, the
 // sessions of this project that are not revoked yet and that which holds for,
 // as a condition on the non_human_identity_sessions row aliased n with args
-// following the project as $1. It takes the session rows in sid order and
-// returns the sids.
+// following the project as $1. It locks the session rows in sid order and
+// returns the sids ascending.
 func (r *pgRepository) revokeNonHumanIdentitySessions(ctx context.Context, tx pgx.Tx, which string, args ...any) ([]string, error) {
 	rows, err := tx.Query(ctx, `UPDATE sessions x SET revoked_at_ms=GREATEST(1,`+nonHumanIdentityClock+`) WHERE x.project_id=$1 AND x.revoked_at_ms=0 AND x.sid IN (
  SELECT s.sid FROM sessions s JOIN non_human_identity_sessions n ON n.project_id=s.project_id AND n.sid=s.sid
@@ -169,23 +216,14 @@ func (r *pgRepository) revokeNonHumanIdentitySessions(ctx context.Context, tx pg
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	sids := make([]string, 0)
-	for rows.Next() {
-		var sid string
-		if err = rows.Scan(&sid); err != nil {
-			return nil, err
-		}
-		sids = append(sids, sid)
-	}
-	return sids, rows.Err()
+	return collectIDs(rows)
 }
 
 // The one statement that accepts a use of an assertion: it inserts the
 // one-time id only while the key is the identity's and works, the account is
-// an active non-human identity and now is within the assertion's window, on
-// one reading of the clock; the primary key refuses an id used before. It
-// returns that reading.
+// an active non-human identity of this project and now is within the
+// assertion's window, on one reading of the clock; the primary key refuses an
+// id used before. It returns that reading.
 const useNonHumanIdentityAssertionSQL = `WITH clock AS MATERIALIZED (SELECT ` + nonHumanIdentityClock + ` AS now_ms),
  used AS (INSERT INTO non_human_identity_assertions(project_id,identity_id,jti,expires_at_ms)
   SELECT k.project_id,k.identity_id,$4::TEXT,$6::BIGINT FROM non_human_identity_keys k
@@ -273,6 +311,9 @@ func (r *pgRepository) UseNonHumanIdentityAssertion(ctx context.Context, use ser
 func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation service.NonHumanIdentityKeyRotation) (*service.NonHumanIdentityKeyRotated, service.NonHumanIdentityRefusal, error) {
 	const op = "RotateNonHumanIdentityKey"
 	use := rotation.Use
+	if rotation.Next == nil || rotation.Next.ID == "" || rotation.Next.IdentityID != use.IdentityID || rotation.Lifetime <= 0 || rotation.Overlap < 0 {
+		return nil, "", service.ErrInvalidArgument
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, "", err
@@ -300,6 +341,7 @@ func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation s
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM non_human_identity_keys WHERE project_id=$1 AND public_key=$2)`, r.projectID, rotation.Next.PublicKey).Scan(&held); err != nil {
 		return nil, "", wrapPgErr(op, err)
 	}
+	// The count comes first, so the key limit is the refusal when both hold.
 	next, err := r.insertNonHumanIdentityKey(ctx, tx, rotation.Next, rotation.Lifetime, nowMs)
 	switch {
 	case errors.Is(err, service.ErrNonHumanIdentityKeyLimit):
@@ -328,26 +370,35 @@ func (r *pgRepository) RotateNonHumanIdentityKey(ctx context.Context, rotation s
 	return &service.NonHumanIdentityKeyRotated{Next: next, Previous: previous}, service.NonHumanIdentityAccepted, nil
 }
 
-const nonHumanIdentitySessionColumns = `n.sid,n.identity_id,n.key_id,n.tenant_id,n.ip_address,n.user_agent,n.created_at_ms,n.renewed_at_ms`
+const nonHumanIdentitySessionColumns = `n.sid,n.identity_id,n.key_id,n.tenant_id,n.ip_address,n.user_agent,n.created_at_ms,n.renewed_at_ms,n.idle_timeout_ms,n.expires_at_ms`
 
 func scanNonHumanIdentitySession(row pgx.Row) (*service.NonHumanIdentitySession, int64, error) {
 	var session service.NonHumanIdentitySession
 	var nowMs int64
-	err := row.Scan(&session.SID, &session.IdentityID, &session.KeyID, &session.TenantID, &session.IPAddress, &session.UserAgent, &session.CreatedAtMs, &session.RenewedAtMs, &nowMs)
+	err := row.Scan(&session.SID, &session.IdentityID, &session.KeyID, &session.TenantID, &session.IPAddress, &session.UserAgent, &session.CreatedAtMs, &session.RenewedAtMs, &session.IdleTimeoutMs, &session.ExpiresAtMs, &nowMs)
 	return &session, nowMs, err
 }
 
 func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, session *service.NonHumanIdentitySession, limits service.NonHumanIdentitySessionLimits) (*service.NonHumanIdentitySession, error) {
 	const op = "CreateNonHumanIdentitySession"
+	if session == nil || session.SID == "" || session.IdentityID == "" || limits.Idle < 0 || limits.Absolute < 0 {
+		return nil, service.ErrInvalidArgument
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	stored := *session
-	if err = tx.QueryRow(ctx, `INSERT INTO non_human_identity_sessions(project_id,sid,identity_id,key_id,tenant_id,ip_address,user_agent,created_at_ms,renewed_at_ms)
- SELECT $1::TEXT,$2::TEXT,$3::TEXT,$4::TEXT,$5::TEXT,$6::TEXT,$7::TEXT,clock.now_ms,clock.now_ms FROM `+nonHumanIdentityClockRow+` RETURNING created_at_ms`,
-		r.projectID, session.SID, session.IdentityID, session.KeyID, session.TenantID, session.IPAddress, session.UserAgent).Scan(&stored.CreatedAtMs); err != nil {
+	stored.IdleTimeoutMs = limits.Idle.Milliseconds()
+	err = tx.QueryRow(ctx, `INSERT INTO non_human_identity_sessions(project_id,sid,identity_id,key_id,tenant_id,ip_address,user_agent,created_at_ms,renewed_at_ms,idle_timeout_ms,expires_at_ms)
+ SELECT $1::TEXT,$2::TEXT,u.id,$4::TEXT,$5::TEXT,$6::TEXT,$7::TEXT,clock.now_ms,clock.now_ms,$8::BIGINT,CASE WHEN $9::BIGINT>0 THEN clock.now_ms+$9::BIGINT ELSE 0 END
+  FROM users u, `+nonHumanIdentityClockRow+` WHERE u.project_id=$1 AND u.id=$3 RETURNING created_at_ms,expires_at_ms`,
+		r.projectID, session.SID, session.IdentityID, session.KeyID, session.TenantID, session.IPAddress, session.UserAgent, stored.IdleTimeoutMs, limits.Absolute.Milliseconds()).Scan(&stored.CreatedAtMs, &stored.ExpiresAtMs)
+	if noRows(err) {
+		return nil, service.ErrNotFound
+	}
+	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}
 	stored.RenewedAtMs = stored.CreatedAtMs
@@ -357,13 +408,13 @@ func (r *pgRepository) CreateNonHumanIdentitySession(ctx context.Context, sessio
 	if err = tx.Commit(ctx); err != nil {
 		return nil, wrapPgErr(op, err)
 	}
-	stored.Within(limits, stored.CreatedAtMs)
+	stored.Within(stored.CreatedAtMs)
 	return &stored, nil
 }
 
-// RenewNonHumanIdentitySession locks the session's two rows, judges it by the
-// limits on the clock it then reads, and renews it at that reading.
-func (r *pgRepository) RenewNonHumanIdentitySession(ctx context.Context, identityID, sid string, limits service.NonHumanIdentitySessionLimits) (*service.NonHumanIdentitySession, error) {
+// RenewNonHumanIdentitySession locks the session's two rows, judges it by its
+// stored deadlines on the clock it then reads, and renews it at that reading.
+func (r *pgRepository) RenewNonHumanIdentitySession(ctx context.Context, identityID, sid string) (*service.NonHumanIdentitySession, error) {
 	const op = "RenewNonHumanIdentitySession"
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -379,7 +430,7 @@ func (r *pgRepository) RenewNonHumanIdentitySession(ctx context.Context, identit
 	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}
-	if !session.Within(limits, nowMs) {
+	if !session.Within(nowMs) {
 		return nil, nil
 	}
 	if _, err = tx.Exec(ctx, `UPDATE non_human_identity_sessions SET renewed_at_ms=$3 WHERE project_id=$1 AND sid=$2`, r.projectID, sid, nowMs); err != nil {
@@ -389,11 +440,11 @@ func (r *pgRepository) RenewNonHumanIdentitySession(ctx context.Context, identit
 		return nil, wrapPgErr(op, err)
 	}
 	session.RenewedAtMs = nowMs
-	session.Within(limits, nowMs)
+	session.Within(nowMs)
 	return session, nil
 }
 
-func (r *pgRepository) ListNonHumanIdentitySessions(ctx context.Context, identityID string, limits service.NonHumanIdentitySessionLimits) ([]*service.NonHumanIdentitySession, error) {
+func (r *pgRepository) ListNonHumanIdentitySessions(ctx context.Context, identityID string) ([]*service.NonHumanIdentitySession, error) {
 	const op = "ListNonHumanIdentitySessions"
 	rows, err := r.pool.Query(ctx, `SELECT `+nonHumanIdentitySessionColumns+`,clock.now_ms FROM non_human_identity_sessions n
  JOIN sessions s ON s.project_id=n.project_id AND s.sid=n.sid, `+nonHumanIdentityClockRow+`
@@ -408,7 +459,7 @@ func (r *pgRepository) ListNonHumanIdentitySessions(ctx context.Context, identit
 		if err != nil {
 			return nil, wrapPgErr(op, err)
 		}
-		if session.Within(limits, nowMs) {
+		if session.Within(nowMs) {
 			sessions = append(sessions, session)
 		}
 	}
@@ -462,6 +513,7 @@ func (r *pgRepository) GetNonHumanIdentityStates(ctx context.Context, identityID
 }
 
 func (r *pgRepository) SetNonHumanIdentityAllowedNetworks(ctx context.Context, identityID string, networks []string) error {
+	const op = "SetNonHumanIdentityAllowedNetworks"
 	if networks == nil {
 		networks = []string{}
 	}
@@ -469,42 +521,75 @@ func (r *pgRepository) SetNonHumanIdentityAllowedNetworks(ctx context.Context, i
 	if err != nil {
 		return err
 	}
-	_, err = r.pool.Exec(ctx, `INSERT INTO non_human_identity_states(project_id,identity_id,allowed_networks) VALUES($1,$2,$3::JSONB)
+	tag, err := r.pool.Exec(ctx, `INSERT INTO non_human_identity_states(project_id,identity_id,allowed_networks)
+ SELECT u.project_id,u.id,$3::JSONB FROM users u WHERE u.project_id=$1 AND u.id=$2
  ON CONFLICT (project_id,identity_id) DO UPDATE SET allowed_networks=EXCLUDED.allowed_networks`, r.projectID, identityID, string(encoded))
-	return wrapPgErr("SetNonHumanIdentityAllowedNetworks", err)
+	if err != nil {
+		return wrapPgErr(op, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return service.ErrNotFound
+	}
+	return nil
 }
 
-// suspendNonHumanIdentities deactivates, at the database's clock, the active
-// non-human identities of this project that which holds for, as a condition
-// on the users row aliased u with args following the project as $1, and
-// revokes their sessions. It takes the accounts in id order and returns
-// their ids. A sweep bounds the batch, and skips an account another
-// transaction holds rather than wait for it.
-func (r *pgRepository) suspendNonHumanIdentities(ctx context.Context, tx pgx.Tx, which string, sweepLimit int, args ...any) ([]string, error) {
+// suspension is a set of active non-human identities to suspend: those the
+// condition which holds for, on the users row aliased u, its states row
+// aliased t (NULL when there is none) and the clock row aliased clock, with
+// args following the project as $1. orphaned is an expression on the same
+// rows that reports an identity as orphaned rather than dormant. A sweep
+// bounds the batch, and skips an account another transaction holds rather
+// than wait for it; the kill switch takes every one, waiting in id order.
+type suspension struct {
+	which      string
+	orphaned   string
+	sweepLimit int
+	args       []any
+}
+
+// suspendNonHumanIdentities suspends, at one reading of the database's
+// clock, the identities s selects: their status, updated_at and
+// deactivated_at, and every session of theirs not revoked yet. It returns
+// the ids it suspended and, of them, those it found orphaned, each
+// ascending.
+func (r *pgRepository) suspendNonHumanIdentities(ctx context.Context, tx pgx.Tx, s suspension) (ids, orphaned []string, err error) {
 	lock := ` FOR UPDATE OF u`
-	if sweepLimit > 0 {
-		lock = fmt.Sprintf(` LIMIT %d FOR UPDATE OF u SKIP LOCKED`, sweepLimit)
+	if s.sweepLimit > 0 {
+		lock = fmt.Sprintf(` LIMIT %d FOR UPDATE OF u SKIP LOCKED`, s.sweepLimit)
 	}
-	rows, err := tx.Query(ctx, `UPDATE users x SET status='`+service.StatusDeactivated+`',updated_at_ms=`+nonHumanIdentityClock+` WHERE x.project_id=$1 AND x.id IN (
- SELECT u.id FROM users u WHERE u.project_id=$1 AND `+nonHumanIdentityActive+` AND `+which+` ORDER BY u.id`+lock+`) RETURNING x.id`, append([]any{r.projectID}, args...)...)
+	rows, err := tx.Query(ctx, `WITH clock AS MATERIALIZED (SELECT `+nonHumanIdentityClock+` AS now_ms),
+ chosen AS (SELECT u.id, (`+s.orphaned+`) AS orphaned FROM users u
+   LEFT JOIN non_human_identity_states t ON t.project_id=u.project_id AND t.identity_id=u.id, clock
+  WHERE u.project_id=$1 AND `+nonHumanIdentityActive+` AND (`+s.which+`) ORDER BY u.id`+lock+`)
+ UPDATE users x SET status='`+service.StatusDeactivated+`',updated_at_ms=clock.now_ms,deactivated_at_ms=clock.now_ms
+  FROM chosen, clock WHERE x.project_id=$1 AND x.id=chosen.id RETURNING x.id, chosen.orphaned`, append([]any{r.projectID}, s.args...)...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ids := make([]string, 0)
+	defer rows.Close()
+	ids, orphaned = make([]string, 0), make([]string, 0)
 	for rows.Next() {
 		var id string
-		if err = rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
+		var isOrphan bool
+		if err = rows.Scan(&id, &isOrphan); err != nil {
+			return nil, nil, err
 		}
 		ids = append(ids, id)
+		if isOrphan {
+			orphaned = append(orphaned, id)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, err
 	}
 	rows.Close()
-	if err = rows.Err(); err != nil || len(ids) == 0 {
-		return ids, err
+	slices.Sort(ids)
+	slices.Sort(orphaned)
+	if len(ids) == 0 {
+		return ids, orphaned, nil
 	}
 	_, err = tx.Exec(ctx, `UPDATE sessions SET revoked_at_ms=GREATEST(1,`+nonHumanIdentityClock+`) WHERE project_id=$1 AND revoked_at_ms=0 AND user_id=ANY($2)`, r.projectID, ids)
-	return ids, err
+	return ids, orphaned, err
 }
 
 func (r *pgRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string) ([]string, error) {
@@ -514,11 +599,11 @@ func (r *pgRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserI
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	which, args := `TRUE`, []any{}
+	s := suspension{which: `TRUE`, orphaned: `FALSE`}
 	if ownerUserID != "" {
-		which, args = `u.owner_user_id=$2`, []any{ownerUserID}
+		s.which, s.args = `u.owner_user_id=$2`, []any{ownerUserID}
 	}
-	ids, err := r.suspendNonHumanIdentities(ctx, tx, which, 0, args...)
+	ids, _, err := r.suspendNonHumanIdentities(ctx, tx, s)
 	if err != nil {
 		return nil, wrapPgErr(op, err)
 	}
@@ -531,20 +616,8 @@ func (r *pgRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserI
 func (r *pgRepository) SweepNonHumanIdentities(ctx context.Context, policy service.NonHumanIdentitySweepPolicy, limit int) (service.NonHumanIdentitySweep, error) {
 	const op = "SweepNonHumanIdentities"
 	var out service.NonHumanIdentitySweep
-	if limit < 1 || limit > service.MaxNonHumanIdentitySweepLimit {
+	if limit < 1 || limit > service.MaxNonHumanIdentitySweepLimit || policy.Dormant < 0 || policy.OrphanGrace < 0 {
 		return out, service.ErrInvalidArgument
-	}
-	// A session is beyond its limits once the clock passes either of them
-	// (service.NonHumanIdentitySession.Within).
-	sessionArgs := []any{r.projectID, limit}
-	beyond := `FALSE`
-	if policy.Sessions.Idle > 0 {
-		sessionArgs = append(sessionArgs, policy.Sessions.Idle.Milliseconds())
-		beyond += fmt.Sprintf(` OR n.renewed_at_ms+$%d::BIGINT<=`, len(sessionArgs)) + nonHumanIdentityClock
-	}
-	if policy.Sessions.Absolute > 0 {
-		sessionArgs = append(sessionArgs, policy.Sessions.Absolute.Milliseconds())
-		beyond += fmt.Sprintf(` OR n.created_at_ms+$%d::BIGINT<=`, len(sessionArgs)) + nonHumanIdentityClock
 	}
 	for _, statement := range []struct {
 		sql  string
@@ -552,31 +625,37 @@ func (r *pgRepository) SweepNonHumanIdentities(ctx context.Context, policy servi
 	}{
 		{`DELETE FROM non_human_identity_assertions WHERE project_id=$1 AND (identity_id,jti) IN (SELECT identity_id,jti FROM non_human_identity_assertions WHERE project_id=$1 AND expires_at_ms<=` + nonHumanIdentityClock + ` ORDER BY expires_at_ms,identity_id,jti LIMIT $2 FOR UPDATE SKIP LOCKED)`, []any{r.projectID, limit}},
 		{`DELETE FROM non_human_identity_keys WHERE project_id=$1 AND id IN (SELECT k.id FROM non_human_identity_keys k WHERE k.project_id=$1 AND ` + nonHumanIdentityKeyStops + `<` + nonHumanIdentityClock + `-$3::BIGINT ORDER BY ` + nonHumanIdentityKeyStops + `,k.id LIMIT $2 FOR UPDATE SKIP LOCKED)`, []any{r.projectID, limit, service.NonHumanIdentityKeyRetention.Milliseconds()}},
-		{`WITH gone AS (DELETE FROM non_human_identity_sessions WHERE project_id=$1 AND sid IN (
- SELECT n.sid FROM non_human_identity_sessions n LEFT JOIN sessions s ON s.project_id=n.project_id AND s.sid=n.sid
-  WHERE n.project_id=$1 AND (s.sid IS NULL OR s.revoked_at_ms<>0 OR ` + beyond + `) ORDER BY n.sid LIMIT $2 FOR UPDATE OF n SKIP LOCKED) RETURNING sid)
- DELETE FROM sessions WHERE project_id=$1 AND sid IN (SELECT sid FROM gone)`, sessionArgs},
+		{`WITH clock AS MATERIALIZED (SELECT ` + nonHumanIdentityClock + ` AS now_ms),
+ gone AS (DELETE FROM non_human_identity_sessions WHERE project_id=$1 AND sid IN (
+  SELECT n.sid FROM non_human_identity_sessions n LEFT JOIN sessions s ON s.project_id=n.project_id AND s.sid=n.sid, clock
+   WHERE n.project_id=$1 AND ` + nonHumanIdentitySessionEnded + ` ORDER BY n.sid LIMIT $2 FOR UPDATE OF n SKIP LOCKED) RETURNING sid)
+ DELETE FROM sessions WHERE project_id=$1 AND sid IN (SELECT sid FROM gone)`, []any{r.projectID, limit}},
 	} {
 		if _, err := r.pool.Exec(ctx, statement.sql, statement.args...); err != nil {
 			return out, wrapPgErr(op, err)
 		}
 	}
+	orphaned := `COALESCE(t.unowned_since_ms,0)<>0 AND t.unowned_since_ms+$2::BIGINT<=clock.now_ms`
+	// Dormant: idle since its last activity, which a reactivation also sets,
+	// or since its creation when it has none. A zero period is off.
+	which := orphaned + ` OR ($3::BIGINT>0 AND COALESCE(NULLIF(t.last_active_at_ms,0),u.created_at_ms)+$3::BIGINT<=clock.now_ms)`
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return out, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	out.Orphaned, err = r.suspendNonHumanIdentities(ctx, tx, `EXISTS (SELECT 1 FROM non_human_identity_states t WHERE t.project_id=u.project_id AND t.identity_id=u.id AND t.unowned_since_ms<>0 AND t.unowned_since_ms+$2::BIGINT<=`+nonHumanIdentityClock+`)`, limit, policy.OrphanGrace.Milliseconds())
+	ids, orphans, err := r.suspendNonHumanIdentities(ctx, tx, suspension{
+		which: which, orphaned: orphaned, sweepLimit: limit,
+		args: []any{policy.OrphanGrace.Milliseconds(), policy.Dormant.Milliseconds()},
+	})
 	if err != nil {
 		return out, wrapPgErr(op, err)
 	}
-	if policy.Dormant > 0 {
-		// Idle since the later of its last activity and the last change to
-		// its account, which is its creation for one that never signed in
-		// and its reactivation for one that was suspended.
-		out.Dormant, err = r.suspendNonHumanIdentities(ctx, tx, `GREATEST(u.updated_at_ms,u.created_at_ms,COALESCE((SELECT t.last_active_at_ms FROM non_human_identity_states t WHERE t.project_id=u.project_id AND t.identity_id=u.id),0))+$2::BIGINT<=`+nonHumanIdentityClock, limit, policy.Dormant.Milliseconds())
-		if err != nil {
-			return out, wrapPgErr(op, err)
+	out.Orphaned = orphans
+	out.Dormant = make([]string, 0, len(ids)-len(orphans))
+	for _, id := range ids {
+		if _, found := slices.BinarySearch(orphans, id); !found {
+			out.Dormant = append(out.Dormant, id)
 		}
 	}
 	return out, wrapPgErr(op, tx.Commit(ctx))

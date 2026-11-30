@@ -5821,7 +5821,8 @@ service IdentityService {
 //   alg  ES256 for an ECDSA P-256 key, the signature as R and S of 32 bytes
 //        each (RFC 7518 section 3.4), or EdDSA for an Ed25519 key
 //   kid  the key_id of the key that signs
-//   typ  nhi-assertion+jwt to sign in or renew, nhi-rotation+jwt to rotate
+//   typ  non-human-identity-assertion+jwt to sign in or renew,
+//        non-human-identity-rotation+jwt to rotate
 //
 // Its claims:
 //
@@ -5930,8 +5931,8 @@ message RevokeNonHumanIdentityKeyResponse {
 }
 
 message RotateNonHumanIdentityKeyRequest {
-  // assertion is an nhi-rotation+jwt signed with a key the identity holds
-  // now, carrying the key to add in new_key.
+  // assertion is a non-human-identity-rotation+jwt signed with a key the
+  // identity holds now, carrying the key to add in new_key.
   string assertion = 1;
 }
 
@@ -5943,7 +5944,7 @@ message RotateNonHumanIdentityKeyResponse {
 }
 
 message SignInNonHumanIdentityRequest {
-  // assertion is an nhi-assertion+jwt with no sid.
+  // assertion is a non-human-identity-assertion+jwt with no sid.
   string assertion = 1;
 }
 
@@ -5972,7 +5973,8 @@ message SignInNonHumanIdentityResponse {
 }
 
 message RenewNonHumanIdentitySessionRequest {
-  // assertion is an nhi-assertion+jwt whose sid is the session to renew.
+  // assertion is a non-human-identity-assertion+jwt whose sid is the
+  // session to renew.
   string assertion = 1;
 }
 
