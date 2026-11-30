@@ -394,6 +394,20 @@ func (r *sqliteRepository) CreateNonHumanIdentitySession(ctx context.Context, se
 	if !account {
 		return nil, notAccountOfProject(op, session.IdentityID)
 	}
+	// R2 ends a key's sessions by key id, so a session recorded under a key
+	// that is not its identity's would outlive the revocation of the key that
+	// signed it in. The write lock is held, so the key cannot change between
+	// this read and the insert.
+	var keyIdentityID string
+	err = t.QueryRow(ctx, `SELECT identity_id FROM non_human_identity_keys WHERE project_id=$1 AND id=$2`, r.projectID, session.KeyID).Scan(&keyIdentityID)
+	switch {
+	case noRows(err):
+		return nil, fmt.Errorf("sqlite: %s: key %q is not a key of this project: %w", op, session.KeyID, service.ErrNotFound)
+	case err != nil:
+		return nil, wrapErr(op, err)
+	case keyIdentityID != session.IdentityID:
+		return nil, fmt.Errorf("sqlite: %s: key %q is not a key of identity %q: %w", op, session.KeyID, session.IdentityID, service.ErrInvalidArgument)
+	}
 	stored := *session
 	stored.CreatedAtMs, stored.RenewedAtMs = nowMs, nowMs
 	stored.IdleTimeoutMs, stored.ExpiresAtMs = limits.Idle.Milliseconds(), 0

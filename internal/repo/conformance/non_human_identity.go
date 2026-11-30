@@ -1027,7 +1027,15 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 		id := e.identity()
 		key := e.addKey(id, time.Hour)
 		b := e.other("project-b")
+		// R2 ends a key's sessions by key id, so a session may only name a key
+		// of its own identity: another identity's key (even of the same
+		// project) is no argument it can take, and a key this project does not
+		// hold, one of another project's included, is not found. The sibling is
+		// made before the foreign identity, which must be no account of e's
+		// project once e has made all of its own.
+		siblingKey := e.addKey(e.identity(), time.Hour)
 		foreign := b.foreignIdentity(e)
+		foreignKey := b.addKey(foreign, time.Hour)
 		e.createSession(id, key.ID, "sid-1", limits)
 		if _, err := e.repo.CreateSession(e.ctx, &service.SessionRecord{SID: "sid-plain", UserID: id}); err != nil {
 			t.Fatalf("CreateSession: %v", err)
@@ -1046,11 +1054,14 @@ func runNonHumanSessions(t *testing.T, driver Driver) {
 			{"empty identity", service.NonHumanIdentitySession{SID: "sid-4", KeyID: key.ID}, limits, service.ErrInvalidArgument},
 			{"empty key", service.NonHumanIdentitySession{SID: "sid-5", IdentityID: id}, limits, service.ErrInvalidArgument},
 			{"negative limit", service.NonHumanIdentitySession{SID: "sid-6", IdentityID: id, KeyID: key.ID}, service.NonHumanIdentitySessionLimits{Idle: -time.Minute}, service.ErrInvalidArgument},
+			{"a key of another identity", service.NonHumanIdentitySession{SID: "sid-7", IdentityID: id, KeyID: siblingKey.ID}, limits, service.ErrInvalidArgument},
+			{"a key no identity holds", service.NonHumanIdentitySession{SID: "sid-8", IdentityID: id, KeyID: "no-such-key"}, limits, service.ErrNotFound},
+			{"a key of another project", service.NonHumanIdentitySession{SID: "sid-9", IdentityID: id, KeyID: foreignKey.ID}, limits, service.ErrNotFound},
 		} {
 			_, err := e.store.CreateNonHumanIdentitySession(e.ctx, &c.session, c.limits)
 			wantErr(t, c.name, err, c.want)
 		}
-		for _, sid := range []string{"sid-2", "sid-3", "sid-4", "sid-5", "sid-6"} {
+		for _, sid := range []string{"sid-2", "sid-3", "sid-4", "sid-5", "sid-6", "sid-7", "sid-8", "sid-9"} {
 			if record := e.sessionRecord(sid); record != nil {
 				t.Fatalf("a refused session left the record %+v", record)
 			}
