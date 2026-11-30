@@ -2,16 +2,16 @@
 import DocsLayout from "../../../layouts/DocsLayout.astro";
 ---
 
-<DocsLayout title="Agent accounts">
-  <h1>Agent accounts</h1>
+<DocsLayout title="Non-human identities">
+  <h1>Non-human identities</h1>
   <p>
-    An <strong>agent account</strong> is a non-human account that a person
+    A <strong>non-human identity</strong> is a non-human account that a human
     owns: an assistant, a bot, or an automation that acts in your applications
     under its own user id. Applications can show it, mention it and attribute
-    work to it like any other account. Identity records that it is an agent
+    work to it like any other account. Identity records that it is a non-human identity
     and who owns it, and gives it credentials of its own:
     it <a href="/identity/docs/auth/non-human-identities">signs in with a key</a>
-    and holds its own sessions, role and memberships. What an agent may do in
+    and holds its own sessions, role and memberships. What a non-human identity may do in
     your applications is decided there, not here. This page covers the account
     and its owner; the sign-in, keys and controls are on the
     <a href="/identity/docs/auth/non-human-identities">non-human identities</a>
@@ -20,20 +20,20 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 
   <h2>Turning it on</h2>
   <p>
-    Agent accounts are off until the deployment sets
-    <code>GATEWAY_AGENTS_ENABLED=true</code>, which also needs
+    Non-human identities are off until the deployment sets
+    <code>GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true</code>, which also needs
     <code>GATEWAY_REVOCATION_MODE=session</code> and
     <code>GATEWAY_JWT_ISSUER</code>. While off, every RPC on this page
     answers <code>FAILED_PRECONDITION</code>. The human sign-in refusals below
     hold either way.
   </p>
 
-  <h2>What an agent is</h2>
+  <h2>What a non-human identity is</h2>
   <ul>
     <li>
-      A user row with <code>kind</code> set to <code>USER_KIND_AGENT</code> and
-      <code>owner_user_id</code> naming its owner, an active person in the same
-      project. Every other account reports <code>USER_KIND_PERSON</code> and no
+      A user row with <code>kind</code> set to <code>USER_KIND_NON_HUMAN</code> and
+      <code>owner_user_id</code> naming its owner, an active human in the same
+      project. Every other account reports <code>USER_KIND_HUMAN</code> and no
       owner.
     </li>
     <li>
@@ -47,13 +47,13 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     <li>
       It has <strong>no human way to sign in</strong>. Password, email code,
       magic link, provider sign-in (web, native and hosted), passkey, two-step,
-      QR approval and invitations all refuse an agent with
-      <code>PERMISSION_DENIED</code>, and identity records an
-      <code>agent_sign_in_refused</code> audit entry. A credential of those
+      QR approval and invitations all refuse a non-human identity with
+      <code>PERMISSION_DENIED</code>, and identity records a
+      <code>non_human_identity_interactive_sign_in_refused</code> audit entry. A credential of those
       kinds cannot be attached to one either: passkeys, linked providers,
       phone numbers, two-step, identity verification and an admin password
       reset answer <code>FAILED_PRECONDITION</code>. Its only credentials are
-      the keys it signs in with, enrolled once by a person with authority over
+      the keys it signs in with, enrolled once by a human with authority over
       it.
     </li>
   </ul>
@@ -84,86 +84,86 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     erasure, including after account erasure, to prevent accidental recreation.
   </p>
 
-  <h2>Managing agents</h2>
+  <h2>Managing non-human identities</h2>
   <p>
-    The owner manages their agents from their own session. A project
+    The owner manages their non-human identities from their own session. A project
     <strong>admin</strong> can manage anyone's, with the same RPCs, and the
     operator reaches them through the <code>Admin*NonHumanIdentity*</code>
     calls (see <a href="/identity/docs/auth/non-human-identities#controls">controls</a>).
   </p>
   <ul>
     <li>
-      <code>CreateAgent</code>: name and avatar. The caller owns the new agent;
+      <code>CreateNonHumanIdentity</code>: name and avatar. The caller owns the new non-human identity;
       an admin may set <code>owner_user_id</code> to create one for another
-      person. Where the project's <code>non_human_identities.who_may_create</code>
-      is <code>admins</code>, only a project admin may create one. A person
+      human. Where the project's <code>non_human_identities.who_may_create</code>
+      is <code>admins</code>, only a project admin may create one. A human
       owns at most the project setting <code>non_human_identities.max_per_owner</code>
-      agents (default 25, at most 500); past that
+      non-human identities (default 25, at most 500); past that
       the call answers <code>RESOURCE_EXHAUSTED</code>. Creation is
       rate-limited per IP at the sign-up rate.
     </li>
     <li>
-      <code>ListAgents</code>: the caller's agents, or, for an admin, those of
+      <code>ListNonHumanIdentities</code>: the caller's non-human identities, or, for an admin, those of
       the account named in <code>owner_user_id</code>, including one that has
       been deleted. The list is complete: a merge can leave an owner with more
-      agents than the limit.
+      non-human identities than the limit.
     </li>
     <li>
-      <code>UpdateAgent</code>: replaces the name and avatar. The admin
-      <code>UpdateUser</code> refuses an agent
-      (<code>FAILED_PRECONDITION</code>, naming the agent controls), as do the
+      <code>UpdateNonHumanIdentity</code>: replaces the name and avatar. The admin
+      <code>UpdateUser</code> refuses a non-human identity
+      (<code>FAILED_PRECONDITION</code>, naming the non-human identity controls), as do the
       other generic account calls, and refuses it
       <code>PERMISSION_DENIED</code>, audited, when the caller is itself a
       non-human identity.
     </li>
     <li>
-      <code>TransferAgent</code>: offers the agent to another active person in
-      the project. See <a href="#transfers">Transferring an agent</a>.
+      <code>TransferNonHumanIdentity</code>: offers the non-human identity to another active human in
+      the project. See <a href="#transfers">Transferring a non-human identity</a>.
     </li>
     <li>
-      <code>DeactivateAgent</code> and <code>ReactivateAgent</code>: suspend
+      <code>DeactivateNonHumanIdentity</code> and <code>ReactivateNonHumanIdentity</code>: suspend
       and restore it. Deactivating ends its sessions. Both are idempotent.
     </li>
     <li>
-      <code>DeleteAgent</code>: erases it the way <code>DeleteUser</code>
+      <code>DeleteNonHumanIdentity</code>: erases it the way <code>DeleteUser</code>
       erases an account.
     </li>
   </ul>
   <p>
     Anyone else gets the same <code>PERMISSION_DENIED</code> whether the id
-    names an agent, a person or nothing, so the RPCs cannot be used to find
-    out which ids are agents. An agent cannot manage agents, and neither can
+    names a non-human identity, a human or nothing, so the RPCs cannot be used to find
+    out which ids are non-human identities. A non-human identity cannot manage non-human identities, and neither can
     an anonymous account.
   </p>
 
-  <h2 id="transfers">Transferring an agent</h2>
+  <h2 id="transfers">Transferring a non-human identity</h2>
   <p>
-    A transfer needs the recipient's consent. <code>TransferAgent</code>
-    records an offer: the agent's <code>pending_owner_user_id</code> names the
-    recipient, and the agent stays with its owner, usable and managed by them
+    A transfer needs the recipient's consent. <code>TransferNonHumanIdentity</code>
+    records an offer: the non-human identity's <code>pending_owner_user_id</code> names the
+    recipient, and the non-human identity stays with its owner, usable and managed by them
     as before, until the offer is answered.
   </p>
   <ul>
     <li>
-      <code>ListIncomingAgentTransfers</code>: the agents offered to the
+      <code>ListIncomingNonHumanIdentityTransfers</code>: the non-human identities offered to the
       caller and not yet answered.
     </li>
     <li>
-      <code>AcceptAgentTransfer</code>: the recipient takes ownership. The
+      <code>AcceptNonHumanIdentityTransfer</code>: the recipient takes ownership. The
       per-owner limit is checked now, not when the offer was made; past it the
       call answers <code>RESOURCE_EXHAUSTED</code> and the offer stays open.
-      The agent's sessions end, so nothing the previous owner approved for it
+      The non-human identity's sessions end, so nothing the previous owner approved for it
       carries over, and the previous owner loses it. Its enrolled keys are
       listed with <code>ListNonHumanIdentityKeys</code>, and the new owner
       revokes any it does not trust.
     </li>
     <li>
-      <code>DeclineAgentTransfer</code>: the recipient refuses; the agent
+      <code>DeclineNonHumanIdentityTransfer</code>: the recipient refuses; the non-human identity
       stays with its owner.
     </li>
     <li>
-      <code>CancelAgentTransfer</code>: the owner or a project admin withdraws
-      the offer. Cancelling when nothing is pending returns the agent
+      <code>CancelNonHumanIdentityTransfer</code>: the owner or a project admin withdraws
+      the offer. Cancelling when nothing is pending returns the non-human identity
       unchanged.
     </li>
   </ul>
@@ -172,84 +172,84 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     their behalf. A new offer replaces a pending one, and an answer applies
     only to the offer it was given for, so accepting an offer that was
     cancelled or replaced in the meantime is refused. An offer is likewise
-    written only while the agent still has the owner it was authorized
-    against, so an offer made from a stale read, after the agent changed
-    hands, is refused rather than planted on the new owner's agent. A
+    written only while the non-human identity still has the owner it was authorized
+    against, so an offer made from a stale read, after the non-human identity changed
+    hands, is refused rather than planted on the new owner's non-human identity. A
     refusal of either kind answers <code>PERMISSION_DENIED</code>: list the
-    agent again and retry. An offer stays open until it is answered,
+    non-human identity again and retry. An offer stays open until it is answered,
     cancelled or replaced, even when the recipient leaves the project; the
     owner cancels it then. When the recipient's account is merged into
     another, the offer moves to the survivor, and an offer that would leave
-    an agent offered to its own owner is dropped.
+    a non-human identity offered to its own owner is dropped.
   </p>
   <p>
-    <strong>Orphans are the one exception.</strong> An agent whose owner was
+    <strong>Orphans are the one exception.</strong> A non-human identity whose owner was
     deleted has nobody left to hand it over, so when a project admin
     transfers it the transfer takes effect at once, without an acceptance,
-    within the recipient's limit, and its sessions end. An agent whose owner
+    within the recipient's limit, and its sessions end. A non-human identity whose owner
     is suspended or scheduled for deletion is not an orphan: its owner can
     come back, so a transfer of it is an offer like any other. Adopting,
-    accepting or transferring an agent is a change that can widen its reach, so
+    accepting or transferring a non-human identity is a change that can widen its reach, so
     it follows the <a href="/identity/docs/auth/non-human-identities#reach">reach
     rule</a>.
   </p>
 
-  <h2>The owner answers for the agent; it does not run it</h2>
+  <h2>The owner answers for the non-human identity; it does not run it</h2>
   <p>
-    An agent's sessions and tokens do not depend on its owner's standing. The
+    A non-human identity's sessions and tokens do not depend on its owner's standing. The
     owner's sign-in state, email verification, identity verification and
     admission by the project's access mode do not affect them, so an owner who
-    changes a password or loses a mailbox stops nothing that runs as the agent.
+    changes a password or loses a mailbox stops nothing that runs as the non-human identity.
     Suspending, deactivating or deprovisioning the owner (by SCIM or otherwise)
-    does not suspend the agent either; to stop an owner's agents, use the
+    does not suspend the non-human identity either; to stop an owner's non-human identities, use the
     owner-scope kill switch, <code>SuspendNonHumanIdentities</code>. What the owner
-    does hold is authority over the agent: to enroll and revoke its keys, set
-    its role and networks, and transfer or delete it. An agent is usable while it
+    does hold is authority over the non-human identity: to enroll and revoke its keys, set
+    its role and networks, and transfer or delete it. A non-human identity is usable while it
     is active.
   </p>
   <p>
-    Deleting an owner does <strong>not</strong> delete their agents. They become
+    Deleting an owner does <strong>not</strong> delete their non-human identities. They become
     unowned and keep working for the project's
     <code>non_human_identities.orphan_grace_days</code> (default 7), then are
     suspended unless an admin has transferred them (with no acceptance needed,
-    see above) or deleted them; <code>ListAgents</code> with the deleted
+    see above) or deleted them; <code>ListNonHumanIdentities</code> with the deleted
     owner's id finds them. When an owner is merged into another account, their
-    agents move to the survivor. An agent itself is never merged.
+    non-human identities move to the survivor. A non-human identity itself is never merged.
   </p>
   <p>
-    Where an agent borrows a person's authority instead, through
-    <a href="/identity/docs/auth/agent-delegation">delegated access</a>, the
-    person must still hold it: every exchange checks the owner's standing.
+    Where a non-human identity borrows a human's authority instead, through
+    <a href="/identity/docs/auth/non-human-identity-delegation">delegated access</a>, the
+    human must still hold it: every exchange checks the owner's standing.
   </p>
 
   <h2>Tokens</h2>
   <p>
-    Every access token carries <code>kind</code>: <code>"agent"</code> for an
-    agent and <code>"person"</code> for a person. An application that must never
-    treat an agent as a person checks this claim, or the <code>kind</code> on the
-    <code>User</code>. An agent's token is otherwise an ordinary access token,
+    Every access token carries <code>kind</code>: <code>"agent"</code> for a
+    non-human identity and <code>"human"</code> for a human. An application that must never
+    treat a non-human identity as a human checks this claim, or the <code>kind</code> on the
+    <code>User</code>. A non-human identity's token is otherwise an ordinary access token,
     with a <code>role</code> (<code>member</code> unless an admin role is allowed
     and set).
   </p>
 
-  <h2>Where agents appear</h2>
+  <h2>Where non-human identities appear</h2>
   <ul>
     <li>
       The admin <code>ListUsers</code> lists people unless its
-      <code>kind</code> is <code>USER_KIND_FILTER_NON_HUMAN</code> (agents
+      <code>kind</code> is <code>USER_KIND_FILTER_NON_HUMAN</code> (non-human identities
       only) or <code>USER_KIND_FILTER_ALL</code> (both); <code>GetUser</code>
       returns one by id.
     </li>
     <li>
       The <a href="/identity/docs/users/directory-lookup">directory lookup</a> never returns
-      them: it resolves email addresses, and an agent has none.
+      them: it resolves email addresses, and a non-human identity has none.
     </li>
     <li>SCIM does not see them.</li>
     <li>
-      Webhook payloads for an agent carry <code>kind</code> and
+      Webhook payloads for a non-human identity carry <code>kind</code> and
       <code>owner_user_id</code>, and <code>pending_owner_user_id</code>
-      while a transfer is pending. A person's payload is unchanged.
-      <code>CreateAgent</code> sends <code>user.created</code>; offering,
+      while a transfer is pending. A human's payload is unchanged.
+      <code>CreateNonHumanIdentity</code> sends <code>user.created</code>; offering,
       accepting, declining or cancelling a transfer, renaming or reactivating
       sends <code>user.updated</code>; deactivating
       sends <code>user.deactivated</code>; deleting sends the same events as
@@ -259,24 +259,24 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 
   <h2>Audit</h2>
   <p>
-    Every change is recorded: <code>agent_created</code>,
-    <code>agent_updated</code>, <code>agent_transferred</code>,
-    <code>agent_deactivated</code>, <code>agent_reactivated</code> and
-    <code>agent_deleted</code>, with the caller as actor and the agent as
+    Every change is recorded: <code>non_human_identity_created</code>,
+    <code>non_human_identity_updated</code>, <code>non_human_identity_transferred</code>,
+    <code>non_human_identity_deactivated</code>, <code>non_human_identity_reactivated</code> and
+    <code>non_human_identity_deleted</code>, with the caller as actor and the non-human identity as
     target, and refusals as failures. A transfer is recorded in steps:
-    <code>agent_transfer_requested</code> for the offer,
-    <code>agent_transferred</code> when it is accepted (or an orphan is
-    reassigned), and <code>agent_transfer_declined</code> or
-    <code>agent_transfer_cancelled</code> when it is closed without a change
-    of owner. A <code>TransferAgent</code> refused before an offer is
+    <code>non_human_identity_transfer_requested</code> for the offer,
+    <code>non_human_identity_transferred</code> when it is accepted (or an orphan is
+    reassigned), and <code>non_human_identity_transfer_declined</code> or
+    <code>non_human_identity_transfer_cancelled</code> when it is closed without a change
+    of owner. A <code>TransferNonHumanIdentity</code> refused before an offer is
     written (an unauthorized caller, an ineligible recipient) and a refused
-    <code>AcceptAgentTransfer</code> are recorded as a failed
-    <code>agent_transferred</code>; an offer refused because the agent
+    <code>AcceptNonHumanIdentityTransfer</code> are recorded as a failed
+    <code>non_human_identity_transferred</code>; an offer refused because the non-human identity
     changed hands meanwhile is a failed
-    <code>agent_transfer_requested</code>. <code>agents_listed</code> records an
-    admin listing another person's agents (the owner as target) and a
+    <code>non_human_identity_transfer_requested</code>. <code>non_human_identities_listed</code> records an
+    admin listing another human's non-human identities (the owner as target) and a
     refused listing; listing your own is not recorded. A refused human
-    sign-in is <code>agent_sign_in_refused</code>. The events for keys, sign-in
+    sign-in is <code>non_human_identity_interactive_sign_in_refused</code>. The events for keys, sign-in
     and sessions are listed under
     <a href="/identity/docs/auth/non-human-identities#audit">non-human
     identities</a>.

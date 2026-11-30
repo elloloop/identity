@@ -250,7 +250,7 @@ reserved platform scope (no separate session table).
 
 #### `users` (User) — MODIFIED
 
-Existing auth/profile fields PLUS `project_id`. One identity per person per
+Existing auth/profile fields PLUS `project_id`. One identity per human per
 project; canonical email kept in `email` (H2). Organization linkage dropped.
 
 | Column | Type | Null | Notes |
@@ -281,7 +281,7 @@ project; canonical email kept in `email` (H2). Organization linkage dropped.
 | `deactivated_at_ms` | BIGINT | N | Default `0`. |
 | `created_at_ms` | BIGINT | N | |
 | `updated_at_ms` | BIGINT | N | |
-| `email_domain` | TEXT COLLATE "C" | Y | 0046. Stored generated column: the email's lower-cased domain, `substring(lower(email COLLATE "C") FROM '@([^@]*)$')`; `NULL` for an email with no `@`. Read by the agent-governance triggers and by 0047's membership trigger. |
+| `email_domain` | TEXT COLLATE "C" | Y | 0046. Stored generated column: the email's lower-cased domain, `substring(lower(email COLLATE "C") FROM '@([^@]*)$')`; `NULL` for an email with no `@`. Read by the non-human-identity-governance triggers and by 0047's membership trigger. |
 
 - **PK:** `id`. **Unique:** `users_project_email_uidx (project_id, lower(email))`.
 - **Indexes:** `users_project_status_idx (project_id, status)`;
@@ -363,13 +363,13 @@ punycode domain (H3) — enforced in application code on `lower(domain)`.
   `tenant_id` → `tenants(id)` ON DELETE CASCADE.
 - **Triggers (0046):** a row that is, or becomes, verified changing `status`,
   `tenant_id` or `domain`, inserted verified or deleted while verified, revokes
-  the agent grants of the members of the tenants involved and of
+  the non-human identity grants of the members of the tenants involved and of
   the accounts on the domains involved. `tenants` has the same trigger on a
   change of `status` or `primary_domain`. Other writes revoke nothing. Both
-  call `invalidate_agent_oauth_governed`, which collects the governed users
+  call `invalidate_non_human_identity_delegation_governed`, which collects the governed users
   once — the tenants' members, and the accounts on the domains through
-  `agent_oauth_domain_users` and `users_project_email_domain_idx`, read only
-  when a domain is involved — and revokes their agents.
+  `non_human_identity_delegation_domain_users` and `users_project_email_domain_idx`, read only
+  when a domain is involved — and revokes their non-human identities.
 
 #### `domain_attempts` (per-tenant domain-attempt history) — 0046
 
@@ -437,9 +437,9 @@ when no row exists, and only against a VERIFIED domain of a CLAIMED tenant.
 
 #### `tenant_member_removals` — NEW (0052)
 
-One row per person a tenant owner or admin removed (`RemoveTenantMember`),
+One row per human a tenant owner or admin removed (`RemoveTenantMember`),
 written in the transaction that deletes the membership. While it stands,
-neither `JoinTenantByDomain` nor auto-formation makes the person a member of
+neither `JoinTenantByDomain` nor auto-formation makes the human a member of
 the tenant. A membership written from any source but `domain` (an accepted
 invitation, an operator's grant or recovery) deletes it. Joins, grants and
 removals of one `(project, tenant, user)` serialise on a transaction-scoped
@@ -531,7 +531,7 @@ tenant.
 
 | Today (entity / table) | Action | Target | Rationale |
 |---|---|---|---|
-| `users` | **MODIFY** | add `project_id`; uniqueness → `(project_id, lower(email))`; drop org linkage | One identity per person per project; canonical email stays in `email` (H2). |
+| `users` | **MODIFY** | add `project_id`; uniqueness → `(project_id, lower(email))`; drop org linkage | One identity per human per project; canonical email stays in `email` (H2). |
 | `refresh_tokens` | **MODIFY** | `tenant_id`→`project_id`; re-scope uniqueness | Per-project isolation. |
 | `sessions` | **MODIFY** | `tenant_id`→`project_id`; re-scope uniqueness | Platform-admin sessions reuse this in the reserved platform scope. |
 | `password_reset_tokens` | **MODIFY** | `tenant_id`→`project_id` | |

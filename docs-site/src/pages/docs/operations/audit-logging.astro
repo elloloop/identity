@@ -81,8 +81,8 @@ const eventTypes = auditEvents as string[];
     <code>actor_user_id</code> is who acted: an account id, a project
     credential as <code>credential:&lt;id&gt;</code>, or the system as
     <code>system:&lt;source&gt;</code>. SCIM provisioning is
-    <code>system:scim</code>. <code>system:agent_authority</code> is the
-    database ending agent grants because a project's settings
+    <code>system:scim</code>. <code>system:non_human_identity_delegation_authority</code> is the
+    database ending non-human identity grants because a project's settings
     or login policy changed; it cannot tell who wrote the change, so the
     operator's own write is in <code>project_config_updated</code> or
     <code>login_policy_upserted</code>, and the grant's owner is

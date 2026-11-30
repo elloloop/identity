@@ -2,6 +2,147 @@
 
 ## Next — v6.0.0: non-human identities sign in by themselves
 
+### Renamed: agent becomes non-human identity and person becomes human, in the API, the configuration and the stored data (migrations `0082_rename_agents_to_non_human_identities` and `0083_validate_non_human_identity_kind`, schema 83; SQLite `0040`; **breaking for every deployment: the upgrade is not rolling, an access token issued before it that carries `kind: agent` is refused, the two `kind` values change in tokens, events and webhooks, and nine configuration variables are renamed**)
+
+This release names the two kinds of account for what they are: a **human**
+and a **non-human identity**. v5 said person and agent. The rename is
+complete and carries nothing forward: no alias for an old name, no
+translation of an old name on the wire. The notes of this release that name
+an RPC, a field, an event or a variable in the v5 form describe what changed
+in that surface; read them through the table below.
+
+#### Before you upgrade
+
+1. **Stop every v5 replica before you migrate; the upgrade is not
+   rolling.** The migration replaces the stored kind. A v5 replica that is
+   still running afterwards writes `person`, which the new check refuses, and
+   reads a non-human identity as a human. There is no window in which both
+   versions are safe.
+2. **Expect every non-human identity's token to be refused once.** An
+   access token issued before the upgrade that carries `kind: agent` is
+   refused, and so is one with any other `kind` the server does not know; a
+   human's token without `kind` is still read as a human's. A non-human
+   identity signs in again with a new assertion (it has no refresh token), so
+   a client that signs in only at start must do so again. A delegated access
+   token issued before the upgrade is refused for the rest of its short life;
+   the grant and its refresh token are untouched, so the client's next
+   refresh mints a token that is accepted.
+3. **Rename the variables** (the server refuses to start while a v5 name is
+   set, and the message names its replacement):
+
+   | v5 | v6 |
+   | --- | --- |
+   | `GATEWAY_AGENTS_ENABLED` | `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED` |
+   | `GATEWAY_AGENT_OAUTH_ENABLED` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED` |
+   | `GATEWAY_AGENT_OAUTH_ACCESS_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_CONSENT_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS` |
+   | `GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` |
+   | `GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP` |
+   | `GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP` | `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP` |
+
+   `GATEWAY_AGENTS_MAX_PER_OWNER` has no replacement here; the cap is the
+   project setting `non_human_identities.max_per_owner` (see above). The
+   `/oauth/*` paths are unchanged.
+4. **Update what reads a token's `kind`, a webhook's or an event's.** The
+   values are `human` and `non_human`; they were `person` and `agent`. Every
+   access token carries the claim. A verifier that checks for `agent` must
+   check for `non_human`.
+5. **Regenerate clients and update callers** for the renamed calls and fields
+   in the table below. The wire changes: a client built against v5 does not
+   call the renamed procedures, and the enum numbers it sends are unchanged
+   (`USER_KIND_HUMAN` is 1 and `USER_KIND_NON_HUMAN` is 2, as `PERSON` and
+   `AGENT` were).
+6. **Point links to the hosted consent page at its new path**,
+   `/auth/non-human-identity-consent`. The authorization-server paths under
+   `/oauth/` are unchanged.
+7. Apply the migrations and roll out the server.
+
+#### What was renamed
+
+| Surface | v5 | v6 |
+| --- | --- | --- |
+| Account kind (`UserKind`, stored, tokens, events) | `USER_KIND_PERSON`, `person`, `USER_KIND_AGENT`, `agent` | `USER_KIND_HUMAN`, `human`, `USER_KIND_NON_HUMAN`, `non_human` |
+| Identity of an account in a request or message | `agent_user_id`, `agent_user_ids`, `agent_id` | `non_human_identity_id`, `non_human_identity_ids` |
+| RPCs | `CreateAgent`, `UpdateAgent`, `DeactivateAgent`, `ReactivateAgent`, `DeleteAgent`, `ListAgents`, `TransferAgent`, `AcceptAgentTransfer`, `DeclineAgentTransfer`, `CancelAgentTransfer`, `ListIncomingAgentTransfers` | `CreateNonHumanIdentity`, `UpdateNonHumanIdentity`, `DeactivateNonHumanIdentity`, `ReactivateNonHumanIdentity`, `DeleteNonHumanIdentity`, `ListNonHumanIdentities`, `TransferNonHumanIdentity`, `AcceptNonHumanIdentityTransfer`, `DeclineNonHumanIdentityTransfer`, `CancelNonHumanIdentityTransfer`, `ListIncomingNonHumanIdentityTransfers` |
+| Delegated access (ADR-0016) | `GetAgentAuthorization`, `DecideAgentAuthorization`, `ListAgentDelegations`, `RevokeAgentDelegation`, `AgentDelegation` | `GetNonHumanIdentityAuthorization`, `DecideNonHumanIdentityAuthorization`, `ListNonHumanIdentityDelegations`, `RevokeNonHumanIdentityDelegation`, `NonHumanIdentityDelegation` |
+| Fields | `include_agents`, `agents`, `all_agents`, `agent_offset`, `next_agent_offset`, `agent_public_key`, `excluded_agent_user_ids`, `agents_left_deactivated` | `include_non_human_identities`, `non_human_identities`, `all_non_human_identities`, `non_human_identity_offset`, `next_non_human_identity_offset`, `non_human_identity_public_key`, `excluded_non_human_identity_ids`, `non_human_identities_left_deactivated` |
+| Audit event types written from now on | `agent_created`, `agent_updated`, `agent_deactivated`, `agent_reactivated`, `agent_deleted`, `agent_transferred` and `agent_transfer_*`, `agents_listed`, `agent_oauth_consent`, `agent_oauth_issued`, `agent_oauth_revoked`, `agent_sign_in_refused` | `non_human_identity_created`, `…_updated`, `…_deactivated`, `…_reactivated`, `…_deleted`, `…_transferred` and `…_transfer_*`, `non_human_identities_listed`, `non_human_identity_delegation_consent`, `…_delegation_issued`, `…_delegation_revoked`, `non_human_identity_interactive_sign_in_refused` |
+| Hosted consent page | `/auth/agent-consent` | `/auth/non-human-identity-consent` |
+
+`owner_user_id` and `pending_owner_user_id` keep their names: an owner is a
+human, and the word is not retired. The Go API follows the same renames
+(`AgentOAuth…` becomes `NonHumanIdentityDelegation…`, `Agent…` becomes
+`NonHumanIdentity…`, `UserKindPerson` and `UserKindAgent` become
+`UserKindHuman` and `UserKindNonHuman`); recompile and let the compiler
+list what to change. Unchanged on purpose: the HTTP `User-Agent` header and
+its columns, and the creation-receipt fingerprint, whose hashed tag is part
+of every stored receipt.
+
+#### What changes in the data
+
+- **`users.kind` is replaced, not updated.** A new column defaulting to
+  `human` is added (a catalog change, no row written), the non-human rows
+  are found through `users_project_owner_idx` and set to `non_human`, and
+  the old column is dropped. An in-place `UPDATE` would rewrite every row of
+  `users` and every index entry, and would fire the triggers below for each
+  identity.
+- **A relabel is not a change of authority.** The triggers that revoke a
+  delegated grant when its human's password, email, status or standing
+  changes, and that invalidate a creation receipt, used to watch `kind`.
+  Postgres refuses to drop a column a trigger names, so both are re-created
+  under their new names without it. They lose nothing: the check
+  `users_non_human_identity_owner_check` ties `kind` to `owner_user_id`, which
+  they still watch. Nothing is dropped with `CASCADE`. Grants made before the
+  upgrade are live after it, with no revision change.
+- **Renamed in the database:** the tables `non_human_identity_authorizations`,
+  `non_human_identity_creation_receipts` and
+  `non_human_identity_delegation_refresh_tokens`, their `agent_id` column
+  (now `non_human_identity_id`), constraints, indexes and policies; fourteen
+  functions and fourteen triggers. The three checks on `users.kind`,
+  `owner_user_id` and `pending_owner_user_id` and the partial index of
+  `users` are re-created for the new column.
+- **The stored grants' JSON key `AgentID` becomes `NonHumanIdentityID`**, in
+  `non_human_identity_authorizations.data_json`, one project at a time under
+  row-level security. Without it every stored grant would read back with no
+  identity.
+- **Audit rows are history.** `audit_events` keeps the event types and the
+  actor (`system:agent_authority`) it was written with; only new events carry
+  the new names. A query over both must name both until the old rows age out
+  of retention.
+- **Locks.** `0082` holds `ACCESS EXCLUSIVE` on `users` and on the three
+  renamed tables until it commits, and rewrites only the non-human rows. The
+  re-created checks are added `NOT VALID`; `0083` builds the new partial index
+  and validates them, in its own transaction, so the scan does not run under
+  `0082`'s locks. Both set `lock_timeout` to ten seconds. After a timeout or
+  any failure, `0082` rolls back and leaves version 82 dirty: run
+  `identity migrate force 81`, then `identity migrate`; for `0083`, force 82.
+- **SQLite** `0040` does the same in one transaction; it replaces `kind`,
+  `owner_user_id` and `pending_owner_user_id` together, as SQLite cannot alter
+  a check, and recreates the indexes and triggers. Its rollback restores the
+  v5 names and values.
+- **Rollback.** Both Postgres migrations and the SQLite one have down
+  migrations that put the v5 names and values back. Roll the server back
+  first, and do not run v5 against a v6 schema.
+
+#### Added: the re-sign-in window of delegated access is a project setting
+
+A human approving delegated access had to have signed in within a fixed five
+minutes. The window is now the project setting
+`non_human_identities.delegation_reauth_max_age_seconds`: default 300, from
+60 to 900. The default is the old window, so no project changes behaviour
+until it sets one. The setting is separate from
+`enrollment_reauth_max_age_seconds`, which bounds adding a key. The fixed window
+is gone from the code; no variable replaces it.
+
+#### Changed: the boot refusal of a removed variable
+
+A removed variable that is still set stops the server, as before, and the
+message now names the release and, where there is one, its replacement:
+`GATEWAY_AGENTS_ENABLED (removed in v6.0.0; use
+GATEWAY_NON_HUMAN_IDENTITIES_ENABLED)`.
+
+
 ### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_AGENTS_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
 
 A non-human identity (an agent account) holds its own keys, ES256 or EdDSA,

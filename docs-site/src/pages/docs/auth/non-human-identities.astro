@@ -3,25 +3,25 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 ---
 <DocsLayout title="Non-human identities">
 <h1>Non-human identities</h1>
-<p>A non-human identity is an account that is not a person's: a service, a job,
+<p>A non-human identity is an account that is not a human's: a service, a job,
 an assistant or an automation. Since v6.0.0 it signs in <strong>by itself</strong>,
 with a key of its own, and from then on it is an identity like any other. It has
 its own sessions, status, project role and tenant and group memberships, under
-the same controls as a human, with guardrails of its own. A person approves it
+the same controls as a human, with guardrails of its own. A human approves it
 once, when its key is added. Nothing it holds is derived from its owner's
 sign-in. The design is recorded in
 <a href="https://github.com/elloloop/identity/blob/main/docs/adr/0025-non-human-identities.md">ADR-0025</a>,
 and the threats it answers, each mapped to its tests, in the
 <a href="https://github.com/elloloop/identity/blob/main/docs/security/non-human-identities-threat-model.md">threat model</a>.</p>
 <p>This page covers an identity that acts <em>as itself</em>. An identity that acts
-<em>for a person</em>, with that person's consent, is
-<a href="/identity/docs/auth/agent-delegation">delegated access</a>. The account
+<em>for a human</em>, with that human's consent, is
+<a href="/identity/docs/auth/non-human-identity-delegation">delegated access</a>. The account
 itself (its owner, transfers and lifecycle) is described under
-<a href="/identity/docs/users/agent-accounts">agent accounts</a>.</p>
+<a href="/identity/docs/users/non-human-identities">non-human identities</a>.</p>
 
 <h2>Turning it on</h2>
 <p>Non-human identities are off until the deployment sets
-<code>GATEWAY_AGENTS_ENABLED=true</code>. The feature requires
+<code>GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true</code>. The feature requires
 <code>GATEWAY_REVOCATION_MODE=session</code>, because only there is a session, and
 the second factor proved on it, read from the store, and a
 <code>GATEWAY_JWT_ISSUER</code>, because the assertion's audience is built from the
@@ -33,15 +33,15 @@ refuses to start. The cap is the project setting
 
 <h2>What an identity is</h2>
 <ul>
-<li>A user row with <code>kind</code> <code>USER_KIND_AGENT</code> (a person is
-<code>USER_KIND_PERSON</code>), an owner (a person of the same project), a display
+<li>A user row with <code>kind</code> <code>USER_KIND_NON_HUMAN</code> (a human is
+<code>USER_KIND_HUMAN</code>), an owner (a human of the same project), a display
 name, an avatar, a status, a project role (<code>member</code> by default) and
 tenant and group memberships.</li>
 <li>It has no email, phone, password, passkey, social or SAML link, second factor
-or username. Every sign-in method a person has keeps refusing it.</li>
-<li>Every access token carries <code>kind</code>: <code>person</code> or
-<code>agent</code>. An application that means to treat the two differently checks
-it. A non-human identity's own tokens are of the same profile as a person's, pass
+or username. Every sign-in method a human has keeps refusing it.</li>
+<li>Every access token carries <code>kind</code>: <code>human</code> or
+<code>non_human</code>. An application that means to treat the two differently checks
+it. A non-human identity's own tokens are of the same profile as a human's, pass
 the same verifier and say nothing about who owns it.</li>
 </ul>
 
@@ -51,7 +51,7 @@ the same verifier and say nothing about who owns it.</li>
 half, as its DER SubjectPublicKeyInfo, in one canonical encoding. The private key
 never leaves the identity's runtime. There is no password and no shared secret, so
 nothing Identity stores can sign in.</li>
-<li>A key has an id, a name a person chose, an algorithm, a SHA-256 fingerprint,
+<li>A key has an id, a name a human chose, an algorithm, a SHA-256 fingerprint,
 who added it and when, when it expires, when it was last used, and when and why it
 was revoked.</li>
 <li>An identity has at most <strong>two keys that work</strong>: the one in use and,
@@ -72,7 +72,7 @@ needs all of:</p>
 (default 300);</li>
 <li>a session the store still holds, read from the store and not from a replica's
 cache;</li>
-<li>a second factor proved on that session; a person with no second factor cannot
+<li>a second factor proved on that session; a human with no second factor cannot
 enroll a key;</li>
 <li>no recovery hold on the session.</li>
 </ul>
@@ -84,7 +84,7 @@ project's limits is <code>INVALID_ARGUMENT</code>. An identity that already has 
 working keys, or is not active, is <code>FAILED_PRECONDITION</code>. The call is
 audited, and the owner is emailed when someone else made it.</p>
 <p>Generate the key in the identity's runtime and hand only the public half to the
-person who enrolls it. A runnable runtime is in
+human who enrolls it. A runnable runtime is in
 <code>examples/non-human-identity</code>: it generates a key, signs in, renews and
 rotates.</p>
 
@@ -128,7 +128,7 @@ credential to steal.</p>
 
 <h2 id="sessions">Sessions and sign-out</h2>
 <ul>
-<li>A person's session is its refresh token. A non-human identity has none, so its
+<li>A human's session is its refresh token. A non-human identity has none, so its
 session is a record of its own, keyed by the <code>sid</code> its access tokens
 carry.</li>
 <li>It lives under the session policy in force when it opens: an idle timeout after
@@ -167,11 +167,11 @@ rotated in the last 24 hours, or it already has two keys.</p>
 that acts on one goes through it.</p>
 <ul>
 <li><strong>Its owner, a project admin and the operator</strong> may do to it
-everything a project admin can do to a person: get, list, update, deactivate,
+everything a project admin can do to a human: get, list, update, deactivate,
 reactivate, delete, set its role, list and revoke its sessions, list, add and revoke
 its keys, confine it to networks (<code>SetNonHumanIdentityAllowedNetworks</code>),
 and transfer it. Anyone else gets the same <code>PERMISSION_DENIED</code> whether the
-id names a non-human identity, a person or nothing.</li>
+id names a non-human identity, a human or nothing.</li>
 <li><strong>The operator</strong> reaches the same controls through
 <code>Admin*NonHumanIdentity*</code> calls that name the project
 (<code>AdminCreateNonHumanIdentity</code>, <code>AdminListNonHumanIdentities</code>,
@@ -188,7 +188,7 @@ secret or a platform admin's token, run the same method through the same chokepo
 and are recorded with the platform admin, or "operator", as actor. A platform
 admin's key enrollment also needs a recent sign-in.</li>
 <li><strong>A tenant's owner or admin</strong> has over a member that is a non-human
-identity the tenant-level controls they have over a person: suspend, restore,
+identity the tenant-level controls they have over a human: suspend, restore,
 remove, set its tenant role. They add it to the tenant by its id
 (<code>AddNonHumanIdentityTenantMember</code>); there is no invitation, since it has
 no mailbox.</li>
@@ -200,7 +200,7 @@ session does; reading does not.</li>
 </ul>
 <p>A non-human identity has authority over no other. It creates none, owns none,
 accepts no transfer, adds and revokes no key but by rotating its own, and is never a
-platform admin. As a tenant's owner or admin it acts on person members as a person
+platform admin. As a tenant's owner or admin it acts on human members as a human
 admin does, but on no non-human identity, and it never moves the tenant's
 ownership.</p>
 
@@ -254,19 +254,19 @@ the call and nothing of the request.</p>
 <code>ReactivateUser</code>, <code>DeleteUser</code>, <code>UpdateUser</code>,
 <code>SetUserQuota</code>) on a non-human identity answer
 <code>FAILED_PRECONDITION</code> and point to the identity's own controls
-(<code>DeactivateAgent</code>, <code>ReactivateAgent</code>, <code>DeleteAgent</code>,
-<code>UpdateAgent</code>, <code>SetNonHumanIdentityRole</code>), so every change to
+(<code>DeactivateNonHumanIdentity</code>, <code>ReactivateNonHumanIdentity</code>, <code>DeleteNonHumanIdentity</code>,
+<code>UpdateNonHumanIdentity</code>, <code>SetNonHumanIdentityRole</code>), so every change to
 an identity goes through the reach rule, its audit events and its owner's
 notice.</p>
 <p>No merge involves a non-human identity. <code>MergeUsers</code> refuses one on
 either side, whoever asks, with <code>FAILED_PRECONDITION</code> and a failed
 <code>account.merged</code> event whose reason is <code>non_human_identity</code>,
 and refuses a non-human caller with <code>PERMISSION_DENIED</code>. Merging two
-people moves the retired person's identities to the survivor and changes nothing
+people moves the retired human's identities to the survivor and changes nothing
 else about them. <code>UpdateUser</code> never sets an identity's role, and the
-role it sets on a person is <code>admin</code>, <code>member</code> or
+role it sets on a human is <code>admin</code>, <code>member</code> or
 <code>guest</code>, never above the caller's own.</p>
-<p>So a person's own calls that would attach a sign-in method or an address to it, or
+<p>So a human's own calls that would attach a sign-in method or an address to it, or
 change or end the account, such as <code>ChangePassword</code>,
 <code>RequestEmailChange</code>, passkey registration, phone verification,
 <code>DeleteMyAccount</code>, <code>UpdateProfile</code>, <code>LinkIdentity</code>,
@@ -283,8 +283,8 @@ owner's sign-in state, email verification, identity verification and admission b
 the project's access mode do not affect the identity's sessions. Changing a password
 or losing a mailbox stops nothing that runs in the identity's own name. The checks
 that derive standing from an owner remain only on the
-<a href="/identity/docs/auth/agent-delegation">delegated path</a>, where the identity
-borrows a person's authority and the person must still have it.</p>
+<a href="/identity/docs/auth/non-human-identity-delegation">delegated path</a>, where the identity
+borrows a human's authority and the human must still have it.</p>
 <ul>
 <li>Suspending the owner does not suspend the identity. The kill switch does, when
 asked.</li>
@@ -301,7 +301,7 @@ sessions, at one of three scopes:</p>
 <ul>
 <li><strong>project</strong>: every non-human identity of the project (a project admin
 or the operator);</li>
-<li><strong>owner</strong>: every identity one person owns (that person, a project
+<li><strong>owner</strong>: every identity one human owns (that human, a project
 admin or the operator);</li>
 <li><strong>tenant</strong>: the identities' membership of one tenant, not the
 identities (an owner or admin of the tenant, a project admin or the operator).</li>
@@ -330,6 +330,7 @@ grant.</p>
 <tr><td><code>self_rotation</code></td><td>true</td><td></td></tr>
 <tr><td><code>rotation_overlap_hours</code></td><td>24</td><td>1 to 168</td></tr>
 <tr><td><code>enrollment_reauth_max_age_seconds</code></td><td>300</td><td>60 to 900</td></tr>
+<tr><td><code>delegation_reauth_max_age_seconds</code></td><td>300</td><td>60 to 900</td></tr>
 <tr><td><code>access_token_seconds</code></td><td>300</td><td>60 to 900</td></tr>
 <tr><td><code>dormant_suspend_days</code></td><td>90</td><td>0 (off), or 7 to 365</td></tr>
 <tr><td><code>orphan_grace_days</code></td><td>7</td><td>0 to 90</td></tr>
@@ -361,7 +362,7 @@ and <code>tenant_admin_refused</code>.</p>
 <a href="https://github.com/elloloop/identity/blob/main/docs/security/non-human-identities-threat-model.md">threat model</a> maps each threat to the tests that cover it.</p>
 <ol>
 <li><strong>G1.</strong> Keys only, ES256 and EdDSA; only public keys stored.</li>
-<li><strong>G2.</strong> Enrollment needs a person with authority, a recent sign-in, a
+<li><strong>G2.</strong> Enrollment needs a human with authority, a recent sign-in, a
 second factor and a live session, or the operator; it is audited and the owner is
 emailed.</li>
 <li><strong>G3.</strong> Sign-in is a single-use signed assertion: 60 seconds, bound to
@@ -386,7 +387,7 @@ every new call.</li>
 </ol>
 
 <h2 id="upgrading">Upgrading from v5</h2>
-<p>v6.0.0 is a breaking release and keeps no second way. Agent machines and the keys a
+<p>v6.0.0 is a breaking release and keeps no second way. The registered machines and the keys a
 provisioning service registered are removed, with their calls, settings and tables;
 a migration revokes and drops what they held, and the accounts survive without keys.
 Each service that signed in through either must enroll a key of its own and sign in

@@ -6,7 +6,7 @@ Accepted (2026-11-30), for v6.0.0.
 
 It supersedes:
 
-- [ADR-0014](./0014-agent-accounts.md) where that says an account that is
+- [ADR-0014](./0014-non-human-identities.md) where that says an account that is
   not a human's has no sign-in method and takes its standing from its owner.
   The account, its owner and the transfer of ownership stand.
 - [ADR-0017](./0017-durable-agent-machine-access.md), whole. Agent machines
@@ -14,7 +14,7 @@ It supersedes:
 - [ADR-0024](./0024-non-human-identity-keys.md), whole. Keys registered by a
   provisioning service are removed.
 
-It renames what [ADR-0016](./0016-delegated-agent-oauth.md) describes and
+It renames what [ADR-0016](./0016-delegated-non-human-identity-oauth.md) describes and
 leaves it standing: a non-human identity acting *for* a human, with that
 human's consent, under that human's session.
 
@@ -308,10 +308,17 @@ closed and described by the settings catalog:
 | `self_rotation` | true | |
 | `rotation_overlap_hours` | 24 | 1–168 |
 | `enrollment_reauth_max_age_seconds` | 300 | 60–900 |
+| `delegation_reauth_max_age_seconds` | 300 | 60–900 |
 | `access_token_seconds` | 300 | 60–900 |
 | `dormant_suspend_days` | 90 | 0 (off), or 7–365 |
 | `orphan_grace_days` | 7 | 0–90 |
 | `allow_admin_roles` | false | |
+
+`enrollment_reauth_max_age_seconds` bounds how recently a human signed in to
+add a key; `delegation_reauth_max_age_seconds` bounds it for approving
+delegated access (ADR-0016), whose fixed five minutes it replaces. The two
+govern different acts and change for different reasons, so they are two
+settings.
 
 Per identity, `allowed_networks`: up to 32 CIDRs, none meaning any, matched
 against the client address the server already resolves through its trusted
@@ -357,7 +364,7 @@ holds, or take rows in one order, and so cannot deadlock.
 
 v6.0.0 is a breaking release and keeps no second way.
 
-- Agent machines: the calls, the engine and agent keys, their delegations,
+- Agent machines: the calls, the engine and non-human identity keys, their delegations,
   introspection, tables, settings and documentation.
 - Keys registered by a provisioning service: approvals, the provisioner
   credential kind, labels and external ids, challenges, revoked external ids
@@ -365,6 +372,21 @@ v6.0.0 is a breaking release and keeps no second way.
 
 A migration revokes what these held and drops it. The accounts survive,
 without keys, and enroll one after the upgrade.
+
+### 14. Names
+
+v6.0.0 also renames what v5 called a person and an agent: the kinds are
+`human` and `non_human`, an account of the second kind is a non-human
+identity, and the delegated access of ADR-0016 is non-human identity
+delegation. The rename covers the wire (messages, fields, calls), the
+configuration, the audit events, the tokens and events, and the stored data,
+in one release with no alias for an old name; the numbers of the enum are
+unchanged. The stored kind is replaced, not updated, and the triggers that
+revoke a delegated grant stop watching it, because the owner column the kind
+is checked against already carries every change of authority: a relabel
+revokes nothing. Audit rows keep the names they were written with. The
+upgrade is not rolling, and a token issued with `kind: agent` is refused.
+`docs/UPGRADE.md` has the mapping.
 
 ## Consequences
 

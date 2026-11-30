@@ -230,15 +230,15 @@ that holds a human credential.
 
 | # | Path | Tests | Status |
 |---|---|---|---|
-| K1 | Password, username and password | `TestAgentSignIn_Password`, `TestAgentSignIn_UsernamePassword` | holds |
-| K2 | Social: OAuth, native OAuth, hosted OAuth | `TestAgentSignIn_OAuth`, `TestAgentSignIn_NativeOAuth`, `TestAgentSignIn_HostedOAuth` | holds |
-| K3 | Email code, magic link | `TestAgentSignIn_EmailCode`, `TestAgentSignIn_MagicLink` | holds |
-| K4 | Passkey, TOTP, QR, invitation | `TestAgentSignIn_Passkey`, `TestAgentSignIn_Totp`, `TestAgentSignIn_QR`, `TestAgentSignIn_Invitation` | holds |
+| K1 | Password, username and password | `TestNonHumanIdentitySignIn_Password`, `TestNonHumanIdentitySignIn_UsernamePassword` | holds |
+| K2 | Social: OAuth, native OAuth, hosted OAuth | `TestNonHumanIdentitySignIn_OAuth`, `TestNonHumanIdentitySignIn_NativeOAuth`, `TestNonHumanIdentitySignIn_HostedOAuth` | holds |
+| K3 | Email code, magic link | `TestNonHumanIdentitySignIn_EmailCode`, `TestNonHumanIdentitySignIn_MagicLink` | holds |
+| K4 | Passkey, TOTP, QR, invitation | `TestNonHumanIdentitySignIn_Passkey`, `TestNonHumanIdentitySignIn_Totp`, `TestNonHumanIdentitySignIn_QR`, `TestNonHumanIdentitySignIn_Invitation` | holds |
 | K5 | Recovery email | `TestNonHumanIdentity_RecoveryEmailDoesNotSignIn` | holds |
 | K6 | A human refresh token | `TestNonHumanIdentity_HumanRefreshTokenDoesNotRenew` | finding (fixed upstream) |
 | K7 | A password reset that would set a password | `TestNonHumanIdentity_PasswordResetSetsNoPassword` | finding (fixed upstream) |
-| K8 | Attaching a passkey, social link, phone, TOTP or identity verification | `TestAgentCredentialAttach_Refused` | holds |
-| K9 | SCIM: addressing or deprovisioning by id; the directory lookup | `TestRepoSCIMStore_AgentsHiddenAndCutOff`, `TestDirectory_NeverReturnsAgents` | holds |
+| K8 | Attaching a passkey, social link, phone, TOTP or identity verification | `TestNonHumanIdentityCredentialAttach_Refused` | holds |
+| K9 | SCIM: addressing or deprovisioning by id; the directory lookup | `TestRepoSCIMStore_NonHumanIdentitiesHiddenAndCutOff`, `TestDirectory_NeverReturnsNonHumanIdentities` | holds |
 | K10 | SAML | Identity serves SAML IdP metadata only and has no SAML sign-in, so nothing can sign in this way. | n/a |
 
 ### L. Abuse, network and disclosure
@@ -271,7 +271,7 @@ that holds a human credential.
 
 | # | Attack | Defence | Tests | Status |
 |---|---|---|---|---|
-| N1 | Calling an agent-machine RPC or the v5 key service | They are gone (404) | `TestRemovedSurfaces_AreGone` | awaiting |
+| N1 | Calling a machine-registration RPC or the v5 key service | They are gone (404) | `TestRemovedSurfaces_AreGone` | awaiting |
 | N2 | Booting with a removed variable and running without the setting it named | Boot refuses, naming the replacement | `TestRemovedEnvironmentVariables_RefuseBoot` | awaiting |
 | N3 | A relabel of `users.kind` revoking every delegated grant, or dropping the triggers that revoke them | The relabel leaves the triggers firing and the grants live | `TestDelegatedGrantsEndWithTheirHumansAuthority` | awaiting (step D) |
 

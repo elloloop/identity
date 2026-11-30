@@ -5,7 +5,7 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 <DocsLayout title="Merging accounts">
   <h1>Merging accounts</h1>
   <p>
-    A person can end up with two accounts in one project. One example is a
+    A human can end up with two accounts in one project. One example is a
     Gmail sign-up (with the address <code>bob-at-gmail.com@accounts.example.com</code>)
     alongside a username account <code>bob</code> (<code>bob@accounts.example.com</code>).
     A merge joins them under one account <strong>without deleting
@@ -24,7 +24,7 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
       stays.
     </li>
     <li>
-      Everything that lets the person sign in the way they did moves to the
+      Everything that lets the human sign in the way they did moves to the
       survivor, in one transaction:
       <ul>
         <li>the retired account's <strong>linked providers</strong> (Google, Apple, …), always;</li>
@@ -69,7 +69,7 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
   <h2>Who can merge</h2>
   <ul>
     <li>
-      <strong>The person</strong>, with <code>MergeAccounts</code> called from the
+      <strong>The human</strong>, with <code>MergeAccounts</code> called from the
       survivor's session, with the client assurance a password sign-in needs.
       The session must come from a <strong>recent sign-in</strong>: within
       <code>GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS</code> (default 300,
@@ -81,10 +81,10 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
       clock, so a token refreshed from a recent sign-in passes and one refreshed
       from an older sign-in does not. A session opened by a QR handoff, an
       anonymous sign-in or a password just added to an anonymous account has
-      no sign-in at all: sign the person in on that device with one of their
+      no sign-in at all: sign the human in on that device with one of their
       credentials. An older session gets
       <code>FAILED_PRECONDITION</code> with
-      <code>reauthentication_required</code>: sign the person in again, then
+      <code>reauthentication_required</code>: sign the human in again, then
       retry. A long-lived session therefore cannot pull another account's
       credentials onto the survivor, and a stolen one can only inside that
       window after the sign-in. The survivor is checked first,
@@ -155,12 +155,12 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     active accounts of one Gmail mailbox when both have a verified email,
     neither is managed by an identity provider and exactly one is linked to a
     sign-in provider (such as Google), keeping that one. Its merges follow
-    every rule on this page, are audited, notify the person and emit
+    every rule on this page, are audited, notify the human and emit
     <code>user.merged</code>, which the run delivers before it exits.
     Anything else is reported with the reason and left for
     <code>MergeUsers</code>: an unverified account (it may not be the
     mailbox owner's), a <code>+tag</code> difference outside Gmail (it may be
-    another person's mailbox), more than two accounts, an inactive account,
+    another human's mailbox), more than two accounts, an inactive account,
     both or neither linked to a provider, or a pair this page's rules refuse.
   </p>
 </DocsLayout>

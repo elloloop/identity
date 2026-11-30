@@ -8,7 +8,7 @@ import { Code } from "astro-expressive-code/components";
   <p>
     An account can keep additional email addresses it has proved it controls.
     Where the project allows it, such an address also signs in to the account,
-    so a person who lost their primary mailbox still has a way back in. A
+    so a human who lost their primary mailbox still has a way back in. A
     session opened that way is held for a while from account security changes
     and from handing out access that would outlast it, and every other address
     of the account is told.
@@ -78,7 +78,7 @@ import { Code } from "astro-expressive-code/components";
     <code>reauth_max_age_seconds</code> is refused
     <code>FAILED_PRECONDITION</code> with the stable
     <code>reauthentication_required</code> token, so sign the user in again and
-    retry. Anonymous accounts and agents hold no recovery email, and neither
+    retry. Anonymous accounts and non-human identities hold no recovery email, and neither
     does an account whose own email is unproven: whoever signed it up may not
     own that mailbox. When the owner proves the address (an emailed code or
     link, or a provider that vouches for it), every recovery email the account
@@ -248,8 +248,8 @@ import { Code } from "astro-expressive-code/components";
         <td><code>DeleteMyAccount</code></td>
       </tr>
       <tr>
-        <td>Connects an agent</td>
-        <td><code>GetAgentAuthorization</code>, <code>DecideAgentAuthorization</code> (either decision)</td>
+        <td>Connects a non-human identity</td>
+        <td><code>GetNonHumanIdentityAuthorization</code>, <code>DecideNonHumanIdentityAuthorization</code> (either decision)</td>
       </tr>
       <tr>
         <td>Adds a key a non-human identity signs in with</td>
@@ -264,8 +264,8 @@ import { Code } from "astro-expressive-code/components";
         <td><code>GrantParentalConsent</code>, <code>CreateManagedChildAccount</code>, <code>GetManagedChildProfile</code>, <code>SetManagedChildPassword</code>, <code>SetManagedChildUsername</code>, <code>RevokeManagedChildSessions</code>, <code>DeactivateManagedChildAccount</code>, <code>ReactivateManagedChildAccount</code>, <code>DeleteManagedChildAccount</code></td>
       </tr>
       <tr>
-        <td>Gives an agent to someone else</td>
-        <td><code>TransferAgent</code></td>
+        <td>Gives a non-human identity to someone else</td>
+        <td><code>TransferNonHumanIdentity</code></td>
       </tr>
       <tr>
         <td>Changes who belongs to a tenant, or with what role</td>
@@ -281,11 +281,11 @@ import { Code } from "astro-expressive-code/components";
   <p>
     Nothing else is held. That covers the other reads of the account and
     what it holds; calls that take access away rather than hand it out
-    (<code>RevokeAgentDelegation</code>,
-    <code>CancelAgentTransfer</code>, <code>RevokeParentalConsent</code>, a
+    (<code>RevokeNonHumanIdentityDelegation</code>,
+    <code>CancelNonHumanIdentityTransfer</code>, <code>RevokeParentalConsent</code>, a
     project admin's <code>DeactivateUser</code> and <code>DeleteUser</code>);
-    the account's own agents (<code>CreateAgent</code>,
-    <code>UpdateAgent</code>, <code>AcceptAgentTransfer</code> and the like);
+    the account's own non-human identities (<code>CreateNonHumanIdentity</code>,
+    <code>UpdateNonHumanIdentity</code>, <code>AcceptNonHumanIdentityTransfer</code> and the like);
     accepting a tenant invitation or creating a tenant of its own; and the
     other project-admin calls, such as listing users, quotas, groups and help
     requests. <code>RotateNonHumanIdentityKey</code> is not a session's call: the identity makes it with an assertion its own key signs. In a
@@ -369,7 +369,7 @@ import { Code } from "astro-expressive-code/components";
 
   <h2 id="after-the-hold">After the hold: back to an ordinary session</h2>
   <p>
-    A person who lost their primary mailbox signs in with a recovery email and
+    A human who lost their primary mailbox signs in with a recovery email and
     waits out the hold (<code>hold_until</code> says when it ends). Then, from
     that session, they register a passkey
     (<code>BeginPasskeyRegistration</code>) or link an identity provider
@@ -419,8 +419,8 @@ import { Code } from "astro-expressive-code/components";
       the address, which ends the session. A session that outlived the hold
       may already have handed out access that removing the address does not
       take back, so the notice also lists what to check: the account's
-      sign-in methods, its connected agents and their delegations
-      (<code>ListAgentDelegations</code>, <code>RevokeAgentDelegation</code>),
+      sign-in methods, its connected non-human identities and their delegations
+      (<code>ListNonHumanIdentityDelegations</code>, <code>RevokeNonHumanIdentityDelegation</code>),
       its non-human identity keys
       (<code>ListNonHumanIdentityKeys</code>, <code>RevokeNonHumanIdentityKey</code>), and the
       owners and roles of its tenants (<code>ListTenantMembers</code>).

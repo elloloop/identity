@@ -167,7 +167,7 @@ address. In a project whose recovery emails sign in
 (`recovery_emails.sign_in`) such a session makes none of the calls a hold
 refuses (the account security changes, and the calls that hand out access
 that outlasts the session, such as `CreateTenantInvitation`, `InviteUser` or
-`DecideAgentAuthorization`) and approves no QR sign-in
+`DecideNonHumanIdentityAuthorization`) and approves no QR sign-in
 (`FAILED_PRECONDITION`, `recovery_session`), and
 `ListMyTenants` lists only its explicit memberships, hold or not, leaving out
 every tenant it belongs to through its email's domain (`RefreshToken` still

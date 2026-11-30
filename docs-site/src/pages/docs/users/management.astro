@@ -98,9 +98,9 @@ import { Code } from "astro-expressive-code/components";
     <li>
       <strong><code>ReactivateUser</code></strong> — flips status back to
       <code>USER_STATUS_ACTIVE</code>. It sends no link and issues no
-      password or token; a non-human identity may call it for a person, and
+      password or token; a non-human identity may call it for a human, and
       reactivates a non-human identity only with
-      <code>ReactivateAgent</code>.
+      <code>ReactivateNonHumanIdentity</code>.
     </li>
     <li>
       <strong><code>ResetUserPassword</code></strong> — generate a temp

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 924" role="img" aria-labelledby="title desc">
 <title id="title">Identity architecture map</title><desc id="desc">Follow a chapter and a use case. Each diagram links to its implementation.</desc>
-<style>:root{color-scheme:light dark;--ink:#182d40;--muted:#435a6e;--line:#536c80;--panel:#f1f5f8;--paper:#ffffff;--runtime:#155b72;--signin:#57458a;--accounts:#81502b;--edge:#21624f;--runtimeFill:#dfedf2;--signinFill:#eee9f7;--accountsFill:#f5e9d9;--edgeFill:#e1f0e9}@media(prefers-color-scheme:dark){:root{--ink:#edf4f9;--muted:#b8cbd9;--line:#829bad;--panel:#1c2c38;--paper:#101b24;--runtime:#8ed5e6;--signin:#d0b8fc;--accounts:#efc698;--edge:#9ddbbd;--runtimeFill:#183843;--signinFill:#322d47;--accountsFill:#423427;--edgeFill:#203e34}}text{font-family:Arial,Helvetica,sans-serif}a:hover text{text-decoration:underline}svg{background:var(--paper)}.sheet{display:none}#sheet-home{display:inline}svg:has(view:target) #sheet-home{display:none}svg #view-home:target ~ #sheet-home,svg #view-runtime:target ~ #sheet-runtime,svg #view-entry:target ~ #sheet-entry,svg #view-request:target ~ #sheet-request,svg #view-scope:target ~ #sheet-scope,svg #view-store:target ~ #sheet-store,svg #view-session:target ~ #sheet-session,svg #view-ops:target ~ #sheet-ops,svg #view-keys:target ~ #sheet-keys,svg #view-datamodel:target ~ #sheet-datamodel,svg #view-signin:target ~ #sheet-signin,svg #view-password:target ~ #sheet-password,svg #view-federated:target ~ #sheet-federated,svg #view-passkey:target ~ #sheet-passkey,svg #view-factors:target ~ #sheet-factors,svg #view-contacts:target ~ #sheet-contacts,svg #view-gates:target ~ #sheet-gates,svg #view-lifecycle:target ~ #sheet-lifecycle,svg #view-anonymous:target ~ #sheet-anonymous,svg #view-accounts:target ~ #sheet-accounts,svg #view-project:target ~ #sheet-project,svg #view-tenants:target ~ #sheet-tenants,svg #view-joining:target ~ #sheet-joining,svg #view-members:target ~ #sheet-members,svg #view-admin:target ~ #sheet-admin,svg #view-family:target ~ #sheet-family,svg #view-directory:target ~ #sheet-directory,svg #view-edge:target ~ #sheet-edge,svg #view-agents:target ~ #sheet-agents,svg #view-delegated:target ~ #sheet-delegated,svg #view-nhi:target ~ #sheet-nhi,svg #view-enterprise:target ~ #sheet-enterprise,svg #view-outbound:target ~ #sheet-outbound,svg #view-upkeep:target ~ #sheet-upkeep{display:inline}</style>
+<style>:root{color-scheme:light dark;--ink:#182d40;--muted:#435a6e;--line:#536c80;--panel:#f1f5f8;--paper:#ffffff;--runtime:#155b72;--signin:#57458a;--accounts:#81502b;--edge:#21624f;--runtimeFill:#dfedf2;--signinFill:#eee9f7;--accountsFill:#f5e9d9;--edgeFill:#e1f0e9}@media(prefers-color-scheme:dark){:root{--ink:#edf4f9;--muted:#b8cbd9;--line:#829bad;--panel:#1c2c38;--paper:#101b24;--runtime:#8ed5e6;--signin:#d0b8fc;--accounts:#efc698;--edge:#9ddbbd;--runtimeFill:#183843;--signinFill:#322d47;--accountsFill:#423427;--edgeFill:#203e34}}text{font-family:Arial,Helvetica,sans-serif}a:hover text{text-decoration:underline}svg{background:var(--paper)}.sheet{display:none}#sheet-home{display:inline}svg:has(view:target) #sheet-home{display:none}svg #view-home:target ~ #sheet-home,svg #view-runtime:target ~ #sheet-runtime,svg #view-entry:target ~ #sheet-entry,svg #view-request:target ~ #sheet-request,svg #view-scope:target ~ #sheet-scope,svg #view-store:target ~ #sheet-store,svg #view-session:target ~ #sheet-session,svg #view-ops:target ~ #sheet-ops,svg #view-keys:target ~ #sheet-keys,svg #view-datamodel:target ~ #sheet-datamodel,svg #view-signin:target ~ #sheet-signin,svg #view-password:target ~ #sheet-password,svg #view-federated:target ~ #sheet-federated,svg #view-passkey:target ~ #sheet-passkey,svg #view-factors:target ~ #sheet-factors,svg #view-contacts:target ~ #sheet-contacts,svg #view-gates:target ~ #sheet-gates,svg #view-lifecycle:target ~ #sheet-lifecycle,svg #view-anonymous:target ~ #sheet-anonymous,svg #view-accounts:target ~ #sheet-accounts,svg #view-project:target ~ #sheet-project,svg #view-tenants:target ~ #sheet-tenants,svg #view-joining:target ~ #sheet-joining,svg #view-members:target ~ #sheet-members,svg #view-admin:target ~ #sheet-admin,svg #view-family:target ~ #sheet-family,svg #view-directory:target ~ #sheet-directory,svg #view-edge:target ~ #sheet-edge,svg #view-non-human-identities:target ~ #sheet-non-human-identities,svg #view-delegated:target ~ #sheet-delegated,svg #view-nhi:target ~ #sheet-nhi,svg #view-enterprise:target ~ #sheet-enterprise,svg #view-outbound:target ~ #sheet-outbound,svg #view-upkeep:target ~ #sheet-upkeep{display:inline}</style>
 <view id="view-home" viewBox="0 0 1340 924"/>
 <view id="view-runtime" viewBox="0 1064 1340 924"/>
 <view id="view-entry" viewBox="0 2128 1340 924"/>
@@ -29,7 +29,7 @@
 <view id="view-family" viewBox="2956 7448 1340 924"/>
 <view id="view-directory" viewBox="2956 8512 1340 924"/>
 <view id="view-edge" viewBox="4434 1064 1340 924"/>
-<view id="view-agents" viewBox="4434 2128 1340 924"/>
+<view id="view-non-human-identities" viewBox="4434 2128 1340 924"/>
 <view id="view-delegated" viewBox="4434 3192 1340 924"/>
 <view id="view-nhi" viewBox="4434 4256 1340 924"/>
 <view id="view-enterprise" viewBox="4434 5320 1340 924"/>
@@ -40,7 +40,7 @@
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">How Identity works</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">Trace a request from the client to its project, then choose a chapter to follow a specific use case.</tspan></text>
 <rect x="40" y="218" width="390" height="84" rx="10" fill="var(--runtimeFill)" stroke="var(--runtime)"/>
-<text font-size="23" text-anchor="middle" fill="var(--ink)"><tspan x="235" y="267.015">Person, SDK or service client</tspan></text>
+<text font-size="23" text-anchor="middle" fill="var(--ink)"><tspan x="235" y="267.015">Human, SDK or service client</tspan></text>
 <rect x="475" y="218" width="390" height="84" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/>
 <text font-size="23" text-anchor="middle" fill="var(--ink)"><tspan x="670" y="252.64">HTTP, Connect or embedded</tspan><tspan x="670" y="281.39">gRPC</tspan></text>
 <rect x="910" y="218" width="390" height="84" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/>
@@ -51,11 +51,11 @@
 <a href="#view-runtime" aria-hidden="true" tabindex="-1"><rect x="40" y="415" width="610" height="118" rx="10" fill="var(--runtimeFill)" stroke="var(--runtime)"/></a>
 <a href="#view-runtime" aria-label="Runtime &amp; storage How requests reach a scoped repository and how operators run it."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="453.21">Runtime &amp; storage</tspan><tspan x="345" y="480.71">How requests reach a scoped repository and how operators</tspan><tspan x="345" y="508.21">run it.</tspan></text></a>
 <a href="#view-signin" aria-hidden="true" tabindex="-1"><rect x="680" y="415" width="610" height="118" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
-<a href="#view-signin" aria-label="Signing in How a person proves identity and receives or recovers a session."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="453.21">Signing in</tspan><tspan x="985" y="480.71">How a person proves identity and receives or recovers a</tspan><tspan x="985" y="508.21">session.</tspan></text></a>
+<a href="#view-signin" aria-label="Signing in How a human proves identity and receives or recovers a session."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="453.21">Signing in</tspan><tspan x="985" y="480.71">How a human proves identity and receives or recovers a</tspan><tspan x="985" y="508.21">session.</tspan></text></a>
 <a href="#view-accounts" aria-hidden="true" tabindex="-1"><rect x="40" y="562" width="610" height="118" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/></a>
 <a href="#view-accounts" aria-label="Accounts &amp; tenants How people, companies and administrators change account state."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="600.21">Accounts &amp; tenants</tspan><tspan x="345" y="627.71">How people, companies and administrators change account</tspan><tspan x="345" y="655.21">state.</tspan></text></a>
 <a href="#view-edge" aria-hidden="true" tabindex="-1"><rect x="680" y="562" width="610" height="118" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations How non-human principals, external systems and workers interact."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="600.21">Agents &amp; integrations</tspan><tspan x="985" y="627.71">How non-human principals, external systems and workers</tspan><tspan x="985" y="655.21">interact.</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations How non-human principals, external systems and workers interact."><text font-size="22" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="600.21">Non-human identities &amp; integrations</tspan><tspan x="985" y="627.71">How non-human principals, external systems and workers</tspan><tspan x="985" y="655.21">interact.</tspan></text></a>
 <text font-size="18" text-anchor="start" fill="var(--muted)"><tspan x="40" y="766.74">Implementation baseline</tspan></text>
 <a href="https://github.com/elloloop/identity/tree/2591255a00017414a4ab8de02665f5815cbf2a92" aria-label="2591255a0001 · Source tree"><text font-size="22" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="802.46">2591255a0001 · Source tree</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto" aria-label="193 RPC methods · Protocol definition"><text font-size="22" text-anchor="start" fill="var(--runtime)"><tspan x="510" y="802.46">193 RPC methods · Protocol definition</tspan></text></a>
@@ -132,7 +132,7 @@
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--runtime)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Logging and recovery wrap the</tspan><tspan x="361" y="278.6">request</tspan></text>
 <rect x="569" y="211" width="338" height="98" rx="10" fill="var(--runtimeFill)" stroke="var(--runtime)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="241.1">Health probes short-circuit; agent</tspan><tspan x="738" y="266.1">protocol bounds apply where</tspan><tspan x="738" y="291.1">relevant</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="241.1">Health probes short-circuit; non-human identity</tspan><tspan x="738" y="266.1">protocol bounds apply where</tspan><tspan x="738" y="291.1">relevant</tspan></text>
 <rect x="946" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--runtime)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="253.6">Project resolver attaches an active</tspan><tspan x="1115" y="278.6">scope or configured default</tspan></text>
 <path d="M 534 260.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
@@ -182,7 +182,7 @@
 <path d="M 911 260.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="377.67">Select</tspan></text>
 <rect x="192" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--runtime)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="391.1">A person signs in to the project</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="391.1">A human signs in to the project</tspan></text>
 <rect x="569" y="336" width="338" height="98" rx="10" fill="var(--runtimeFill)" stroke="var(--runtime)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="378.6">Membership and tenant standing</tspan><tspan x="738" y="403.6">determine available choices</tspan></text>
 <rect x="946" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--runtime)"/>
@@ -416,7 +416,7 @@
 <g class="sheet" id="sheet-signin" transform="translate(1478 1064)"><rect width="1340" height="924" fill="var(--paper)"/>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="43.67">Identity  /  Chapter index</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Signing in</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">How a person proves identity and receives or recovers a session.</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">How a human proves identity and receives or recovers a session.</tspan></text>
 <a href="#view-password" aria-hidden="true" tabindex="-1"><rect x="40" y="218" width="610" height="114" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
 <a href="#view-password" aria-label="Password and passwordless sign-in Email and username admission, proof delivery and completion gates lead to a sign-in result."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="256.1">Password and passwordless sign-in</tspan><tspan x="345" y="281.1">Email and username admission, proof delivery and completion</tspan><tspan x="345" y="306.1">gates lead to a sign-in result.</tspan></text></a>
 <a href="#view-federated" aria-hidden="true" tabindex="-1"><rect x="680" y="218" width="610" height="114" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
@@ -430,7 +430,7 @@
 <a href="#view-gates" aria-hidden="true" tabindex="-1"><rect x="680" y="508" width="610" height="114" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
 <a href="#view-gates" aria-label="Assurance, age and identity checks Device or web assurance, age policy and identity verification are distinct checks."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="546.1">Assurance, age and identity checks</tspan><tspan x="985" y="571.1">Device or web assurance, age policy and identity verification are</tspan><tspan x="985" y="596.1">distinct checks.</tspan></text></a>
 <a href="#view-lifecycle" aria-hidden="true" tabindex="-1"><rect x="40" y="653" width="610" height="114" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
-<a href="#view-lifecycle" aria-label="Profile and account lifecycle A person manages profile data, reconciles accounts or requests deletion."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="691.1">Profile and account lifecycle</tspan><tspan x="345" y="716.1">A person manages profile data, reconciles accounts or requests</tspan><tspan x="345" y="741.1">deletion.</tspan></text></a>
+<a href="#view-lifecycle" aria-label="Profile and account lifecycle A human manages profile data, reconciles accounts or requests deletion."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="691.1">Profile and account lifecycle</tspan><tspan x="345" y="716.1">A human manages profile data, reconciles accounts or requests</tspan><tspan x="345" y="741.1">deletion.</tspan></text></a>
 <a href="#view-anonymous" aria-hidden="true" tabindex="-1"><rect x="680" y="653" width="610" height="114" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/></a>
 <a href="#view-anonymous" aria-label="Anonymous entry and upgrade A project can admit a credential-less user who later binds a permanent sign-in method."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="691.1">Anonymous entry and upgrade</tspan><tspan x="985" y="716.1">A project can admit a credential-less user who later binds a</tspan><tspan x="985" y="741.1">permanent sign-in method.</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
@@ -441,7 +441,7 @@
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">Email and username admission, proof delivery and completion gates lead to a sign-in result.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="252.67">Create</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Person submits email or username</tspan><tspan x="361" y="278.6">and a password</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Human submits email or username</tspan><tspan x="361" y="278.6">and a password</tspan></text>
 <rect x="569" y="211" width="338" height="98" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="253.6">Project signup policy and account</tspan><tspan x="738" y="278.6">rules validate the identifier</tspan></text>
 <rect x="946" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
@@ -450,7 +450,7 @@
 <path d="M 911 260.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="377.67">Password</tspan></text>
 <rect x="192" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="391.1">Person presents credentials</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="391.1">Human presents credentials</tspan></text>
 <rect x="569" y="336" width="338" height="98" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="366.1">Service checks password, account</tspan><tspan x="738" y="391.1">state, login policy and required</tspan><tspan x="738" y="416.1">steps</tspan></text>
 <rect x="946" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
@@ -459,7 +459,7 @@
 <path d="M 911 385.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="502.67">Passwordless</tspan></text>
 <rect x="192" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Person requests an email code or</tspan><tspan x="361" y="528.6">magic link</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Human requests an email code or</tspan><tspan x="361" y="528.6">magic link</tspan></text>
 <rect x="569" y="461" width="338" height="98" rx="10" fill="var(--signinFill)" stroke="var(--signin)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="503.6">Delivery adapter sends a</tspan><tspan x="738" y="528.6">time-limited proof</tspan></text>
 <rect x="946" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
@@ -738,7 +738,7 @@
 <g class="sheet" id="sheet-lifecycle" transform="translate(1478 8512)"><rect width="1340" height="924" fill="var(--paper)"/>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="43.67">Signing in</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Profile and account lifecycle</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A person manages profile data, reconciles accounts or requests deletion.</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A human manages profile data, reconciles accounts or requests deletion.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--signin)"><tspan x="40" y="252.67">Profile</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--signin)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Account holder reads or updates</tspan><tspan x="361" y="278.6">profile and market</tspan></text>
@@ -831,7 +831,7 @@
 <a href="#view-tenants" aria-hidden="true" tabindex="-1"><rect x="680" y="218" width="610" height="114" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/></a>
 <a href="#view-tenants" aria-label="Tenant creation and governance A tenant belongs to one project and has its own owners, admins and members."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="256.1">Tenant creation and governance</tspan><tspan x="985" y="281.1">A tenant belongs to one project and has its own owners, admins</tspan><tspan x="985" y="306.1">and members.</tspan></text></a>
 <a href="#view-joining" aria-hidden="true" tabindex="-1"><rect x="40" y="363" width="610" height="114" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/></a>
-<a href="#view-joining" aria-label="Domain claims and invitations A person can establish membership through a verified domain or a tenant invitation."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Domain claims and invitations</tspan><tspan x="345" y="426.1">A person can establish membership through a verified domain or</tspan><tspan x="345" y="451.1">a tenant invitation.</tspan></text></a>
+<a href="#view-joining" aria-label="Domain claims and invitations A human can establish membership through a verified domain or a tenant invitation."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Domain claims and invitations</tspan><tspan x="345" y="426.1">A human can establish membership through a verified domain or</tspan><tspan x="345" y="451.1">a tenant invitation.</tspan></text></a>
 <a href="#view-members" aria-hidden="true" tabindex="-1"><rect x="680" y="363" width="610" height="114" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/></a>
 <a href="#view-members" aria-label="Membership and managed accounts Tenant governance controls membership and tenant-owned account credentials."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="401.1">Membership and managed accounts</tspan><tspan x="985" y="426.1">Tenant governance controls membership and tenant-owned</tspan><tspan x="985" y="451.1">account credentials.</tspan></text></a>
 <a href="#view-admin" aria-hidden="true" tabindex="-1"><rect x="40" y="508" width="610" height="114" rx="10" fill="var(--accountsFill)" stroke="var(--accounts)"/></a>
@@ -957,7 +957,7 @@
 <g class="sheet" id="sheet-joining" transform="translate(2956 4256)"><rect width="1340" height="924" fill="var(--paper)"/>
 <text font-size="19" text-anchor="start" fill="var(--accounts)"><tspan x="40" y="43.67">Accounts &amp; tenants</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Domain claims and invitations</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A person can establish membership through a verified domain or a tenant invitation.</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A human can establish membership through a verified domain or a tenant invitation.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--accounts)"><tspan x="40" y="252.67">Claim</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--accounts)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Tenant registers a domain and</tspan><tspan x="361" y="278.6">publishes DNS proof</tspan></text>
@@ -1214,14 +1214,14 @@
 </g>
 <g class="sheet" id="sheet-edge" transform="translate(4434 1064)"><rect width="1340" height="924" fill="var(--paper)"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Identity  /  Chapter index</tspan></text>
-<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Agents &amp; integrations</tspan></text>
+<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Non-human identities &amp; integrations</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">How non-human principals, external systems and workers interact.</tspan></text>
-<a href="#view-agents" aria-hidden="true" tabindex="-1"><rect x="40" y="218" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
-<a href="#view-agents" aria-label="Agent identity and ownership An agent is a non-human account owned by a person. Ownership and delegated access have separate lifecycles."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="243.6">Agent identity and ownership</tspan><tspan x="345" y="268.6">An agent is a non-human account owned by a person.</tspan><tspan x="345" y="293.6">Ownership and delegated access have separate</tspan><tspan x="345" y="318.6">lifecycles.</tspan></text></a>
+<a href="#view-non-human-identities" aria-hidden="true" tabindex="-1"><rect x="40" y="218" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
+<a href="#view-non-human-identities" aria-label="Non-human identity identity and ownership A non-human identity is a non-human account owned by a human. Ownership and delegated access have separate lifecycles."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="243.6">Non-human identity identity and ownership</tspan><tspan x="345" y="268.6">A non-human identity is a non-human account owned by a human.</tspan><tspan x="345" y="293.6">Ownership and delegated access have separate</tspan><tspan x="345" y="318.6">lifecycles.</tspan></text></a>
 <a href="#view-delegated" aria-hidden="true" tabindex="-1"><rect x="680" y="218" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
-<a href="#view-delegated" aria-label="Delegated OAuth for agents A registered public client requests a particular resource and scopes on an owner&#x27;s authority."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="256.1">Delegated OAuth for agents</tspan><tspan x="985" y="281.1">A registered public client requests a particular resource and</tspan><tspan x="985" y="306.1">scopes on an owner&#x27;s authority.</tspan></text></a>
+<a href="#view-delegated" aria-label="Delegated OAuth for non-human identities A registered public client requests a particular resource and scopes on an owner&#x27;s authority."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="256.1">Delegated OAuth for non-human identities</tspan><tspan x="985" y="281.1">A registered public client requests a particular resource and</tspan><tspan x="985" y="306.1">scopes on an owner&#x27;s authority.</tspan></text></a>
 <a href="#view-nhi" aria-hidden="true" tabindex="-1"><rect x="40" y="363" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
-<a href="#view-nhi" aria-label="Non-human identity sign-in A non-human identity holds a key of its own and signs in with a one-minute assertion. A person approves the first key."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Non-human identity sign-in</tspan><tspan x="345" y="426.1">A non-human identity holds a key of its own and signs in</tspan><tspan x="345" y="451.1">with a one-minute assertion. A person approves the first key.</tspan></text></a>
+<a href="#view-nhi" aria-label="Non-human identity sign-in A non-human identity holds a key of its own and signs in with a one-minute assertion. A human approves the first key."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="345" y="401.1">Non-human identity sign-in</tspan><tspan x="345" y="426.1">A non-human identity holds a key of its own and signs in</tspan><tspan x="345" y="451.1">with a one-minute assertion. A human approves the first key.</tspan></text></a>
 <a href="#view-enterprise" aria-hidden="true" tabindex="-1"><rect x="680" y="363" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
 <a href="#view-enterprise" aria-label="Provisioning and federation surfaces SCIM provisions users in the configured project. The optional SAML HTTP surface publishes IdP metadata."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="401.1">Provisioning and federation surfaces</tspan><tspan x="985" y="426.1">SCIM provisions users in the configured project. The optional</tspan><tspan x="985" y="451.1">SAML HTTP surface publishes IdP metadata.</tspan></text></a>
 <a href="#view-outbound" aria-hidden="true" tabindex="-1"><rect x="40" y="508" width="610" height="114" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/></a>
@@ -1230,17 +1230,17 @@
 <a href="#view-upkeep" aria-label="Retention and background work Maintenance handles ephemeral protocol records, deletion deadlines and retained records."><text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="985" y="546.1">Retention and background work</tspan><tspan x="985" y="571.1">Maintenance handles ephemeral protocol records, deletion</tspan><tspan x="985" y="596.1">deadlines and retained records.</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
 </g>
-<g class="sheet" id="sheet-agents" transform="translate(4434 2128)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
-<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Agent identity and ownership</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">An agent is a non-human account owned by a person. Ownership and delegated access have separate</tspan><tspan x="40" y="184.14">lifecycles.</tspan></text>
+<g class="sheet" id="sheet-non-human-identities" transform="translate(4434 2128)"><rect width="1340" height="924" fill="var(--paper)"/>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
+<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Non-human identity identity and ownership</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A non-human identity is a non-human account owned by a human. Ownership and delegated access have separate</tspan><tspan x="40" y="184.14">lifecycles.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Create</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="266.1">Eligible owner creates an agent</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="266.1">Eligible owner creates a non-human identity</tspan></text>
 <rect x="569" y="211" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="253.6">Service records the agent, its</tspan><tspan x="738" y="278.6">owner and project</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="253.6">Service records the non-human identity, its</tspan><tspan x="738" y="278.6">owner and project</tspan></text>
 <rect x="946" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="266.1">Owner can list and update agents</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="266.1">Owner can list and update non-human identities</tspan></text>
 <path d="M 534 260.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <path d="M 911 260.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="377.67">Transfer</tspan></text>
@@ -1249,12 +1249,12 @@
 <rect x="569" y="336" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="378.6">Intended recipient accepts or</tspan><tspan x="738" y="403.6">declines; sender may cancel</tspan></text>
 <rect x="946" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="378.6">An accepted transfer changes the</tspan><tspan x="1115" y="403.6">owning person</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="378.6">An accepted transfer changes the</tspan><tspan x="1115" y="403.6">owning human</tspan></text>
 <path d="M 534 385.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <path d="M 911 385.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="502.67">Lifecycle</tspan></text>
 <rect x="192" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Authorized owner or admin</tspan><tspan x="361" y="528.6">changes agent standing</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="503.6">Authorized owner or admin</tspan><tspan x="361" y="528.6">changes non-human identity standing</tspan></text>
 <rect x="569" y="461" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="503.6">Service enforces ownership and</tspan><tspan x="738" y="528.6">account policy</tspan></text>
 <rect x="946" y="461" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
@@ -1262,28 +1262,28 @@
 <path d="M 534 510.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <path d="M 911 510.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="616.67">RPC methods</tspan></text>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4160" aria-label="CreateAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="648.88">CreateAgent</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4161" aria-label="ListAgents"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="672.88">ListAgents</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4162" aria-label="UpdateAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="696.88">UpdateAgent</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4163" aria-label="TransferAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="648.88">TransferAgent</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4164" aria-label="AcceptAgentTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="672.88">AcceptAgentTransfer</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4165" aria-label="DeclineAgentTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="696.88">DeclineAgentTransfer</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4166" aria-label="CancelAgentTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="648.88">CancelAgentTransfer</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4167" aria-label="ListIncomingAgentTransfers"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="672.88">ListIncomingAgentTransfers</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4168" aria-label="DeactivateAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="696.88">DeactivateAgent</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4169" aria-label="ReactivateAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">ReactivateAgent</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L4170" aria-label="DeleteAgent"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">DeleteAgent</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="CreateNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="648.88">CreateNonHumanIdentity</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="ListNonHumanIdentities"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="672.88">ListNonHumanIdentities</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="UpdateNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="696.88">UpdateNonHumanIdentity</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="TransferNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="648.88">TransferNonHumanIdentity</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="AcceptNonHumanIdentityTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="672.88">AcceptNonHumanIdentityTransfer</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="DeclineNonHumanIdentityTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="696.88">DeclineNonHumanIdentityTransfer</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="CancelNonHumanIdentityTransfer"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="648.88">CancelNonHumanIdentityTransfer</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="ListIncomingNonHumanIdentityTransfers"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="672.88">ListIncomingNonHumanIdentityTransfers</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="DeactivateNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="696.88">DeactivateNonHumanIdentity</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="ReactivateNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">ReactivateNonHumanIdentity</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="DeleteNonHumanIdentity"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">DeleteNonHumanIdentity</tspan></text></a>
 <text font-size="17" text-anchor="start" fill="var(--muted)"><tspan x="40" y="826.81">Source</tspan></text>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/agent_accounts.go" aria-label="agent_accounts.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">agent_accounts.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/agent_creation.go" aria-label="agent_creation.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">agent_creation.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/docs/adr/0014-agent-accounts.md" aria-label="0014-agent-accounts.md"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">0014-agent-accounts.md</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/service/non_human_identities.go" aria-label="non_human_identities.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">non_human_identities.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/service/non_human_identity_creation.go" aria-label="non_human_identity_creation.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">non_human_identity_creation.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/docs/adr/0014-non-human-identities.md" aria-label="0014-non-human-identities.md"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">0014-non-human-identities.md</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 <a href="#view-delegated" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>
 </g>
 <g class="sheet" id="sheet-delegated" transform="translate(4434 3192)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
-<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Delegated OAuth for agents</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
+<text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Delegated OAuth for non-human identities</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A registered public client requests a particular resource and scopes on an owner&#x27;s authority.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Register</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
@@ -1298,7 +1298,7 @@
 <rect x="192" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="366.1">Registered client starts</tspan><tspan x="361" y="391.1">authorization with proof-key</tspan><tspan x="361" y="416.1">binding</tspan></text>
 <rect x="569" y="336" width="338" height="98" rx="10" fill="var(--edgeFill)" stroke="var(--edge)"/>
-<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="378.6">Signed-in owner reviews and</tspan><tspan x="738" y="403.6">decides the requested agent grant</tspan></text>
+<text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="738" y="378.6">Signed-in owner reviews and</tspan><tspan x="738" y="403.6">decides the requested non-human identity grant</tspan></text>
 <rect x="946" y="336" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="1115" y="378.6">Approved grant enables code</tspan><tspan x="1115" y="403.6">redemption and scoped tokens</tspan></text>
 <path d="M 534 385.0 H 564 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
@@ -1317,27 +1317,27 @@
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3991" aria-label="GetOAuthClient"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="40" y="672.88">GetOAuthClient</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3992" aria-label="UpdateOAuthClient"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="648.88">UpdateOAuthClient</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3993" aria-label="ListOAuthClients"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="362" y="672.88">ListOAuthClients</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3984" aria-label="GetAgentAuthorization"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="648.88">GetAgentAuthorization</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3985" aria-label="DecideAgentAuthorization"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="672.88">DecideAgentAuthorization</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3986" aria-label="ListAgentDelegations"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">ListAgentDelegations</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/proto/identity/v1/identity.proto#L3987" aria-label="RevokeAgentDelegation"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">RevokeAgentDelegation</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="GetNonHumanIdentityAuthorization"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="648.88">GetNonHumanIdentityAuthorization</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="DecideNonHumanIdentityAuthorization"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="684" y="672.88">DecideNonHumanIdentityAuthorization</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="ListNonHumanIdentityDelegations"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="648.88">ListNonHumanIdentityDelegations</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto" aria-label="RevokeNonHumanIdentityDelegation"><text font-size="16" text-anchor="start" fill="var(--ink)"><tspan x="1006" y="672.88">RevokeNonHumanIdentityDelegation</tspan></text></a>
 <text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="40" y="737.74">Entry points</tspan></text>
 <text font-size="16" text-anchor="start" fill="var(--muted)"><tspan x="40" y="765.88">/oauth/authorize · /oauth/token</tspan></text>
 <text font-size="16" text-anchor="start" fill="var(--muted)"><tspan x="464" y="765.88">/oauth/introspect · /oauth/revoke</tspan></text>
 <text font-size="16" text-anchor="start" fill="var(--muted)"><tspan x="888" y="765.88">/.well-known/oauth-authorization-server</tspan></text>
-<text font-size="16" text-anchor="start" fill="var(--muted)"><tspan x="40" y="788.88">/auth/agent-consent</tspan></text>
+<text font-size="16" text-anchor="start" fill="var(--muted)"><tspan x="40" y="788.88">/auth/non-human-identity-consent</tspan></text>
 <text font-size="17" text-anchor="start" fill="var(--muted)"><tspan x="40" y="826.81">Source</tspan></text>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/app/agent_oauth.go" aria-label="app/agent_oauth.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">app/agent_oauth.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/service/agent_oauth.go" aria-label="service/agent_oauth.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">service/agent_oauth.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/docs/adr/0016-delegated-agent-oauth.md" aria-label="0016-delegated-agent-oauth.md"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">0016-delegated-agent-oauth.md</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/app/non_human_identity_delegation.go" aria-label="app/non_human_identity_delegation.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">app/non_human_identity_delegation.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/service/non_human_identity_delegation.go" aria-label="service/non_human_identity_delegation.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">service/non_human_identity_delegation.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/docs/adr/0016-delegated-non-human-identity-oauth.md" aria-label="0016-delegated-non-human-identity-oauth.md"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">0016-delegated-non-human-identity-oauth.md</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 <a href="#view-nhi" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>
 </g>
 <g class="sheet" id="sheet-nhi" transform="translate(4434 4256)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Non-human identity sign-in</tspan></text>
-<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A non-human identity signs in with an assertion its own key signs; a person approves each first key.</tspan></text>
+<text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A non-human identity signs in with an assertion its own key signs; a human approves each first key.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Enroll</tspan></text>
 <rect x="192" y="211" width="338" height="98" rx="10" fill="var(--panel)" stroke="var(--edge)"/>
 <text font-size="20" text-anchor="middle" fill="var(--ink)"><tspan x="361" y="253.6">Owner or admin, signed in with</tspan><tspan x="361" y="278.6">a second factor, adds the key</tspan></text>
@@ -1383,11 +1383,11 @@
 <a href="https://github.com/elloloop/identity/blob/fc4114b22635e744bfe025a69f26d57d090ef6c3/internal/service/non_human_identity_keys.go" aria-label="non_human_identity_keys.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">non_human_identity_keys.go</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/fc4114b22635e744bfe025a69f26d57d090ef6c3/docs/adr/0025-non-human-identities.md" aria-label="0025-non-human-identities.md"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">0025-non-human-identities.md</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 <a href="#view-enterprise" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>
 </g>
 <g class="sheet" id="sheet-enterprise" transform="translate(4434 5320)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Provisioning and federation surfaces</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">SCIM provisions users in the configured project. The optional SAML HTTP surface publishes IdP metadata.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Discover</tspan></text>
@@ -1427,11 +1427,11 @@
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/pkg/scim/provider.go" aria-label="provider.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">provider.go</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/app/saml_http.go" aria-label="saml_http.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">saml_http.go</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 <a href="#view-outbound" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>
 </g>
 <g class="sheet" id="sheet-outbound" transform="translate(4434 6384)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Delivery, audit and webhooks</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">A request can produce a user notification, an audit record or an event for a subscribed system.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Deliver</tspan></text>
@@ -1466,11 +1466,11 @@
 <a href="https://github.com/elloloop/identity/tree/2591255a00017414a4ab8de02665f5815cbf2a92/pkg/audit" aria-label="pkg/audit/"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">pkg/audit/</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/pkg/events/worker.go" aria-label="worker.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">worker.go</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 <a href="#view-upkeep" aria-label="Next use case →"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="1015" y="881.74">Next use case →</tspan></text></a>
 </g>
 <g class="sheet" id="sheet-upkeep" transform="translate(4434 7448)"><rect width="1340" height="924" fill="var(--paper)"/>
-<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Agents &amp; integrations</tspan></text>
+<text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="43.67">Non-human identities &amp; integrations</tspan></text>
 <text font-size="45" text-anchor="start" fill="var(--ink)"><tspan x="40" y="104.85">Retention and background work</tspan></text>
 <text font-size="23" text-anchor="start" fill="var(--muted)"><tspan x="40" y="155.39">Maintenance handles ephemeral protocol records, deletion deadlines and retained records.</tspan></text>
 <text font-size="19" text-anchor="start" fill="var(--edge)"><tspan x="40" y="252.67">Expire</tspan></text>
@@ -1502,9 +1502,9 @@
 <path d="M 911 510.0 H 941 m -8 -5 l 8 5 -8 5" fill="none" stroke="var(--line)" stroke-width="2"/>
 <text font-size="17" text-anchor="start" fill="var(--muted)"><tspan x="40" y="826.81">Source</tspan></text>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/app/sweeper.go" aria-label="sweeper.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="130" y="825.88">sweeper.go</tspan></text></a>
-<a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/internal/app/agent_oauth_wiring.go" aria-label="agent_oauth_wiring.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">agent_oauth_wiring.go</tspan></text></a>
+<a href="https://github.com/elloloop/identity/blob/main/internal/app/non_human_identity_delegation_wiring.go" aria-label="non_human_identity_delegation_wiring.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="530" y="825.88">non_human_identity_delegation_wiring.go</tspan></text></a>
 <a href="https://github.com/elloloop/identity/blob/2591255a00017414a4ab8de02665f5815cbf2a92/identityserver/server.go" aria-label="server.go"><text font-size="16" text-anchor="start" fill="var(--edge)"><tspan x="930" y="825.88">server.go</tspan></text></a>
 <a href="#view-home" aria-label="Architecture map"><text font-size="18" text-anchor="start" fill="var(--runtime)"><tspan x="40" y="881.74">Architecture map</tspan></text></a>
-<a href="#view-edge" aria-label="Agents &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Agents &amp; integrations</tspan></text></a>
+<a href="#view-edge" aria-label="Non-human identities &amp; integrations"><text font-size="18" text-anchor="start" fill="var(--edge)"><tspan x="260" y="881.74">Non-human identities &amp; integrations</tspan></text></a>
 </g>
 </svg>

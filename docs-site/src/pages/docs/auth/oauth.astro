@@ -620,7 +620,7 @@ message NativeOAuthLoginResponse {
     </li>
     <li>
       <code>GET /auth/code</code> — optional, for apps that cannot take the
-      redirect: shows a PKCE-bound code for the person to paste (see
+      redirect: shows a PKCE-bound code for the human to paste (see
       <a href="#hosted-code-page">the code page</a>).
     </li>
   </ul>
@@ -817,25 +817,25 @@ function signInErrorMessage(code: string): string {
   <h3 id="hosted-code-page">Apps that cannot take the redirect: the code page</h3>
   <p>
     A CLI on a remote server cannot receive the callback's redirect, because
-    the browser that signs in runs on the person's own machine. Such an app
+    the browser that signs in runs on the human's own machine. Such an app
     names identity's code page,
     <code>&lt;identity-origin&gt;/auth/code?state=&lt;app-state&gt;</code>, as
     <code>return_to</code> and sends a PKCE challenge. The callback lands on
     the page, which shows <code>&lt;code&gt;#&lt;app-state&gt;</code> with a
-    copy button. The person pastes it into the app, which checks the state is
+    copy button. The human pastes it into the app, which checks the state is
     its own and redeems with its verifier.
   </p>
-  <Code code={`# The app prints this URL for the person to open in a browser
+  <Code code={`# The app prints this URL for the human to open in a browser
 # on the machine they are typing at.
 https://auth.example.com/oauth/start/google
   ?return_to=https%3A%2F%2Fauth.example.com%2Fauth%2Fcode%3Fstate%3D<app-state>
   &code_challenge=<base64url(SHA-256(verifier))>
   &code_challenge_method=S256
 
-# The person pastes back <code>#<app-state>. The app checks <app-state> and calls
+# The human pastes back <code>#<app-state>. The app checks <app-state> and calls
 RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
   <p>
-    The code lasts a minute, so the page suits an app the person can paste
+    The code lasts a minute, so the page suits an app the human can paste
     into from the browser's machine, such as a terminal with an SSH session
     to the server. A device with nothing to paste into, such as a TV, needs
     the device authorization grant (RFC 8628), which identity does not
@@ -844,7 +844,7 @@ RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
     the hub. The hosted sign-in page (<code>/auth/</code>) does not carry a
     challenge to its provider links, and password sign-in issues no
     one-time code. Treat the start URL as sensitive, since it carries the
-    app's challenge and state, and after the redeem show the person which
+    app's challenge and state, and after the redeem show the human which
     account signed in.
   </p>
   <p>
@@ -877,7 +877,7 @@ RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
     <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://auth.example.com/auth/code</code>.
   </p>
   <p>
-    So that the app hears of a mistake before the person signs in,
+    So that the app hears of a mistake before the human signs in,
     <code>/oauth/start</code> answers 400 to a return to the code page on its
     own hostname unless it names exactly <code>/auth/code</code>, an
     allowlist entry names the page exactly, the app sent a challenge, and the
@@ -885,7 +885,7 @@ RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
   </p>
   <p>
     PKCE stops anyone who sees a code from using it. It does not stop
-    whoever started the sign-in, because they hold the verifier. A person
+    whoever started the sign-in, because they hold the verifier. A human
     talked into signing in through someone else's start URL and handing over
     the code gives away their account. That is the consent-phishing risk of
     every copy-and-paste or device-code sign-in. The page warns against it.
