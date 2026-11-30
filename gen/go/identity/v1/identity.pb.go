@@ -31474,14 +31474,14 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x11DeleteUserRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\"\x14\n" +
-	"\x12DeleteUserResponse\"\x9b\x02\n" +
+	"\x12DeleteUserResponse\"\x8d\x02\n" +
 	"\x10ListUsersRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12<\n" +
 	"\rstatus_filter\x18\x04 \x01(\x0e2\x17.identity.v1.UserStatusR\fstatusFilter\x12\x16\n" +
 	"\x06search\x18\x05 \x01(\tR\x06search\x12/\n" +
-	"\x04kind\x18\b \x01(\x0e2\x1b.identity.v1.UserKindFilterR\x04kindJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x1cinclude_non_human_identitiesR\vkind_filter\"~\n" +
+	"\x04kind\x18\b \x01(\x0e2\x1b.identity.v1.UserKindFilterR\x04kindJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x0einclude_agentsR\vkind_filter\"~\n" +
 	"\x11ListUsersResponse\x12'\n" +
 	"\x05users\x18\x01 \x03(\v2\x11.identity.v1.UserR\x05users\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
@@ -32425,11 +32425,11 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"membership\"R\n" +
 	"\x1aRestoreTenantMemberRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x89\x01\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"{\n" +
 	"\x1bRestoreTenantMemberResponse\x12=\n" +
 	"\n" +
 	"membership\x18\x01 \x01(\v2\x1d.identity.v1.TenantMembershipR\n" +
-	"membershipJ\x04\b\x02\x10\x03R%non_human_identities_left_deactivated\"V\n" +
+	"membershipJ\x04\b\x02\x10\x03R\x17agents_left_deactivated\"V\n" +
 	"\x1eTransferTenantOwnershipRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x9c\x01\n" +

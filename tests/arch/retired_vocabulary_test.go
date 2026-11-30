@@ -286,15 +286,17 @@ var upgradeGuideTokens = slices.Concat(removedVariables, removedProcedures, remo
 // retiredTermTokens are the exact strings a file may contain although they
 // carry the retired term, each for the reason beside it.
 var retiredTermTokens = map[string][]string{
-	"internal/config/config.go":                                       removedVariables,   // the table of removed variables the boot check reads
-	"internal/config/non_human_identity_delegation_test.go":           removedVariables,   // the test of that refusal
-	"internal/config/env_test.go":                                     removedVariables,   // the test that every removed variable is refused
-	"tests/integration/non_human_identity_removed_config_test.go":     removedVariables,   // the integration test of that refusal
-	"tests/docs/drift_test.go":                                        removedVariables,   // lets the upgrade guide and the superseded records name a variable config.go no longer defines
-	"docs-site/src/pages/docs/auth/non-human-identities.astro":        removedVariables,   // tells an operator where the cap's old variable went
-	"tests/integration/non_human_identity_abuse_realpostgres_test.go": removedProcedures,  // proves each removed call is gone
-	"internal/service/oauth_clients_test.go":                          {"agent_machine"},  // the removed grant type a registration must refuse
-	upgradeGuide:                                                      upgradeGuideTokens, // the v6.0.0 entry names what it removed or replaced
+	"internal/config/config.go":                                       removedVariables,                              // the table of removed variables the boot check reads
+	"internal/config/non_human_identity_delegation_test.go":           removedVariables,                              // the test of that refusal
+	"internal/config/env_test.go":                                     removedVariables,                              // the test that every removed variable is refused
+	"tests/integration/non_human_identity_removed_config_test.go":     removedVariables,                              // the integration test of that refusal
+	"tests/docs/drift_test.go":                                        removedVariables,                              // lets the upgrade guide and the superseded records name a variable config.go no longer defines
+	"docs-site/src/pages/docs/auth/non-human-identities.astro":        removedVariables,                              // tells an operator where the cap's old variable went
+	"tests/integration/non_human_identity_abuse_realpostgres_test.go": removedProcedures,                             // proves each removed call is gone
+	"internal/service/oauth_clients_test.go":                          {"agent_machine"},                             // the removed grant type a registration must refuse
+	"proto/identity/v1/identity.proto":                                {"include_agents", "agents_left_deactivated"}, // the v5 field names, reserved so a later field cannot reuse them
+	"gen/go/identity/v1/identity.pb.go":                               {"include_agents", "agents_left_deactivated"}, // the generated descriptor of those reserved names
+	upgradeGuide:                                                      upgradeGuideTokens,                            // the v6.0.0 entry names what it removed or replaced
 }
 
 func TestRetiredNonHumanVocabularyStaysRetired(t *testing.T) {
