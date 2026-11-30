@@ -79,12 +79,12 @@ var allowedGatewayTokens = map[string]string{
 	// entries are history.
 	"GATEWAY_TEAMMATE_KEYS_ENABLED": "removed in v5.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED (docs/UPGRADE.md)",
 
-	// Removed in v6.0 with agent machines (ADR-0025): the upgrade guide
+	// Removed in v6.0 with machine registration (ADR-0025): the upgrade guide
 	// names both settings so operators know what to delete, ADR-0017 is the
 	// record of the decision that added them, and earlier entries of the
 	// guide are history.
-	"GATEWAY_AGENT_MACHINE_ENABLED":          "removed in v6.0 with agent machines (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "removed in v6.0 with agent machines (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_MACHINE_ENABLED":          "removed in v6.0 with machine registration (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "removed in v6.0 with machine registration (docs/UPGRADE.md)",
 
 	// Removed in v6.0 with non-human identities' own keys (ADR-0025): the
 	// upgrade guide and the identities page name the cap's old variable so
@@ -92,6 +92,19 @@ var allowedGatewayTokens = map[string]string{
 	// that added it, and the v5 switch is named where its entries are history.
 	"GATEWAY_AGENTS_MAX_PER_OWNER":            "removed in v6.0; the project setting non_human_identities.max_per_owner (docs/UPGRADE.md)",
 	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED": "removed in v6.0 with the v5 key-provisioning service (docs/UPGRADE.md)",
+
+	// Renamed in v6.0 with the non-human identity vocabulary (ADR-0025): the
+	// upgrade guide names the v5 variables so operators know what to rename,
+	// and ADR-0014 records the decision that added the switch.
+	"GATEWAY_AGENTS_ENABLED":                        "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_":                          "prefix fragment of the delegated-access variables v6.0 renamed, named in docs/UPGRADE.md",
+	"GATEWAY_AGENT_OAUTH_ENABLED":                   "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":            "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":           "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":           "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS (docs/UPGRADE.md)",
+	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON (docs/UPGRADE.md)",
 
 	// Never released: ADR-0022 records the console's creation settings as
 	// first decided, before ADR-0023 moved them into the developer project's
