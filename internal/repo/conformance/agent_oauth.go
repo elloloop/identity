@@ -235,5 +235,6 @@ func RunAgentOAuthConformance(t *testing.T, driver Driver) {
 				require.NotZero(t, got.RevokedAtMs)
 			})
 		}
+		runProjectSettingsRevocation(t, driver)
 	})
 }

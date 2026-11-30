@@ -19,8 +19,9 @@ func TestAgentOAuthConfigFailClosed(t *testing.T) {
 	require.NoError(t, (&Config{}).ValidateAgentOAuth())
 	defaulted := oauthConfig()
 	require.NoError(t, defaulted.ValidateAgentOAuth())
-	require.Equal(t, DefaultAgentMachineChallengePerIP, defaulted.AgentMachineChallengePerIP)
-	cases := map[string]func(*Config){"negative challenge budget": func(c *Config) { c.AgentMachineChallengePerIP = -1 }, "agents off": func(c *Config) { c.AgentsEnabled = false }, "ttl revocation": func(c *Config) { c.RevocationMode = RevocationModeTTL }, "missing issuer": func(c *Config) { c.JWTIssuer = "" }, "oversized issuer": func(c *Config) {
+	require.Equal(t, DefaultAgentOAuthProtocolPerIP, defaulted.AgentOAuthProtocolPerIP)
+	require.Equal(t, DefaultAgentOAuthIntrospectionPerIP, defaulted.AgentOAuthIntrospectionPerIP)
+	cases := map[string]func(*Config){"negative protocol budget": func(c *Config) { c.AgentOAuthProtocolPerIP = -1 }, "negative introspection budget": func(c *Config) { c.AgentOAuthIntrospectionPerIP = -1 }, "agents off": func(c *Config) { c.AgentsEnabled = false }, "ttl revocation": func(c *Config) { c.RevocationMode = RevocationModeTTL }, "missing issuer": func(c *Config) { c.JWTIssuer = "" }, "oversized issuer": func(c *Config) {
 		c.JWTIssuer = "https://auth.example.test/" + strings.Repeat("x", maxAgentOAuthIssuerBytes)
 	}, "http issuer": func(c *Config) { c.JWTIssuer = "http://auth.example.test" }, "issuer fragment": func(c *Config) { c.JWTIssuer += "#x" }, "issuer query": func(c *Config) { c.JWTIssuer += "?x=1" }, "trailing slash": func(c *Config) { c.JWTIssuer += "/" }, "missing credential": func(c *Config) { c.AgentOAuthResourceCredentialsJSON = "[]" }, "unknown credential field": func(c *Config) { c.AgentOAuthResourceCredentialsJSON = `[{"id":"files","unexpected":true}]` }, "zero access": func(c *Config) { c.AgentOAuthAccessSeconds = 0 }, "long access": func(c *Config) { c.AgentOAuthAccessSeconds = 901 }, "short grant": func(c *Config) { c.AgentOAuthConsentSeconds = 1 }, "long grant": func(c *Config) { c.AgentOAuthConsentSeconds = 31 * 24 * 60 * 60 }, "short idle": func(c *Config) { c.AgentOAuthRefreshIdleSeconds = 1 }, "wide idle": func(c *Config) { c.AgentOAuthRefreshIdleSeconds = c.AgentOAuthConsentSeconds + 1 }, "oversized config": func(c *Config) {
 		c.AgentOAuthResourceCredentialsJSON = strings.Repeat("x", maxAgentOAuthCredentialJSONBytes+1)
@@ -68,10 +69,16 @@ func TestAgentOAuthIssuerIsOriginOnly(t *testing.T) {
 	})
 }
 
-func TestMachineAccessRequiresExplicitDelegatedFeature(t *testing.T) {
-	c := oauthConfig()
-	c.AgentMachineEnabled = true
-	require.NoError(t, c.ValidateAgentOAuth())
-	c.AgentOAuthEnabled = false
-	require.Error(t, c.ValidateAgentOAuth())
+// A deployment that still sets a setting of agent machines, which v6.0.0
+// removed, does not boot: it would otherwise start believing machines are
+// served. Presence fails, whatever the value.
+func TestRemovedAgentMachineSettingsFailBoot(t *testing.T) {
+	for name, value := range map[string]string{"GATEWAY_AGENT_MACHINE_ENABLED": "false", "GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "60"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			err := Load().Validate()
+			require.ErrorContains(t, err, name+" (removed in v6.0.0; use GATEWAY_AGENTS_ENABLED)")
+			require.ErrorContains(t, err, "docs/UPGRADE.md")
+		})
+	}
 }

@@ -1614,9 +1614,6 @@ type Config struct {
 	// Requires agents, session revocation, HTTPS issuer and authenticated
 	// resource credentials. GATEWAY_AGENT_OAUTH_ENABLED defaults to false.
 	AgentOAuthEnabled bool
-	// AgentMachineEnabled enables durable owner-managed machine public-key authentication.
-	// GATEWAY_AGENT_MACHINE_ENABLED; disabled by default, requires delegated OAuth.
-	AgentMachineEnabled bool
 	// AgentOAuthAccessSeconds bounds delegated access JWTs to 1–900 seconds.
 	// GATEWAY_AGENT_OAUTH_ACCESS_SECONDS defaults to 300.
 	AgentOAuthAccessSeconds int
@@ -1634,12 +1631,6 @@ type Config struct {
 	// AgentOAuthProtocolPerIP sets the protocol budget per configured rate-limit window.
 	// GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP defaults to 30; zero selects default.
 	AgentOAuthProtocolPerIP int
-	// AgentMachineChallengePerIP sets the CreateAgentMachineChallenge budget
-	// per client address per rate-limit window (default 60; zero selects the
-	// default and a negative value fails boot), on its own and not out of the
-	// protocol budget: the call takes no credential, so the address is what it
-	// can be held to. Driven by GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP.
-	AgentMachineChallengePerIP int
 	// AgentOAuthIntrospectionPerIP sets the authenticated resource
 	// budget. GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP defaults to 1200.
 	AgentOAuthIntrospectionPerIP int
@@ -2125,10 +2116,8 @@ func loadFromEnv() *Config {
 		ExportMaxAuditEvents:              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
 		AgentsEnabled:                     envBool("GATEWAY_AGENTS_ENABLED", false),
 		AgentOAuthProtocolPerIP:           envInt("GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP", DefaultAgentOAuthProtocolPerIP),
-		AgentMachineChallengePerIP:        envInt("GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP", DefaultAgentMachineChallengePerIP),
 		AgentOAuthIntrospectionPerIP:      envInt("GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP", DefaultAgentOAuthIntrospectionPerIP),
 		AgentOAuthEnabled:                 envBool("GATEWAY_AGENT_OAUTH_ENABLED", false),
-		AgentMachineEnabled:               envBool("GATEWAY_AGENT_MACHINE_ENABLED", false),
 		AgentOAuthAccessSeconds:           envInt("GATEWAY_AGENT_OAUTH_ACCESS_SECONDS", DefaultAgentOAuthAccessSeconds),
 		AgentOAuthConsentSeconds:          envInt("GATEWAY_AGENT_OAUTH_CONSENT_SECONDS", DefaultAgentOAuthConsentSeconds),
 		AgentOAuthRefreshIdleSeconds:      envInt("GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS", DefaultAgentOAuthRefreshIdleSeconds),
@@ -2584,8 +2573,9 @@ type removedEnvVar struct {
 // keeps their old GATEWAY_CAPTCHA_* values, gets AssuranceEnabled=false, and
 // loses anti-automation on six auth endpoints with no signal at all. The two
 // switches of the key-provisioning feature that v5.0.0 renamed and v6.0.0
-// removed name the switch that now covers a key of an identity's own. Validate
-// fails boot instead.
+// removed name the switch that now covers a key of an identity's own, and so
+// do the two settings of agent machines, which v6.0.0 removed for an identity
+// that signs in by itself. Validate fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_CAPTCHA_ENABLED":                   {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
 	"GATEWAY_CAPTCHA_PROVIDER":                  {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
@@ -2602,6 +2592,8 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_TEAMMATE_KEYS_ENABLED":             {envAgentsEnabled, releaseV5},
 	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":   {envAgentsEnabled, releaseV6},
 	"GATEWAY_AGENTS_MAX_PER_OWNER":              {"the project setting non_human_identities.max_per_owner", releaseV6},
+	"GATEWAY_AGENT_MACHINE_ENABLED":             {envAgentsEnabled, releaseV6},
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":    {envAgentsEnabled, releaseV6},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still

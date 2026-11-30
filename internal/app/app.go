@@ -683,14 +683,10 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
 	}
 	if cfg.AgentOAuthEnabled {
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceCreateAgentMachineChallengeProcedure, Tag: "agent_machine_challenge", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentMachineChallengePerIP, 0)})
-	}
-	if cfg.AgentOAuthEnabled {
 		protocol := middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthProtocolPerIP, 0)
-		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineAgentKeyProcedure, identityconnectgen.IdentityServiceRegisterAgentMachineProcedure, identityconnectgen.IdentityServiceListAgentMachinesProcedure, identityconnectgen.IdentityServiceSelectAgentMachineAgentsProcedure, identityconnectgen.IdentityServiceRevokeAgentMachineProcedure, identityconnectgen.IdentityServiceExchangeAgentMachineCredentialProcedure, identityconnectgen.IdentityServiceListAgentMachineAgentsProcedure} {
+		for _, path := range []string{agentOAuthAuthorizePath, agentOAuthTokenPath, agentOAuthRevokePath, identityconnectgen.IdentityServiceGetAgentAuthorizationProcedure, identityconnectgen.IdentityServiceDecideAgentAuthorizationProcedure, identityconnectgen.IdentityServiceListAgentDelegationsProcedure, identityconnectgen.IdentityServiceRevokeAgentDelegationProcedure} {
 			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "agent_oauth_protocol", Limiter: protocol})
 		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceIntrospectAgentMachineProcedure, Tag: "agent_machine_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
 		limits = append(limits, middleware.PathLimit{PathPrefix: agentOAuthIntrospectPath, Tag: "agent_oauth_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.AgentOAuthIntrospectionPerIP, 0)})
 	}
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)

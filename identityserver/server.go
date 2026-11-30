@@ -420,9 +420,8 @@ func (s *Server) Handler() http.Handler {
 // — supply a server interceptor that verifies the bearer token and
 // forwards identity's expected metadata (see docs/embedding.md) — and for
 // every per-IP limit except those of the calls a machine credential makes
-// (the directory reads, the tenant operations and the agent machine
-// calls), which the bridge enforces from the same budgets as the HTTP
-// surface.
+// (the directory reads, the tenant operations and the account proofs),
+// which the bridge enforces from the same budgets as the HTTP surface.
 func (s *Server) RegisterGRPC(reg grpc.ServiceRegistrar) {
 	if (s.grpcTrust.authTime || s.grpcTrust.sessionID) && !s.grpcTrust.amr {
 		s.logger.Warn("grpc_amr_not_trusted",

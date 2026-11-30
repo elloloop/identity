@@ -100,7 +100,6 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrSignupThrottled),
 		errors.Is(err, service.ErrAgentLimitReached),
 		errors.Is(err, service.ErrNonHumanIdentityRateLimited),
-		errors.Is(err, service.ErrAgentMachineChallengeLimit),
 		errors.Is(err, service.ErrTenantCreationLimited),
 		errors.Is(err, service.ErrProjectCreationLimited),
 		errors.Is(err, service.ErrInvitationLimited),

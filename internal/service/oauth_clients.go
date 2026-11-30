@@ -20,6 +20,7 @@ const (
 	OAuthGrantAuthorizationCode = "authorization_code"
 	OAuthGrantRefreshToken      = "refresh_token"
 	OAuthClientNativePublic     = "native_public"
+	maxOAuthGrantTypes          = 2
 	maxOAuthRedirects           = 16
 	maxOAuthResources           = 16
 	maxOAuthScopes              = 64
@@ -179,11 +180,11 @@ func (r *OAuthClientRegistration) Validate() error {
 			}
 		}
 	}
-	if !boundedOAuthStrings(r.GrantTypes, 3) || !slices.Contains(r.GrantTypes, OAuthGrantAuthorizationCode) {
-		return invalidOAuthClient("authorization_code is required; refresh_token and agent_machine are optional")
+	if !boundedOAuthStrings(r.GrantTypes, maxOAuthGrantTypes) || !slices.Contains(r.GrantTypes, OAuthGrantAuthorizationCode) {
+		return invalidOAuthClient("authorization_code is required; refresh_token is optional")
 	}
 	for _, grant := range r.GrantTypes {
-		if grant != OAuthGrantAuthorizationCode && grant != OAuthGrantRefreshToken && grant != OAuthGrantAgentMachine {
+		if grant != OAuthGrantAuthorizationCode && grant != OAuthGrantRefreshToken {
 			return invalidOAuthClient("unsupported grant type")
 		}
 	}
@@ -264,7 +265,7 @@ func (s *AuthService) oauthClientAdmin(ctx context.Context, caller string) error
 }
 
 // oauthClientWriter is oauthClientAdmin for a call that registers or changes
-// a client: the agents, machines and delegations a client admits outlast the
+// a client: the agents and delegations a client admits outlast the
 // session, so one a recovery hold binds, or whose recovery email is gone, is
 // refused (refuseHeldSession).
 func (s *AuthService) oauthClientWriter(ctx context.Context, caller string, signIn SessionSignIn) error {
@@ -366,24 +367,4 @@ func ValidateOAuthClientPage(afterID string, limit int) error {
 		return invalidOAuthClient("invalid client page")
 	}
 	return nil
-}
-
-// ValidateMachineRequest requires explicit registry opt-in to durable access.
-// There is no redirect or browser authorization code in this grant.
-func (c *OAuthClient) ValidateMachineRequest(resource string, scopes []string) error {
-	if c == nil || c.Kind != OAuthClientNativePublic || c.Revision <= 0 || c.Registration.Disabled || c.Registration.Validate() != nil || !slices.Contains(c.Registration.GrantTypes, OAuthGrantAgentMachine) || !boundedOAuthStrings(scopes, maxOAuthScopes) || slices.Contains(scopes, "openid") {
-		return ErrPermissionDenied
-	}
-	for _, bound := range c.Registration.Resources {
-		if bound.Resource != resource || bound.Product == "" {
-			continue
-		}
-		for _, scope := range scopes {
-			if !slices.Contains(bound.Scopes, scope) {
-				return ErrPermissionDenied
-			}
-		}
-		return nil
-	}
-	return ErrPermissionDenied
 }

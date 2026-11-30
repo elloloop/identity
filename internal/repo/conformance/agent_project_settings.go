@@ -14,8 +14,7 @@ import (
 )
 
 // projectSettingChanges is one change to each top-level key of a project's
-// config_json and whether it revokes the project's agent machines and agent
-// authorizations. A key ProjectConfig gains fails the suite until it is
+// config_json and whether it revokes the project's agent authorizations. A key ProjectConfig gains fails the suite until it is
 // classified here; a change to it revokes until a migration says otherwise.
 var projectSettingChanges = map[string]struct {
 	value   string
@@ -88,6 +87,20 @@ func runProjectSettingsRevocation(t *testing.T, driver Driver) {
 			require.True(t, keys[key], "%q is not a ProjectConfig key", key)
 		}
 	})
+	t.Run("ProjectPolicyRestorationNeverRevives", func(t *testing.T) {
+		if driver.ChangeProjectPolicy == nil {
+			t.Skip("driver has no project policy control plane")
+		}
+		ctx := context.Background()
+		f := seedAgentGrants(ctx, t, driver.NewRepo(t))
+		grant := f.approvedGrant(ctx, t, "policy-grant")
+		driver.ChangeProjectPolicy(t, f.base)
+		stored, err := f.oauth.GetAgentAuthorization(ctx, grant.ID)
+		require.NoError(t, err)
+		require.NotZero(t, stored.RevokedAtMs)
+		require.Equal(t, []projectRevocation{{event: "agent_oauth_revoked", target: grant.ID, cause: "project_settings", changed: []string{"status"}}}, f.projectRevocations(ctx, t, grant.ID),
+			"the suspension records why it revoked the grant; the restore revokes and records nothing")
+	})
 	for _, c := range projectSettingsCases() {
 		t.Run("ProjectSettings/"+c.name, func(t *testing.T) {
 			if driver.WriteProjectConfig == nil {
@@ -96,54 +109,69 @@ func runProjectSettingsRevocation(t *testing.T, driver Driver) {
 			ctx := context.Background()
 			base := driver.NewRepo(t)
 			driver.WriteProjectConfig(t, base, c.before)
-			f := seedAgentMachine(ctx, t, base)
-			child := f.ensure(ctx, t, "settings-child")
+			f := seedAgentGrants(ctx, t, base)
 			grant := f.approvedGrant(ctx, t, "settings-grant")
 			pending := f.pendingRequest(ctx, t, "settings-pending")
 			driver.WriteProjectConfig(t, base, c.after)
 
 			revoked := c.changed != nil
-			machine, err := f.repo.GetAgentMachine(ctx, f.machine.ID)
-			require.NoError(t, err)
-			require.Equal(t, revoked, machine.RevokedAtMs != 0, "machine")
-			for _, id := range []string{child.ID, grant.ID, pending.ID} {
+			for _, id := range []string{grant.ID, pending.ID} {
 				stored, err := f.oauth.GetAgentAuthorization(ctx, id)
 				require.NoError(t, err)
 				require.Equal(t, revoked, stored.RevokedAtMs != 0, id)
 			}
-			recorded := f.projectRevocations(ctx, t, f.machine.ID, child.ID, grant.ID, pending.ID)
+			recorded := f.projectRevocations(ctx, t, grant.ID, pending.ID)
 			if !revoked {
 				require.Empty(t, recorded)
 				return
 			}
-			require.ElementsMatch(t, []projectRevocation{
-				{event: "agent_machine_revoked", target: f.machine.ID, cause: "project_settings", changed: c.changed},
-				{event: "agent_oauth_revoked", target: grant.ID, cause: "project_settings", changed: c.changed},
-			}, recorded)
+			require.Equal(t, []projectRevocation{{event: "agent_oauth_revoked", target: grant.ID, cause: "project_settings", changed: c.changed}}, recorded)
 		})
 	}
 }
 
-// pendingRequest creates a delegated OAuth request no owner has approved yet.
-func (f machineFixture) pendingRequest(ctx context.Context, t *testing.T, id string) *service.AgentAuthorization {
+// agentGrantFixture is an owner signed in on a session, an agent the owner
+// owns and the client both delegate through.
+type agentGrantFixture struct {
+	base              service.Repository
+	oauth             service.AgentOAuthRepository
+	owner, agent, sid string
+	client            *service.OAuthClient
+}
+
+func seedAgentGrants(ctx context.Context, t *testing.T, base service.Repository) agentGrantFixture {
 	t.Helper()
-	client, err := f.base.GetOAuthClient(ctx, f.machine.ClientID)
+	oauth, ok := base.(service.AgentOAuthRepository)
+	require.True(t, ok)
+	owner, err := base.CreateUser(ctx, &service.User{Email: "grant-owner@example.test", Kind: service.UserKindPerson, Status: service.StatusActive})
 	require.NoError(t, err)
+	agent, err := base.CreateUser(ctx, &service.User{Kind: service.UserKindAgent, Status: service.StatusActive, OwnerUserID: owner})
+	require.NoError(t, err)
+	f := agentGrantFixture{base: base, oauth: oauth, owner: owner, agent: agent, sid: "grant-owner-sid", client: oauthClientRecord("grant-client")}
+	_, err = base.CreateSession(ctx, &service.SessionRecord{SID: f.sid, UserID: owner, CreatedAtMs: 100})
+	require.NoError(t, err)
+	require.NoError(t, base.CreateOAuthClient(ctx, f.client))
+	return f
+}
+
+// pendingRequest creates a delegated OAuth request no owner has approved yet.
+func (f agentGrantFixture) pendingRequest(ctx context.Context, t *testing.T, id string) *service.AgentAuthorization {
+	t.Helper()
 	now := time.Now().UnixMilli()
-	request := &service.AgentAuthorization{ID: id, ClientID: client.ID, ClientRevision: client.Revision, RedirectURI: client.Registration.RedirectURIs[0], Resource: client.Registration.Resources[0].Resource, Scopes: []string{"read"}, Challenge: strings.Repeat("a", 43), CreatedAtMs: now, ExpiresAtMs: now + 60000, Decision: service.AgentAuthorizationPending, Revision: 1}
+	request := &service.AgentAuthorization{ID: id, ClientID: f.client.ID, ClientRevision: f.client.Revision, RedirectURI: f.client.Registration.RedirectURIs[0], Resource: f.client.Registration.Resources[0].Resource, Scopes: []string{"read"}, Challenge: strings.Repeat("a", 43), CreatedAtMs: now, ExpiresAtMs: now + 60000, Decision: service.AgentAuthorizationPending, Revision: 1}
 	require.NoError(t, f.oauth.CreateAgentAuthorization(ctx, request))
 	return request
 }
 
-// approvedGrant creates and approves a delegated OAuth grant, one no machine
-// holds, for the fixture's owner and agent.
-func (f machineFixture) approvedGrant(ctx context.Context, t *testing.T, id string) *service.AgentAuthorization {
+// approvedGrant creates and approves a delegated OAuth grant for the
+// fixture's owner and agent.
+func (f agentGrantFixture) approvedGrant(ctx context.Context, t *testing.T, id string) *service.AgentAuthorization {
 	t.Helper()
 	request := f.pendingRequest(ctx, t, id)
 	now := time.Now().UnixMilli()
-	a, err := f.oauth.AgentOAuthAuthority(ctx, f.machine.OwnerID, f.agent, f.machine.RegistrationSID, request.ClientID)
+	a, err := f.oauth.AgentOAuthAuthority(ctx, f.owner, f.agent, f.sid, request.ClientID)
 	require.NoError(t, err)
-	approved, err := f.oauth.MutateAgentAuthorization(ctx, id, service.AgentOAuthMutation{Operation: service.AgentOAuthApprove, AtMs: now, ExpectedRevision: 1, OwnerID: f.machine.OwnerID, AgentID: f.agent, HumanSID: f.machine.RegistrationSID, GrantExpiresAtMs: now + 120000, CodeHash: agentOAuthHash(id), CodeExpiresAtMs: now + 30000, AuthorityFingerprint: a.Fingerprint()})
+	approved, err := f.oauth.MutateAgentAuthorization(ctx, id, service.AgentOAuthMutation{Operation: service.AgentOAuthApprove, AtMs: now, ExpectedRevision: 1, OwnerID: f.owner, AgentID: f.agent, HumanSID: f.sid, GrantExpiresAtMs: now + 120000, CodeHash: agentOAuthHash(id), CodeExpiresAtMs: now + 30000, AuthorityFingerprint: a.Fingerprint()})
 	require.NoError(t, err)
 	return approved
 }
@@ -153,10 +181,10 @@ type projectRevocation struct {
 	changed              []string
 }
 
-// projectRevocations returns the revocations of the targets, machines and
-// grants, that the database recorded, checking each names the system as actor
-// and the fixture's owner in its details.
-func (f machineFixture) projectRevocations(ctx context.Context, t *testing.T, targets ...string) []projectRevocation {
+// projectRevocations returns the revocations of the targets that the
+// database recorded, checking each names the system as actor and the
+// fixture's owner in its details.
+func (f agentGrantFixture) projectRevocations(ctx context.Context, t *testing.T, targets ...string) []projectRevocation {
 	t.Helper()
 	var events []*service.AuditEvent
 	for _, target := range targets {
@@ -166,12 +194,12 @@ func (f machineFixture) projectRevocations(ctx context.Context, t *testing.T, ta
 	}
 	var out []projectRevocation
 	for _, e := range events {
-		if e.EventType != "agent_machine_revoked" && e.EventType != "agent_oauth_revoked" {
+		if e.EventType != "agent_oauth_revoked" {
 			continue
 		}
 		require.True(t, e.Success)
 		require.Equal(t, "system:agent_authority", e.ActorUserID)
-		require.Equal(t, f.machine.OwnerID, e.Details["owner_id"])
+		require.Equal(t, f.owner, e.Details["owner_id"])
 		r := projectRevocation{event: e.EventType, target: e.TargetUserID}
 		r.cause, _ = e.Details["cause"].(string)
 		if changed, ok := e.Details["changed"].([]any); ok {

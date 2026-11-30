@@ -138,7 +138,7 @@ func isManagedStandingUnread(err error) bool { return errors.Is(err, errManagedS
 
 // agentOwnerStanding is managedStanding.ownerStands in the request's
 // project, used at creation, transfer, every agent session and every agent
-// OAuth or machine exchange; an owner this request already admitted is not
+// OAuth exchange; an owner this request already admitted is not
 // read again. So suspending or removing a managed member stops their agents
 // at the next refresh or exchange, and restoring them lets the agents back.
 func (s *AuthService) agentOwnerStanding(ctx context.Context, owner *User) error {

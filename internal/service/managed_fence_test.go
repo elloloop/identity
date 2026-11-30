@@ -247,7 +247,7 @@ func TestAccessTokenExpiry_ManagedAccountsGetAMinute(t *testing.T) {
 // owner to its standing in its tenant: while its membership is suspended
 // it creates no agent, is given none (by an admin, a transfer, an offer's
 // acceptance or an orphan's reassignment), its agents hold no session, pass
-// no OAuth or machine admission and are not reactivated, not even by an
+// no OAuth admission and are not reactivated, not even by an
 // admin; reinstated, each works again, and
 // an agent its suspension deactivated works once the owner reactivates it.
 func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
@@ -289,7 +289,7 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 	_, err = f.svc.TransferAgent(ctx, f.admin.ID, SessionSignIn{}, orphan.ID, managed.ID, "", "")
 	require.ErrorIs(t, err, errAgentOwnerNotEligible, "an orphan's reassignment to it")
 	require.ErrorIs(t, f.svc.checkAgentStanding(ctx, agentOf(owned.ID)), ErrAccountNotActive, "its agent's session")
-	require.ErrorIs(t, f.svc.delegatedOwnerStanding(ctx, managed), ErrAccountNotActive, "OAuth and machine admission")
+	require.ErrorIs(t, f.svc.delegatedOwnerStanding(ctx, managed), ErrAccountNotActive, "OAuth admission")
 	f.repo.mu.Lock()
 	f.repo.users[owned.ID].Status = StatusDeactivated
 	f.repo.mu.Unlock()
@@ -323,7 +323,7 @@ func TestManagedAgentOwner_EveryPathFollowsItsStanding(t *testing.T) {
 }
 
 // Every token an agent of a managed owner gets lasts the managed lifetime
-// too: its session tokens here, and its delegated and machine tokens
+// too: its session tokens here, and its delegated tokens
 // through managedTokenCapMs. An agent of a personal owner keeps the usual
 // lifetime, and one with no owner, or whose owner cannot be read, gets the
 // short one.
@@ -353,7 +353,7 @@ func TestAccessTokenExpiry_AgentsOfManagedOwnersGetAMinute(t *testing.T) {
 
 	now := time.Now().UnixMilli()
 	far := now + (10 * time.Minute).Milliseconds()
-	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.cfg, managed, now, far), "a delegated or machine token of a managed owner")
+	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.cfg, managed, now, far), "a delegated token of a managed owner")
 	assert.Equal(t, far, managedTokenCapMs(f.svc.cfg, f.owner, now, far), "a personal owner's")
 	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.cfg, nil, now, far), "no owner to judge fails closed")
 	soon := now + (10 * time.Second).Milliseconds()

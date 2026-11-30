@@ -288,7 +288,7 @@ func TestMatchPathLimitPathBoundaries(t *testing.T) {
 	}{
 		{"exact endpoint", "/rpc/CreateAgent", "/rpc/CreateAgent", true},
 		{"endpoint descendant", "/rpc/CreateAgent", "/rpc/CreateAgent/child", true},
-		{"different endpoint", "/rpc/CreateAgent", "/rpc/CreateAgentMachineChallenge", false},
+		{"different endpoint", "/rpc/CreateAgent", "/rpc/CreateAgents", false},
 		{"shorter path", "/rpc/CreateAgent", "/rpc/Create", false},
 		{"directory child", "/scim/v2/", "/scim/v2/Users", true},
 		{"directory root", "/scim/v2/", "/scim/v2/", true},
