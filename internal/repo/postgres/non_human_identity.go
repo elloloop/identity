@@ -606,22 +606,30 @@ type suspension struct {
 	args       []any
 }
 
+// suspensionSQL is the statement that suspends the identities s selects. The
+// project's non-human identities are found through users_project_non_human_idx
+// (project_id, id) WHERE kind = 'non_human', in the order of the lock, so a
+// sweep reads the identities and not every account of the project.
+func suspensionSQL(s suspension) string {
+	lock := ` FOR UPDATE OF u`
+	if s.sweepLimit > 0 {
+		lock = fmt.Sprintf(` LIMIT %d FOR UPDATE OF u SKIP LOCKED`, s.sweepLimit)
+	}
+	return `WITH clock AS MATERIALIZED (SELECT ` + nonHumanIdentityClock + ` AS now_ms),
+ chosen AS (SELECT u.id, (` + s.orphaned + `) AS orphaned FROM users u
+   LEFT JOIN non_human_identity_states t ON t.project_id=u.project_id AND t.identity_id=u.id, clock
+  WHERE u.project_id=$1 AND ` + nonHumanIdentityActive + ` AND (` + s.which + `) ORDER BY u.id` + lock + `)
+ UPDATE users x SET status='` + service.StatusDeactivated + `',updated_at_ms=clock.now_ms,deactivated_at_ms=clock.now_ms
+  FROM chosen, clock WHERE x.project_id=$1 AND x.id=chosen.id RETURNING x.id, chosen.orphaned`
+}
+
 // suspendNonHumanIdentities suspends, at one reading of the database's
 // clock, the identities s selects: their status, updated_at and
 // deactivated_at, and every session of theirs not revoked yet. It returns
 // the ids it suspended and, of them, those it found orphaned, each
 // ascending.
 func (r *pgRepository) suspendNonHumanIdentities(ctx context.Context, tx pgx.Tx, s suspension) (ids, orphaned []string, err error) {
-	lock := ` FOR UPDATE OF u`
-	if s.sweepLimit > 0 {
-		lock = fmt.Sprintf(` LIMIT %d FOR UPDATE OF u SKIP LOCKED`, s.sweepLimit)
-	}
-	rows, err := tx.Query(ctx, `WITH clock AS MATERIALIZED (SELECT `+nonHumanIdentityClock+` AS now_ms),
- chosen AS (SELECT u.id, (`+s.orphaned+`) AS orphaned FROM users u
-   LEFT JOIN non_human_identity_states t ON t.project_id=u.project_id AND t.identity_id=u.id, clock
-  WHERE u.project_id=$1 AND `+nonHumanIdentityActive+` AND (`+s.which+`) ORDER BY u.id`+lock+`)
- UPDATE users x SET status='`+service.StatusDeactivated+`',updated_at_ms=clock.now_ms,deactivated_at_ms=clock.now_ms
-  FROM chosen, clock WHERE x.project_id=$1 AND x.id=chosen.id RETURNING x.id, chosen.orphaned`, append([]any{r.projectID}, s.args...)...)
+	rows, err := tx.Query(ctx, suspensionSQL(s), append([]any{r.projectID}, s.args...)...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -669,6 +677,20 @@ func (r *pgRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserI
 	return ids, wrapPgErr(op, tx.Commit(ctx))
 }
 
+// sweepSuspension is the identities a sweep under policy suspends, at most
+// limit of them: those orphaned for at least the grace, and, unless the period
+// is zero (off), those dormant, idle since their last activity (which a
+// reactivation also sets) or since their creation when they have none.
+func sweepSuspension(policy service.NonHumanIdentitySweepPolicy, limit int) suspension {
+	orphaned := `COALESCE(t.unowned_since_ms,0)<>0 AND t.unowned_since_ms+$2::BIGINT<=clock.now_ms`
+	return suspension{
+		which:      orphaned + ` OR ($3::BIGINT>0 AND COALESCE(NULLIF(t.last_active_at_ms,0),u.created_at_ms)+$3::BIGINT<=clock.now_ms)`,
+		orphaned:   orphaned,
+		sweepLimit: limit,
+		args:       []any{policy.OrphanGrace.Milliseconds(), policy.Dormant.Milliseconds()},
+	}
+}
+
 // SweepNonHumanIdentities takes every batch FOR UPDATE SKIP LOCKED: a row a
 // sign-in, a revocation or an account change holds is left for the next
 // sweep, so the sweep never waits on one and can be in no deadlock. Each
@@ -699,19 +721,12 @@ func (r *pgRepository) SweepNonHumanIdentities(ctx context.Context, policy servi
 			return out, wrapPgErr(op, err)
 		}
 	}
-	orphaned := `COALESCE(t.unowned_since_ms,0)<>0 AND t.unowned_since_ms+$2::BIGINT<=clock.now_ms`
-	// Dormant: idle since its last activity, which a reactivation also sets,
-	// or since its creation when it has none. A zero period is off.
-	which := orphaned + ` OR ($3::BIGINT>0 AND COALESCE(NULLIF(t.last_active_at_ms,0),u.created_at_ms)+$3::BIGINT<=clock.now_ms)`
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return out, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	ids, orphans, err := r.suspendNonHumanIdentities(ctx, tx, suspension{
-		which: which, orphaned: orphaned, sweepLimit: limit,
-		args: []any{policy.OrphanGrace.Milliseconds(), policy.Dormant.Milliseconds()},
-	})
+	ids, orphans, err := r.suspendNonHumanIdentities(ctx, tx, sweepSuspension(policy, limit))
 	if err != nil {
 		return out, wrapPgErr(op, err)
 	}
