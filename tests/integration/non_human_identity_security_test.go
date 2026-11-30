@@ -144,6 +144,9 @@ func TestNonHumanIdentitySignIn_IssuesNoRefreshToken(t *testing.T) {
 	assert.Equal(t, f.identity, claims.Sub)
 	assert.Equal(t, "non_human", claims.Kind)
 	assert.Equal(t, session.GetSessionId(), claims.SID)
+	// The project guard lets a token with no project through, so a
+	// non-human identity's token always names its own.
+	assert.Equal(t, f.projectID, claims.Project)
 }
 
 func TestNonHumanIdentitySignIn_ReplayIsRefused(t *testing.T) {
