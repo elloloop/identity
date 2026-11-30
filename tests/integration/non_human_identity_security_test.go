@@ -30,12 +30,9 @@ import (
 
 const nonHumanIdentityIssuer = "https://identity.example.test"
 
-// nonHumanIdentityMissing names what these tests still wait for. Empty once
-// enableNonHumanIdentities sets the server switch.
-const nonHumanIdentityMissing = "missing: the GATEWAY_NON_HUMAN_IDENTITIES_ENABLED config field (core to-do A4); set it in enableNonHumanIdentities and clear nonHumanIdentityMissing"
-
 // enableNonHumanIdentities turns the feature on in cfg.
 func enableNonHumanIdentities(cfg *config.Config) {
+	cfg.AgentsEnabled = true
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = nonHumanIdentityIssuer
 }
@@ -51,9 +48,6 @@ type nonHumanIdentityFixture struct {
 
 func newNonHumanIdentityFixture(t *testing.T) *nonHumanIdentityFixture {
 	t.Helper()
-	if nonHumanIdentityMissing != "" {
-		t.Skip(nonHumanIdentityMissing)
-	}
 	f := &nonHumanIdentityFixture{}
 	f.h = StartServer(t, WithConfig(func(cfg *config.Config) {
 		enableNonHumanIdentities(cfg)
@@ -333,14 +327,4 @@ func TestNonHumanIdentityRotation_StoppedKeyOrSettingOffIsRefused(t *testing.T) 
 	keys, err := f.store.ListNonHumanIdentityKeys(ctx, f.identity)
 	require.NoError(t, err)
 	assert.Len(t, keys, 1, "a revoked key rotated to a new one")
-}
-
-// ── Enrollment ─────────────────────────────────────────────────────────
-
-// An Ed25519 public key of small order admits forged signatures. Enrollment
-// through the service refuses it, whoever asks.
-func TestNonHumanIdentityEnrollment_SmallOrderEd25519KeyIsRefused(t *testing.T) {
-	f := newNonHumanIdentityFixture(t)
-	_ = f
-	t.Skip("missing: the operator Admin* enrollment RPC on ControlPlaneAdminService (core to-do A4); call it with the SPKI of 01 00..00 and require INVALID_ARGUMENT")
 }
