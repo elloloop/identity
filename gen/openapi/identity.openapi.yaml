@@ -17707,6 +17707,16 @@ components:
              before its first sign-in. A project suspends an identity that has been
              idle for dormant_suspend_days.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        effectiveRole:
+          type: string
+          title: effective_role
+          description: |-
+            effective_role is the role the account acts with, output only. For a
+             human it is always role. For a non-human identity it is role, except
+             that while the project's non_human_identities.allow_admin_roles is off
+             it is "member" whatever role holds: the stored role is kept, and acts
+             again when the setting is turned back on. A role that differs from
+             effective_role is one that does not act now.
       title: User
       additionalProperties: false
     identity.v1.UserKind:

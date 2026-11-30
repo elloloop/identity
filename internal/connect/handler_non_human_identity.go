@@ -125,6 +125,12 @@ func (h *IdentityHandler) AccountKindAndRole(ctx context.Context, userID string)
 	return h.auth.AccountKindAndRole(ctx, userID)
 }
 
+// RecordRefusedNonHumanIdentityCall audits a non-human identity's call the
+// native gRPC bridge refused, as the HTTP gate does.
+func (h *IdentityHandler) RecordRefusedNonHumanIdentityCall(ctx context.Context, identityID, procedure, ip, userAgent string) {
+	h.auth.RecordRefusedNonHumanIdentityCall(ctx, identityID, procedure, ip, userAgent)
+}
+
 // AddNonHumanIdentityKey enrolls a key for an identity.
 func (h *IdentityHandler) AddNonHumanIdentityKey(ctx context.Context, req *connect.Request[identitypb.AddNonHumanIdentityKeyRequest]) (*connect.Response[identitypb.AddNonHumanIdentityKeyResponse], error) {
 	c, err := humanCaller(req.Header())
@@ -234,7 +240,7 @@ func (h *IdentityHandler) SetNonHumanIdentityRole(ctx context.Context, req *conn
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.SetNonHumanIdentityRoleResponse{NonHumanIdentity: userToProto(identity)}), nil
+	return connect.NewResponse(&identitypb.SetNonHumanIdentityRoleResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
 // SetNonHumanIdentityAllowedNetworks confines the networks an identity may
@@ -248,7 +254,7 @@ func (h *IdentityHandler) SetNonHumanIdentityAllowedNetworks(ctx context.Context
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.SetNonHumanIdentityAllowedNetworksResponse{NonHumanIdentity: userToProto(identity)}), nil
+	return connect.NewResponse(&identitypb.SetNonHumanIdentityAllowedNetworksResponse{NonHumanIdentity: userToProtoIn(ctx, identity)}), nil
 }
 
 // SuspendNonHumanIdentities runs a kill switch of the caller's project.

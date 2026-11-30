@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // OperatorActorID is who a record names when the operator, by the admin
@@ -148,6 +150,16 @@ func effectiveRole(ctx context.Context, u *User) string {
 	return u.Role
 }
 
+// RecordRefusedNonHumanIdentityCall audits a non-human identity's token
+// refused on a call it may not make (G11): the identity, the call and why,
+// and nothing of the request.
+func (s *AuthService) RecordRefusedNonHumanIdentityCall(ctx context.Context, identityID, procedure, ip, userAgent string) {
+	s.audit.Log(ctx, audit.EventNonHumanIdentityCallRefused,
+		audit.WithActor(identityID), audit.WithTarget(identityID),
+		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false),
+		audit.WithDetails(map[string]any{"procedure": procedure, "reason": "call_not_allowed"}))
+}
+
 // AccountKindAndRole is the kind and effective role of userID's account in
 // the request's project, for a transport that judges a non-human identity's
 // call from the account rather than from a token's claims (the native gRPC
@@ -166,6 +178,16 @@ func (s *AuthService) AccountKindAndRole(ctx context.Context, userID string) (ki
 		kind = UserKindAgent
 	}
 	return kind, effectiveRole(ctx, u), nil
+}
+
+// DescribeUsers sets each account's EffectiveRole for a response: the role
+// it acts with in the request's project.
+func DescribeUsers(ctx context.Context, users ...*User) {
+	for _, u := range users {
+		if u != nil {
+			u.EffectiveRole = effectiveRole(ctx, u)
+		}
+	}
 }
 
 // refuseNonHumanIdentity refuses, with ErrAgentCredential, a call a human

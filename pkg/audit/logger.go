@@ -416,6 +416,11 @@ const (
 	// refused for what the caller is, not for its membership: a non-human
 	// identity acting where it has no authority. Its `reason` says which rule.
 	EventTenantAdminRefused EventType = "tenant_admin_refused"
+	// EventNonHumanIdentityCallRefused records a non-human identity's
+	// token refused on a call it may not make, before the call ran: actor and
+	// target the identity, the call in `procedure`. Nothing of the request is
+	// recorded.
+	EventNonHumanIdentityCallRefused EventType = "non_human_identity_call_refused"
 
 	// EventTenantCreated records a tenant being created, with the project and
 	// the new tenant's ids in the details. A person creating a tenant they own
@@ -730,6 +735,7 @@ var validEventTypes = map[EventType]struct{}{
 	EventNonHumanIdentitiesSuspended:        {},
 	EventNonHumanIdentityKillSwitch:         {},
 	EventTenantAdminRefused:                 {},
+	EventNonHumanIdentityCallRefused:        {},
 	EventTenantCreated:                      {},
 	EventTenantAdminAdded:                   {},
 	EventTenantMemberAdded:                  {},

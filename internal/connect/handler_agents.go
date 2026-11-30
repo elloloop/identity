@@ -44,7 +44,7 @@ func (h *IdentityHandler) CreateAgent(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.CreateAgentResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.CreateAgentResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // ListAgents returns the agents the caller owns, or, for a project admin,
@@ -61,7 +61,7 @@ func (h *IdentityHandler) ListAgents(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.ListAgentsResponse{Agents: usersToProto(agents)}), nil
+	return connect.NewResponse(&identitypb.ListAgentsResponse{Agents: usersToProtoIn(ctx, agents)}), nil
 }
 
 // UpdateAgent replaces an agent's display name and avatar URL.
@@ -77,7 +77,7 @@ func (h *IdentityHandler) UpdateAgent(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.UpdateAgentResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.UpdateAgentResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // TransferAgent offers an agent to another owner, or reassigns an orphaned
@@ -94,7 +94,7 @@ func (h *IdentityHandler) TransferAgent(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.TransferAgentResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.TransferAgentResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // AcceptAgentTransfer takes ownership of an agent offered to the caller.
@@ -110,7 +110,7 @@ func (h *IdentityHandler) AcceptAgentTransfer(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.AcceptAgentTransferResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.AcceptAgentTransferResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // DeclineAgentTransfer refuses an agent offered to the caller.
@@ -126,7 +126,7 @@ func (h *IdentityHandler) DeclineAgentTransfer(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.DeclineAgentTransferResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.DeclineAgentTransferResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // CancelAgentTransfer withdraws an agent's pending transfer.
@@ -142,7 +142,7 @@ func (h *IdentityHandler) CancelAgentTransfer(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.CancelAgentTransferResponse{Agent: userToProto(agent)}), nil
+	return connect.NewResponse(&identitypb.CancelAgentTransferResponse{Agent: userToProtoIn(ctx, agent)}), nil
 }
 
 // ListIncomingAgentTransfers returns the agents offered to the caller.
@@ -158,7 +158,7 @@ func (h *IdentityHandler) ListIncomingAgentTransfers(
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&identitypb.ListIncomingAgentTransfersResponse{Agents: usersToProto(agents)}), nil
+	return connect.NewResponse(&identitypb.ListIncomingAgentTransfersResponse{Agents: usersToProtoIn(ctx, agents)}), nil
 }
 
 // DeactivateAgent suspends an agent and ends its sessions.

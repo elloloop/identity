@@ -234,7 +234,7 @@ func invoke[Req, Resp any](
 	// header is absent; on gRPC those were copied from the caller's metadata,
 	// so they go too. clientIP already honoured a trusted proxy's
 	// x-forwarded-for when it resolved the address.
-	for _, h := range []string{middleware.ClientIPHeader, "X-Forwarded-For", "X-Real-Ip"} {
+	for _, h := range []string{middleware.ClientIPHeader, "X-Forwarded-For", "X-Real-Ip", middleware.AuthenticatedKindHeader, middleware.AuthenticatedRoleHeader} {
 		creq.Header().Del(h)
 	}
 	if ip := b.clientIP(ctx); ip != "" {
@@ -285,7 +285,7 @@ func (b *grpcBridge) refuseNonHumanIdentityCall(ctx context.Context, userID stri
 	if kind != service.UserKindAgent || middleware.NonHumanIdentityMayCall(procedure, role) {
 		return nil
 	}
-	b.logger.Warn("non_human_identity_call_refused", zap.String("procedure", procedure), zap.String("user_id", userID))
+	b.h.RecordRefusedNonHumanIdentityCall(ctx, userID, procedure, b.clientIP(ctx), incomingMetadata(ctx)("user-agent"))
 	return status.Error(codes.PermissionDenied, "a non-human identity may not make this call")
 }
 

@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"time"
@@ -69,6 +70,7 @@ func userToProto(u *service.User) *identitypb.User {
 		Kind:                   userKindToProto(u),
 		OwnerUserId:            u.OwnerUserID,
 		PendingOwnerUserId:     u.PendingOwnerUserID,
+		EffectiveRole:          u.EffectiveRole,
 	}
 	if u.DateOfBirthMs != nil {
 		pb.DateOfBirthMs = *u.DateOfBirthMs
@@ -79,12 +81,31 @@ func userToProto(u *service.User) *identitypb.User {
 	if !u.UpdatedAt.IsZero() {
 		pb.UpdatedAt = timestamppb.New(u.UpdatedAt)
 	}
+	// A human always acts with its role; a non-human identity's effective
+	// role depends on its project and is set where it is described
+	// (userToProtoIn).
+	if pb.EffectiveRole == "" && !u.IsAgent() {
+		pb.EffectiveRole = u.Role
+	}
 	if state := u.NonHumanIdentityState; state != nil {
 		pb.AllowedNetworks = state.AllowedNetworks
 		pb.UnownedSince = optionalTimestamp(state.UnownedSinceMs)
 		pb.LastActiveAt = optionalTimestamp(state.LastActiveAtMs)
 	}
 	return pb
+}
+
+// userToProtoIn is userToProto of u as it acts in ctx's project, its
+// effective role set (service.DescribeUsers).
+func userToProtoIn(ctx context.Context, u *service.User) *identitypb.User {
+	service.DescribeUsers(ctx, u)
+	return userToProto(u)
+}
+
+// usersToProtoIn is usersToProto of users as they act in ctx's project.
+func usersToProtoIn(ctx context.Context, users []*service.User) []*identitypb.User {
+	service.DescribeUsers(ctx, users...)
+	return usersToProto(users)
 }
 
 // optionalTimestamp is ms as a timestamp, unset for zero.
