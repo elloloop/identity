@@ -189,7 +189,10 @@ const (
 	adrDir          = "docs/adr/"
 )
 
-var upgradeV6EntryRe = regexp.MustCompile(`^## .*\bv6\.0\.0\b`)
+var (
+	upgradeV6EntryRe = regexp.MustCompile(`^## .*\bv6\.0\.0\b`)
+	upgradeRenamedRe = regexp.MustCompile(`^### Renamed:`)
+)
 
 // retiredTermFiles are the files that may use the retired term, each for the
 // reason beside it.
@@ -235,17 +238,63 @@ var removedProcedures = []string{
 	"SelectAgentMachineAgents",
 }
 
+// removedMachineNames are the names of the agent machine registration, the
+// v5 list filter and the objects of migration 0080 that the upgrade guide
+// names to say what v6.0.0 removed or replaced.
+var removedMachineNames = []string{
+	// the replaced v5 surface
+	"include_agents",
+	"IncludeAgents",
+	"agents_left_deactivated",
+	// the removed feature and what it stored and served
+	"agent machines",
+	"agent machine",
+	"agent_machine",
+	"agent_machine_agent_enrolled",
+	"agent_machines",
+	"agent_authorizations",
+	"0080_remove_agent_machines",
+	"revoke_agent_oauth_user_authority",
+	"revoke_agent_oauth_session_authority",
+	"revoke_agent_oauth_client_authority",
+	"revoke_agent_oauth_guardian_authority",
+	"invalidate_agent_oauth_project",
+	"invalidate_agent_oauth_governed",
+	"AgentMachine",
+	"AgentMachineChallenge",
+	"AgentMachineChallengePerIP",
+	"AgentMachineEnabled",
+	"AgentMachineMutation",
+	"AgentMachineOperation",
+	"AgentMachineRequestMaxBytes",
+	"AgentMachineRepository",
+	"AgentMachineRegistration",
+	"AgentMachineChallengeRequest",
+	"AgentMachineProof",
+	"OAuthGrantAgentMachine",
+	"ErrAgentMachineChallengeLimit",
+	"EventAgentMachine",
+	"RunAgentMachineConformance",
+	"DefaultAgentMachineChallengePerIP",
+}
+
+// upgradeGuideTokens are the names the upgrade guide's v6.0.0 entry may carry
+// outside its mapping: the variables, calls and objects it says were removed
+// or replaced.
+var upgradeGuideTokens = slices.Concat(removedVariables, removedProcedures, removedMachineNames)
+
 // retiredTermTokens are the exact strings a file may contain although they
 // carry the retired term, each for the reason beside it.
 var retiredTermTokens = map[string][]string{
-	"internal/config/config.go":                                       removedVariables,  // the table of removed variables the boot check reads
-	"internal/config/non_human_identity_delegation_test.go":           removedVariables,  // the test of that refusal
-	"internal/config/env_test.go":                                     removedVariables,  // the test that every removed variable is refused
-	"tests/integration/non_human_identity_removed_config_test.go":     removedVariables,  // the integration test of that refusal
-	"tests/docs/drift_test.go":                                        removedVariables,  // lets the upgrade guide and the superseded records name a variable config.go no longer defines
-	"docs-site/src/pages/docs/auth/non-human-identities.astro":        removedVariables,  // tells an operator where the cap's old variable went
-	"tests/integration/non_human_identity_abuse_realpostgres_test.go": removedProcedures, // proves each removed call is gone
-	"internal/service/oauth_clients_test.go":                          {"agent_machine"}, // the removed grant type a registration must refuse
+	"internal/config/config.go":                                       removedVariables,   // the table of removed variables the boot check reads
+	"internal/config/non_human_identity_delegation_test.go":           removedVariables,   // the test of that refusal
+	"internal/config/env_test.go":                                     removedVariables,   // the test that every removed variable is refused
+	"tests/integration/non_human_identity_removed_config_test.go":     removedVariables,   // the integration test of that refusal
+	"tests/docs/drift_test.go":                                        removedVariables,   // lets the upgrade guide and the superseded records name a variable config.go no longer defines
+	"docs-site/src/pages/docs/auth/non-human-identities.astro":        removedVariables,   // tells an operator where the cap's old variable went
+	"tests/integration/non_human_identity_abuse_realpostgres_test.go": removedProcedures,  // proves each removed call is gone
+	"internal/service/oauth_clients_test.go":                          {"agent_machine"},  // the removed grant type a registration must refuse
+	upgradeGuide:                                                      upgradeGuideTokens, // the v6.0.0 entry names what it removed or replaced
 }
 
 func TestRetiredNonHumanVocabularyStaysRetired(t *testing.T) {
@@ -273,14 +322,16 @@ func retiredTermIn(rel, text string) []string {
 	}
 	lines := strings.Split(text, "\n")
 	if rel == upgradeGuide {
-		entry := upgradeV6Entry(lines)
-		if entry < 0 {
+		if upgradeV6Entry(lines) < 0 {
 			return append(out, rel+": no v6.0.0 entry heading to mark where its history starts")
 		}
-		lines = lines[:entry]
 	}
+	history := upgradeHistory(rel, lines)
 	tokens := longestFirst(retiredTermTokens[rel])
 	for i, line := range lines {
+		if history[i] {
+			continue
+		}
 		for _, token := range tokens {
 			line = strings.ReplaceAll(line, token, "")
 		}
@@ -348,8 +399,7 @@ func numberedFile(rel, dir string) (int, bool) {
 }
 
 // upgradeV6Entry is the index of the upgrade guide's v6.0.0 entry heading, or
-// -1 when it has none. The entry and those below it map the old names to the
-// new, so they are history; anything above it is a later release.
+// -1 when it has none.
 func upgradeV6Entry(lines []string) int {
 	for i, line := range lines {
 		if upgradeV6EntryRe.MatchString(line) {
@@ -359,8 +409,38 @@ func upgradeV6Entry(lines []string) int {
 	return -1
 }
 
+// upgradeHistory marks the lines of the upgrade guide that may use the
+// retired names, one per line of lines; any other file has none. The v6.0.0
+// entry is unreleased text and is checked like the code, except the section
+// that maps the v5 names to the new ones, which has to name them. The entries
+// below the v6.0.0 one are the releases before it and are history.
+func upgradeHistory(rel string, lines []string) []bool {
+	history := make([]bool, len(lines))
+	if rel != upgradeGuide {
+		return history
+	}
+	entry := upgradeV6Entry(lines)
+	if entry < 0 {
+		return history
+	}
+	inMapping := false
+	for i := entry + 1; i < len(lines); i++ {
+		switch {
+		case strings.HasPrefix(lines[i], "## "):
+			for j := i; j < len(lines); j++ {
+				history[j] = true
+			}
+			return history
+		case strings.HasPrefix(lines[i], "### "):
+			inMapping = upgradeRenamedRe.MatchString(lines[i])
+		}
+		history[i] = inMapping
+	}
+	return history
+}
+
 func TestRetiredTermGuardKnowsItsExceptions(t *testing.T) {
-	guide := "## Next — later\n\ntext\n\n## Next — v6.0.0: renamed\n\nan agent_user_id\n\n## Next — earlier\n\nan agent account\n"
+	guide := "## Next — later\n\ntext\n\n## Next — v6.0.0: renamed\n\n### Renamed: the names\n\nan agent_user_id\n\n### Added: more\n\nfine\n\n## Next — earlier\n\nan agent account\n"
 	for name, c := range map[string]struct {
 		rel, text string
 		want      int
@@ -387,7 +467,8 @@ func TestRetiredTermGuardKnowsItsExceptions(t *testing.T) {
 		"an earlier decision record":        {adrDir + "0016-delegated-agent-oauth.md", "AgentOAuth", 0},
 		"the decision record of the rename": {adrDir + "0025-non-human-identities.md", "AgentOAuth", 0},
 		"a later decision record":           {adrDir + "0026-later.md", "AgentOAuth", 1},
-		"the guide's v6 entry and history":  {upgradeGuide, guide, 0},
+		"the guide's mapping and history":   {upgradeGuide, guide, 0},
+		"the rest of the guide's v6 entry":  {upgradeGuide, strings.Replace(guide, "fine", "an agent_user_id", 1), 1},
 		"a later entry of the guide":        {upgradeGuide, strings.Replace(guide, "text", "an agent_id", 1), 1},
 		"a guide with no v6 entry":          {upgradeGuide, "## Next — later\n\nan agent_id\n", 1},
 		"a removed variable where listed":   {"internal/config/config.go", `"GATEWAY_AGENTS_ENABLED": {}, GATEWAY_AGENT_OAUTH_`, 0},

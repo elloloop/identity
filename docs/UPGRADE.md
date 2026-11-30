@@ -7,9 +7,7 @@
 This release names the two kinds of account for what they are: a **human**
 and a **non-human identity**. v5 said person and agent. The rename is
 complete and carries nothing forward: no alias for an old name, no
-translation of an old name on the wire. The notes of this release that name
-an RPC, a field, an event or a variable in the v5 form describe what changed
-in that surface; read them through the table below.
+translation of an old name on the wire.
 
 #### Before you upgrade
 
@@ -143,9 +141,9 @@ message now names the release and, where there is one, its replacement:
 GATEWAY_NON_HUMAN_IDENTITIES_ENABLED)`.
 
 
-### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_AGENTS_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
+### Added: a non-human identity signs in with a key of its own (migration `0079_add_non_human_identity_sign_in`, schema 79; SQLite `0038`; **breaking for a deployment that sets `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED`: it now needs `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`, `GATEWAY_AGENTS_MAX_PER_OWNER` is removed and refuses boot, every key a provisioning service registered is dropped, an owner's standing no longer reaches the identities it owns, and every access token carries `kind`; **breaking for every deployment: `ListUsersRequest.include_agents` is replaced by `kind`, a generic admin call on a non-human identity is refused, and deleting another account's passkey or session answers `NOT_FOUND`**)
 
-A non-human identity (an agent account) holds its own keys, ES256 or EdDSA,
+A non-human identity holds its own keys, ES256 or EdDSA,
 and signs in with a one-minute assertion its key signs (ADR-0025). A human
 with authority over it approves each first key once; from then on it is an
 identity like any other, with its own sessions, status, role and
@@ -153,7 +151,7 @@ memberships. There is no refresh token: it renews with a new signature.
 
 #### Before you upgrade
 
-1. **Where `GATEWAY_AGENTS_ENABLED=true`**, set
+1. **Where `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED=true`**, set
    `GATEWAY_REVOCATION_MODE=session` and `GATEWAY_JWT_ISSUER`. Without them
    the server refuses to start.
 2. **Remove `GATEWAY_AGENTS_MAX_PER_OWNER`.** The cap is the project setting
@@ -177,8 +175,9 @@ memberships. There is no refresh token: it renews with a new signature.
    sends `include_agents: true` gets people only.
 6. **Move admin tooling that deactivates, reactivates, deletes, updates or
    sets the quota of a non-human identity through the generic user calls**
-   to the identity's own calls (`DeactivateAgent`, `ReactivateAgent`,
-   `DeleteAgent`, `UpdateAgent`, `SetNonHumanIdentityRole`, or their
+   to the identity's own calls (`DeactivateNonHumanIdentity`,
+   `ReactivateNonHumanIdentity`, `DeleteNonHumanIdentity`,
+   `UpdateNonHumanIdentity`, `SetNonHumanIdentityRole`, or their
    `Admin*` forms). The generic calls now answer `FAILED_PRECONDITION` for
    an identity.
 7. Apply the migrations and roll out the server.
@@ -248,13 +247,18 @@ memberships. There is no refresh token: it renews with a new signature.
   caller's effective role (`PERMISSION_DENIED`, which `owner` also gets);
   any other value is `INVALID_ARGUMENT`. `UpdateUser` stored any string
   before. `ReactivateUser` issues no link, password or token, so an
-  admin-role identity may still reactivate a person.
+  admin-role identity may still reactivate a human.
 - **`ReactivateUser` and the console's `ReactivateProjectUser` reactivate
   only a deactivated account.** An active, invited or pending-deletion
   account, or one in a status the server does not know, is
   `FAILED_PRECONDITION` with nothing written; one pending parental consent
   is refused as before. Reactivating an account that is already active was a
   success before; a client that retried it treats the new answer as done.
+- **`ReactivateNonHumanIdentity` and `AdminReactivateNonHumanIdentity`
+  answer an active non-human identity the same way**, `FAILED_PRECONDITION`
+  with nothing written, no event and no audit record, as `ReactivateUser`
+  does for an active human. A caller that retries a reactivation treats the
+  answer as done.
 - **The operator reaches every control** through new `Admin*NonHumanIdentity*`
   calls that name their project, admitted by the admin secret or a platform
   admin's token.
@@ -317,7 +321,7 @@ memberships. There is no refresh token: it renews with a new signature.
   with `ErrNonHumanIdentityNotActive`, `ErrNonHumanIdentityTenantRefused` and
   `ErrNonHumanIdentityTenantChanging`; a store implemented outside this
   repository must judge both in the step that stores the session.
-- `service.UserListFilter.IncludeAgents` becomes `Kinds` (`UserKinds`), and
+- `service.UserListFilter.IncludeAgents` (v5) becomes `Kinds` (`UserKinds`), and
   `AdminService.ListUsers` takes `UserKinds`.
 - `service.ErrUseNonHumanIdentityControls` is new;
   `ControlPlaneAdminService.WithSessionInvalidator` is new.
@@ -375,7 +379,7 @@ there is one authorization for all three.
   A console account without a second factor is refused with
   `second_factor_required`.
 - **On by default for owners.** Where the server enables non-human
-  identities (`GATEWAY_AGENTS_ENABLED`), every owner of a project gets every
+  identities (`GATEWAY_NON_HUMAN_IDENTITIES_ENABLED`), every owner of a project gets every
   one of the actions above except `delete` in its console until the host
   narrows the list. To keep owners away from service credentials, set
   `console.owner_non_human_identity_actions` in the developer project's
@@ -394,7 +398,7 @@ there is one authorization for all three.
   other's. A receipt the operator stored under the earlier shared caller is
   not replayed by a retry; it creates once more.
 - **Nothing to do** for a server that does not set the new list. While
-  `GATEWAY_AGENTS_ENABLED` is off, every one of the RPCs is refused, as the
+  `GATEWAY_NON_HUMAN_IDENTITIES_ENABLED` is off, every one of the RPCs is refused, as the
   owner's and the operator's are.
 
 ### Removed: agent machines (migration `0080_remove_agent_machines`, schema 80; SQLite `0039`; **breaking for a deployment that sets `GATEWAY_AGENT_MACHINE_ENABLED` or `GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP`: both settings are removed and refuse boot, nine RPCs leave `IdentityService`, the `agent_machine` grant type is refused, and every registered machine and the delegations it held are dropped**; delegated OAuth is unchanged)
@@ -419,8 +423,8 @@ not part of this and works as before.
    set refuses to start and names it.
 2. **Plan how each service that ran through a machine will sign in.**
    Nothing carries over: the registrations, the engine keys and the agent
-   keys are dropped by the migration. After the upgrade each agent account
-   enrolls a key of its own (`AddNonHumanIdentityKey`) and signs in with a
+   keys are dropped by the migration. After the upgrade each non-human
+   identity enrolls a key of its own (`AddNonHumanIdentityKey`) and signs in with a
    signed assertion (`SignInNonHumanIdentity`). Between the migration and
    that enrollment the service has no access, so schedule the two together.
 3. **Stop calling the removed RPCs**, from engines, from the application an
@@ -440,8 +444,8 @@ not part of this and works as before.
   `IntrospectAgentMachine`, with their messages and the
   `AgentMachineOperation` enum. None is served any more, over HTTP or over
   native gRPC.
-- **`AgentDelegation.machine_id`** (field 10; the number and the name are
-  reserved). `ListAgentDelegations` lists the grants a person approved, and
+- **`NonHumanIdentityDelegation.machine_id`** (field 10; the number and the name are
+  reserved). `ListNonHumanIdentityDelegations` lists the grants a human approved, and
   nothing else exists to list.
 - **The `agent_machine` grant type.** `CreateOAuthClient` and
   `UpdateOAuthClient` refuse a registration that names it with
@@ -456,13 +460,16 @@ not part of this and works as before.
   `agent_machine_agent_enrolled`, `agent_machine_selection` and
   `agent_machine_revoked` are no longer written. **Events already recorded
   are not rewritten or deleted.** A project settings or login-policy change
-  records only `agent_oauth_revoked`, with actor `system:agent_authority` as
-  before.
+  records only `non_human_identity_delegation_revoked`, with actor
+  `system:non_human_identity_delegation_authority`.
 - **Rate-limit tags** `agent_machine_challenge` and
   `agent_machine_introspection`. Update dashboards and alerts that name
   them.
 
 #### Migration
+
+`0080` runs before `0082` renames what it touches, so this section names
+the tables and functions as `0080` finds them.
 
 - **`0080_remove_agent_machines` drops `agent_machines` and
   `agent_machine_challenges` with every row**, which revokes every
@@ -516,19 +523,19 @@ not part of this and works as before.
 
 `service.AgentMachine`, `AgentMachineRepository`, `AgentMachineRegistration`,
 `AgentMachineChallenge`, `AgentMachineChallengeRequest`, `AgentMachineProof`
-and `AgentMachineMutation`, the `AgentOAuthService` methods that served
+and `AgentMachineMutation`, the `NonHumanIdentityDelegationService` methods that served
 machines, `service.OAuthGrantAgentMachine`,
 `OAuthClient.ValidateMachineRequest` and
 `service.ErrAgentMachineChallengeLimit` are removed.
-`service.AgentAuthorization` loses `MachineID`, `MachinePublicKey` and
-`RetiredMachinePublicKeys`, and `service.AgentOAuthAuthority` loses
+`service.NonHumanIdentityAuthorization` loses `MachineID`, `MachinePublicKey` and
+`RetiredMachinePublicKeys`, and `service.NonHumanIdentityDelegationAuthority` loses
 `Machine`. `config.Config` loses `AgentMachineEnabled` and
 `AgentMachineChallengePerIP`, and `config.DefaultAgentMachineChallengePerIP`
 and `config.AgentMachineRequestMaxBytes` are removed. The four
 `audit.EventAgentMachine*` constants are removed. The conformance suite
 loses `conformance.RunAgentMachineConformance`; what it checked of delegated
 grants (a project settings or policy change revokes and records them) runs
-under `conformance.RunAgentOAuthConformance`.
+under `conformance.RunNonHumanIdentityDelegationConformance`.
 
 ## Next — built with Go 1.27.4 (no API or schema change)
 
