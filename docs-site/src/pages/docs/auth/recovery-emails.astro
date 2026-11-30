@@ -252,8 +252,8 @@ import { Code } from "astro-expressive-code/components";
         <td><code>GetAgentAuthorization</code>, <code>DecideAgentAuthorization</code> (either decision)</td>
       </tr>
       <tr>
-        <td>Approves a non-human identity key for an agent</td>
-        <td><code>CreateNonHumanIdentityKeyApproval</code></td>
+        <td>Adds a key a non-human identity signs in with</td>
+        <td><code>AddNonHumanIdentityKey</code></td>
       </tr>
       <tr>
         <td>Registers or changes an OAuth client</td>
@@ -288,9 +288,7 @@ import { Code } from "astro-expressive-code/components";
     <code>UpdateAgent</code>, <code>AcceptAgentTransfer</code> and the like);
     accepting a tenant invitation or creating a tenant of its own; and the
     other project-admin calls, such as listing users, quotas, groups and help
-    requests. <code>RegisterNonHumanIdentityKey</code> is not a session's call: the
-    provisioning service makes it with a project credential, and it registers a key
-    only with an approval, which <code>CreateNonHumanIdentityKeyApproval</code> makes. In a
+    requests. <code>RotateNonHumanIdentityKey</code> is not a session's call: the identity makes it with an assertion its own key signs. In a
     tenant the session acts only through an explicit membership, as the
     limits below describe.
   </p>
@@ -424,7 +422,7 @@ import { Code } from "astro-expressive-code/components";
       sign-in methods, its connected agents and their delegations
       (<code>ListAgentDelegations</code>, <code>RevokeAgentDelegation</code>),
       its non-human identity keys
-      (<code>ListNonHumanIdentityKeys</code>, <code>StopNonHumanIdentityKey</code>), and the
+      (<code>ListNonHumanIdentityKeys</code>, <code>RevokeNonHumanIdentityKey</code>), and the
       owners and roles of its tenants (<code>ListTenantMembers</code>).
     </li>
     <li>

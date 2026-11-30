@@ -391,9 +391,7 @@ RestoreTenantMember(tenant_id, user_id)
     succeed, and a caller suspended or made a member while their call is in
     flight changes nothing. An admin may change another admin's role, as an
     admin may suspend or remove one; an owner's role changes only by
-    <code>TransferTenantOwnership</code>. A promotion needs an account that
-    could own a tenant, since an admin sends the tenant's invitations, so an
-    agent account is never made an admin. A suspended member keeps the
+    <code>TransferTenantOwnership</code>. A promotion needs an account that could own a tenant, since an admin sends the tenant's invitations, so an agent account is made an admin only where the project's <a href="/identity/docs/auth/non-human-identities#role"><code>allow_admin_roles</code></a> is on, by someone who holds that role in the tenant, and acts as a member while the setting is off. A suspended member keeps the
     suspension with the new role. A member through their email's domain made
     an admin becomes an <code>added</code> member, as a transfer makes an
     owner, so the role does not end when the email leaves the domain.
@@ -805,11 +803,7 @@ RestoreTenantMember(tenant_id, user_id)
     A managed account holds a session only while it is active, has been set
     up, its membership of the tenant that manages it is active, and that
     tenant is claimed or latent (a suspended tenant's accounts sign nothing
-    in). The same rule decides whether it may stand behind an agent: an agent
-    it owns gets no session, refresh or OAuth exchange, and no
-    non-human identity token, while its owner, or the person who approved its
-    non-human identity key, is out of standing, and gets them again once that person
-    is restored. A standing that cannot be read refuses the token and leaves
+    in). The same rule decides whether it may stand behind an agent in delegated access: an agent it owns gets no OAuth exchange while its owner is out of standing, and gets it again once that person is restored. A non-human identity's own sign-in does not depend on its owner's standing. A standing that cannot be read refuses the token and leaves
     the grant in place for a retry. Every way
     of signing in, a two-step code and a refresh included, checks this when it
     mints tokens, whether or not <code>GATEWAY_MANAGED_ACCOUNTS_ENABLED</code>
@@ -862,9 +856,7 @@ RestoreTenantMember(tenant_id, user_id)
     default and never longer, even with managed accounts switched off, so a service that verifies tokens itself stops honouring one
     within a minute of a suspension, removal or reset, and the refresh that
     follows is refused. A managed account may own agents while it stands in its tenant (set
-    up, active, an active membership); an agent whose managed owner falls out
-    of standing holds no session, and a suspension, removal or reset
-    deactivates its agents. A restore does not reactivate them:
+    up, active, an active membership); an agent whose managed owner falls out of standing gets no delegated OAuth exchange, and a suspension, removal or reset deactivates its agents, which ends their sessions. A restore does not reactivate them:
     <code>RestoreTenantMember</code> answers how many stay off
     (<code>agents_left_deactivated</code>, counted at the restore: every
     agent of the account then deactivated), and the owner reactivates each,
@@ -1183,9 +1175,8 @@ All three:
       <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> window, across the nine
       calls and across HTTP and native gRPC, so a guessed secret cannot be
       tried at line rate. Calls made with the admin secret alone are not
-      counted. The setting is shared with the <code>LookupUsers</code>,
-      <code>MatchTenantMemberPhones</code> and <code>NonHumanIdentityKeyService</code>
-      budgets, which are counted separately:
+      counted. The setting is shared with the <code>LookupUsers</code>
+      and <code>MatchTenantMemberPhones</code> budgets, which are counted separately:
       raising it raises those too.
     </li>
     <li>

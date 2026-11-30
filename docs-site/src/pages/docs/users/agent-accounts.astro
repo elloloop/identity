@@ -8,17 +8,24 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     An <strong>agent account</strong> is a non-human account that a person
     owns: an assistant, a bot, or an automation that acts in your applications
     under its own user id. Applications can show it, mention it and attribute
-    work to it like any other account. Identity records two things about it:
-    that it is an agent, and who owns it. What an agent may do in your
-    applications is decided there, not here.
+    work to it like any other account. Identity records that it is an agent
+    and who owns it, and gives it credentials of its own:
+    it <a href="/identity/docs/auth/non-human-identities">signs in with a key</a>
+    and holds its own sessions, role and memberships. What an agent may do in
+    your applications is decided there, not here. This page covers the account
+    and its owner; the sign-in, keys and controls are on the
+    <a href="/identity/docs/auth/non-human-identities">non-human identities</a>
+    page.
   </p>
 
   <h2>Turning it on</h2>
   <p>
     Agent accounts are off until the deployment sets
-    <code>GATEWAY_AGENTS_ENABLED=true</code>. While off, every RPC on this page
-    answers <code>FAILED_PRECONDITION</code>. The sign-in refusals below hold
-    either way.
+    <code>GATEWAY_AGENTS_ENABLED=true</code>, which also needs
+    <code>GATEWAY_REVOCATION_MODE=session</code> and
+    <code>GATEWAY_JWT_ISSUER</code>. While off, every RPC on this page
+    answers <code>FAILED_PRECONDITION</code>. The human sign-in refusals below
+    hold either way.
   </p>
 
   <h2>What an agent is</h2>
@@ -32,19 +39,22 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     <li>
       It has a <strong>name</strong> and an optional <strong>avatar URL</strong>
       (an absolute <code>https</code> URL). It has no email, no
-      username and no account address, and its role is always
-      <code>member</code>.
+      username and no account address, and its role is
+      <code>member</code> unless the project allows admin roles for non-human
+      identities and one is set (see
+      <a href="/identity/docs/auth/non-human-identities#role">effective role</a>).
     </li>
     <li>
-      It has <strong>no way to sign in</strong>. Password, email code, magic
-      link, provider sign-in (web, native and hosted), passkey, two-step, QR
-      approval and invitations all refuse an agent with
+      It has <strong>no human way to sign in</strong>. Password, email code,
+      magic link, provider sign-in (web, native and hosted), passkey, two-step,
+      QR approval and invitations all refuse an agent with
       <code>PERMISSION_DENIED</code>, and identity records an
-      <code>agent_sign_in_refused</code> audit entry. A credential cannot be
-      attached to one either: passkeys, linked providers, phone numbers,
-      two-step, identity verification and an admin password reset answer
-      <code>FAILED_PRECONDITION</code>. How an agent obtains tokens is not part
-      of this release.
+      <code>agent_sign_in_refused</code> audit entry. A credential of those
+      kinds cannot be attached to one either: passkeys, linked providers,
+      phone numbers, two-step, identity verification and an admin password
+      reset answer <code>FAILED_PRECONDITION</code>. Its only credentials are
+      the keys it signs in with, enrolled once by a person with authority over
+      it.
     </li>
   </ul>
 
@@ -77,15 +87,18 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
   <h2>Managing agents</h2>
   <p>
     The owner manages their agents from their own session. A project
-    <strong>admin</strong> can manage anyone's, with the same RPCs.
+    <strong>admin</strong> can manage anyone's, with the same RPCs, and the
+    operator reaches them through the <code>Admin*NonHumanIdentity*</code>
+    calls (see <a href="/identity/docs/auth/non-human-identities#controls">controls</a>).
   </p>
   <ul>
     <li>
       <code>CreateAgent</code>: name and avatar. The caller owns the new agent;
       an admin may set <code>owner_user_id</code> to create one for another
-      person. A person owns at most
-      <code>GATEWAY_AGENTS_MAX_PER_OWNER</code> agents (default 25, at most
-      500); past that
+      person. Where the project's <code>non_human_identities.who_may_create</code>
+      is <code>admins</code>, only a project admin may create one. A person
+      owns at most the project setting <code>non_human_identities.max_per_owner</code>
+      agents (default 25, at most 500); past that
       the call answers <code>RESOURCE_EXHAUSTED</code>. Creation is
       rate-limited per IP at the sign-up rate.
     </li>
@@ -136,7 +149,9 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
       per-owner limit is checked now, not when the offer was made; past it the
       call answers <code>RESOURCE_EXHAUSTED</code> and the offer stays open.
       The agent's sessions end, so nothing the previous owner approved for it
-      carries over, and the previous owner loses it.
+      carries over, and the previous owner loses it. Its enrolled keys are
+      listed with <code>ListNonHumanIdentityKeys</code>, and the new owner
+      revokes any it does not trust.
     </li>
     <li>
       <code>DeclineAgentTransfer</code>: the recipient refuses; the agent
@@ -169,60 +184,56 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     transfers it the transfer takes effect at once, without an acceptance,
     within the recipient's limit, and its sessions end. An agent whose owner
     is suspended or scheduled for deletion is not an orphan: its owner can
-    come back, so a transfer of it is an offer like any other.
+    come back, so a transfer of it is an offer like any other. Adopting,
+    accepting or transferring an agent is a change that can widen its reach, so
+    it follows the <a href="/identity/docs/auth/non-human-identities#reach">reach
+    rule</a>.
   </p>
 
-  <h2>An agent stands with its owner</h2>
+  <h2>The owner answers for the agent; it does not run it</h2>
   <p>
-    An agent is usable only while it is active <strong>and</strong> its owner
-    is an active person. This is checked every time a token is issued for the
-    agent, refresh included, so it holds even for an owner who is suspended
-    some other way. When the owner is deactivated, scheduled for deletion,
-    deleted or deprovisioned by SCIM, their agents' sessions are
-    revoked along with their own. Reactivating the owner makes the agents
-    usable again; nothing was written to them.
+    An agent's sessions and tokens do not depend on its owner's standing. The
+    owner's sign-in state, email verification, identity verification and
+    admission by the project's access mode do not affect them, so an owner who
+    changes a password or loses a mailbox stops nothing that runs as the agent.
+    Suspending, deactivating or deprovisioning the owner (by SCIM or otherwise)
+    does not suspend the agent either; to stop an owner's agents, use the
+    owner-scope kill switch, <code>SuspendNonHumanIdentities</code>. What the owner
+    does hold is authority over the agent: to enroll and revoke its keys, set
+    its role and networks, and transfer or delete it. An agent is usable while it
+    is active.
   </p>
   <p>
-    Deleting an owner does <strong>not</strong> delete their agents. They keep
-    naming the deleted owner and stay unusable until an admin transfers
-    (with no acceptance needed, see above) or deletes them; <code>ListAgents</code> with the deleted owner's id finds
-    them. When an owner is merged into another account, their agents move to
-    the survivor. An agent itself is never merged.
+    Deleting an owner does <strong>not</strong> delete their agents. They become
+    unowned and keep working for the project's
+    <code>non_human_identities.orphan_grace_days</code> (default 7), then are
+    suspended unless an admin has transferred them (with no acceptance needed,
+    see above) or deleted them; <code>ListAgents</code> with the deleted
+    owner's id finds them. When an owner is merged into another account, their
+    agents move to the survivor. An agent itself is never merged.
   </p>
-
-  <h2>An agent never does more than its owner</h2>
   <p>
-    An agent has no email or username for a project's access rules to
-    judge, so it is admitted exactly as its owner is. In a project whose
-    access mode is <code>allowlist</code> or <code>closed</code>, or whose
-    deny layer blocks the owner's address, the agent is refused whenever its
-    owner would be. Where the deployment requires identity verification
-    (<code>GATEWAY_IDV_REQUIRED</code>), the owner's verification is the one
-    that counts: an agent of a verified owner is admitted, and one of an
-    unverified owner is refused with <code>identity verification
-    required</code>. This is checked every time a token is issued for the
-    agent, refresh included, so a change to the owner's access takes effect
-    at the agent's next refresh. With
-    <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>, the owner must also have
-    a proven address. If that check refuses a refresh, its refresh token
-    survives, but its access session ends in session-revocation mode. Once
-    the owner proves the address, rotation creates a fresh session.
+    Where an agent borrows a person's authority instead, through
+    <a href="/identity/docs/auth/agent-delegation">delegated access</a>, the
+    person must still hold it: every exchange checks the owner's standing.
   </p>
 
   <h2>Tokens</h2>
   <p>
-    An agent's access token carries <code>"kind": "agent"</code>. A person's
-    token carries no <code>kind</code> claim, so it is unchanged. An
-    application that must never treat an agent as a person checks this claim,
-    or the <code>kind</code> on the <code>User</code>.
+    Every access token carries <code>kind</code>: <code>"agent"</code> for an
+    agent and <code>"person"</code> for a person. An application that must never
+    treat an agent as a person checks this claim, or the <code>kind</code> on the
+    <code>User</code>. An agent's token is otherwise an ordinary access token,
+    with a <code>role</code> (<code>member</code> unless an admin role is allowed
+    and set).
   </p>
 
   <h2>Where agents appear</h2>
   <ul>
     <li>
       The admin <code>ListUsers</code> leaves agents out unless
-      <code>include_agents</code> is set; <code>GetUser</code> returns one by
-      id.
+      <code>include_agents</code> is set or <code>kind_filter</code> asks for
+      them; <code>GetUser</code> returns one by id.
     </li>
     <li>
       The <a href="/identity/docs/users/directory-lookup">directory lookup</a> never returns
@@ -259,7 +270,10 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     changed hands meanwhile is a failed
     <code>agent_transfer_requested</code>. <code>agents_listed</code> records an
     admin listing another person's agents (the owner as target) and a
-    refused listing; listing your own is not recorded. A refused sign-in is
-    <code>agent_sign_in_refused</code>.
+    refused listing; listing your own is not recorded. A refused human
+    sign-in is <code>agent_sign_in_refused</code>. The events for keys, sign-in
+    and sessions are listed under
+    <a href="/identity/docs/auth/non-human-identities#audit">non-human
+    identities</a>.
   </p>
 </DocsLayout>
