@@ -6278,7 +6278,9 @@ paths:
         MergeUsers is the admin form of MergeAccounts: merge other_user_id into
          survivor_user_id, no password asked. Admin only. Neither account may be
          the admin's own (FAILED_PRECONDITION): an admin merges another account
-         into theirs with MergeAccounts.
+         into theirs with MergeAccounts. Neither account may be a non-human
+         identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+         call it (PERMISSION_DENIED), whatever role it holds.
       operationId: identity.v1.IdentityService.MergeUsers
       parameters:
         - name: Connect-Protocol-Version
@@ -12365,6 +12367,9 @@ components:
         role:
           type: string
           title: role
+          description: |-
+            role is "admin", "member" or "guest"; empty is "member". A role above the
+             caller's own is PERMISSION_DENIED, and any other value INVALID_ARGUMENT.
         tenantId:
           type: string
           title: tenant_id
@@ -18126,6 +18131,11 @@ components:
         role:
           type: string
           title: role
+          description: |-
+            role is "admin", "member" or "guest"; empty leaves the role as it is. A
+             role above the caller's own is PERMISSION_DENIED, and any other value
+             INVALID_ARGUMENT. A non-human identity's role is set with
+             SetNonHumanIdentityRole, never here.
       title: UpdateUserRequest
       additionalProperties: false
     identity.v1.UpdateUserResponse:

@@ -47,8 +47,8 @@ const (
 
 // Credential public-id prefixes, so a key is self-describing at a glance
 // (Stripe-style): pk_ for publishable, sk_ for secret, dk_ for directory, ck_
-// for managed-child authorization, nk_ for a non-human identity key
-// provisioner, ok_ for a tenant operator, ak_ for an account classifier.
+// for managed-child authorization, ok_ for a tenant operator, ak_ for an
+// account classifier.
 const (
 	publishableKeyPrefix        = "pk_"
 	secretKeyPrefix             = "sk_"
@@ -429,9 +429,8 @@ func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Cont
 }
 
 // AdminRevokeProjectCredential revokes one of a project's credentials, of any
-// kind. A revoked directory_reader, non_human_identity_key_provisioner or
-// tenant_operator key is refused on its next call, which reads the credential
-// uncached. A revoked publishable, secret or mTLS key stops resolving a
+// kind. A revoked directory_reader or tenant_operator key is refused on
+// its next call, which reads the credential uncached. A revoked publishable, secret or mTLS key stops resolving a
 // project once each replica's project-resolution cache expires it, within
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an already-revoked
 // credential is a no-op; a credential id the project does not own is

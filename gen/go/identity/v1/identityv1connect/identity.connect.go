@@ -1422,7 +1422,9 @@ type IdentityServiceClient interface {
 	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
 	// survivor_user_id, no password asked. Admin only. Neither account may be
 	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts.
+	// into theirs with MergeAccounts. Neither account may be a non-human
+	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+	// call it (PERMISSION_DENIED), whatever role it holds.
 	MergeUsers(context.Context, *connect.Request[v1.MergeUsersRequest]) (*connect.Response[v1.MergeUsersResponse], error)
 	AcceptInvitation(context.Context, *connect.Request[v1.AcceptInvitationRequest]) (*connect.Response[v1.AcceptInvitationResponse], error)
 	DeactivateUser(context.Context, *connect.Request[v1.DeactivateUserRequest]) (*connect.Response[v1.DeactivateUserResponse], error)
@@ -5684,7 +5686,9 @@ type IdentityServiceHandler interface {
 	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
 	// survivor_user_id, no password asked. Admin only. Neither account may be
 	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts.
+	// into theirs with MergeAccounts. Neither account may be a non-human
+	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
+	// call it (PERMISSION_DENIED), whatever role it holds.
 	MergeUsers(context.Context, *connect.Request[v1.MergeUsersRequest]) (*connect.Response[v1.MergeUsersResponse], error)
 	AcceptInvitation(context.Context, *connect.Request[v1.AcceptInvitationRequest]) (*connect.Response[v1.AcceptInvitationResponse], error)
 	DeactivateUser(context.Context, *connect.Request[v1.DeactivateUserRequest]) (*connect.Response[v1.DeactivateUserResponse], error)

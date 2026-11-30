@@ -110,7 +110,15 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     <li>An account into itself.</li>
     <li>An account that is not active.</li>
     <li>An anonymous account: upgrade it instead.</li>
-    <li>An agent account. When its owner is merged away, its agents move to the survivor.</li>
+    <li>
+      A non-human identity, on either side, whoever asks. <code>MergeUsers</code>
+      answers <code>FAILED_PRECONDITION</code> and records a failed
+      <code>account.merged</code> event with the reason
+      <code>non_human_identity</code>. A non-human identity cannot call
+      <code>MergeUsers</code> at all (<code>PERMISSION_DENIED</code>), whatever
+      role it holds. When an owner is merged away, their identities move to the
+      survivor, stay active and keep their sessions and keys.
+    </li>
     <li>A managed child's account, which stays with its guardian.</li>
     <li>An account that is a guardian: move its children first.</li>
     <li>
