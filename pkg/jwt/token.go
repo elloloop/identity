@@ -497,7 +497,8 @@ func verificationKey(tokenBytes []byte, kp KeyProvider, profile string) (jwk.Key
 	if err != nil {
 		return nil, fmt.Errorf("parsing token headers: %w", err)
 	}
-	if (profile == DelegatedAccessTokenType && typ != DelegatedAccessTokenType) || (profile == "JWT" && typ != "" && typ != "JWT") {
+	legacyJWT := profile == "JWT" && typ == ""
+	if typ != profile && !legacyJWT {
 		return nil, errors.New("token profile mismatch")
 	}
 

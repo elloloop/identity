@@ -11,14 +11,12 @@ import (
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
 
-// OIDCEndSessionPurpose is the purpose of the ticket a sign-out confirmation
-// page posts back: it names the session to end, its human and the client,
-// and lasts OIDCEndSessionConfirmationLifetime.
-const OIDCEndSessionPurpose = "oidc_end_session" // #nosec G101 -- a claim value naming the ticket's purpose, not a credential.
-
 // OIDCEndSessionConfirmationLifetime is how long a sign-out confirmation
 // page may wait for the human's answer.
 const OIDCEndSessionConfirmationLifetime = 5 * time.Minute
+
+// Only a recently issued hint can end a session without an explicit confirmation.
+const oidcImmediateLogoutLifetime = 5 * time.Minute
 
 // OIDCEndSession is an RP-Initiated Logout request.
 type OIDCEndSession struct {
@@ -49,7 +47,7 @@ type OIDCEndSessionConfirmation struct {
 // EndSession answers an RP-Initiated Logout request. It ends the session an
 // id_token_hint names at once only when the hint is this issuer's, names a
 // session the store still holds for its subject, and was issued within that
-// session's absolute limit: a hint any older could have been kept to sign
+// session's absolute limit and the immediate logout window. An older hint could sign
 // someone out by a link. A valid hint for a live session that is older asks
 // the human to confirm, on a page whose form posts back a ticket only this
 // service can mint, and nothing ends until it does. A request with no hint,
@@ -95,14 +93,14 @@ func (s *OIDCProviderService) ConfirmEndSession(ctx context.Context, ticket, cli
 	if err != nil {
 		return "", err
 	}
-	claims, err := jwtpkg.VerifyPurposeToken(ticket, s.auth.signer, "", "", false, OIDCEndSessionPurpose)
-	if err != nil || claims.Issuer != issuer || len(claims.Audience) != 1 || claims.Audience[0] != clientID || claims.SID == "" {
+	userID, sid, err := jwtpkg.VerifyOIDCLogoutTicket(ticket, s.auth.signer, issuer+"/end-session", clientID)
+	if err != nil {
 		return "", fmt.Errorf("%w: sign-out confirmation", ErrInvalidArgument)
 	}
-	if _, live, err := s.liveSession(ctx, claims.Sub, claims.SID); err != nil {
+	if _, live, err := s.liveSession(ctx, userID, sid); err != nil {
 		return "", err
 	} else if live {
-		s.endSession(ctx, claims.Sub, claims.SID, clientID)
+		s.endSession(ctx, userID, sid, clientID)
 	}
 	return s.postLogoutTarget(ctx, clientID, postLogoutRedirectURI, state)
 }
@@ -126,11 +124,10 @@ func (s *OIDCProviderService) liveSession(ctx context.Context, userID, sid strin
 }
 
 // hintIsRecent reports whether a hint issued at issuedAtSec is within the
-// absolute limit of the human's sessions: the refresh-token lifetime, or the
-// governing login policy's absolute timeout when that is shorter. A policy
+// short immediate logout window and both the session and policy lifetimes. A policy
 // that cannot be read counts as no hint being recent, so the human is asked.
 func (s *OIDCProviderService) hintIsRecent(ctx context.Context, user *User, issuedAtSec int64) bool {
-	limit := s.auth.cfg.RefreshExpiry()
+	limit := min(oidcImmediateLogoutLifetime, s.auth.cfg.RefreshExpiry())
 	_, policy, err := s.auth.governance.resolvePolicy(ctx, s.auth.projectID(ctx), s.auth.logger, user.Email)
 	if err != nil {
 		return false
@@ -145,9 +142,9 @@ func (s *OIDCProviderService) hintIsRecent(ctx context.Context, user *User, issu
 // session, its human and the client, signed by this service and short-lived.
 func (s *OIDCProviderService) confirmation(ctx context.Context, issuer string, hint *jwtpkg.IDTokenHint, req OIDCEndSession) (*OIDCEndSessionResult, error) {
 	now := time.UnixMilli(s.auth.nowMs())
-	ticket, err := s.auth.signer.SignClaims(ctx, map[string]any{
-		"iss": issuer, "sub": hint.Subject, "sid": hint.SessionID, "aud": []string{hint.Audience},
-		"purpose": OIDCEndSessionPurpose, "iat": now.Unix(), "exp": now.Add(OIDCEndSessionConfirmationLifetime).Unix(),
+	ticket, err := s.logoutSigner.SignOIDCLogoutTicket(ctx, jwtpkg.OIDCLogoutTicket{
+		Endpoint: issuer + "/end-session", ClientID: hint.Audience, UserID: hint.Subject,
+		SessionID: hint.SessionID, IssuedAt: now, ExpiresAt: now.Add(OIDCEndSessionConfirmationLifetime),
 	})
 	if err != nil {
 		return nil, err

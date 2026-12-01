@@ -89,11 +89,12 @@ type OIDCTokens struct {
 // registry, the authorization a human approves on the hosted page, and the
 // tokens and claims a relying party gets for it.
 type OIDCProviderService struct {
-	auth     *AuthService
-	base     Repository
-	projects ProjectScopeReader
-	groups   *GroupService
-	tenants  *MembershipService
+	logoutSigner jwtpkg.OIDCLogoutSigner
+	auth         *AuthService
+	base         Repository
+	projects     ProjectScopeReader
+	groups       *GroupService
+	tenants      *MembershipService
 }
 
 // NewOIDCProviderService builds the provider. projects reads the default
@@ -112,7 +113,11 @@ func NewOIDCProviderService(auth *AuthService, repo Repository, projects Project
 	if projects == nil {
 		return nil, errors.New("the OpenID Connect provider requires the control plane, which keeps every project's settings")
 	}
-	return &OIDCProviderService{auth: auth, base: repo, projects: projects, groups: groups, tenants: tenants}, nil
+	logoutSigner, ok := auth.signer.(jwtpkg.OIDCLogoutSigner)
+	if !ok {
+		return nil, errors.New("the OpenID Connect provider requires a logout confirmation signer")
+	}
+	return &OIDCProviderService{logoutSigner: logoutSigner, auth: auth, base: repo, projects: projects, groups: groups, tenants: tenants}, nil
 }
 
 func (s *OIDCProviderService) store(ctx context.Context) (OIDCProviderRepository, error) {

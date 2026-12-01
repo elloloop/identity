@@ -136,6 +136,10 @@ func (s *Signer) SignClaims(ctx context.Context, claims map[string]any) (string,
 	return s.signClaims(ctx, claims, "JWT")
 }
 
+func (s *Signer) SignOIDCLogoutTicket(ctx context.Context, t jwt.OIDCLogoutTicket) (string, error) {
+	return s.signClaims(ctx, t.ClaimsMap(), jwt.OIDCLogoutTicketType)
+}
+
 func (s *Signer) SignDelegatedAccessToken(ctx context.Context, claims jwt.DelegatedAccessClaims) (string, error) {
 	m, err := claims.ClaimsMap()
 	if err != nil {

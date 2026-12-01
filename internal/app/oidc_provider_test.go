@@ -738,10 +738,10 @@ func TestOIDCProvider_AccessTokenEndsWithTheSessionAndTheClient(t *testing.T) {
 }
 
 // oldHint is an ID token of the fixture's human for session sid, issued
-// longer ago than any of the human's sessions may last.
+// outside the five-minute immediate logout window while the session is still live.
 func (f *oidcFixture) oldHint(t *testing.T, sid string) string {
 	t.Helper()
-	issued := time.Now().Add(-time.Duration(f.cfg.RefreshExpirySeconds)*time.Second - time.Hour).Unix()
+	issued := time.Now().Add(-6 * time.Minute).Unix()
 	claims, err := jwtpkg.IDTokenClaims{
 		OIDCUserClaims: jwtpkg.OIDCUserClaims{Subject: f.userID},
 		Issuer:         oidcTestProviderIssuer, Audience: f.confidential.ID, AuthorizedParty: f.confidential.ID,
@@ -792,6 +792,12 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	require.Equal(t, http.StatusOK, userinfo.StatusCode, "showing the page ends nothing")
 
 	ticket := hiddenField(t, page.Body, "confirm_ticket")
+	ticketClaims := decodeJWTClaims(t, ticket)
+	require.Equal(t, oidcTestIssuer+"/oidc/end-session", ticketClaims["iss"])
+	require.Equal(t, []any{"urn:identity:oidc:logout-confirmation"}, ticketClaims["aud"])
+	require.NotContains(t, ticketClaims, "sub")
+	require.Equal(t, f.confidential.ID, ticketClaims["client_id"])
+
 	form := url.Values{"confirm_ticket": {ticket}, "client_id": {f.confidential.ID}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {"bye"}}
 	require.Equal(t, http.StatusForbidden, f.postEndSession(t, form, "https://attacker.example.test").StatusCode, "another origin cannot post it")
 	tampered := url.Values{"confirm_ticket": {ticket + "x"}, "client_id": {f.confidential.ID}}

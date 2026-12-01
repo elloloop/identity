@@ -148,7 +148,9 @@ for the records that name it.
    pending at once; past that, the relying party is answered
    `temporarily_unavailable`, so requests anyone can make cannot grow the
    store without end. The browser goes to the hosted page `/auth/oidc`
-   with only the request's id.
+   with only the request's id. The browser routes also enforce
+   `GATEWAY_OIDC_PROVIDER_PER_IP`. Distributed load can still exhaust the
+   client's shared budget until pending authorizations expire.
 4. Every refusal after the redirect is known, and every answer the human's
    decision produces, is a redirect the server builds. Each carries `state`
    and `iss` (RFC 9207), so a relying party talking to several providers
@@ -300,15 +302,15 @@ lists, and a claim left out could be the one that withholds a role.
 
 - **A recent hint.** An `id_token_hint` that is an ID token of this issuer
   (its expiry is not checked), names a session the store still holds for
-  its subject, and was issued within that session's absolute limit (the
-  refresh-token lifetime, or the governing login policy's absolute timeout
-  when shorter) ends that session at once, and `oidc_session_ended` is
-  recorded.
+  its subject, and was issued within the last five minutes ends the session
+  at once. A shorter refresh lifetime or governing session limit takes
+  precedence. The provider records `oidc_session_ended`.
 - **An older hint.** A valid hint for a live session issued before that
   limit could have been kept for a long time to sign the human out by a link.
   The human is shown a page asking to sign out. Its one form posts back a
-  ticket the service signed (`purpose: oidc_end_session`, naming the
-  session, its human and the client, valid for five minutes). The page runs
+  ticket good for five minutes with the `oidc-logout+jwt` type. Its issuer
+  is the logout endpoint and its audience is `urn:identity:oidc:logout-confirmation`.
+  Private claims bind the client, account and session. The page runs
   no script, may only submit to this origin and cannot be framed, and a POST
   whose `Origin` is another origin is refused. Nothing ends until that POST.
 - **No hint, or a session already ended.** Nothing is ended: the provider
