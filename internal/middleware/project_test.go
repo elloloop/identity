@@ -509,3 +509,34 @@ func TestProjectResolver_CarriesGuardianStepUp(t *testing.T) {
 		assert.Equal(t, want, cap.scope.Guardian.RequireStepUp)
 	}
 }
+
+// The OpenID Connect page belongs to the project of the host it is served
+// on: a project_key in its address, even a valid one, chooses nothing, and
+// a project the header's key chose is marked as such for the provider to
+// refuse.
+func TestProjectResolver_OIDCSignInPage_TakesItsProjectFromTheHost(t *testing.T) {
+	resolver := &fakeProjectResolver{
+		byKey:  map[string]*service.ResolvedProject{"pk_other": {ID: "other", StorageScopeID: "other"}},
+		byHost: map[string]*service.ResolvedProject{"login.acme.example.test": {ID: "acme", StorageScopeID: "acme"}},
+	}
+	for _, path := range []string{service.OIDCSignInPagePath, service.OIDCSignedOutPagePath} {
+		rec, cap := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
+			r.Method = http.MethodGet
+			r.Host = "login.acme.example.test"
+			r.URL.Path = path
+			r.URL.RawQuery = "request_id=abc&project_key=pk_other"
+		})
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		require.NotNil(t, cap.scope, path)
+		assert.Equal(t, "acme", cap.scope.ProjectID, path)
+		assert.False(t, cap.scope.ResolvedByCredential, path)
+	}
+
+	_, cap := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
+		r.Host = "login.acme.example.test"
+		r.Header.Set(ProjectKeyHeader, "pk_other")
+	})
+	require.NotNil(t, cap.scope)
+	assert.Equal(t, "other", cap.scope.ProjectID)
+	assert.True(t, cap.scope.ResolvedByCredential, "a key chose it")
+}

@@ -1296,6 +1296,33 @@
     "anchor": "oauth"
   },
   {
+    "name": "GATEWAY_OIDC_PROVIDER_ENABLED",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets projects act as an OpenID Connect provider for their own registered relying parties (ADR-0026): discovery, /oidc/authorize, /oidc/token, /oidc/userinfo and /oidc/end-session.",
+    "category": "OpenID Connect provider",
+    "anchor": "openid-connect-provider"
+  },
+  {
+    "name": "GATEWAY_OIDC_PROVIDER_PER_IP",
+    "type": "integer",
+    "default": "60",
+    "required": false,
+    "description": "is the per-address budget, per rate-limit window, of the browser-facing OpenID Connect endpoints: authorize, userinfo and end-session.",
+    "category": "OpenID Connect provider",
+    "anchor": "openid-connect-provider"
+  },
+  {
+    "name": "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP",
+    "type": "integer",
+    "default": "30",
+    "required": false,
+    "description": "is the per-address budget, per rate-limit window, of the OpenID Connect token endpoint, where a client secret or a code could be guessed.",
+    "category": "OpenID Connect provider",
+    "anchor": "openid-connect-provider"
+  },
+  {
     "name": "GATEWAY_OTEL_DEPLOYMENT_ENV",
     "type": "string",
     "default": "",

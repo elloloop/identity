@@ -216,15 +216,16 @@ func (s *AuthService) delegatingHuman(ctx context.Context, accounts Repository, 
 	return user, nil
 }
 
-// admitNonHumanIdentityOwner is the one rule for whether owner may stand
-// behind a token a non-human identity gets outside a session, now: a delegated
-// grant, a non-human identity key's. It is the owner's whole admission to the
-// project, as a sign-in would judge it: standing (delegatedOwnerStanding), a
-// verified email and identity where the deployment requires them, a date of
-// birth where the project does, the project's access mode and deny layer, and
-// product's age gate. Every issue runs it, so a change to any of them ends the
-// tokens at the next one.
-func (s *AuthService) admitNonHumanIdentityOwner(ctx context.Context, owner *User, product string) error {
+// admitHuman is the one rule for whether a human may stand behind a token
+// issued outside the refresh of their own session, now: a delegated grant a
+// non-human identity holds for its owner, or an OpenID Connect sign-in to
+// another application. It is the human's whole admission to the project, as a
+// sign-in would judge it: standing (delegatedOwnerStanding), a verified email
+// and identity where the deployment requires them, a date of birth where the
+// project does, the project's access mode and deny layer, and product's age
+// gate. Every issue runs it, so a change to any of them ends the tokens at the
+// next one.
+func (s *AuthService) admitHuman(ctx context.Context, owner *User, product string) error {
 	var err error
 	ctx, err = s.activeProjectPolicyContext(ctx)
 	if err != nil {
@@ -260,22 +261,35 @@ func (s *AuthService) admitNonHumanIdentityOwner(ctx context.Context, owner *Use
 }
 
 func (s *NonHumanIdentityDelegationService) grantExpiry(ctx context.Context, user *User, session *SessionRecord) (int64, error) {
-	expiry := min(s.auth.nowMs()+int64(s.auth.cfg.NonHumanIdentityDelegationConsentSeconds)*time.Second.Milliseconds(), session.CreatedAtMs+s.auth.cfg.RefreshExpiry().Milliseconds())
-	_, policy, err := s.auth.governance.resolvePolicy(ctx, s.auth.projectID(ctx), s.auth.logger, user.Email)
+	end, err := s.auth.sessionGrantEnd(ctx, user, session)
+	if err != nil {
+		return 0, err
+	}
+	return min(s.auth.nowMs()+int64(s.auth.cfg.NonHumanIdentityDelegationConsentSeconds)*time.Second.Milliseconds(), end), nil
+}
+
+// sessionGrantEnd is when anything issued on a human's session outside its
+// own refresh must end (a delegated grant, an OpenID Connect access token):
+// the session's start plus the refresh-token lifetime, or the governing
+// login policy's absolute or idle timeout when shorter. Nothing so issued
+// keeps the session active, so its idle bound stays anchored to the
+// session's start, and a refresh it never makes cannot let a policy's
+// timeouts lapse. A policy that cannot be read is an error, never no limit.
+func (s *AuthService) sessionGrantEnd(ctx context.Context, user *User, session *SessionRecord) (int64, error) {
+	end := session.CreatedAtMs + s.cfg.RefreshExpiry().Milliseconds()
+	_, policy, err := s.governance.resolvePolicy(ctx, s.projectID(ctx), s.logger, user.Email)
 	if err != nil {
 		return 0, err
 	}
 	if policy != nil {
 		if policy.SessionAbsoluteTimeoutSeconds > 0 {
-			expiry = min(expiry, session.CreatedAtMs+policy.SessionAbsoluteTimeoutSeconds*time.Second.Milliseconds())
+			end = min(end, session.CreatedAtMs+policy.SessionAbsoluteTimeoutSeconds*time.Second.Milliseconds())
 		}
-		// A delegated grant cannot keep its source human session active. Its
-		// idle-policy bound remains anchored to the original session start.
 		if policy.SessionIdleTimeoutSeconds > 0 {
-			expiry = min(expiry, session.CreatedAtMs+policy.SessionIdleTimeoutSeconds*time.Second.Milliseconds())
+			end = min(end, session.CreatedAtMs+policy.SessionIdleTimeoutSeconds*time.Second.Milliseconds())
 		}
 	}
-	return expiry, nil
+	return end, nil
 }
 
 func (s *NonHumanIdentityDelegationService) GetConsent(ctx context.Context, human NonHumanIdentityDelegationHuman, id string, nonHumanIdentityOffset int) (*NonHumanIdentityDelegationConsent, error) {
@@ -293,7 +307,7 @@ func (s *NonHumanIdentityDelegationService) GetConsent(ctx context.Context, huma
 	if request == nil || request.Decision != NonHumanIdentityAuthorizationPending || request.ExpiresAtMs <= s.auth.nowMs() || request.RevokedAtMs != 0 {
 		return nil, ErrNonHumanIdentityDelegationGrant
 	}
-	if err = s.auth.admitNonHumanIdentityOwner(ctx, owner, request.Product); err != nil {
+	if err = s.auth.admitHuman(ctx, owner, request.Product); err != nil {
 		return nil, err
 	}
 	client, err := s.auth.repo(ctx).GetOAuthClient(ctx, request.ClientID)
@@ -367,7 +381,7 @@ func (s *NonHumanIdentityDelegationService) Decide(ctx context.Context, human No
 		if !authority.Valid(candidate) {
 			return "", ErrPermissionDenied
 		}
-		if err = s.auth.admitNonHumanIdentityOwner(ctx, authority.Owner, request.Product); err != nil {
+		if err = s.auth.admitHuman(ctx, authority.Owner, request.Product); err != nil {
 			return "", err
 		}
 		code = rand.Text()
@@ -415,7 +429,7 @@ func ValidPKCEVerifier(verifier string) bool {
 	return true
 }
 
-func VerifyNonHumanIdentityPKCE(verifier, challenge string) bool {
+func VerifyPKCE(verifier, challenge string) bool {
 	if !ValidPKCEVerifier(verifier) || !ValidS256Challenge(challenge) {
 		return false
 	}
@@ -438,7 +452,7 @@ func (s *NonHumanIdentityDelegationService) admittedAuthority(ctx context.Contex
 	if !a.Valid(request) || request.GrantExpiresAtMs <= s.auth.nowMs() {
 		return a, 0, s.invalidate(ctx, request)
 	}
-	if err = s.auth.admitNonHumanIdentityOwner(ctx, a.Owner, request.Product); err != nil {
+	if err = s.auth.admitHuman(ctx, a.Owner, request.Product); err != nil {
 		if isNonHumanIdentityDelegationAdmissionRefusal(err) {
 			return a, 0, s.invalidate(ctx, request)
 		}
@@ -537,7 +551,7 @@ func (s *NonHumanIdentityDelegationService) Redeem(ctx context.Context, client, 
 	if err != nil {
 		return nil, err
 	}
-	if request == nil || request.CodeUsedAtMs != 0 || request.CodeExpiresAtMs <= s.auth.nowMs() || request.ClientID != client || request.RedirectURI != redirect || request.Resource != resource || !VerifyNonHumanIdentityPKCE(verifier, request.Challenge) {
+	if request == nil || request.CodeUsedAtMs != 0 || request.CodeExpiresAtMs <= s.auth.nowMs() || request.ClientID != client || request.RedirectURI != redirect || request.Resource != resource || !VerifyPKCE(verifier, request.Challenge) {
 		return nil, ErrNonHumanIdentityDelegationGrant
 	}
 	return s.issue(ctx, request, NonHumanIdentityDelegationRedeem, nonHumanIdentityDelegationHash(code))

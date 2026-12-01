@@ -83,7 +83,8 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	}
 	// Reserve one "taken" answer before anything can reveal whether the name
 	// exists; every outcome below that reveals nothing gives it back.
-	if !s.usernameProbes.reserve(ipAddr, s.nowMs()) {
+	prober := RateLimitSubject(ipAddr)
+	if !s.usernameProbes.reserve(prober, s.nowMs()) {
 		s.logger.Info("username_signup_probe_budget_spent",
 			zap.String("project_id", s.projectID(ctx)), zap.String("client_ip", ipAddr))
 		return nil, ErrSignupThrottled
@@ -91,7 +92,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	revealed := false
 	defer func() {
 		if !revealed {
-			s.usernameProbes.refund(ipAddr, s.nowMs())
+			s.usernameProbes.refund(prober, s.nowMs())
 		}
 	}()
 	// The per-identifier signup throttle PasswordSignup keys on the email,

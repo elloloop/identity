@@ -399,6 +399,7 @@ var projectSectionDescriptions = map[string]string{
 	"recovery_emails":      "The extra email addresses an account may keep for recovery.",
 	"phone":                "How the project verifies phone numbers.",
 	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
+	"oidc_provider":        "Whether the project is an OpenID Connect provider for the applications registered with it, and the bounds it holds their sign-ins and tokens to. The server's GATEWAY_OIDC_PROVIDER_ENABLED must be on as well.",
 	"console":              "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
@@ -756,6 +757,22 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 		"non_human_identities.allow_admin_roles": {
 			description: "Lets a non-human identity hold the project's admin role or a tenant's admin role. Off, nobody may give it one; on, only a caller who holds that role there may.",
+		},
+
+		"oidc_provider.enabled": {
+			description: "Makes the project an OpenID Connect provider: it serves discovery, authorization, token, userinfo and end-session on its primary auth domain to the clients registered with it. Off, those endpoints answer not found and no client signs anyone in.",
+		},
+		"oidc_provider.sign_in_max_age_seconds": {
+			description: "How recently, in seconds, a human must have signed in for an application to be signed in to. A request's own max_age can only shorten it. 0 selects the default; otherwise at least 60.",
+			minimum:     bound(0),
+			maximum:     bound(maxOIDCSignInMaxAgeSeconds),
+			defaultJSON: strconv.Itoa(defaultOIDCSignInMaxAgeSeconds),
+		},
+		"oidc_provider.max_access_token_seconds": {
+			description: "The longest, in seconds, a client may set its access tokens to last. An access token is checked against the human's session on every use, so it ends with the session whatever its lifetime. 0 selects the default; otherwise at least 60.",
+			minimum:     bound(0),
+			maximum:     bound(MaxOIDCAccessTokenSeconds),
+			defaultJSON: strconv.Itoa(DefaultOIDCAccessTokenSeconds),
 		},
 
 		"phone.enabled": {

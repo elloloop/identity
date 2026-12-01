@@ -129,6 +129,18 @@ type ProjectScope struct {
 	// identities, parsed from config_json. Zero for a project that configures
 	// none and for the env default project: every default.
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
+
+	// OIDCProvider is the project's oidc_provider section, parsed from
+	// config_json; for the env default project, on with
+	// GATEWAY_OIDC_PROVIDER_ENABLED and otherwise every default.
+	OIDCProvider ProjectOIDCProviderConfig
+
+	// ResolvedByCredential is true when a project credential key the caller
+	// presented (the X-Project-Key header or a project_key parameter) chose
+	// the project, rather than the request's host or the default pin. A
+	// browser page served on one project's host can be made to send another
+	// project's key, so what must stay on a project's own host refuses it.
+	ResolvedByCredential bool
 }
 
 type projectScopeCtxKey struct{}
@@ -193,6 +205,7 @@ type ResolvedProject struct {
 	RecoveryEmails     ProjectRecoveryEmailsConfig
 	Phone              ProjectPhoneConfig
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
+	OIDCProvider       ProjectOIDCProviderConfig
 }
 
 // Scope is the per-request binding of rp: the same resolved policy whichever
@@ -220,6 +233,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		RecoveryEmails:     rp.RecoveryEmails,
 		Phone:              rp.Phone,
 		NonHumanIdentities: rp.NonHumanIdentities,
+		OIDCProvider:       rp.OIDCProvider,
 	}
 }
 

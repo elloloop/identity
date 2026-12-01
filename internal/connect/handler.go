@@ -55,6 +55,10 @@ type IdentityHandler struct {
 	// disables them (CodeUnimplemented).
 	console                    *service.ProjectConsoleService
 	nonHumanIdentityDelegation *service.NonHumanIdentityDelegationService
+	// oidcProvider backs the hosted OpenID Connect sign-in page's calls. nil
+	// unless GATEWAY_OIDC_PROVIDER_ENABLED, which answers them
+	// FAILED_PRECONDITION.
+	oidcProvider *service.OIDCProviderService
 	// directory backs LookupUsers and MatchTenantMemberPhones, authenticated
 	// by a directory_reader project credential rather than a user JWT. nil
 	// when the build has no control plane (memory, sqlite), which disables
@@ -202,5 +206,11 @@ func clientUserAgent(headers headerReader) string {
 
 func (h *IdentityHandler) WithNonHumanIdentityDelegation(oauth *service.NonHumanIdentityDelegationService) *IdentityHandler {
 	h.nonHumanIdentityDelegation = oauth
+	return h
+}
+
+// WithOIDCProvider wires the hosted OpenID Connect sign-in page's calls.
+func (h *IdentityHandler) WithOIDCProvider(provider *service.OIDCProviderService) *IdentityHandler {
+	h.oidcProvider = provider
 	return h
 }

@@ -244,6 +244,20 @@ func TestPathLimit_Allow(t *testing.T) {
 	assert.True(t, PathLimit{Tag: "t"}.Allow("1.2.3.4", now), "no limiter admits")
 }
 
+// An IPv6 caller is budgeted by its /64, which one subscriber is routinely
+// given whole: another address in it shares the count, another /64 does
+// not. An IPv4-mapped address counts as its IPv4 address.
+func TestPathLimit_AllowGroupsIPv6ByPrefix(t *testing.T) {
+	pl := PathLimit{Tag: "t", Limiter: NewFixedWindowLimiter(time.Minute, 1, 0)}
+	now := time.Now()
+	assert.True(t, pl.Allow("2001:db8:1:2::1", now))
+	assert.False(t, pl.Allow("2001:db8:1:2::2", now), "the same /64")
+	assert.False(t, pl.Allow("2001:db8:1:2:ffff:ffff:ffff:ffff", now), "the same /64")
+	assert.True(t, pl.Allow("2001:db8:1:3::1", now), "another /64")
+	assert.True(t, pl.Allow("192.0.2.1", now))
+	assert.False(t, pl.Allow("::ffff:192.0.2.1", now), "a mapped address is its IPv4 address")
+}
+
 // The key is tag|ip, so two limits sharing one limiter under different tags
 // keep separate counts.
 func TestPathLimit_AllowKeysByTag(t *testing.T) {

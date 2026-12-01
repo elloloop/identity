@@ -685,10 +685,10 @@ func TestPKCE(t *testing.T) {
 	}
 
 	verifier := strings.Repeat("v", 43)
-	assert.True(t, service.VerifyNonHumanIdentityPKCE(verifier, challenge(verifier)))
-	assert.False(t, service.VerifyNonHumanIdentityPKCE(verifier, challenge(strings.Repeat("w", 43))))
-	assert.False(t, service.VerifyNonHumanIdentityPKCE("short", challenge(verifier)))
-	assert.False(t, service.VerifyNonHumanIdentityPKCE(verifier, "not-a-challenge"))
+	assert.True(t, service.VerifyPKCE(verifier, challenge(verifier)))
+	assert.False(t, service.VerifyPKCE(verifier, challenge(strings.Repeat("w", 43))))
+	assert.False(t, service.VerifyPKCE("short", challenge(verifier)))
+	assert.False(t, service.VerifyPKCE(verifier, "not-a-challenge"))
 }
 
 // The issue of a delegated token and its refresh are the identity in use: they

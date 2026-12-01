@@ -1693,6 +1693,26 @@ type Config struct {
 	// 1200.
 	NonHumanIdentityDelegationIntrospectionPerIP int
 
+	// OIDCProviderEnabled lets projects act as an OpenID Connect provider for
+	// their own registered relying parties (ADR-0026): discovery,
+	// /oidc/authorize, /oidc/token, /oidc/userinfo and /oidc/end-session.
+	// Each project, the default project included, also turns it on with its
+	// stored oidc_provider.enabled. Requires GATEWAY_REPO_DRIVER=postgres,
+	// GATEWAY_REVOCATION_MODE=session, an HTTPS GATEWAY_JWT_ISSUER origin,
+	// and GATEWAY_JWT_AUDIENCE with GATEWAY_JWT_REQUIRE_AUD=true.
+	// GATEWAY_OIDC_PROVIDER_ENABLED defaults to false.
+	OIDCProviderEnabled bool
+	// OIDCProviderPerIP is the per-address budget, per rate-limit window, of
+	// the browser-facing OpenID Connect endpoints: authorize, userinfo and
+	// end-session. GATEWAY_OIDC_PROVIDER_PER_IP defaults to 60; zero selects
+	// the default and a negative value is refused.
+	OIDCProviderPerIP int
+	// OIDCProviderTokenPerIP is the per-address budget, per rate-limit
+	// window, of the OpenID Connect token endpoint, where a client secret or
+	// a code could be guessed. GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP defaults to
+	// 30; zero selects the default and a negative value is refused.
+	OIDCProviderTokenPerIP int
+
 	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
 	// create a tenant they own (CreateTenant). Other projects turn it on with
 	// tenants.self_service in their own config_json. Default OFF. Driven by
@@ -2176,6 +2196,9 @@ func loadFromEnv() *Config {
 		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
 		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
 		NonHumanIdentityDelegationEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", false),
+		OIDCProviderEnabled:                               envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
+		OIDCProviderPerIP:                                 envInt("GATEWAY_OIDC_PROVIDER_PER_IP", DefaultOIDCProviderPerIP),
+		OIDCProviderTokenPerIP:                            envInt("GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP", DefaultOIDCProviderTokenPerIP),
 		NonHumanIdentityDelegationAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", DefaultNonHumanIdentityDelegationAccessSeconds),
 		NonHumanIdentityDelegationConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", DefaultNonHumanIdentityDelegationConsentSeconds),
 		NonHumanIdentityDelegationRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityDelegationRefreshIdleSeconds),
@@ -2762,6 +2785,9 @@ func detectRemovedEnvVars() error {
 
 func (c *Config) Validate() error {
 	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
+		return err
+	}
+	if err := c.ValidateOIDCProvider(); err != nil {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {

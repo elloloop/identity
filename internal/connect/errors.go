@@ -23,11 +23,18 @@ func toConnectError(err error) *connect.Error {
 	}
 
 	switch {
-	case errors.Is(err, service.ErrNonHumanIdentityDelegationRevision), errors.Is(err, service.ErrOAuthClientRevision):
+	case errors.Is(err, service.ErrNonHumanIdentityDelegationRevision), errors.Is(err, service.ErrOAuthClientRevision), errors.Is(err, service.ErrOIDCClientRevision):
 		return connect.NewError(connect.CodeAborted, err)
 
-	case errors.Is(err, service.ErrNonHumanIdentityDelegationReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired):
+	case errors.Is(err, service.ErrNonHumanIdentityDelegationReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired),
+		errors.Is(err, service.ErrOIDCReauthenticationRequired), errors.Is(err, service.ErrOIDCProviderDisabled),
+		errors.Is(err, service.ErrOIDCClientChanged), errors.Is(err, service.ErrOIDCPublicClientHasNoSecret):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, service.ErrOIDCClientLimit):
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	case errors.Is(err, service.ErrOIDCGrant):
+		// On the hosted page's calls: a request already decided or expired.
+		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, service.ErrNonHumanIdentityDelegationGrant):
 		return connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, service.ErrNotFound):

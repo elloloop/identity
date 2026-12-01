@@ -50,9 +50,12 @@ type grpcBridge struct {
 	// nonHumanIdentityLimits holds the per-IP limit of each call of the
 	// non-human identity surface, by procedure.
 	nonHumanIdentityLimits map[string]middleware.PathLimit
-	emailPolicyLimit       middleware.PathLimit
-	invitationReadLimit    middleware.PathLimit
-	invitationSignupLimit  middleware.PathLimit
+	// oidcLimits are the per-address limits of the OpenID Connect provider's
+	// calls, present only when the provider is served.
+	oidcLimits            map[string]middleware.PathLimit
+	emailPolicyLimit      middleware.PathLimit
+	invitationReadLimit   middleware.PathLimit
+	invitationSignupLimit middleware.PathLimit
 	// adminHelpLimit is RequestAdminHelp's per-IP budget, set only where
 	// managed accounts are enabled; without one the call is not throttled
 	// here, as over HTTP.
@@ -114,6 +117,12 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		}
 		nonHumanIdentityLimits[procedure] = limit
 	}
+	oidcLimits := make(map[string]middleware.PathLimit, len(app.OIDCProviderProcedures))
+	for _, procedure := range app.OIDCProviderProcedures {
+		if limit, found := middleware.MatchPathLimit(built.RateLimits, procedure); found {
+			oidcLimits[procedure] = limit
+		}
+	}
 	emailPolicyLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetProjectEmailDeliveryProcedure)
 	invitationReadLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceGetTenantInvitationProcedure)
 	invitationSignupLimit, _ := middleware.MatchPathLimit(built.RateLimits, identityv1connect.IdentityServiceSignUpWithTenantInvitationProcedure)
@@ -127,6 +136,7 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 	return &grpcBridge{
 		accountProofLimits:     accountProofLimits,
 		nonHumanIdentityLimits: nonHumanIdentityLimits,
+		oidcLimits:             oidcLimits,
 		operatorLimits:         operatorLimits,
 		emailPolicyLimit:       emailPolicyLimit,
 		invitationReadLimit:    invitationReadLimit,

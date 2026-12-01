@@ -772,6 +772,42 @@ const (
 	// IdentityServiceGetProjectEmailDeliveryProcedure is the fully-qualified name of the
 	// IdentityService's GetProjectEmailDelivery RPC.
 	IdentityServiceGetProjectEmailDeliveryProcedure = "/identity.v1.IdentityService/GetProjectEmailDelivery"
+	// IdentityServiceGetOIDCAuthorizationProcedure is the fully-qualified name of the IdentityService's
+	// GetOIDCAuthorization RPC.
+	IdentityServiceGetOIDCAuthorizationProcedure = "/identity.v1.IdentityService/GetOIDCAuthorization"
+	// IdentityServiceDecideOIDCAuthorizationProcedure is the fully-qualified name of the
+	// IdentityService's DecideOIDCAuthorization RPC.
+	IdentityServiceDecideOIDCAuthorizationProcedure = "/identity.v1.IdentityService/DecideOIDCAuthorization"
+	// IdentityServiceAdminCreateOIDCClientProcedure is the fully-qualified name of the
+	// IdentityService's AdminCreateOIDCClient RPC.
+	IdentityServiceAdminCreateOIDCClientProcedure = "/identity.v1.IdentityService/AdminCreateOIDCClient"
+	// IdentityServiceAdminGetOIDCClientProcedure is the fully-qualified name of the IdentityService's
+	// AdminGetOIDCClient RPC.
+	IdentityServiceAdminGetOIDCClientProcedure = "/identity.v1.IdentityService/AdminGetOIDCClient"
+	// IdentityServiceAdminListOIDCClientsProcedure is the fully-qualified name of the IdentityService's
+	// AdminListOIDCClients RPC.
+	IdentityServiceAdminListOIDCClientsProcedure = "/identity.v1.IdentityService/AdminListOIDCClients"
+	// IdentityServiceAdminUpdateOIDCClientProcedure is the fully-qualified name of the
+	// IdentityService's AdminUpdateOIDCClient RPC.
+	IdentityServiceAdminUpdateOIDCClientProcedure = "/identity.v1.IdentityService/AdminUpdateOIDCClient"
+	// IdentityServiceAdminRotateOIDCClientSecretProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateOIDCClientSecret RPC.
+	IdentityServiceAdminRotateOIDCClientSecretProcedure = "/identity.v1.IdentityService/AdminRotateOIDCClientSecret"
+	// IdentityServiceCreateProjectOIDCClientProcedure is the fully-qualified name of the
+	// IdentityService's CreateProjectOIDCClient RPC.
+	IdentityServiceCreateProjectOIDCClientProcedure = "/identity.v1.IdentityService/CreateProjectOIDCClient"
+	// IdentityServiceGetProjectOIDCClientProcedure is the fully-qualified name of the IdentityService's
+	// GetProjectOIDCClient RPC.
+	IdentityServiceGetProjectOIDCClientProcedure = "/identity.v1.IdentityService/GetProjectOIDCClient"
+	// IdentityServiceListProjectOIDCClientsProcedure is the fully-qualified name of the
+	// IdentityService's ListProjectOIDCClients RPC.
+	IdentityServiceListProjectOIDCClientsProcedure = "/identity.v1.IdentityService/ListProjectOIDCClients"
+	// IdentityServiceUpdateProjectOIDCClientProcedure is the fully-qualified name of the
+	// IdentityService's UpdateProjectOIDCClient RPC.
+	IdentityServiceUpdateProjectOIDCClientProcedure = "/identity.v1.IdentityService/UpdateProjectOIDCClient"
+	// IdentityServiceRotateProjectOIDCClientSecretProcedure is the fully-qualified name of the
+	// IdentityService's RotateProjectOIDCClientSecret RPC.
+	IdentityServiceRotateProjectOIDCClientSecretProcedure = "/identity.v1.IdentityService/RotateProjectOIDCClientSecret"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -2025,6 +2061,58 @@ type IdentityServiceClient interface {
 	// Resolve the project exactly as for authentication and recovery calls.
 	// This request requires no user session or email address.
 	GetProjectEmailDelivery(context.Context, *connect.Request[v1.GetProjectEmailDeliveryRequest]) (*connect.Response[v1.GetProjectEmailDeliveryResponse], error)
+	// ── OpenID Connect provider (ADR-0026) ──
+	//
+	// The hosted sign-in page's calls. The caller is the human the page
+	// signed in, by their access token. Each needs a session the store still
+	// holds and a sign-in within the project's
+	// oidc_provider.sign_in_max_age_seconds and the request's max_age
+	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// recovery hold, and the human's admission to the project as a sign-in
+	// would judge it. A non-human identity, an anonymous account and a
+	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// decided or expired; FAILED_PRECONDITION when the server or the project
+	// does not serve the provider.
+	//
+	// GetOIDCAuthorization is what the page shows: the application, the
+	// scopes it asks for and whether the human must consent.
+	GetOIDCAuthorization(context.Context, *connect.Request[v1.GetOIDCAuthorizationRequest]) (*connect.Response[v1.GetOIDCAuthorizationResponse], error)
+	// DecideOIDCAuthorization records the human's decision and returns the
+	// application's redirect_uri with a single-use code, or with
+	// error=access_denied, and with state and iss either way. Approval
+	// records consent to the client's current revision for those scopes.
+	// ABORTED when expected_revision is not the request's.
+	DecideOIDCAuthorization(context.Context, *connect.Request[v1.DecideOIDCAuthorizationRequest]) (*connect.Response[v1.DecideOIDCAuthorizationResponse], error)
+	// The operator's calls on a project's OpenID Connect clients.
+	// Operator-only, like the other Admin* calls: the admin secret, or a
+	// platform admin's access token (ADR-0023), whose writes need a recent
+	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// client; FAILED_PRECONDITION when the server does not serve the provider.
+	// A client secret is returned only by the create and rotate calls, once;
+	// the server keeps its SHA-256 digest alone.
+	AdminCreateOIDCClient(context.Context, *connect.Request[v1.AdminCreateOIDCClientRequest]) (*connect.Response[v1.AdminCreateOIDCClientResponse], error)
+	AdminGetOIDCClient(context.Context, *connect.Request[v1.AdminGetOIDCClientRequest]) (*connect.Response[v1.AdminGetOIDCClientResponse], error)
+	AdminListOIDCClients(context.Context, *connect.Request[v1.AdminListOIDCClientsRequest]) (*connect.Response[v1.AdminListOIDCClientsResponse], error)
+	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
+	// is its revision (ABORTED otherwise). Every update asks every human for
+	// consent again and ends the access tokens issued before it.
+	AdminUpdateOIDCClient(context.Context, *connect.Request[v1.AdminUpdateOIDCClientRequest]) (*connect.Response[v1.AdminUpdateOIDCClientResponse], error)
+	// AdminRotateOIDCClientSecret gives a confidential client a new secret
+	// and ends the old one at once. FAILED_PRECONDITION for a public client.
+	AdminRotateOIDCClientSecret(context.Context, *connect.Request[v1.AdminRotateOIDCClientSecretRequest]) (*connect.Response[v1.AdminRotateOIDCClientSecretResponse], error)
+	// The console's calls on a project's OpenID Connect clients, for an owner
+	// or admin of the project in the developer project's control plane
+	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
+	// three that change a client need a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`). Each records its event in the audit log of
+	// the project acted on, with the console account as actor. UNIMPLEMENTED
+	// unless the console is served.
+	CreateProjectOIDCClient(context.Context, *connect.Request[v1.CreateProjectOIDCClientRequest]) (*connect.Response[v1.CreateProjectOIDCClientResponse], error)
+	GetProjectOIDCClient(context.Context, *connect.Request[v1.GetProjectOIDCClientRequest]) (*connect.Response[v1.GetProjectOIDCClientResponse], error)
+	ListProjectOIDCClients(context.Context, *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error)
+	UpdateProjectOIDCClient(context.Context, *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error)
+	RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the identity.v1.IdentityService service. By
@@ -3527,6 +3615,80 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getOIDCAuthorization: connect.NewClient[v1.GetOIDCAuthorizationRequest, v1.GetOIDCAuthorizationResponse](
+			httpClient,
+			baseURL+IdentityServiceGetOIDCAuthorizationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("GetOIDCAuthorization")),
+			connect.WithClientOptions(opts...),
+		),
+		decideOIDCAuthorization: connect.NewClient[v1.DecideOIDCAuthorizationRequest, v1.DecideOIDCAuthorizationResponse](
+			httpClient,
+			baseURL+IdentityServiceDecideOIDCAuthorizationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DecideOIDCAuthorization")),
+			connect.WithClientOptions(opts...),
+		),
+		adminCreateOIDCClient: connect.NewClient[v1.AdminCreateOIDCClientRequest, v1.AdminCreateOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminCreateOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminCreateOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		adminGetOIDCClient: connect.NewClient[v1.AdminGetOIDCClientRequest, v1.AdminGetOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminGetOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminGetOIDCClient")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminListOIDCClients: connect.NewClient[v1.AdminListOIDCClientsRequest, v1.AdminListOIDCClientsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListOIDCClientsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListOIDCClients")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminUpdateOIDCClient: connect.NewClient[v1.AdminUpdateOIDCClientRequest, v1.AdminUpdateOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminUpdateOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminUpdateOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateOIDCClientSecret: connect.NewClient[v1.AdminRotateOIDCClientSecretRequest, v1.AdminRotateOIDCClientSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateOIDCClientSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateOIDCClientSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		createProjectOIDCClient: connect.NewClient[v1.CreateProjectOIDCClientRequest, v1.CreateProjectOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceCreateProjectOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("CreateProjectOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectOIDCClient: connect.NewClient[v1.GetProjectOIDCClientRequest, v1.GetProjectOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceGetProjectOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("GetProjectOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectOIDCClients: connect.NewClient[v1.ListProjectOIDCClientsRequest, v1.ListProjectOIDCClientsResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectOIDCClientsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectOIDCClients")),
+			connect.WithClientOptions(opts...),
+		),
+		updateProjectOIDCClient: connect.NewClient[v1.UpdateProjectOIDCClientRequest, v1.UpdateProjectOIDCClientResponse](
+			httpClient,
+			baseURL+IdentityServiceUpdateProjectOIDCClientProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("UpdateProjectOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProjectOIDCClientSecret: connect.NewClient[v1.RotateProjectOIDCClientSecretRequest, v1.RotateProjectOIDCClientSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateProjectOIDCClientSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateProjectOIDCClientSecret")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3779,6 +3941,18 @@ type identityServiceClient struct {
 	beginPasskeyEligibilityVerification       *connect.Client[v1.BeginPasskeyEligibilityVerificationRequest, v1.BeginPasskeyEligibilityVerificationResponse]
 	completePasskeyEligibilityVerification    *connect.Client[v1.CompletePasskeyEligibilityVerificationRequest, v1.CompletePasskeyEligibilityVerificationResponse]
 	getProjectEmailDelivery                   *connect.Client[v1.GetProjectEmailDeliveryRequest, v1.GetProjectEmailDeliveryResponse]
+	getOIDCAuthorization                      *connect.Client[v1.GetOIDCAuthorizationRequest, v1.GetOIDCAuthorizationResponse]
+	decideOIDCAuthorization                   *connect.Client[v1.DecideOIDCAuthorizationRequest, v1.DecideOIDCAuthorizationResponse]
+	adminCreateOIDCClient                     *connect.Client[v1.AdminCreateOIDCClientRequest, v1.AdminCreateOIDCClientResponse]
+	adminGetOIDCClient                        *connect.Client[v1.AdminGetOIDCClientRequest, v1.AdminGetOIDCClientResponse]
+	adminListOIDCClients                      *connect.Client[v1.AdminListOIDCClientsRequest, v1.AdminListOIDCClientsResponse]
+	adminUpdateOIDCClient                     *connect.Client[v1.AdminUpdateOIDCClientRequest, v1.AdminUpdateOIDCClientResponse]
+	adminRotateOIDCClientSecret               *connect.Client[v1.AdminRotateOIDCClientSecretRequest, v1.AdminRotateOIDCClientSecretResponse]
+	createProjectOIDCClient                   *connect.Client[v1.CreateProjectOIDCClientRequest, v1.CreateProjectOIDCClientResponse]
+	getProjectOIDCClient                      *connect.Client[v1.GetProjectOIDCClientRequest, v1.GetProjectOIDCClientResponse]
+	listProjectOIDCClients                    *connect.Client[v1.ListProjectOIDCClientsRequest, v1.ListProjectOIDCClientsResponse]
+	updateProjectOIDCClient                   *connect.Client[v1.UpdateProjectOIDCClientRequest, v1.UpdateProjectOIDCClientResponse]
+	rotateProjectOIDCClientSecret             *connect.Client[v1.RotateProjectOIDCClientSecretRequest, v1.RotateProjectOIDCClientSecretResponse]
 }
 
 // GetNonHumanIdentityAuthorization calls
@@ -5043,6 +5217,66 @@ func (c *identityServiceClient) GetProjectEmailDelivery(ctx context.Context, req
 	return c.getProjectEmailDelivery.CallUnary(ctx, req)
 }
 
+// GetOIDCAuthorization calls identity.v1.IdentityService.GetOIDCAuthorization.
+func (c *identityServiceClient) GetOIDCAuthorization(ctx context.Context, req *connect.Request[v1.GetOIDCAuthorizationRequest]) (*connect.Response[v1.GetOIDCAuthorizationResponse], error) {
+	return c.getOIDCAuthorization.CallUnary(ctx, req)
+}
+
+// DecideOIDCAuthorization calls identity.v1.IdentityService.DecideOIDCAuthorization.
+func (c *identityServiceClient) DecideOIDCAuthorization(ctx context.Context, req *connect.Request[v1.DecideOIDCAuthorizationRequest]) (*connect.Response[v1.DecideOIDCAuthorizationResponse], error) {
+	return c.decideOIDCAuthorization.CallUnary(ctx, req)
+}
+
+// AdminCreateOIDCClient calls identity.v1.IdentityService.AdminCreateOIDCClient.
+func (c *identityServiceClient) AdminCreateOIDCClient(ctx context.Context, req *connect.Request[v1.AdminCreateOIDCClientRequest]) (*connect.Response[v1.AdminCreateOIDCClientResponse], error) {
+	return c.adminCreateOIDCClient.CallUnary(ctx, req)
+}
+
+// AdminGetOIDCClient calls identity.v1.IdentityService.AdminGetOIDCClient.
+func (c *identityServiceClient) AdminGetOIDCClient(ctx context.Context, req *connect.Request[v1.AdminGetOIDCClientRequest]) (*connect.Response[v1.AdminGetOIDCClientResponse], error) {
+	return c.adminGetOIDCClient.CallUnary(ctx, req)
+}
+
+// AdminListOIDCClients calls identity.v1.IdentityService.AdminListOIDCClients.
+func (c *identityServiceClient) AdminListOIDCClients(ctx context.Context, req *connect.Request[v1.AdminListOIDCClientsRequest]) (*connect.Response[v1.AdminListOIDCClientsResponse], error) {
+	return c.adminListOIDCClients.CallUnary(ctx, req)
+}
+
+// AdminUpdateOIDCClient calls identity.v1.IdentityService.AdminUpdateOIDCClient.
+func (c *identityServiceClient) AdminUpdateOIDCClient(ctx context.Context, req *connect.Request[v1.AdminUpdateOIDCClientRequest]) (*connect.Response[v1.AdminUpdateOIDCClientResponse], error) {
+	return c.adminUpdateOIDCClient.CallUnary(ctx, req)
+}
+
+// AdminRotateOIDCClientSecret calls identity.v1.IdentityService.AdminRotateOIDCClientSecret.
+func (c *identityServiceClient) AdminRotateOIDCClientSecret(ctx context.Context, req *connect.Request[v1.AdminRotateOIDCClientSecretRequest]) (*connect.Response[v1.AdminRotateOIDCClientSecretResponse], error) {
+	return c.adminRotateOIDCClientSecret.CallUnary(ctx, req)
+}
+
+// CreateProjectOIDCClient calls identity.v1.IdentityService.CreateProjectOIDCClient.
+func (c *identityServiceClient) CreateProjectOIDCClient(ctx context.Context, req *connect.Request[v1.CreateProjectOIDCClientRequest]) (*connect.Response[v1.CreateProjectOIDCClientResponse], error) {
+	return c.createProjectOIDCClient.CallUnary(ctx, req)
+}
+
+// GetProjectOIDCClient calls identity.v1.IdentityService.GetProjectOIDCClient.
+func (c *identityServiceClient) GetProjectOIDCClient(ctx context.Context, req *connect.Request[v1.GetProjectOIDCClientRequest]) (*connect.Response[v1.GetProjectOIDCClientResponse], error) {
+	return c.getProjectOIDCClient.CallUnary(ctx, req)
+}
+
+// ListProjectOIDCClients calls identity.v1.IdentityService.ListProjectOIDCClients.
+func (c *identityServiceClient) ListProjectOIDCClients(ctx context.Context, req *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error) {
+	return c.listProjectOIDCClients.CallUnary(ctx, req)
+}
+
+// UpdateProjectOIDCClient calls identity.v1.IdentityService.UpdateProjectOIDCClient.
+func (c *identityServiceClient) UpdateProjectOIDCClient(ctx context.Context, req *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error) {
+	return c.updateProjectOIDCClient.CallUnary(ctx, req)
+}
+
+// RotateProjectOIDCClientSecret calls identity.v1.IdentityService.RotateProjectOIDCClientSecret.
+func (c *identityServiceClient) RotateProjectOIDCClientSecret(ctx context.Context, req *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error) {
+	return c.rotateProjectOIDCClientSecret.CallUnary(ctx, req)
+}
+
 // IdentityServiceHandler is an implementation of the identity.v1.IdentityService service.
 type IdentityServiceHandler interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
@@ -6294,6 +6528,58 @@ type IdentityServiceHandler interface {
 	// Resolve the project exactly as for authentication and recovery calls.
 	// This request requires no user session or email address.
 	GetProjectEmailDelivery(context.Context, *connect.Request[v1.GetProjectEmailDeliveryRequest]) (*connect.Response[v1.GetProjectEmailDeliveryResponse], error)
+	// ── OpenID Connect provider (ADR-0026) ──
+	//
+	// The hosted sign-in page's calls. The caller is the human the page
+	// signed in, by their access token. Each needs a session the store still
+	// holds and a sign-in within the project's
+	// oidc_provider.sign_in_max_age_seconds and the request's max_age
+	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// recovery hold, and the human's admission to the project as a sign-in
+	// would judge it. A non-human identity, an anonymous account and a
+	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// decided or expired; FAILED_PRECONDITION when the server or the project
+	// does not serve the provider.
+	//
+	// GetOIDCAuthorization is what the page shows: the application, the
+	// scopes it asks for and whether the human must consent.
+	GetOIDCAuthorization(context.Context, *connect.Request[v1.GetOIDCAuthorizationRequest]) (*connect.Response[v1.GetOIDCAuthorizationResponse], error)
+	// DecideOIDCAuthorization records the human's decision and returns the
+	// application's redirect_uri with a single-use code, or with
+	// error=access_denied, and with state and iss either way. Approval
+	// records consent to the client's current revision for those scopes.
+	// ABORTED when expected_revision is not the request's.
+	DecideOIDCAuthorization(context.Context, *connect.Request[v1.DecideOIDCAuthorizationRequest]) (*connect.Response[v1.DecideOIDCAuthorizationResponse], error)
+	// The operator's calls on a project's OpenID Connect clients.
+	// Operator-only, like the other Admin* calls: the admin secret, or a
+	// platform admin's access token (ADR-0023), whose writes need a recent
+	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// client; FAILED_PRECONDITION when the server does not serve the provider.
+	// A client secret is returned only by the create and rotate calls, once;
+	// the server keeps its SHA-256 digest alone.
+	AdminCreateOIDCClient(context.Context, *connect.Request[v1.AdminCreateOIDCClientRequest]) (*connect.Response[v1.AdminCreateOIDCClientResponse], error)
+	AdminGetOIDCClient(context.Context, *connect.Request[v1.AdminGetOIDCClientRequest]) (*connect.Response[v1.AdminGetOIDCClientResponse], error)
+	AdminListOIDCClients(context.Context, *connect.Request[v1.AdminListOIDCClientsRequest]) (*connect.Response[v1.AdminListOIDCClientsResponse], error)
+	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
+	// is its revision (ABORTED otherwise). Every update asks every human for
+	// consent again and ends the access tokens issued before it.
+	AdminUpdateOIDCClient(context.Context, *connect.Request[v1.AdminUpdateOIDCClientRequest]) (*connect.Response[v1.AdminUpdateOIDCClientResponse], error)
+	// AdminRotateOIDCClientSecret gives a confidential client a new secret
+	// and ends the old one at once. FAILED_PRECONDITION for a public client.
+	AdminRotateOIDCClientSecret(context.Context, *connect.Request[v1.AdminRotateOIDCClientSecretRequest]) (*connect.Response[v1.AdminRotateOIDCClientSecretResponse], error)
+	// The console's calls on a project's OpenID Connect clients, for an owner
+	// or admin of the project in the developer project's control plane
+	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
+	// three that change a client need a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`). Each records its event in the audit log of
+	// the project acted on, with the console account as actor. UNIMPLEMENTED
+	// unless the console is served.
+	CreateProjectOIDCClient(context.Context, *connect.Request[v1.CreateProjectOIDCClientRequest]) (*connect.Response[v1.CreateProjectOIDCClientResponse], error)
+	GetProjectOIDCClient(context.Context, *connect.Request[v1.GetProjectOIDCClientRequest]) (*connect.Response[v1.GetProjectOIDCClientResponse], error)
+	ListProjectOIDCClients(context.Context, *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error)
+	UpdateProjectOIDCClient(context.Context, *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error)
+	RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7792,6 +8078,80 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceGetOIDCAuthorizationHandler := connect.NewUnaryHandler(
+		IdentityServiceGetOIDCAuthorizationProcedure,
+		svc.GetOIDCAuthorization,
+		connect.WithSchema(identityServiceMethods.ByName("GetOIDCAuthorization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDecideOIDCAuthorizationHandler := connect.NewUnaryHandler(
+		IdentityServiceDecideOIDCAuthorizationProcedure,
+		svc.DecideOIDCAuthorization,
+		connect.WithSchema(identityServiceMethods.ByName("DecideOIDCAuthorization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminCreateOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminCreateOIDCClientProcedure,
+		svc.AdminCreateOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("AdminCreateOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminGetOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminGetOIDCClientProcedure,
+		svc.AdminGetOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("AdminGetOIDCClient")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListOIDCClientsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListOIDCClientsProcedure,
+		svc.AdminListOIDCClients,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListOIDCClients")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminUpdateOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminUpdateOIDCClientProcedure,
+		svc.AdminUpdateOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("AdminUpdateOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateOIDCClientSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateOIDCClientSecretProcedure,
+		svc.AdminRotateOIDCClientSecret,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateOIDCClientSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceCreateProjectOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceCreateProjectOIDCClientProcedure,
+		svc.CreateProjectOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("CreateProjectOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceGetProjectOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceGetProjectOIDCClientProcedure,
+		svc.GetProjectOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("GetProjectOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListProjectOIDCClientsHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectOIDCClientsProcedure,
+		svc.ListProjectOIDCClients,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectOIDCClients")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceUpdateProjectOIDCClientHandler := connect.NewUnaryHandler(
+		IdentityServiceUpdateProjectOIDCClientProcedure,
+		svc.UpdateProjectOIDCClient,
+		connect.WithSchema(identityServiceMethods.ByName("UpdateProjectOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateProjectOIDCClientSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateProjectOIDCClientSecretProcedure,
+		svc.RotateProjectOIDCClientSecret,
+		connect.WithSchema(identityServiceMethods.ByName("RotateProjectOIDCClientSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetNonHumanIdentityAuthorizationProcedure:
@@ -8288,6 +8648,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceCompletePasskeyEligibilityVerificationHandler.ServeHTTP(w, r)
 		case IdentityServiceGetProjectEmailDeliveryProcedure:
 			identityServiceGetProjectEmailDeliveryHandler.ServeHTTP(w, r)
+		case IdentityServiceGetOIDCAuthorizationProcedure:
+			identityServiceGetOIDCAuthorizationHandler.ServeHTTP(w, r)
+		case IdentityServiceDecideOIDCAuthorizationProcedure:
+			identityServiceDecideOIDCAuthorizationHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminCreateOIDCClientProcedure:
+			identityServiceAdminCreateOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminGetOIDCClientProcedure:
+			identityServiceAdminGetOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListOIDCClientsProcedure:
+			identityServiceAdminListOIDCClientsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminUpdateOIDCClientProcedure:
+			identityServiceAdminUpdateOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateOIDCClientSecretProcedure:
+			identityServiceAdminRotateOIDCClientSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceCreateProjectOIDCClientProcedure:
+			identityServiceCreateProjectOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceGetProjectOIDCClientProcedure:
+			identityServiceGetProjectOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectOIDCClientsProcedure:
+			identityServiceListProjectOIDCClientsHandler.ServeHTTP(w, r)
+		case IdentityServiceUpdateProjectOIDCClientProcedure:
+			identityServiceUpdateProjectOIDCClientHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateProjectOIDCClientSecretProcedure:
+			identityServiceRotateProjectOIDCClientSecretHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -9283,4 +9667,52 @@ func (UnimplementedIdentityServiceHandler) CompletePasskeyEligibilityVerificatio
 
 func (UnimplementedIdentityServiceHandler) GetProjectEmailDelivery(context.Context, *connect.Request[v1.GetProjectEmailDeliveryRequest]) (*connect.Response[v1.GetProjectEmailDeliveryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectEmailDelivery is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) GetOIDCAuthorization(context.Context, *connect.Request[v1.GetOIDCAuthorizationRequest]) (*connect.Response[v1.GetOIDCAuthorizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetOIDCAuthorization is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DecideOIDCAuthorization(context.Context, *connect.Request[v1.DecideOIDCAuthorizationRequest]) (*connect.Response[v1.DecideOIDCAuthorizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DecideOIDCAuthorization is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminCreateOIDCClient(context.Context, *connect.Request[v1.AdminCreateOIDCClientRequest]) (*connect.Response[v1.AdminCreateOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminCreateOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminGetOIDCClient(context.Context, *connect.Request[v1.AdminGetOIDCClientRequest]) (*connect.Response[v1.AdminGetOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminGetOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListOIDCClients(context.Context, *connect.Request[v1.AdminListOIDCClientsRequest]) (*connect.Response[v1.AdminListOIDCClientsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListOIDCClients is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminUpdateOIDCClient(context.Context, *connect.Request[v1.AdminUpdateOIDCClientRequest]) (*connect.Response[v1.AdminUpdateOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminUpdateOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateOIDCClientSecret(context.Context, *connect.Request[v1.AdminRotateOIDCClientSecretRequest]) (*connect.Response[v1.AdminRotateOIDCClientSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateOIDCClientSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) CreateProjectOIDCClient(context.Context, *connect.Request[v1.CreateProjectOIDCClientRequest]) (*connect.Response[v1.CreateProjectOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CreateProjectOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) GetProjectOIDCClient(context.Context, *connect.Request[v1.GetProjectOIDCClientRequest]) (*connect.Response[v1.GetProjectOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectOIDCClients(context.Context, *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectOIDCClients is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) UpdateProjectOIDCClient(context.Context, *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.UpdateProjectOIDCClient is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectOIDCClientSecret is not implemented"))
 }

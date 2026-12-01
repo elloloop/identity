@@ -77,6 +77,23 @@ export GATEWAY_JWT_KEYS_FILE=/path/to/keys.json`} lang="bash" />
     <code>/.well-known/jwks.json</code>. Downstream services should fetch
     this once, cache it, and use it to verify access tokens locally.
   </p>
+  <p>
+    A signature by one of these keys does not make a token an access token.
+    The same keys sign OpenID Connect ID tokens, whose issuer is the project's
+    origin followed by <code>/oidc</code> and whose audience is a client, and
+    single-purpose tickets, which carry a <code>purpose</code> claim. Pin both
+    the issuer and the audience, and refuse anything else:
+  </p>
+  <ul>
+    <li><code>iss</code> is exactly <code>GATEWAY_JWT_ISSUER</code>;</li>
+    <li>
+      <code>aud</code> contains <code>GATEWAY_JWT_AUDIENCE</code>. Set
+      <code>GATEWAY_JWT_REQUIRE_AUD=true</code> so every access token carries
+      it; the OpenID Connect provider requires both;
+    </li>
+    <li><code>exp</code> is present and in the future;</li>
+    <li>there is no <code>purpose</code> claim.</li>
+  </ul>
   <Code code={`curl -s http://identity/.well-known/jwks.json`} lang="bash" />
   <Code code={`{
   "keys": [

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/elloloop/identity/internal/graph"
@@ -272,4 +273,35 @@ func (s *GroupService) ListGroupMembers(ctx context.Context, actorID, groupID st
 		users = append(users, userFromNode(userNode))
 	}
 	return users, nil
+}
+
+// ListUserGroupNames returns the sorted names of the groups of the request's
+// project that userID belongs to. It reads as the system actor, as every
+// cross-user group read does, so its caller decides who may see the answer.
+// A failed read is an error, never a shorter list: a relying party maps
+// roles from the list, and a group silently missing from it could be the one
+// that withholds a role.
+func (s *GroupService) ListUserGroupNames(ctx context.Context, userID string) ([]string, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("%w: user id is required", ErrInvalidArgument)
+	}
+	edges, err := s.db(ctx).GetEdgesFrom(ctx, s.projectID(ctx), tenantAdminActor, userID, edgeMemberOf)
+	if err != nil {
+		return nil, fmt.Errorf("list user groups: %w", err)
+	}
+	names := make([]string, 0, len(edges))
+	for _, e := range edges {
+		node, err := s.db(ctx).GetNode(ctx, s.projectID(ctx), tenantAdminActor, typeWorkingGroup, e.ToNodeID)
+		if err != nil {
+			return nil, fmt.Errorf("read group %s: %w", e.ToNodeID, err)
+		}
+		if node == nil {
+			continue
+		}
+		if g := groupFromNode(node); g != nil && g.Name != "" {
+			names = append(names, g.Name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
