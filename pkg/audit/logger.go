@@ -362,6 +362,26 @@ const (
 	EventOAuthClientCreated                EventType = "oauth_client_created"
 	EventOAuthClientUpdated                EventType = "oauth_client_updated"
 
+	// OpenID Connect provider (ADR-0026). Client events name the client in
+	// target and the operator, platform admin or console account in actor;
+	// they never carry a secret. oidc_authorization_decided records a human's
+	// approval or refusal (details approved, client_id), and
+	// oidc_authorization_refused a request refused before the human could
+	// decide (details reason, client_id). oidc_token_issued records a code's
+	// redemption; oidc_code_reused a second presentation of a code, which
+	// revokes what the first issued; oidc_client_authentication_failed a
+	// token request whose client did not authenticate (details client_id);
+	// oidc_session_ended an RP-initiated logout that ended a session.
+	EventOIDCClientCreated              EventType = "oidc_client_created"
+	EventOIDCClientUpdated              EventType = "oidc_client_updated"
+	EventOIDCClientSecretRotated        EventType = "oidc_client_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
+	EventOIDCAuthorizationDecided       EventType = "oidc_authorization_decided"
+	EventOIDCAuthorizationRefused       EventType = "oidc_authorization_refused"
+	EventOIDCTokenIssued                EventType = "oidc_token_issued" // #nosec G101 -- public audit event name, not a credential.
+	EventOIDCCodeReused                 EventType = "oidc_code_reused"
+	EventOIDCClientAuthenticationFailed EventType = "oidc_client_authentication_failed"
+	EventOIDCSessionEnded               EventType = "oidc_session_ended"
+
 	// Non-human identities (non-human accounts owned by a human): one event
 	// type per management operation, actor the caller (the owner or a project
 	// admin) and target the non-human identity. A refused attempt is logged
@@ -716,6 +736,15 @@ var validEventTypes = map[EventType]struct{}{
 	EventNonHumanIdentityDelegationRevoked:        {},
 	EventOAuthClientCreated:                       {},
 	EventOAuthClientUpdated:                       {},
+	EventOIDCClientCreated:                        {},
+	EventOIDCClientUpdated:                        {},
+	EventOIDCClientSecretRotated:                  {},
+	EventOIDCAuthorizationDecided:                 {},
+	EventOIDCAuthorizationRefused:                 {},
+	EventOIDCTokenIssued:                          {},
+	EventOIDCCodeReused:                           {},
+	EventOIDCClientAuthenticationFailed:           {},
+	EventOIDCSessionEnded:                         {},
 	EventNonHumanIdentityCreated:                  {},
 	EventNonHumanIdentityUpdated:                  {},
 	EventNonHumanIdentityTransferred:              {},

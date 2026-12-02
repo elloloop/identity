@@ -57,9 +57,12 @@ type Claims struct {
 	// says what the account was when the token was minted; the account's
 	// record, not the claim, decides what it may do.
 	Managed bool `json:"managed,omitempty"`
-	// Kind is "non_human" on a token whose subject is a non-human identity (a
-	// non-human account a human owns) and absent otherwise: an absent kind
-	// means a human.
+	// Kind is "human" on a token whose subject is a human and "non_human" on
+	// one whose subject is a non-human identity (a non-human account a human
+	// owns). Every token minted since v6.0.0 carries one of the two; it is
+	// absent only on a token minted before. A verifier treats "human", or no
+	// kind, as a human, "non_human" as a non-human identity, and refuses any
+	// other value.
 	// Downstream services MUST read it before granting anything that assumes
 	// a human at the keyboard.
 	Kind     string   `json:"kind,omitempty"`
@@ -221,6 +224,10 @@ func VerifyPurposeToken(
 ) (*Claims, error) {
 	if wantPurpose == "" {
 		return nil, errors.New("VerifyPurposeToken: wantPurpose is required")
+	}
+	// An ID token is a relying party's, never a ticket this service redeems.
+	if wantPurpose == IDTokenPurpose {
+		return nil, errors.New("VerifyPurposeToken: an ID token is not a purpose ticket")
 	}
 	claims, err := verifyToken(tokenStr, kp, expectedTenant, expectedAudience, requireAudience)
 	if err != nil {
@@ -490,7 +497,8 @@ func verificationKey(tokenBytes []byte, kp KeyProvider, profile string) (jwk.Key
 	if err != nil {
 		return nil, fmt.Errorf("parsing token headers: %w", err)
 	}
-	if (profile == DelegatedAccessTokenType && typ != DelegatedAccessTokenType) || (profile == "JWT" && typ != "" && typ != "JWT") {
+	legacyJWT := profile == "JWT" && typ == ""
+	if typ != profile && !legacyJWT {
 		return nil, errors.New("token profile mismatch")
 	}
 

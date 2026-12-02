@@ -53,6 +53,7 @@ export const sidebarSections: NavSection[] = [
       { label: "Invitations", href: `${BASE}/docs/auth/invitations` },
       { label: "OAuth", href: `${BASE}/docs/auth/oauth` },
       { label: "Native Client Registry", href: `${BASE}/docs/auth/oauth-clients` },
+      { label: "Single Sign-On (OpenID Connect)", href: `${BASE}/docs/auth/single-sign-on` },
       { label: "Non-Human Identities", href: `${BASE}/docs/auth/non-human-identities` },
       { label: "Delegated Access", href: `${BASE}/docs/auth/non-human-identity-delegation` },
       { label: "Passkey", href: `${BASE}/docs/auth/passkey` },

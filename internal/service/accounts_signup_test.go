@@ -353,6 +353,40 @@ func TestUsernameSignup_TakenAnswersAreBudgetedPerIP(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// An IPv6 caller is budgeted by its /64: moving to another address in the
+// same /64 does not buy more "taken" answers.
+func TestUsernameSignup_TakenAnswersAreBudgetedPerIPv6Prefix(t *testing.T) {
+	svc, _, _ := newAuthSvcWithMailer(t)
+	svc.usernameProbes = newProbeBudget(60_000, 2)
+	ctx := signupScope(t, `{"access":{"mode":"open"},"accounts":{"username_signup":"self"}}`)
+	_, err := svc.UsernameSignup(ctx, "kim", accessTestPassword, "", nil, "", "2001:db8:1:2::1")
+	require.NoError(t, err)
+	for _, ip := range []string{"2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff"} {
+		_, err = svc.UsernameSignup(ctx, "kim", accessTestPassword, "", nil, "", ip)
+		require.ErrorIs(t, err, ErrAlreadyExists)
+	}
+	_, err = svc.UsernameSignup(ctx, "kim", accessTestPassword, "", nil, "", "2001:db8:1:2::3")
+	require.ErrorIs(t, err, ErrSignupThrottled, "the /64's budget is spent")
+
+	_, err = svc.UsernameSignup(ctx, "lee", accessTestPassword, "", nil, "", "2001:db8:1:3::1")
+	require.NoError(t, err, "another /64 has its own budget")
+}
+
+func TestRateLimitSubject(t *testing.T) {
+	for ip, want := range map[string]string{
+		"198.51.100.7":                  "198.51.100.7",
+		"::ffff:198.51.100.7":           "198.51.100.7",
+		"2001:db8:1:2::1":               "2001:db8:1:2::/64",
+		"2001:db8:1:2:aaaa:bbbb:cccc:d": "2001:db8:1:2::/64",
+		"fe80::1%eth0":                  "fe80::/64",
+		"2001:db8:1:3::1":               "2001:db8:1:3::/64",
+		"not an address":                "not an address",
+		"":                              "",
+	} {
+		require.Equal(t, want, RateLimitSubject(ip), ip)
+	}
+}
+
 func TestProbeBudget_ReserveRefundWindow(t *testing.T) {
 	b := newProbeBudget(1000, 1)
 	require.True(t, b.reserve("ip", 0))

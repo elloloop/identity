@@ -118,6 +118,11 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 				writeConnectError(w, http.StatusBadRequest, "invalid_argument", "malformed form body")
 				return nil, false
 			}
+		case isOIDCSignInPage(r.URL.Path):
+			// The OpenID Connect page belongs to the project of the host it
+			// is served on (its issuer's origin): a project_key in its
+			// address would show another project's sign-in under this one's
+			// name.
 		case strings.HasPrefix(r.URL.Path, authUIPathPrefix), strings.HasPrefix(r.URL.Path, ConsolePathPrefix):
 			key = r.URL.Query().Get(ProjectKeyParam)
 		}
@@ -133,7 +138,9 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "invalid project key")
 			return nil, false
 		}
-		return rp.Scope(), true
+		scope := rp.Scope()
+		scope.ResolvedByCredential = true
+		return scope, true
 	}
 
 	// 2. Host → auth-domain.
@@ -220,6 +227,12 @@ func oauthProjectKey(w http.ResponseWriter, r *http.Request) (key string, ok boo
 	}
 	key, _ = oauth.SplitProjectKeyState(r.Form.Get("state"))
 	return key, true
+}
+
+// isOIDCSignInPage reports whether path is the OpenID Connect provider's
+// hosted page or one beneath it.
+func isOIDCSignInPage(path string) bool {
+	return path == service.OIDCSignInPagePath || strings.HasPrefix(path, service.OIDCSignInPagePath+"/")
 }
 
 // requestHost returns the lower-cased request host with any port stripped,

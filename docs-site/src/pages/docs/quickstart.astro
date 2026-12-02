@@ -93,7 +93,14 @@ curl -sX POST http://localhost/identity.v1.IdentityService/GetCurrentUser \\
   <h2>5. Verify the token externally</h2>
   <p>
     Downstream services should fetch the JWKS and verify access tokens
-    locally rather than calling Identity on every request.
+    locally rather than calling Identity on every request. Check more than
+    the signature: the same keys also sign OpenID Connect ID tokens and
+    single-purpose tickets. Accept a token only when its <code>iss</code> is
+    exactly your <code>GATEWAY_JWT_ISSUER</code>, its <code>aud</code>
+    contains your <code>GATEWAY_JWT_AUDIENCE</code> (set
+    <code>GATEWAY_JWT_REQUIRE_AUD=true</code> so every access token carries
+    one), it has not expired, and it carries no <code>purpose</code> claim.
+    Refuse everything else.
   </p>
   <Code code={`curl -s http://localhost/.well-known/jwks.json`} lang="bash" />
   <Code code={`{

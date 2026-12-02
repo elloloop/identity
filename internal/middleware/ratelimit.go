@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/service"
 )
 
 // RateLimiter gates requests by a string key (typically a client IP plus a
@@ -121,14 +123,15 @@ func (pl PathLimit) Counts(header func(name string) string) bool {
 }
 
 // Allow reports whether a request from clientIP has quota left on this
-// limit. Without a resolved client IP the request cannot be attributed to
-// a caller, so it is admitted rather than charged to a shared bucket every
-// such request would exhaust together.
+// limit. The budget is the caller's, as service.RateLimitSubject names it:
+// an IPv6 caller's whole /64 shares one. Without a resolved client IP the
+// request cannot be attributed to a caller, so it is admitted rather than
+// charged to a shared bucket every such request would exhaust together.
 func (pl PathLimit) Allow(clientIP string, now time.Time) bool {
 	if pl.Limiter == nil || clientIP == "" {
 		return true
 	}
-	return pl.Limiter.Allow(pl.Tag+"|"+clientIP, now)
+	return pl.Limiter.Allow(pl.Tag+"|"+service.RateLimitSubject(clientIP), now)
 }
 
 // RetryAfterSeconds is the Retry-After value, in whole seconds, a caller

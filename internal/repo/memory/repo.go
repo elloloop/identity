@@ -46,6 +46,9 @@ type Repo struct {
 
 	seq                               int64
 	oauthClients                      map[string]*service.OAuthClient
+	oidcClients                       map[string]*service.OIDCClient
+	oidcAuthorizations                map[string]*service.OIDCAuthorization
+	oidcConsents                      map[[2]string]*service.OIDCConsent
 	nonHumanIdentityAuthorizations    map[string]*service.NonHumanIdentityAuthorization
 	nonHumanIdentityDelegationCodes   map[string]string
 	nonHumanIdentityDelegationRefresh map[string]*service.NonHumanIdentityDelegationRefresh
@@ -135,6 +138,9 @@ func New(opts ...Option) *Repo {
 func newStore() *Repo {
 	return &Repo{
 		oauthClients:              make(map[string]*service.OAuthClient),
+		oidcClients:               make(map[string]*service.OIDCClient),
+		oidcAuthorizations:        make(map[string]*service.OIDCAuthorization),
+		oidcConsents:              make(map[[2]string]*service.OIDCConsent),
 		users:                     make(map[string]*service.User),
 		nonHumanIdentityCreations: make(map[[2]string]service.NonHumanIdentityCreationReceipt),
 		refreshTokens:             make(map[string]*service.RefreshTokenRecord),

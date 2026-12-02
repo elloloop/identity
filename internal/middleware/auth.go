@@ -165,6 +165,13 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks": true,
 	"/identity.v1.IdentityService/AdminSuspendNonHumanIdentities":          true,
 	"/identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember":    true,
+	// The operator's calls on a project's OpenID Connect clients (ADR-0026),
+	// like every Admin* call above.
+	"/identity.v1.IdentityService/AdminCreateOIDCClient":       true,
+	"/identity.v1.IdentityService/AdminGetOIDCClient":          true,
+	"/identity.v1.IdentityService/AdminListOIDCClients":        true,
+	"/identity.v1.IdentityService/AdminUpdateOIDCClient":       true,
+	"/identity.v1.IdentityService/AdminRotateOIDCClientSecret": true,
 	// CreateFirstPlatformAdmin makes the first platform admin, before any
 	// account that could hold a token exists, so it is JWT-exempt. It always
 	// requires the admin secret, which the admin service checks.
@@ -192,6 +199,18 @@ var AuthExemptPaths = map[string]bool{
 // EntityDescriptor XML on. SPs are configured with this URL to import the
 // IdP's signing certificate and SSO/SLO endpoints.
 const SAMLMetadataPath = "/saml/metadata"
+
+// oidcProviderPaths are the OpenID Connect provider's protocol endpoints
+// (ADR-0026). A relying party and a browser reach them with no identity
+// token: the token endpoint authenticates the client itself, and userinfo
+// takes the provider's own opaque access token, which is not a JWT.
+var oidcProviderPaths = map[string]bool{
+	service.OIDCDiscoveryPath:  true,
+	service.OIDCAuthorizePath:  true,
+	service.OIDCTokenPath:      true,
+	service.OIDCUserInfoPath:   true,
+	service.OIDCEndSessionPath: true,
+}
 
 // scimMountPath is the root of the inbound SCIM 2.0 server, and
 // SCIMPathPrefix its subtree. A SCIM client authenticates with the
@@ -228,7 +247,7 @@ const (
 // exact-match entry in AuthExemptPaths or any path under the hosted
 // OAuth, auth UI, console or SCIM prefix.
 func isAuthExempt(path string) bool {
-	return path == "/.well-known/oauth-authorization-server" || AuthExemptPaths[path] ||
+	return path == "/.well-known/oauth-authorization-server" || oidcProviderPaths[path] || AuthExemptPaths[path] ||
 		strings.HasPrefix(path, hostedOAuthPrefix) ||
 		strings.HasPrefix(path, authUIPrefix) ||
 		path == consoleMountPath ||

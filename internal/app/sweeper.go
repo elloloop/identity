@@ -106,6 +106,10 @@ const auditRetentionDay = 24 * time.Hour
 type sweeper struct {
 	repo                            service.Repository
 	nonHumanIdentityDelegationSweep func(context.Context, int64, int) error
+	// oidcProviderSweep deletes OpenID Connect authorizations nothing in
+	// which can still be used (configureOIDCProviderSweep); nil when the
+	// provider is off.
+	oidcProviderSweep func(context.Context, int64, int) error
 	// nonHumanIdentitySweep runs each project's sweep of its non-human
 	// identities (configureNonHumanIdentitySweep); nil when they are off.
 	nonHumanIdentitySweep func(context.Context) error
@@ -372,6 +376,9 @@ func (s *sweeper) targets() []nodeTypeSweeper {
 	}
 	if s.nonHumanIdentityDelegationSweep != nil {
 		targets = append(targets, nodeTypeSweeper{"non_human_identity_authorizations", s.nonHumanIdentityDelegationSweep})
+	}
+	if s.oidcProviderSweep != nil {
+		targets = append(targets, nodeTypeSweeper{"oidc_authorizations", s.oidcProviderSweep})
 	}
 	return targets
 }

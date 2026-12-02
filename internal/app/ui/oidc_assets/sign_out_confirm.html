@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign out</title>
+<style>
+:root { color-scheme: light dark; --bg: #f4f5f7; --surface: #ffffff; --line: #dde0e6; --line-strong: #c2c7d0; --text: #161a22; --muted: #5a6373; --accent: #0d6b63; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0d1015; --surface: #151920; --line: #272d38; --line-strong: #3b4351; --text: #e7eaf0; --muted: #9ba4b3; --accent: #4fc9ba; --on-accent: #04211d; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px; }
+main { max-width: 420px; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 28px; }
+h1 { font-size: 1.25rem; margin: 0 0 8px; }
+p { margin: 0 0 16px; color: var(--muted); }
+button { font: inherit; font-weight: 600; width: 100%; border-radius: 7px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sign out?</h1>
+<p>{{if .Confirmation.ClientName}}{{.Confirmation.ClientName}}{{else}}An application{{end}} asked to end your sign-in. Sign out only if you meant to. If you did not, close this page and nothing changes.</p>
+<form method="post" action="{{.Action}}">
+<input type="hidden" name="confirm_ticket" value="{{.Confirmation.Ticket}}">
+<input type="hidden" name="client_id" value="{{.Confirmation.ClientID}}">
+<input type="hidden" name="post_logout_redirect_uri" value="{{.Confirmation.PostLogoutRedirectURI}}">
+<input type="hidden" name="state" value="{{.Confirmation.State}}">
+<button type="submit">Sign out</button>
+</form>
+</main>
+</body>
+</html>

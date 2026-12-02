@@ -2289,6 +2289,14 @@ func (s *AuthService) repo(ctx context.Context) Repository {
 
 func (s *AuthService) nowMs() int64 { return s.nowFunc().UnixMilli() }
 
+// WithClock sets the clock every rule of the service reads, and the services
+// built on it, such as the OpenID Connect provider, so a test outside the
+// package can move time instead of waiting for it.
+func (s *AuthService) WithClock(now func() time.Time) *AuthService {
+	s.nowFunc = now
+	return s
+}
+
 // generateRefreshToken creates a cryptographically random refresh token
 // and its SHA-256 hash. Returns (rawToken, hash).
 func generateRefreshToken() (string, string) {

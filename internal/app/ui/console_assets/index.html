@@ -421,6 +421,17 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   </form>
 </dialog>
 
+<dialog class="dialog" id="secret-dialog" aria-labelledby="secret-title" aria-describedby="secret-text">
+  <div class="dialog-body">
+    <h2 id="secret-title">Copy the client secret now</h2>
+    <p id="secret-text">This is the only time the secret is shown. The server keeps only a fingerprint of it, so nobody can show it to you again. If it is lost, rotate it to get a new one.</p>
+    <div class="stack" id="secret-values"></div>
+  </div>
+  <div class="dialog-actions">
+    <button class="btn btn-primary" id="secret-done" type="button">I have copied it</button>
+  </div>
+</dialog>
+
 <template id="icon-check"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></template>
 <template id="icon-close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></template>
 <template id="icon-plus"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg></template>
@@ -1166,9 +1177,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGE_OVERVIEW = 'overview';
   const PAGE_ACCESS = 'access';
   const PAGE_USERS = 'users';
+  const PAGE_SSO = 'sso';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
+    { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
@@ -1191,6 +1204,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     records: new Map(),
     users: new Map(),
     identities: new Map(),
+    oidc: new Map(),
     saving: null,
   };
 
@@ -1916,6 +1930,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     // earlier in this visit are kept and laid over them.
     if (entered) loadSettings(project.projectId);
     if (project && view.page === PAGE_USERS) loadUsersPage(project.projectId);
+    if (project && view.page === PAGE_SSO && oidcFor(project.projectId).status === LOAD.idle) loadOIDCClients(project.projectId, false);
     renderSidebar(project);
     renderMain(options);
   }
@@ -1977,6 +1992,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const page = PAGES.find((candidate) => candidate.id === route.page);
     document.title = page.title + ' · ' + (project.name || project.projectId) + ' · ' + PRODUCT_TITLE;
     if (page.users) return usersPage(project, page);
+    if (page.sso) return ssoPage(project, page);
     return page.sections ? settingsPage(project, page) : overviewPage(project, page);
   }
 
@@ -2997,6 +3013,342 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     ];
   }
 
+  // ── Single sign-on (OpenID Connect) ──────────────────────────────────
+  //
+  // The applications a project signs its people in to. A confidential
+  // application holds a secret, which the server shows once, when it is made,
+  // and keeps only a fingerprint of: this page shows it in a dialog and lets
+  // it go when the dialog closes. It is never stored and never put in the
+  // address.
+
+  const OIDC_TYPE = Object.freeze({ confidential: 'OIDC_CLIENT_TYPE_CONFIDENTIAL', public: 'OIDC_CLIENT_TYPE_PUBLIC' });
+  const OIDC_TYPE_LABEL = Object.freeze({ [OIDC_TYPE.confidential]: 'Confidential', [OIDC_TYPE.public]: 'Public' });
+  const OIDC_SCOPE_OPENID = 'openid';
+  // The scopes an application may ask for, beyond openid, which every one
+  // asks for, and what each lets it read.
+  const OIDC_SCOPES = Object.freeze([
+    { value: 'profile', label: 'profile: name, username and picture' },
+    { value: 'email', label: 'email: email address and whether it is verified' },
+    { value: 'groups', label: 'groups: the project groups someone belongs to' },
+    { value: 'roles', label: 'roles: their project role and organization roles' },
+  ]);
+  const OIDC_PAGE_SIZE = 50;
+  const OIDC_CLIENT_LIMIT = 100;
+  const OIDC_DISABLED_MARK = 'openid connect provider is disabled';
+  const OIDC_REDIRECT_EXAMPLE = 'https://grafana.example.com/login/generic_oauth';
+  const OIDC_LOGOUT_EXAMPLE = 'https://grafana.example.com/login';
+  const OIDC_CHANGE_NOTE = 'Saving any change asks people to agree to the application again the next time it signs them in, and ends the access tokens it holds now.';
+
+  const secretDialog = { root: byId('secret-dialog'), values: byId('secret-values'), done: byId('secret-done') };
+
+  function showSecret(client, secret) {
+    secretDialog.values.replaceChildren(
+      h('p', { class: 'field-label', text: 'Client ID' }), copyable(client.clientId, 'Copy client ID'),
+      h('p', { class: 'field-label', text: 'Client secret' }), copyable(secret, 'Copy secret'),
+      alertBox('warn', { text: 'Close this dialog only once the secret is stored where the application reads it.' }));
+    secretDialog.root.showModal();
+    secretDialog.done.focus();
+  }
+
+  function closeSecret() {
+    secretDialog.values.replaceChildren();
+    if (secretDialog.root.open) secretDialog.root.close();
+  }
+
+  function oidcFor(projectId) {
+    let oidc = state.oidc.get(projectId);
+    if (!oidc) {
+      oidc = { status: LOAD.idle, items: [], next: '', failure: null, notice: null, busy: false, editing: '' };
+      state.oidc.set(projectId, oidc);
+    }
+    return oidc;
+  }
+
+  function oidcOff(err) {
+    return err.code === Code.failedPrecondition && mentions(err, OIDC_DISABLED_MARK);
+  }
+
+  function oidcProblem(err) {
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: 'Changing a project\'s applications needs a recent sign-in. Sign out, sign in again, then repeat this.' };
+    }
+    if (oidcOff(err)) return { text: 'Single sign-on is not turned on for this project. The server\'s operator can turn it on.' };
+    if (err.code === Code.aborted) return { text: 'This application changed since it was shown. Reload the list and try again.' };
+    if (err.code === Code.resourceExhausted) return { text: 'This project already has the most applications it may have (' + OIDC_CLIENT_LIMIT + ').' };
+    if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
+    if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
+    if (err.code === Code.notFound) return { text: 'That application is no longer in this project.' };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'That cannot be done to this application.', detail: said(err) };
+    return { text: 'That did not work.', detail: said(err) };
+  }
+
+  // Reads a page of the project's applications: the first one, or with more
+  // the one after those already shown.
+  async function loadOIDCClients(projectId, more) {
+    const session = state.session;
+    const oidc = oidcFor(projectId);
+    oidc.status = LOAD.loading;
+    oidc.failure = null;
+    try {
+      const answer = await authed('ListProjectOIDCClients', {
+        projectId, afterClientId: more ? oidc.next : '', limit: OIDC_PAGE_SIZE,
+      });
+      const page = Array.isArray(answer.clients) ? answer.clients.filter((client) => isRecord(client) && client.clientId) : [];
+      oidc.items = more ? oidc.items.concat(page) : page;
+      oidc.next = page.length === OIDC_PAGE_SIZE ? page[page.length - 1].clientId : '';
+      oidc.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      oidc.status = LOAD.failed;
+      oidc.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_SSO) renderMain();
+  }
+
+  // Takes one action on the project's applications, then reads them again.
+  // One runs at a time, so two answers never race to redraw the list. An
+  // answer that carries a secret is shown once, in the secret dialog.
+  async function actOnOIDC(projectId, method, message, done) {
+    const session = state.session;
+    const oidc = oidcFor(projectId);
+    if (oidc.busy) return;
+    oidc.busy = true;
+    oidc.notice = null;
+    renderMain();
+    let secret = null;
+    try {
+      const answer = await authed(method, Object.assign({ projectId }, message));
+      if (typeof answer.clientSecret === 'string' && answer.clientSecret && isRecord(answer.client)) {
+        secret = { client: answer.client, value: answer.clientSecret };
+      }
+      oidc.notice = { kind: 'ok', problem: { text: done(answer) } };
+      oidc.editing = '';
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      oidc.notice = { kind: 'error', problem: oidcProblem(err) };
+    } finally {
+      oidc.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(oidc.notice.problem.text);
+    if (secret) showSecret(secret.client, secret.value);
+    await loadOIDCClients(projectId, false);
+  }
+
+  function oidcSettings(client) {
+    return isRecord(client.settings) ? client.settings : {};
+  }
+
+  function oidcName(client) {
+    return oidcSettings(client).name || client.clientId;
+  }
+
+  function oidcLines(text) {
+    return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  }
+
+  // A lifetime the form leaves blank is 0, which asks the server for its
+  // default; anything else must be a whole number of seconds.
+  function oidcSeconds(input) {
+    const text = input.value.trim();
+    if (!text) return 0;
+    return /^[0-9]+$/.test(text) ? Number(text) : NaN;
+  }
+
+  // The form that creates an application, or with client edits one. Its
+  // settings replace the application's whole; its type never changes.
+  function oidcForm(project, oidc, client) {
+    const editing = Boolean(client);
+    const settings = editing ? oidcSettings(client) : {};
+    const prefix = editing ? 'oidc-edit' : 'oidc-create';
+    const id = (name) => prefix + '-' + name;
+    const field = (name, label, control, help) => h('div', { class: 'stack' },
+      h('label', { class: 'field-label', for: id(name), text: label }), control,
+      help && h('p', { class: 'help', id: id(name) + '-help', text: help }));
+    const check = (name, label, checked, disabled) => {
+      const input = h('input', { id: id(name), type: 'checkbox', checked: Boolean(checked), disabled: Boolean(disabled) });
+      return { input, node: h('label', { class: 'check', for: id(name) }, input, h('span', { text: label })) };
+    };
+
+    const name = h('input', { class: 'input', id: id('name'), type: 'text', maxlength: '200', autocomplete: 'off', required: true, value: settings.name || '' });
+    const type = !editing && h('select', { class: 'input', id: id('type') },
+      h('option', { value: OIDC_TYPE.confidential, text: 'Confidential: a server that keeps a secret' }),
+      h('option', { value: OIDC_TYPE.public, text: 'Public: an app that cannot keep a secret, signed in with PKCE' }));
+    const redirects = h('textarea', {
+      class: 'input', id: id('redirects'), rows: '3', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
+      placeholder: OIDC_REDIRECT_EXAMPLE, 'aria-describedby': id('redirects') + '-help',
+    }, (settings.redirectUris || []).join('\n'));
+    const logouts = h('textarea', {
+      class: 'input', id: id('logouts'), rows: '2', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
+      placeholder: OIDC_LOGOUT_EXAMPLE, 'aria-describedby': id('logouts') + '-help',
+    }, (settings.postLogoutRedirectUris || []).join('\n'));
+    const chosen = editing ? (settings.scopes || []) : [OIDC_SCOPE_OPENID, 'profile', 'email'];
+    const openid = check('scope-openid', 'openid: who someone is (always asked for)', true, true);
+    const scopes = OIDC_SCOPES.map((scope) => Object.assign(check('scope-' + scope.value, scope.label, chosen.includes(scope.value), false), { value: scope.value }));
+    const isPublic = () => (editing ? client.type === OIDC_TYPE.public : type.value === OIDC_TYPE.public);
+    const pkce = check('pkce', 'Require PKCE (S256)', editing ? settings.requirePkce : true, false);
+    const consent = check('consent', 'Ask people to agree before the application signs them in', editing ? settings.requireConsent : true, false);
+    const disabled = editing && check('disabled', 'Disabled: the application signs nobody in', settings.disabled, false);
+    const access = h('input', { class: 'input input-number', id: id('access'), type: 'text', inputmode: 'numeric', autocomplete: 'off', value: settings.accessTokenSeconds ? String(settings.accessTokenSeconds) : '', 'aria-describedby': id('access') + '-help' });
+    const idToken = h('input', { class: 'input input-number', id: id('id-token'), type: 'text', inputmode: 'numeric', autocomplete: 'off', value: settings.idTokenSeconds ? String(settings.idTokenSeconds) : '', 'aria-describedby': id('id-token') + '-help' });
+    const message = h('div', { id: id('message'), hidden: true });
+
+    // A public application has no secret, so PKCE is what protects its
+    // codes: the server refuses one without it.
+    const syncPKCE = () => {
+      if (isPublic()) pkce.input.checked = true;
+      pkce.input.disabled = isPublic();
+    };
+    if (type) type.addEventListener('change', syncPKCE);
+    syncPKCE();
+
+    const submit = (event) => {
+      event.preventDefault();
+      const redirectList = oidcLines(redirects.value);
+      const accessSeconds = oidcSeconds(access);
+      const idSeconds = oidcSeconds(idToken);
+      if (!name.value.trim() || !redirectList.length) {
+        showIn(message, 'error', { text: 'Give the application a name and at least one redirect URI.' });
+        return;
+      }
+      if (Number.isNaN(accessSeconds) || Number.isNaN(idSeconds)) {
+        showIn(message, 'error', { text: 'Token lifetimes are whole numbers of seconds, or blank for the default.' });
+        return;
+      }
+      const next = {
+        name: name.value.trim(),
+        redirectUris: redirectList,
+        postLogoutRedirectUris: oidcLines(logouts.value),
+        scopes: [OIDC_SCOPE_OPENID].concat(scopes.filter((scope) => scope.input.checked).map((scope) => scope.value)),
+        requirePkce: isPublic() || pkce.input.checked,
+        requireConsent: consent.input.checked,
+        accessTokenSeconds: accessSeconds,
+        idTokenSeconds: idSeconds,
+        disabled: editing ? disabled.input.checked : false,
+      };
+      if (editing) {
+        actOnOIDC(project.projectId, 'UpdateProjectOIDCClient', { clientId: client.clientId, expectedRevision: client.revision || ZERO_VERSION, settings: next },
+          () => next.name + ' was saved.');
+      } else {
+        actOnOIDC(project.projectId, 'CreateProjectOIDCClient', { type: type.value, settings: next },
+          (answer) => (isRecord(answer.client) && oidcSettings(answer.client).name || next.name) + ' was added.');
+      }
+    };
+
+    return h('form', { class: editing ? 'detail-form' : 'detail-form card-pad', method: 'post', novalidate: true, submit },
+      field('name', 'Name people see when they sign in', name),
+      type && field('type', 'Type', type),
+      field('redirects', 'Redirect URIs, one per line', redirects, 'Where the application receives people after they sign in. Each must match exactly: HTTPS, or HTTP on 127.0.0.1 or [::1], with no wildcard or fragment.'),
+      field('logouts', 'Post-logout redirect URIs, one per line (optional)', logouts, 'Where the application may send people back to after it signs them out. Each must match exactly.'),
+      h('fieldset', { class: 'stack' },
+        h('legend', { class: 'field-label', text: 'What the application may ask for' }),
+        h('div', { class: 'checks' }, openid.node, scopes.map((scope) => scope.node))),
+      pkce.node,
+      consent.node,
+      disabled && disabled.node,
+      field('access', 'Access token lifetime in seconds (optional)', access, 'Blank uses the server\'s default. An access token stops working when the person\'s session ends, whatever its lifetime.'),
+      field('id-token', 'ID token lifetime in seconds (optional)', idToken, 'Blank uses the server\'s default.'),
+      editing && h('p', { class: 'help', text: OIDC_CHANGE_NOTE }),
+      message,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-primary', type: 'submit', disabled: oidc.busy }, editing ? 'Save application' : 'Add application'),
+        editing && h('button', { class: 'btn', type: 'button', disabled: oidc.busy, click: () => { oidc.editing = ''; renderMain(); } }, 'Cancel')));
+  }
+
+  function oidcRow(project, oidc, client) {
+    const settings = oidcSettings(client);
+    const name = oidcName(client);
+    const confidential = client.type === OIDC_TYPE.confidential;
+    const toggle = h('button', {
+      class: 'btn btn-small', type: 'button', disabled: oidc.busy,
+      click: async () => {
+        const turningOff = !settings.disabled;
+        const sure = await confirm(turningOff
+          ? { title: 'Disable ' + name + '?', text: 'It signs nobody in until it is enabled again, and the access tokens it holds stop working.', accept: 'Disable' }
+          : { title: 'Enable ' + name + '?', text: 'It can sign people in again. ' + OIDC_CHANGE_NOTE, accept: 'Enable' });
+        if (!sure) return;
+        actOnOIDC(project.projectId, 'UpdateProjectOIDCClient', {
+          clientId: client.clientId, expectedRevision: client.revision || ZERO_VERSION,
+          settings: Object.assign({}, settings, { disabled: turningOff }),
+        }, () => name + (turningOff ? ' was disabled.' : ' was enabled.'));
+      },
+    }, settings.disabled ? 'Enable' : 'Disable');
+    const rotate = confidential && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: oidc.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Rotate the secret of ' + name + '?',
+          text: 'A new secret is made and shown to you once. The current one stops working at once, so the application cannot sign anyone in until it has the new one.',
+          accept: 'Rotate secret',
+        });
+        if (sure) {
+          actOnOIDC(project.projectId, 'RotateProjectOIDCClientSecret', { clientId: client.clientId, expectedRevision: client.revision || ZERO_VERSION },
+            () => 'The secret of ' + name + ' was rotated.');
+        }
+      },
+    }, 'Rotate secret');
+    const editing = oidc.editing === client.clientId;
+    return h('li', null,
+      h('div', { class: 'user-row' },
+        h('span', { class: 'project-main' },
+          h('span', { class: 'project-name', text: name }),
+          h('span', { class: 'project-id', text: (settings.redirectUris || []).join(' · ') || client.clientId })),
+        h('span', { class: 'pill', text: OIDC_TYPE_LABEL[client.type] || 'Unknown type' }),
+        settings.disabled && h('span', { class: 'pill', text: 'Disabled' }),
+        h('span', { class: 'actions' },
+          h('button', {
+            class: 'btn btn-small', type: 'button', disabled: oidc.busy, 'aria-expanded': String(editing),
+            click: () => { oidc.editing = editing ? '' : client.clientId; renderMain(); },
+          }, editing ? 'Close' : 'Edit'),
+          toggle,
+          rotate)),
+      h('div', { class: 'identity-detail' },
+        h('dl', { class: 'detail-facts' },
+          fact('Client ID', copyable(client.clientId, 'Copy client ID')),
+          fact('Scopes', (settings.scopes || []).join(' ') || OIDC_SCOPE_OPENID),
+          fact('Consent', settings.requireConsent ? 'Asked for' : 'Not asked for'),
+          confidential && fact('Secret issued', formatDate(Number(client.secretRotatedAtMs)) || 'Unknown')),
+        editing && oidcForm(project, oidc, client)));
+  }
+
+  function ssoPage(project, page) {
+    const oidc = oidcFor(project.projectId);
+    const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    if (oidc.status === LOAD.failed) {
+      if (oidcOff(oidc.failure)) {
+        return [head, alertBox('info', { text: 'Single sign-on is not turned on for this project. The server\'s operator turns it on for the server and for each project.' })];
+      }
+      const again = h('button', { class: 'btn', type: 'button', click: () => { loadOIDCClients(project.projectId, false); renderMain(); } }, 'Try again');
+      const problem = oidc.failure.code === Code.permissionDenied
+        ? { text: 'You are not a member of this project, or it is no longer active.', detail: said(oidc.failure) }
+        : commonProblem(oidc.failure) || { text: "This project's applications could not be loaded.", detail: said(oidc.failure) };
+      return [head, alertBox('error', problem, [again])];
+    }
+    if (oidc.status !== LOAD.ready && !oidc.items.length) {
+      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading applications.' }), h('div', { class: 'skeleton skeleton-block' })];
+    }
+    const list = oidc.items.length
+      ? h('ul', { class: 'card project-list' }, oidc.items.map((client) => oidcRow(project, oidc, client)))
+      : h('section', { class: 'card empty' },
+        h('span', { class: 'empty-mark' }, icon('lock')),
+        h('h2', { text: 'No applications yet' }),
+        h('p', { text: 'Add an application to let it sign this project\'s people in with OpenID Connect.' }));
+    return [
+      head,
+      oidc.notice && alertBox(oidc.notice.kind, oidc.notice.problem),
+      h('section', { class: 'card' },
+        h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Add an application' }),
+          h('p', { text: 'A confidential application gets a secret, shown to you once. People sign in to it on this server, under this project\'s sign-in rules.' }))),
+        oidcForm(project, oidc, null)),
+      list,
+      oidc.next && h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', disabled: oidc.status === LOAD.loading, click: () => { loadOIDCClients(project.projectId, true); } }, 'Show more')),
+      h('p', { class: 'footnote', text: 'A project may have up to ' + OIDC_CLIENT_LIMIT + ' applications.' }),
+    ];
+  }
+
   // ── New project ──────────────────────────────────────────────────────
 
   const projectDialog = {
@@ -3377,6 +3729,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     state.records = new Map();
     state.users = new Map();
     state.identities = new Map();
+    state.oidc = new Map();
+    closeSecret();
     view.projectId = '';
     view.page = '';
     view.cards = [];
@@ -3473,6 +3827,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   projectDialog.cancel.addEventListener('click', () => { if (!projectDialog.busy) projectDialog.root.close(); });
   projectDialog.root.addEventListener('cancel', (event) => { if (projectDialog.busy) event.preventDefault(); });
 
+  secretDialog.done.addEventListener('click', closeSecret);
+  // However the dialog closes, Escape included, the secret leaves the page.
+  secretDialog.root.addEventListener('close', () => secretDialog.values.replaceChildren());
   confirmDialog.accept.addEventListener('click', () => confirmDialog.root.close(DIALOG_ACCEPTED));
   confirmDialog.cancel.addEventListener('click', () => confirmDialog.root.close(''));
 

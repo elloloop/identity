@@ -42,11 +42,14 @@ var projectSettingChanges = map[string]struct {
 	// human consented to.
 	"non_human_identities": {`{"max_per_owner":10}`, false},
 	"oauth":                {`{"google":{"client_id":"acme"}}`, true},
-	"passkey":              {`{"rp_id":"example.test"}`, true},
-	"phone":                {`{"allowed_calling_codes":["+1"]}`, false},
-	"products":             {`{"files":{"minimum_age_band":"adult"}}`, true},
-	"recovery_emails":      {`{"enabled":true,"sign_in":true}`, true},
-	"tenants":              {`{"self_service":true}`, false},
+	// oidc_provider governs the project's relying parties signing humans in;
+	// delegation admission never reads it.
+	"oidc_provider":   {`{"enabled":true}`, false},
+	"passkey":         {`{"rp_id":"example.test"}`, true},
+	"phone":           {`{"allowed_calling_codes":["+1"]}`, false},
+	"products":        {`{"files":{"minimum_age_band":"adult"}}`, true},
+	"recovery_emails": {`{"enabled":true,"sign_in":true}`, true},
+	"tenants":         {`{"self_service":true}`, false},
 }
 
 type projectSettingsCase struct {

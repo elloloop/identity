@@ -21,7 +21,7 @@ const (
 	NonHumanIdentityDelegationRequestLifetime           = 5 * time.Minute
 	NonHumanIdentityDelegationCodeLifetime              = time.Minute
 	maxNonHumanIdentityDelegationCredentialIDBytes      = 128
-	maxNonHumanIdentityDelegationIssuerBytes            = 2048
+	maxIssuerBytes                                      = 2048
 	maxNonHumanIdentityDelegationAccessSeconds          = 900
 	maxNonHumanIdentityDelegationConsentDuration        = 30 * 24 * time.Hour
 	maxNonHumanIdentityDelegationResources              = 64
@@ -98,8 +98,16 @@ func (c *Config) validateNonHumanIdentityTokenIssuance(feature string) error {
 	if !c.NonHumanIdentitiesEnabled || c.RevocationMode != RevocationModeSession {
 		return errors.New("config: " + feature + " requires " + EnvNonHumanIdentitiesEnabled + " and " + EnvRevocationMode + "=" + string(RevocationModeSession))
 	}
+	return c.requireHTTPSIssuerOrigin(feature)
+}
+
+// requireHTTPSIssuerOrigin refuses, for the feature that needs it, an issuer
+// that is not an HTTPS origin: a relying party or resource compares the iss
+// it is handed with this string exactly, and builds discovery and endpoint
+// URLs on it.
+func (c *Config) requireHTTPSIssuerOrigin(feature string) error {
 	issuer, err := url.Parse(c.JWTIssuer)
-	if err != nil || len(c.JWTIssuer) > maxNonHumanIdentityDelegationIssuerBytes || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.Path != "" || issuer.RawPath != "" || issuer.Opaque != "" || issuer.RawQuery != "" || issuer.ForceQuery || strings.Contains(c.JWTIssuer, "#") {
+	if err != nil || len(c.JWTIssuer) > maxIssuerBytes || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.Path != "" || issuer.RawPath != "" || issuer.Opaque != "" || issuer.RawQuery != "" || issuer.ForceQuery || strings.Contains(c.JWTIssuer, "#") {
 		return errors.New("config: " + feature + " requires " + EnvJwtIssuer + " to be an HTTPS origin without path, query, fragment or trailing slash")
 	}
 	return nil

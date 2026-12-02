@@ -127,6 +127,11 @@ type ProjectConfig struct {
 	// are suspended. See ProjectNonHumanIdentitiesConfig.
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig `json:"non_human_identities"`
 
+	// OIDCProvider holds whether the project is an OpenID Connect provider
+	// for its registered relying parties and the bounds it holds them to.
+	// See ProjectOIDCProviderConfig.
+	OIDCProvider ProjectOIDCProviderConfig `json:"oidc_provider"`
+
 	// Console holds what the project console lets project owners do: create
 	// projects, be appointed owner, act on their projects' users, and which
 	// settings they edit. It takes effect only in the developer project's
@@ -443,6 +448,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.NonHumanIdentities.validate(); err != nil {
+		return err
+	}
+	if err := c.OIDCProvider.validate(); err != nil {
 		return err
 	}
 	return c.Console.validate()

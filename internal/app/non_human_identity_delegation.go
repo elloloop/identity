@@ -300,20 +300,27 @@ func (p *nonHumanIdentityDelegationProtocol) register(mux *http.ServeMux) {
 }
 
 func sweepNonHumanIdentityDelegation(ctx context.Context, base service.Repository, projects service.ProjectLister, defaultProject string, beforeMs int64, limit int) error {
+	return sweepEachProject(ctx, base, projects, defaultProject, func(project service.Repository) error {
+		store, ok := project.(service.NonHumanIdentityDelegationRepository)
+		if !ok {
+			return service.ErrServiceUnavailable
+		}
+		return store.DeleteExpiredNonHumanIdentityAuthorizations(ctx, beforeMs, limit)
+	})
+}
+
+// sweepEachProject runs sweep on the store of every project, or of the
+// default project alone where there is no control plane to list them.
+func sweepEachProject(ctx context.Context, base service.Repository, projects service.ProjectLister, defaultProject string, sweep func(service.Repository) error) error {
 	ids := []string{defaultProject}
 	if projects != nil {
 		var err error
-		ids, err = projects.ListProjectIDs(ctx)
-		if err != nil {
+		if ids, err = projects.ListProjectIDs(ctx); err != nil {
 			return err
 		}
 	}
 	for _, id := range ids {
-		store, ok := base.WithProject(id).(service.NonHumanIdentityDelegationRepository)
-		if !ok {
-			return service.ErrServiceUnavailable
-		}
-		if err := store.DeleteExpiredNonHumanIdentityAuthorizations(ctx, beforeMs, limit); err != nil {
+		if err := sweep(base.WithProject(id)); err != nil {
 			return err
 		}
 	}

@@ -1,5 +1,178 @@
 # Upgrade guide
 
+## Next — v6.1.0: OpenID Connect provider (migration `0085_add_oidc_provider`, schema 85; SQLite `0041`; additive and off by default; `GATEWAY_OIDC_PROVIDER_ENABLED`, `GATEWAY_OIDC_PROVIDER_PER_IP`, `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`; an `oidc_provider` section in `config_json`; additive RPCs; nine audit events)
+
+A project can now be an OpenID Connect provider for the applications it
+registers, such as Grafana or Gitea, so they sign people in with their
+account in the project. The design is
+[ADR-0026](adr/0026-openid-connect-provider.md); the setup, with Grafana
+and Gitea examples, is on the docs site under *Single sign-on (OpenID
+Connect)*.
+
+**Nothing changes unless you turn it on.** With `GATEWAY_OIDC_PROVIDER_ENABLED`
+unset, no route is mounted and the new tables stay empty. The new RPCs
+answer `FAILED_PRECONDITION`, or `UNIMPLEMENTED` where the operator or
+console surface is not served at all.
+
+### To turn it on
+
+1. Set `GATEWAY_OIDC_PROVIDER_ENABLED=true`. It requires the Postgres
+   driver (`GATEWAY_REPO_DRIVER=postgres`, the default), the only one that
+   stores clients, `GATEWAY_REVOCATION_MODE=session`, an HTTPS `GATEWAY_JWT_ISSUER` origin
+   without a path, query, fragment or trailing slash, and
+   `GATEWAY_JWT_AUDIENCE` with `GATEWAY_JWT_REQUIRE_AUD=true`; the server
+   refuses to start otherwise, naming what is missing. The audience may not
+   begin with `oidc_`. ID tokens are signed by the key that signs access
+   tokens and name their client as audience, so a required audience on
+   access tokens is what keeps any verifier from taking one for the other.
+   If your applications verify access tokens without checking `aud`, make
+   them check it before you turn the provider on.
+2. For each project that serves it, the default project included, set
+   `oidc_provider.enabled` to `true` in its stored settings
+   (`AdminUpdateProjectSettings`). The server switch alone turns no project
+   on. A project serves the provider on its
+   origin, `https://` and its primary auth domain; the default project
+   without one uses `GATEWAY_JWT_ISSUER`. The issuer is that origin followed
+   by `/oidc` (for example `https://id.example.com/oidc`), never the access
+   tokens' issuer, and discovery is at
+   `<origin>/oidc/.well-known/openid-configuration`.
+3. Register clients with `AdminCreateOIDCClient` (the admin secret or a
+   platform admin), or in the project console (an owner or admin of the
+   project). A confidential client's secret is returned once.
+4. For social sign-in on the hosted page, add
+   `https://<origin>/auth/oidc` to `GATEWAY_OAUTH_ALLOWED_RETURN_URLS`.
+5. Check how your own services verify access tokens. The keys that sign
+   them also sign ID tokens, whose issuer ends in `/oidc` and whose audience
+   is a client, and single-purpose tickets, which carry a `purpose` claim.
+   A verifier must pin `iss` to `GATEWAY_JWT_ISSUER` and `aud` to
+   `GATEWAY_JWT_AUDIENCE`, and refuse a token with a `purpose` claim; one
+   that checks only the signature would take either for an access token.
+
+### New configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GATEWAY_OIDC_PROVIDER_ENABLED` | `false` | Serves the provider. |
+| `GATEWAY_OIDC_PROVIDER_PER_IP` | `60` | Per-address budget of authorize, userinfo, end-session and the provider's RPCs, per rate-limit window. |
+| `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP` | `30` | Per-address budget of the token endpoint. |
+
+A zero budget selects the default; a negative one refuses boot.
+
+The project section `oidc_provider` takes `enabled` (default `false`),
+`sign_in_max_age_seconds` (default 300, 60–3600) and
+`max_access_token_seconds` (default 3600, 60–86400). `AdminDescribeProjectSettings`
+describes them. Changing the section does not revoke delegated non-human
+identity grants.
+
+### New routes
+
+These are served on the project's origin only when the provider is on:
+
+- `/oidc/.well-known/openid-configuration`
+- `/oidc/authorize`
+- `/oidc/token`
+- `/oidc/userinfo`
+- `/oidc/end-session`
+- the hosted pages `/auth/oidc` and `/auth/oidc/signed-out`
+
+Keys are the existing `/.well-known/jwks.json`.
+
+### New RPCs
+
+All additive:
+
+- The hosted page calls `GetOIDCAuthorization` and `DecideOIDCAuthorization`.
+- The operator's calls are `AdminCreateOIDCClient`, `AdminGetOIDCClient`,
+  `AdminListOIDCClients`, `AdminUpdateOIDCClient` and
+  `AdminRotateOIDCClientSecret`.
+- The console's calls are `CreateProjectOIDCClient`, `GetProjectOIDCClient`,
+  `ListProjectOIDCClients`, `UpdateProjectOIDCClient` and
+  `RotateProjectOIDCClientSecret`.
+
+### New audit events
+
+`oidc_client_created`, `oidc_client_updated`, `oidc_client_secret_rotated`,
+`oidc_authorization_decided`, `oidc_authorization_refused`,
+`oidc_token_issued`, `oidc_code_reused`, `oidc_client_authentication_failed`
+and `oidc_session_ended`.
+
+### Behaviour to know
+
+- A human signs in on every authorization: v6.1 keeps no browser session at
+  the identity origin, so `prompt=none` always answers `login_required`.
+- No refresh token is issued. `offline_access` is ignored. An application
+  that ties its session to the access token, as Grafana does, asks the human
+  to sign in again when it expires: set the client's `access_token_seconds`
+  to the session length you want.
+- The hosted sign-in page offers password with a second factor, the
+  project's own social providers and CAPTCHA, not passkeys, and not a
+  social provider the project borrows from the hub. It belongs to the
+  project of the host it is served on and ignores any `project_key`.
+- Approving and denying a request both need a human the project admits, in
+  a session the store holds, signed in recently enough. A human the project
+  refuses is shown why; the application gets no `access_denied` and the
+  request expires.
+- A client has at most 10000 requests awaiting a decision at once; past
+  that the application is answered `temporarily_unavailable`. A `state`
+  longer than 1024 bytes is refused with a page, never redirected, and a
+  `max_age` above a year is `invalid_request`.
+- Every limiter keyed on the client's address, the provider's and every
+  other, now charges an IPv6 caller by its /64 rather than by its single
+  address. Callers sharing a /64 share a budget.
+- Single-page applications that call the token and userinfo endpoints from
+  the browser are not supported: use a backend that holds the tokens.
+- ID tokens carry no age signal. An application for adults must not rely on
+  the provider for age gating.
+- RP-initiated logout ends a session at once only for an `id_token_hint`
+  issued within the session's absolute limit. An older hint shows the human
+  a page asking to sign out, and nothing ends until they confirm.
+- An access token is checked against the human's session on every userinfo
+  call. Ending the session, editing or disabling the client, or a reused
+  code ends it at once.
+
+### Migration
+
+Postgres `0085_add_oidc_provider` (schema 85) and SQLite `0041_add_oidc_provider`
+make these changes:
+
+- They create `oidc_clients`, `oidc_authorizations` and `oidc_consents`.
+  Postgres puts all three under forced row-level security.
+- They add the `oidc_provider` section to the settings whose change does not
+  revoke delegated grants. In Postgres that is
+  `non_human_identity_delegation_authority_settings`; in SQLite it is the
+  `non_human_identity_delegation_project_policy` trigger.
+
+The tables are new and empty, and the migration holds only a short lock.
+
+Rolling back drops every client, consent and authorization, and restores the
+settings list as 0082 (Postgres) and 0040 (SQLite) wrote it. Applications
+registered with the provider must then be registered again: their client ids
+and secrets are gone.
+
+### Clarifications for v6.0.0 upgrades
+
+These correct and complete what the v6.0.0 notes below say. They change no
+behaviour of v6.0.0.
+
+**The `kind` claim.** Every access token minted since v6.0.0 carries `kind`:
+`human` for a human and `non_human` for a non-human identity. It is absent
+only on a token minted before v6.0.0. A downstream verifier should take
+`human`, or no `kind`, as a human, take `non_human` as a non-human identity,
+and refuse a token with any other value.
+
+**A preflight check before migrating.** Run the
+[v5 account-data preflight](#preflight-the-v5-account-data) while v5 is still
+running so you can fix accounts that would stop the migration.
+
+**Pre-v6 keys are not remembered.** v6.0.0 keeps every public key a
+non-human identity has held in `non_human_identity_retired_keys`, so a key
+that was revoked can never be enrolled again. Migration 0079 dropped the
+pre-v6 key tables without recording their public keys there. A public key
+registered before v6.0.0, including one revoked as compromised, can
+therefore be enrolled again. Generate a fresh key for every non-human
+identity you enroll after the upgrade, and never re-enroll a public key from
+before it.
+
 ## Next — v6.0.0: non-human identities sign in by themselves
 
 v6.0.0 brings Postgres migrations `0079` through `0084` (schema 84) and
@@ -86,32 +259,14 @@ translation of an old name on the wire.
 6. **Point links to the hosted consent page at its new path**,
    `/auth/non-human-identity-consent`. The authorization-server paths under
    `/oauth/` are unchanged.
-7. **Find any account that breaks v5's rules of the two kinds.** v5 added its
-   checks on `users.kind` without validating them (`NOT VALID`), so a table
-   edited by hand or restored from elsewhere may hold an agent with no owner,
-   a person with an owner or a pending owner, or a kind that is neither. The
-   upgrade does not guess: `0082` (SQLite `0040`) stops before it changes
-   anything, with an error that gives the number of accounts per project and
-   the query to find them. Run it in each project the error names (on
-   Postgres set `app.current_project_id` to the project first, as the error
-   says):
-
-   ```sql
-   SELECT project_id, id, kind, owner_user_id, pending_owner_user_id
-     FROM users
-    WHERE kind NOT IN ('person', 'agent')
-       OR (kind = 'agent') <> (owner_user_id <> '')
-       OR (pending_owner_user_id <> '' AND kind <> 'agent');
-   ```
-
-   For each row choose what it is. An agent that should stay one gets its
-   owner (`UPDATE users SET owner_user_id = '<human id>' ...`); an account
-   that is a human becomes a person with no owner
-   (`UPDATE users SET kind = 'person', owner_user_id = '', pending_owner_user_id = '' ...`).
-   Without the check an ownerless agent would be relabelled a human and escape
-   every control a non-human identity has. The failed migration leaves the
-   version dirty: run `identity migrate force 81` (SQLite: `force 39`), then
-   `identity migrate` again.
+7. **Find any account that breaks v5's rules of the two kinds.** Run the
+   [v5 account-data preflight](#preflight-the-v5-account-data) before the
+   upgrade. v5 added its checks on `users.kind` without validating them
+   (`NOT VALID`). If `0082` (SQLite `0040`) still finds invalid rows, it stops
+   before changing the accounts and reports how many each project holds.
+   Fix the accounts, then clear the failed migration's dirty state with
+   `identity migrate force 81` (SQLite: `force 39`) and run `identity migrate`
+   again.
 8. **Apply the migrations before the server starts, or start it with
    `GATEWAY_POSTGRES_AUTO_MIGRATE=true`.** With auto-migrate off (the
    default), v6 reads the schema version at start and refuses to serve from a
@@ -123,6 +278,73 @@ translation of an old name on the wire.
    works against an older schema. A SQLite database always migrates when
    opened, so SQLite refuses only a newer or dirty schema.
 9. Roll out the server.
+
+#### Preflight the v5 account data
+
+The upgrade is not rolling. Stop v5 before migrating. Of the v6.0.0
+migrations (Postgres 0079–0084, SQLite 0038–0040), one refuses existing data:
+`0082_rename_agents_to_non_human_identities` (SQLite `0040`) refuses an
+account that breaks the v5 kind rules: an agent with no owner, a person with
+an owner, a pending owner on anything but an agent, or a kind other than
+`person` and `agent`. The constraints `0083_validate_non_human_identity_kind`
+validates are the same rules under the new names, so a database that passes
+0082's check passes 0083's. The others only add, drop or delete; they can
+fail on a lock timeout, not on your rows.
+
+Running the check first, while v5 is still live, tells you whether the
+upgrade will refuse, so you can fix the accounts before taking v5 down. It
+makes no writes. On Postgres, run it as the role the service migrates with. `users` is under forced row-level security, so it reads one
+project at a time, as the migration does:
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+
+DO $$
+DECLARE
+    project TEXT;
+    n BIGINT;
+BEGIN
+    FOR project IN SELECT id FROM projects ORDER BY id LOOP
+        PERFORM set_config('app.current_project_id', project, true);
+        SELECT count(*) INTO n FROM users
+         WHERE project_id = project
+           AND (kind NOT IN ('person', 'agent')
+                OR (kind = 'agent') <> (owner_user_id <> '')
+                OR (pending_owner_user_id <> '' AND kind <> 'agent'));
+        IF n > 0 THEN
+            RAISE NOTICE 'project %: % account(s) the upgrade will refuse', project, n;
+        END IF;
+    END LOOP;
+END $$;
+
+ROLLBACK;
+```
+
+A check that prints no notices found no accounts that this migration
+would refuse. To list the accounts of a project a notice names:
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+SELECT set_config('app.current_project_id', '<project>', true);
+SELECT project_id, id, kind, owner_user_id, pending_owner_user_id FROM users
+ WHERE project_id = '<project>'
+   AND (kind NOT IN ('person', 'agent')
+        OR (kind = 'agent') <> (owner_user_id <> '')
+        OR (pending_owner_user_id <> '' AND kind <> 'agent'));
+ROLLBACK;
+```
+
+Fix each returned account while v5 is still running. Set `owner_user_id`
+to the human that owns an agent account. For a person account, set `kind`
+to `person` and clear `owner_user_id` and `pending_owner_user_id`. On
+SQLite, which has no row-level security, the check is one query:
+
+```sql
+SELECT project_id, id, kind, owner_user_id, pending_owner_user_id FROM users
+ WHERE kind NOT IN ('person', 'agent')
+    OR (kind = 'agent') <> (owner_user_id <> '')
+    OR (pending_owner_user_id <> '' AND kind <> 'agent');
+```
 
 #### What was renamed
 

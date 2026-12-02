@@ -170,6 +170,20 @@ func TestAuthMiddleware_ConsolePaths(t *testing.T) {
 		"/identity.v1.IdentityService/SetProjectNonHumanIdentityRole":            false,
 		"/identity.v1.IdentityService/SetProjectNonHumanIdentityAllowedNetworks": false,
 		"/identity.v1.IdentityService/SuspendProjectNonHumanIdentities":          false,
+		"/identity.v1.IdentityService/CreateProjectOIDCClient":                   false,
+		"/identity.v1.IdentityService/GetProjectOIDCClient":                      false,
+		"/identity.v1.IdentityService/ListProjectOIDCClients":                    false,
+		"/identity.v1.IdentityService/UpdateProjectOIDCClient":                   false,
+		"/identity.v1.IdentityService/RotateProjectOIDCClientSecret":             false,
+		"/identity.v1.IdentityService/GetOIDCAuthorization":                      false,
+		"/identity.v1.IdentityService/DecideOIDCAuthorization":                   false,
+		"/oidc/authorize":                        true,
+		"/oidc/token":                            true,
+		"/oidc/userinfo":                         true,
+		"/oidc/end-session":                      true,
+		"/oidc/.well-known/openid-configuration": true,
+		"/.well-known/openid-configuration":      false,
+		"/oidc/anything":                         false,
 	} {
 		t.Run(path, func(t *testing.T) {
 			var called bool
