@@ -14,7 +14,8 @@ import (
 func AssertLogoutProfile(t *testing.T, signer interface {
 	jwt.Signer
 	jwt.OIDCLogoutSigner
-}) {
+},
+) {
 	t.Helper()
 	const issuer = "https://accounts.example.test/oidc"
 	now := time.Now()
