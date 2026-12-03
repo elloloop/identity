@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -21,6 +22,12 @@ import (
 // scimProjectsPath is where a project's SCIM surface is also served by its
 // id: /scim/v2/projects/{project_id}/.
 const scimProjectsPath = scim.DefaultBasePath + "/projects/"
+
+// scimAuthFailureAuditCooldown is how often a project's audit log records a
+// refused SCIM request: the first refusal is recorded at once, and those that
+// follow within the cooldown are counted onto the next entry instead of each
+// writing one. The log line is written for every refusal.
+const scimAuthFailureAuditCooldown = time.Minute
 
 // scimHandler serves inbound SCIM 2.0 provisioning (#260) under /scim/v2/.
 // Each project provisions only its own users, with its own token (ADR-0027):
@@ -59,6 +66,31 @@ type scimHandler struct {
 	projects         service.ActiveProjectStore
 	defaultProjectID string
 	defaultAccounts  service.ProjectAccountsConfig
+
+	// now is the clock the audit cooldown reads; nil is time.Now.
+	now func() time.Time
+
+	mu sync.Mutex
+	// surfaces is the SCIM surface built for each project and base path an
+	// authenticated request has been served under, so a request does not
+	// build a provider and route table of its own. Only an authenticated
+	// request adds one: the keys are bounded by the projects with a token.
+	surfaces map[scimSurface]http.Handler
+	// refusals is each project's audit cooldown on scim_auth_failed.
+	refusals map[string]*scimRefusals
+}
+
+// scimSurface is a project's SCIM surface under one base path.
+type scimSurface struct {
+	projectID string
+	base      string
+}
+
+// scimRefusals is when a project's audit log last recorded a refused SCIM
+// request, and how many it has been refused since without an entry.
+type scimRefusals struct {
+	auditedAt  time.Time
+	suppressed int
 }
 
 // mountSCIM registers inbound SCIM 2.0 provisioning (#260) when
@@ -121,7 +153,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reason != "" {
-		h.refuse(ctx, w, r, reason)
+		h.refuse(ctx, w, r, projectID, reason)
 		return
 	}
 	accounts, active, err := h.projectAccounts(ctx, projectID)
@@ -131,11 +163,28 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !active {
-		h.refuse(ctx, w, r, scimRefusedProjectInactive)
+		h.refuse(ctx, w, r, projectID, scimRefusedProjectInactive)
 		return
 	}
 	ctx = service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID, Accounts: accounts})
-	h.provider(projectID).Handler(base).ServeHTTP(w, r.WithContext(ctx))
+	h.surface(projectID, base).ServeHTTP(w, r.WithContext(ctx))
+}
+
+// surface is projectID's SCIM surface under base, built on the first request
+// that needs it and kept.
+func (h *scimHandler) surface(projectID, base string) http.Handler {
+	key := scimSurface{projectID: projectID, base: base}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if handler, ok := h.surfaces[key]; ok {
+		return handler
+	}
+	if h.surfaces == nil {
+		h.surfaces = map[scimSurface]http.Handler{}
+	}
+	handler := h.provider(projectID).Handler(base)
+	h.surfaces[key] = handler
+	return handler
 }
 
 // servedProject is the project a SCIM request is for and the base path its
@@ -243,25 +292,55 @@ func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorizatio
 // trace of it: a warning log line for operators watching the process and,
 // when the project has a token being guessed at, a scim_auth_failed audit
 // entry under that project, so a stream of guesses is visible rather than
-// silent. The per-IP limit on the SCIM path bounds how many of either one
-// source can cause.
-func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, reason string) {
+// silent. The per-IP limit on the SCIM path bounds how many log lines one
+// source can cause; the audit entries are bounded per project as well
+// (scimAuthFailureAuditCooldown), since many sources together are not.
+func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, reason string) {
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
 	h.logger.Warn("scim_auth_failed",
+		zap.String("project_id", projectID),
 		zap.String("reason", reason),
 		zap.String("path", r.URL.Path),
 		zap.String("client_ip", clientIP))
 	if h.audit != nil && reason != scimRefusedNoProjectToken {
-		h.audit.Log(ctx, audit.EventSCIMAuthFailed,
-			audit.WithActor(scimAuditActor),
-			audit.WithIP(clientIP),
-			audit.WithUserAgent(r.UserAgent()),
-			audit.WithSuccess(false),
-			audit.WithDetails(map[string]any{"reason": reason}),
-		)
+		if suppressed, record := h.auditRefusal(projectID); record {
+			h.audit.Log(ctx, audit.EventSCIMAuthFailed,
+				audit.WithActor(scimAuditActor),
+				audit.WithIP(clientIP),
+				audit.WithUserAgent(r.UserAgent()),
+				audit.WithSuccess(false),
+				audit.WithDetails(map[string]any{"reason": reason, "refusals_not_recorded": suppressed}),
+			)
+		}
 	}
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	writeSCIMError(w, http.StatusUnauthorized, "invalid or missing bearer token")
+}
+
+// auditRefusal reports whether a refused request at projectID is recorded
+// in its audit log, and how many were refused without an entry since the
+// last one was.
+func (h *scimHandler) auditRefusal(projectID string) (suppressed int, record bool) {
+	now := time.Now
+	if h.now != nil {
+		now = h.now
+	}
+	at := now()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.refusals == nil {
+		h.refusals = map[string]*scimRefusals{}
+	}
+	last, seen := h.refusals[projectID]
+	if seen && at.Sub(last.auditedAt) < scimAuthFailureAuditCooldown {
+		last.suppressed++
+		return 0, false
+	}
+	if seen {
+		suppressed = last.suppressed
+	}
+	h.refusals[projectID] = &scimRefusals{auditedAt: at}
+	return suppressed, true
 }
 
 // writeSCIMError writes a SCIM-shaped error (RFC 7644 §3.12) the handler

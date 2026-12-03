@@ -25,7 +25,7 @@ func registrationsOperator(t *testing.T) (*tenantOperatorFixture, *fakeWebhookSt
 	resolver.set("93.184.216.34")
 	tokens := newMemoryRegistrationTokens()
 	f.svc.WithProjectRegistrations(
-		NewProjectWebhooks(store, testSecretVault(), guardFor(resolver), f.svc.audit),
+		NewProjectWebhooks(store, testSecretVault(), guardFor(resolver), f.svc.audit, zap.NewNop()),
 		NewProjectSCIM(tokens, f.svc.audit),
 		oidcScopes{"proj": {ID: "proj"}, "proj-b": {ID: "proj-b"}},
 	)
@@ -171,7 +171,7 @@ func wireRegistrations(f *consoleFixture) (*fakeWebhookStore, *memoryRegistratio
 	resolver := &staticResolver{}
 	resolver.set("93.184.216.34")
 	tokens := newMemoryRegistrationTokens()
-	f.svc.WithProjectRegistrations(NewProjectWebhooks(store, testSecretVault(), guardFor(resolver), nil), NewProjectSCIM(tokens, nil))
+	f.svc.WithProjectRegistrations(NewProjectWebhooks(store, testSecretVault(), guardFor(resolver), nil, zap.NewNop()), NewProjectSCIM(tokens, nil))
 	return store, tokens
 }
 
@@ -267,6 +267,56 @@ func TestConsoleRegistrations_AChangeNeedsALiveSessionWithASecondFactor(t *testi
 			require.NoError(t, err)
 		}
 	})
+}
+
+// The operator keeps an integration from owners with
+// console.owner_integrations: a change to one it leaves out is refused and
+// writes nothing, a read is not, and the other integration is unaffected.
+func TestConsoleRegistrations_TheOperatorDecidesWhichIntegrationsOwnersChange(t *testing.T) {
+	f, call := newRegistrationsConsole(t)
+	store, tokens := wireRegistrations(f)
+	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_integrations": ["scim"]}}`
+	ctx := consoleCtx()
+
+	_, _, err := f.svc.CreateProjectWebhookSubscription(ctx, call, webhookEndpoint, nil)
+	require.ErrorIs(t, err, ErrOwnerIntegrationDisabled)
+	_, err = f.svc.ListProjectWebhookSubscriptions(ctx, call)
+	require.NoError(t, err, "reading needs no permission to change")
+	_, _, err = f.svc.RotateProjectSCIMToken(ctx, call)
+	require.NoError(t, err, "scim is still the owners'")
+	assert.Zero(t, store.count(testUsersProject))
+
+	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_integrations": []}}`
+	_, _, err = f.svc.RotateProjectSCIMToken(ctx, call)
+	require.ErrorIs(t, err, ErrOwnerIntegrationDisabled)
+	require.ErrorIs(t, f.svc.RevokeProjectSCIMToken(ctx, call), ErrOwnerIntegrationDisabled)
+	assert.Len(t, tokens.digests, 1, "the token issued while allowed stays")
+
+	require.NoError(t, ProjectConsoleConfig{OwnerIntegrations: []string{OwnerIntegrationWebhooks}}.validate())
+	require.ErrorIs(t, ProjectConsoleConfig{OwnerIntegrations: []string{"slack"}}.validate(), ErrInvalidArgument)
+}
+
+// Whether the server serves an integration is told only to a caller
+// admitted to the project: anyone else gets the refusal they would get on
+// a server that serves it.
+func TestConsoleRegistrations_AdmissionComesBeforeTheDisabledAnswer(t *testing.T) {
+	f, call := newRegistrationsConsole(t)
+	ctx := consoleCtx()
+	foreign := call
+	foreign.ProjectID = testOtherProject
+	_, err := f.svc.ListProjectWebhookSubscriptions(ctx, foreign)
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	_, err = f.svc.GetProjectSCIMToken(ctx, foreign)
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	anonymous := call
+	anonymous.CallerID = ""
+	_, _, err = f.svc.RotateProjectSCIMToken(ctx, anonymous)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+
+	_, err = f.svc.ListProjectWebhookSubscriptions(ctx, call)
+	require.ErrorIs(t, err, ErrWebhooksDisabled)
+	_, err = f.svc.GetProjectSCIMToken(ctx, call)
+	require.ErrorIs(t, err, ErrSCIMDisabled)
 }
 
 func TestProjectSCIM_RotateRevokeAndStatus(t *testing.T) {

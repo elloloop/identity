@@ -241,6 +241,12 @@ func NewProjectSecretVault(key []byte) *ProjectSecretVault {
 	return &ProjectSecretVault{key: key}
 }
 
+// HasKey reports whether the vault can seal and open anything: whether
+// GATEWAY_PROJECT_SECRETS_KEY is set.
+func (v *ProjectSecretVault) HasKey() bool {
+	return v != nil && len(v.key) > 0
+}
+
 // seal encrypts value for projectID and def, bound to the destination binding
 // digests (bindingDigest).
 func (v *ProjectSecretVault) seal(projectID string, def ProjectSecretDef, value, binding string, now time.Time) (string, error) {

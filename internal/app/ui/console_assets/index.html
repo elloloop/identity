@@ -4185,6 +4185,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
       return { title: 'Sign in again first', text: 'Changing a project\'s webhooks or SCIM token needs a recent sign-in. Sign out, sign in again, then repeat this.' };
     }
+    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+      return { text: 'This server keeps this integration to its operator: a project\'s owners can see it here but not change it.' };
+    }
     if (webhooksOff(err)) return { text: 'This server does not deliver webhooks. Its operator can turn them on.' };
     if (scimOff(err)) return { text: 'This server does not serve SCIM. Its operator can turn it on.' };
     if (err.code === Code.resourceExhausted) return { text: 'This project already has the most webhook subscriptions it may have (' + WEBHOOK_LIMIT + ').' };

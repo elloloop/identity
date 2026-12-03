@@ -193,6 +193,18 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
         </td>
       </tr>
       <tr>
+        <td><code>owner_integrations</code></td>
+        <td>all</td>
+        <td>
+          Which of their projects' integrations owners may change from the
+          console: <code>webhooks</code> (add, delete and re-key webhook
+          subscriptions) and <code>scim</code> (issue and revoke the SCIM
+          token). Reading them needs neither. A change also needs a recent
+          sign-in in a session that used a second factor. <code>[]</code>
+          keeps both with the operator.
+        </td>
+      </tr>
+      <tr>
         <td><code>owner_editable_settings</code></td>
         <td>the list under <a href="#settings">What a member can change</a></td>
         <td>

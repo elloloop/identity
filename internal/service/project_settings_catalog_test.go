@@ -623,6 +623,13 @@ func consoleAdmissions(c ProjectConsoleConfig) []string {
 	return admitted
 }
 
+// consoleIntegrations is the integrations c lets owners change.
+func consoleIntegrations(c ProjectConsoleConfig) []string {
+	return slices.DeleteFunc(slices.Clone(ownerIntegrations), func(integration string) bool {
+		return !c.allowsIntegration(integration)
+	})
+}
+
 // The default the catalog states for a setting is the value the code falls
 // back to when the key is absent.
 func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
@@ -670,6 +677,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
 		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
 		"console.owner_user_actions":               list(ProjectConsoleConfig{}.allowedUserActions()),
+		"console.owner_integrations":               list(consoleIntegrations(ProjectConsoleConfig{})),
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"go.uber.org/zap"
@@ -51,7 +52,7 @@ func (s *httpSender) Deliver(ctx context.Context, d *Delivery, sub Subscription)
 	req.Header.Set(EventIDHeader, d.EventID)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("events: deliver: %w", err)
+		return deliveryError(req.URL, err)
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseDrain))
@@ -61,6 +62,19 @@ func (s *httpSender) Deliver(ctx context.Context, d *Delivery, sub Subscription)
 		return fmt.Errorf("events: non-2xx response: %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// deliveryError describes a delivery that failed before an answer by the
+// endpoint's host, the operation and its cause only. The client's own error
+// (a *url.Error) repeats the whole URL, whose path or query may carry a
+// token the project put there; it is logged and stored as the delivery's
+// last error, so it is not passed on.
+func deliveryError(endpoint *url.URL, err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return fmt.Errorf("events: deliver to %s: %s: %w", endpoint.Host, urlErr.Op, urlErr.Err)
+	}
+	return fmt.Errorf("events: deliver to %s: %w", endpoint.Host, err)
 }
 
 // errSubscriptionDeleted is recorded on a delivery whose subscription was

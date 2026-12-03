@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -270,3 +271,32 @@ func TestHTTPSender_ErrorDoesNotEchoResponseBody(t *testing.T) {
 		t.Fatalf("error echoes the response body: %v", err)
 	}
 }
+
+// A delivery that fails before an answer names the endpoint's host, never
+// its path or query: a project may put a token there, and the error is
+// logged and stored as the delivery's last error.
+func TestHTTPSender_ErrorNamesTheHostOnly(t *testing.T) {
+	refused := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})}
+	const endpoint = "https://hooks.example.com/identity/path-secret?token=query-secret"
+	err := NewHTTPSender(refused).Deliver(context.Background(), &Delivery{EventID: "ev-1", Payload: []byte(`{}`)},
+		Subscription{ID: "s1", ProjectID: "proj-1", URL: endpoint, Secret: "k"})
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, banned := range []string{"path-secret", "query-secret", "token="} {
+		if strings.Contains(err.Error(), banned) {
+			t.Fatalf("error %q repeats %q from the URL", err, banned)
+		}
+	}
+	for _, want := range []string{"hooks.example.com", "Post", "connection refused"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q does not say %q", err, want)
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

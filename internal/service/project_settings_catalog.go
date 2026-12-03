@@ -1078,6 +1078,11 @@ func addConsoleSettings(meta map[string]projectSettingMeta) {
 		allowedValues: nonHumanIdentityActions,
 		defaultJSON:   jsonList(defaultNonHumanIdentityActions),
 	}
+	meta["console.owner_integrations"] = projectSettingMeta{
+		description:   "The integrations of their projects owners may change from the console: webhooks (add, delete and re-key webhook subscriptions) and scim (issue and revoke the SCIM token). Reading them needs neither. A change also needs a session with a second factor and a recent sign-in." + unsetOrEmpty,
+		allowedValues: ownerIntegrations,
+		defaultJSON:   jsonList(ownerIntegrations),
+	}
 	meta["console.owner_editable_settings"] = projectSettingMeta{
 		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth, assurance or console, and of accounts owners edit only email_signup and username_signup." + unsetOrEmpty,
 		allowedValues: ownerEditableChoices(),

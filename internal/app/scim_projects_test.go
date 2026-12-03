@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
+	"github.com/elloloop/identity/pkg/scim"
 )
 
 // fakeActiveProjects is a control-plane project-by-id lookup returning one
@@ -86,6 +89,7 @@ const (
 // token ProjectSCIM issued it, as a server with a control plane has.
 type multiProjectSCIM struct {
 	handler http.Handler
+	served  *scimHandler
 	repo    service.Repository
 	scim    *service.ProjectSCIM
 	tokens  map[string]string
@@ -111,14 +115,15 @@ func newMultiProjectSCIM(t *testing.T) *multiProjectSCIM {
 			return m.audit, scimDefaultProject
 		})
 	mux := http.NewServeMux()
-	(&scimHandler{
+	m.served = &scimHandler{
 		repo:             m.repo,
 		tokens:           service.NewStoredSCIMTokens(store),
 		audit:            auditLog,
 		logger:           zap.NewNop(),
 		projects:         activeProjectSet{scimProjectA: true, scimProjectB: true, scimProjectNoToken: true},
 		defaultProjectID: scimDefaultProject,
-	}).register(mux)
+	}
+	m.served.register(mux)
 	m.handler = mux
 	return m
 }
@@ -257,6 +262,67 @@ func TestSCIM_RefusalIsAuditedUnderTheProjectGuessedAt(t *testing.T) {
 	writes := m.audit.all()
 	if len(writes) != 1 || writes[0].projectID != scimProjectA || writes[0].eventType != string(audit.EventSCIMAuthFailed) {
 		t.Fatalf("audit writes = %+v, want one scim_auth_failed under %s", writes, scimProjectA)
+	}
+}
+
+// A stream of guesses at one project writes one scim_auth_failed entry per
+// cooldown into its audit log, the next one counting those not recorded;
+// another project's cooldown is its own.
+func TestSCIM_RefusalAuditIsCooledDownPerProject(t *testing.T) {
+	m := newMultiProjectSCIM(t)
+	clock := time.Unix(1_700_000_000, 0)
+	m.served.now = func() time.Time { return clock }
+	guess := func(project string) {
+		t.Helper()
+		if rec := m.do(t, project, http.MethodGet, "/scim/v2/Users", "a-guess-that-is-not-the-token", ""); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want 401", rec.Code)
+		}
+	}
+	const guesses = 5
+	for range guesses {
+		guess(scimProjectA)
+	}
+	guess(scimProjectB)
+	writes := m.audit.all()
+	if len(writes) != 2 || writes[0].projectID != scimProjectA || writes[1].projectID != scimProjectB {
+		t.Fatalf("audit writes = %+v, want one under each project", writes)
+	}
+
+	clock = clock.Add(scimAuthFailureAuditCooldown)
+	guess(scimProjectA)
+	writes = m.audit.all()
+	if len(writes) != 3 || writes[2].projectID != scimProjectA {
+		t.Fatalf("audit writes = %+v, want a second entry under %s after the cooldown", writes, scimProjectA)
+	}
+	details, _ := writes[2].data[fieldDetails].(string)
+	if !strings.Contains(details, `"refusals_not_recorded":`+strconv.Itoa(guesses-1)) {
+		t.Fatalf("details = %s, want the %d refusals not recorded", details, guesses-1)
+	}
+}
+
+// A project's SCIM surface under a base path is built once and served to
+// every request after.
+func TestSCIM_SurfaceIsBuiltOncePerProjectAndBasePath(t *testing.T) {
+	m := newMultiProjectSCIM(t)
+	for range 2 {
+		if rec := m.do(t, scimProjectA, http.MethodGet, "/scim/v2/Users", m.tokens[scimProjectA], ""); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if rec := m.do(t, scimDefaultProject, http.MethodGet, "/scim/v2/projects/"+scimProjectA+"/Users", m.tokens[scimProjectA], ""); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	}
+	if got := len(m.served.surfaces); got != 2 {
+		t.Fatalf("surfaces built = %d, want 2 (one per base path)", got)
+	}
+	if m.served.surface(scimProjectA, scim.DefaultBasePath) != m.served.surface(scimProjectA, scim.DefaultBasePath) {
+		t.Fatal("the same surface was built twice")
+	}
+	if rec := m.do(t, scimProjectB, http.MethodGet, "/scim/v2/Users", "not-b-token", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if got := len(m.served.surfaces); got != 2 {
+		t.Fatalf("a refused request built a surface: %d", got)
 	}
 }
 

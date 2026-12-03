@@ -129,6 +129,11 @@ func (im WebhookSubscriptionImport) Run(ctx context.Context, configured []config
 		}
 		return 0, nil
 	}
+	if len(configured) > 0 && !im.Vault.HasKey() {
+		return 0, fmt.Errorf("webhook subscription import: %w: %s holds %d subscriptions to move into their projects, "+
+			"whose signing secrets are stored sealed with %s; set it and restart (nothing has been imported)",
+			ErrProjectSecretsKeyMissing, config.EnvWebhookSubscriptions, len(configured), config.EnvProjectSecretsKey)
+	}
 	now := im.Now()
 	recs, err := im.records(ctx, configured, now)
 	if err != nil {
@@ -148,6 +153,7 @@ func (im WebhookSubscriptionImport) Run(ctx context.Context, configured []config
 func (im WebhookSubscriptionImport) records(ctx context.Context, configured []config.WebhookSubscription, now time.Time) ([]*WebhookSubscriptionRecord, error) {
 	var recs []*WebhookSubscriptionRecord
 	seen := map[string]bool{}
+	perProject := map[string]int{}
 	for i, sub := range configured {
 		entry := fmt.Sprintf("%s[%d]", config.EnvWebhookSubscriptions, i)
 		projectID := webhookEnvProject(sub, im.DefaultProjectID)
@@ -177,6 +183,11 @@ func (im WebhookSubscriptionImport) records(ctx context.Context, configured []co
 			continue
 		}
 		seen[id] = true
+		perProject[projectID]++
+		if perProject[projectID] > MaxWebhookSubscriptionsPerProject {
+			return nil, fmt.Errorf("%s would give project %q more than the %d webhook subscriptions a project may have; remove some and restart",
+				entry, projectID, MaxWebhookSubscriptionsPerProject)
+		}
 		sealed, err := im.Vault.SealRecordSecret(projectID, webhookSecretBinding(id), sub.Secret, now)
 		if err != nil {
 			return nil, fmt.Errorf("%s: sealing its secret: %w", entry, err)

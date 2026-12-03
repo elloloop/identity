@@ -119,15 +119,41 @@ func (s *ProjectConsoleService) WithProjectRegistrations(webhooks *ProjectWebhoo
 // are an owner's or admin's of the project, and a change needs a recent
 // sign-in in a live session that proved a second factor (admitProjectCall),
 // as a project secret does: both are credentials that move the project's
-// people's data to or from another system.
+// people's data to or from another system. A change also needs the
+// integration among console.owner_integrations, so the operator can keep it
+// to themselves. Whether the server serves the integration at all is
+// answered only to a caller admitted to the project, as the operator's
+// calls do.
+
+// admitIntegration admits a console call on integration of the call's
+// project (admitProjectCall), then refuses a change the operator kept from
+// owners, then a server that does not serve it (off).
+func (s *ProjectConsoleService) admitIntegration(ctx context.Context, call ConsoleCall, change bool, integration string, off bool, offErr error) (context.Context, error) {
+	ctx, caller, err := s.admitProjectCall(ctx, call, change)
+	if err != nil {
+		return nil, err
+	}
+	if change && !caller.settings.allowsIntegration(integration) {
+		return nil, ErrOwnerIntegrationDisabled
+	}
+	if off {
+		return nil, offErr
+	}
+	return ctx, nil
+}
+
+func (s *ProjectConsoleService) admitWebhooks(ctx context.Context, call ConsoleCall, change bool) (context.Context, error) {
+	return s.admitIntegration(ctx, call, change, OwnerIntegrationWebhooks, s.webhooks == nil, ErrWebhooksDisabled)
+}
+
+func (s *ProjectConsoleService) admitSCIM(ctx context.Context, call ConsoleCall, change bool) (context.Context, error) {
+	return s.admitIntegration(ctx, call, change, OwnerIntegrationSCIM, s.scim == nil, ErrSCIMDisabled)
+}
 
 // CreateProjectWebhookSubscription adds a subscription to the call's project
 // and returns its signing secret, once.
 func (s *ProjectConsoleService) CreateProjectWebhookSubscription(ctx context.Context, call ConsoleCall, url string, eventTypes []string) (*WebhookSubscription, string, error) {
-	if s.webhooks == nil {
-		return nil, "", ErrWebhooksDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, true)
+	ctx, err := s.admitWebhooks(ctx, call, true)
 	if err != nil {
 		return nil, "", err
 	}
@@ -136,10 +162,7 @@ func (s *ProjectConsoleService) CreateProjectWebhookSubscription(ctx context.Con
 
 // ListProjectWebhookSubscriptions lists the call's project's subscriptions.
 func (s *ProjectConsoleService) ListProjectWebhookSubscriptions(ctx context.Context, call ConsoleCall) ([]*WebhookSubscription, error) {
-	if s.webhooks == nil {
-		return nil, ErrWebhooksDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, false)
+	ctx, err := s.admitWebhooks(ctx, call, false)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +172,7 @@ func (s *ProjectConsoleService) ListProjectWebhookSubscriptions(ctx context.Cont
 // DeleteProjectWebhookSubscription removes a subscription of the call's
 // project.
 func (s *ProjectConsoleService) DeleteProjectWebhookSubscription(ctx context.Context, call ConsoleCall, id string) error {
-	if s.webhooks == nil {
-		return ErrWebhooksDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, true)
+	ctx, err := s.admitWebhooks(ctx, call, true)
 	if err != nil {
 		return err
 	}
@@ -162,10 +182,7 @@ func (s *ProjectConsoleService) DeleteProjectWebhookSubscription(ctx context.Con
 // RotateProjectWebhookSubscriptionSecret gives a subscription of the call's
 // project a new signing secret, returned once.
 func (s *ProjectConsoleService) RotateProjectWebhookSubscriptionSecret(ctx context.Context, call ConsoleCall, id string) (*WebhookSubscription, string, error) {
-	if s.webhooks == nil {
-		return nil, "", ErrWebhooksDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, true)
+	ctx, err := s.admitWebhooks(ctx, call, true)
 	if err != nil {
 		return nil, "", err
 	}
@@ -175,10 +192,7 @@ func (s *ProjectConsoleService) RotateProjectWebhookSubscriptionSecret(ctx conte
 // RotateProjectSCIMToken gives the call's project a new SCIM token, returned
 // once.
 func (s *ProjectConsoleService) RotateProjectSCIMToken(ctx context.Context, call ConsoleCall) (string, SCIMTokenStatus, error) {
-	if s.scim == nil {
-		return "", SCIMTokenStatus{}, ErrSCIMDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, true)
+	ctx, err := s.admitSCIM(ctx, call, true)
 	if err != nil {
 		return "", SCIMTokenStatus{}, err
 	}
@@ -187,10 +201,7 @@ func (s *ProjectConsoleService) RotateProjectSCIMToken(ctx context.Context, call
 
 // RevokeProjectSCIMToken removes the call's project's SCIM token.
 func (s *ProjectConsoleService) RevokeProjectSCIMToken(ctx context.Context, call ConsoleCall) error {
-	if s.scim == nil {
-		return ErrSCIMDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, true)
+	ctx, err := s.admitSCIM(ctx, call, true)
 	if err != nil {
 		return err
 	}
@@ -200,10 +211,7 @@ func (s *ProjectConsoleService) RevokeProjectSCIMToken(ctx context.Context, call
 // GetProjectSCIMToken reports whether the call's project has a SCIM token
 // and when it was set.
 func (s *ProjectConsoleService) GetProjectSCIMToken(ctx context.Context, call ConsoleCall) (SCIMTokenStatus, error) {
-	if s.scim == nil {
-		return SCIMTokenStatus{}, ErrSCIMDisabled
-	}
-	ctx, _, err := s.admitProjectCall(ctx, call, false)
+	ctx, err := s.admitSCIM(ctx, call, false)
 	if err != nil {
 		return SCIMTokenStatus{}, err
 	}

@@ -6,10 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -222,7 +224,7 @@ func newWebhooksFixture(t *testing.T) *webhooksFixture {
 	t.Helper()
 	f := &webhooksFixture{store: newFakeWebhookStore(webhookProjectA, webhookProjectB), vault: testSecretVault(), resolver: &staticResolver{}, audit: newRecordingAuditWriter()}
 	f.resolver.set("93.184.216.34")
-	f.webhooks = NewProjectWebhooks(f.store, f.vault, guardFor(f.resolver), audit.NewLogger(f.audit, "test-project", zap.NewNop()))
+	f.webhooks = NewProjectWebhooks(f.store, f.vault, guardFor(f.resolver), audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
 	return f
 }
 
@@ -363,6 +365,35 @@ func TestProjectWebhooks_CreateRefusesAnEndpointTheGuardWouldNotReach(t *testing
 	}
 	assert.Zero(t, f.store.count(webhookProjectA))
 	assert.Empty(t, f.audit.events, "a refused write is not audited as a change")
+}
+
+// unresolvableResolver answers every name as one that does not exist.
+type unresolvableResolver struct{}
+
+func (unresolvableResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
+}
+
+// A name that does not resolve and one that resolves to a private address
+// are refused with the same answer, so a caller cannot use the check to
+// learn which internal names exist. The log tells them apart for the
+// operator.
+func TestProjectWebhooks_UnresolvableAndBlockedHostsLookTheSame(t *testing.T) {
+	private := &staticResolver{}
+	private.set("10.0.0.7")
+	answers := map[string]error{}
+	for name, resolver := range map[string]netguard.Resolver{"blocked": private, "unresolvable": unresolvableResolver{}} {
+		core, logs := observer.New(zapcore.InfoLevel)
+		webhooks := NewProjectWebhooks(newFakeWebhookStore(webhookProjectA), testSecretVault(), guardFor(resolver), nil, zap.New(core))
+		_, _, err := webhooks.Create(context.Background(), webhookProjectA, "https://internal.example.com/hook", nil)
+		require.ErrorIs(t, err, ErrInvalidArgument, name)
+		answers[name] = err
+		entries := logs.FilterMessage("webhook_endpoint_refused").All()
+		require.Len(t, entries, 1, name)
+		assert.Equal(t, name == "blocked", entries[0].ContextMap()["blocked"], "the log keeps the cause")
+	}
+	assert.Equal(t, answers["blocked"].Error(), answers["unresolvable"].Error())
+	assert.NotContains(t, answers["blocked"].Error(), "internal.example.com")
 }
 
 func TestProjectWebhooks_UnknownEventTypeIsRefused(t *testing.T) {
@@ -576,6 +607,37 @@ func TestWebhookImport_RefusesAnEntryItCannotAttribute(t *testing.T) {
 	}
 }
 
+// The import holds to the limit the RPCs do: entries that would give one
+// project more subscriptions than it may have refuse the boot, naming the
+// first one over, and nothing is imported. Another project's entries do not
+// count against it.
+func TestWebhookImport_RefusesMoreSubscriptionsThanAProjectMayHave(t *testing.T) {
+	entries := func(project string, n int) []string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf(`{"url":"https://h%d.example.com/hook","secret":"s","project_id":%q}`, i, project))
+		}
+		return out
+	}
+	atLimit := entries(webhookProjectA, MaxWebhookSubscriptionsPerProject)
+	alsoB := entries(webhookProjectB, 1)
+	store := newFakeWebhookStore(webhookProjectA, webhookProjectB)
+	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(),
+		importConfig(t, "["+strings.Join(append(atLimit, alsoB...), ",")+"]"))
+	require.NoError(t, err)
+	assert.Equal(t, MaxWebhookSubscriptionsPerProject+1, n, "the limit is per project")
+
+	over := entries(webhookProjectA, MaxWebhookSubscriptionsPerProject+1)
+	store = newFakeWebhookStore(webhookProjectA)
+	_, err = newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(), importConfig(t, "["+strings.Join(over, ",")+"]"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), fmt.Sprintf("%s[%d]", config.EnvWebhookSubscriptions, MaxWebhookSubscriptionsPerProject))
+	assert.Contains(t, err.Error(), strconv.Itoa(MaxWebhookSubscriptionsPerProject))
+	assert.Zero(t, store.count(webhookProjectA))
+	_, done, _ := store.UpgradeStepDoneAt(context.Background(), webhookImportStep)
+	assert.False(t, done)
+}
+
 // A boot that fails part way through the import leaves nothing imported and
 // the step not recorded, and the next boot imports everything.
 func TestWebhookImport_AFailurePartWayImportsNothing(t *testing.T) {
@@ -598,12 +660,25 @@ func TestWebhookImport_AFailurePartWayImportsNothing(t *testing.T) {
 	assert.Equal(t, 2, n)
 }
 
+// Subscriptions to import with no GATEWAY_PROJECT_SECRETS_KEY refuse the
+// boot before anything is read or written, naming both variables; with
+// nothing to import the key is not needed for the step.
 func TestWebhookImport_KeyMissingRefusesTheBoot(t *testing.T) {
 	store := newFakeWebhookStore(webhookProjectA)
 	im := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil)
 	im.Vault = NewProjectSecretVault(nil)
-	_, err := im.Run(context.Background(), importConfig(t, `[{"url":"https://a.example.com/h","secret":"s"}]`))
+	_, err := im.Run(context.Background(), importConfig(t, `[{"url":"https://a.example.com/h","secret":"secret-a"}]`))
 	require.ErrorIs(t, err, ErrProjectSecretsKeyMissing)
+	assert.Contains(t, err.Error(), config.EnvProjectSecretsKey)
+	assert.Contains(t, err.Error(), config.EnvWebhookSubscriptions)
+	assert.NotContains(t, err.Error(), "secret-a")
+	_, done, _ := store.UpgradeStepDoneAt(context.Background(), webhookImportStep)
+	assert.False(t, done, "a refused import is not recorded")
+	assert.Zero(t, store.count(webhookProjectA))
+
+	n, err := im.Run(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Zero(t, n)
 }
 
 // Without a control plane the variable is the default project's

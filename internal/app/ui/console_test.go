@@ -548,6 +548,7 @@ func TestConsoleScriptRecognisesTheRegistrationRefusals(t *testing.T) {
 	for mark, err := range map[string]error{
 		"WEBHOOKS_OFF_MARK": service.ErrWebhooksDisabled,
 		"SCIM_OFF_MARK":     service.ErrSCIMDisabled,
+		"ACTION_OFF_MARK":   service.ErrOwnerIntegrationDisabled,
 	} {
 		found := regexp.MustCompile(mark + ` = '([^']+)'`).FindStringSubmatch(script)
 		if found == nil {

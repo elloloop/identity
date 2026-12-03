@@ -115,7 +115,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 		logger.Info("webhook_subscriptions_import_done", zap.Int("subscriptions", imported))
 	}
 	out.subscriptions = service.NewStoredWebhookSubscriptions(deps.WebhookSubscriptions, vault)
-	out.webhooks = service.NewProjectWebhooks(deps.WebhookSubscriptions, vault, dialer, auditLog)
+	out.webhooks = service.NewProjectWebhooks(deps.WebhookSubscriptions, vault, dialer, auditLog, logger)
 	return nil
 }
 

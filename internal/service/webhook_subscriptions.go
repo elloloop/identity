@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
 	"github.com/elloloop/identity/pkg/netguard"
@@ -57,7 +59,16 @@ var (
 	// ErrWebhooksDisabled is a call on webhook subscriptions to a server
 	// that does not deliver them (GATEWAY_WEBHOOKS_ENABLED is off).
 	ErrWebhooksDisabled = errors.New("this server does not deliver webhooks")
+	// ErrOwnerIntegrationDisabled is a console change to an integration the
+	// operator keeps from a project's owners (console.owner_integrations).
+	ErrOwnerIntegrationDisabled = errors.New("owner_action_disabled: this server does not let a project's owners change this integration")
 )
+
+// errWebhookEndpointUnreachable refuses an endpoint whose host the outbound
+// guard does not let the server reach, for whatever reason: the same answer
+// for a name that does not resolve and one that resolves to a private
+// address.
+var errWebhookEndpointUnreachable = fmt.Errorf("%w: url: the server cannot deliver to this host; it must resolve to a public address", ErrInvalidArgument)
 
 // WebhookSubscriptionRecord is a subscription as the control plane stores
 // it. SecretEnc is its signing secret sealed to the project and the
@@ -128,14 +139,15 @@ type ProjectWebhooks struct {
 	vault   *ProjectSecretVault
 	hosts   OutboundHostChecker
 	audit   *audit.Logger
+	logger  *zap.Logger
 	nowFunc func() time.Time
 }
 
 // NewProjectWebhooks returns the manager over the control plane's store.
 // hosts checks a new endpoint's host against the outbound address guard. A
 // nil audit logger records nothing.
-func NewProjectWebhooks(store WebhookSubscriptionStore, vault *ProjectSecretVault, hosts OutboundHostChecker, auditLog *audit.Logger) *ProjectWebhooks {
-	return &ProjectWebhooks{store: store, vault: vault, hosts: hosts, audit: auditLog, nowFunc: time.Now}
+func NewProjectWebhooks(store WebhookSubscriptionStore, vault *ProjectSecretVault, hosts OutboundHostChecker, auditLog *audit.Logger, logger *zap.Logger) *ProjectWebhooks {
+	return &ProjectWebhooks{store: store, vault: vault, hosts: hosts, audit: auditLog, logger: logger, nowFunc: time.Now}
 }
 
 // Create adds a subscription to projectID for rawURL, receiving eventTypes
@@ -143,7 +155,7 @@ func NewProjectWebhooks(store WebhookSubscriptionStore, vault *ProjectSecretVaul
 // later call returns. The URL must be an https URL whose host the outbound
 // guard lets the server reach.
 func (w *ProjectWebhooks) Create(ctx context.Context, projectID, rawURL string, eventTypes []string) (*WebhookSubscription, string, error) {
-	endpoint, err := w.checkEndpoint(ctx, rawURL)
+	endpoint, err := w.checkEndpoint(ctx, projectID, rawURL)
 	if err != nil {
 		return nil, "", err
 	}
@@ -238,7 +250,7 @@ func (w *ProjectWebhooks) log(ctx context.Context, event audit.EventType, projec
 // checkEndpoint holds a subscription's endpoint to an https URL with a host
 // the outbound guard lets the server reach now. The delivery's dial checks
 // again, because what the host resolves to can change after this.
-func (w *ProjectWebhooks) checkEndpoint(ctx context.Context, rawURL string) (string, error) {
+func (w *ProjectWebhooks) checkEndpoint(ctx context.Context, projectID, rawURL string) (string, error) {
 	endpoint, err := validateWebhookURL(rawURL)
 	if err != nil {
 		return "", err
@@ -247,10 +259,13 @@ func (w *ProjectWebhooks) checkEndpoint(ctx context.Context, rawURL string) (str
 	checkCtx, cancel := context.WithTimeout(ctx, webhookHostCheckTimeout)
 	defer cancel()
 	if err := w.hosts.CheckHost(checkCtx, parsed.Hostname()); err != nil {
-		if errors.Is(err, netguard.ErrBlocked) {
-			return "", fmt.Errorf("%w: url: the host is not a public address this server may call", ErrInvalidArgument)
-		}
-		return "", fmt.Errorf("%w: url: the host cannot be resolved", ErrInvalidArgument)
+		// One answer whatever the cause: telling a name that does not resolve
+		// from one that resolves to a private address would let a caller map
+		// which internal names exist. The cause is the operator's, in the log.
+		w.logger.Info("webhook_endpoint_refused",
+			zap.String("project_id", projectID), zap.String("host", parsed.Hostname()),
+			zap.Bool("blocked", errors.Is(err, netguard.ErrBlocked)), zap.Error(err))
+		return "", errWebhookEndpointUnreachable
 	}
 	return endpoint, nil
 }
