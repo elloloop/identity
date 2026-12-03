@@ -153,7 +153,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reason != "" {
-		h.refuse(ctx, w, r, projectID, reason)
+		h.refuse(ctx, w, r, projectID, base, reason)
 		return
 	}
 	accounts, active, err := h.projectAccounts(ctx, projectID)
@@ -163,7 +163,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !active {
-		h.refuse(ctx, w, r, projectID, scimRefusedProjectInactive)
+		h.refuse(ctx, w, r, projectID, base, scimRefusedProjectInactive)
 		return
 	}
 	ctx = service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID, Accounts: accounts})
@@ -294,13 +294,15 @@ func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorizatio
 // entry under that project, so a stream of guesses is visible rather than
 // silent. The per-IP limit on the SCIM path bounds how many log lines one
 // source can cause; the audit entries are bounded per project as well
-// (scimAuthFailureAuditCooldown), since many sources together are not.
-func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, reason string) {
+// (scimAuthFailureAuditCooldown), since many sources together are not. The
+// log names the base path the request resolved to (servedProject), never the
+// request's own path, which is the caller's to write.
+func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, base, reason string) {
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
 	h.logger.Warn("scim_auth_failed",
 		zap.String("project_id", projectID),
 		zap.String("reason", reason),
-		zap.String("path", r.URL.Path),
+		zap.String("base_path", base),
 		zap.String("client_ip", clientIP))
 	if h.audit != nil && reason != scimRefusedNoProjectToken {
 		if suppressed, record := h.auditRefusal(projectID); record {
