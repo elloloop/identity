@@ -2030,7 +2030,7 @@ func NewAuthServiceWithOAuth(
 		mailer:                 mailer,
 		smsSender:              smsSender,
 		logger:                 logger,
-		oauthResolver:          newOAuthResolver(cfg.DefaultProjectID, oauthRegistry, cfg.OAuthHubSharing, logger).withOutboundPolicy(outboundPolicy),
+		oauthResolver:          newOAuthResolver(cfg, oauthRegistry, logger).withOutboundPolicy(outboundPolicy),
 		emailThrottle:          newKeyCooldown(int64(cfg.EmailSendCooldownSeconds)*1000, 0),
 		replayedRefusalAudits:  newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
 		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),

@@ -389,7 +389,7 @@ var projectSectionDescriptions = map[string]string{
 	"branding":             "How the project's emails are branded and where their links lead.",
 	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
-	"oauth":                "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
+	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
 	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
 	"assurance":            "The mobile apps whose hardware attestations the project accepts.",
@@ -496,6 +496,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes those users pass a second factor after a password, an emailed code or an OAuth sign-in.",
 		},
 
+		"oauth.google.prompt": {
+			description:   "The OAuth prompt the project asks google to show its users: select_account always shows the account chooser, login makes them sign in again, consent shows the consent screen again. Empty sends none for the project's own client and the server's GATEWAY_OAUTH_PROMPT for the server's.",
+			allowedValues: oauthPrompts,
+		},
 		"oauth.google.client_id": {
 			description: "The Google OAuth client id of the hosted sign-in flow.",
 		},
@@ -522,6 +526,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "The client ids accepted as the audience of a Google ID token from a native app: the web client id and each iOS or Android one. Empty turns native Google sign-in off for the project.",
 		},
 
+		"oauth.microsoft.prompt": {
+			description:   "The OAuth prompt the project asks microsoft to show its users: select_account always shows the account chooser, login makes them sign in again, consent shows the consent screen again. Empty sends none for the project's own client and the server's GATEWAY_OAUTH_PROMPT for the server's.",
+			allowedValues: oauthPrompts,
+		},
 		"oauth.microsoft.client_id": {
 			description: "The Microsoft (Entra ID) OAuth client id of the hosted sign-in flow.",
 		},
@@ -967,6 +975,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: rpcSetProjectSecret}
 	}
 
+	addOAuthSourceSettings(meta)
 	addConsoleSettings(meta)
 	addBrandingSettings(meta, "branding", "the server's")
 	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")

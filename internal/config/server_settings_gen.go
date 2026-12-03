@@ -1061,7 +1061,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.OAuthHubSharing },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "lets a non-default project with no OAuth provider of its own borrow the default project's env-configured providers when routing hosted OAuth through the central hub (the Firebase/Auth0 model: one provider client + one registered redirect URI serve every project).",
+		Description: "says that, before sources existed, a non-default project with no OAuth provider of its own borrowed the default project's env-configured providers through the central hub (ADR-0011).",
 		Category:    "OAuth",
 	},
 	{
@@ -1145,7 +1145,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.OAuthPrompt },
 		Type:        SettingTypeString,
 		Default:     "select_account",
-		Description: "is the OAuth `prompt` parameter forwarded to providers that support it (Google, Microsoft) on the hosted authorization request.",
+		Description: "is the host's default OAuth `prompt` parameter, forwarded to providers that support it (Google, Microsoft) on the hosted authorization request made through the server's own clients: those of the default project and of projects whose source is host_default.",
 		Category:    "OAuth",
 	},
 	{

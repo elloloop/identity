@@ -79,7 +79,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -194,6 +194,60 @@ config), and is **not** recorded as finished. Repair the config and restart: the
 step runs again, adopts the project, and finishes once none is skipped. A boot
 that adopted projects logs `host_defaults_adopted` (named
 `host_default_senders_adopted` in pre-release builds of this version).
+
+### OAuth providers: a `source` per provider, and `GATEWAY_OAUTH_HUB_SHARING` replaced
+
+The OAuth providers follow the same mechanism. Before, `GATEWAY_OAUTH_HUB_SHARING`
+let **every** project with no provider of its own use the host's
+`GATEWAY_OAUTH_*` providers, through the central hub. Now each provider block in
+`oauth` has a `source` (`project`, `host_default` or `none`), and a non-default
+project uses the host's provider only when its source for that provider is
+`host_default`, which only the operator assigns (the `oauth` section is above
+what owners can edit, and no server setting lets them). A non-default project
+with no block for a provider has `none`. The host's own projects (the default, developer and staff
+projects, the rule every setting with a source follows) take the host's provider
+with no block for it, and can say `none`.
+Details are in [docs/oauth.md](oauth.md).
+
+- `source: none` also turns native sign-in off for the provider.
+- Google and Microsoft blocks take a `prompt` (`select_account`, `login` or
+  `consent`). It replaces `GATEWAY_OAUTH_PROMPT` for the project's users,
+  through the host's client and its own alike; a project's own client sent none
+  before and still sends none unless it sets one.
+- A block with `source` `host_default` or `none` needs no client. Writing
+  `source: project`, or a block with a half-filled client, is refused unless it
+  is complete; Google, Microsoft and Apple also accept `native_audiences` alone
+  (native sign-in only), as such blocks always have. A `prompt` on any provider but Google and Microsoft is refused.
+- `ProjectOAuthProviderConfig` gains `source` (24) and `prompt` (25), and
+  `AdminSetProjectOAuthProvider` audits the source it set.
+
+**What happens to existing projects.** A second one-time step, recorded as
+`host_default_sources_oauth` (its cutoff `host_default_sources_oauth_cutoff`,
+with the same rules as the step above: only projects created before it first
+began, unparseable configs skipped and audited, retried until none is skipped),
+runs at the first boot of this version. Its name is its own, so a database that
+already ran `host_default_sources` still runs it. **Only with
+`GATEWAY_OAUTH_HUB_SHARING=true`**, it sets `oauth.<provider>.source` to
+`host_default` for each provider the host has configured, on each project that
+has no block of its own for that provider and has not chosen a source, and writes
+`project_config_updated` for each project it changes (one event per project).
+With the setting off, which is the default, no project was using the host's
+providers, so none is given them. Projects created afterwards start at `none`.
+
+**The setting is then spent and ignored.** The boot that runs the step reads it;
+once the step is recorded, every later boot, including the other replicas of
+the same rolling upgrade, ignores it and logs `oauth_hub_sharing_ignored` at
+warn level, so no replica crash-loops while the rollout finishes. Ignoring it is
+safe: it could only widen sharing, and each project's sharing is now in its own
+config. A server with no control plane (the memory driver) has no projects to
+share with, so the setting never meant anything there, and it refuses to boot
+with it on. **Remove `GATEWAY_OAUTH_HUB_SHARING` from the environment once the
+upgrade has finished.**
+
+A project that borrowed a host provider under a custom
+`GATEWAY_OAUTH_OIDC_PROVIDER_KEY` other than `oidc` is not given it: a project
+can name only the five built-in provider keys, so assign `oauth.oidc` by hand if
+the host's OIDC provider is registered as `oidc`, or give the project its own.
 
 ### To move a project to its own number
 

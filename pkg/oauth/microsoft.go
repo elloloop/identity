@@ -256,7 +256,7 @@ func (m *microsoftExchanger) Exchange(ctx context.Context, params ExchangeParams
 	}, nil
 }
 
-func (m *microsoftExchanger) AuthorizationURL(_ context.Context, redirectURI, state, codeChallenge string) (string, error) {
+func (m *microsoftExchanger) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
 	if m.cfg.ClientID == "" {
 		return "", fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
 	}
@@ -274,8 +274,8 @@ func (m *microsoftExchanger) AuthorizationURL(_ context.Context, redirectURI, st
 	params.Set("redirect_uri", redirectURI)
 	params.Set("response_type", "code")
 	params.Set("scope", "openid email profile")
-	if m.cfg.Prompt != "" {
-		params.Set("prompt", m.cfg.Prompt)
+	if prompt := promptFor(ctx, m.cfg.Prompt); prompt != "" {
+		params.Set("prompt", prompt)
 	}
 	if err := addPKCEParams(params, state, codeChallenge); err != nil {
 		return "", err

@@ -146,7 +146,7 @@ func TestExternalProof_FailsClosedWhenTheSweepCannotRead(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			svc, repo, rec := passwordlessSvc(t)
-			svc.oauthResolver = newOAuthResolver(svc.cfg.DefaultProjectID, defaultTestOAuthRegistry(), svc.cfg.OAuthHubSharing, zap.NewNop())
+			svc.oauthResolver = newOAuthResolver(svc.cfg, defaultTestOAuthRegistry(), zap.NewNop())
 			ctx := context.Background()
 			victim := seedUser(repo, "victim@example.com", "", StatusActive)
 			require.NoError(t, repo.CreateOAuthIdentity(ctx, &OAuthIdentity{
