@@ -140,6 +140,20 @@ same mechanism.
   when set, else the guard; a transport built with none refuses every project's
   own server (`project_delivery_refused`, `smtp_unguarded`) and never dials
   directly.
+- **A secret is kept for the destination it was entered for.** The SMTP
+  password is bound to `email_delivery.smtp.host`, `port`, `tls_mode` and
+  `username`: it opens only while they are as they were, a write that changes
+  one while the password is stored and `source` is `project` is refused
+  (`INVALID_ARGUMENT`), and setting the password is refused until all four are
+  set, so it is entered after the server. To move to another server, clear the
+  password (or set `source` to `none`), change the settings, and set the
+  password again; setting it needs the console's second factor. A login with no
+  password yet is saved and sends nothing (`project_secret_unavailable`) until
+  the password is set. Other secrets declare `BoundTo` the same way
+  (ADR-0027); the WhatsApp token declares none.
+- Sends to a project's own SMTP server are limited to four in flight per
+  server and ten seconds each; one over its share is refused at once and
+  audited as `project_delivery_refused` (`smtp_busy`).
 - New audit events: `project_secret_set`, `project_secret_cleared` and
   `project_delivery_refused`.
 

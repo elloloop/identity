@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,10 +75,7 @@ func inProject(projectID string, phone ProjectPhoneConfig) context.Context {
 // ownSender is a project's own sender, its token sealed for projectID.
 func ownSender(t *testing.T, vault *ProjectSecretVault, projectID, numberID, token string) ProjectPhoneWhatsAppConfig {
 	t.Helper()
-	def, err := projectSecretDef(ProjectSecretWhatsAppAccessToken)
-	require.NoError(t, err)
-	sealed, err := vault.seal(projectID, def, token, time.Unix(secretsTestSetAtSec, 0))
-	require.NoError(t, err)
+	sealed := sealForTest(t, vault, projectID, ProjectSecretWhatsAppAccessToken, token, ProjectPhoneConfig{})
 	return ProjectPhoneWhatsAppConfig{Source: IntegrationSourceProject, PhoneNumberID: numberID, AccessTokenEnc: sealed}
 }
 

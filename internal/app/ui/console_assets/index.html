@@ -3643,14 +3643,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return section;
   }
 
-  function emailChecks(draft, passwordIsSet) {
+  function emailChecks(draft) {
     if (draft.source !== SOURCE.project) return '';
     if (!draft.host.trim()) return 'Enter the mail server\'s host name, such as smtp.example.com.';
     if (!SMTP_PORTS.includes(Number(draft.port))) return 'Choose one of the ports ' + SMTP_PORTS.join(', ') + '.';
     if (draft.tlsMode === TLS_MODE.implicit && Number(draft.port) !== SMTP_IMPLICIT_TLS_PORT) return 'Implicit TLS is for port ' + SMTP_IMPLICIT_TLS_PORT + '.';
     if (Number(draft.port) === SMTP_IMPLICIT_TLS_PORT && draft.tlsMode !== TLS_MODE.implicit) return 'Port ' + SMTP_IMPLICIT_TLS_PORT + ' is implicit TLS: choose it as the connection security.';
     if (!draft.from.trim()) return 'Enter the address email is sent from, such as no-reply@example.com.';
-    if (draft.username.trim() && !passwordIsSet) return 'Set the password first: a login needs it.';
     return '';
   }
 
@@ -3691,10 +3690,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('option', { value: TLS_MODE.starttls, text: 'STARTTLS (ports 587, 25, 2525)', selected: draft.tlsMode === TLS_MODE.starttls }),
       h('option', { value: TLS_MODE.implicit, text: 'Implicit TLS (port 465)', selected: draft.tlsMode === TLS_MODE.implicit }));
     const message = h('div', { hidden: true });
-    const passwordIsSet = secretStatus(delivery, SMTP_PASSWORD).set;
     const submit = (event) => {
       event.preventDefault();
-      const problem = emailChecks(draft, passwordIsSet);
+      const problem = emailChecks(draft);
       if (problem) {
         showIn(message, 'error', { text: problem });
         return;
@@ -3711,7 +3709,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         draft.source === SOURCE.project && field('port', 'Port', port),
         draft.source === SOURCE.project && field('tls', 'Connection security', security, 'There is no unencrypted option.'),
         draft.source === SOURCE.project && field('username', 'Login name (optional)', text('username', 'username', 'mailer'),
-          'Blank sends without logging in. A login name needs its password, set below.'),
+          'Blank sends without logging in. A login name needs its password, entered below after the server is saved.'),
         draft.source === SOURCE.project && field('from', 'Send from', text('from', 'from', 'no-reply@example.com')),
         message,
         h('div', { class: 'actions' },
@@ -3722,7 +3720,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const SMTP_SECRET = {
     name: SMTP_PASSWORD, noun: 'password', title: 'Mail server password', label: 'Password',
     placeholder: 'Paste the password', spaces: true,
-    help: 'The password for the login name above. Changing it needs a recent sign-in.',
+    help: 'The password for the login name above. Save the server first, then enter the password for it: it is kept for that host, port, security and login name, so changing any of them needs the password entered again. Changing it needs a recent sign-in.',
     clearText: 'This project can no longer log in to its own mail server until a password is set again.',
   };
 

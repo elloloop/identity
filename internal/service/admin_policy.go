@@ -278,6 +278,9 @@ func replacementConfig(current, configJSON string) (string, error) {
 	if err := validateProjectConfigJSON(next); err != nil {
 		return "", err
 	}
+	if err := refuseBoundSecretChanges(current, next); err != nil {
+		return "", err
+	}
 	return next, nil
 }
 

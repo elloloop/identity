@@ -78,8 +78,10 @@ func (s ProjectSMTPConfig) tlsMode() string {
 
 // validate holds the project's email settings to what a send needs, so a
 // project cannot be left half configured: with source "project" the host,
-// the port and the from address must be there, and a login name needs its
-// password.
+// the port and the from address must be there. A login name's password is not
+// part of the check: it can only be entered after the server it is for
+// (ProjectSecretDef.BoundTo), so a login without one is a state the owner
+// passes through, and a send from it is refused until it is set.
 func (c ProjectEmailDeliveryConfig) validate() error {
 	if err := validateIntegrationSource("email_delivery.source", c.Source); err != nil {
 		return err
@@ -98,9 +100,6 @@ func (c ProjectEmailDeliveryConfig) validate() error {
 		return fmt.Errorf("%w: email_delivery.source %q needs email_delivery.smtp.port", ErrInvalidArgument, IntegrationSourceProject)
 	case smtp.From == "":
 		return fmt.Errorf("%w: email_delivery.source %q needs email_delivery.smtp.from", ErrInvalidArgument, IntegrationSourceProject)
-	case smtp.Username != "" && smtp.PasswordEnc == "":
-		return fmt.Errorf("%w: email_delivery.smtp.username needs the password, set with AdminSetProjectSecret or SetProjectSecret as %q",
-			ErrInvalidArgument, ProjectSecretSMTPPassword)
 	case smtp.Username == "" && smtp.PasswordEnc != "":
 		return fmt.Errorf("%w: a stored SMTP password needs email_delivery.smtp.username", ErrInvalidArgument)
 	}

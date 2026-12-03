@@ -26,6 +26,19 @@ const (
 
 func testSecretVault() *ProjectSecretVault { return NewProjectSecretVault(testAdminSecretsKey()) }
 
+// sealForTest seals value as the secret called name for projectID, entered for
+// the destination section holds, as ProjectSecrets.Set does.
+func sealForTest(t *testing.T, vault *ProjectSecretVault, projectID, name, value string, section any) string {
+	t.Helper()
+	def, err := projectSecretDef(name)
+	require.NoError(t, err)
+	binding, err := def.bindingOfSection(section)
+	require.NoError(t, err)
+	sealed, err := vault.seal(projectID, def, value, binding, time.Unix(secretsTestSetAtSec, 0))
+	require.NoError(t, err)
+	return sealed
+}
+
 // secretsFixture is the operator surface over a project of its own, with the
 // audit events it writes recorded.
 type secretsFixture struct {
@@ -62,31 +75,31 @@ func TestProjectSecretVault_BindsASecretToItsProjectAndName(t *testing.T) {
 	vault := testSecretVault()
 	def, err := projectSecretDef(ProjectSecretWhatsAppAccessToken)
 	require.NoError(t, err)
-	sealed, err := vault.seal("project-a", def, testWhatsAppToken, time.Unix(secretsTestSetAtSec, 0))
+	sealed, err := vault.seal("project-a", def, testWhatsAppToken, "", time.Unix(secretsTestSetAtSec, 0))
 	require.NoError(t, err)
 	assert.NotContains(t, sealed, testWhatsAppToken)
 
-	got, err := vault.Open("project-a", ProjectSecretWhatsAppAccessToken, sealed)
+	got, err := vault.Open("project-a", ProjectSecretWhatsAppAccessToken, sealed, nil)
 	require.NoError(t, err)
 	assert.Equal(t, testWhatsAppToken, got)
 
-	_, err = vault.Open("project-b", ProjectSecretWhatsAppAccessToken, sealed)
+	_, err = vault.Open("project-b", ProjectSecretWhatsAppAccessToken, sealed, nil)
 	assert.ErrorIs(t, err, ErrProjectSecretUnavailable, "a ciphertext copied to another project does not open")
 
 	other := ProjectSecretDef{Name: "phone.other.token"}
-	foreign, err := vault.seal("project-a", other, testWhatsAppToken, time.Now())
+	foreign, err := vault.seal("project-a", other, testWhatsAppToken, "", time.Now())
 	require.NoError(t, err)
-	_, err = vault.Open("project-a", ProjectSecretWhatsAppAccessToken, foreign)
+	_, err = vault.Open("project-a", ProjectSecretWhatsAppAccessToken, foreign, nil)
 	assert.ErrorIs(t, err, ErrProjectSecretUnavailable, "a ciphertext written for another setting does not open")
 
 	for name, ciphertext := range map[string]string{"empty": "", "garbage": "not-a-ciphertext"} {
-		_, err = vault.Open("project-a", ProjectSecretWhatsAppAccessToken, ciphertext)
+		_, err = vault.Open("project-a", ProjectSecretWhatsAppAccessToken, ciphertext, nil)
 		assert.ErrorIs(t, err, ErrProjectSecretUnavailable, name)
 	}
 
-	_, err = NewProjectSecretVault(nil).Open("project-a", ProjectSecretWhatsAppAccessToken, sealed)
+	_, err = NewProjectSecretVault(nil).Open("project-a", ProjectSecretWhatsAppAccessToken, sealed, nil)
 	assert.ErrorIs(t, err, ErrProjectSecretsKeyMissing)
-	_, err = vault.Open("project-a", "not.a.secret", sealed)
+	_, err = vault.Open("project-a", "not.a.secret", sealed, nil)
 	assert.ErrorIs(t, err, ErrInvalidArgument)
 }
 
@@ -218,7 +231,7 @@ func TestProjectSecrets_AWholeConfigWriteKeepsTheSecretItNeverReads(t *testing.T
 
 	vault := testSecretVault()
 	ciphertext := mustCiphertext(t, f.storedConfig())
-	got, err := vault.Open(f.projectID, ProjectSecretWhatsAppAccessToken, ciphertext)
+	got, err := vault.Open(f.projectID, ProjectSecretWhatsAppAccessToken, ciphertext, nil)
 	require.NoError(t, err)
 	assert.Equal(t, testWhatsAppToken, got)
 }
@@ -518,7 +531,7 @@ func TestConsoleSettings_OwnersMayChooseTheirOwnSenderOrNone(t *testing.T) {
 	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject,
 		`{"phone":{"whatsapp":{"source":"project","phone_number_id":"`+testWhatsAppNumber+`"}}}`, version, "", "")
 	require.NoError(t, err, "the token an owner set completes their own sender")
-	got, err := testSecretVault().Open(testUsersProject, ProjectSecretWhatsAppAccessToken, mustCiphertext(t, f.settings.config[testUsersProject]))
+	got, err := testSecretVault().Open(testUsersProject, ProjectSecretWhatsAppAccessToken, mustCiphertext(t, f.settings.config[testUsersProject]), nil)
 	require.NoError(t, err)
 	assert.Equal(t, testWhatsAppToken, got)
 }
@@ -769,7 +782,7 @@ func TestUpsertProjectConfig_NeverSetsOrClearsAProjectSecret(t *testing.T) {
 		kept, err := configSecretCiphertext(root, projectSecretDefs[0])
 		require.NoError(t, err)
 		assert.NotEmpty(t, kept, "%s: the secret is kept", name)
-		got, err := testSecretVault().Open(f.projectID, ProjectSecretWhatsAppAccessToken, kept)
+		got, err := testSecretVault().Open(f.projectID, ProjectSecretWhatsAppAccessToken, kept, nil)
 		require.NoError(t, err, name)
 		assert.Equal(t, testWhatsAppToken, got, name)
 	}
@@ -825,7 +838,7 @@ func TestConfigWrites_RefuseAKeySpelledTwoWays(t *testing.T) {
 			assert.Equal(t, stored, f.settings.config[testUsersProject], "%s: the stored config is unchanged", name)
 			assert.Len(t, f.audit.events, events, "%s: nothing was written, so nothing is audited", name)
 		}
-		got, err := testSecretVault().Open(testUsersProject, ProjectSecretWhatsAppAccessToken, mustCiphertext(t, f.settings.config[testUsersProject]))
+		got, err := testSecretVault().Open(testUsersProject, ProjectSecretWhatsAppAccessToken, mustCiphertext(t, f.settings.config[testUsersProject]), nil)
 		require.NoError(t, err)
 		assert.Equal(t, testWhatsAppToken, got)
 	})

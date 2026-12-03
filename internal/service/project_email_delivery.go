@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -21,6 +23,19 @@ const (
 	emailRefusedHostDefaultMissing = "host_default_unavailable"
 	emailRefusedProjectSecret      = "project_secret_unavailable"
 	emailRefusedUnguarded          = "smtp_unguarded"
+	emailRefusedBusy               = "smtp_busy"
+)
+
+const (
+	// projectSMTPSendSlots is how many sends one project's own SMTP server may
+	// hold at once. Every send holds one of the server's background send slots
+	// (maxInFlightEmailSends) until it ends, so a server that stalls would
+	// otherwise take them all from every other project's mail.
+	projectSMTPSendSlots = 4
+	// projectSMTPSendTimeout caps one send to a project's own server. The
+	// operator's relay keeps the longer deadline of the caller: a project's
+	// server is not one the operator chose.
+	projectSMTPSendTimeout = 10 * time.Second
 )
 
 // emailIntegration names the project's email in the audit trail.
@@ -116,6 +131,10 @@ type projectMailTransport struct {
 	// newSMTP builds the transport of a project's own server, the one place
 	// a send leaves the process for it.
 	newSMTP func(email.SMTPConfig) (email.Transport, error)
+	// serverSlots gives each project's own server its own share of sends in
+	// flight, and sendTimeout bounds each.
+	serverSlots *keyedSlots
+	sendTimeout time.Duration
 }
 
 // NewProjectMailTransport returns the transport every email of the server
@@ -136,6 +155,9 @@ func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
 		refusals: newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
 		nowMs:    func() int64 { return time.Now().UnixMilli() },
 		newSMTP:  email.NewSMTP,
+
+		serverSlots: newKeyedSlots(projectSMTPSendSlots),
+		sendTimeout: projectSMTPSendTimeout,
 	}
 }
 
@@ -155,15 +177,32 @@ func (m *projectMailTransport) Send(ctx context.Context, message email.Message) 
 		}
 		return m.deps.Host.Send(ctx, message)
 	case IntegrationSourceProject:
-		transport, err := m.projectTransport(ctx, cfg)
-		if err != nil {
-			return err
-		}
-		return transport.Send(ctx, message)
+		return m.sendThroughProjectServer(ctx, cfg, message)
 	default:
 		m.refuse(ctx, emailRefusedSourceNone)
 		return ErrEmailDeliveryDisabled
 	}
+}
+
+// sendThroughProjectServer sends through the project's own SMTP server, within
+// that server's share of sends in flight and a deadline of its own. A server
+// that stalls then holds its few slots for a few seconds, not the shared pool
+// for the caller's whole deadline; one with its share taken is refused at once.
+func (m *projectMailTransport) sendThroughProjectServer(ctx context.Context, cfg ProjectEmailDeliveryConfig, message email.Message) error {
+	key := requestProjectID(ctx, m.deps.DefaultProjectID) + "\x00" + strings.ToLower(cfg.SMTP.Host) + ":" + strconv.Itoa(cfg.SMTP.Port)
+	release, ok := m.serverSlots.acquire(key)
+	if !ok {
+		m.refuse(ctx, emailRefusedBusy)
+		return fmt.Errorf("%w: the project's SMTP server has too many sends in flight", ErrUnavailable)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, m.sendTimeout)
+	defer cancel()
+	transport, err := m.projectTransport(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return transport.Send(ctx, message)
 }
 
 // projectTransport builds the transport of the project's own SMTP server. The
@@ -183,8 +222,14 @@ func (m *projectMailTransport) projectTransport(ctx context.Context, cfg Project
 	}
 	smtp := cfg.SMTP
 	password := ""
+	// A login needs its password: sending without one would attempt the login
+	// with an empty password, or none.
+	if smtp.Username != "" && smtp.PasswordEnc == "" {
+		m.refuse(ctx, emailRefusedProjectSecret)
+		return nil, fmt.Errorf("%w: the SMTP login has no password set", ErrEmailDeliveryDisabled)
+	}
 	if smtp.PasswordEnc != "" {
-		opened, err := m.deps.Vault.Open(requestProjectID(ctx, m.deps.DefaultProjectID), ProjectSecretSMTPPassword, smtp.PasswordEnc)
+		opened, err := m.deps.Vault.Open(requestProjectID(ctx, m.deps.DefaultProjectID), ProjectSecretSMTPPassword, smtp.PasswordEnc, cfg)
 		if err != nil {
 			m.refuse(ctx, emailRefusedProjectSecret)
 			return nil, err

@@ -550,6 +550,9 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err := s.refuseUnpermittedHostDefaults(project, current, next); err != nil {
 		return "", 0, err
 	}
+	if err := refuseBoundSecretChanges(current, next); err != nil {
+		return "", 0, err
+	}
 	if err := checkNewHostKeys(current, next); err != nil {
 		return "", 0, err
 	}

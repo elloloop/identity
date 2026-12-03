@@ -7,7 +7,6 @@ import (
 	"net"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -108,14 +107,12 @@ func (f *emailFixture) refusals() []string {
 // ownSMTP is a project's own server, its password sealed for projectID.
 func (f *emailFixture) ownSMTP(t *testing.T, projectID, host string) ProjectEmailDeliveryConfig {
 	t.Helper()
-	def, err := projectSecretDef(ProjectSecretSMTPPassword)
-	require.NoError(t, err)
-	sealed, err := f.vault.seal(projectID, def, testSMTPPassword, time.Unix(secretsTestSetAtSec, 0))
-	require.NoError(t, err)
-	return ProjectEmailDeliveryConfig{
+	cfg := ProjectEmailDeliveryConfig{
 		Source: IntegrationSourceProject,
-		SMTP:   ProjectSMTPConfig{Host: host, Port: 587, Username: "mailer", From: "no-reply@" + strings.SplitN(host, ".", 2)[1], PasswordEnc: sealed},
+		SMTP:   ProjectSMTPConfig{Host: host, Port: 587, Username: "mailer", From: "no-reply@" + strings.SplitN(host, ".", 2)[1]},
 	}
+	cfg.SMTP.PasswordEnc = sealForTest(t, f.vault, projectID, ProjectSecretSMTPPassword, testSMTPPassword, cfg)
+	return cfg
 }
 
 func TestEmailSource_NoneRefusesEvenWhereTheHostHasARelay(t *testing.T) {
@@ -167,6 +164,9 @@ func TestEmailSource_EachProjectSendsThroughItsOwnServer(t *testing.T) {
 	globex := f.ownSMTP(t, "globex", "smtp.globex-mail.example.com")
 	globex.SMTP.Port = 465
 	globex.SMTP.TLSMode = SMTPTLSModeImplicit
+	// The password is entered for the server it is sent to, so it is sealed again
+	// for this one.
+	globex.SMTP.PasswordEnc = sealForTest(t, f.vault, "globex", ProjectSecretSMTPPassword, testSMTPPassword, globex)
 	f.project("globex", globex)
 
 	require.NoError(t, f.send("acme"))
@@ -258,6 +258,7 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		"complete":                         own(func(*ProjectSMTPConfig) {}),
 		"implicit tls":                     own(func(s *ProjectSMTPConfig) { s.Port, s.TLSMode = 465, SMTPTLSModeImplicit }),
 		"no login":                         own(func(s *ProjectSMTPConfig) { s.Username, s.PasswordEnc = "", "" }),
+		"login before its password":        own(func(s *ProjectSMTPConfig) { s.PasswordEnc = "" }),
 		"alternative port":                 own(func(s *ProjectSMTPConfig) { s.Port = 2525 }),
 		"public address":                   own(func(s *ProjectSMTPConfig) { s.Host = "203.0.113.10" }),
 		"an address for the dial to judge": own(func(s *ProjectSMTPConfig) { s.Host = "10.0.0.5" }),
@@ -273,7 +274,6 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		"no host":                 own(func(s *ProjectSMTPConfig) { s.Host = "" }),
 		"no port":                 own(func(s *ProjectSMTPConfig) { s.Port = 0 }),
 		"no from":                 own(func(s *ProjectSMTPConfig) { s.From = "" }),
-		"login without password":  own(func(s *ProjectSMTPConfig) { s.PasswordEnc = "" }),
 		"password without login":  own(func(s *ProjectSMTPConfig) { s.Username = "" }),
 		"port not allowed":        own(func(s *ProjectSMTPConfig) { s.Port = 6379 }),
 		"unknown tls mode":        own(func(s *ProjectSMTPConfig) { s.TLSMode = "none" }),
@@ -339,6 +339,7 @@ func TestAdoptHostDefaults_EmailGoesToProjectsThatSentBefore(t *testing.T) {
 
 func TestProjectSecrets_ThePasswordIsSetThroughTheSameMechanism(t *testing.T) {
 	f := newSecretsFixture(t)
+	f.projects.configs[f.projectID] = ownServerConfig("smtp.example.com")
 	require.NoError(t, f.set(ProjectSecretSMTPPassword, testSMTPPassword))
 	assert.NotContains(t, f.storedConfig(), testSMTPPassword)
 	assert.Contains(t, f.storedConfig(), "password_enc")
@@ -357,17 +358,9 @@ func TestProjectSecrets_ThePasswordIsSetThroughTheSameMechanism(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, read, "password_enc")
 
-	f.writeConfig(t, func(c map[string]any) {
-		delivery := c["email_delivery"].(map[string]any)
-		delivery["source"] = IntegrationSourceProject
-		delivery["smtp"] = map[string]any{
-			"host": "smtp.example.com", "port": float64(587), "username": "mailer", "from": "no-reply@example.com",
-			"password_enc": delivery["smtp"].(map[string]any)["password_enc"],
-		}
-	})
-	require.ErrorIs(t, f.set(ProjectSecretSMTPPassword, ""), ErrInvalidArgument, "a login needs its password")
-	assert.Contains(t, f.storedConfig(), "password_enc")
 	require.ErrorIs(t, f.set(ProjectSecretSMTPPassword, "line\nbreak"), ErrInvalidArgument)
+	require.NoError(t, f.set(ProjectSecretSMTPPassword, ""))
+	assert.NotContains(t, f.storedConfig(), "password_enc")
 }
 
 // Without a guarded dialer a project's own server is never dialed: the send is

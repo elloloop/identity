@@ -425,9 +425,15 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     The password is the write-only secret
     <code>email_delivery.smtp.password</code>, set with
     <code>AdminSetProjectSecret</code> or the console's
-    <code>SetProjectSecret</code>. A project's own server needs its host,
-    port and <code>from</code>, and a login name needs the password; anything
-    less is refused when the config is written. <code>port</code> is 25, 465,
+    <code>SetProjectSecret</code>, entered after the server it is for: it is
+    kept for that host, port, <code>tls_mode</code> and <code>username</code>,
+    setting it is refused until they are set, a config write that changes one
+    of them while it is stored and <code>source</code> is
+    <code>project</code> is refused, and it never opens for another server.
+    To move to another server, clear the password, change the settings, and set
+    it again. A project's own server needs its host, port and
+    <code>from</code>; a login name without its password yet is saved and sends
+    nothing until the password is set. <code>port</code> is 25, 465,
     587 or 2525; <code>tls_mode</code> is <code>starttls</code> (the default)
     or <code>implicit</code>, which is for 465, and there is no unencrypted
     mode. The host must be a bare host name or IP address, with no scheme,
@@ -440,7 +446,9 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     not guarded. A refused send is audited as
     <code>project_delivery_refused</code> with the reason
     <code>source_none</code>, <code>host_default_unavailable</code>,
-    <code>project_secret_unavailable</code> or <code>smtp_unguarded</code>
+    <code>project_secret_unavailable</code>, <code>smtp_busy</code> (the
+    server's share of four sends in flight is taken, each lasting at most ten
+    seconds) or <code>smtp_unguarded</code>
     (the last only for an embedder that built the transport with no dialer,
     which then sends nothing from a project's own server).
   </p>
