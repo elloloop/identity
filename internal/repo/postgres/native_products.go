@@ -14,7 +14,7 @@ import (
 var _ service.NativeProductStore = (*ProjectStore)(nil)
 
 // ProjectIDForNativeProduct returns the project that holds the normalized
-// selector product (migration 0089), or ok=false when none does.
+// selector product (migration 0090), or ok=false when none does.
 func (s *ProjectStore) ProjectIDForNativeProduct(ctx context.Context, product string) (string, bool, error) {
 	var projectID string
 	err := s.pool.QueryRow(ctx, `SELECT project_id FROM native_product_claims WHERE product = $1`, product).Scan(&projectID)

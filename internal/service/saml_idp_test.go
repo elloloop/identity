@@ -456,7 +456,7 @@ func TestSAMLIDPIsTheOperatorsAlone(t *testing.T) {
 
 	current, next := ProjectConfig{}, ProjectConfig{SAMLIDP: ProjectSAMLIDPConfig{KeySource: IntegrationSourceHostDefault}}
 	enabled := &config.Config{TemplateMessageOwnersMayChooseHostDefault: true}
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(current, next, enabled), ErrPermissionDenied,
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, current, next, enabled), ErrPermissionDenied,
 		"the WhatsApp opt-in for owners does not extend to the signing key")
 }
 

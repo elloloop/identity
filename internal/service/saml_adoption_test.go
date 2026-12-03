@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,8 +16,9 @@ import (
 func TestAdoptHostDefaults_SAMLSigningKey(t *testing.T) {
 	t.Parallel()
 	host := HostDefaults{SAMLIDP: true}
-	samlSettings := []integrationSourceSetting{integrationSourceSettings[1]}
-	require.Equal(t, "saml_idp.key_source", samlSettings[0].Path)
+	i := slices.IndexFunc(integrationSourceSettings, func(s integrationSourceSetting) bool { return s.Path == "saml_idp.key_source" })
+	require.GreaterOrEqual(t, i, 0)
+	samlSettings := []integrationSourceSetting{integrationSourceSettings[i]}
 
 	cases := map[string]struct {
 		config  string
@@ -55,12 +57,13 @@ func TestAdoptHostDefaults_SAMLSigningKey(t *testing.T) {
 // the second.
 func TestHostDefaultAdoption_EachAreaHasItsOwnStep(t *testing.T) {
 	names := map[string]bool{}
-	for _, step := range adoptionSteps() {
-		require.False(t, names[step.name], "step %q is shared by two areas", step.name)
-		names[step.name] = true
+	for _, setting := range integrationSourceSettings {
+		require.False(t, names[setting.AdoptionStep], "step %q is shared by two settings", setting.AdoptionStep)
+		names[setting.AdoptionStep] = true
 	}
-	assert.Equal(t, map[string]bool{adoptionStepWhatsApp: true, adoptionStepSAMLIDP: true}, names)
-	assert.NotEqual(t, adoptionStepWhatsApp, adoptionStepSAMLIDP)
+	assert.True(t, names[adoptionStepName])
+	assert.True(t, names[adoptionStepSAMLIDP])
+	assert.NotEqual(t, adoptionStepName, adoptionStepSAMLIDP)
 
 	f := newSecretsFixture(t)
 	ctx := context.Background()
@@ -73,15 +76,15 @@ func TestHostDefaultAdoption_EachAreaHasItsOwnStep(t *testing.T) {
 		areaBegan      = int64(3_000)
 	)
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID, CreatedAtMs: createdAt}}
-	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepWhatsApp: firstAreaBegan, adoptionStepWhatsApp + adoptionCutoffSuffix: firstAreaBegan}}
+	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: firstAreaBegan, adoptionCutoffStep(adoptionStepName): firstAreaBegan}}
 	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true, SAMLIDP: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(areaBegan) }
 
 	adopted, err := adoption.Run(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, adopted.Adopted, "only the SAML area is left to adopt")
-	assert.Equal(t, areaBegan, steps.done[adoptionStepSAMLIDP+adoptionCutoffSuffix], "the area records its own cutoff")
-	assert.Equal(t, firstAreaBegan, steps.done[adoptionStepWhatsApp+adoptionCutoffSuffix], "the first area's is kept")
+	assert.Equal(t, areaBegan, steps.done[adoptionCutoffStep(adoptionStepSAMLIDP)], "the area records its own cutoff")
+	assert.Equal(t, firstAreaBegan, steps.done[adoptionStepName+adoptionCutoffSuffix], "the first area's is kept")
 	parsed, err := ParseProjectConfig(f.projects.configs[f.projectID])
 	require.NoError(t, err)
 	assert.Equal(t, IntegrationSourceHostDefault, parsed.SAMLIDP.KeySource)

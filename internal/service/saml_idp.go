@@ -36,7 +36,7 @@ type ProjectSAMLIDPConfig struct {
 	// KeySource is IntegrationSourceProject (the project's own generated
 	// key), IntegrationSourceHostDefault (the server's key, shared by every
 	// project on it) or IntegrationSourceNone. Empty is none, except for the
-	// default project, the host's own, which is on the host's key.
+	// host's own projects, which are on the host's key (sourceForProject).
 	KeySource string `json:"key_source,omitempty"`
 	// SigningKeyEnc is the project's own signing key and certificate, sealed
 	// (ProjectSecretVault). Only AdminRotateProjectSAMLKey writes it, and no
@@ -45,19 +45,6 @@ type ProjectSAMLIDPConfig struct {
 	// RetiringCertificateEnc is the certificate of the key the last rotation
 	// replaced, sealed with the time its publication ends.
 	RetiringCertificateEnc string `json:"retiring_certificate_enc,omitempty"`
-}
-
-// keySource is the project's source for the key it signs with; isDefault says
-// whether the project is the host's own.
-func (c ProjectSAMLIDPConfig) keySource(isDefault bool) string {
-	switch {
-	case c.KeySource != "":
-		return c.KeySource
-	case isDefault:
-		return IntegrationSourceHostDefault
-	default:
-		return IntegrationSourceNone
-	}
 }
 
 // validate holds the section to what serving needs, so a project cannot be
@@ -154,16 +141,19 @@ func (r *SAMLIDPResolver) Resolve(ctx context.Context) (SAMLIDPServing, error) {
 	if !ok {
 		return SAMLIDPServing{}, ErrSAMLIDPDisabled
 	}
-	issuer, err := r.issuerFor(projectID, section, isDefault)
+	issuer, err := r.issuerFor(projectID, section)
 	if err != nil {
 		return SAMLIDPServing{}, err
 	}
 	return SAMLIDPServing{Identity: samlidp.IdentityAt(origin), Issuer: issuer}, nil
 }
 
-// issuerFor returns the issuer holding the key the project's source names.
-func (r *SAMLIDPResolver) issuerFor(projectID string, section ProjectSAMLIDPConfig, isDefault bool) (samlidp.Issuer, error) {
-	switch section.keySource(isDefault) {
+// issuerFor returns the issuer holding the key the project's source names. The
+// project serves by now, so it uses the key: where it chose no source, the
+// host's own projects are on the host's key (sourceForProject) and every other
+// project on none.
+func (r *SAMLIDPResolver) issuerFor(projectID string, section ProjectSAMLIDPConfig) (samlidp.Issuer, error) {
+	switch sourceForProject(r.cfg, projectID, section.KeySource, true) {
 	case IntegrationSourceHostDefault:
 		return r.host, nil
 	case IntegrationSourceProject:

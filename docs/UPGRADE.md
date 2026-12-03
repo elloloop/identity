@@ -79,7 +79,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0089_add_native_product_claims` and `0090_add_saml_idp_settings_authority`, schema 90; SQLite `0043`; additive; `GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP`; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
+## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0090_add_native_product_claims` and `0091_add_saml_idp_settings_authority`, schema 91; SQLite `0044`; additive; `GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP`; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
 
 Three settings that were one value for the whole server become per project, and
 **one project never serves another's**.
@@ -172,12 +172,12 @@ disables it), applied only where `GATEWAY_SAML_IDP_ENABLED` is on. A project's
 own signing key is parsed once and kept until it is rotated, so the document is
 not built from the sealed key on every request.
 
-### SAML settings do not revoke delegated grants (migration `0090_add_saml_idp_settings_authority`)
+### SAML settings do not revoke delegated grants (migration `0091_add_saml_idp_settings_authority`)
 
 Rotating a project's SAML signing key rewrites its `saml_idp` section. The
 section joins the settings whose change does not revoke the project's
 delegated non-human identity grants, as delegation admission never reads it
-(Postgres `0090`, SQLite `0043`; both replace the list the previous migration
+(Postgres `0091`, SQLite `0044`; both replace the list the previous migration
 wrote with `saml_idp` added).
 
 ### Native sign-in: a product selector is a claim only the operator makes
@@ -185,7 +185,7 @@ wrote with `saml_idp` added).
 A native client names the `product` it signs in for, and a selector routes the
 sign-in to a project. The routing was `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS`,
 one server-wide map. It is now a claim in the control plane (migration
-`0089_add_native_product_claims`; Postgres only, since only Postgres has a
+`0090_add_native_product_claims`; Postgres only, since only Postgres has a
 control plane), and no project setting can claim one: a project that could
 would receive another product's sign-ins.
 
