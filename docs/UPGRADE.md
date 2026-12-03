@@ -149,6 +149,24 @@ settings list as 0082 (Postgres) and 0040 (SQLite) wrote it. Applications
 registered with the provider must then be registered again: their client ids
 and secrets are gone.
 
+### Changed: RPC span attributes follow the current OpenTelemetry conventions (no migration; affects only deployments with `GATEWAY_OTEL_ENABLED=true`)
+
+The `otelconnect` interceptor moves from v0.9 to v0.12, which emits the
+current OpenTelemetry RPC semantic conventions instead of the v1.21 ones.
+Queries, dashboards and alerts on the server spans need these changes:
+
+| Before | After |
+| --- | --- |
+| `rpc.system` = `connect_rpc` | `rpc.system.name` = `connectrpc` |
+| `rpc.service` and a bare `rpc.method` | `rpc.method` holds the fully qualified method, such as `identity.v1.IdentityService/SignInAnonymously`; `rpc.service` is gone |
+| `rpc.grpc.status_code`, `rpc.connect_rpc.error_code` | `rpc.response.status_code`, in upper case (`OK`, `NOT_FOUND`), set on every call; a failed call also gets `error.type` |
+| `net.peer.name`, `net.peer.port` on server spans | not recorded; the client's address and port are no longer on server spans |
+| header attributes | `rpc.request.metadata.<key>` and `rpc.response.metadata.<key>` |
+
+The per-message `rpc.message` span events are gone. The server runs the
+interceptor with metrics off, so the renamed duration histogram does not
+affect it. There is no setting to restore the old attribute names.
+
 ### Clarifications for v6.0.0 upgrades
 
 These correct and complete what the v6.0.0 notes below say. They change no
