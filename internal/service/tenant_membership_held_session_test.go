@@ -13,6 +13,7 @@ import (
 // still the account's.
 func recoverySessionScope(projectID string) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:  testHostMail,
 		ProjectID:      projectID,
 		Access:         ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},

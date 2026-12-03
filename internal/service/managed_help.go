@@ -144,7 +144,7 @@ func (s *AuthService) RouteAdminHelp(ctx context.Context, address, reason, sourc
 		ordinary(ctx)
 		return
 	}
-	if err := requireProjectEmailDelivery(ctx, s.cfg.DefaultProjectID, s.activeProjects); errors.Is(err, ErrEmailDeliveryDisabled) {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects); errors.Is(err, ErrEmailDeliveryDisabled) {
 		ordinary(ctx)
 		return
 	}
@@ -162,11 +162,12 @@ func (s *AuthService) routeAdminHelpNow(ctx context.Context, address, reason, so
 	}
 	now := s.nowMs()
 	projectID := requestProjectID(ctx, s.cfg.DefaultProjectID)
+	perTenant, perSource := NewHostBounds(s.cfg).ManagedHelpLimitsFor(ProjectScopeFromContext(ctx))
 	rec, err := s.managedHelp.RecordManagedHelp(ctx, ManagedHelpRequest{
 		ProjectID: projectID, Address: string(addr), SourceKey: s.managedHelpSourceKey(sourceIP), NowMs: now,
 		SinceMs:            now - managedHelpWindow.Milliseconds(),
-		MaxPerTenant:       s.cfg.ManagedHelpTenantLimit(),
-		MaxPerTenantSource: s.cfg.ManagedHelpSourceLimit(),
+		MaxPerTenant:       perTenant,
+		MaxPerTenantSource: perSource,
 	})
 	if errors.Is(err, ErrNotFound) {
 		ordinary(ctx)

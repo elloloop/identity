@@ -196,7 +196,8 @@ func seedVerifiedTotp(t *testing.T, repo *fakeRepo, userID string) {
 // scope the project-resolution middleware injects from a project's config_json.
 func withProjectLoginDefaults(projectID, allowedMethods string, require2FA bool) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: projectID,
+		ProjectID:     projectID,
+		EmailDelivery: testHostMail,
 		// These tests exercise the login-METHOD policy, which is orthogonal to the
 		// access mode; the project is open-access (default-DENY requires setting
 		// it explicitly) so the method policy is what governs.

@@ -185,6 +185,13 @@ type Deps struct {
 	// reports an invitation email as sent.
 	EmailTransport email.Transport
 
+	// SMTPDialer opens the connection to a project's own SMTP server
+	// (email_delivery.source "project"). A project, not the operator, names
+	// that host, so it must refuse addresses the server must not reach. Nil
+	// uses the outbound guard (GATEWAY_OUTBOUND_ALLOW_CIDRS). A test or an
+	// embedder may inject its own.
+	SMTPDialer email.Dialer
+
 	// SMSSender delivers outbound SMS for phone verification. If nil, New
 	// constructs a sender from cfg via buildSMSSender — a log-only sender
 	// when GATEWAY_SMS_ENABLED is false, otherwise the configured
@@ -265,6 +272,9 @@ type Built struct {
 	RateLimits      []middleware.PathLimit
 	TrustedProxies  []*net.IPNet
 	ProjectResolver service.ProjectResolver
+	// DefaultProjectID is the project a request that names none is pinned to,
+	// so the native gRPC bridge charges such a call to the budget HTTP does.
+	DefaultProjectID string
 
 	repairEmails func(ctx context.Context, apply bool) (*service.EmailRepairReport, error)
 	drainEvents  func(ctx context.Context) (int, error)
@@ -706,7 +716,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			PathPrefix: path, Tag: "guardian_manage", Limiter: guardianLimiter,
 		})
 	}
-	return limits
+	return finishRateLimits(cfg, limits)
 }
 
 // loadAllowedOrigins parses the process-wide CORS allowlist and logs what it
@@ -871,7 +881,7 @@ func New(deps Deps) (*Built, error) {
 		repo = middleware.WrapSessionRepository(repo, sessionCache)
 	}
 
-	senders, err := buildOutboundSenders(deps, logger)
+	senders, err := buildOutboundSenders(deps, auditLog, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -963,9 +973,9 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.SweeperGraceSeconds,
 		deps.Config.AuditRetentionDays,
 		deps.Config.AssuranceDeviceRetentionDays,
-		deps.Config.AnonymousRetentionDays,
 		logger,
 	)
+	configureAnonymousRetentionSweep(sweep, deps)
 	configureNonHumanIdentityDelegationSweep(sweep, deps)
 	configureOIDCProviderSweep(sweep, deps)
 	configureNonHumanIdentitySweep(sweep, deps, authSvc)
@@ -984,8 +994,7 @@ func New(deps Deps) (*Built, error) {
 	profileSvc := service.NewProfileService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, logger).
 		WithMinorDataMinimizer(minorData).
 		WithLoginGovernance(deps.LoginGovernance).
-		WithAccountDeletionGraceDays(deps.Config.AccountDeletionGraceDays).
-		WithExportMaxAuditEvents(deps.Config.ExportMaxAuditEvents).
+		WithHostBounds(service.NewHostBounds(deps.Config)).
 		WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps))
 
 	var idvSvc *service.IdentityVerificationService
@@ -1168,10 +1177,12 @@ func New(deps Deps) (*Built, error) {
 		RateLimits:      rateLimits,
 		TrustedProxies:  trustedProxies,
 		ProjectResolver: projectResolver,
-		startWork:       startWork,
-		stopWork:        stopWork,
-		repairEmails:    emailRepair(deps, adminSvc),
-		drainEvents:     drainEvents,
+
+		DefaultProjectID: deps.Config.DefaultProjectID,
+		startWork:        startWork,
+		stopWork:         stopWork,
+		repairEmails:     emailRepair(deps, adminSvc),
+		drainEvents:      drainEvents,
 	}, nil
 }
 
@@ -1186,11 +1197,30 @@ type outboundSenders struct {
 	templates    templatemsg.Sender
 }
 
+// smtpDialTimeout bounds how long the connection to a project's own SMTP
+// server may take to open.
+const smtpDialTimeout = 10 * time.Second
+
+// projectSMTPDialer is the dialer for a project's own SMTP server: the one the
+// deployment injected, else the outbound guard on the operator's policy, which
+// resolves the host itself and refuses any address that policy does not allow,
+// so a project cannot aim the server's connections at its own network.
+func projectSMTPDialer(deps Deps) (email.Dialer, error) {
+	if deps.SMTPDialer != nil {
+		return deps.SMTPDialer, nil
+	}
+	policy, err := deps.Config.OutboundPolicy()
+	if err != nil {
+		return nil, fmt.Errorf("outbound policy: %w", err)
+	}
+	return policy.NewDialer(smtpDialTimeout), nil
+}
+
 // buildOutboundSenders takes each sender the embedder wired in deps and
 // builds the others from the config. The message channel's sender is the one
 // GATEWAY_TEMPLATEMSG_PROVIDER names; no provider builds none, and neither
 // does local_capture, since the service mails those codes itself.
-func buildOutboundSenders(deps Deps, logger *zap.Logger) (outboundSenders, error) {
+func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger) (outboundSenders, error) {
 	out := outboundSenders{
 		mailer: deps.EmailTransport, mailDelivers: deps.EmailTransport != nil,
 		sms: deps.SMSSender, templates: deps.TemplateMessageSender,
@@ -1198,8 +1228,21 @@ func buildOutboundSenders(deps Deps, logger *zap.Logger) (outboundSenders, error
 	if out.mailer == nil {
 		out.mailer, out.mailDelivers = buildEmailTransport(deps.Config, logger)
 	}
-	out.mailer = service.NewProjectMailTransport(observability.WrapMailer(out.mailer), deps.Config.DefaultProjectID, deps.ActiveProjects)
-	var err error
+	smtpDialer, err := projectSMTPDialer(deps)
+	if err != nil {
+		return outboundSenders{}, err
+	}
+	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
+		Config:           deps.Config,
+		Host:             observability.WrapMailer(out.mailer),
+		HostDelivers:     out.mailDelivers,
+		DefaultProjectID: deps.Config.DefaultProjectID,
+		Projects:         deps.ActiveProjects,
+		Vault:            service.NewProjectSecretVault(deps.ProjectSecretsKey),
+		Dialer:           smtpDialer,
+		Audit:            auditLog,
+		Logger:           logger,
+	})
 	if out.sms == nil {
 		if out.sms, err = buildSMSSender(deps.Config, logger); err != nil {
 			return outboundSenders{}, fmt.Errorf("sms sender: %w", err)

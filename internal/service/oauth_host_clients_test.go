@@ -44,7 +44,7 @@ func hostClientScope(projectID string, cfg ProjectOAuthConfig, secretEnc string)
 	cfg.Hosts = ProjectOAuthHosts{
 		hostB: {oauthProviderGoogle: {ClientID: hostBGoogle, ClientSecretEnc: secretEnc}},
 	}
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: projectID, OAuth: cfg})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: projectID, OAuth: cfg})
 }
 
 // mustClientID resolves provider for redirectURI and returns the client id
@@ -209,7 +209,7 @@ func TestOAuthHostClient_NativeOnlyBaseNeverEnables(t *testing.T) {
 				t.Fatalf("%s: the native-only block must be a valid config: %v", tc.provider, err)
 			}
 			tc.cfg.Hosts = ProjectOAuthHosts{hostB: {tc.provider: tc.client}}
-			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: base.projectID, OAuth: tc.cfg})
+			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: base.projectID, OAuth: tc.cfg})
 			for _, host := range []string{hostA, hostB} {
 				if _, ok := r.exchangerFor(ctx, tc.provider, "https://"+host+"/oauth/callback/"+tc.provider); ok {
 					t.Errorf("%s, %s on %s: a native-only base must stay unavailable for the hosted flow", base.name, tc.provider, host)
@@ -219,7 +219,7 @@ func TestOAuthHostClient_NativeOnlyBaseNeverEnables(t *testing.T) {
 		if base.env.Len() > 0 {
 			// The same request without the own block reaches the other base,
 			// so the cases above are not unavailable for want of one.
-			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: base.projectID})
+			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: base.projectID})
 			if _, ok := r.exchangerFor(ctx, oauthProviderGoogle, callbackOnA); !ok {
 				t.Fatalf("%s: without the own block google must resolve to the other base", base.name)
 			}
@@ -233,7 +233,7 @@ func TestOAuthHostClient_AppleSwapsOnlyTheServicesID(t *testing.T) {
 	hosts := ProjectOAuthHosts{hostB: {oauthProviderApple: {ClientID: hostBAppleID}}}
 
 	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).withSecrets(resolverSecretsKey(), nil)
-	own := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "other", OAuth: ProjectOAuthConfig{
+	own := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: ProjectOAuthConfig{
 		Apple: &ProjectOAuthApple{ClientID: "example.base.web", TeamID: "TEAM", KeyID: "KEY", PrivateKeyEnc: encForProject(t, "apple-private-key-pem")},
 		Hosts: hosts,
 	}})
@@ -249,7 +249,7 @@ func TestOAuthHostClient_AppleSwapsOnlyTheServicesID(t *testing.T) {
 		gotSecret = clientSecret
 		return oauth.NewApple(oauth.AppleConfig{ClientID: clientID, TeamID: "TEAM", KeyID: "KEY", PrivateKey: "pem"}), provider == oauthProviderApple
 	}
-	def := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "default", OAuth: ProjectOAuthConfig{Hosts: hosts}})
+	def := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default", OAuth: ProjectOAuthConfig{Hosts: hosts}})
 	if got := mustClientID(def, t, r, oauthProviderApple, appleOnB); got != hostBAppleID {
 		t.Errorf("env base: client_id = %q, want the host's Services ID", got)
 	}

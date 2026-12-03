@@ -119,7 +119,7 @@ func TestInviteOnly_AdminOnlyEmailAccountsStayClosedToInvitedSignup(t *testing.T
 	svc := newTestAuthService(t, repo).WithOpenInvitations(invitationsWith(pending("new@example.com")))
 	cfg, err := ParseProjectConfig(`{"access":{"mode":"invite","admit_tenant_invitations":true},"accounts":{"email_signup":"admin"}}`)
 	require.NoError(t, err)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts})
 
 	require.ErrorIs(t, invitedOAuthSignIn(ctx, svc, "new@example.com"), ErrSignupByInvitationOnly)
 }
@@ -146,7 +146,7 @@ func TestInviteOnly_NoCodeWhereRedemptionCouldNotCreateTheAccount(t *testing.T) 
 	svc.WithOpenInvitations(invitationsWith(pending("new@example.com")))
 	cfg, err := ParseProjectConfig(`{"access":{"mode":"invite","admit_tenant_invitations":true},"accounts":{"email_signup":"admin"}}`)
 	require.NoError(t, err)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts})
 
 	require.NoError(t, svc.RequestEmailLoginCode(ctx, "new@example.com"))
 	assert.Empty(t, rec.Sent(), "email_signup admin: an invited address with no account gets no code")

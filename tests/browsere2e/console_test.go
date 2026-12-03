@@ -38,7 +38,9 @@ const (
 	consolePassword     = "Str0ng!Console#Pass"
 	consoleAdminSecret  = "browsere2e-admin-secret"
 	// consoleDevelopersConfig opens the developer project and lets its
-	// accounts create projects.
+	// accounts create projects. It names no email source: the developer
+	// project is the host's own, so its sign-up links, resets and owner
+	// invitations go through the server's relay without one.
 	consoleDevelopersConfig = `{"access":{"mode":"open"},"console":{"self_service_projects":true}}`
 )
 

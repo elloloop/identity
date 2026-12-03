@@ -110,18 +110,19 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if !s.mailerDelivers {
 		return refuse("mail_not_delivered", ErrEmailDeliveryDisabled)
 	}
-	if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("mail_not_delivered", err)
 	}
 
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
+	limits := s.invitationLimits(ctx, now)
 	issued, err := s.managedSetups.CreateManagedSetup(ctx, ManagedSetup{
 		ProjectID: projectID, TenantID: tenantID, Address: address, Domain: domain,
 		DisplayName: displayName, DeliveryEmail: delivery, Role: role, InvitedBy: callerID,
 		TokenHash: sha256Hex(rawToken), ExpiresAtMs: now.Add(s.invitationTTL()).UnixMilli(),
-		Limits:              s.invitationLimits(now),
-		MaxPerDeliveryEmail: s.config().TenantInvitationRecipientLimit(),
+		Limits:              limits,
+		MaxPerDeliveryEmail: limits.MaxPerRecipient,
 	})
 	if err != nil {
 		return refuse(managedCreateRefusalReason(err), err)

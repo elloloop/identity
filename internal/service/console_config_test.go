@@ -169,7 +169,7 @@ func TestConsoleConfig_Validation(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want one naming %q", err, tc.wantErr)
 			}
-			if verr := validateProjectConfigJSON(`{"console": ` + tc.section + `}`); !errors.Is(verr, ErrInvalidArgument) {
+			if verr := validateProjectConfigWithin("{}", `{"console": `+tc.section+`}`, HostBounds{}); !errors.Is(verr, ErrInvalidArgument) {
 				t.Errorf("a config write: err = %v, want ErrInvalidArgument", verr)
 			}
 		})

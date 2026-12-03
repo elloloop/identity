@@ -280,7 +280,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		return nil, err
 	}
 	if s.mailerDelivers {
-		if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+		if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 			return nil, err
 		}
 	}
@@ -301,7 +301,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		TokenOnlyInEmail: s.mailerDelivers,
 		Note:             note,
 	}
-	id, err := s.invitations.CreateInvitation(ctx, inv, s.invitationLimits(now))
+	id, err := s.invitations.CreateInvitation(ctx, inv, s.invitationLimits(ctx, now))
 	if err != nil {
 		if isInvitationLimit(err) {
 			// Refusals are what an operator watches for abuse, so each is
@@ -936,17 +936,11 @@ func (s *MembershipService) invitationTTL() time.Duration {
 }
 
 // invitationLimits is the per-tenant, per-inviter and per-recipient caps and
-// the per-recipient cooldown a create at now is held to, from the
-// deployment's configuration (the defaults when none is wired).
-func (s *MembershipService) invitationLimits(now time.Time) InvitationLimits {
-	cfg := s.config()
-	return InvitationLimits{
-		MaxPerTenant:          cfg.TenantInvitationLimit(),
-		WindowStartMs:         now.Add(-cfg.TenantInvitationWindow()).UnixMilli(),
-		ResendCooldownStartMs: now.Add(-cfg.TenantInvitationResendCooldown()).UnixMilli(),
-		MaxPerInviter:         cfg.TenantInvitationInviterLimit(),
-		MaxPerRecipient:       cfg.TenantInvitationRecipientLimit(),
-	}
+// the per-recipient cooldown a create at now is held to in the request's
+// project: the project's own, within the deployment's configuration (the
+// defaults when none is wired), which is the ceiling.
+func (s *MembershipService) invitationLimits(ctx context.Context, now time.Time) InvitationLimits {
+	return NewHostBounds(s.config()).InvitationLimitsFor(ProjectScopeFromContext(ctx), now)
 }
 
 // isInvitationLimit reports whether err is one of the refusals

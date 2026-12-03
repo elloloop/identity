@@ -24,6 +24,8 @@ func newUsersFixture(t *testing.T) *consoleFixture {
 	t.Helper()
 	f := newConsoleFixture(t, false)
 	f.addProject(testUsersProject, ProjectAccessConfig{Mode: AccessModeOpen})
+	// A customer project sends through the host's relay only by saying so.
+	f.projects.byID[testUsersProject].EmailDelivery = testHostMail
 	f.addProject(testOtherProject, ProjectAccessConfig{Mode: AccessModeOpen})
 	f.members.add(testUsersProject, testConsoleOwner, ProjectRoleOwner)
 	f.members.add(testOtherProject, "user-someone-else", ProjectRoleOwner)
@@ -208,7 +210,7 @@ func TestProjectUsers_AdmitOnlyMembers(t *testing.T) {
 	}
 	// A token of the project itself is not a console account's, even when
 	// its user id is a member's.
-	projectCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testUsersProject})
+	projectCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testUsersProject})
 	if err := read(projectCtx, testConsoleOwner, testUsersProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Errorf("a request for another project: err = %v, want ErrPermissionDenied", err)
 	}
@@ -221,6 +223,8 @@ func TestProjectUsers_AdmitOnlyMembers(t *testing.T) {
 		t.Errorf("a project that no longer resolves: err = %v, want ErrPermissionDenied", err)
 	}
 	f.addProject(testUsersProject, ProjectAccessConfig{Mode: AccessModeOpen})
+	// A customer project sends through the host's relay only by saying so.
+	f.projects.byID[testUsersProject].EmailDelivery = testHostMail
 
 	for action, call := range projectUserActions(f) {
 		if err := call(f.recentSignIn(), "user-stranger", testUsersProject, testUserAlice); !errors.Is(err, ErrPermissionDenied) {

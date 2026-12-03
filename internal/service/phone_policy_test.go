@@ -59,7 +59,7 @@ func newPhoneFixture(t *testing.T, cfg ProjectPhoneConfig) *phoneFixture {
 	f.svc = newTestPhoneService(t, f.repo, f.sms)
 	f.svc.mailer = f.mailer
 	f.svc.nowFunc = func() time.Time { return f.now }
-	f.ctx = WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Phone: cfg})
+	f.ctx = WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Phone: cfg})
 	return f
 }
 
@@ -90,7 +90,7 @@ func TestPhone_AProjectCanSwitchVerificationOff(t *testing.T) {
 
 	// Another project of the same deployment, with no phone block, is as on
 	// as the deployment is.
-	other := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-b"})
+	other := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-b"})
 	require.NoError(t, f.svc.RequestPhoneVerification(other, id, SessionSignIn{}, "+14155550123"))
 	assert.Equal(t, 1, f.sms.count())
 }

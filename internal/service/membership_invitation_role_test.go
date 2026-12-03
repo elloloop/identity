@@ -38,6 +38,7 @@ func newInvitationRoleFixture(t *testing.T) *invitationRoleFixture {
 	f.users.set(mTestProject, &User{ID: mAdminID, Email: "admin@acme.com", Status: StatusActive})
 	f.users.set(mTestProject, &User{ID: invBotID, Kind: UserKindNonHuman, OwnerUserID: invOwnerID, Role: RoleAdmin, Status: StatusActive})
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:      testHostMail,
 		ProjectID:          mTestProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},

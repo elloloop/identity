@@ -50,7 +50,7 @@ func invitationSignupScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: mTestProject, Access: cfg.Access, Accounts: cfg.Accounts})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: cfg.Access, Accounts: cfg.Accounts})
 }
 
 // inviteOnlyScope is a request for mTestProject, an invite project that lets

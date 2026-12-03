@@ -87,6 +87,7 @@ func newRecoveryEmailHarness(t *testing.T, policy service.ProjectRecoveryEmailsC
 	path, handler := identityconnect.NewIdentityServiceHandler(h)
 	scope := &service.ProjectScope{
 		ProjectID:      "project-a",
+		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: policy,
 	}

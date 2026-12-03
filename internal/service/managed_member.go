@@ -217,13 +217,13 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	if !s.mailerDelivers {
 		return refuse("no_mailer", ErrManagedSetupNeedsMailer)
 	}
-	if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("email_delivery", err)
 	}
 
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
-	limits := s.invitationLimits(now)
+	limits := s.invitationLimits(ctx, now)
 	done, err := s.managed.ResetManaged(ctx, ManagedReset{
 		ProjectID: projectID, TenantID: tenantID, UserID: userID, By: callerID,
 		DeliveryEmail: delivery, TokenHash: sha256Hex(rawToken),

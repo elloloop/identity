@@ -12,13 +12,13 @@ import (
 )
 
 func TestProjectMailTransportUsesCurrentPolicy(t *testing.T) {
-	project := &AdminProject{ID: "restricted"}
+	project := &AdminProject{ID: "restricted", EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}}
 	projects := &fakeActiveProjects{active: map[string]*AdminProject{
 		project.ID: project,
-		"ordinary": {ID: "ordinary"},
+		"ordinary": {ID: "ordinary", EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}},
 	}}
 	mail := &recordingTransport{}
-	transport := NewProjectMailTransport(mail, "ordinary", projects)
+	transport := NewProjectMailTransport(ProjectMailTransportDeps{Host: mail, HostDelivers: true, DefaultProjectID: "ordinary", Projects: projects})
 	ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), &ProjectScope{ProjectID: project.ID}))
 	defer cancel()
 	message := email.Message{To: "recipient@example.test", Subject: "Test"}
@@ -81,11 +81,11 @@ func TestProjectEmailAsyncDispatchPreservesIsolation(t *testing.T) {
 	_, err := svc.WithAsyncEmailDispatch(prometheus.NewRegistry())
 	require.NoError(t, err)
 	projects := &fakeActiveProjects{active: map[string]*AdminProject{
-		"restricted": {ID: "restricted", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true}},
-		"ordinary":   {ID: "ordinary"},
+		"restricted": {ID: "restricted", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true, Source: IntegrationSourceHostDefault}},
+		"ordinary":   {ID: "ordinary", EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}},
 	}}
 	svc.WithActiveProjects(projects)
-	svc.mailer = NewProjectMailTransport(mail, svc.cfg.DefaultProjectID, projects)
+	svc.mailer = NewProjectMailTransport(ProjectMailTransportDeps{Host: mail, HostDelivers: true, DefaultProjectID: svc.cfg.DefaultProjectID, Projects: projects})
 	for _, id := range []string{"restricted", "ordinary"} {
 		ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), &ProjectScope{
 			ProjectID: id, Access: ProjectAccessConfig{Mode: AccessModeOpen},

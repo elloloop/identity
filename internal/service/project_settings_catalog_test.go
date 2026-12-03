@@ -297,6 +297,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.reassign_after_seconds", `{"phone":{"unique":true}}`},
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
+	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -306,6 +307,10 @@ func settingContext(path string, value any) string {
 	// allowlist is the one mode that wants entries; every other refuses them.
 	if path == "access.mode" && value == AccessModeAllowlist {
 		return `{"access":{"allowed_domains":["example.com"]}}`
+	}
+	// Implicit TLS is for the one port it is spoken on.
+	if path == "email_delivery.smtp.tls_mode" && value == SMTPTLSModeImplicit {
+		return `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":465,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`
 	}
 	for _, c := range settingContexts {
 		if strings.HasPrefix(path, c.prefix) {
@@ -541,10 +546,10 @@ func TestProjectSettingsCatalog_FormatsAreWhatTheWritePathEnforces(t *testing.T)
 		if !ok {
 			t.Fatalf("%s: format %d has no samples", s.Path, s.Format)
 		}
-		if err := validateProjectConfigJSON(inContext(t, s, asValue(s, sample.good))); err != nil {
+		if err := validateProjectConfigWithin("{}", inContext(t, s, asValue(s, sample.good)), HostBounds{}); err != nil {
 			t.Errorf("%s: %q refused: %v", s.Path, sample.good, err)
 		}
-		if err := validateProjectConfigJSON(inContext(t, s, asValue(s, sample.bad))); err == nil {
+		if err := validateProjectConfigWithin("{}", inContext(t, s, asValue(s, sample.bad)), HostBounds{}); err == nil {
 			t.Errorf("%s: %q taken, which does not have the format", s.Path, sample.bad)
 		}
 	}
@@ -558,7 +563,7 @@ func TestProjectSettingsCatalog_FormatsAreWhatTheWritePathEnforces(t *testing.T)
 		sample := formatSamples[meta.format]
 		for key, want := range map[string]bool{sample.good: true, sample.bad: false} {
 			config := configUnderKey(t, keyPath, key)
-			if err := validateProjectConfigJSON(config); (err == nil) != want {
+			if err := validateProjectConfigWithin("{}", config, HostBounds{}); (err == nil) != want {
 				t.Errorf("%s: key %q in %s: err = %v, want accepted = %v", keyPath, key, config, err, want)
 			}
 		}
@@ -625,6 +630,8 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
+		"email_delivery.source":                  strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
+		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 

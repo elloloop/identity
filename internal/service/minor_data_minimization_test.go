@@ -161,7 +161,8 @@ func requestRecoveryEmailAt(t *testing.T, minimize bool, ageYears int) (int, err
 		t.Fatalf("seed: %v", err)
 	}
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "project-a", RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a", RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
 	})
 	err = svc.RequestRecoveryEmail(ctx, uid, SessionSignIn{AuthTimeSec: svc.nowMs() / 1000}, "spare@example.net")
 	return mailer.count(), err

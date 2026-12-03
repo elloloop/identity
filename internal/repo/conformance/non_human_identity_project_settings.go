@@ -55,6 +55,13 @@ var projectSettingChanges = map[string]struct {
 	"products":        {`{"files":{"minimum_age_band":"adult"}}`, true},
 	"recovery_emails": {`{"enabled":true,"sign_in":true}`, true},
 	"tenants":         {`{"self_service":true}`, false},
+	// invitations, managed_help, rate_limits and retention only cap how much
+	// a project sends, accepts or keeps; delegation admission never reads
+	// them.
+	"invitations":  {`{"max_per_tenant":10}`, false},
+	"managed_help": {`{"max_per_tenant":10}`, false},
+	"rate_limits":  {`{"login_per_ip":10}`, false},
+	"retention":    {`{"account_deletion_grace_days":14}`, false},
 }
 
 type projectSettingsCase struct {

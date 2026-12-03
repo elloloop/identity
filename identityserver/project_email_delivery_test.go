@@ -29,7 +29,7 @@ type emailPolicyProjects struct{ defaultID string }
 func (p emailPolicyProjects) ActiveProjectByID(_ context.Context, id string) (*service.AdminProject, error) {
 	switch id {
 	case p.defaultID:
-		return &service.AdminProject{ID: id}, nil
+		return &service.AdminProject{ID: id, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}}, nil
 	case restrictedEmailProject:
 		return &service.AdminProject{ID: id, EmailDelivery: service.ProjectEmailDeliveryConfig{Disabled: true}}, nil
 	default:

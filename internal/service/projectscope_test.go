@@ -26,7 +26,7 @@ func TestScopedRepository(t *testing.T) {
 		ctx  context.Context
 		want string
 	}{
-		"request scope wins":       {WithProjectScope(context.Background(), &ProjectScope{ProjectID: "p-request"}), "p-request"},
+		"request scope wins":       {WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p-request"}), "p-request"},
 		"no scope → default":       {context.Background(), "default"},
 		"blank scope id → default": {WithProjectScope(context.Background(), &ProjectScope{}), "default"},
 	} {

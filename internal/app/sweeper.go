@@ -126,10 +126,12 @@ type sweeper struct {
 	// deviceRetentionDays bounds how long an attested device is kept after
 	// its LAST USE. 0 (or negative) disables the step.
 	deviceRetentionDays int
-	// anonymousRetentionDays bounds how long an anonymous user is kept after
-	// its last activity. Its own window, for the same reason the device one
-	// is: an anonymous user row has no expires_at_ms to be slack past.
-	anonymousRetentionDays int
+	// anonymousProjects lists, for each tick, every project the anonymous
+	// retention sweep covers with the window that project keeps its
+	// anonymous users for (configureAnonymousRetentionSweep). Its own window,
+	// for the same reason the device one is: an anonymous user row has no
+	// expires_at_ms to be slack past. Nil disables the step.
+	anonymousProjects func(context.Context) ([]anonymousRetentionProject, error)
 
 	// now is the time source; tests override it. nil means time.Now.
 	now func() time.Time
@@ -146,7 +148,7 @@ type sweeper struct {
 // sweeping is disabled (interval <= 0); the caller must handle the
 // nil case. purger may be nil to disable the account-deletion sweep.
 // auditRetentionDays <= 0 disables the audit-retention step.
-func newSweeper(repo service.Repository, purger accountPurger, intervalSec, batch, graceSec, auditRetentionDays, deviceRetentionDays, anonymousRetentionDays int, logger *zap.Logger) *sweeper {
+func newSweeper(repo service.Repository, purger accountPurger, intervalSec, batch, graceSec, auditRetentionDays, deviceRetentionDays int, logger *zap.Logger) *sweeper {
 	if intervalSec <= 0 {
 		return nil
 	}
@@ -161,16 +163,15 @@ func newSweeper(repo service.Repository, purger accountPurger, intervalSec, batc
 	}
 	initSweeperMetrics()
 	return &sweeper{
-		repo:                   repo,
-		purger:                 purger,
-		logger:                 logger,
-		interval:               time.Duration(intervalSec) * time.Second,
-		batch:                  batch,
-		grace:                  time.Duration(graceSec) * time.Second,
-		auditRetentionDays:     auditRetentionDays,
-		deviceRetentionDays:    deviceRetentionDays,
-		anonymousRetentionDays: anonymousRetentionDays,
-		skipLogged:             make(map[string]bool, 5),
+		repo:                repo,
+		purger:              purger,
+		logger:              logger,
+		interval:            time.Duration(intervalSec) * time.Second,
+		batch:               batch,
+		grace:               time.Duration(graceSec) * time.Second,
+		auditRetentionDays:  auditRetentionDays,
+		deviceRetentionDays: deviceRetentionDays,
+		skipLogged:          make(map[string]bool, 5),
 	}
 }
 
@@ -231,30 +232,37 @@ func (s *sweeper) runOnce(ctx context.Context) {
 	}
 }
 
-// sweepAnonymousRetention deletes anonymous users whose LAST ACTIVITY
-// predates the retention window (now - anonymousRetentionDays). Like the
-// device sweep it does NOT ride the shared expiry cutoff: that cutoff is
+// sweepAnonymousRetention deletes, project by project, anonymous users whose
+// LAST ACTIVITY predates that project's retention window. Like the device
+// sweep it does NOT ride the shared expiry cutoff: that cutoff is
 // `now - grace` (default 60s) applied to a row's own expires_at_ms, and an
 // anonymous user row has no expiry. Sharing it would delete every anonymous
 // account about a minute after its last refresh — and since a refresh token
 // is an anonymous account's ONLY credential, the session would be
-// unrecoverable. No-op when retention is disabled (<= 0).
+// unrecoverable. A project whose window is 0 keeps its anonymous users
+// forever.
 //
-// SCOPE: like every sweep here, this runs against the repo bound to the
-// boot-default project, so it reaps only that project's rows. In a
-// control-plane deployment, anonymous users in OTHER projects are never
-// reaped — and unlike the other tables, these rows are minted by an
-// unauthenticated endpoint. Until a per-project sweep loop exists (rebinding
-// via WithProject), a multi-project deployment should keep anonymous
-// sign-in to the default project or reap those rows itself. ADR-0013
-// records this in its Consequences and "Not shipped" list, and the
-// docs-site Retention section and UPGRADE.md state it for operators.
+// Each project is swept on a repository bound to it, with the window its own
+// config chose within the host's range, so a project never has its users
+// reaped under another's window. A project whose sweep fails is reported and
+// the others are still swept.
 func (s *sweeper) sweepAnonymousRetention(ctx context.Context, now time.Time) {
-	if s.anonymousRetentionDays <= 0 {
+	if s.anonymousProjects == nil {
 		return
 	}
-	cutoffMs := now.Add(-time.Duration(s.anonymousRetentionDays) * auditRetentionDay).UnixMilli()
-	if err := s.repo.DeleteStaleAnonymousUsers(ctx, cutoffMs, s.batch); err != nil {
+	projects, err := s.anonymousProjects(ctx)
+	if err != nil {
+		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
+		s.logger.Warn("sweeper_anonymous_retention_projects_failed", zap.Error(err))
+	}
+	for _, project := range projects {
+		s.sweepAnonymousRetentionOf(ctx, now, project)
+	}
+}
+
+func (s *sweeper) sweepAnonymousRetentionOf(ctx context.Context, now time.Time, project anonymousRetentionProject) {
+	cutoffMs := now.Add(-time.Duration(project.days) * auditRetentionDay).UnixMilli()
+	if err := project.repo.DeleteStaleAnonymousUsers(ctx, cutoffMs, s.batch); err != nil {
 		if errors.Is(err, service.ErrSweepNotImplemented) {
 			s.logSkipOnce(anonymousRetentionLabel)
 			return
@@ -262,8 +270,9 @@ func (s *sweeper) sweepAnonymousRetention(ctx context.Context, now time.Time) {
 		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
 		s.logger.Warn(
 			"sweeper_anonymous_retention_failed",
+			zap.String("project_id", project.id),
 			zap.Int64("cutoff_ms", cutoffMs),
-			zap.Int("retention_days", s.anonymousRetentionDays),
+			zap.Int("retention_days", project.days),
 			zap.Error(err),
 		)
 		return

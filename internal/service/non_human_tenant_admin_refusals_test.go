@@ -28,7 +28,8 @@ func nonHumanAdminScope(project string, access ProjectAccessConfig) context.Cont
 		access.Mode = AccessModeOpen
 	}
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: project, Access: access,
+		EmailDelivery: testHostMail,
+		ProjectID:     project, Access: access,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
 	})
 }

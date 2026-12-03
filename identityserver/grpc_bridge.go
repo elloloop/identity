@@ -63,6 +63,7 @@ type grpcBridge struct {
 	reauthenticationLimits map[string]middleware.PathLimit
 	trustedProxies         []*net.IPNet
 	projectResolver        service.ProjectResolver
+	defaultProjectID       string
 	logger                 *zap.Logger
 	trust                  grpcTrust
 }
@@ -147,6 +148,7 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		directoryLimits:        directoryLimits,
 		trustedProxies:         built.TrustedProxies,
 		projectResolver:        built.ProjectResolver,
+		defaultProjectID:       built.DefaultProjectID,
 		logger:                 logger,
 		trust:                  trust,
 	}
@@ -159,10 +161,14 @@ const retryAfterMetadataKey = "retry-after"
 
 // throttle charges the calling client IP against limit. Over quota it
 // answers RESOURCE_EXHAUSTED with the limit's window in retry-after
-// metadata, before the RPC runs.
+// metadata, before the RPC runs. The host-wide ceiling is charged first and
+// needs no project, so an address over it is refused before the project its
+// x-project-key names is looked up: only a caller still within its ceiling
+// can cost a lookup.
 func (b *grpcBridge) throttle(ctx context.Context, limit middleware.PathLimit) error {
 	clientIP := b.clientIP(ctx)
-	if limit.Allow(clientIP, time.Now()) {
+	now := time.Now()
+	if limit.AllowHostWide(clientIP, now) && limit.AllowProject(b.throttleScope(ctx), clientIP, now) {
 		return nil
 	}
 	if err := grpc.SetHeader(ctx, metadata.Pairs(retryAfterMetadataKey, strconv.Itoa(limit.RetryAfterSeconds()))); err != nil {
@@ -175,6 +181,24 @@ func (b *grpcBridge) throttle(ctx context.Context, limit middleware.PathLimit) e
 		zap.String("client_ip", clientIP),
 	)
 	return status.Error(codes.ResourceExhausted, "rate limit exceeded")
+}
+
+// throttleScope is the project a call is charged to, so each project's calls
+// spend that project's budget as over HTTP: the scope the call already
+// carries, else the one its x-project-key names, else the default project,
+// which is where HTTP pins a request that names none. A key that does not
+// resolve is charged to the default project's budget too; the call is refused
+// later where the project matters.
+func (b *grpcBridge) throttleScope(ctx context.Context) *service.ProjectScope {
+	if scope := service.ProjectScopeFromContext(ctx); scope != nil {
+		return scope
+	}
+	if key := incomingMetadata(ctx)(middleware.ProjectKeyHeader); key != "" && b.projectResolver != nil {
+		if project, err := b.projectResolver.ResolveByCredential(ctx, key); err == nil && project != nil {
+			return project.Scope()
+		}
+	}
+	return &service.ProjectScope{ProjectID: b.defaultProjectID}
 }
 
 // throttleTenantOperator charges a call to procedure, one of

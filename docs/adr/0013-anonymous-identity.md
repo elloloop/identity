@@ -178,13 +178,11 @@ empty rather than absent-because-unverified.
   the pre-0028 schema — they share the empty email the restored total index
   forbids more than one of — and they hold no credential to sign back in with,
   so the deletion is the honest outcome rather than a half-applied rollback.
-- **The retention sweep covers the boot-default project only.** It runs
-  against the repository bound at startup, so a control-plane deployment that
-  enables anonymous sign-in on other projects accumulates one permanent row
-  per app install there, forever, from an unauthenticated endpoint. The
-  attested-device sweep (ADR-0012) has the same limitation. A per-project
-  sweep loop rebinding via `WithProject` is the fix; until it ships, such a
-  deployment must reap those rows itself.
+- **The retention sweep covers every project.** It rebinds the repository to
+  each project in turn and reaps under that project's own window
+  (`retention.anonymous_days`, within the host's range), which closes the gap
+  that once left other projects' rows to accumulate forever. The attested-device
+  sweep (ADR-0012) still covers the boot-default project only.
 - **Age gating.** An anonymous account structurally never has a date of
   birth, so two rules follow. The password upgrade is REFUSED on a
   deployment with `AGEGATE_ENABLED` + `REQUIRE_DOB` — its request cannot
@@ -204,7 +202,6 @@ empty rather than absent-because-unverified.
   JIT login paths already perform; parity is with each arm's identified
   counterpart.)
 - **Not shipped:** a `date_of_birth_ms` field on the password upgrade (which
-  would let age-gated deployments admit it), a per-project retention override (the sweep scope above is
-  why one would be misleading), a per-project sweep loop, anonymous-to-anonymous
+  would let age-gated deployments admit it), anonymous-to-anonymous
   merge, passkey and phone as upgrade credentials, and a per-project cap on
   live anonymous accounts. Each is additive; none changes the shape above.

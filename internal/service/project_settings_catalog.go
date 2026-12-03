@@ -396,7 +396,11 @@ var projectSectionDescriptions = map[string]string{
 	"anonymous":            "Whether the project gives out anonymous sessions.",
 	"jurisdictions":        "The ages at which an account counts as a child, a teen or an adult, per market.",
 	"accounts":             "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
-	"tenants":              "Whether users may create tenants of their own.",
+	"tenants":              "Whether users may create tenants of their own, and how many one user may create. Never more than the host allows.",
+	"rate_limits":          "How many requests one client address may make to each sign-in and account surface of this project. Counted per project, and never more than the host allows.",
+	"invitations":          "How many tenant invitations the project sends, and how soon one address may be invited again. Never more than the host allows.",
+	"managed_help":         "How many help-request notices the project's managed accounts may cause. Never more than the host allows.",
+	"retention":            "How long the project keeps what it holds about its people, within the range the host allows.",
 	"recovery_emails":      "The extra email addresses an account may keep for recovery.",
 	"phone":                "How the project verifies phone numbers.",
 	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
@@ -436,7 +440,30 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
 		},
 		"email_delivery.disabled": {
-			description: "Stops the project sending any email. Every flow that would send one is refused.",
+			description: "Stops the project sending any email, whatever its source. Every flow that would send one is refused.",
+		},
+		"email_delivery.source": {
+			description:   "Where the project's email is sent through. project: the project's own SMTP server (email_delivery.smtp), whose host, port and from address are required, and whose password is a write-only secret. host_default: the server's own mail relay, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: every send is refused. A project never uses the server's relay unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"email_delivery.smtp.host": {
+			description: "The DNS name or IP address of the project's own SMTP server, with no scheme, port, path or credentials. The server resolves it when it connects and refuses an address on a private network (loopback, link-local, metadata) unless the operator allows the range with GATEWAY_OUTBOUND_ALLOW_CIDRS. Read with source project, which needs it.",
+		},
+		"email_delivery.smtp.port": {
+			description: "The port of the project's own SMTP server: 25, 465 (implicit TLS), 587 or 2525. Read with source project, which needs it.",
+		},
+		"email_delivery.smtp.username": {
+			description: "The login name of the project's own SMTP server. Empty sends without logging in. A login name needs its password, a write-only secret. Read with source project.",
+			maxLength:   maxSMTPUsernameLen,
+		},
+		"email_delivery.smtp.tls_mode": {
+			description:   "How the connection to the project's own SMTP server is secured: starttls upgrades it (the default), implicit wraps it in TLS from the start and is for port 465. There is no unencrypted mode. Read with source project.",
+			allowedValues: smtpTLSModes,
+			defaultJSON:   `"` + SMTPTLSModeStartTLS + `"`,
+		},
+		"email_delivery.smtp.from": {
+			description: "The address the project's email is sent from, such as no-reply@example.com. Read with source project, which needs it.",
 		},
 		"idv.required": {
 			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",
@@ -680,6 +707,117 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 
 		"tenants.self_service": {
 			description: "Lets a signed-in user create a tenant they own.",
+		},
+
+		"rate_limits.login_per_ip": {
+			description: "The most requests one client address may make in the host's window for sign-in attempts, passkey and provider sign-in, second-factor checks, and merging accounts. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.signup_per_ip": {
+			description: "The most requests one client address may make in the host's window for sign-up, anonymous sign-in, and creating tenants, projects, managed children and non-human identities. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.reset_per_ip": {
+			description: "The most requests one client address may make in the host's window for password reset requests. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.verify_per_ip": {
+			description: "The most requests one client address may make in the host's window for email verification requests and invitation lookups. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.passwordless_per_ip": {
+			description: "The most requests one client address may make in the host's window for emailed sign-in codes and links, recovery email codes, and admin help requests. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.phone_per_ip": {
+			description: "The most requests one client address may make in the host's window for phone verification codes. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.assurance_per_ip": {
+			description: "The most requests one client address may make in the host's window for client attestation challenges and tokens. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.idv_per_ip": {
+			description: "The most requests one client address may make in the host's window for identity verification sessions. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.invitation_per_ip": {
+			description: "The most requests one client address may make in the host's window for tenant invitations and managed-address checks. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"rate_limits.username_taken_per_ip": {
+			description: "The most times one client address may be told that a username is taken in the host's window. Counted per project. 0 selects the host's limit; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxProjectRateLimitPerIP),
+		},
+		"tenants.max_per_user": {
+			description: "The most tenants one user may create in each window. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxSelfServiceTenantsMaxPerUser),
+		},
+		"tenants.window_seconds": {
+			description: "The window, in seconds, tenants.max_per_user counts over. 0 selects the host's window; a value must not be shorter.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxSelfServiceTenantsWindowSeconds),
+		},
+		"invitations.max_per_tenant": {
+			description: "The most invitations one tenant may send in each window. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxTenantInvitationMaxPerTenant),
+		},
+		"invitations.max_per_inviter": {
+			description: "The most invitations one user may send from all their tenants together in each window. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxTenantInvitationMaxPerInviter),
+		},
+		"invitations.max_per_recipient": {
+			description: "The most invitations one tenant may send one address in each window. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxTenantInvitationMaxPerRecipient),
+		},
+		"invitations.window_seconds": {
+			description: "The window, in seconds, the invitation caps count over. 0 selects the host's window; a value must not be shorter.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxTenantInvitationWindowSeconds),
+		},
+		"invitations.resend_cooldown_seconds": {
+			description: "How long, in seconds, a tenant waits before inviting the same address again. 0 selects the host's wait; a value must not be shorter.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxTenantInvitationResendCooldownSeconds),
+		},
+		"managed_help.max_per_tenant": {
+			description: "The most help-request notices one tenant's owners and admins are sent in a day. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxManagedHelpMaxPerTenant),
+		},
+		"managed_help.max_per_source": {
+			description: "The most notices one client address may cause for one tenant in a day. 0 selects the host's value; a value must not exceed it.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxManagedHelpMaxPerSource),
+		},
+		"retention.account_deletion_grace_days": {
+			description: "How many days an account its owner asked to delete is kept, and can be restored, before it is purged. 0 selects the host's value; a value must lie within the range the host allows.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxAccountDeletionGraceDays),
+		},
+		"retention.anonymous_days": {
+			description: "How many days an anonymous user is kept after its last activity. 0 selects the host's value; a value must lie within the range the host allows, which starts above the refresh-token lifetime.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxAnonymousRetentionDays),
+		},
+		"retention.export_max_audit_events": {
+			description: "The most audit events a data export of one of the project's users includes. 0 selects the host's value; a value must lie within the range the host allows.",
+			minimum:     bound(0),
+			maximum:     bound(config.MaxExportMaxAuditEvents),
 		},
 
 		"recovery_emails.enabled": {

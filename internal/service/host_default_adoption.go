@@ -62,6 +62,10 @@ type HostDefaults struct {
 	// (GATEWAY_IDV_REQUIRED), which every project was held to before the
 	// requirement became each project's own.
 	IDVRequired bool
+	// Email: the host has a mail relay that delivers (GATEWAY_SMTP_*, or a
+	// transport an embedder supplied), which every project sent through before
+	// email became each project's own.
+	Email bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

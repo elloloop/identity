@@ -14,6 +14,22 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Other",
 	},
 	{
+		Name:        "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX",
+		Value:       func(c *Config) any { return c.AccountDeletionGraceDaysMax },
+		Type:        SettingTypeInteger,
+		Default:     "0",
+		Description: "is the most days of deletion grace a project may choose for itself, at most 36500; 0 selects the larger of 3650 and , so the window already in force never falls outside the range.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN",
+		Value:       func(c *Config) any { return c.AccountDeletionGraceDaysMin },
+		Type:        SettingTypeInteger,
+		Default:     "1",
+		Description: "is the fewest days of deletion grace a project may choose for itself (retention.account_deletion_grace_days), default 1; the host answers for the law it is subject to, and a project chooses within the range from this to .",
+		Category:    "Other",
+	},
+	{
 		Name:        "GATEWAY_ACCOUNT_MERGE_ENABLED",
 		Value:       func(c *Config) any { return c.AccountMergeEnabled },
 		Type:        SettingTypeBoolean,
@@ -98,6 +114,22 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeInteger,
 		Default:     "30",
 		Description: "bounds how long an anonymous user is kept after its LAST ACTIVITY; when left unset it is raised automatically to outlive the refresh-token lifetime, and the adjustment is logged once at boot as anonymous_retention_raised.",
+		Category:    "Anonymous identity",
+	},
+	{
+		Name:        "GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX",
+		Value:       func(c *Config) any { return c.AnonymousRetentionDaysMax },
+		Type:        SettingTypeInteger,
+		Default:     "0",
+		Description: "is the most days a project may choose to keep its own anonymous users; 0 selects 10000, the most the sweep can compute a cutoff for.",
+		Category:    "Anonymous identity",
+	},
+	{
+		Name:        "GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN",
+		Value:       func(c *Config) any { return c.AnonymousRetentionDaysMin },
+		Type:        SettingTypeInteger,
+		Default:     "1",
+		Description: "is the fewest days a project may choose to keep its own anonymous users (retention.anonymous_days), default 1; a project's window must still outlive the refresh-token lifetime, so the floor is the larger of this and that lifetime in days plus one.",
 		Category:    "Anonymous identity",
 	},
 	{
@@ -563,6 +595,15 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
+		Name:        "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.EmailOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host's mail relay for their project in the console (email_delivery.source \"host_default\").",
+		Category:    "Email & branding",
+	},
+	{
 		Name:        "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
 		Value:       func(c *Config) any { return c.EmailSendCooldownSeconds },
 		Type:        SettingTypeInteger,
@@ -584,6 +625,22 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeInteger,
 		Default:     "1000",
 		Description: "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX",
+		Value:       func(c *Config) any { return c.ExportMaxAuditEventsMax },
+		Type:        SettingTypeInteger,
+		Default:     "0",
+		Description: "is the most audit events a project may choose for its own users' data exports to include, which bounds the audit scan one export can make, at most 100000; 0 selects the larger of 10000 and .",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN",
+		Value:       func(c *Config) any { return c.ExportMaxAuditEventsMin },
+		Type:        SettingTypeInteger,
+		Default:     "1",
+		Description: "is the fewest audit events a project may choose for its own users' data exports to include (retention.export_max_audit_events), default 1.",
 		Category:    "Other",
 	},
 	{
@@ -1438,6 +1495,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Rate limiting",
 	},
 	{
+		Name:        "GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR",
+		Value:       func(c *Config) any { return c.RateLimitHostWideFactor },
+		Type:        SettingTypeInteger,
+		Default:     "4",
+		Description: "sizes the host-wide per-address ceiling kept beside each project's own bucket: one address is allowed this many times a limit's per-project quota per window across all projects together, so splitting its requests across projects cannot multiply what the host sends or hashes for it.",
+		Category:    "Rate limiting",
+	},
+	{
 		Name:        "GATEWAY_RATE_LIMIT_IDV_PER_IP",
 		Value:       func(c *Config) any { return c.RateLimitIDVPerIP },
 		Type:        SettingTypeInteger,
@@ -2151,6 +2216,8 @@ var serverSettingSpecs = []serverSettingSpec{
 // one, such as a settings description. Only Load reads the environment.
 const (
 	EnvAccountDeletionGraceDays                          = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS"
+	EnvAccountDeletionGraceDaysMax                       = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX"
+	EnvAccountDeletionGraceDaysMin                       = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN"
 	EnvAccountMergeEnabled                               = "GATEWAY_ACCOUNT_MERGE_ENABLED"
 	EnvAccountMergeReauthMaxAgeSeconds                   = "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS"
 	EnvAdminApiSecret                                    = "GATEWAY_ADMIN_API_SECRET"
@@ -2162,6 +2229,8 @@ const (
 	EnvAnonymousEnabled                                  = "GATEWAY_ANONYMOUS_ENABLED"
 	EnvAnonymousRequireAssurance                         = "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE"
 	EnvAnonymousRetentionDays                            = "GATEWAY_ANONYMOUS_RETENTION_DAYS"
+	EnvAnonymousRetentionDaysMax                         = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX"
+	EnvAnonymousRetentionDaysMin                         = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN"
 	EnvAppBaseUrl                                        = "GATEWAY_APP_BASE_URL"
 	EnvAssuranceAllowProjectOnly                         = "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY"
 	EnvAssuranceAndroidCertSha256Digests                 = "GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS"
@@ -2222,9 +2291,12 @@ const (
 	EnvEmailBrandSupportEmail                            = "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"
 	EnvEmailLinkBaseUrl                                  = "GATEWAY_EMAIL_LINK_BASE_URL"
 	EnvEmailListUnsubscribe                              = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
+	EnvEmailOwnersMayChooseHostDefault                   = "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
 	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
 	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
+	EnvExportMaxAuditEventsMax                           = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX"
+	EnvExportMaxAuditEventsMin                           = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN"
 	EnvGuardianStepupAllowNoPassword                     = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
 	EnvHttpMaxBodyBytes                                  = "GATEWAY_HTTP_MAX_BODY_BYTES"
 	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
@@ -2336,6 +2408,7 @@ const (
 	EnvRateLimitBootstrapPerIp                           = "GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP"
 	EnvRateLimitDirectoryPerIp                           = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
 	EnvRateLimitDomainPerIp                              = "GATEWAY_RATE_LIMIT_DOMAIN_PER_IP"
+	EnvRateLimitHostWideFactor                           = "GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR"
 	EnvRateLimitIdvPerIp                                 = "GATEWAY_RATE_LIMIT_IDV_PER_IP"
 	EnvRateLimitInvitationPerIp                          = "GATEWAY_RATE_LIMIT_INVITATION_PER_IP"
 	EnvRateLimitLoginPerIp                               = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"

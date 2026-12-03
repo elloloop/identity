@@ -23,11 +23,11 @@ func TestProjectDOBPolicy_DefaultExplicitAndIsolation(t *testing.T) {
 			ctx := context.Background()
 			switch mode {
 			case "explicit":
-				ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: projectID})
+				ctx = WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: projectID})
 			case "ordinary":
-				ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: "ordinary"})
+				ctx = WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: "ordinary"})
 			case "invalid":
-				ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: "absent"})
+				ctx = WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: "absent"})
 			case "unavailable":
 				projects.err = ErrServiceUnavailable
 			case "disabled":
@@ -72,7 +72,7 @@ func TestProjectDOBPolicy_RefreshAndCompletionRemainScoped(t *testing.T) {
 	require.Empty(t, access)
 	require.Empty(t, refresh)
 	ticket := dobTicketFrom(t, err)
-	_, err = svc.SubmitDateOfBirth(WithProjectScope(ctx, &ProjectScope{ProjectID: "other"}), ticket, new(int64(0)), "", "")
+	_, err = svc.SubmitDateOfBirth(WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"}), ticket, new(int64(0)), "", "")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	user, err := repo.FindUserByEmail(ctx, "refresh-dob@example.com")
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestProjectDOBPolicy_OneReadPerCallAndNoCrossProjectReuse(t *testing.T) {
 	_, err = svc.activeProjectPolicyContext(scoped)
 	require.NoError(t, err)
 	require.Equal(t, 5, projects.calls)
-	_, err = svc.activeProjectPolicyContext(WithProjectScope(scoped, &ProjectScope{ProjectID: "other"}))
+	_, err = svc.activeProjectPolicyContext(WithProjectScope(scoped, &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"}))
 	require.NoError(t, err)
 	require.Equal(t, 6, projects.calls)
 	_, err = svc.activeProjectPolicyContext(ctx)

@@ -48,9 +48,10 @@ func newSelfServiceFixture(cfg *config.Config) *selfServiceFixture {
 // as given.
 func withTenantsProject(selfService bool) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: ssProject,
-		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
-		Tenants:   ProjectTenantsConfig{SelfService: selfService},
+		EmailDelivery: testHostMail,
+		ProjectID:     ssProject,
+		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
+		Tenants:       ProjectTenantsConfig{SelfService: selfService},
 	})
 }
 
@@ -91,7 +92,8 @@ func TestCreateTenant_ResolvesCallerInRequestProject(t *testing.T) {
 	f := newSelfServiceFixture(&config.Config{})
 	f.users.set("proj-2", &User{ID: "user-p2", Email: "p2@example.test", Status: StatusActive, EmailVerified: true})
 	inProj2 := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "proj-2", Tenants: ProjectTenantsConfig{SelfService: true},
+		EmailDelivery: testHostMail,
+		ProjectID:     "proj-2", Tenants: ProjectTenantsConfig{SelfService: true},
 	})
 
 	out, err := f.svc.CreateTenant(inProj2, "user-p2", "Acme", "", "")
@@ -607,6 +609,7 @@ func TestListMyTenants_RecoverySessionListsNoDomainMembership(t *testing.T) {
 	}
 
 	recoverySignIn := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:  testHostMail,
 		ProjectID:      ssProject,
 		Access:         ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},

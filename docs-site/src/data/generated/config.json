@@ -9,6 +9,24 @@
     "anchor": "other"
   },
   {
+    "name": "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX",
+    "type": "integer",
+    "default": "0",
+    "required": false,
+    "description": "is the most days of deletion grace a project may choose for itself, at most 36500; 0 selects the larger of 3650 and , so the window already in force never falls outside the range.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN",
+    "type": "integer",
+    "default": "1",
+    "required": false,
+    "description": "is the fewest days of deletion grace a project may choose for itself (retention.account_deletion_grace_days), default 1; the host answers for the law it is subject to, and a project chooses within the range from this to .",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_ACCOUNT_MERGE_ENABLED",
     "type": "boolean",
     "default": "false",
@@ -104,6 +122,24 @@
     "default": "30",
     "required": false,
     "description": "bounds how long an anonymous user is kept after its LAST ACTIVITY; when left unset it is raised automatically to outlive the refresh-token lifetime, and the adjustment is logged once at boot as anonymous_retention_raised.",
+    "category": "Anonymous identity",
+    "anchor": "anonymous-identity"
+  },
+  {
+    "name": "GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX",
+    "type": "integer",
+    "default": "0",
+    "required": false,
+    "description": "is the most days a project may choose to keep its own anonymous users; 0 selects 10000, the most the sweep can compute a cutoff for.",
+    "category": "Anonymous identity",
+    "anchor": "anonymous-identity"
+  },
+  {
+    "name": "GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN",
+    "type": "integer",
+    "default": "1",
+    "required": false,
+    "description": "is the fewest days a project may choose to keep its own anonymous users (retention.anonymous_days), default 1; a project's window must still outlive the refresh-token lifetime, so the floor is the larger of this and that lifetime in days plus one.",
     "category": "Anonymous identity",
     "anchor": "anonymous-identity"
   },
@@ -648,6 +684,15 @@
     "anchor": "email-and-branding"
   },
   {
+    "name": "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins choose the host's mail relay for their project in the console (email_delivery.source \"host_default\").",
+    "category": "Email \u0026 branding",
+    "anchor": "email-and-branding"
+  },
+  {
     "name": "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
     "type": "integer",
     "default": "60",
@@ -671,6 +716,24 @@
     "default": "1000",
     "required": false,
     "description": "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX",
+    "type": "integer",
+    "default": "0",
+    "required": false,
+    "description": "is the most audit events a project may choose for its own users' data exports to include, which bounds the audit scan one export can make, at most 100000; 0 selects the larger of 10000 and .",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN",
+    "type": "integer",
+    "default": "1",
+    "required": false,
+    "description": "is the fewest audit events a project may choose for its own users' data exports to include (retention.export_max_audit_events), default 1.",
     "category": "Other",
     "anchor": "other"
   },
@@ -1670,6 +1733,15 @@
     "default": "20",
     "required": false,
     "description": "is the per-IP cap per window on CreateDomain and VerifyDomain together, where a verification looks up a DNS name the caller chose.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
+    "name": "GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR",
+    "type": "integer",
+    "default": "4",
+    "required": false,
+    "description": "sizes the host-wide per-address ceiling kept beside each project's own bucket: one address is allowed this many times a limit's per-project quota per window across all projects together, so splitting its requests across projects cannot multiply what the host sends or hashes for it.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },

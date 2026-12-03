@@ -2,10 +2,15 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,7 +36,12 @@ import (
 //     settings never carry it; AdminListProjectSecrets and ListProjectSecrets
 //     report only whether it is set and when it last was;
 //   - delivery code opens it through ProjectSecretVault.Open, which fails
-//     closed.
+//     closed;
+//   - a secret that is sent to a destination stored beside it (an SMTP host,
+//     a webhook URL, an endpoint) declares that destination in BoundTo. The
+//     destination is sealed with the value and checked when it is opened, and
+//     a config write cannot move it while the secret is stored, so changing
+//     where a secret goes never sends the old secret there.
 
 // rpcSetProjectSecret is the RPC the catalog names for a secret declared in
 // projectSecretDefs.
@@ -50,6 +60,9 @@ const (
 	// ProjectSecretWhatsAppAccessToken is the WhatsApp Business Cloud API
 	// token of the project's own sender (phone.whatsapp.phone_number_id).
 	ProjectSecretWhatsAppAccessToken = "phone.whatsapp.access_token"
+	// ProjectSecretSMTPPassword is the login password of the project's own
+	// SMTP server (email_delivery.smtp.username).
+	ProjectSecretSMTPPassword = "email_delivery.smtp.password"
 )
 
 // ProjectSecretDef declares one secret a project can hold.
@@ -63,6 +76,27 @@ type ProjectSecretDef struct {
 	// nothing beyond the generic bounds. Its errors must never quote the
 	// value.
 	validate func(value string) error
+	// BoundTo are the settings that say where the secret is sent: the
+	// destination it was entered for. A secret is sealed with their values
+	// and opens only while they are unchanged (ProjectSecretVault.Open); a
+	// config write that changes one while the secret is stored and in use is
+	// refused (refuseBoundSecretChanges). Declare every setting that picks
+	// the host, address or account the secret authenticates to; nil for a
+	// secret that goes to one fixed place the project cannot choose.
+	BoundTo []SecretBinding
+	// usedBy says whether a config uses the secret, that is, would send it
+	// to the destination BoundTo names; nil means always. A destination can
+	// be edited freely while nothing sends the secret there.
+	usedBy func(ProjectConfig) bool
+}
+
+// SecretBinding is one setting a secret is bound to.
+type SecretBinding struct {
+	// Path is the setting's dotted path in config_json.
+	Path string
+	// Default is what the setting means when it is unset, so writing the
+	// default out is not a change.
+	Default string
 }
 
 // Section is the top-level section of the project's config the secret
@@ -85,6 +119,25 @@ var projectSecretDefs = []ProjectSecretDef{
 			"SetProjectSecret, under the name " + ProjectSecretWhatsAppAccessToken + ". Needed once phone.whatsapp.phone_number_id is set.",
 		validate: validateNoWhitespace,
 	},
+	{
+		Name: ProjectSecretSMTPPassword,
+		Description: "The password the project's own SMTP server logs in with, for email_delivery.smtp.username. Write-only, set with " +
+			"AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " + ProjectSecretSMTPPassword + ". " +
+			"Needed once email_delivery.smtp.username is set. It is entered after the server it is for and kept for that host, port, TLS mode and " +
+			"login name: changing any of them while the password is stored is refused, and the old password never opens for the new one, so clear it, " +
+			"change them, and enter it again.",
+		validate: validateNoControlCharacters,
+		// The password authenticates to one server as one user over one kind of
+		// connection: another host, port or security mode, or another login,
+		// is another destination, however it is reached.
+		BoundTo: []SecretBinding{
+			{Path: "email_delivery.smtp.host"},
+			{Path: "email_delivery.smtp.port"},
+			{Path: "email_delivery.smtp.tls_mode", Default: SMTPTLSModeStartTLS},
+			{Path: "email_delivery.smtp.username"},
+		},
+		usedBy: func(c ProjectConfig) bool { return c.EmailDelivery.source() == IntegrationSourceProject },
+	},
 }
 
 // validateNoWhitespace holds a bearer token to a value with no spaces or line
@@ -92,6 +145,16 @@ var projectSecretDefs = []ProjectSecretDef{
 func validateNoWhitespace(value string) error {
 	if strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return errors.New("must have no spaces, line breaks or control characters")
+	}
+	return nil
+}
+
+// validateNoControlCharacters holds a secret that may contain spaces, such as
+// a password, to printable text: a line break or control character would
+// corrupt the protocol it is sent in.
+func validateNoControlCharacters(value string) error {
+	if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return errors.New("must have no line breaks or control characters")
 	}
 	return nil
 }
@@ -142,6 +205,9 @@ type sealedProjectSecret struct {
 	Name      string `json:"n"`
 	Value     string `json:"v"`
 	SetAtMs   int64  `json:"t"`
+	// Binding is the digest of the destination the secret was entered for
+	// (ProjectSecretDef.BoundTo); empty for a secret bound to none.
+	Binding string `json:"b,omitempty"`
 }
 
 // ProjectSecretVault seals and opens per-project secrets with
@@ -158,36 +224,53 @@ func NewProjectSecretVault(key []byte) *ProjectSecretVault {
 	return &ProjectSecretVault{key: key}
 }
 
-func (v *ProjectSecretVault) seal(projectID string, def ProjectSecretDef, value string, now time.Time) (string, error) {
+// seal encrypts value for projectID and def, bound to the destination binding
+// digests (bindingDigest).
+func (v *ProjectSecretVault) seal(projectID string, def ProjectSecretDef, value, binding string, now time.Time) (string, error) {
 	if v == nil || len(v.key) == 0 {
 		return "", ErrProjectSecretsKeyMissing
 	}
-	payload, err := json.Marshal(sealedProjectSecret{ProjectID: projectID, Name: def.Name, Value: value, SetAtMs: now.UnixMilli()})
+	payload, err := json.Marshal(sealedProjectSecret{ProjectID: projectID, Name: def.Name, Value: value, SetAtMs: now.UnixMilli(), Binding: binding})
 	if err != nil {
 		return "", fmt.Errorf("project secret: %w", err)
 	}
 	return secretcrypto.Encrypt(string(payload), v.key)
 }
 
-// open returns the secret ciphertext holds and when it was set. It is
-// ErrProjectSecretUnavailable for a ciphertext that is empty, does not
-// decrypt, or was written for another project or name.
-func (v *ProjectSecretVault) open(projectID string, def ProjectSecretDef, ciphertext string) (value string, setAtMs int64, err error) {
+// openSealed decrypts ciphertext and checks it was written for projectID and
+// def. It is ErrProjectSecretUnavailable for one that is empty, does not
+// decrypt, or was written for another project or name. It does not check the
+// destination: only a delivery that is about to send needs that (open).
+func (v *ProjectSecretVault) openSealed(projectID string, def ProjectSecretDef, ciphertext string) (sealedProjectSecret, error) {
 	if ciphertext == "" {
-		return "", 0, ErrProjectSecretUnavailable
+		return sealedProjectSecret{}, ErrProjectSecretUnavailable
 	}
 	if v == nil || len(v.key) == 0 {
-		return "", 0, ErrProjectSecretsKeyMissing
+		return sealedProjectSecret{}, ErrProjectSecretsKeyMissing
 	}
 	plain, err := secretcrypto.Decrypt(ciphertext, v.key)
 	if err != nil {
-		return "", 0, ErrProjectSecretUnavailable
+		return sealedProjectSecret{}, ErrProjectSecretUnavailable
 	}
 	var sealed sealedProjectSecret
 	if json.Unmarshal([]byte(plain), &sealed) != nil || sealed.ProjectID != projectID || sealed.Name != def.Name || sealed.Value == "" {
-		return "", 0, ErrProjectSecretUnavailable
+		return sealedProjectSecret{}, ErrProjectSecretUnavailable
 	}
-	return sealed.Value, sealed.SetAtMs, nil
+	return sealed, nil
+}
+
+// open returns the secret ciphertext holds, for a send to the destination
+// binding digests: ErrProjectSecretUnavailable when the secret was entered
+// for another destination.
+func (v *ProjectSecretVault) open(projectID string, def ProjectSecretDef, ciphertext, binding string) (string, error) {
+	sealed, err := v.openSealed(projectID, def, ciphertext)
+	if err != nil {
+		return "", err
+	}
+	if subtle.ConstantTimeCompare([]byte(sealed.Binding), []byte(binding)) != 1 {
+		return "", ErrProjectSecretUnavailable
+	}
+	return sealed.Value, nil
 }
 
 // Open returns the secret a project's config holds as ciphertext, for the
@@ -197,13 +280,25 @@ func (v *ProjectSecretVault) open(projectID string, def ProjectSecretDef, cipher
 // with no secret of its own falls back to a server-wide default is the
 // caller's decision for the whole unit the secret belongs to (a sender, a
 // transport), since a secret means nothing apart from its siblings.
-func (v *ProjectSecretVault) Open(projectID, name, ciphertext string) (string, error) {
+//
+// A secret bound to a destination (ProjectSecretDef.BoundTo) opens only for
+// the destination it was entered for. section is the project's config section
+// the secret belongs to (def.Section(): the value the config holds under that
+// key, such as the project's ProjectEmailDeliveryConfig), whose current
+// settings are compared with the sealed ones. Whatever repointed the
+// destination, a config write that slipped past the write-time check or an edit
+// of the stored config, the old secret is never sent there. A secret bound to
+// none ignores section.
+func (v *ProjectSecretVault) Open(projectID, name, ciphertext string, section any) (string, error) {
 	def, err := projectSecretDef(name)
 	if err != nil {
 		return "", err
 	}
-	value, _, err := v.open(projectID, def, ciphertext)
-	return value, err
+	binding, err := def.bindingOfSection(section)
+	if err != nil {
+		return "", ErrProjectSecretUnavailable
+	}
+	return v.open(projectID, def, ciphertext, binding)
 }
 
 // ProjectSecretStatus is what a read of a project's secrets shows: that one
@@ -251,14 +346,12 @@ func (p *ProjectSecrets) Set(ctx context.Context, projectID, name, value string)
 		return ProjectSecretStatus{}, err
 	}
 	now := p.nowFunc()
-	var sealed string
-	if value != "" {
-		if sealed, err = p.vault.seal(projectID, def, value, now); err != nil {
-			return ProjectSecretStatus{}, err
-		}
-	}
 	for range maxConfigWriteAttempts {
 		current, version, err := p.store.GetProjectConfig(ctx, projectID)
+		if err != nil {
+			return ProjectSecretStatus{}, err
+		}
+		sealed, err := p.sealFor(projectID, def, value, current, now)
 		if err != nil {
 			return ProjectSecretStatus{}, err
 		}
@@ -280,6 +373,32 @@ func (p *ProjectSecrets) Set(ctx context.Context, projectID, name, value string)
 		return statusOf(def, value != "", now.UnixMilli()), nil
 	}
 	return ProjectSecretStatus{}, fmt.Errorf("%w: project config write contended after %d attempts", ErrProjectConfigConflict, maxConfigWriteAttempts)
+}
+
+// sealFor seals value for the destination current names, or returns "" to
+// clear when value is empty. A secret bound to a destination is entered after
+// the destination: with a setting it is bound to unset there is nowhere yet
+// for it to go, and sealing it anyway would let whoever fills the destination
+// in next receive it.
+func (p *ProjectSecrets) sealFor(projectID string, def ProjectSecretDef, value, current string, now time.Time) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	root, err := decodeJSONObject(current)
+	if err != nil {
+		return "", fmt.Errorf("stored project config: %w", err)
+	}
+	values, err := def.boundValues(root)
+	if err != nil {
+		return "", err
+	}
+	for i, binding := range def.BoundTo {
+		if values[i] == "" {
+			return "", fmt.Errorf("%w: %s is sent to where %s says, which is not set: set it first, then enter the secret",
+				ErrInvalidArgument, def.Name, binding.Path)
+		}
+	}
+	return p.vault.seal(projectID, def, value, bindingDigest(values), now)
 }
 
 func (p *ProjectSecrets) auditChange(ctx context.Context, projectID string, def ProjectSecretDef, cleared bool) {
@@ -321,7 +440,8 @@ func (p *ProjectSecrets) List(ctx context.Context, projectID string) ([]ProjectS
 			statuses = append(statuses, statusOf(def, false, 0))
 			continue
 		}
-		_, setAtMs, err := p.vault.open(projectID, def, ciphertext)
+		sealed, err := p.vault.openSealed(projectID, def, ciphertext)
+		setAtMs := sealed.SetAtMs
 		if errors.Is(err, ErrProjectSecretUnavailable) {
 			// Stored but unreadable here: lost to this server, which a
 			// delivery treats as not set.
@@ -513,4 +633,155 @@ func restoreProjectSecrets(current, next string) (string, error) {
 		}
 	}
 	return encodeJSONObject(root)
+}
+
+// boundValues reads, from a decoded config, the canonical value of each
+// setting def is bound to, in BoundTo's order: the setting's value, or its
+// Default when unset, and "" when neither. A missing, null, empty and zero
+// value are all unset, so the form a setting is written in is not a change.
+func (d ProjectSecretDef) boundValues(root map[string]json.RawMessage) ([]string, error) {
+	values := make([]string, len(d.BoundTo))
+	for i, binding := range d.BoundTo {
+		raw, found, err := lookupConfigPath(root, binding.Path)
+		if err != nil {
+			return nil, err
+		}
+		values[i] = canonicalBoundValue(raw, found, binding.Default)
+	}
+	return values, nil
+}
+
+// bindingOfSection is the digest of the destination the config section holds
+// (see Open), or "" for a secret bound to none.
+func (d ProjectSecretDef) bindingOfSection(section any) (string, error) {
+	if len(d.BoundTo) == 0 {
+		return "", nil
+	}
+	encoded, err := json.Marshal(section)
+	if err != nil {
+		return "", err
+	}
+	root := map[string]json.RawMessage{d.Section(): encoded}
+	values, err := d.boundValues(root)
+	if err != nil {
+		return "", err
+	}
+	return bindingDigest(values), nil
+}
+
+// canonicalBoundValue is the one text a setting's value takes, whatever it was
+// written as.
+func canonicalBoundValue(raw json.RawMessage, found bool, fallback string) string {
+	if !found {
+		return fallback
+	}
+	var decoded any
+	if json.Unmarshal(raw, &decoded) != nil {
+		return fallback
+	}
+	switch v := decoded.(type) {
+	case nil:
+		return fallback
+	case string:
+		if v == "" {
+			return fallback
+		}
+		return v
+	case float64:
+		if v == 0 {
+			return fallback
+		}
+	case bool:
+		if !v {
+			return fallback
+		}
+	}
+	encoded, err := json.Marshal(decoded)
+	if err != nil {
+		return fallback
+	}
+	return string(encoded)
+}
+
+// bindingDigest is the digest a secret is sealed with: the values, each
+// length-prefixed so no two destinations share one.
+func bindingDigest(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	var framed strings.Builder
+	for _, v := range values {
+		framed.WriteString(strconv.Itoa(len(v)) + ":" + v + ";")
+	}
+	sum := sha256.Sum256([]byte(framed.String()))
+	return hex.EncodeToString(sum[:])
+}
+
+// refuseBoundSecretChanges refuses a config write that moves where a stored
+// secret is sent while the result would still send it there: a bound setting
+// differs between current and next, the secret is stored in current, and next
+// uses it. The secret was entered for the old destination and cannot follow,
+// so the owner enters it again for the new one: clear it, or switch the
+// integration off, move the destination, and set the secret. Open enforces the
+// same at send time; this is the early, plain answer. Writes cannot carry a
+// secret of their own (refuseProjectSecretsIn), so this is the only way they
+// can change a destination.
+func refuseBoundSecretChanges(current, next string) error {
+	before, err := decodeJSONObject(current)
+	if err != nil {
+		return fmt.Errorf("stored project config: %w", err)
+	}
+	after, err := decodeJSONObject(next)
+	if err != nil {
+		return err
+	}
+	var parsed *ProjectConfig
+	for _, def := range projectSecretDefs {
+		if len(def.BoundTo) == 0 {
+			continue
+		}
+		stored, err := configSecretCiphertext(before, def)
+		if err != nil {
+			return err
+		}
+		if stored == "" {
+			continue
+		}
+		was, err := def.boundValues(before)
+		if err != nil {
+			return err
+		}
+		now, err := def.boundValues(after)
+		if err != nil {
+			return err
+		}
+		if slices.Equal(was, now) {
+			continue
+		}
+		if def.usedBy != nil {
+			if parsed == nil {
+				cfg, err := parseStoredConfig(next)
+				if err != nil {
+					return err
+				}
+				parsed = &cfg
+			}
+			if !def.usedBy(*parsed) {
+				continue
+			}
+		}
+		return fmt.Errorf("%w: %s is stored for the destination %s name, so they cannot change while it is in use: "+
+			"clear the secret (or switch the integration off), change them, and enter the secret again",
+			ErrInvalidArgument, def.Name, boundPaths(def))
+	}
+	return nil
+}
+
+// boundPaths lists def's bound settings for an error.
+func boundPaths(def ProjectSecretDef) string {
+	paths := make([]string, len(def.BoundTo))
+	for i, b := range def.BoundTo {
+		paths[i] = b.Path
+	}
+	return strings.Join(paths, ", ")
 }

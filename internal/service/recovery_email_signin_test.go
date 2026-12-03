@@ -518,7 +518,8 @@ func TestRecoveryHold_RemovalsAreHeldFromTheRecoverySessionOnly(t *testing.T) {
 func TestRecoveryHold_AnUnvouchedSessionIsTakenForARecoverySessionWhereOneCouldBe(t *testing.T) {
 	f := newRecoveryEmailFixture(t, ProjectRecoveryEmailsConfig{Enabled: true})
 	signInOn := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	})
 	user := seedVerified(f.repo, "owner@example.com", "")
@@ -1079,7 +1080,8 @@ func TestRecoveryHold_HoldsTheAdminSeatsGrants(t *testing.T) {
 	throwaway.Username = "throwaway"
 	svc := newTestAdminServiceWithRepo(db, repo)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	})
 	holdAccount(ctx, t, repo, "admin-1", "admin-spare@example.net", nowMs())

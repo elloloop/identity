@@ -32,18 +32,13 @@ type ProfileService struct {
 	// without a governance plane, in which case the global baseline applies.
 	governance *LoginGovernance
 
-	// accountDeletionGraceDays is the self-service deletion grace window (days)
-	// DeleteMyAccount schedules the purge after. A non-positive value falls back
-	// to DefaultAccountDeletionGraceDays so a misconfiguration can never schedule
-	// an immediate (grace-less) purge. Wired from config via
-	// WithAccountDeletionGraceDays.
-	accountDeletionGraceDays int
-
-	// exportMaxAuditEvents caps how many of the caller's own audit events a
-	// self-service data export includes (newest first). A non-positive value
-	// falls back to DefaultExportMaxAuditEvents so an export can never trigger
-	// an unbounded audit scan. Wired from config via WithExportMaxAuditEvents.
-	exportMaxAuditEvents int
+	// hostBounds is what the host lets a project choose for how long it
+	// keeps what it holds about its people (WithHostBounds): the self-service
+	// deletion grace window DeleteMyAccount schedules the purge after, and how
+	// many of the caller's own audit events a data export includes. The zero
+	// value holds the compiled defaults, so a misconfiguration can never
+	// schedule an immediate purge or an unbounded audit scan.
+	hostBounds HostBounds
 
 	// standing judges a managed caller's standing in its tenant
 	// (WithManagedStanding); its zero value refuses every managed account.
