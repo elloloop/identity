@@ -172,7 +172,10 @@ func TestAccountClassificationRequiresEnabledKnownAge(t *testing.T) {
 			user := seedHuman(repo, "adult@example.test")
 			user.DateOfBirthMs = new(dobAgeMs(35))
 			key := f.mint(t, dirTestProjectA, CredentialKindAccountClassifier)
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectA})
+			ctx := WithProjectScope(context.Background(), &ProjectScope{
+				EmailDelivery: testHostMail,
+				ProjectID:     dirTestProjectA, Jurisdictions: ProjectJurisdictionsConfig{Source: IntegrationSourceHostDefault},
+			})
 			out, err := NewAccountClassificationService(f.store, auth).ClassifyAccounts(ctx, key.RawKey, []string{user.ID})
 			require.NoError(t, err)
 			require.Equal(t, []ClassifiedAccount{{UserID: user.ID, Classification: AccountClassificationDenied}}, out)

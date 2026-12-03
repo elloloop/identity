@@ -205,6 +205,103 @@ that adopted projects logs `host_defaults_adopted` (named
 2. Or, to keep the host's number, leave `host_default`. To stop a project
    sending, set it to `none`.
 
+### Passkey relying party, CORS origins and age rules
+
+Four more server-wide settings used to reach every project and now reach only
+the projects that take them. Each has a per-project `source` in `config_json`
+(`none`, `project` or `host_default`, as above), and the server's value is only
+the host default:
+
+| Setting in `config_json` | The server's value it takes with `host_default` |
+| --- | --- |
+| `passkey.source` | `GATEWAY_PASSKEY_RP_ID`, `GATEWAY_PASSKEY_ORIGIN`, `GATEWAY_PASSKEY_RELYING_PARTIES` |
+| `cors.source` | `GATEWAY_ALLOWED_ORIGINS` |
+| `age_gate.source` | `GATEWAY_AGEGATE_REQUIRE_DOB`, `GATEWAY_MINOR_DATA_MINIMIZATION` |
+| `jurisdictions.source` | `GATEWAY_AGEGATE_CHILD_MAX_AGE`, `GATEWAY_AGEGATE_ADULT_AGE` |
+| `guardian.source` | `GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD` |
+
+What changes for a project that does **not** take the host default:
+
+- **Passkeys.** The project has no passkeys until it names its own relying
+  party in `passkey` (`rp_id`, `origin`, and optionally `rp_name`, which
+  defaults to `rp_id`). The `rp_id` must be a registrable parent of one of the
+  project's **verified auth domains**, and `origin` an `https` origin on that
+  `rp_id` whose host is itself a verified auth domain or a subdomain of one.
+  A passkey works wherever its `rp_id` does, so an `rp_id` is also refused when
+  it is the host's relying party (`GATEWAY_PASSKEY_RP_ID`, or the `rp_id` of an
+  entry in `GATEWAY_PASSKEY_RELYING_PARTIES`) or a parent of it, or when it is,
+  or is a parent of, a verified auth domain of **another project**: projects
+  share no passkeys. `GATEWAY_PASSKEY_RP_ID` must be a lower-case DNS name,
+  as the `rp_id` of a `GATEWAY_PASSKEY_RELYING_PARTIES` entry already had to
+  be, and **the server refuses to boot with any other spelling** (for example
+  `Example.com`); the comparison with a project's `rp_id` ignores case in any
+  event. `passkey.source: none` means the project has no passkeys: an `rp_id`
+  or `origin` beside it is refused when written, and a stored one is not
+  served. (An empty source beside an own `rp_id` is still the project's own
+  relying party, as before.) A write that breaks any of this is refused,
+  whether it comes from the operator or from the console. A stored block that no longer
+  holds (for example after a domain is removed, or after another project
+  verifies a domain under the `rp_id`) gives the project no passkeys at the
+  next ceremony. That is logged as `passkey_relying_party_unavailable` at warn
+  level; a project that never set a relying party is logged at debug level. A
+  `host_default` project cannot also set `rp_id` or `origin`. Each replica
+  caches a project for `GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS` (default
+  30) and nothing invalidates the cache sooner, so a domain that is unverified
+  or removed stops bounding the relying party, and a domain another project
+  verifies stops its passkeys, on a replica up to that long afterwards.
+- **CORS.** The project's `cors.allowed_origins` are matched against its own
+  requests only, and the server's `GATEWAY_ALLOWED_ORIGINS` is added only with
+  `cors.source` set to `host_default`. A request, including a preflight, from
+  an origin that is not allowed for the project now gets **no**
+  `Access-Control-*` headers at all; a preflight from a non-admitted origin
+  used to receive the allow-method and allow-header lists.
+- **Age gate.** The server's date-of-birth requirement and data minimization
+  apply only with `age_gate.source: host_default`. A project asks for them
+  itself with `age_gate.require_dob` and `age_gate.minor_data_minimization`.
+  A project with no `jurisdictions` thresholds of its own classifies with the
+  compiled-in 12 and 18; the server's tuned thresholds apply only with
+  `jurisdictions.source: host_default`.
+- **Guardians.** A guardian with no password must prove a passkey unless the
+  project takes `guardian.source: host_default` and the server allows it.
+
+New settings, each `false` by default: `GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT`,
+`GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`,
+`GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (age gate and jurisdictions)
+and `GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT`. Without them only the
+operator can assign `host_default`; a project's owners can still choose
+`none` or `project`.
+
+Each of these settings has its own boot step, like the WhatsApp sender's, so
+a deployment keeps behaving as it did, and a database that already ran the
+earlier steps (`host_default_sources`, `host_default_sources.idv_required`)
+still runs these: `host_default_sources.cors`, `.passkey`, `.age_gate`,
+`.jurisdictions` and `.guardian` in `upgrade_steps`, each with its own cutoff
+(`<step>_cutoff`). For each setting the host has configured (allowed origins
+set; a relying party other than the development one; a date-of-birth rule or
+data minimization on; age thresholds other than 12 and 18 with the gate on; the
+passwordless guardian exception on) a step sets `host_default` on every project
+**created before it first began** that has no source chosen, **except** a
+project with its own `passkey.rp_id` or `origin`, its own `jurisdictions`
+thresholds, or `guardian.require_step_up`, which already did not use the host's
+value. Each project changed gets a `project_config_updated` audit event naming
+the settings. A project whose stored config does not parse is skipped, audited
+and logged by id, and keeps the steps pending until its config is repaired.
+
+The host's own projects, the default (`GATEWAY_DEFAULT_PROJECT_ID`), developer
+and staff projects, take the host default for every one of these settings
+whose stored source is empty, however a request reaches them: by the
+unclaimed-host pin, their key or their auth domain. One rule decides it for
+every setting (`sourceForProject`). A source an admin of such a project set
+(`none`, `project` or `host_default`) is their choice and stays, so the host
+default never overrides it; a passkey relying party it names itself is kept. A
+deployment with no control plane takes every host default too. A project
+created afterwards starts at `none`.
+
+**Check before upgrading.** A project that already has its own passkey
+relying party and no verified auth domain under the `rp_id` will have no
+passkeys after the upgrade. Verify the domain, or move the `rp_id` under one
+that is verified, first.
+
 ### Go API
 
 `service.ProjectConsoleDeps` gains `Secrets` and `ServerConfig`;

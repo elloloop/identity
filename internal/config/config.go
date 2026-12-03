@@ -169,6 +169,14 @@ const (
 	// DefaultAgeGateAdultAge is the age at or above which a user is an adult;
 	// below it (and above child-max) they are a TEEN minor.
 	DefaultAgeGateAdultAge = 18
+
+	// DefaultPasskeyRPID and DefaultPasskeyOrigin are the development
+	// relying party a server uses when GATEWAY_PASSKEY_RP_ID and
+	// GATEWAY_PASSKEY_ORIGIN are unset; neither is a relying party an
+	// operator chose.
+	DefaultPasskeyRPID = "localhost"
+	// #nosec G101 -- a development origin, not a credential; the name says passkey.
+	DefaultPasskeyOrigin = "http://localhost:9002"
 )
 
 // DefaultPostgresConnTimeoutMs is the default per-acquire Postgres connection
@@ -654,7 +662,10 @@ type Config struct {
 	// control-plane store. Project resolution runs ahead of the rate
 	// limiter and on every CORS preflight, so caching it removes 2-3
 	// uncached DB queries from the hot path. Kept short so a suspended
-	// project or revoked credential is never served stale beyond the TTL.
+	// project, a revoked credential, an auth domain that was unverified or
+	// removed (which bounds a project's own passkey relying party), or a
+	// changed project setting is never served stale beyond the TTL. Each
+	// replica keeps its own cache and nothing invalidates it earlier.
 	// 0 = disabled: every request resolves against the store.
 	ProjectResolutionCacheTTLSeconds int
 
@@ -961,10 +972,13 @@ type Config struct {
 	// AgeGateEnabled is the global on/off for age-gating.
 	AgeGateEnabled bool
 	// AgeGateChildMaxAge is the inclusive upper age of the protected CHILD band
-	// (default 12 → under-13).
+	// (default 12 → under-13). A host default: it classifies the accounts of a
+	// project only where that project's jurisdictions.source is host_default
+	// and it sets no thresholds of its own; any other project uses 12.
 	AgeGateChildMaxAge int
 	// AgeGateAdultAge is the age at or above which a user is an adult; between it
-	// and AgeGateChildMaxAge a user is a TEEN minor (default 18).
+	// and AgeGateChildMaxAge a user is a TEEN minor (default 18). A host default
+	// like AgeGateChildMaxAge: any other project uses 18.
 	AgeGateAdultAge int
 	// AgeGateRequireDOB requires every account to carry a date of birth
 	// before it can hold a session. PasswordSignup still rejects a dob-less
@@ -973,7 +987,9 @@ type Config struct {
 	// at token issuance with a `dob_required` error carrying a completion
 	// ticket, and the client submits the DOB via SubmitDateOfBirth. Accounts
 	// created before the flag was enabled hit the same step at their next
-	// login or refresh.
+	// login or refresh. A host default: it applies to a project only where
+	// that project's age_gate.source is host_default; any other project asks
+	// for a date of birth only if its own age_gate.require_dob says so.
 	AgeGateRequireDOB bool
 
 	// MinorDataMinimization gates COPPA-style data-minimization for accounts
@@ -983,8 +999,17 @@ type Config struct {
 	// BeginIdentityVerification are rejected with ErrMinorDataMinimized, and
 	// a recovery_email / avatar_url supplied for a child at signup or
 	// profile-update is dropped rather than stored. Off by default; adults,
-	// teens, and accounts with an unknown age band are never affected.
+	// teens, and accounts with an unknown age band are never affected. A host
+	// default: it applies to a project only where that project's
+	// age_gate.source is host_default; any other project minimizes only if
+	// its own age_gate.minor_data_minimization says so.
 	MinorDataMinimization bool // GATEWAY_MINOR_DATA_MINIMIZATION (default false)
+
+	// AgeGateOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's age rules for their project in the console
+	// (age_gate.source and jurisdictions.source "host_default"). False, the
+	// default, leaves that choice to the operator.
+	AgeGateOwnersMayChooseHostDefault bool
 
 	// SCIM 2.0 inbound provisioning (#260). When SCIMEnabled is false the
 	// /scim/v2/* routes are not registered and return 404, leaving the
@@ -1054,7 +1079,16 @@ type Config struct {
 	// belonging to a passwordless guardian clears step-up with no second
 	// factor, and the consent record it produces carries stepped_up=false.
 	// Default false. Remove once step-up accepts a passkey assertion.
+	//
+	// A host default: it applies to a project only where that project's
+	// guardian.source is host_default; any other project requires a
+	// passwordless guardian to prove a passkey.
 	GuardianStepUpAllowNoPassword bool
+	// GuardianOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's guardian step-up rule for their project in the console
+	// (guardian.source "host_default"). False, the default, leaves that choice
+	// to the operator, since the rule weakens a protection for children.
+	GuardianOwnersMayChooseHostDefault bool
 
 	// Passwordless email login (OTP code + magic link).
 
@@ -1210,15 +1244,25 @@ type Config struct {
 	// WebAuthn / Passkeys.
 
 	// PasskeyRPID is the WebAuthn relying-party ID — must match the registrable
-	// domain (e.g. example.com).
+	// domain (e.g. example.com), written as a lower-case DNS name: boot refuses
+	// any other spelling, since a project's own relying party is compared
+	// against it. With PasskeyRPName and PasskeyOrigin it is the
+	// host's relying party: a project's passkeys use it only where that
+	// project's passkey.source is host_default; any other project has its own
+	// relying party or no passkeys.
 	PasskeyRPID string
 	// PasskeyRPName is the human-readable WebAuthn relying-party name. The
 	// default is the neutral "Identity"; set it to your product's name.
 	PasskeyRPName string
 	// PasskeyOrigin is the allowed origin for passkey ceremonies (scheme + host + port).
 	PasskeyOrigin string
-	// PasskeyRelyingPartiesJSON chooses the relying party by the request's public auth host: a JSON array of {host, rp_id, rp_name, origins}. Unset, every host uses the GATEWAY_PASSKEY_* values above. Set, a host with no entry gets no relying party and its ceremonies are refused, unless its project configures its own.
+	// PasskeyRelyingPartiesJSON chooses the relying party by the request's public auth host: a JSON array of {host, rp_id, rp_name, origins}. Unset, every host uses the GATEWAY_PASSKEY_* values above. Set, a host with no entry gets no relying party and its ceremonies are refused. Like those values, it serves only projects whose passkey.source is host_default.
 	PasskeyRelyingPartiesJSON string
+	// PasskeyOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's relying party for their project in the console
+	// (passkey.source "host_default"). False, the default, leaves that choice
+	// to the operator.
+	PasskeyOwnersMayChooseHostDefault bool
 	// passkeyRelyingParties is PasskeyRelyingPartiesJSON parsed, by host.
 	passkeyRelyingParties map[string]PasskeyRelyingParty
 	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
@@ -1287,8 +1331,15 @@ type Config struct {
 	// javascript: or another scheme the URL standards give a meaning of
 	// their own, one a browser keeps for its own pages, and a scheme one
 	// edit from http or https fail startup, since credentials are always
-	// allowed.
+	// allowed. A host default: these origins are admitted on a project's
+	// requests only where that project's cors.source is host_default; any
+	// other project admits its own cors.allowed_origins alone.
 	AllowedOrigins string
+	// CORSOwnersMayChooseHostDefault lets a project's owners and admins choose
+	// the host's allowed origins for their project in the console
+	// (cors.source "host_default"). False, the default, leaves that choice to
+	// the operator.
+	CORSOwnersMayChooseHostDefault bool
 
 	// Cookie settings.
 
@@ -2100,6 +2151,10 @@ func loadFromEnv() *Config {
 
 		TemplateMessageOwnersMayChooseHostDefault: envBool("GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 		EmailOwnersMayChooseHostDefault:           envBool("GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		AgeGateOwnersMayChooseHostDefault:         envBool("GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		GuardianOwnersMayChooseHostDefault:        envBool("GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		PasskeyOwnersMayChooseHostDefault:         envBool("GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		CORSOwnersMayChooseHostDefault:            envBool("GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
@@ -2118,9 +2173,9 @@ func loadFromEnv() *Config {
 
 		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
-		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", "localhost"),
+		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", DefaultPasskeyRPID),
 		PasskeyRPName:                 envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
-		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", "http://localhost:9002"),
+		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", DefaultPasskeyOrigin),
 		PasskeyRelyingPartiesJSON:     envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
 		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
@@ -2534,6 +2589,23 @@ func (c *Config) DefaultPrimaryAuthDomain() string {
 	return ""
 }
 
+// PasskeyRelyingPartyChosen reports whether the operator chose a relying party
+// for the host, rather than leaving the development one: the one a project
+// takes with passkey.source host_default.
+func (c *Config) PasskeyRelyingPartyChosen() bool {
+	return c.PasskeyRelyingPartiesConfigured() ||
+		c.PasskeyRPID != DefaultPasskeyRPID || c.PasskeyOrigin != DefaultPasskeyOrigin
+}
+
+// AgeBandsChosen reports whether the operator set age thresholds other than the
+// compiled-in pair, with the gate on: the pair a project takes with
+// jurisdictions.source host_default. When it holds the compiled-in values a
+// project gets the same classification either way.
+func (c *Config) AgeBandsChosen() bool {
+	return c.AgeGateEnabled &&
+		(c.AgeGateChildMaxAge != DefaultAgeGateChildMaxAge || c.AgeGateAdultAge != DefaultAgeGateAdultAge)
+}
+
 // secondsOrDefault is a configured number of seconds as a getter answers it:
 // def when the value is unset (0 or below), never a zero that would expire at
 // once or never.
@@ -2828,6 +2900,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.ValidateLogExport(); err != nil {
+		return err
+	}
+	if err := c.ValidatePasskeyRPID(); err != nil {
 		return err
 	}
 	if err := c.ValidatePasskeyRelyingParties(); err != nil {

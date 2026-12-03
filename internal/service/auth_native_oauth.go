@@ -290,14 +290,16 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 	if projectID != s.cfg.DefaultProjectID {
 		return nil, fmt.Errorf("%w: unknown product %q", ErrInvalidArgument, product)
 	}
-	return &ProjectScope{
+	scope := &ProjectScope{
 		ProjectID:      projectID,
 		StorageScopeID: s.cfg.DefaultTenantID,
 		// Precomputed once at construction (buildDefaultProjectAccess) rather than
 		// re-split/re-punycoded per login.
 		Access:   s.defaultProjectAccess,
 		Accounts: s.defaultProjectAccounts,
-	}, nil
+	}
+	scope.TakeHostDefaults(s.cfg)
+	return scope, nil
 }
 
 // nativeVerifyParams builds the per-request verifier inputs from the resolved

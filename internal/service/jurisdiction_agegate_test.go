@@ -40,6 +40,7 @@ func jurisdictionScope(t *testing.T, configJSON string) context.Context {
 		Access:        cfg.Access,
 		Products:      cfg.Products,
 		Jurisdictions: cfg.Jurisdictions,
+		AgeGate:       cfg.AgeGate,
 	})
 }
 

@@ -234,6 +234,7 @@ func TestCategoryFor(t *testing.T) {
 		{"GATEWAY_SMS_TWILIO_FROM", "Phone / SMS verification"},
 		{"GATEWAY_OTEL_SAMPLE_RATIO", "OpenTelemetry"},
 		{"GATEWAY_SWEEPER_BATCH_SIZE", "Sweeper (GC)"},
+		{"GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", "HTTP, CORS & cookies"},
 		{"GATEWAY_WAT_UNKNOWN", "Other"},
 	}
 	for _, tc := range tests {

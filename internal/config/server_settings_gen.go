@@ -61,6 +61,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Age gating (COPPA)",
 	},
 	{
+		Name:        "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.AgeGateOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's age rules for their project in the console (age_gate.source and jurisdictions.source \"host_default\").",
+		Category:    "Age gating (COPPA)",
+	},
+	{
 		Name:        "GATEWAY_AGEGATE_REQUIRE_DOB",
 		Value:       func(c *Config) any { return c.AgeGateRequireDOB },
 		Type:        SettingTypeBoolean,
@@ -364,6 +372,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "HTTP, CORS & cookies",
 	},
 	{
+		Name:        "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.CORSOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's allowed origins for their project in the console (cors.source \"host_default\").",
+		Category:    "HTTP, CORS & cookies",
+	},
+	{
 		Name:        "GATEWAY_DEFAULT_EMAIL_DOMAIN",
 		Value:       func(c *Config) any { return c.DefaultEmailDomain },
 		Type:        SettingTypeString,
@@ -594,6 +610,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "1000",
 		Description: "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
 		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.GuardianOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's guardian step-up rule for their project in the console (guardian.source \"host_default\").",
+		Category:    "Age gating (COPPA)",
 	},
 	{
 		Name:        "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",
@@ -1217,6 +1241,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Passkeys / WebAuthn",
 	},
 	{
+		Name:        "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.PasskeyOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's relying party for their project in the console (passkey.source \"host_default\").",
+		Category:    "Passkeys / WebAuthn",
+	},
+	{
 		Name:        "GATEWAY_PASSKEY_RELYING_PARTIES",
 		Value:       func(c *Config) any { return c.PasskeyRelyingPartiesJSON },
 		Type:        SettingTypeString,
@@ -1228,7 +1260,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PasskeyRPID },
 		Type:        SettingTypeString,
 		Default:     "localhost",
-		Description: "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com).",
+		Description: "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com), written as a lower-case DNS name: boot refuses any other spelling, since a project's own relying party is compared against it.",
 		Category:    "Passkeys / WebAuthn",
 	},
 	{
@@ -2166,6 +2198,7 @@ const (
 	EnvAgegateAdultAge                                   = "GATEWAY_AGEGATE_ADULT_AGE"
 	EnvAgegateChildMaxAge                                = "GATEWAY_AGEGATE_CHILD_MAX_AGE"
 	EnvAgegateEnabled                                    = "GATEWAY_AGEGATE_ENABLED"
+	EnvAgegateOwnersMayChooseHostDefault                 = "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvAgegateRequireDob                                 = "GATEWAY_AGEGATE_REQUIRE_DOB"
 	EnvAllowedOrigins                                    = "GATEWAY_ALLOWED_ORIGINS"
 	EnvAnonymousEnabled                                  = "GATEWAY_ANONYMOUS_ENABLED"
@@ -2204,6 +2237,7 @@ const (
 	EnvCookieDomain                                      = "GATEWAY_COOKIE_DOMAIN"
 	EnvCookieSamesite                                    = "GATEWAY_COOKIE_SAMESITE"
 	EnvCookieSecure                                      = "GATEWAY_COOKIE_SECURE"
+	EnvCorsOwnersMayChooseHostDefault                    = "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvDefaultEmailDomain                                = "GATEWAY_DEFAULT_EMAIL_DOMAIN"
 	EnvDefaultProduct                                    = "GATEWAY_DEFAULT_PRODUCT"
 	EnvDefaultProjectAccessMode                          = "GATEWAY_DEFAULT_PROJECT_ACCESS_MODE"
@@ -2235,6 +2269,7 @@ const (
 	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
 	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
 	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
+	EnvGuardianOwnersMayChooseHostDefault                = "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvGuardianStepupAllowNoPassword                     = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
 	EnvHttpMaxBodyBytes                                  = "GATEWAY_HTTP_MAX_BODY_BYTES"
 	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
@@ -2317,6 +2352,7 @@ const (
 	EnvOutboundNat64Prefixes                             = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
 	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
 	EnvPasskeyOrigin                                     = "GATEWAY_PASSKEY_ORIGIN"
+	EnvPasskeyOwnersMayChooseHostDefault                 = "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvPasskeyRelyingParties                             = "GATEWAY_PASSKEY_RELYING_PARTIES"
 	EnvPasskeyRpId                                       = "GATEWAY_PASSKEY_RP_ID"
 	EnvPasskeyRpName                                     = "GATEWAY_PASSKEY_RP_NAME"

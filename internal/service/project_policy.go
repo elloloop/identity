@@ -41,12 +41,20 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 	scope.EmailDelivery = project.EmailDelivery
 	scope.IDV = project.IDV
 	scope.Jurisdictions = project.Jurisdictions
+	scope.TakeHostDefaults(s.cfg)
 	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
 }
 
+// requiresDateOfBirth is whether the request's project makes every account give
+// a date of birth: its own age_gate.require_dob, or the server's
+// GATEWAY_AGEGATE_REQUIRE_DOB where the project took the host default. With no
+// project in scope there is no one else for the server's value to reach.
 func (s *AuthService) requiresDateOfBirth(ctx context.Context) bool {
 	scope := ProjectScopeFromContext(ctx)
-	return s.cfg.AgeGateRequireDOB || (scope != nil && scope.AgeGate.RequireDOB)
+	if scope == nil {
+		return s.cfg.AgeGateRequireDOB
+	}
+	return scope.AgeGate.RequireDOB || (usesHostDefault(scope.AgeGate.Source) && s.cfg.AgeGateRequireDOB)
 }
 
 // requiresIdentityVerification reports whether the request's project makes

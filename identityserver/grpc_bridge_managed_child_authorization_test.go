@@ -35,7 +35,11 @@ type nativeChildProjects struct{}
 func (nativeChildProjects) ResolveByCredential(_ context.Context, key string) (*service.ResolvedProject, error) {
 	switch key {
 	case "pk_native":
-		return &service.ResolvedProject{ID: nativeChildProject}, nil
+		return &service.ResolvedProject{
+			ID:      nativeChildProject,
+			Passkey: service.ProjectPasskeyConfig{Source: service.IntegrationSourceHostDefault},
+			AgeGate: service.ProjectAgeGateConfig{Source: service.IntegrationSourceHostDefault},
+		}, nil
 	case "pk_other":
 		return &service.ResolvedProject{ID: "other-project"}, nil
 	case "pk_error":

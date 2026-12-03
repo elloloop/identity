@@ -33,6 +33,21 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
 }
 
+// hostDefaultsOf says which integrations the host has a default for: the ones
+// its operator configured, not the compiled-in values every server has.
+func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
+	return service.HostDefaults{
+		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
+		IDVRequired:              cfg.IDVRequired,
+		Email:                    senders.mailDelivers,
+		CORSOrigins:              cfg.AllowedOrigins != "",
+		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
+		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
+		AgeBands:                 cfg.AgeBandsChosen(),
+		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
+	}
+}
+
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
 // identity-verification requirement) as they were, now that a project's
@@ -42,14 +57,9 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, auditLog *audit.Logge
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
 		return nil
 	}
-	host := service.HostDefaults{
-		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
-		IDVRequired:      deps.Config.IDVRequired,
-		Email:            senders.mailDelivers,
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
-	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, host, auditLog, logger).Run(ctx)
+	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, hostDefaultsOf(deps.Config, senders), auditLog, logger).Run(ctx)
 	if err != nil {
 		return fmt.Errorf("adopting the host's defaults: %w", err)
 	}

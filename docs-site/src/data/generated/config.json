@@ -63,6 +63,15 @@
     "anchor": "age-gating-coppa"
   },
   {
+    "name": "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's age rules for their project in the console (age_gate.source and jurisdictions.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
+  },
+  {
     "name": "GATEWAY_AGEGATE_REQUIRE_DOB",
     "type": "boolean",
     "default": "false",
@@ -405,6 +414,15 @@
     "anchor": "http-cors-and-cookies"
   },
   {
+    "name": "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's allowed origins for their project in the console (cors.source \"host_default\").",
+    "category": "HTTP, CORS \u0026 cookies",
+    "anchor": "http-cors-and-cookies"
+  },
+  {
     "name": "GATEWAY_DEFAULT_EMAIL_DOMAIN",
     "type": "string",
     "default": "",
@@ -682,6 +700,15 @@
     "description": "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
     "category": "Other",
     "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's guardian step-up rule for their project in the console (guardian.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
   },
   {
     "name": "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",
@@ -1422,6 +1449,15 @@
     "anchor": "passkeys-webauthn"
   },
   {
+    "name": "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's relying party for their project in the console (passkey.source \"host_default\").",
+    "category": "Passkeys / WebAuthn",
+    "anchor": "passkeys-webauthn"
+  },
+  {
     "name": "GATEWAY_PASSKEY_RELYING_PARTIES",
     "type": "string",
     "default": "",
@@ -1435,7 +1471,7 @@
     "type": "string",
     "default": "localhost",
     "required": false,
-    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com).",
+    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com), written as a lower-case DNS name: boot refuses any other spelling, since a project's own relying party is compared against it.",
     "category": "Passkeys / WebAuthn",
     "anchor": "passkeys-webauthn"
   },

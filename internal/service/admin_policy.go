@@ -323,6 +323,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		if err != nil {
 			return "", err
 		}
+		if err := checkPasskeyWrite(ctx, s.projects, s.serverConfig, projectID, current, next); err != nil {
+			return "", err
+		}
 		if op.isPlatformAdmin() && projectID == s.staff.ProjectID {
 			parsed, err := ParseProjectConfig(next)
 			if err != nil {

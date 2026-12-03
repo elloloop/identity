@@ -688,6 +688,7 @@ var categoryRules = []categoryRule{
 	{"GATEWAY_PUBLIC_EMAIL_DOMAINS", "Projects & tenancy"},
 	{"GATEWAY_COOKIE_", "HTTP, CORS & cookies"},
 	{"GATEWAY_ALLOWED_ORIGINS", "HTTP, CORS & cookies"},
+	{"GATEWAY_CORS_", "HTTP, CORS & cookies"},
 	{"GATEWAY_TRUSTED_PROXIES", "HTTP, CORS & cookies"},
 	{"GATEWAY_HTTP_MAX_BODY_BYTES", "HTTP, CORS & cookies"},
 	{"GATEWAY_AUTH_", "Authentication"},

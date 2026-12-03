@@ -9,9 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/origin"
+	"github.com/elloloop/identity/pkg/passkeys"
 )
 
 func TestPasskeysFor_NoScope_ReturnsGlobal(t *testing.T) {
@@ -23,14 +26,40 @@ func TestPasskeysFor_NoScope_ReturnsGlobal(t *testing.T) {
 	assert.Same(t, svc.passkeys, got)
 }
 
-func TestPasskeysFor_NoPasskeyOverride_ReturnsGlobal(t *testing.T) {
+func TestPasskeysFor_ProjectWithNoRelyingParty_HasNoPasskeys(t *testing.T) {
 	t.Parallel()
 	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
 
 	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"})
+	_, err := svc.passkeysFor(ctx)
+	require.ErrorIs(t, err, ErrPasskeysUnavailable, "the host's relying party is not another project's to use")
+}
+
+func TestPasskeysFor_HostDefault_ReturnsGlobal(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+
+	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
+		ProjectID:     "p1", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
+	})
 	got, err := svc.passkeysFor(ctx)
 	require.NoError(t, err)
 	assert.Same(t, svc.passkeys, got)
+}
+
+func TestPasskeysFor_HostDefault_KeepsTheProjectsDisplayName(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+
+	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: "p1", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault, RPName: "Acme Kids"},
+	})
+	got, err := svc.passkeysFor(ctx)
+	require.NoError(t, err)
+	want, err := svc.relyingParty(passkeys.Config{RPID: svc.cfg.PasskeyRPID, RPName: "Acme Kids", Origin: svc.cfg.PasskeyOrigin})
+	require.NoError(t, err)
+	assert.Same(t, want, got)
 }
 
 func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T) {
@@ -40,15 +69,17 @@ func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T)
 	kidsCtx := WithProjectScope(context.Background(), &ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "kids",
+		AuthDomains:   []string{"auth.kids.example.com"},
 		Passkey: ProjectPasskeyConfig{
 			RPID:   "kids.example.com",
 			RPName: "Acme Kids",
-			Origin: "https://kids.example.com",
+			Origin: "https://auth.kids.example.com",
 		},
 	})
 	prosCtx := WithProjectScope(context.Background(), &ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "pros",
+		AuthDomains:   []string{"pros.example.com"},
 		Passkey: ProjectPasskeyConfig{
 			RPID:   "pros.example.com",
 			RPName: "Acme Pros",
@@ -75,20 +106,204 @@ func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T)
 	assert.Same(t, kids, again)
 }
 
-func TestPasskeysFor_InvalidOverride_FallsBackToGlobal(t *testing.T) {
+// A project's own block never borrows a missing field from the host, so a
+// half-written one gives the project no passkeys rather than the host's.
+func TestPasskeysFor_IncompleteOwnBlock_IsRefusedNotCompletedFromTheHost(t *testing.T) {
 	t.Parallel()
 	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
 
-	// With no global origin to inherit, this block cannot build.
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	for name, block := range map[string]ProjectPasskeyConfig{
+		"no origin": {RPID: "kids.example.com"},
+		"no rp id":  {Origin: "https://kids.example.com"},
+	} {
+		ctx := WithProjectScope(context.Background(), &ProjectScope{
+			EmailDelivery: testHostMail,
+			ProjectID:     "broken", AuthDomains: []string{"kids.example.com"}, Passkey: block,
+		})
+		_, err := svc.passkeysFor(ctx)
+		require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
+	}
+}
+
+// A project's own relying party stands on a domain it has proven. Naming
+// another party's, the host's, or one under none of its own is refused at the
+// ceremony as at the write.
+func TestPasskeysFor_OwnRelyingPartyMustSitUnderAVerifiedAuthDomain(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+
+	for name, tc := range map[string]struct {
+		block   ProjectPasskeyConfig
+		domains []string
+		ok      bool
+	}{
+		"rp id is the verified domain":    {ProjectPasskeyConfig{RPID: "auth.acme.example", Origin: "https://auth.acme.example"}, []string{"auth.acme.example"}, true},
+		"rp id is a parent of it":         {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://auth.acme.example"}, []string{"auth.acme.example"}, true},
+		"origin on a subdomain of it":     {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://app.auth.acme.example"}, []string{"auth.acme.example"}, true},
+		"origin on a parent of it":        {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example"}, []string{"auth.acme.example"}, false},
+		"origin on a sibling of it":       {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://www.acme.example"}, []string{"auth.acme.example"}, false},
+		"no verified domain":              {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example"}, nil, false},
+		"another party's domain":          {ProjectPasskeyConfig{RPID: "globex.example", Origin: "https://globex.example"}, []string{"auth.acme.example"}, false},
+		"the host's own relying party":    {ProjectPasskeyConfig{RPID: "localhost", Origin: "http://localhost:9002"}, []string{"auth.acme.example"}, false},
+		"a child of the verified domain":  {ProjectPasskeyConfig{RPID: "evil.auth.acme.example", Origin: "https://evil.auth.acme.example"}, []string{"auth.acme.example"}, false},
+		"a public suffix":                 {ProjectPasskeyConfig{RPID: "example", Origin: "https://acme.example"}, []string{"auth.acme.example"}, false},
+		"origin off the rp id":            {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://globex.example"}, []string{"auth.acme.example"}, false},
+		"origin that only ends the same":  {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://evilacme.example"}, []string{"auth.acme.example"}, false},
+		"origin over plain http":          {ProjectPasskeyConfig{RPID: "acme.example", Origin: "http://acme.example"}, []string{"auth.acme.example"}, false},
+		"origin with a path":              {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example/app"}, []string{"auth.acme.example"}, false},
+		"origin in mixed case":            {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://Acme.example"}, []string{"auth.acme.example"}, false},
+		"domain that only ends the same":  {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example"}, []string{"evilacme.example"}, false},
+		"an unverified domain is not one": {ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example"}, []string{}, false},
+	} {
+		ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "acme", AuthDomains: tc.domains, Passkey: tc.block})
+		got, err := svc.passkeysFor(ctx)
+		if !tc.ok {
+			require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
+			continue
+		}
+		require.NoError(t, err, name)
+		assert.NotSame(t, svc.passkeys, got, name)
+	}
+}
+
+// A passkey works wherever its rp_id does, so a project whose rp_id is the
+// host's, or a parent of it, would share the host's passkeys. The ceremony
+// refuses it however the config got there, for the host's single relying party
+// and for each entry of the per-host table.
+func TestPasskeysFor_OwnRelyingPartyIsNeverTheHostsOrAParentOfIt(t *testing.T) {
+	t.Parallel()
+	own := ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://auth.acme.example"}
+	scope := &ProjectScope{EmailDelivery: testHostMail, ProjectID: "acme", AuthDomains: []string{"auth.acme.example"}, Passkey: own}
+
+	for name, host := range map[string]func(*config.Config){
+		"the host's rp_id":               func(c *config.Config) { c.PasskeyRPID = "acme.example" },
+		"a child of the project's rp_id": func(c *config.Config) { c.PasskeyRPID = "id.acme.example" },
+		"a per-host entry's rp_id": func(c *config.Config) {
+			c.PasskeyRelyingPartiesJSON = `[{"host":"id.acme.example","rp_id":"id.acme.example","origins":["https://id.acme.example"]}]`
+		},
+		"one of several per-host entries": func(c *config.Config) {
+			c.PasskeyRelyingPartiesJSON = `[{"host":"id.globex.example","rp_id":"globex.example","origins":["https://id.globex.example"]},{"host":"acme.example","rp_id":"acme.example","origins":["https://acme.example"]}]`
+		},
+	} {
+		svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+		host(svc.cfg)
+		require.NoError(t, svc.cfg.ValidatePasskeyRelyingParties(), name)
+		_, err := svc.passkeysFor(WithProjectScope(context.Background(), scope))
+		require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
+	}
+
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+	svc.cfg.PasskeyRPID = "globex.example"
+	_, err := svc.passkeysFor(WithProjectScope(context.Background(), scope))
+	require.NoError(t, err, "a host relying party elsewhere does not stand in the way")
+}
+
+// Another project verifying a domain at or under the project's rp_id after the
+// rp_id was set stops the project's passkeys, which the write-time check could
+// not see: the resolver reads it into the scope.
+func TestPasskeysFor_OwnRelyingPartyIsRefusedOnceAnotherProjectHoldsADomainUnderIt(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+	scope := &ProjectScope{
 		EmailDelivery: testHostMail,
-		ProjectID:     "broken",
-		Passkey:       ProjectPasskeyConfig{RPID: "kids.example.com", Origin: ""},
-	})
-	svc.cfg.PasskeyOrigin = ""
-	got, err := svc.passkeysFor(ctx)
+		ProjectID:     "acme", AuthDomains: []string{"auth.acme.example"},
+		Passkey: ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://auth.acme.example"},
+	}
+	_, err := svc.passkeysFor(WithProjectScope(context.Background(), scope))
 	require.NoError(t, err)
-	assert.Same(t, svc.passkeys, got)
+
+	scope.PasskeyRPIDShared = true
+	_, err = svc.passkeysFor(WithProjectScope(context.Background(), scope))
+	require.ErrorIs(t, err, ErrPasskeysUnavailable)
+}
+
+// A host rp_id spelled in mixed case is still the host's: the ceremony refuses
+// a project's own rp_id that is the same name.
+func TestPasskeysFor_OwnRelyingPartyIsComparedWithTheHostsWithoutRegardToCase(t *testing.T) {
+	t.Parallel()
+	scope := &ProjectScope{
+		ProjectID: "acme", AuthDomains: []string{"auth.acme.example"},
+		Passkey: ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://auth.acme.example"},
+	}
+	for name, hostRPID := range map[string]string{"mixed case": "Acme.Example", "upper case": "ACME.EXAMPLE", "a mixed-case child": "Id.Acme.Example"} {
+		svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+		svc.cfg.PasskeyRPID = hostRPID
+		_, err := svc.passkeysFor(WithProjectScope(context.Background(), scope))
+		require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
+	}
+}
+
+// passkey.source none is no passkeys: a relying party of its own that sits
+// beside it, however it got there, is not served. An empty source beside one
+// is the project's own, as it always was, and source project is too.
+func TestPasskeysFor_SourceNoneServesNoRelyingParty(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+	own := func(source string) *ProjectScope {
+		return &ProjectScope{
+			ProjectID: "acme", AuthDomains: []string{"auth.acme.example"},
+			Passkey: ProjectPasskeyConfig{Source: source, RPID: "acme.example", Origin: "https://auth.acme.example"},
+		}
+	}
+
+	_, err := svc.passkeysFor(WithProjectScope(context.Background(), own(IntegrationSourceNone)))
+	require.ErrorIs(t, err, ErrPasskeysUnavailable, "none with a valid own relying party")
+
+	_, err = svc.passkeysFor(WithProjectScope(context.Background(), &ProjectScope{ProjectID: "acme", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceNone}}))
+	require.ErrorIs(t, err, ErrPasskeysUnavailable, "none with nothing")
+
+	for _, source := range []string{"", IntegrationSourceProject} {
+		got, err := svc.passkeysFor(WithProjectScope(context.Background(), own(source)))
+		require.NoError(t, err, "source %q", source)
+		assert.NotSame(t, svc.passkeys, got, "source %q", source)
+	}
+}
+
+// One project's relying party never reaches another: each resolves its own,
+// and a sibling with none has none.
+func TestPasskeysFor_AProjectsRelyingPartyNeverReachesAnother(t *testing.T) {
+	t.Parallel()
+	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
+	acme := WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: "acme", AuthDomains: []string{"auth.acme.example"},
+		Passkey: ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://auth.acme.example"},
+	})
+	globex := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "globex"})
+	hostDefault := WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: "initech", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
+	})
+
+	got, err := svc.passkeysFor(acme)
+	require.NoError(t, err)
+	assert.NotSame(t, svc.passkeys, got)
+	_, err = svc.passkeysFor(globex)
+	require.ErrorIs(t, err, ErrPasskeysUnavailable)
+	host, err := svc.passkeysFor(hostDefault)
+	require.NoError(t, err)
+	assert.Same(t, svc.passkeys, host, "choosing the host default gives the host's relying party, not acme's")
+}
+
+// A project that has not chosen the host default is not served by the host's
+// per-host relying parties, even on a host the table lists.
+func TestPasskeysFor_HostTableServesOnlyProjectsThatChoseIt(t *testing.T) {
+	t.Parallel()
+	svc := svcWithRelyingParties(t)
+	host := WithRequestHost(context.Background(), "auth.acme.example")
+
+	hostDefault := WithProjectScope(host, &ProjectScope{
+		ProjectID: "hosted", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
+	})
+	assert.Equal(t, "acme.example", rpIDOffered(hostDefault, t, svc))
+
+	none := WithProjectScope(host, &ProjectScope{ProjectID: "squatter"})
+	_, err := svc.passkeysFor(none)
+	require.ErrorIs(t, err, ErrPasskeysUnavailable)
+
+	own := WithProjectScope(host, &ProjectScope{
+		ProjectID: "own", AuthDomains: []string{"auth.own.example"},
+		Passkey: ProjectPasskeyConfig{RPID: "own.example", Origin: "https://auth.own.example"},
+	})
+	assert.Equal(t, "own.example", rpIDOffered(own, t, svc), "its own relying party, not the table's entry for the host")
 }
 
 const acmeRelyingParties = `[
@@ -136,13 +351,13 @@ func TestPasskeysFor_HostEntry_ChoosesItsRelyingParty(t *testing.T) {
 	assert.Same(t, first, second)
 }
 
-func TestPasskeysFor_HostEntry_WinsOverTheProjectsBlock(t *testing.T) {
+func TestPasskeysFor_HostEntry_ServesAHostDefaultProject(t *testing.T) {
 	t.Parallel()
 	svc := svcWithRelyingParties(t)
 
 	ctx := WithProjectScope(
 		WithRequestHost(context.Background(), "auth.acme.example"),
-		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}},
+		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault}},
 	)
 	assert.Equal(t, "acme.example", rpIDOffered(ctx, t, svc))
 }
@@ -171,7 +386,11 @@ func TestPasskeysFor_UnlistedHost_KeepsItsProjectsOwnRelyingParty(t *testing.T) 
 
 	ctx := WithProjectScope(
 		WithRequestHost(context.Background(), "auth.other.example"),
-		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}},
+		&ProjectScope{
+			EmailDelivery: testHostMail,
+			ProjectID:     "p", AuthDomains: []string{"auth.other.example"},
+			Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://auth.other.example"},
+		},
 	)
 	assert.Equal(t, "other.example", rpIDOffered(ctx, t, svc))
 }
@@ -318,7 +537,10 @@ func TestPasskeysFor_Refusal_LogsTheHostBounded(t *testing.T) {
 	core, logs := observer.New(zap.WarnLevel)
 	svc.logger = zap.New(core)
 	long := strings.Repeat("a", origin.MaxDNSNameLen+50)
-	ctx := WithProjectScope(WithRequestHost(context.Background(), long), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"})
+	ctx := WithProjectScope(WithRequestHost(context.Background(), long), &ProjectScope{
+		EmailDelivery: testHostMail,
+		ProjectID:     "p1", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
+	})
 
 	_, err := svc.passkeysFor(ctx)
 	require.ErrorIs(t, err, ErrPasskeysUnavailable)
@@ -329,6 +551,36 @@ func TestPasskeysFor_Refusal_LogsTheHostBounded(t *testing.T) {
 	assert.Equal(t, long[:origin.MaxDNSNameLen], fields["host"])
 	assert.Equal(t, "p1", fields["project_id"])
 	assert.NotEmpty(t, fields["hint"])
+}
+
+// A project that has no passkeys because it never set up a relying party is in
+// a normal state that any caller can repeat, so it is a debug line; a block
+// the project wrote that does not hold, or a host with no entry for a project
+// that took the host's, is a fault and a warning.
+func TestPasskeysFor_Refusal_LogsAProjectWithNoPasskeysAtDebugAndAFaultAtWarn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		scope ProjectScope
+		want  zapcore.Level
+	}{
+		"no relying party set":   {ProjectScope{ProjectID: "p"}, zap.DebugLevel},
+		"source none":            {ProjectScope{ProjectID: "p", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceNone}}, zap.DebugLevel},
+		"a half-written block":   {ProjectScope{ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "acme.example"}}, zap.WarnLevel},
+		"an unverified domain":   {ProjectScope{ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "acme.example", Origin: "https://acme.example"}}, zap.WarnLevel},
+		"host default, no entry": {ProjectScope{ProjectID: "p", Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault}}, zap.WarnLevel},
+	} {
+		svc := svcWithRelyingParties(t)
+		core, logs := observer.New(zap.DebugLevel)
+		svc.logger = zap.New(core)
+		scope := tc.scope
+		ctx := WithProjectScope(WithRequestHost(context.Background(), "auth.other.example"), &scope)
+
+		_, err := svc.passkeysFor(ctx)
+		require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
+		entries := logs.FilterMessage("passkey_relying_party_unavailable").All()
+		require.Len(t, entries, 1, name)
+		assert.Equal(t, tc.want, entries[0].Level, name)
+	}
 }
 
 // The spec vectors' clientData names https://example.org. A ceremony verifies when
@@ -368,9 +620,9 @@ func TestPasskeySignup_HostEntry_RefusesAnotherOrigin(t *testing.T) {
 	require.Error(t, err)
 }
 
-// Once hosts have relying parties a project block must name its own rp_id and
-// origin, but rp_name is a display name and still comes from the global setting.
-func TestPasskeysFor_PerHost_ProjectBlockInheritsName(t *testing.T) {
+// A project's own relying party names itself: rp_name is not borrowed from the
+// host, and with none the rp_id is the name.
+func TestPasskeysFor_OwnBlockWithoutNameIsNamedByItsRPID(t *testing.T) {
 	t.Parallel()
 	svc, _, _ := newPasskeyVectorSvc(t)
 	svc.cfg.PasskeyRPName = "Global Name"
@@ -380,7 +632,8 @@ func TestPasskeysFor_PerHost_ProjectBlockInheritsName(t *testing.T) {
 		EmailDelivery: testHostMail,
 		ProjectID:     "widgets",
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
-		Passkey:       ProjectPasskeyConfig{RPID: "widgets.example", Origin: "https://widgets.example"},
+		AuthDomains:   []string{"auth.widgets.example"},
+		Passkey:       ProjectPasskeyConfig{RPID: "widgets.example", Origin: "https://auth.widgets.example"},
 	})
 
 	optionsJSON, _, err := svc.BeginPasskeySignup(ctx, pkVectorEmail, "My Key")
@@ -395,5 +648,5 @@ func TestPasskeysFor_PerHost_ProjectBlockInheritsName(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(optionsJSON), &options))
 	assert.Equal(t, "widgets.example", options.PublicKey.RP.ID)
-	assert.Equal(t, "Global Name", options.PublicKey.RP.Name)
+	assert.Equal(t, "widgets.example", options.PublicKey.RP.Name)
 }
