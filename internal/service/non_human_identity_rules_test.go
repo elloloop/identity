@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/jwt"
 )
@@ -22,7 +23,7 @@ func TestNonHumanIdentitySignIn_TenantFailsClosedWithoutMemberships(t *testing.T
 	f.enroll(t, k)
 	_, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.Tenant = "tenant-1" }), "", "")
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused)
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedTenant))
+	assert.Equal(t, 1, f.refusals(string(refusal.TenantNotMember)))
 }
 
 // memberTenants answers every membership read with an active membership.
@@ -46,10 +47,10 @@ func (memberTenants) GetActiveTenantForUser(_ context.Context, _, tenantID, _, _
 // with its own reason.
 func TestNonHumanIdentitySignIn_MembershipEndedBeforeTheSessionIsStored(t *testing.T) {
 	for stored, reason := range map[error]string{
-		ErrNonHumanIdentityTenantRefused:  nonHumanIdentityRefusedTenant,
-		ErrNonHumanIdentityTenantChanging: nonHumanIdentityRefusedTenantChanging,
+		ErrNonHumanIdentityTenantRefused:  string(refusal.TenantNotMember),
+		ErrNonHumanIdentityTenantChanging: string(refusal.TenantConcurrentChange),
 		// Suspended between the sign-in's read and the session's insert.
-		ErrNonHumanIdentityNotActive: nonHumanIdentityRefusedNotActive,
+		ErrNonHumanIdentityNotActive: string(refusal.IdentityNotActive),
 	} {
 		t.Run(reason, func(t *testing.T) {
 			f := newNHIFixture(t)

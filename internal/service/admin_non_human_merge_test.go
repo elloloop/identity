@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -44,7 +45,7 @@ func TestNonHumanAdmin_ReactivatingAnIdentityGoesThroughItsControls(t *testing.T
 
 	assert.Equal(t, StatusDeactivated, f.db.nodes[nhAdminIdent].Payload[ufStatus])
 	assert.Zero(t, f.writer.countByEventType(string(audit.EventUserReactivated)))
-	all, matching := f.refusals(nhAdminBot, nhAdminIdent, refusalNonHumanTarget)
+	all, matching := f.refusals(nhAdminBot, nhAdminIdent, string(refusal.NonHumanTarget))
 	assert.Equal(t, 1, all)
 	assert.Equal(t, all, matching)
 }
@@ -87,7 +88,7 @@ func TestNonHumanAdmin_NoMergeInvolvesANonHumanIdentity(t *testing.T) {
 	} {
 		assert.ErrorIs(t, merge(nhAdminBot, ids[0], ids[1]), ErrPermissionDenied, "identity caller: "+name)
 	}
-	all, matching := f.refusals(nhAdminBot, nhAdminBot, refusalNonHumanCredential)
+	all, matching := f.refusals(nhAdminBot, nhAdminBot, string(refusal.NonHumanCredential))
 	assert.Equal(t, 3, all, "an identity merges nothing, and each refusal is audited")
 	assert.Equal(t, all, matching)
 

@@ -12,6 +12,21 @@ import (
 	jwtoken "github.com/lestrrat-go/jwx/v2/jwt"
 )
 
+// Why a token fails verification, for a caller that answers each refusal
+// differently or logs it. Every other failure (malformed, signed by no
+// published key, a bad signature, a missing claim) is an error none of these
+// match.
+var (
+	// ErrTokenExpired: the signature holds and the lifetime is over.
+	ErrTokenExpired = errors.New("token expired")
+	// ErrTokenAudience: the audience claim is missing where one is required,
+	// or does not name the expected audience.
+	ErrTokenAudience = errors.New("token audience refused")
+	// ErrTokenPurpose: the token is a single-purpose ticket, which
+	// authenticates no request.
+	ErrTokenPurpose = errors.New("token has a purpose and authenticates no request")
+)
+
 // Claims holds the fields embedded in an access token.
 //
 // SID is the session id added when the service is running in
@@ -209,7 +224,7 @@ func VerifyAccessToken(tokenStr string, kp KeyProvider, expectedTenant, expected
 		return nil, err
 	}
 	if claims.Purpose != "" {
-		return nil, fmt.Errorf("token has purpose=%q and authenticates no request", claims.Purpose)
+		return nil, fmt.Errorf("%w: purpose=%q", ErrTokenPurpose, claims.Purpose)
 	}
 	return claims, nil
 }
@@ -258,6 +273,9 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 		jwtoken.WithKey(jwa.RS256, key),
 		jwtoken.WithValidate(true),
 	)
+	if errors.Is(err, jwtoken.ErrTokenExpired()) {
+		return nil, fmt.Errorf("verifying token: %w: %w", ErrTokenExpired, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("verifying token: %w", err)
 	}
@@ -267,7 +285,7 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 		return nil, errors.New("token missing or zero expiration")
 	}
 	if time.Now().UTC().After(exp) {
-		return nil, errors.New("token expired")
+		return nil, ErrTokenExpired
 	}
 
 	claims := &Claims{}
@@ -346,7 +364,7 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 	if expectedAudience != "" {
 		if len(claims.Audience) == 0 {
 			if requireAudience {
-				return nil, fmt.Errorf("audience missing: expected=%q", expectedAudience)
+				return nil, fmt.Errorf("%w: audience missing: expected=%q", ErrTokenAudience, expectedAudience)
 			}
 		} else {
 			matched := false
@@ -357,7 +375,7 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 				}
 			}
 			if !matched {
-				return nil, fmt.Errorf("audience mismatch: token aud=%v expected=%q", claims.Audience, expectedAudience)
+				return nil, fmt.Errorf("%w: audience mismatch: token aud=%v expected=%q", ErrTokenAudience, claims.Audience, expectedAudience)
 			}
 		}
 	}

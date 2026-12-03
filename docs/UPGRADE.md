@@ -1,5 +1,55 @@
 # Upgrade guide
 
+## Next — every refused call is logged with a stable reason code (no schema, wire or configuration change; **five log messages are replaced: `refresh_token_replay_detected`, `oauth_login_refused`, `hosted_oauth_csrf_mismatch`, `hosted_oauth_provider_mismatch` and `hosted_oauth_project_mismatch`**; Go API: `middleware.NewProjectScopeGuard` and `middleware.NonHumanIdentityGate` take a logger, and `pkg/jwt` exports `ErrTokenExpired`, `ErrTokenAudience` and `ErrTokenPurpose`)
+
+A refused token refresh, tenant selection, provider sign-in, non-human
+identity sign-in, and a request the auth middleware refuses, now each write
+one structured `warn` line with a stable `reason` code, so "why was this
+caller refused" is a search on `reason` and not on error text. Two messages
+carry them: `auth_refused` from the HTTP middleware (a missing, invalid,
+expired, foreign-audience or purpose token, a tenant the token names that
+is not accepted, an ended session, a token issued for another project, a
+non-human identity on a call it may not make) and `rpc_refused` from the
+services (the refresh, the tenant a refresh selects, the provider sign-in,
+and the non-human identity's own refusals). The fields are `reason`,
+`project_id`, `tenant_id`, `user_id`, `session_id`, `path`, `provider`,
+`gate` and `trace_id`, each left out when unknown. No line carries a token,
+a refresh token, a one-time code or a password, and a token that fails
+verification is not read for who it claims to be. Every reason, with what
+it means, is on the docs site under *Operations > Observability >
+Refusals*; a code never changes meaning.
+
+Nothing a client sees changes: the same errors, codes and messages answer
+the same calls. The reasons the audit trail already records for these
+refusals (`refresh_token_replay`, `call_not_allowed`, the non-human identity
+assertion reasons, the provider sign-in reasons and the others it names) are
+the same strings in the log, from one list.
+
+**If you alert on, or dashboard, a log message, move to the reason.** Five
+lines each described one refusal under a name of their own and are replaced
+by the one structured line:
+
+| Was | Now |
+| --- | --- |
+| `refresh_token_replay_detected` | `rpc_refused`, `reason` `refresh_token_replay` |
+| `oauth_login_refused` | `rpc_refused`, `reason` `provider_address_is_a_recovery_email` or `provider_address_does_not_prove_account` |
+| `hosted_oauth_csrf_mismatch` | `rpc_refused`, `reason` `oauth_csrf_mismatch` |
+| `hosted_oauth_provider_mismatch` | `rpc_refused`, `reason` `oauth_provider_mismatch` |
+| `hosted_oauth_project_mismatch` | `rpc_refused`, `reason` `oauth_project_mismatch` |
+
+The audit events for these refusals are unchanged. The diagnostic lines that
+carry a store's error (`token_tenant_lookup_failed`,
+`tenant_selection_lookup_failed`) stay as they were, beside the refusal line
+that says the request could not be judged.
+
+Go API: an embedder that builds the middleware chain passes the logger to
+`middleware.NewProjectScopeGuard(logger)` and
+`middleware.NonHumanIdentityGate(refusals, logger)`, and sets
+`TokenTenants.Logger` for the auth middleware's refusals as it already did
+for its tenant lookups (a nil logger records nothing). `pkg/jwt`'s
+`VerifyAccessToken` now returns errors matching `ErrTokenExpired`,
+`ErrTokenAudience` or `ErrTokenPurpose` for those refusals.
+
 ## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
 
 `GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and

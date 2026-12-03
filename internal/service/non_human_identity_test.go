@@ -18,6 +18,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/jwt"
 )
@@ -392,7 +393,7 @@ func TestNonHumanIdentityRenewal_NeedsANewSignatureWithinTheSessionsLimits(t *te
 	f.now = f.now.Add(11 * time.Minute)
 	_, err = renew()
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused, "past the idle timeout")
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedSessionEnded))
+	assert.Equal(t, 1, f.refusals(string(refusal.SessionEnded)))
 }
 
 // ── G5: rotation ─────────────────────────────────────────────────────────
@@ -556,7 +557,7 @@ func TestNonHumanIdentityNetworks_ConfineSignIn(t *testing.T) {
 	}
 	_, err = f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil), "::ffff:203.0.113.9", "")
 	assert.NoError(t, err, "an IPv4-mapped address is the IPv4 address")
-	assert.Equal(t, 3, f.refusals(nonHumanIdentityRefusedNetwork))
+	assert.Equal(t, 3, f.refusals(string(refusal.NetworkNotAllowed)))
 }
 
 // ── G13: caps per owner, and the per-identity rate limit ─────────────────
@@ -592,7 +593,7 @@ func TestNonHumanIdentitySignIn_RateLimitedPerIdentityOnceSigned(t *testing.T) {
 	f.signIn(t, k)
 	_, err := f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil), "", "")
 	assert.ErrorIs(t, err, ErrNonHumanIdentityRateLimited)
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedRateLimited))
+	assert.Equal(t, 1, f.refusals(string(refusal.RateLimited)))
 
 	f.svc.WithNonHumanIdentityLimiter(nil)
 	_, err = f.svc.SignInNonHumanIdentity(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil), "", "")

@@ -30,7 +30,7 @@ func gateRequest(t *testing.T, procedure, kind, role string, refusals NonHumanId
 	}
 	reached := false
 	handler := AuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false)(
-		NonHumanIdentityGate(refusals)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
+		NonHumanIdentityGate(refusals, nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
 	req := httptest.NewRequest(http.MethodPost, procedure, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
@@ -93,7 +93,7 @@ func TestNonHumanIdentityGate_ForgedHeadersHaveNoEffect(t *testing.T) {
 		}
 		reached := false
 		handler := AuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false)(
-			NonHumanIdentityGate(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
+			NonHumanIdentityGate(nil, nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })))
 		req := httptest.NewRequest(http.MethodPost, procedure, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("X-Authenticated-Kind", service.UserKindHuman)
@@ -117,7 +117,7 @@ func TestNonHumanIdentityGate_UnknownKindAndMissingCallerAreRefused(t *testing.T
 		t.Fatalf("a human token minted before kinds: status %d, reached %v", code, reached)
 	}
 	reached := false
-	handler := NonHumanIdentityGate(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	handler := NonHumanIdentityGate(nil, nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, identityv1connect.IdentityServiceChangePasswordProcedure, nil))
 	if rec.Code != http.StatusForbidden || reached {

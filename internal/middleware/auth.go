@@ -275,8 +275,9 @@ type TokenTenants struct {
 	Default string
 	// Selectable resolves a selected tenant. nil accepts only Default.
 	Selectable TenantLookup
-	// Logger records a failed read of a selected tenant, which answers the
-	// request 503; nil records nothing. The token itself is never logged.
+	// Logger records the requests the auth middleware refuses
+	// (refusal.MsgAuth) and a failed read of a selected tenant, which answers
+	// the request 503; nil records nothing. The token itself is never logged.
 	Logger *zap.Logger
 }
 
@@ -319,8 +320,10 @@ func verifyRequestToken(ctx context.Context, token string, kp jwtpkg.KeyProvider
 	if err != nil {
 		return nil, err
 	}
+	// The verified claims come back with a refusal of the tenant they name,
+	// so the refusal can say whose token it was.
 	if err := tenants.accept(ctx, claims); err != nil {
-		return nil, err
+		return claims, err
 	}
 	return claims, nil
 }
@@ -372,7 +375,7 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 						setAuthHeaders(r, claims)
 						r = withVerifiedCaller(r, claims)
 					case errors.Is(err, errTokenTenantLookup):
-						writeTokenRefusal(w, err)
+						refuseToken(w, r, tenants.Logger, claims, err)
 						return
 					}
 				}
@@ -383,14 +386,13 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 			// Require auth for non-exempt paths.
 			token := extractBearerToken(r)
 			if token == "" {
-				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `{"code":"unauthenticated","message":"Missing Authorization header"}`, http.StatusUnauthorized)
+				refuseMissingBearer(w, r, tenants.Logger)
 				return
 			}
 
 			claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 			if err != nil {
-				writeTokenRefusal(w, err)
+				refuseToken(w, r, tenants.Logger, claims, err)
 				return
 			}
 
