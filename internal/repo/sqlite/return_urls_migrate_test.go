@@ -5,17 +5,19 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/stretchr/testify/require"
 )
 
 // The migration that exempts return_urls from delegation revocation.
-const returnURLsExemptMigrationVersion = 44
+const returnURLsExemptMigrationVersion = 45
 
-// TestReturnURLsDelegationExemptionMigrationRoundTrip: under 0044 a write to
+// TestReturnURLsDelegationExemptionMigrationRoundTrip: under 0045 a write to
 // return_urls, the adoption of the host's list included, leaves the
 // project's non-human identity grants, while one to access still revokes
-// them; with 0044 rolled back, return_urls revokes like any setting the
-// trigger does not name, and idv stays exempt as 0043 made it.
+// them; with 0045 rolled back, return_urls revokes like any setting the
+// trigger does not name, and idv stays exempt as the trigger before it made
+// it.
 func TestReturnURLsDelegationExemptionMigrationRoundTrip(t *testing.T) {
 	repo := newTestRepo(t, "round-trip")
 	ctx := context.Background()
@@ -39,9 +41,10 @@ func TestReturnURLsDelegationExemptionMigrationRoundTrip(t *testing.T) {
 	require.False(t, revokes(`{"return_urls":{"source":"project","allowed":["https://app.example.test"]}}`))
 	require.True(t, revokes(`{"return_urls":{"source":"project","allowed":["https://app.example.test"]},"access":{"mode":"open"}}`), "an authority section still revokes")
 	require.False(t, revokes(`{"return_urls":{"source":"none"},"access":{"mode":"open"},"idv":{"required":true}}`), "idv stays exempt beside return_urls")
-	migrateTo(t, repo.db.db, returnURLsExemptMigrationVersion-1)
-	require.True(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"},"idv":{"required":true}}`), "0043's trigger does not exempt return_urls")
-	require.False(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"}}`), "0043's trigger still exempts idv")
+	// One step down, to the migration before this one, whatever its number.
+	require.NoError(t, withMigrator(t, repo.db.db, func(m *migrate.Migrate) error { return m.Steps(-1) }))
+	require.True(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"},"idv":{"required":true}}`), "the trigger before 0045 does not exempt return_urls")
+	require.False(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"}}`), "the trigger before 0045 still exempts idv")
 	migrateTo(t, repo.db.db, returnURLsExemptMigrationVersion)
 	require.False(t, revokes(`{"return_urls":{"source":"none"},"access":{"mode":"open"}}`))
 }

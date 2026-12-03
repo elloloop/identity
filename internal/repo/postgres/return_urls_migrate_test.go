@@ -7,17 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
 // The migration that exempts return_urls from delegation revocation.
-const returnURLsExemptMigrationVersion = 90
+const returnURLsExemptMigrationVersion = 91
 
-// From 0090 a change to a project's return_urls, the boot-time adoption of
+// From 0091 a change to a project's return_urls, the boot-time adoption of
 // the host's list included, revokes no delegated grant, while a change to an
 // authority section still does; down restores the revocation and keeps
-// 0089's exemption of idv.
+// the exemption of idv before it.
 func TestReturnURLsDelegationExemptionMigrationRoundTrip(t *testing.T) {
 	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -56,7 +57,8 @@ func TestReturnURLsDelegationExemptionMigrationRoundTrip(t *testing.T) {
 	require.True(t, revokes(`{"return_urls":{"source":"project","allowed":["https://app.example.test"]},"access":{"mode":"open"}}`), "an authority section still revokes")
 	require.False(t, revokes(`{"return_urls":{"source":"none"},"access":{"mode":"open"},"idv":{"required":true}}`), "idv stays exempt beside return_urls")
 
-	migrateToVersion(t, scratch, returnURLsExemptMigrationVersion-1)
-	require.True(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"},"idv":{"required":true}}`), "0089's list does not exempt return_urls")
-	require.False(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"}}`), "0089's list still exempts idv")
+	// One step down, to the migration before this one, whatever its number.
+	require.NoError(t, withMigrator(t, scratch, func(m *migrate.Migrate) error { return m.Steps(-1) }))
+	require.True(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"},"idv":{"required":true}}`), "the list before 0091 does not exempt return_urls")
+	require.False(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"}}`), "the list before 0091 still exempts idv")
 }

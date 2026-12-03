@@ -1,6 +1,6 @@
 # Upgrade guide
 
-## Next — v6.2.0: return-URL allowlist per project (migration `0090_exempt_return_urls_from_delegation_revocation`, schema 90; SQLite `0044`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
+## Next — v6.2.0: return-URL allowlist per project (migration `0091_exempt_return_urls_from_delegation_revocation`, schema 91; SQLite `0045`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
 
 The app URLs a sign-in may send a browser back to are now each project's
 own, on the source mechanism of
@@ -47,7 +47,8 @@ hosted OAuth flow, magic links and emailed links.
   `false`). A project already on the host's list keeps it through other
   edits.
 - A change to `return_urls` revokes no non-human identity delegation:
-  migration 0090 (SQLite 0044) adds it to the settings delegation admission never reads, beside `idv`.
+  migration 0091 (SQLite 0045) adds it to the settings delegation admission never reads, beside
+  the sections the migrations before it exempt.
 
 ### What happens to existing projects
 
@@ -67,7 +68,7 @@ otherwise that step's, below: a project an old replica creates after the
 cutoff, or one whose config does not parse, is not adopted until it is given
 its source or repaired.
 
-Run migration 0090 before the new server boots, as `identity migrate` does:
+Run migration 0091 before the new server boots, as `identity migrate` does:
 without it the adoption's write would revoke every delegated grant of every
 project.
 
