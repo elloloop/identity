@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/pkg/netguard"
 	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/secretcrypto"
 )
@@ -59,6 +62,13 @@ type OAuthResolver struct {
 	// such an override is then unavailable.
 	envProvider EnvOAuthProviderBuilder
 
+	// outbound is the HTTP client for every call a project-configured provider
+	// makes to a URL the project supplied (token, JWKS, userinfo, discovery),
+	// which must not reach loopback, the private network or a metadata
+	// service. The default is the strictest policy; withOutboundPolicy widens
+	// it by the operator's allow ranges.
+	outbound *http.Client
+
 	// secretsKey decrypts per-project provider secrets at rest (AES-256-GCM).
 	// Empty until wiring calls withSecrets; when empty, a project that stores
 	// encrypted provider secrets cannot be built (a clear error is logged).
@@ -100,8 +110,20 @@ func newOAuthResolver(defaultProjectID string, defaultRegistry *oauth.Registry, 
 		defaultRegistry:  defaultRegistry,
 		hubSharing:       hubSharing,
 		logger:           logger,
+		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
 		cache:            make(map[string]oauthCacheEntry),
 	}
+}
+
+// projectProviderTimeout bounds one call to a project's provider endpoint, as
+// the oauth package's own client does for the operator's.
+const projectProviderTimeout = 10 * time.Second
+
+// withOutboundPolicy replaces the default outbound policy with policy. Called
+// once at construction before any request; not concurrency-safe.
+func (r *OAuthResolver) withOutboundPolicy(policy *netguard.Policy) *OAuthResolver {
+	r.outbound = policy.NewHTTPClient(projectProviderTimeout)
+	return r
 }
 
 // withSecrets wires the at-rest decryption key and the per-project Exchanger
@@ -342,6 +364,7 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			TokenURL:         c.TokenURL,
 			JWKSURL:          c.JWKSURL,
 			Issuer:           c.Issuer,
+			HTTPClient:       r.outbound,
 		}), nil
 	case *ProjectOAuthMicrosoft:
 		secret, err := r.decrypt(c.ClientSecretEnc)
@@ -378,6 +401,7 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			TokenURL:         c.TokenURL,
 			UserURL:          c.UserURL,
 			UserMailURL:      c.UserMailURL,
+			HTTPClient:       r.outbound,
 		}), nil
 	case *ProjectOAuthOIDC:
 		secret, err := r.decrypt(c.ClientSecretEnc)
@@ -391,6 +415,7 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			ClientID:     c.ClientID,
 			ClientSecret: secret,
 			Scopes:       strings.Fields(c.Scopes),
+			HTTPClient:   r.outbound,
 		}), nil
 	default:
 		return nil, fmt.Errorf("unsupported oauth provider config %T", raw)

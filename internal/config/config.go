@@ -1819,6 +1819,28 @@ type Config struct {
 	// WebhooksBatchSize is the number of due deliveries claimed per tick.
 	// Driven by GATEWAY_WEBHOOKS_BATCH_SIZE (default 50).
 	WebhooksBatchSize int
+	// OutboundAllowCIDRs lists, separated by commas or whitespace, the
+	// networks the server may connect to even though they are private or
+	// otherwise non-global, when it makes a connection on behalf of a project
+	// (for example to a project's own OIDC provider). By default every such
+	// connection is refused unless it reaches a public address, so a project
+	// owner cannot point the server at loopback, the private network or a cloud
+	// metadata service. Set this only for a self-hosted setup whose projects
+	// legitimately use an internal provider, and name the narrowest ranges that
+	// cover it. Each entry is a CIDR with no host bits set; /0 is refused.
+	// Driven by GATEWAY_OUTBOUND_ALLOW_CIDRS (default empty).
+	OutboundAllowCIDRs string
+	// OutboundNAT64Prefixes lists, separated by commas or whitespace, the
+	// network-specific NAT64 prefixes (RFC 6052) of the network the server runs
+	// on. A NAT64 gateway turns a connection to an address in its prefix into a
+	// connection to the IPv4 address inside it, so the guard judges such an
+	// address by the IPv4 address it carries; the well-known 64:ff9b::/96 is
+	// always unwrapped, and a network that runs its own prefix must list it here
+	// or an address in it looks like an ordinary public one. Each entry is an
+	// IPv6 CIDR of length /32, /40, /48, /56, /64 or /96 with no host bits set.
+	// Driven by GATEWAY_OUTBOUND_NAT64_PREFIXES (default empty).
+	OutboundNAT64Prefixes string
+
 	// WebhookSubscriptions is the raw JSON array declaring the outbound-webhook
 	// endpoints seeded into the outbox at boot. Driven by
 	// GATEWAY_WEBHOOK_SUBSCRIPTIONS; each element is a WebhookSubscription.
@@ -2210,6 +2232,8 @@ func loadFromEnv() *Config {
 		WebhooksWorkerIntervalSeconds: envInt("GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS", 1),
 		WebhooksBatchSize:             envInt("GATEWAY_WEBHOOKS_BATCH_SIZE", 50),
 		WebhookSubscriptions:          envStr("GATEWAY_WEBHOOK_SUBSCRIPTIONS", ""),
+		OutboundAllowCIDRs:            envStr("GATEWAY_OUTBOUND_ALLOW_CIDRS", ""),
+		OutboundNAT64Prefixes:         envStr("GATEWAY_OUTBOUND_NAT64_PREFIXES", ""),
 	}
 }
 
@@ -2840,6 +2864,10 @@ func (c *Config) Validate() error {
 	}
 
 	if err := c.validateWebhooks(); err != nil {
+		return err
+	}
+
+	if _, err := c.OutboundPolicy(); err != nil {
 		return err
 	}
 

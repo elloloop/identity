@@ -1170,6 +1170,20 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OpenTelemetry",
 	},
 	{
+		Name:        "GATEWAY_OUTBOUND_ALLOW_CIDRS",
+		Value:       func(c *Config) any { return c.OutboundAllowCIDRs },
+		Type:        SettingTypeString,
+		Description: "lists, separated by commas or whitespace, the networks the server may connect to even though they are private or otherwise non-global, when it makes a connection on behalf of a project (for example to a project's own OIDC provider).",
+		Category:    "Outbound connections",
+	},
+	{
+		Name:        "GATEWAY_OUTBOUND_NAT64_PREFIXES",
+		Value:       func(c *Config) any { return c.OutboundNAT64Prefixes },
+		Type:        SettingTypeString,
+		Description: "lists, separated by commas or whitespace, the network-specific NAT64 prefixes (RFC 6052) of the network the server runs on.",
+		Category:    "Outbound connections",
+	},
+	{
 		Name:        "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS",
 		Value:       func(c *Config) any { return c.PasskeyChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
@@ -2271,6 +2285,8 @@ const (
 	EnvOtelLogsEndpoint                                  = "GATEWAY_OTEL_LOGS_ENDPOINT"
 	EnvOtelSampleRatio                                   = "GATEWAY_OTEL_SAMPLE_RATIO"
 	EnvOtelServiceVersion                                = "GATEWAY_OTEL_SERVICE_VERSION"
+	EnvOutboundAllowCidrs                                = "GATEWAY_OUTBOUND_ALLOW_CIDRS"
+	EnvOutboundNat64Prefixes                             = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
 	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
 	EnvPasskeyOrigin                                     = "GATEWAY_PASSKEY_ORIGIN"
 	EnvPasskeyRelyingParties                             = "GATEWAY_PASSKEY_RELYING_PARTIES"
