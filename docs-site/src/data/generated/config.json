@@ -720,6 +720,15 @@
     "anchor": "identity-verification"
   },
   {
+    "name": "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins, where they may edit its idv settings, choose the host's requirement for their project (idv.required_source \"host_default\").",
+    "category": "Identity verification",
+    "anchor": "identity-verification"
+  },
+  {
     "name": "GATEWAY_IDV_PROVIDER",
     "type": "string",
     "default": "",
@@ -733,7 +742,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "When true, PasswordLogin / OAuthLogin reject users without an approved identity verification.",
+    "description": "is the host's default for whether a project's people need an approved identity verification before they get a session.",
     "category": "Identity verification",
     "anchor": "identity-verification"
   },

@@ -91,6 +91,28 @@ whole-section writes.
 - A console member editing a settings section can neither read a secret nor
   write or remove one through the section.
 
+### Policies with a host default
+
+A project policy the host also has a server-wide value for takes the same
+`source` and the same host opt-in. The first is the identity-verification
+requirement: `idv.required_source` chooses between the project's own
+`idv.required` (`project`), the host's `GATEWAY_IDV_REQUIRED`
+(`host_default`) and no requirement (`none`), and
+`GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` decides whether owners may choose
+`host_default`. A policy, unlike an integration, has a value of its own, so
+an empty source reads it: `project`, which with `idv.required` unset requires
+nothing. Either way a project shares nothing with the host unless its source
+says `host_default`.
+
+### The default project
+
+The server's environment configured the default project before projects had
+settings of their own. So in the default project, and only there, a source
+setting the project uses and never chose a source for resolves to
+`host_default`, whatever its stored config holds, an empty one included. One
+function (`sourceForProject`) decides this for every setting that has a
+source. It does not depend on the upgrade's adoption having run.
+
 ### Upgrading
 
 Existing projects keep working. A one-time step run at boot, recorded in the
@@ -102,7 +124,11 @@ afterwards start at `none`. The step needs no operator action and cannot
 grant a project a configuration the host never had.
 
 The step is a Go step run at boot, not a SQL migration, because the host's
-configuration lives in the server environment, which SQL cannot see.
+configuration lives in the server environment, which SQL cannot see. Each
+source setting has a step of its own, and a cutoff of its own (the step's name
+with `_cutoff`), so a setting a later release adds is adopted once at that
+release's first boot, on a deployment that already ran the steps of the
+settings before it, and reaches every project created before that boot.
 
 ## Consequences
 

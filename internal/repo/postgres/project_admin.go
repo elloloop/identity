@@ -54,6 +54,7 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 		Guardian:       cfg.Guardian,
 		AgeGate:        cfg.AgeGate,
 		EmailDelivery:  cfg.EmailDelivery,
+		IDV:            cfg.IDV,
 		ID:             p.ID,
 		StorageScopeID: p.StorageScopeID,
 		Name:           p.Name,

@@ -221,8 +221,8 @@ func (s *AuthService) delegatingHuman(ctx context.Context, accounts Repository, 
 // non-human identity holds for its owner, or an OpenID Connect sign-in to
 // another application. It is the human's whole admission to the project, as a
 // sign-in would judge it: standing (delegatedOwnerStanding), a verified email
-// and identity where the deployment requires them, a date of birth where the
-// project does, the project's access mode and deny layer, and product's age
+// where the deployment requires one, a verified identity and a date of birth
+// where the project does, the project's access mode and deny layer, and product's age
 // gate. Every issue runs it, so a change to any of them ends the tokens at the
 // next one.
 func (s *AuthService) admitHuman(ctx context.Context, owner *User, product string) error {
@@ -237,8 +237,14 @@ func (s *AuthService) admitHuman(ctx context.Context, owner *User, product strin
 	if s.needsEmailVerification(owner) {
 		return ErrEmailVerificationRequired
 	}
-	if s.cfg.IDVRequired && !owner.IDVVerified {
-		return ErrIDVRequired
+	if !owner.IDVVerified {
+		required, err := s.requiresIdentityVerification(ctx)
+		if err != nil {
+			return err
+		}
+		if required {
+			return ErrIDVRequired
+		}
 	}
 	if s.requiresDateOfBirth(ctx) {
 		if owner.DateOfBirthMs == nil {

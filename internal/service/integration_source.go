@@ -60,6 +60,11 @@ type integrationSourceSetting struct {
 	// HostHasDefault reports whether the host has a default for the
 	// integration.
 	HostHasDefault func(HostDefaults) bool
+	// AdoptionStep names the upgrade step that adopts the host default for
+	// this setting. Each setting has its own, so a setting added by a later
+	// release is adopted once on its own first boot, after a deployment has
+	// already run the steps of the settings before it.
+	AdoptionStep string
 }
 
 var integrationSourceSettings = []integrationSourceSetting{
@@ -70,7 +75,33 @@ var integrationSourceSettings = []integrationSourceSetting{
 		Setting:                    config.EnvTemplatemsgOwnersMayChooseHostDefault,
 		InUse:                      func(c ProjectConfig) bool { return slices.Contains(c.Phone.Channels, PhoneChannelMessage) },
 		HostHasDefault:             func(h HostDefaults) bool { return h.TemplateMessages },
+		AdoptionStep:               adoptionStepName,
 	},
+	{
+		Path:                       "idv.required_source",
+		Source:                     func(c ProjectConfig) string { return c.IDV.RequiredSource },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.IDVOwnersMayChooseHostDefault },
+		Setting:                    config.EnvIdvOwnersMayChooseHostDefault,
+		// Every project was held to GATEWAY_IDV_REQUIRED before the
+		// requirement became the project's own, unless it now requires
+		// verification itself.
+		InUse:          func(c ProjectConfig) bool { return c.IDV.requirementUnset() },
+		HostHasDefault: func(h HostDefaults) bool { return h.IDVRequired },
+		AdoptionStep:   "host_default_sources.idv_required",
+	},
+}
+
+// sourceForProject is the source a project's setting resolves to: the one it
+// stored, except that the default project takes host_default for a setting it
+// uses and never chose a source for. The server's environment configured the
+// default project before projects had settings of their own, so where its
+// stored config says nothing, an empty config included, the host's defaults
+// are its own. Every other project shares nothing unless its source says so.
+func sourceForProject(stored string, defaultProject, inUse bool) string {
+	if stored == "" && defaultProject && inUse {
+		return IntegrationSourceHostDefault
+	}
+	return stored
 }
 
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to

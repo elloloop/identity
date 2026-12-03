@@ -476,6 +476,10 @@ func (s *AuthService) duplicateSignupDecoyResult(ctx context.Context, user *User
 // matched nor whether the account exists.
 // If TOTP is enabled, returns TotpRequired=true with a LoginChallengeID.
 func (s *AuthService) PasswordLogin(ctx context.Context, email, password, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	user, decision, err := s.verifyPasswordCredential(ctx, email, password, ipAddr, userAgent)
 	if err != nil {
 		return nil, err
@@ -889,6 +893,9 @@ func (s *AuthService) OAuthLogin(
 		return nil, err
 	}
 
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkAccountStatus(ctx, user, params.IPAddr, params.UserAgent, sessionGateSignIn); err != nil {
 		return nil, s.refuseOAuthGate(ctx, user, provider, err)
 	}
@@ -1675,10 +1682,13 @@ func (s *AuthService) linkOAuthIdentity(ctx context.Context, userID string, iden
 // this also enforces the failed-login lockout window. Every login path —
 // password, OAuth, passkey — calls this BEFORE issuing tokens, so a user
 // in lockout cannot bypass the limit by switching authentication method.
-// When cfg.IDVRequired is set, unverified users are blocked with
+// Where the project requires identity verification
+// (requiresIdentityVerification), unverified users are blocked with
 // ErrIDVRequired so the client can route them to BeginIdentityVerification.
 // A refused lockout is audited as login_locked, with the gate that refused,
-// when refusalAuditDue.
+// when refusalAuditDue. A caller that goes on to issue a session resolves the
+// project's policy first (activeProjectPolicyContext), so the gate and the
+// session read it once.
 func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate) error {
 	if user.LockedUntil > 0 && user.LockedUntil > s.nowMs() {
 		if s.refusalAuditDue(user, gate, refusal.AccountLocked) {
@@ -1713,7 +1723,14 @@ func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr
 	// proves a person, and an identity's standing is its own (ADR-0025 §9).
 	// Where it acts for its owner, the delegated exchange holds the owner to
 	// theirs.
-	if s.cfg != nil && s.cfg.IDVRequired && !user.IDVVerified && !user.IsNonHumanIdentity() {
+	if user.IDVVerified || user.IsNonHumanIdentity() {
+		return nil
+	}
+	required, err := s.requiresIdentityVerification(ctx)
+	if err != nil {
+		return err
+	}
+	if required {
 		return ErrIDVRequired
 	}
 	return nil

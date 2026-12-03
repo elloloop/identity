@@ -34,8 +34,13 @@ var projectSettingChanges = map[string]struct {
 	"cors":           {`{"allowed_origins":["https://app.example.test"]}`, false},
 	"email_delivery": {`{"disabled":true}`, false},
 	"guardian":       {`{"require_step_up":true}`, false},
-	"jurisdictions":  {`{"default":"US"}`, true},
-	"login":          {`{"allowed_methods":"password"}`, true},
+	// idv decides whether an owner must have passed identity verification.
+	// Delegation admission reads it every time a grant is used and revokes a
+	// grant whose owner no longer passes, so a change to it need not revoke
+	// every grant of the project.
+	"idv":           {`{"required":true}`, false},
+	"jurisdictions": {`{"default":"US"}`, true},
+	"login":         {`{"allowed_methods":"password"}`, true},
 	// non_human_identities governs a non-human identity's own keys, sign-in,
 	// sessions and lifecycle. A delegation is a human's consent for an
 	// identity to act for them, and none of these settings changes what that

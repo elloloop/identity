@@ -38,16 +38,41 @@ import { Code } from "astro-expressive-code/components";
 -e GATEWAY_IDV_AZURE_KEY=...subscription-key...
 -e GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS=600`} lang="bash" />
 
-  <h3>Gate login on verification</h3>
-  <Code code={`# Reject login when latest verification != APPROVED
--e GATEWAY_IDV_REQUIRED=true`} lang="bash" />
+  <h3>Gate sign-in on verification</h3>
+  <p>
+    Each project decides whether its people need an approved verification
+    before they get a session. The requirement is a project setting, so one
+    project's requirement never reaches another project's users.
+  </p>
+  <Code code={`# The project's own requirement
+{"idv": {"required": true}}
+
+# The server's requirement (GATEWAY_IDV_REQUIRED), taken by this project
+{"idv": {"required_source": "host_default"}}
+
+# No requirement, whatever the server says
+{"idv": {"required_source": "none"}}`} lang="json" />
 
   <p>
-    With <code>GATEWAY_IDV_REQUIRED=true</code>, both
-    <code>PasswordLogin</code> and the <code>OAuthLogin</code>
-    finalisation return <code>FAILED_PRECONDITION:
-    identity verification required</code> until the user has an approved
-    verification. Clients route those errors to the verification flow.
+    <code>idv.required_source</code> is <code>project</code> (the default:
+    <code>idv.required</code> decides), <code>host_default</code> or
+    <code>none</code>. <code>GATEWAY_IDV_REQUIRED</code> is only the host's
+    default: it applies to a project whose source is
+    <code>host_default</code>, and to the default project unless its own
+    <code>idv</code> settings say otherwise (always the case on a deployment
+    with no control plane). The operator assigns the host default; a
+    project's owners may choose it themselves only when the server sets
+    <code>GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>, and may
+    edit the <code>idv</code> section at all only when the host lists it in
+    <code>console.owner_editable_settings</code>.
+  </p>
+  <p>
+    Where a project requires verification, every sign-in that would issue a
+    session (password, OAuth, passkey, passwordless, QR, recovery email) and
+    every use of a delegated non-human identity grant returns
+    <code>FAILED_PRECONDITION: identity verification required</code> until
+    the user has an approved verification. Clients route those errors to the
+    verification flow.
   </p>
 
   <h2>Flow</h2>

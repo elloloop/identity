@@ -826,11 +826,18 @@ type Config struct {
 	IDVAzureKey string
 	// IDVAzureSessionTTLSec is the IDV session-token lifetime in seconds.
 	IDVAzureSessionTTLSec int
-	// When true, PasswordLogin / OAuthLogin reject users without an
-	// approved identity verification. The default is false (verification
-	// is offered but not required) to match the existing email-verified
-	// pattern. Tenants that need stricter onboarding flip this on.
+	// IDVRequired is the host's default for whether a project's people need
+	// an approved identity verification before they get a session. It applies
+	// to a project whose idv.required_source is host_default, and to the
+	// default project unless its own idv settings say otherwise; every other
+	// project's own idv settings decide, so one project's requirement never
+	// reaches another's users.
 	IDVRequired bool
+	// IDVOwnersMayChooseHostDefault lets a project's owners and admins, where
+	// they may edit its idv settings, choose the host's requirement for their
+	// project (idv.required_source "host_default"). False, the default,
+	// leaves that choice to the operator.
+	IDVOwnersMayChooseHostDefault bool
 
 	// Web-assurance (captcha) verification, the browser arm of the client-
 	// assurance layer. When assurance is disabled the per-endpoint enforce
@@ -2010,6 +2017,8 @@ func loadFromEnv() *Config {
 		IDVAzureKey:           envStr("GATEWAY_IDV_AZURE_KEY", ""),
 		IDVAzureSessionTTLSec: envInt("GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS", 600),
 		IDVRequired:           envBool("GATEWAY_IDV_REQUIRED", false),
+
+		IDVOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		AssuranceWebProvider:             envStr("GATEWAY_ASSURANCE_WEB_PROVIDER", ""),
 		AssuranceTurnstileSecret:         envStr("GATEWAY_ASSURANCE_TURNSTILE_SECRET", ""),

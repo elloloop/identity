@@ -78,3 +78,35 @@ func TestConsoleSettingsNonHumanIdentityRevocationMigrationRoundTrip(t *testing.
 	migrateTo(t, repo.db.db, 37)
 	require.False(t, revokes(legacyTable, `{"console":{"max_projects_per_account":3},"access":{"mode":"open"},"branding":{"product_name":"Acme"}}`))
 }
+
+// TestIDVSettingsNonHumanIdentityRevocationMigrationRoundTrip: under 0043 a
+// write to the idv section leaves the project's non-human identity grants,
+// since each use of a grant checks the owner against the requirement, while
+// one to access still revokes them; with 0043 rolled back, idv revokes again.
+func TestIDVSettingsNonHumanIdentityRevocationMigrationRoundTrip(t *testing.T) {
+	repo := newTestRepo(t, "round-trip")
+	ctx := context.Background()
+	raw := repo.db
+	_, err := raw.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,created_at_ms,updated_at_ms) VALUES('round-trip','client','native_public','{}',1,1,1)`)
+	require.NoError(t, err)
+	grant := 0
+	revokes := func(config string) bool {
+		t.Helper()
+		grant++
+		id := fmt.Sprintf("grant-%d", grant)
+		_, err := raw.Exec(ctx, `INSERT INTO `+latestTable+`(project_id,id,client_id,data_json,revision,expires_at_ms) VALUES('round-trip',$1,'client','{}',1,60000)`, id)
+		require.NoError(t, err)
+		_, err = raw.Exec(ctx, `UPDATE projects SET config_json=$1 WHERE id='round-trip'`, config)
+		require.NoError(t, err)
+		var revokedAt int64
+		require.NoError(t, raw.QueryRow(ctx, `SELECT revoked_at_ms FROM `+latestTable+` WHERE project_id='round-trip' AND id=$1`, id).Scan(&revokedAt))
+		return revokedAt != 0
+	}
+	require.False(t, revokes(`{"idv":{"required":true}}`))
+	require.False(t, revokes(`{"idv":{"required_source":"host_default"}}`))
+	require.True(t, revokes(`{"idv":{"required_source":"host_default"},"access":{"mode":"open"}}`))
+	migrateTo(t, repo.db.db, 42)
+	require.True(t, revokes(`{"idv":{"required_source":"none"},"access":{"mode":"open"}}`))
+	migrateTo(t, repo.db.db, 43)
+	require.False(t, revokes(`{"idv":{"required":true},"access":{"mode":"open"}}`))
+}

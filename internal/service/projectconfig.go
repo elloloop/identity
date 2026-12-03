@@ -31,6 +31,10 @@ type ProjectConfig struct {
 	AgeGate       ProjectAgeGateConfig       `json:"age_gate"`
 	EmailDelivery ProjectEmailDeliveryConfig `json:"email_delivery"`
 
+	// IDV holds whether the project's people must pass identity
+	// verification. See ProjectIDVConfig.
+	IDV ProjectIDVConfig `json:"idv"`
+
 	// CORS holds the project's browser cross-origin policy.
 	CORS ProjectCORSConfig `json:"cors"`
 
@@ -419,6 +423,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.Passkey.validate(); err != nil {
+		return err
+	}
+	if err := c.IDV.validate(); err != nil {
 		return err
 	}
 	if err := c.OAuth.validate(); err != nil {

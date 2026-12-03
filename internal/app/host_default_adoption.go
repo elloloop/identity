@@ -12,28 +12,30 @@ import (
 )
 
 // hostDefaultAdoptionTimeout bounds the one-time adoption of the host's
-// default senders (ADR-0027). It reads and rewrites one config per project
-// that uses a sender, so a deployment with many gets a generous bound; the
+// defaults (ADR-0027). It reads and rewrites one config per project that
+// uses one, so a deployment with many gets a generous bound; the
 // boot fails rather than serve past it, and the next boot picks up where the
 // recorded work stopped.
 const hostDefaultAdoptionTimeout = 5 * time.Minute
 
-// adoptHostDefaults runs, once per deployment, the upgrade that keeps the
-// projects already using the host's default senders working now that a
-// project's source for an integration starts at none. Without a control
-// plane there are no projects to adopt.
+// adoptHostDefaults runs, once per deployment and setting, the upgrade that
+// keeps the projects already using a host default (its senders, its
+// identity-verification requirement) as they were, now that a project's
+// source starts unset. Without a control plane there are no projects to
+// adopt.
 func adoptHostDefaults(deps Deps, senders outboundSenders, auditLog *audit.Logger, logger *zap.Logger) error {
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
 		return nil
 	}
 	host := service.HostDefaults{
 		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
+		IDVRequired:      deps.Config.IDVRequired,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, host, auditLog, logger).Run(ctx)
 	if err != nil {
-		return fmt.Errorf("adopting the host's default senders: %w", err)
+		return fmt.Errorf("adopting the host's defaults: %w", err)
 	}
 	if result.Adopted > 0 {
 		logger.Info("host_defaults_adopted", zap.Int("projects", result.Adopted))

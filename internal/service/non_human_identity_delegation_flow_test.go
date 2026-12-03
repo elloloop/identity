@@ -730,3 +730,37 @@ func TestDelegationIssueRecordsTheIdentitysActivity(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, issued, lastActive(), "nor does the next")
 }
+
+// storedProjectPolicy serves one project's stored policy, which a test
+// changes between calls.
+type storedProjectPolicy struct{ project service.AdminProject }
+
+func (p *storedProjectPolicy) ActiveProjectByID(_ context.Context, id string) (*service.AdminProject, error) {
+	if id != p.project.ID {
+		return nil, nil
+	}
+	project := p.project
+	return &project, nil
+}
+
+// A change to a project's idv settings does not revoke its grants wholesale
+// (the delegation trigger exempts idv), so the grant must end at its next use
+// when its owner no longer passes the project's requirement, and stay ended.
+func TestDelegationGrant_EndsWhenTheProjectStartsRequiringVerification(t *testing.T) {
+	d := newDelegation(t)
+	policy := &storedProjectPolicy{project: service.AdminProject{
+		ID: delegationProject, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen},
+	}}
+	d.auth.WithActiveProjects(policy)
+	_, tokens, _ := d.redeemed(t)
+	tokens, err := d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	require.NoError(t, err, "a project that requires nothing admits the owner")
+
+	policy.project.IDV = service.ProjectIDVConfig{Required: true}
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
+
+	policy.project.IDV = service.ProjectIDVConfig{}
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant, "lifting the requirement does not bring the grant back")
+}

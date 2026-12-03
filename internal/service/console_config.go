@@ -106,6 +106,8 @@ var (
 	//     and message senders put their name to.
 	//   - passkey and products bind the project to app and relying-party
 	//     identities an operator vouches for.
+	//   - idv sends every person of the project through the host's identity
+	//     verification provider, which the host pays for.
 	//   - oauth, assurance and console are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
