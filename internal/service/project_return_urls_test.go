@@ -43,11 +43,13 @@ const (
 	testProjectAReturn   = "https://a.example.test/done"
 	testProjectBReturn   = "https://b.example.test/done"
 	testDefaultProjectID = "default"
+	testStaffProjectID   = "staff"
 )
 
 func newReturnURLsService(t *testing.T) *AuthService {
 	t.Helper()
-	return (&AuthService{cfg: &config.Config{DefaultProjectID: testDefaultProjectID}, logger: zap.NewNop()}).
+	cfg := &config.Config{DefaultProjectID: testDefaultProjectID, StaffProjectID: testStaffProjectID}
+	return (&AuthService{cfg: cfg, logger: zap.NewNop()}).
 		WithHostReturnAllowlist(mustReturnAllowlist(t, testHostReturnURL))
 }
 
@@ -100,6 +102,17 @@ func TestReturnAllowlist_PerProject(t *testing.T) {
 			ctx:     projectReturnURLsScope(t, testDefaultProjectID, `{}`),
 			allowed: []string{testHostReturnURL},
 			refused: []string{testProjectAReturn},
+		},
+		{
+			name:    "another of the host's own projects with no section takes the host's list",
+			ctx:     projectReturnURLsScope(t, testStaffProjectID, `{}`),
+			allowed: []string{testHostReturnURL},
+			refused: []string{testProjectAReturn},
+		},
+		{
+			name:    "another of the host's own projects keeps a source it chose",
+			ctx:     projectReturnURLsScope(t, testStaffProjectID, `{"return_urls":{"source":"none"}}`),
+			refused: []string{testHostReturnURL, testProjectAReturn},
 		},
 		{
 			name:    "the default project with a list but no source takes the host's list",
@@ -432,4 +445,66 @@ func TestConsoleSettings_ReturnURLs(t *testing.T) {
 	f.svc.serverConfig = &config.Config{OAuthReturnURLsOwnersMayChooseHostDefault: true}
 	require.NoError(t, update(hostDefault))
 	require.Contains(t, f.settings.config[testUsersProject], "host_default")
+}
+
+// In the default project an unset return_urls.source resolves to the host's
+// list, so an owner who clears a source the project chose is moving it to
+// the host's list, which only the operator may do unless the server lets
+// owners (GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT). In any
+// other project clearing it is choosing none.
+func TestProjectConsole_ClearingTheDefaultProjectsReturnURLsSourceIsChoosingTheHostDefault(t *testing.T) {
+	const (
+		defaultProject = "project-default"
+		otherProject   = "project-other"
+		chose          = `{"return_urls":{"source":"project","allowed":["https://app.example.test/"]}}`
+		cleared        = `{"return_urls":{"source":"","allowed":["https://app.example.test/"]}}`
+	)
+	f := newConsoleFixture(t, true)
+	f.setConsole(`{"owner_editable_settings": ["access", "return_urls"]}`)
+	for _, projectID := range []string{defaultProject, otherProject} {
+		f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
+		f.settings.config[projectID] = chose
+		f.settings.version[projectID] = 2
+	}
+	update := func(projectID string) error {
+		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[projectID], "", "")
+		return err
+	}
+
+	f.svc.serverConfig = &config.Config{DefaultProjectID: defaultProject}
+	require.ErrorIs(t, update(defaultProject), ErrPermissionDenied, "clearing the default project's source unlet")
+	require.Equal(t, decodeForTest(t, chose), decodeForTest(t, f.settings.config[defaultProject]), "the stored config is unchanged")
+	require.NoError(t, update(otherProject), "clearing another project's source is choosing none")
+
+	f.svc.serverConfig = &config.Config{DefaultProjectID: defaultProject, OAuthReturnURLsOwnersMayChooseHostDefault: true}
+	require.NoError(t, update(defaultProject), "clearing the default project's source where the server lets owners")
+}
+
+// The refusal judges the return-URL source the project resolves to: in the
+// host's own projects (the default, developer and staff projects) an unset
+// source is the host's list, and a list of its own or none is not; in any
+// other project unset is none.
+func TestRefuseUnpermittedHostDefaults_ReturnURLsResolvedSource(t *testing.T) {
+	t.Parallel()
+	parse := func(text string) ProjectConfig {
+		cfg, err := ParseProjectConfig(text)
+		require.NoError(t, err)
+		return cfg
+	}
+	own := parse(`{"return_urls":{"source":"project","allowed":["https://app.example.test/"]}}`)
+	none := parse(`{"return_urls":{"source":"none"}}`)
+	unset := parse(`{}`)
+	denied := &config.Config{DefaultProjectID: hostProject, DeveloperProjectID: hostDeveloperProject, StaffProjectID: hostStaffProject}
+	allowed := &config.Config{DefaultProjectID: hostProject, OAuthReturnURLsOwnersMayChooseHostDefault: true}
+
+	for _, hosts := range []string{hostProject, hostDeveloperProject, hostStaffProject} {
+		require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hosts}, own, unset, denied), ErrPermissionDenied, "clearing to the host's list in %s", hosts)
+		require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hosts}, none, unset, denied), ErrPermissionDenied, "clearing a chosen none to the host's list in %s", hosts)
+	}
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, own, unset, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: idvPolicyProject}, own, unset, denied), "elsewhere unset is none")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, unset, unset, denied), "already on the host's list")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, unset, own, denied), "its own list is not the host's")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, unset, none, denied))
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(nil, own, none, allowed), ErrPermissionDenied, "no resolved project permits nothing")
 }
