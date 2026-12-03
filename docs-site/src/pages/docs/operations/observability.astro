@@ -176,9 +176,16 @@ import { Code } from "astro-expressive-code/components";
     <code>malformed</code>, <code>assertion_invalid</code>,
     <code>key_unknown</code> and <code>rate_limited</code>. Each is written in
     full for its first 100 lines in a second, then one in 100, and a flood of
-    one never uses another's budget. Every other reason is always written, so
-    a replayed refresh token, a hosted sign-in's CSRF mismatch or a token
-    issued for another project is never dropped.
+    one never uses another's budget. Four reasons are the only record of an
+    attempt, and the same caller can still cause them:
+    <code>token_project_mismatch</code>, <code>session_revoked</code>,
+    <code>oauth_csrf_mismatch</code> and <code>oauth_provider_mismatch</code>.
+    Each has a larger budget of its own, 1000 lines in a second and then one
+    in 1000, that no other reason shares, so a flood of one is capped and
+    still cannot drop another's line. Every other reason is always written, so
+    a replayed refresh token is never dropped. The logged
+    <code>path</code> is cut at 256 bytes and the logged
+    <code>provider</code> at 64.
   </p>
   <table>
     <tr><th>Reason</th><th>Message</th><th>Meaning</th></tr>

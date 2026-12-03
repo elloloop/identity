@@ -31,9 +31,13 @@ sampling. The refusals a caller with no credential can cause at will
 `token_purpose`, `refresh_token_missing`, `refresh_token_invalid`,
 `oauth_state_invalid`, `oauth_code_invalid`, `code_exchange_failed`,
 `malformed`, `assertion_invalid`, `key_unknown`, `rate_limited`) are sampled
-instead by message and reason, 100 a second and then one in 100; every other
-reason, a replayed refresh token or a token for another project among them,
-is always written. The logged `path` is cut at 256 bytes.
+instead by message and reason, 100 a second and then one in 100. Four
+reasons that are the only record of an attempt but that the same caller can
+cause (`token_project_mismatch`, `session_revoked`, `oauth_csrf_mismatch`,
+`oauth_provider_mismatch`) have a larger budget of their own, 1000 a second
+and then one in 1000, never shared with another reason. Every other reason, a
+replayed refresh token among them, is always written. The logged `path` is cut
+at 256 bytes and the logged `provider` at 64.
 
 Nothing a client sees changes: the same errors, codes and messages answer
 the same calls. The reasons the audit trail already records for these

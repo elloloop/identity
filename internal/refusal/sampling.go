@@ -12,7 +12,11 @@ import (
 // these lines (IsRefusalMessage). Refusals that a caller with no credential
 // can cause at will are sampled here instead, per message and reason, so a
 // flood of one fills neither the disk nor the budget of any other reason.
-// Every other reason is always written.
+// The reasons that are the only record of an attack or a misconfiguration
+// (guarded) are sampled too, but against a generous budget of their own, so a
+// flood of one is capped without ever being thinned to the level of a
+// scanner's noise. Every other reason is always written: it takes a
+// credential to cause.
 
 // Sampling of a high-volume reason: the first sampleInitial lines in each
 // sampleWindow are written, then every sampleThereafter-th. These are the
@@ -21,6 +25,15 @@ const (
 	sampleWindow     = time.Second
 	sampleInitial    = 100
 	sampleThereafter = 100
+)
+
+// Sampling of a guarded reason: the same window, a budget ten times larger
+// and a tenth as thin once it is spent. The budget of each (message, reason)
+// is its own, so a flood of one guarded reason spends neither another's nor a
+// high-volume reason's.
+const (
+	guardedInitial    = 1000
+	guardedThereafter = 1000
 )
 
 // highVolume are the reasons a caller holding no credential can cause as
@@ -45,8 +58,30 @@ var highVolume = map[Reason]bool{
 	RateLimited:         true,
 }
 
+// guarded are the reasons that must not be lost to a flood of cheap refused
+// requests, yet that a caller holding no credential can still cause: a token
+// issued for another project, the end of a token's session, and a hosted
+// sign-in's CSRF or provider mismatch (the callback is a browser redirect
+// anyone can send). They are the only record of the attempt, so they are
+// written far longer than a high-volume reason, but not without bound.
+var guarded = map[Reason]bool{
+	OAuthCSRFMismatch:     true,
+	OAuthProviderMismatch: true,
+	TokenProjectMismatch:  true,
+	SessionRevoked:        true,
+}
+
 // Sampled reports whether reason is sampled when it comes in a flood.
-func Sampled(reason Reason) bool { return highVolume[reason] }
+func Sampled(reason Reason) bool { return highVolume[reason] || guarded[reason] }
+
+// budget is how many lines of reason a window writes in full, and then which
+// of the rest.
+func budget(reason Reason) (initial, thereafter int) {
+	if guarded[reason] {
+		return guardedInitial, guardedThereafter
+	}
+	return sampleInitial, sampleThereafter
+}
 
 // IsRefusalMessage reports whether msg is one a refusal is logged under, for
 // a logger that samples by message to leave these lines to Log's own
@@ -89,7 +124,8 @@ func (s *sampler) admit(msg string, reason Reason) bool {
 		s.counts[key] = w
 	}
 	w.n++
-	return w.n <= sampleInitial || (w.n-sampleInitial)%sampleThereafter == 0
+	initial, thereafter := budget(reason)
+	return w.n <= initial || (w.n-initial)%thereafter == 0
 }
 
 // lines is the sampler Log writes through.

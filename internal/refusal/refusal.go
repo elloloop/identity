@@ -71,27 +71,39 @@ func SessionID(id string) zap.Field { return zap.String(fieldSessionID, id) }
 // Gate is the step a session was refused at (a sign-in, a refresh).
 func Gate(gate string) zap.Field { return zap.String(fieldGate, gate) }
 
-// Provider is the identity provider a refused sign-in came through.
-func Provider(name string) zap.Field { return zap.String(fieldProvider, name) }
+// The most bytes of a caller's text that a refusal line carries. The text is
+// the caller's, and an unauthenticated caller can make it as long as the
+// server reads a request line, once per refused request. A provider is a short
+// name (google, apple); a path is a service and a method.
+const (
+	providerMaxBytes = 64
+	pathMaxBytes     = 256
+)
 
-// pathMaxBytes bounds the path a refusal line carries. The path is the
-// caller's, and an unauthenticated caller can make it as long as the server
-// reads a request line, once per refused request.
-const pathMaxBytes = 256
+// bounded is text made valid UTF-8 and cut to max bytes at a character
+// boundary.
+func bounded(text string, max int) string {
+	text = strings.ToValidUTF8(text, "\ufffd")
+	if len(text) <= max {
+		return text
+	}
+	cut := max
+	for cut > 0 && !utf8.ValidString(text[:cut]) {
+		cut--
+	}
+	return text[:cut]
+}
+
+// Provider is the identity provider a refused sign-in came through, as the
+// caller named it: a name longer than providerMaxBytes is cut there, at a
+// character boundary.
+func Provider(name string) zap.Field {
+	return zap.String(fieldProvider, bounded(name, providerMaxBytes))
+}
 
 // Path is the URL path of a refused request: the RPC it named, for a call.
 // A path longer than pathMaxBytes is cut there, at a character boundary.
-func Path(path string) zap.Field {
-	path = strings.ToValidUTF8(path, "\ufffd")
-	if len(path) > pathMaxBytes {
-		cut := pathMaxBytes
-		for cut > 0 && !utf8.ValidString(path[:cut]) {
-			cut--
-		}
-		path = path[:cut]
-	}
-	return zap.String(fieldPath, path)
-}
+func Path(path string) zap.Field { return zap.String(fieldPath, bounded(path, pathMaxBytes)) }
 
 // Log writes one refusal: a Warn line under msg (MsgAuth or MsgRPC) carrying
 // reason, the active trace id and fields. A reason an unauthenticated caller

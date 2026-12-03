@@ -65,6 +65,52 @@ func TestLog_AFloodOfOneReasonDropsNoOtherReasonsLine(t *testing.T) {
 	}
 }
 
+// A flood of a guarded reason is capped at its own, larger budget, and
+// neither spends nor is spent by any other reason, guarded or not.
+func TestLog_AFloodOfAGuardedReasonIsCappedAndIsolated(t *testing.T) {
+	for _, flooded := range []Reason{OAuthCSRFMismatch, OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked} {
+		t.Run(string(flooded), func(t *testing.T) {
+			useSampler(t)
+			core, logs := observer.New(zapcore.InfoLevel)
+			logger := zap.New(core)
+			ctx := context.Background()
+			const flood = 20 * guardedInitial
+
+			for range flood {
+				Log(ctx, logger, MsgAuth, flooded)
+			}
+			for _, other := range []Reason{OAuthCSRFMismatch, OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked, MissingBearer, RefreshTokenReplay} {
+				if other == flooded {
+					continue
+				}
+				Log(ctx, logger, MsgAuth, other)
+				assert.Equal(t, 1, count(logs, other), "%s's line is written after a flood of %s", other, flooded)
+			}
+
+			want := guardedInitial + (flood-guardedInitial)/guardedThereafter
+			assert.Equal(t, want, count(logs, flooded), "the flood is capped")
+			assert.Greater(t, count(logs, flooded), 5*sampleInitial, "and its budget is larger than a high-volume reason's")
+		})
+	}
+}
+
+// A guarded reason's budget is not the high-volume budget: a burst that a
+// high-volume reason would thin is written whole.
+func TestSampler_GuardedReasonKeepsABurstAHighVolumeReasonLoses(t *testing.T) {
+	s := newSampler(func() time.Time { return time.Unix(1_700_000_000, 0) })
+	var guardedWritten, highVolumeWritten int
+	for range 5 * sampleInitial {
+		if s.admit(MsgAuth, TokenProjectMismatch) {
+			guardedWritten++
+		}
+		if s.admit(MsgAuth, TokenInvalid) {
+			highVolumeWritten++
+		}
+	}
+	assert.Equal(t, 5*sampleInitial, guardedWritten)
+	assert.Less(t, highVolumeWritten, 5*sampleInitial)
+}
+
 // The same reason under the two messages is counted apart, and a new window
 // starts the budget again.
 func TestSampler_CountsPerMessageAndReasonAndPerWindow(t *testing.T) {
@@ -86,22 +132,38 @@ func TestSampler_CountsPerMessageAndReasonAndPerWindow(t *testing.T) {
 	assert.Equal(t, first, written(MsgAuth), "a new window starts again")
 }
 
-// Every reason that is sampled is one the catalog lists, on the auth or rpc
-// message, and the security-critical ones are not among them.
-func TestSampled_NamesOnlyCatalogedReasonsAndNoSecurityCriticalOne(t *testing.T) {
+// Every reason that is sampled is one the catalog lists, no reason is in both
+// sets, and the ones that take a credential to cause are not sampled at all.
+func TestSampled_NamesOnlyCatalogedReasonsAndNoCredentialedOne(t *testing.T) {
 	cataloged := map[Reason]bool{}
 	for _, e := range Catalog() {
 		cataloged[e.Reason] = true
 	}
 	for reason := range highVolume {
 		assert.True(t, cataloged[reason], "sampled reason %q is not in the catalog", reason)
+		assert.False(t, guarded[reason], "%q is both high-volume and guarded", reason)
+	}
+	for reason := range guarded {
+		assert.True(t, cataloged[reason], "guarded reason %q is not in the catalog", reason)
 	}
 	for _, reason := range []Reason{
-		RefreshTokenReplay, OAuthCSRFMismatch, OAuthProviderMismatch, OAuthProjectMismatch, TokenProjectMismatch,
+		RefreshTokenReplay, OAuthProjectMismatch,
 		TokenTenantRejected, CallNotAllowed, CallerUnverified, Replayed,
 	} {
 		assert.False(t, Sampled(reason), "%s must always be written", reason)
 	}
+}
+
+func TestProvider_IsBounded(t *testing.T) {
+	assert.Len(t, Provider(strings.Repeat("p", 10_000)).String, providerMaxBytes)
+
+	multibyte := strings.Repeat("é", 1000)
+	got := Provider(multibyte).String
+	assert.LessOrEqual(t, len(got), providerMaxBytes)
+	require.True(t, strings.HasPrefix(multibyte, got), "cut at a character boundary, not inside one")
+
+	assert.Equal(t, "google", Provider("google").String)
+	assert.Equal(t, "a\ufffdb", Provider("a\xffb").String, "bytes that are not UTF-8 are replaced")
 }
 
 func TestPath_IsBounded(t *testing.T) {
@@ -130,5 +192,8 @@ func TestSampled_AreNamedOnTheObservabilityPage(t *testing.T) {
 	paragraph := text[start : start+strings.Index(text[start:], "</p>")]
 	for reason := range highVolume {
 		assert.Contains(t, paragraph, "<code>"+string(reason)+"</code>", "sampled reason %q is not named", reason)
+	}
+	for reason := range guarded {
+		assert.Contains(t, paragraph, "<code>"+string(reason)+"</code>", "guarded reason %q is not named", reason)
 	}
 }
