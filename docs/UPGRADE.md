@@ -80,7 +80,11 @@ The down migration drops the table and the import's record
 imports the variable afresh. The secrets were only ever kept as digests, so
 put the registrations back in
 `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` for the
-release rolled back to.
+release rolled back to. **Before upgrading again, remove from the variable
+every resource server that was deleted or whose secret was rotated since the
+first upgrade**: the import brings back whatever the variable still holds,
+old secrets included. It logs the credential ids it brought back, per
+project (`resource_servers_imported`), and audits them.
 
 ### Go API
 

@@ -190,7 +190,8 @@ func (im ResourceServerImport) auditImport(ctx context.Context, recs []*Resource
 		byProject[rec.ProjectID] = append(byProject[rec.ProjectID], rec.ID)
 	}
 	for _, projectID := range order {
-		im.Logger.Info("resource_servers_imported", zap.String("project_id", projectID), zap.Int("resource_servers", len(byProject[projectID])))
+		im.Logger.Info("resource_servers_imported", zap.String("project_id", projectID),
+			zap.Int("resource_servers", len(byProject[projectID])), zap.Strings("resource_server_ids", byProject[projectID]))
 		if im.Audit == nil {
 			continue
 		}

@@ -67,6 +67,12 @@ func (s *ControlPlaneAdminService) AdminListProjectSecrets(ctx context.Context, 
 // outlive it. It returns the request scoped to the project, recording the
 // console account as the actor, and the caller with the console's settings.
 func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall, change bool) (context.Context, consoleCaller, error) {
+	// A change's session check reads the console session through the auth
+	// service, so without it no change can be told to have a second factor:
+	// every change call is unimplemented, never let through.
+	if change && s.nonHumanIdentities == nil {
+		return nil, consoleCaller{}, ErrUnimplemented
+	}
 	var (
 		caller consoleCaller
 		err    error
@@ -114,9 +120,7 @@ func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call C
 // SetProjectSecret sets the call's project's secret called name, or clears it
 // when value is empty (ProjectSecrets.Set). The value is never returned.
 func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call ConsoleCall, name, value string) (ProjectSecretStatus, error) {
-	// The session check reads the console session through the auth service,
-	// so without it no change can be told to have a second factor.
-	if s.secrets == nil || s.nonHumanIdentities == nil {
+	if s.secrets == nil {
 		return ProjectSecretStatus{}, ErrUnimplemented
 	}
 	ctx, caller, err := s.admitProjectCall(ctx, call, true)

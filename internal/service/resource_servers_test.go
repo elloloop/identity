@@ -522,6 +522,32 @@ func TestConsoleResourceServers_Authority(t *testing.T) {
 	})
 }
 
+// Without the auth service no console session can be told to have a second
+// factor, so a change is unimplemented, never let through, and a read still
+// answers.
+func TestConsoleResourceServers_ChangesWithoutTheAuthServiceAreUnimplemented(t *testing.T) {
+	f, call, store := newResourceServersConsole(t)
+	f.svc.nonHumanIdentities = nil
+	_, _, err := f.svc.RegisterProjectResourceServer(consoleCtx(), call, rsResource)
+	require.ErrorIs(t, err, ErrUnimplemented)
+	_, err = f.svc.ListProjectResourceServers(consoleCtx(), call)
+	require.NoError(t, err)
+	assert.Zero(t, store.count(testUsersProject))
+}
+
+// The import logs the credential id of every resource server it brings
+// back, so an operator who upgrades again after a rollback can see what
+// returned.
+func TestResourceServerImport_LogsTheIDsItBringsBack(t *testing.T) {
+	store := newFakeResourceServerStore(rsProjectA)
+	core, logs := observer.New(zapcore.InfoLevel)
+	_, err := newResourceServerImport(store, zap.New(core)).Run(context.Background(), declaring(envCredential(rsProjectA, "files", rsResource, "s")))
+	require.NoError(t, err)
+	entries := logs.FilterMessage("resource_servers_imported").All()
+	require.Len(t, entries, 1)
+	assert.Equal(t, []any{"files"}, entries[0].ContextMap()["resource_server_ids"])
+}
+
 // manage_resource_servers is an owner's by default, as every non-human
 // identity action but delete is.
 func TestConsoleResourceServers_OwnersManageThemByDefault(t *testing.T) {
