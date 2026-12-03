@@ -324,7 +324,7 @@ func (f *consoleFixture) setConsole(section string) {
 
 // addProject makes projectID a project the console can name.
 func (f *consoleFixture) addProject(projectID string, access ProjectAccessConfig) {
-	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access}
+	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access, EmailDelivery: testHostMail}
 	if _, ok := f.settings.config[projectID]; !ok {
 		f.settings.config[projectID] = "{}"
 	}
@@ -374,7 +374,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testConsoleProject})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject})
 }
 
 // passwordSignIn is a session a password opened: one no recovery hold binds.
@@ -465,7 +465,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 		{name: "no project scope", ctx: context.Background(), caller: testConsoleOwner, want: ErrPermissionDenied},
 		{
 			name: "token of another project", caller: testConsoleOwner, want: ErrPermissionDenied,
-			ctx: WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject}),
+			ctx: WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testOtherProject}),
 			prepare: func(f *consoleFixture) {
 				// The same id exists in the other project: it must not be read
 				// as the console account of that id.

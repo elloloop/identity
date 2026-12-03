@@ -70,7 +70,7 @@ func newWhatsAppFixture(t *testing.T, whatsApp ProjectPhoneWhatsAppConfig) *what
 
 // inProject is the request of projectID with the phone policy phone.
 func inProject(projectID string, phone ProjectPhoneConfig) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: projectID, Phone: phone})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: projectID, Phone: phone})
 }
 
 // ownSender is a project's own sender, its token sealed for projectID.

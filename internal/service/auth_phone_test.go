@@ -175,7 +175,7 @@ func TestPhoneVerification_LogsWhyItIsUnavailable(t *testing.T) {
 			core, logs := observer.New(zapcore.InfoLevel)
 			svc.logger = zap.New(core)
 			uid := seedPhoneUser(t, repo, "p-unavailable@example.com")
-			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Phone: tc.cfg})
+			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Phone: tc.cfg})
 
 			if err := svc.RequestPhoneVerification(ctx, uid, SessionSignIn{}, "+14155550123"); !errors.Is(err, ErrPhoneVerificationUnavailable) {
 				t.Fatalf("RequestPhoneVerification = %v, want ErrPhoneVerificationUnavailable", err)

@@ -65,7 +65,7 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 		svc: svc, repo: repo, writer: writer, mail: &recordingTransport{},
 		limiter: &countingLimiter{max: 1000, seen: map[string]int{}},
 		now:     time.UnixMilli(1_800_000_000_000),
-		scope:   &ProjectScope{ProjectID: nhiTestProject},
+		scope:   &ProjectScope{EmailDelivery: testHostMail, ProjectID: nhiTestProject},
 	}
 	svc.mailer = f.mail
 	svc.cfg.NonHumanIdentitiesEnabled = true

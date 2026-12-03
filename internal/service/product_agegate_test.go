@@ -43,10 +43,11 @@ func productScope(t *testing.T, configJSON, product string) context.Context {
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "project-a",
-		Access:    cfg.Access,
-		Products:  cfg.Products,
-		Anonymous: cfg.Anonymous,
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a",
+		Access:        cfg.Access,
+		Products:      cfg.Products,
+		Anonymous:     cfg.Anonymous,
 	})
 	return WithProduct(ctx, product)
 }
@@ -627,7 +628,7 @@ func scopeFromJSON(t *testing.T, configJSON string) *ProjectScope {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return &ProjectScope{ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products}
+	return &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products}
 }
 
 // An anonymous account structurally never resolves an age band, so the

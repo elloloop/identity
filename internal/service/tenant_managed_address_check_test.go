@@ -68,7 +68,7 @@ func TestCheckManagedAddresses_ProjectRefusedAddressesAreInvalid(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ManagedAddressInvalid, got[0].Status)
 
-	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: mTestProject, Access: admitted(), Accounts: ProjectAccountsConfig{Domain: maDomain}})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: admitted(), Accounts: ProjectAccountsConfig{Domain: maDomain}})
 	got, err = f.svc.CheckManagedAddresses(ctx, mAdminID, SessionSignIn{}, mTestTenant, []ManagedAddressQuery{{Username: "ann", Domain: maDomain}})
 	require.NoError(t, err)
 	require.Equal(t, ManagedAddressInvalid, got[0].Status)

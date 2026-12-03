@@ -376,8 +376,9 @@ func TestAdminService_InviteUser_DeniedByDenyLayer(t *testing.T) {
 	cfg, err := ParseProjectConfig(workEmailOnlyJSON)
 	require.NoError(t, err)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "test-tenant",
-		Access:    cfg.Access,
+		EmailDelivery: testHostMail,
+		ProjectID:     "test-tenant",
+		Access:        cfg.Access,
 	})
 
 	// The mode is open, so only the deny layer can refuse this.

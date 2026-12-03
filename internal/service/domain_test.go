@@ -1203,6 +1203,7 @@ func TestDomainService_RefusesANonHumanIdentity(t *testing.T) {
 			_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
 			f.resolver.records[testDomain] = []string{want}
 			ctx := WithProjectScope(context.Background(), &ProjectScope{
+				EmailDelivery:      testHostMail,
 				ProjectID:          testProject,
 				NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
 			})

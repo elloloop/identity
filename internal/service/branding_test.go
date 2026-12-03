@@ -53,6 +53,7 @@ func TestResolveBranding_ProjectOverridesGlobal(t *testing.T) {
 		EmailBrandFrom:        "brand@example.com",
 	}
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
 		Branding: ProjectBrandingConfig{
 			ProductName:   "Kids",
 			EmailFrom:     "no-reply@kids.example.com",
@@ -77,7 +78,8 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 		EmailBrandProductName: "Global Product",
 	}
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		Branding: ProjectBrandingConfig{EmailFrom: "p@example.com"},
+		EmailDelivery: testHostMail,
+		Branding:      ProjectBrandingConfig{EmailFrom: "p@example.com"},
 	})
 	b := resolveBranding(ctx, cfg, "")
 
@@ -90,6 +92,7 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 // overrides part of it, so each tier of the precedence is observable.
 func kidsProductScope() context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
 		Branding: ProjectBrandingConfig{
 			ProductName:   "Acme",
 			EmailFrom:     "no-reply@acme.example.com",
@@ -144,9 +147,10 @@ func TestResolveBranding_LinkBase(t *testing.T) {
 
 	scope := func(project, kids string) context.Context {
 		return WithProjectScope(context.Background(), &ProjectScope{
-			ProjectID: "p",
-			Branding:  ProjectBrandingConfig{EmailLinkBaseURL: project},
-			Products:  ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{EmailLinkBaseURL: kids}}},
+			EmailDelivery: testHostMail,
+			ProjectID:     "p",
+			Branding:      ProjectBrandingConfig{EmailLinkBaseURL: project},
+			Products:      ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{EmailLinkBaseURL: kids}}},
 		})
 	}
 	for _, tc := range []struct {

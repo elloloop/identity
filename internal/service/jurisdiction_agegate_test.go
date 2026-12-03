@@ -35,6 +35,7 @@ func jurisdictionScope(t *testing.T, configJSON string) context.Context {
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
 	return WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
 		ProjectID:     "project-a",
 		Access:        cfg.Access,
 		Products:      cfg.Products,
@@ -317,7 +318,8 @@ func TestDeterminerForUser_InvalidThresholdsFallBackStrictest(t *testing.T) {
 	// The synthetic worst case across the two — child_max 17, adult 18 — is
 	// what the fallback must land on.
 	scope := &ProjectScope{
-		ProjectID: "project-a",
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a",
 		Jurisdictions: ProjectJurisdictionsConfig{
 			Default: "XX",
 			Thresholds: map[string]JurisdictionThresholds{
