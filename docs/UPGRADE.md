@@ -159,6 +159,10 @@ default project needs nothing, as above. Every other project served the
 default project's identity before this release and has no SAML identity of its
 own to carry forward, so none is recorded for it: until the operator sets it
 up as above it answers `404`. Projects created afterwards start at `none`.
+Like the WhatsApp step, it reaches only projects created before it first
+began, a moment kept in its own row, `host_default_sources_saml_idp_cutoff`
+(each area has its own cutoff), and a project whose stored config does not parse
+is skipped, audited once, and keeps the step pending.
 
 ### SAML settings do not revoke delegated grants (migration `0090_add_saml_idp_settings_authority`)
 
