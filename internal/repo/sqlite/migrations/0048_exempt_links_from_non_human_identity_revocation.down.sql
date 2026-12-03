@@ -1,4 +1,4 @@
--- 0044_exempt_links_from_non_human_identity_revocation.down.sql (sqlite)
+-- 0048_exempt_links_from_non_human_identity_revocation.down.sql (sqlite)
 --
 -- Restores the trigger as 0043 wrote it, without '$.links': a change to the
 -- links section revokes the project's delegated grants again.

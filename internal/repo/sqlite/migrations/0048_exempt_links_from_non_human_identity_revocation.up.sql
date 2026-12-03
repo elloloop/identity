@@ -1,6 +1,6 @@
--- 0044_exempt_links_from_non_human_identity_revocation.up.sql (sqlite)
+-- 0048_exempt_links_from_non_human_identity_revocation.up.sql (sqlite)
 --
--- SQLite mirror of postgres 0090. The project's new links settings section
+-- SQLite mirror of postgres 0096. The project's new links settings section
 -- joins the sections whose change does not revoke delegated non-human
 -- identity grants (ADR-0016): delegation admission never reads the addresses
 -- an email or QR code points at. A section not on the list revokes every

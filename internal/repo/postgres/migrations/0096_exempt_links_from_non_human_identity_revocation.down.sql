@@ -1,10 +1,7 @@
--- 0090_exempt_links_from_non_human_identity_revocation.down.sql
+-- 0096_exempt_links_from_non_human_identity_revocation.down.sql
 --
 -- Restores the list as 0089 wrote it, without 'links': a change to the links
 -- section revokes the project's delegated grants again.
-SET LOCAL lock_timeout = '10s';
-
-CREATE OR REPLACE FUNCTION only.
 SET LOCAL lock_timeout = '10s';
 
 CREATE OR REPLACE FUNCTION non_human_identity_delegation_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$

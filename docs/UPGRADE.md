@@ -79,7 +79,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migrations `0088_add_upgrade_steps` and `0090_exempt_links_from_non_human_identity_revocation`, schema 90; SQLite `0044`; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; **`GATEWAY_QR_LOGIN_BASE_URL` removed**; a `whatsapp` block in `phone` and new `branding` fields and a `links` section in `config_json`; four additive RPCs; four audit events; **behaviour changes for email branding, the TOTP issuer and the addresses in emails and QR codes**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migrations `0088_add_upgrade_steps` and `0096_exempt_links_from_non_human_identity_revocation`, schema 96; SQLite `0048`; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; **`GATEWAY_QR_LOGIN_BASE_URL` removed**; a `whatsapp` block in `phone` and new `branding` fields and a `links` section in `config_json`; four additive RPCs; four audit events; **behaviour changes for email branding, the TOTP issuer and the addresses in emails and QR codes**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -276,7 +276,7 @@ product, is the base of the password-reset and email-verification pages.
   since they are the host's own projects and not another party's. A deployment
   with no project resolved keeps the server values as before.
 
-Migration `0090` (SQLite `0044`) adds `links` to the settings sections whose
+Migration `0096` (SQLite `0048`) adds `links` to the settings sections whose
 change does not revoke delegated non-human identity grants, as `branding` is:
 delegation never reads an address an email points at. It replaces one function
 (a trigger on SQLite) and is reversible.

@@ -1,4 +1,4 @@
--- 0090_exempt_links_from_non_human_identity_revocation.up.sql
+-- 0096_exempt_links_from_non_human_identity_revocation.up.sql
 --
 -- The project's new links settings section joins the sections whose change
 -- does not revoke delegated non-human identity grants (ADR-0016): delegation
@@ -9,11 +9,8 @@
 -- changed.
 --
 -- Locks: CREATE OR REPLACE FUNCTION only. On a failure the file rolls back
--- and version 90 is left dirty: `identity migrate force 89`, then
+-- and version 96 is left dirty: `identity migrate force 95`, then
 -- `identity migrate` again.
-SET LOCAL lock_timeout = '10s';
-
-CREATE OR REPLACE FUNCTION only.
 SET LOCAL lock_timeout = '10s';
 
 CREATE OR REPLACE FUNCTION non_human_identity_delegation_authority_settings(config JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
