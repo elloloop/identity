@@ -16,9 +16,6 @@ func TestLoad_Defaults(t *testing.T) {
 
 	cfg := Load()
 
-	if cfg.GRPCPort != 50051 {
-		t.Errorf("GRPCPort: want 50051, got %d", cfg.GRPCPort)
-	}
 	if cfg.ConnectPort != 80 {
 		t.Errorf("ConnectPort: want 80, got %d", cfg.ConnectPort)
 	}
@@ -170,7 +167,7 @@ func TestLoad_AuditRetentionDays(t *testing.T) {
 // TestLoad_OverrideFromEnv verifies that environment variables override defaults.
 func TestLoad_OverrideFromEnv(t *testing.T) {
 	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_GRPC_PORT", "9999")
+	t.Setenv("GATEWAY_CONNECT_PORT", "9999")
 	t.Setenv("GATEWAY_REPO_DRIVER", "memory")
 	t.Setenv("GATEWAY_DEFAULT_TENANT_ID", "prod-tenant")
 	t.Setenv("GATEWAY_DEFAULT_PROJECT_ID", "prod-project")
@@ -193,8 +190,8 @@ func TestLoad_OverrideFromEnv(t *testing.T) {
 
 	cfg := Load()
 
-	if cfg.GRPCPort != 9999 {
-		t.Errorf("GRPCPort: want 9999, got %d", cfg.GRPCPort)
+	if cfg.ConnectPort != 9999 {
+		t.Errorf("ConnectPort: want 9999, got %d", cfg.ConnectPort)
 	}
 	if cfg.RepoDriver != "memory" {
 		t.Errorf("RepoDriver: want memory, got %q", cfg.RepoDriver)
@@ -591,15 +588,6 @@ func TestRefreshExpiry(t *testing.T) {
 	cfg := &Config{RefreshExpirySeconds: 604800}
 	if cfg.RefreshExpiry() != 7*24*time.Hour {
 		t.Errorf("want 7d, got %v", cfg.RefreshExpiry())
-	}
-}
-
-// TestEmailServiceAddress verifies the address helper.
-func TestEmailServiceAddress(t *testing.T) {
-	cfg := &Config{EmailServiceHost: "mail.internal", EmailServicePort: 50053}
-	want := "mail.internal:50053"
-	if got := cfg.EmailServiceAddress(); got != want {
-		t.Errorf("want %q, got %q", want, got)
 	}
 }
 

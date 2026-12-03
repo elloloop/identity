@@ -657,24 +657,6 @@
     "anchor": "email-and-branding"
   },
   {
-    "name": "GATEWAY_EMAIL_SERVICE_HOST",
-    "type": "string",
-    "default": "email-service",
-    "required": false,
-    "description": "is the host of the internal email-sending gRPC service.",
-    "category": "Server \u0026 ports",
-    "anchor": "server-and-ports"
-  },
-  {
-    "name": "GATEWAY_EMAIL_SERVICE_PORT",
-    "type": "integer",
-    "default": "50053",
-    "required": false,
-    "description": "is the port of the internal email-sending gRPC service.",
-    "category": "Server \u0026 ports",
-    "anchor": "server-and-ports"
-  },
-  {
     "name": "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS",
     "type": "integer",
     "default": "86400",
@@ -691,15 +673,6 @@
     "description": "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
     "category": "Other",
     "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_GRPC_PORT",
-    "type": "integer",
-    "default": "50051",
-    "required": false,
-    "description": "is the native gRPC listener port (reserved; currently unused).",
-    "category": "Server \u0026 ports",
-    "anchor": "server-and-ports"
   },
   {
     "name": "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",

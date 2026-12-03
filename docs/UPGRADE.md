@@ -59,6 +59,21 @@ repeats the rejected URL in its error.
 `playintegrity.New` refuses a service-account key whose `token_uri` is not
 Google's token endpoint, and its default HTTP client is the guarded one.
 
+## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
+
+`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and
+`GATEWAY_EMAIL_SERVICE_PORT` are ignored and removed. The server never opened
+a gRPC listener and never called an email service (mail goes out over SMTP),
+so no value of these variables ever had an effect. A deployment that still
+sets them boots as before; delete them from your environment or manifests at
+your convenience.
+
+### Go API
+
+`config.Config` no longer has the `GRPCPort`, `EmailServiceHost` and
+`EmailServicePort` fields or the `EmailServiceAddress` method. Nothing in this
+module used them.
+
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 
 A tenant owner or admin who invites someone can now add a line of their own
