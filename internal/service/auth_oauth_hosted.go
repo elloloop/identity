@@ -148,7 +148,7 @@ func (s *AuthService) BeginHostedOAuth(
 		oauth.CodeChallengeS256(codeVerifier),
 	)
 	if err != nil {
-		_, mappedErr := s.mapOAuthError(err)
+		_, mappedErr := s.mapOAuthError(ctx, provider, err)
 		return nil, mappedErr
 	}
 

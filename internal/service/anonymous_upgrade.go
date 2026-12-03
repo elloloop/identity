@@ -191,7 +191,7 @@ func (s *AuthService) UpgradeAnonymousWithOAuth(
 	})
 	if err != nil {
 		if cause := exchangeCause(err); cause != nil {
-			return nil, s.mapOAuthErr(cause)
+			return nil, s.mapOAuthErr(ctx, cred.Provider, cause)
 		}
 		return nil, err
 	}

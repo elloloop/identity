@@ -1,8 +1,8 @@
 # Upgrade guide
 
-## Next — OAuth sign-in failures keep their cause, and an unreachable provider is `UNAVAILABLE` with no host in the message (no schema change; no wire change)
+## Next — OAuth sign-in failures keep their cause, and an unreachable provider is `UNAVAILABLE` with no host in the message (no schema change; the error codes below change)
 
-Two things changed in how a failed OAuth sign-in, link or upgrade is reported.
+The following changed in how a failed OAuth sign-in, link or upgrade is reported.
 
 - **The cause is no longer lost.** A failed provider code exchange in
   `OAuthLogin` and `LinkIdentity` was mapped from a value that was always
@@ -11,13 +11,29 @@ Two things changed in how a failed OAuth sign-in, link or upgrade is reported.
   `UNAUTHENTICATED` with the provider's own error, and an unverified email is
   `UNAUTHENTICATED` with "provider email is not verified".
 - **A transport failure is generic.** When the provider endpoint cannot be
-  reached (a DNS, dial, TLS or timeout failure, including `BeginOAuthLogin`
-  and `BeginHostedOAuth`, which answer callers that are not signed in), the
-  caller gets `UNAVAILABLE` with "the sign-in provider could not be reached".
-  The host, address and port stay in the server log
-  (`oauth_provider_unreachable`) and are never sent to the caller. A client
-  that matched on the old text of such a message must match the code
-  instead.
+  reached (a DNS, dial, TLS or timeout failure), the caller gets
+  `UNAVAILABLE` with "the sign-in provider could not be reached" instead of
+  the network error word for word. This covers every OAuth entry point:
+  `BeginOAuthLogin` and `BeginHostedOAuth` (which answer callers that are not
+  signed in), `OAuthLogin`, `LinkIdentity`, `UpgradeAnonymousWithOAuth`, and
+  native sign-in, where a failed fetch of the provider's signing keys used to
+  be `UNAUTHENTICATED` with the key endpoint's host in the message and is now
+  `UNAVAILABLE`. The host, address and port stay in the server log
+  (`oauth_provider_unreachable`, with the `provider` and `project`) and are
+  never sent to the caller. A client that matched on the old text of such a
+  message must match the code instead.
+- **The hosted callback's error code changes with it.** When the provider
+  cannot be reached during the hosted callback, the app is redirected with
+  `error=temporarily_unavailable` where it used to get `error=access_denied`.
+  A client that treats `access_denied` as "the person refused" no longer sees
+  an outage as a refusal, and can offer a retry.
+- **A provider URL that does not parse is a configuration error.** A
+  project whose provider endpoint is not a valid URL gets an internal error
+  (`INTERNAL`, and `error=server_error` on the hosted callback) rather than
+  `UNAVAILABLE`: a retry cannot fix it. The URL stays in the log
+  (`oauth_provider_misconfigured`).
+- **A cancelled request says nothing about the provider.** A caller that goes
+  away mid-request is no longer reported as an unreachable provider.
 
 ## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
 

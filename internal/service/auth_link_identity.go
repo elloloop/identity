@@ -91,7 +91,7 @@ func (s *AuthService) LinkIdentity(
 					"reason":   "code_exchange_failed",
 				}),
 			)
-			return nil, s.mapOAuthErr(cause)
+			return nil, s.mapOAuthErr(ctx, provider, cause)
 		}
 		return nil, err
 	}
