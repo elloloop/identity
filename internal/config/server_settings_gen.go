@@ -1809,8 +1809,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_SCIM_BEARER_TOKEN",
 		Value:       func(c *Config) any { return c.SCIMBearerToken },
 		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the shared secret an external IdP presents in the Authorization: Bearer header on every SCIM request (required when SCIMEnabled).",
+		Description: "is the token an identity provider presents in the Authorization: Bearer header: on postgres imported once into SCIMProjectID, on sqlite and memory the default project's token.",
 		Category:    "SCIM provisioning",
 	},
 	{
@@ -1825,8 +1824,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_SCIM_PROJECT_ID",
 		Value:       func(c *Config) any { return c.SCIMProjectID },
 		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the single project whose users the SCIM endpoint provisions; every SCIM operation is scoped to this project (required when SCIMEnabled).",
+		Description: "is the project SCIMBearerToken provisions; set with it.",
 		Category:    "SCIM provisioning",
 	},
 	{
@@ -2294,7 +2292,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.WebhookSubscriptions },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the raw JSON array declaring the outbound-webhook endpoints seeded into the outbox at boot.",
+		Description: "is the raw JSON array declaring webhook endpoints, each a WebhookSubscription.",
 		Category:    "Other",
 	},
 }

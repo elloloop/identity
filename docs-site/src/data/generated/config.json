@@ -2091,8 +2091,8 @@
     "name": "GATEWAY_SCIM_BEARER_TOKEN",
     "type": "string",
     "default": "",
-    "required": true,
-    "description": "is the shared secret an external IdP presents in the Authorization: Bearer header on every SCIM request (required when SCIMEnabled).",
+    "required": false,
+    "description": "is the token an identity provider presents in the Authorization: Bearer header: on postgres imported once into SCIMProjectID, on sqlite and memory the default project's token.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
   },
@@ -2109,8 +2109,8 @@
     "name": "GATEWAY_SCIM_PROJECT_ID",
     "type": "string",
     "default": "",
-    "required": true,
-    "description": "is the single project whose users the SCIM endpoint provisions; every SCIM operation is scoped to this project (required when SCIMEnabled).",
+    "required": false,
+    "description": "is the project SCIMBearerToken provisions; set with it.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
   },
@@ -2650,7 +2650,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the raw JSON array declaring the outbound-webhook endpoints seeded into the outbox at boot.",
+    "description": "is the raw JSON array declaring webhook endpoints, each a WebhookSubscription.",
     "category": "Other",
     "anchor": "other"
   }

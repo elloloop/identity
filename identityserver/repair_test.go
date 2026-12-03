@@ -81,6 +81,9 @@ func hookedRepairServer(t *testing.T, status int, record func(body string)) (*id
 			c.WebhooksWorkerIntervalSeconds = 3600 // only the drain delivers here
 			c.WebhooksBatchSize = 10
 			c.WebhookSubscriptions = `[{"url":"` + hook.URL + `","secret":"s","event_types":["user.merged"]}]`
+			// The receiver is on loopback, which every delivery's outbound
+			// guard refuses unless the operator allows it.
+			c.OutboundAllowCIDRs = "127.0.0.0/8"
 		},
 		func(o *identityserver.Options) { o.Repo, o.DB = base, base })
 	repo := base.WithProject(projectID)

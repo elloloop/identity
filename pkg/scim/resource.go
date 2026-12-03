@@ -59,7 +59,7 @@ type ErrorResponse struct {
 }
 
 // toResource maps a host User to its SCIM JSON representation.
-func toResource(u User) Resource {
+func toResource(u User, usersPath string) Resource {
 	r := Resource{
 		Schemas:    []string{SchemaUser},
 		ID:         u.ID,
@@ -68,7 +68,7 @@ func toResource(u User) Resource {
 		Active:     u.Active,
 		Meta: &Meta{
 			ResourceType: resourceTypeUser,
-			Location:     userResourceLocationPrefix + u.ID,
+			Location:     usersPath + "/" + u.ID,
 		},
 	}
 	if !u.CreatedAt.IsZero() {

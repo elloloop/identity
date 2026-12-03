@@ -318,6 +318,32 @@ func (v *ProjectSecretVault) Open(projectID, name, ciphertext string, section an
 	return v.open(projectID, def, ciphertext, binding)
 }
 
+// recordSecretBindingSeparator is in every binding of a record's secret and
+// in no secret's name, so neither ciphertext opens as the other.
+const recordSecretBindingSeparator = ":"
+
+// SealRecordSecret seals a secret kept in a control-plane row of its own,
+// such as a webhook subscription's signing secret, rather than in the
+// project's config. binding names the row and must contain ":", which no
+// declared secret's name does, so a ciphertext sealed for one row opens for
+// no other row, setting or project.
+func (v *ProjectSecretVault) SealRecordSecret(projectID, binding, value string, now time.Time) (string, error) {
+	if !strings.Contains(binding, recordSecretBindingSeparator) {
+		return "", fmt.Errorf("project secret: record binding %q has no %q", binding, recordSecretBindingSeparator)
+	}
+	return v.seal(projectID, ProjectSecretDef{Name: binding}, value, now)
+}
+
+// OpenRecordSecret opens what SealRecordSecret sealed for projectID and
+// binding. It fails closed as Open does.
+func (v *ProjectSecretVault) OpenRecordSecret(projectID, binding, ciphertext string) (string, error) {
+	if !strings.Contains(binding, recordSecretBindingSeparator) {
+		return "", ErrProjectSecretUnavailable
+	}
+	value, _, err := v.open(projectID, ProjectSecretDef{Name: binding}, ciphertext)
+	return value, err
+}
+
 // ProjectSecretStatus is what a read of a project's secrets shows: that one
 // is set and when, never the value.
 type ProjectSecretStatus struct {

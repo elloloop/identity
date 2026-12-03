@@ -24,13 +24,26 @@ func TestValidateSCIM_DisabledIsAlwaysValid(t *testing.T) {
 	}
 }
 
-func TestValidateSCIM_EnabledRequiresToken(t *testing.T) {
+// Each project's token is set with the SCIM token RPCs, so SCIM may be on
+// with no token in the environment (the boot refuses that on a driver
+// without a control plane, where the environment is the only source).
+func TestValidateSCIM_EnabledWithoutEnvironmentToken(t *testing.T) {
+	c := baseSCIMConfig()
+	c.SCIMEnabled = true
+	c.SCIMBearerToken = ""
+	c.SCIMProjectID = ""
+	if err := c.Validate(); err != nil {
+		t.Fatalf("enabled SCIM with neither variable must validate: %v", err)
+	}
+}
+
+func TestValidateSCIM_ProjectIDRequiresToken(t *testing.T) {
 	c := baseSCIMConfig()
 	c.SCIMEnabled = true
 	c.SCIMBearerToken = ""
 	c.SCIMProjectID = "proj-1"
 	if err := c.Validate(); err == nil {
-		t.Fatal("enabled SCIM with no bearer token must fail")
+		t.Fatal("a SCIM project id with no bearer token must fail")
 	}
 	c.SCIMBearerToken = validSCIMToken
 	if err := c.Validate(); err != nil {
@@ -60,7 +73,7 @@ func TestValidateSCIM_EnabledRequiresProjectID(t *testing.T) {
 	c.SCIMBearerToken = validSCIMToken
 	c.SCIMProjectID = ""
 	if err := c.Validate(); err == nil {
-		t.Fatal("enabled SCIM with no project id must fail (the token must be scoped to one project)")
+		t.Fatal("a SCIM token with no project id must fail (the token must be scoped to one project)")
 	}
 	c.SCIMProjectID = "proj-1"
 	if err := c.Validate(); err != nil {

@@ -18,7 +18,7 @@ func (s *errStore) ListUsers(context.Context, ListFilter) ([]User, int, error) {
 }
 
 func TestProvider_NotFoundPaths(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 
 	cases := []struct{ method, path, body string }{
 		{http.MethodGet, "/scim/v2/Users/missing", ""},
@@ -35,7 +35,7 @@ func TestProvider_NotFoundPaths(t *testing.T) {
 }
 
 func TestProvider_UserItemEmptyIDOrSubpath(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	// A trailing-slash collection with no id, and a nested subpath, are 404s.
 	if rec := do(t, h, http.MethodGet, "/scim/v2/Users/a/b", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("nested subpath = %d, want 404", rec.Code)
@@ -43,7 +43,7 @@ func TestProvider_UserItemEmptyIDOrSubpath(t *testing.T) {
 }
 
 func TestProvider_MethodNotAllowed(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	if rec := do(t, h, http.MethodDelete, "/scim/v2/Users", ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("DELETE collection = %d, want 405", rec.Code)
 	}
@@ -55,7 +55,7 @@ func TestProvider_MethodNotAllowed(t *testing.T) {
 }
 
 func TestProvider_DiscoveryNonGETIs405(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	for _, p := range []string{
 		"/scim/v2/ServiceProviderConfig",
 		"/scim/v2/Schemas",
@@ -68,7 +68,7 @@ func TestProvider_DiscoveryNonGETIs405(t *testing.T) {
 }
 
 func TestProvider_MalformedJSON(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	if rec := do(t, h, http.MethodPost, "/scim/v2/Users", `{not json`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("malformed create = %d, want 400", rec.Code)
 	}
@@ -83,7 +83,7 @@ func TestProvider_MalformedJSON(t *testing.T) {
 }
 
 func TestProvider_ListStoreError(t *testing.T) {
-	h := NewProvider(newErrStore()).Handler()
+	h := NewProvider(newErrStore()).Handler(DefaultBasePath)
 	if rec := do(t, h, http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("list store error = %d, want 500", rec.Code)
 	}
@@ -97,7 +97,7 @@ func TestProvider_ListPaginationParams(t *testing.T) {
 			t.Fatalf("seed %s: %v", e, err)
 		}
 	}
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 
 	// startIndex=2&count=1 returns one row, total still 3.
 	rec := do(t, h, http.MethodGet, "/scim/v2/Users?startIndex=2&count=1", "")
@@ -120,7 +120,7 @@ func TestProvider_ListPaginationParams(t *testing.T) {
 }
 
 func TestProvider_ListInvalidParams(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	for _, q := range []string{
 		"?startIndex=0",
 		"?startIndex=abc",
@@ -159,7 +159,7 @@ func TestProvider_CountZeroReturnsTotalsOnly(t *testing.T) {
 			t.Fatalf("seed %s: %v", e, err)
 		}
 	}
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	rec := do(t, h, http.MethodGet, "/scim/v2/Users?count=0", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("count=0 list = %d body=%s", rec.Code, rec.Body.String())
@@ -230,7 +230,7 @@ func TestToUserPatch(t *testing.T) {
 func TestPatch_InvalidActiveValueIs400(t *testing.T) {
 	st := newMemStore()
 	u, _ := st.CreateUser(context.Background(), User{UserName: "p@example.com", Active: true})
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID, `{
 		"schemas":["`+SchemaPatchOp+`"],
 		"Operations":[{"op":"replace","path":"active","value":"notabool"}]
@@ -259,7 +259,7 @@ func TestPatch_RemoveLoginIdentifierRejected(t *testing.T) {
 	for _, path := range []string{"userName", "email", "emails"} {
 		st := newMemStore()
 		u, _ := st.CreateUser(context.Background(), User{UserName: "keep@example.com", Email: "keep@example.com", Active: true})
-		h := NewProvider(st).Handler()
+		h := NewProvider(st).Handler(DefaultBasePath)
 		rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID, `{
 			"schemas":["`+SchemaPatchOp+`"],
 			"Operations":[{"op":"remove","path":"`+path+`"}]
@@ -308,7 +308,7 @@ func TestPatch_EmptyLoginIdentifierRejected(t *testing.T) {
 	for _, path := range []string{"userName", "email", "emails"} {
 		st := newMemStore()
 		u, _ := st.CreateUser(context.Background(), User{UserName: "keep@example.com", Email: "keep@example.com", Active: true})
-		h := NewProvider(st).Handler()
+		h := NewProvider(st).Handler(DefaultBasePath)
 		rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID, `{
 			"schemas":["`+SchemaPatchOp+`"],
 			"Operations":[{"op":"replace","path":"`+path+`","value":""}]
@@ -331,7 +331,7 @@ func TestPatch_EmptyLoginIdentifierRejected(t *testing.T) {
 func TestFromResource_SplitsFormattedName(t *testing.T) {
 	// name.formatted only (no given/family) exercises splitName via create.
 	st := newMemStore()
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	rec := do(t, h, http.MethodPost, "/scim/v2/Users", `{
 		"schemas":["`+SchemaUser+`"],
 		"userName":"split@example.com",

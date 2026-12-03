@@ -285,6 +285,10 @@ type ControlPlaneAdminService struct {
 	// secrets writes and reports a project's integration secrets
 	// (WithProjectSecrets); nil leaves those RPCs ErrUnimplemented.
 	secrets *ProjectSecrets
+	// registrations runs the operator's calls on a project's webhook
+	// subscriptions and SCIM token (WithProjectRegistrations); zero leaves
+	// them off.
+	registrations registrationOperator
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

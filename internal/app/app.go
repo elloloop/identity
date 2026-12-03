@@ -8,7 +8,6 @@ package app
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -122,6 +121,14 @@ type Deps struct {
 	// for the postgres driver, with the control plane; when nil there are
 	// none to run.
 	UpgradeSteps service.UpgradeStepStore
+
+	// WebhookSubscriptions and SCIMTokens hold each project's webhook
+	// subscriptions and SCIM token digest. Non-nil ONLY for the postgres
+	// driver; when nil the deployment has its one project, whose
+	// subscriptions and token are the environment's
+	// (GATEWAY_WEBHOOK_SUBSCRIPTIONS, GATEWAY_SCIM_BEARER_TOKEN).
+	WebhookSubscriptions service.WebhookSubscriptionStore
+	SCIMTokens           service.SCIMTokenStore
 
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
@@ -923,7 +930,14 @@ func New(deps Deps) (*Built, error) {
 	// (the service treats nil as the no-op path) and nil lifecycle hooks; enabled,
 	// an outbox-backed publisher plus a background worker deliver signed webhooks.
 	// Extracted to buildEventing so New's wiring stays flat.
-	eventPublisher, startEvents, stopEvents, drainEvents, err := buildEventing(deps, logger)
+	// Each project's webhook subscriptions and SCIM token, read the one way
+	// this driver allows; with a control plane, the environment's values are
+	// imported into their projects once, here.
+	regs, err := buildProjectRegistrations(deps, auditLog, logger)
+	if err != nil {
+		return nil, err
+	}
+	eventPublisher, startEvents, stopEvents, drainEvents, err := buildEventing(deps, regs, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -1042,6 +1056,9 @@ func New(deps Deps) (*Built, error) {
 	if controlAdminSvc != nil && oidcProvider != nil {
 		controlAdminSvc.WithOIDCProvider(oidcProvider, deps.ProjectScopes)
 	}
+	if controlAdminSvc != nil {
+		controlAdminSvc.WithProjectRegistrations(regs.webhooks, regs.scim, deps.ProjectScopes)
+	}
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
@@ -1049,6 +1066,9 @@ func New(deps Deps) (*Built, error) {
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
 	if consoleSvc != nil && oidcProvider != nil {
 		consoleSvc.WithOIDCProvider(oidcProvider)
+	}
+	if consoleSvc != nil {
+		consoleSvc.WithProjectRegistrations(regs.webhooks, regs.scim)
 	}
 	handler.WithProjectConsole(consoleSvc)
 	if consoleSvc != nil {
@@ -1082,7 +1102,7 @@ func New(deps Deps) (*Built, error) {
 
 	warnMergeWithoutWebhooks(deps.Config, logger)
 	// Inbound SCIM 2.0 provisioning (#260); see mountSCIM.
-	if err := mountSCIM(mux, deps, repo, auditLog, eventPublisher, logger); err != nil {
+	if err := mountSCIM(mux, deps, regs.scimTokens, repo, auditLog, eventPublisher, logger); err != nil {
 		return nil, err
 	}
 
@@ -1361,24 +1381,18 @@ func buildConnectHandlerOptions(cfg *config.Config) ([]connect.HandlerOption, er
 // (retry/backoff), so the embedding host controls when its goroutine runs, and
 // a drain that delivers what is queued without that goroutine (Built.DrainEvents).
 // The in-memory outbox backs the single-node tier; a durable SQL outbox is a
-// follow-up.
-func buildEventing(deps Deps, logger *zap.Logger) (events.Publisher, func(), func(), func(context.Context) (int, error), error) {
+// follow-up. An event reaches only its own project's subscriptions, read
+// from regs, and each delivery connects through the outbound guard.
+func buildEventing(deps Deps, regs projectRegistrations, logger *zap.Logger) (events.Publisher, func(), func(), func(context.Context) (int, error), error) {
 	if !deps.Config.WebhooksEnabled {
 		return nil, nil, nil, nil, nil
 	}
 	outbox := events.NewMemoryOutbox()
-	// Config.Validate (in New) already parsed these; the error is threaded only
-	// so an out-of-band Config still fails boot loudly rather than silently
-	// running with an empty outbox.
-	subscriptions, err := deps.Config.WebhookSubscriptionList()
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-	seedWebhookSubscriptions(outbox, subscriptions, deps.Config.DefaultProjectID, logger)
-	pub := events.NewOutboxPublisher(outbox, randomEventID, time.Now, logger)
+	pub := events.NewOutboxPublisher(outbox, regs.subscriptions, randomEventID, time.Now, logger)
 	worker := events.NewWorker(events.WorkerConfig{
-		Store:  outbox,
-		Sender: events.NewHTTPSender(nil),
+		Store:         outbox,
+		Subscriptions: regs.subscriptions,
+		Sender:        regs.sender,
 		Policy: events.RetryPolicy{
 			MaxAttempts: deps.Config.WebhooksMaxAttempts,
 			BaseDelay:   time.Duration(deps.Config.WebhooksBackoffBaseSeconds) * time.Second,
@@ -1871,71 +1885,6 @@ func wrapOAuthRegistry(in *oauth.Registry) *oauth.Registry {
 	return out
 }
 
-// seedWebhookSubscriptions registers each configured subscription in the
-// outbox so ListActiveSubscriptions returns them for the project the events
-// are emitted under. A subscription with no explicit project is scoped to
-// defaultProjectID — the project single-project deployments emit
-// user-lifecycle events under. When no subscriptions are configured it logs a
-// warning: webhooks are enabled but nothing will be delivered.
-//
-// The subscription secret is sensitive, so only the URL, resolved project,
-// and event-type filter are logged — never the secret.
-func seedWebhookSubscriptions(
-	outbox *events.MemoryOutbox,
-	subscriptions []config.WebhookSubscription,
-	defaultProjectID string,
-	logger *zap.Logger,
-) {
-	if len(subscriptions) == 0 {
-		logger.Warn(
-			"webhooks_enabled_without_subscriptions",
-			zap.String("hint",
-				"GATEWAY_WEBHOOKS_ENABLED=true but GATEWAY_WEBHOOK_SUBSCRIPTIONS is empty; "+
-					"no events will be delivered"),
-		)
-		return
-	}
-	for _, sub := range subscriptions {
-		projectID := sub.ProjectID
-		if projectID == "" {
-			projectID = defaultProjectID
-		}
-		outbox.AddSubscription(events.Subscription{
-			ID:         webhookSubscriptionID(projectID, sub.URL),
-			ProjectID:  projectID,
-			URL:        sub.URL,
-			Secret:     sub.Secret,
-			EventTypes: sub.EventTypes,
-			Active:     true,
-		})
-		logger.Info(
-			"webhook_subscription_seeded",
-			zap.String("url", sub.URL),
-			zap.String("project_id", projectID),
-			zap.Strings("event_types", eventTypeStrings(sub.EventTypes)),
-		)
-	}
-}
-
-// webhookSubscriptionID derives a stable subscription id from its project and
-// URL. Stable (not random) so an operator can trace a delivery back to a
-// config entry and so two identical entries collapse to one rather than
-// double-delivering. The secret is deliberately excluded from the id.
-func webhookSubscriptionID(projectID, url string) string {
-	sum := sha256.Sum256([]byte(projectID + "\n" + url))
-	return "whsub_" + hex.EncodeToString(sum[:8])
-}
-
-// eventTypeStrings renders an event-type filter for structured logging. An
-// empty filter (matches all types) renders as an empty slice.
-func eventTypeStrings(types []events.EventType) []string {
-	out := make([]string, len(types))
-	for i, t := range types {
-		out[i] = string(t)
-	}
-	return out
-}
-
 // newWebhookFailureHook returns the hook the events worker invokes when a
 // delivery is abandoned after exhausting its retry budget. It surfaces the
 // abandonment via the structured logger rather than swallowing it
@@ -1945,6 +1894,7 @@ func newWebhookFailureHook(logger *zap.Logger) events.FailureHook {
 	return func(d *events.Delivery) {
 		logger.Error(
 			"webhook_delivery_abandoned",
+			zap.String("project_id", d.ProjectID),
 			zap.String("event_id", d.EventID),
 			zap.String("subscription_id", d.SubscriptionID),
 			zap.Int("attempts", d.Attempts),
@@ -1987,50 +1937,6 @@ func buildDefaultProjectAccounts(cfg *config.Config, access service.ProjectAcces
 		logger.Info("default_project_account_addresses_enabled", zap.String("domain", accounts.Domain))
 	}
 	return accounts, nil
-}
-
-// mountSCIM registers inbound SCIM 2.0 provisioning (#260) when
-// GATEWAY_SCIM_ENABLED is true (and Validate has confirmed a bearer token +
-// project id); otherwise /scim/v2/* 404s and the headless RPCs are
-// unaffected. Every SCIM operation is scoped to the single configured
-// project, so the deployment-wide bearer token can only touch that project's
-// users.
-func mountSCIM(mux *http.ServeMux, deps Deps, repo service.Repository, auditLog *audit.Logger, publisher events.Publisher, logger *zap.Logger) error {
-	if !deps.Config.SCIMEnabled {
-		logger.Info("scim_server_disabled",
-			zap.String("hint", "set GATEWAY_SCIM_ENABLED=true, GATEWAY_SCIM_BEARER_TOKEN and GATEWAY_SCIM_PROJECT_ID to enable /scim/v2"))
-		return nil
-	}
-	// Fail fast on a typo'd GATEWAY_SCIM_PROJECT_ID: verify at boot that it
-	// names a real, ACTIVE project rather than 500-ing on the first request.
-	// Only the postgres driver has a control plane to check against (the
-	// lookup is nil for memory, which pins all data to the default project).
-	if err := validateSCIMProject(deps.ActiveProjects, deps.Config.SCIMProjectID); err != nil {
-		return err
-	}
-	// The default project's account policy, for a SCIM project that is the
-	// default one. An invalid value fails the boot here as it does below.
-	defaultAccounts, err := service.NewDefaultProjectAccounts(deps.Config)
-	if err != nil {
-		return fmt.Errorf("default project accounts config (check GATEWAY_DEFAULT_EMAIL_DOMAIN): %w", err)
-	}
-	logger.Info("scim_server_enabled",
-		zap.String("mount", middleware.SCIMPathPrefix),
-		zap.String("project_id", deps.Config.SCIMProjectID))
-	(&scimHandler{
-		repo:        repo,
-		projectID:   deps.Config.SCIMProjectID,
-		bearerToken: deps.Config.SCIMBearerToken,
-		audit:       auditLog,
-		publisher:   publisher,
-		tenantID:    deps.Config.DefaultTenantID,
-		logger:      logger,
-
-		projects:         deps.ActiveProjects,
-		defaultProjectID: deps.Config.DefaultProjectID,
-		defaultAccounts:  defaultAccounts,
-	}).register(mux, true)
-	return nil
 }
 
 // warnMergeWithoutWebhooks warns when self-service merging is on but

@@ -30,3 +30,40 @@ func (s *ProjectStore) MarkUpgradeStepDone(ctx context.Context, name string, don
 	}
 	return nil
 }
+
+// upgradeStepLockNamespace names the advisory lock a step that writes its
+// data and its record together holds, so two replicas booting at once run it
+// once.
+const upgradeStepLockNamespace = "upgrade_step"
+
+// runUpgradeStep runs write and records the step name as done at doneAtMs in
+// one transaction, unless the step is already done. The record is written
+// last: a step that fails part way leaves nothing it wrote and no record, so
+// the next boot runs it whole. It reports whether this call ran the step.
+func (s *ProjectStore) runUpgradeStep(ctx context.Context, op, name string, doneAtMs int64, write func(pgx.Tx) error) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, wrapPgErr(op, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockXact(ctx, tx, op, advisoryKey(upgradeStepLockNamespace, name)); err != nil {
+		return false, err
+	}
+	var done bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM upgrade_steps WHERE name = $1)`, name).Scan(&done); err != nil {
+		return false, wrapPgErr(op+"(step)", err)
+	}
+	if done {
+		return false, nil
+	}
+	if err := write(tx); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO upgrade_steps (name, done_at_ms) VALUES ($1, $2)`, name, doneAtMs); err != nil {
+		return false, wrapPgErr(op+"(record)", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, wrapPgErr(op+"(commit)", err)
+	}
+	return true, nil
+}

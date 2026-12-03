@@ -309,6 +309,27 @@ const (
 	// token is never logged.
 	EventSCIMAuthFailed EventType = "scim_auth_failed"
 
+	// EventSCIMTokenRotated / EventSCIMTokenRevoked record the operator or a
+	// project's owner or admin issuing the project a new SCIM token or
+	// removing it; EventSCIMTokenImported the boot that moved
+	// GATEWAY_SCIM_BEARER_TOKEN into its project (actor "system:upgrade").
+	// The details carry the project id, never the token or its digest.
+	EventSCIMTokenRotated  EventType = "scim_token_rotated"  // #nosec G101 -- public audit event name, not a credential.
+	EventSCIMTokenRevoked  EventType = "scim_token_revoked"  // #nosec G101 -- public audit event name, not a credential.
+	EventSCIMTokenImported EventType = "scim_token_imported" // #nosec G101 -- public audit event name, not a credential.
+
+	// EventWebhookSubscriptionCreated / Deleted / SecretRotated record the
+	// operator or a project's owner or admin changing one of the project's
+	// webhook subscriptions; the target is the subscription id and the
+	// details carry the project id (and, on create, the event-type filter),
+	// never the signing secret. EventWebhookSubscriptionsImported records the
+	// boot that moved GATEWAY_WEBHOOK_SUBSCRIPTIONS into the project's rows
+	// (actor "system:upgrade"), one per project, naming the subscription ids.
+	EventWebhookSubscriptionCreated       EventType = "webhook_subscription_created"
+	EventWebhookSubscriptionDeleted       EventType = "webhook_subscription_deleted"
+	EventWebhookSubscriptionSecretRotated EventType = "webhook_subscription_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
+	EventWebhookSubscriptionsImported     EventType = "webhook_subscriptions_imported"
+
 	// EventParentalConsentGranted records an adult granting verifiable
 	// parental consent for a child-band account, moving it out of
 	// PENDING_PARENTAL_CONSENT. The actor is the consenting adult and the
@@ -735,6 +756,13 @@ var validEventTypes = map[EventType]struct{}{
 	EventAccountsClassified:                       {},
 	EventDirectoryPhoneMatch:                      {},
 	EventSCIMAuthFailed:                           {},
+	EventSCIMTokenRotated:                         {},
+	EventSCIMTokenRevoked:                         {},
+	EventSCIMTokenImported:                        {},
+	EventWebhookSubscriptionCreated:               {},
+	EventWebhookSubscriptionDeleted:               {},
+	EventWebhookSubscriptionSecretRotated:         {},
+	EventWebhookSubscriptionsImported:             {},
 	EventParentalConsentGranted:                   {},
 	EventParentalConsentRevoked:                   {},
 	EventGuardianEdgeCreated:                      {},

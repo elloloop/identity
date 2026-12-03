@@ -9,23 +9,24 @@ import (
 	"github.com/elloloop/identity/pkg/events"
 )
 
-// WebhookSubscription is one declared outbound-webhook endpoint, parsed from
-// the GATEWAY_WEBHOOK_SUBSCRIPTIONS JSON array. Each entry seeds one
-// events.Subscription into the outbox at boot so emitted user-lifecycle
-// events are delivered to the endpoint. Secret is the HMAC-SHA256 signing
-// key the endpoint verifies against; it is sensitive and never logged.
+// WebhookSubscription is one declared webhook endpoint of one project, parsed
+// from the GATEWAY_WEBHOOK_SUBSCRIPTIONS JSON array (see
+// Config.WebhookSubscriptions for how each driver reads it). Secret is the
+// HMAC-SHA256 signing key the endpoint verifies against; it is sensitive and
+// never logged.
 type WebhookSubscription struct {
 	// URL is the HTTPS endpoint the signed webhook is POSTed to. Plain HTTP is
-	// accepted only for a loopback host (local development).
+	// accepted only for a loopback host (local development, on a driver
+	// without a control plane), which the outbound address guard reaches only
+	// when GATEWAY_OUTBOUND_ALLOW_CIDRS allows loopback.
 	URL string `json:"url"`
 	// Secret is the HMAC-SHA256 signing key. Required; never logged.
 	Secret string `json:"secret"`
 	// EventTypes filters which events reach this endpoint; empty ⇒ all types.
 	// Every entry must be a known events.EventType.
 	EventTypes []events.EventType `json:"event_types"`
-	// ProjectID scopes the subscription. Empty ⇒ the service default project,
-	// resolved at seed time — the project single-project deployments emit
-	// user-lifecycle events under.
+	// ProjectID is the one project the subscription belongs to. Empty ⇒ the
+	// default project, the one such an entry has always served.
 	ProjectID string `json:"project_id,omitempty"`
 }
 

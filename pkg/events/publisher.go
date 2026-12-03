@@ -16,41 +16,46 @@ import (
 // composition root.
 type IDFunc func() string
 
-// OutboxPublisher is the durable Publisher: Emit fans an event out to
-// every matching active subscription by writing one pending outbox row per
-// subscription, then returns. A background Worker (Run) delivers the rows.
-// Because Emit only writes durable rows, a slow or down subscriber never
-// adds latency to — or fails — the originating RPC.
+// OutboxPublisher is the durable Publisher: Emit fans an event out to every
+// matching subscription of the event's project by writing one pending
+// outbox row per subscription, then returns. A background Worker (Run)
+// delivers the rows. Because Emit only writes durable rows, a slow or down
+// subscriber never adds latency to — or fails — the originating RPC.
 type OutboxPublisher struct {
 	store  OutboxStore
+	subs   Subscriptions
 	now    func() time.Time
 	newID  IDFunc
 	logger *zap.Logger
 }
 
-// NewOutboxPublisher constructs an OutboxPublisher. now and newID may be
-// nil, in which case time.Now and a panic-free fallback are used; logger
-// may be nil (a no-op logger is substituted).
-func NewOutboxPublisher(store OutboxStore, newID IDFunc, now func() time.Time, logger *zap.Logger) *OutboxPublisher {
+// NewOutboxPublisher constructs an OutboxPublisher that writes to store and
+// reads each project's subscriptions from subs. now may be nil (time.Now);
+// logger may be nil (a no-op logger is substituted).
+func NewOutboxPublisher(store OutboxStore, subs Subscriptions, newID IDFunc, now func() time.Time, logger *zap.Logger) *OutboxPublisher {
 	if now == nil {
 		now = time.Now
 	}
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	return &OutboxPublisher{store: store, now: now, newID: newID, logger: logger}
+	return &OutboxPublisher{store: store, subs: subs, now: now, newID: newID, logger: logger}
 }
 
 // Emit implements Publisher. It validates the event, fans it out to every
-// matching active subscription, and enqueues one idempotent outbox row per
-// subscription. A subscription that already has a row for this event id is
-// skipped (ErrDeliveryExists), so re-emitting is safe.
+// matching subscription of the event's project, and enqueues one idempotent
+// outbox row per subscription. A subscription that already has a row for
+// this event id is skipped (ErrDeliveryExists), so re-emitting is safe. An
+// event with no project reaches no subscription.
 func (p *OutboxPublisher) Emit(ctx context.Context, e Event) error {
 	if e.ID == "" {
 		return errors.New("events: Emit: event id is required for idempotency")
 	}
 	if !e.Type.Valid() {
 		return fmt.Errorf("events: Emit: unknown event type %q", e.Type)
+	}
+	if e.ProjectID == "" {
+		return nil
 	}
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = p.now()
@@ -59,7 +64,7 @@ func (p *OutboxPublisher) Emit(ctx context.Context, e Event) error {
 	if err != nil {
 		return fmt.Errorf("events: Emit: marshal event: %w", err)
 	}
-	subs, err := p.store.ListActiveSubscriptions(ctx, e.ProjectID)
+	subs, err := p.subs.ProjectSubscriptions(ctx, e.ProjectID)
 	if err != nil {
 		return fmt.Errorf("events: Emit: list subscriptions: %w", err)
 	}
@@ -71,9 +76,8 @@ func (p *OutboxPublisher) Emit(ctx context.Context, e Event) error {
 		d := &Delivery{
 			ID:             p.newID(),
 			EventID:        e.ID,
+			ProjectID:      e.ProjectID,
 			SubscriptionID: s.ID,
-			URL:            s.URL,
-			Secret:         s.Secret,
 			Payload:        payload,
 			Status:         StatusPending,
 			NextAttemptAt:  now,

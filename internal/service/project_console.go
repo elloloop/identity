@@ -266,8 +266,13 @@ type ProjectConsoleService struct {
 	nonHumanIdentities *AuthService
 	// oidc runs the console's calls on a project's OpenID Connect clients
 	// (WithOIDCProvider); nil makes them ErrOIDCProviderDisabled.
-	oidc         *OIDCProviderService
-	secrets      *ProjectSecrets
+	oidc    *OIDCProviderService
+	secrets *ProjectSecrets
+	// webhooks and scim run the console's calls on a project's webhook
+	// subscriptions and SCIM token (WithProjectRegistrations); nil leaves
+	// them off.
+	webhooks     *ProjectWebhooks
+	scim         *ProjectSCIM
 	serverConfig *config.Config
 	repo         Repository
 	mailDelivers bool

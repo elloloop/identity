@@ -48,7 +48,7 @@ func sampleEvent(id string) Event {
 }
 
 func TestEmit_RejectsInvalidEvents(t *testing.T) {
-	p := NewOutboxPublisher(NewMemoryOutbox(), seqID(), nil, nil)
+	p := NewOutboxPublisher(NewMemoryOutbox(), newTestSubs(), seqID(), nil, nil)
 	if err := p.Emit(context.Background(), Event{Type: EventUserCreated}); err == nil {
 		t.Fatal("missing id: want error")
 	}
@@ -58,18 +58,17 @@ func TestEmit_RejectsInvalidEvents(t *testing.T) {
 }
 
 func TestEmit_FanOutToMatchingSubscriptions(t *testing.T) {
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://a", Secret: "k", Active: true})
-	store.AddSubscription(Subscription{ID: "s2", ProjectID: "proj-1", URL: "http://b", Secret: "k", Active: true, EventTypes: []EventType{EventUserUpdated}})
-	store.AddSubscription(Subscription{ID: "s3", ProjectID: "other", URL: "http://c", Secret: "k", Active: true})
-	store.AddSubscription(Subscription{ID: "s4", ProjectID: "proj-1", URL: "http://d", Secret: "k", Active: false})
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://a", Secret: "k"})
+	subs.add(Subscription{ID: "s2", ProjectID: "proj-1", URL: "http://b", Secret: "k", EventTypes: []EventType{EventUserUpdated}})
+	subs.add(Subscription{ID: "s3", ProjectID: "other", URL: "http://c", Secret: "k"})
 
-	p := NewOutboxPublisher(store, seqID(), nil, nil)
+	p := NewOutboxPublisher(store, subs, seqID(), nil, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
-	// Only s1 matches: same project, no filter, active. s2 filters a
-	// different type, s3 is another project, s4 is inactive.
+	// Only s1 matches: same project, no filter. s2 filters a different type,
+	// s3 is another project.
 	due, err := store.ClaimDue(context.Background(), time.Now(), 10)
 	if err != nil {
 		t.Fatalf("ClaimDue: %v", err)
@@ -80,9 +79,9 @@ func TestEmit_FanOutToMatchingSubscriptions(t *testing.T) {
 }
 
 func TestEmit_IdempotentByEventID(t *testing.T) {
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://a", Secret: "k", Active: true})
-	p := NewOutboxPublisher(store, seqID(), nil, nil)
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://a", Secret: "k"})
+	p := NewOutboxPublisher(store, subs, seqID(), nil, nil)
 
 	for i := 0; i < 3; i++ {
 		if err := p.Emit(context.Background(), sampleEvent("ev-dup")); err != nil {
@@ -106,14 +105,14 @@ func TestWorker_DeliversAndSignsPayload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: srv.URL, Secret: "topsecret", Active: true})
-	p := NewOutboxPublisher(store, seqID(), nil, nil)
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: srv.URL, Secret: "topsecret"})
+	p := NewOutboxPublisher(store, subs, seqID(), nil, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
 
-	w := NewWorker(WorkerConfig{Store: store, Sender: NewHTTPSender(srv.Client())})
+	w := NewWorker(WorkerConfig{Store: store, Subscriptions: subs, Sender: NewHTTPSender(srv.Client())})
 	if err := w.ProcessOnce(context.Background()); err != nil {
 		t.Fatalf("ProcessOnce: %v", err)
 	}
@@ -154,7 +153,7 @@ type flakySender struct {
 	lastBody []byte
 }
 
-func (f *flakySender) Deliver(_ context.Context, d *Delivery) error {
+func (f *flakySender) Deliver(_ context.Context, d *Delivery, _ Subscription) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -166,21 +165,21 @@ func (f *flakySender) Deliver(_ context.Context, d *Delivery) error {
 }
 
 func TestWorker_RetryWithBackoffThenDeliver(t *testing.T) {
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k", Active: true})
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k"})
 
 	now := time.Unix(0, 0)
 	clock := &now
 	nowFn := func() time.Time { return *clock }
 
-	p := NewOutboxPublisher(store, seqID(), nowFn, nil)
+	p := NewOutboxPublisher(store, subs, seqID(), nowFn, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
 
 	sender := &flakySender{failN: 2}
 	w := NewWorker(WorkerConfig{
-		Store:  store,
+		Store: store, Subscriptions: subs,
 		Sender: sender,
 		Now:    nowFn,
 		Policy: RetryPolicy{MaxAttempts: 5, BaseDelay: time.Second, MaxDelay: time.Minute},
@@ -218,21 +217,21 @@ func TestWorker_RetryWithBackoffThenDeliver(t *testing.T) {
 }
 
 func TestWorker_FailsAfterMaxAttempts_SurfacesViaHook(t *testing.T) {
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k", Active: true})
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k"})
 
 	now := time.Unix(0, 0)
 	clock := &now
 	nowFn := func() time.Time { return *clock }
 
-	p := NewOutboxPublisher(store, seqID(), nowFn, nil)
+	p := NewOutboxPublisher(store, subs, seqID(), nowFn, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
 
 	var failed *Delivery
 	w := NewWorker(WorkerConfig{
-		Store:       store,
+		Store: store, Subscriptions: subs,
 		Sender:      &flakySender{failN: 1000},
 		Now:         nowFn,
 		Policy:      RetryPolicy{MaxAttempts: 3, BaseDelay: time.Second, MaxDelay: time.Minute},
@@ -256,9 +255,9 @@ func TestWorker_FailsAfterMaxAttempts_SurfacesViaHook(t *testing.T) {
 }
 
 func TestClaimDue_PreventsDoubleClaim(t *testing.T) {
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k", Active: true})
-	p := NewOutboxPublisher(store, seqID(), nil, nil)
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: "http://x", Secret: "k"})
+	p := NewOutboxPublisher(store, subs, seqID(), nil, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
@@ -294,15 +293,15 @@ func TestWorker_RunDeliversThenStops(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	store := NewMemoryOutbox()
-	store.AddSubscription(Subscription{ID: "s1", ProjectID: "proj-1", URL: srv.URL, Secret: "k", Active: true})
-	p := NewOutboxPublisher(store, seqID(), nil, nil)
+	store, subs := NewMemoryOutbox(), newTestSubs()
+	subs.add(Subscription{ID: "s1", ProjectID: "proj-1", URL: srv.URL, Secret: "k"})
+	p := NewOutboxPublisher(store, subs, seqID(), nil, nil)
 	if err := p.Emit(context.Background(), sampleEvent("ev-1")); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}
 
 	w := NewWorker(WorkerConfig{
-		Store:    store,
+		Store: store, Subscriptions: subs,
 		Sender:   NewHTTPSender(srv.Client()),
 		Interval: 5 * time.Millisecond,
 	})

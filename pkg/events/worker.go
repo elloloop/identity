@@ -3,6 +3,7 @@ package events
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,12 +12,18 @@ import (
 	"go.uber.org/zap"
 )
 
-// Sender delivers one signed webhook. The default httpSender POSTs the
-// payload; tests inject a fake. Deliver returns nil on a 2xx acknowledgement
-// and a non-nil error otherwise (so the worker retries).
+// Sender delivers one signed webhook to sub. The default httpSender POSTs
+// the payload; tests inject a fake. Deliver returns nil on a 2xx
+// acknowledgement and a non-nil error otherwise (so the worker retries).
 type Sender interface {
-	Deliver(ctx context.Context, d *Delivery) error
+	Deliver(ctx context.Context, d *Delivery, sub Subscription) error
 }
+
+// maxResponseDrain bounds how much of a subscriber's response body is read,
+// and discarded, so the connection can be reused. The body is never kept,
+// logged or returned: a subscriber's server cannot make this server repeat
+// what it answered.
+const maxResponseDrain = 64 << 10
 
 // httpSender is the production Sender. It POSTs the payload with the HMAC
 // signature and event-id headers and treats any 2xx as success.
@@ -24,30 +31,30 @@ type httpSender struct {
 	client *http.Client
 }
 
-// NewHTTPSender returns a Sender backed by client (or a 10s-timeout client
-// when nil).
+// NewHTTPSender returns a Sender that posts through client. The client
+// decides which addresses may be reached and whether a redirect is followed.
+// For endpoints a project supplied it must dial through the outbound guard
+// and follow no redirect (netguard.Policy.NewHTTPClient), so that a 3xx is
+// answered as the failure it is.
 func NewHTTPSender(client *http.Client) Sender {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
 	return &httpSender{client: client}
 }
 
 // Deliver implements Sender.
-func (s *httpSender) Deliver(ctx context.Context, d *Delivery) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, bytes.NewReader(d.Payload))
+func (s *httpSender) Deliver(ctx context.Context, d *Delivery, sub Subscription) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sub.URL, bytes.NewReader(d.Payload))
 	if err != nil {
 		return fmt.Errorf("events: build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(SignatureHeader, sign(d.Secret, d.Payload))
+	req.Header.Set(SignatureHeader, sign(sub.Secret, d.Payload))
 	req.Header.Set(EventIDHeader, d.EventID)
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("events: deliver: %w", err)
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseDrain))
 		_ = resp.Body.Close()
 	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -55,6 +62,10 @@ func (s *httpSender) Deliver(ctx context.Context, d *Delivery) error {
 	}
 	return nil
 }
+
+// errSubscriptionDeleted is recorded on a delivery whose subscription was
+// deleted before the attempt: it is not sent, and not retried.
+var errSubscriptionDeleted = errors.New("events: subscription deleted")
 
 // FailureHook is called once when a delivery exhausts its retry budget, so
 // the composition root can surface the abandonment via audit/metrics rather
@@ -67,6 +78,7 @@ type FailureHook func(d *Delivery)
 // ClaimDue prevents two workers from sending the same row.
 type Worker struct {
 	store    OutboxStore
+	subs     Subscriptions
 	sender   Sender
 	policy   RetryPolicy
 	now      func() time.Time
@@ -76,17 +88,18 @@ type Worker struct {
 	onFail   FailureHook
 }
 
-// WorkerConfig configures a Worker. Store and Sender are required; the rest
-// have sane defaults.
+// WorkerConfig configures a Worker. Store, Subscriptions and Sender are
+// required; the rest have sane defaults.
 type WorkerConfig struct {
-	Store       OutboxStore
-	Sender      Sender
-	Policy      RetryPolicy
-	Now         func() time.Time
-	Logger      *zap.Logger
-	Batch       int
-	Interval    time.Duration
-	FailureHook FailureHook
+	Store         OutboxStore
+	Subscriptions Subscriptions
+	Sender        Sender
+	Policy        RetryPolicy
+	Now           func() time.Time
+	Logger        *zap.Logger
+	Batch         int
+	Interval      time.Duration
+	FailureHook   FailureHook
 }
 
 // NewWorker constructs a Worker from cfg, applying defaults for unset
@@ -109,6 +122,7 @@ func NewWorker(cfg WorkerConfig) *Worker {
 	}
 	return &Worker{
 		store:    cfg.Store,
+		subs:     cfg.Subscriptions,
 		sender:   cfg.Sender,
 		policy:   cfg.Policy,
 		now:      cfg.Now,
@@ -154,7 +168,14 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 
 func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 	attempt := d.Attempts + 1
-	err := w.sender.Deliver(ctx, d)
+	sub, err := w.subs.ProjectSubscription(ctx, d.ProjectID, d.SubscriptionID)
+	if err == nil && (sub == nil || sub.ProjectID != d.ProjectID) {
+		w.drop(ctx, d)
+		return
+	}
+	if err == nil {
+		err = w.sender.Deliver(ctx, d, *sub)
+	}
 	if err == nil {
 		if mErr := w.store.MarkDelivered(ctx, d.ID, w.now()); mErr != nil {
 			w.logger.Warn("events_mark_delivered_error", zap.String("delivery_id", d.ID), zap.Error(mErr))
@@ -169,6 +190,7 @@ func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 			"events_delivery_abandoned",
 			zap.String("delivery_id", d.ID),
 			zap.String("event_id", d.EventID),
+			zap.String("project_id", d.ProjectID),
 			zap.String("subscription_id", d.SubscriptionID),
 			zap.Int("attempts", attempt),
 			zap.String("last_error", err.Error()),
@@ -185,4 +207,16 @@ func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 	if rErr := w.store.Reschedule(ctx, d.ID, attempt, err.Error(), next); rErr != nil {
 		w.logger.Warn("events_reschedule_error", zap.String("delivery_id", d.ID), zap.Error(rErr))
 	}
+}
+
+// drop ends a delivery whose subscription no longer exists in its project.
+// Nothing was attempted, so it is neither retried nor reported as abandoned.
+func (w *Worker) drop(ctx context.Context, d *Delivery) {
+	if err := w.store.MarkFailed(ctx, d.ID, d.Attempts, errSubscriptionDeleted.Error()); err != nil {
+		w.logger.Warn("events_mark_failed_error", zap.String("delivery_id", d.ID), zap.Error(err))
+	}
+	w.logger.Info("events_delivery_dropped",
+		zap.String("delivery_id", d.ID),
+		zap.String("project_id", d.ProjectID),
+		zap.String("subscription_id", d.SubscriptionID))
 }

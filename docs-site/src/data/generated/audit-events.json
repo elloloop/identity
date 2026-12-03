@@ -116,6 +116,9 @@
   "recovery_email_removed",
   "recovery_email_sign_in",
   "scim_auth_failed",
+  "scim_token_imported",
+  "scim_token_revoked",
+  "scim_token_rotated",
   "session_revoked",
   "signup_admitted_by_domain_join",
   "signup_admitted_by_invitation",
@@ -142,5 +145,9 @@
   "user_deleted",
   "user_invited",
   "user_reactivated",
-  "user_role_changed"
+  "user_role_changed",
+  "webhook_subscription_created",
+  "webhook_subscription_deleted",
+  "webhook_subscription_secret_rotated",
+  "webhook_subscriptions_imported"
 ]

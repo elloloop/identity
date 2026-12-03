@@ -176,6 +176,15 @@ var AuthExemptPaths = map[string]bool{
 	// admitted like every Admin* call above.
 	"/identity.v1.IdentityService/AdminSetProjectSecret":   true,
 	"/identity.v1.IdentityService/AdminListProjectSecrets": true,
+	// The operator's calls on a project's webhook subscriptions and SCIM
+	// token (ADR-0027), admitted like every Admin* call above.
+	"/identity.v1.IdentityService/AdminCreateWebhookSubscription":       true,
+	"/identity.v1.IdentityService/AdminListWebhookSubscriptions":        true,
+	"/identity.v1.IdentityService/AdminDeleteWebhookSubscription":       true,
+	"/identity.v1.IdentityService/AdminRotateWebhookSubscriptionSecret": true,
+	"/identity.v1.IdentityService/AdminRotateProjectSCIMToken":          true,
+	"/identity.v1.IdentityService/AdminRevokeProjectSCIMToken":          true,
+	"/identity.v1.IdentityService/AdminGetProjectSCIMToken":             true,
 	// CreateFirstPlatformAdmin makes the first platform admin, before any
 	// account that could hold a token exists, so it is JWT-exempt. It always
 	// requires the admin secret, which the admin service checks.

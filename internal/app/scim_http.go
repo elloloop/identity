@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,19 +18,27 @@ import (
 	"github.com/elloloop/identity/pkg/scim"
 )
 
-// scimHandler mounts the inbound SCIM 2.0 server (#260) under /scim/v2/. It
-// is registered only when GATEWAY_SCIM_ENABLED is true (see register); when
-// disabled the routes are never added and the mux 404s, leaving the headless
-// RPCs untouched. Every request must carry the configured bearer token, and
-// every SCIM operation is scoped to the single configured project (projectID,
-// from GATEWAY_SCIM_PROJECT_ID) — NOT the project the request's Host/auth-domain
-// resolves to. The deployment-wide bearer token therefore authorizes exactly
-// one project's user pool: it can never read or mutate another project's users,
-// no matter which auth-domain it is presented against.
+// scimProjectsPath is where a project's SCIM surface is also served by its
+// id: /scim/v2/projects/{project_id}/.
+const scimProjectsPath = scim.DefaultBasePath + "/projects/"
+
+// scimHandler serves inbound SCIM 2.0 provisioning (#260) under /scim/v2/.
+// Each project provisions only its own users, with its own token (ADR-0027):
+//
+//   - /scim/v2/... serves the project the request resolved to: the project
+//     whose auth domain it was sent to, whose key it carries, or the default
+//     project;
+//   - /scim/v2/projects/{project_id}/... serves the project it names, on a
+//     request that resolved to that project or to the default project (the
+//     server's own host), so one project's address never answers for
+//     another.
+//
+// The bearer token must be the served project's own token. Any other,
+// another project's included, is refused before anything is read.
 type scimHandler struct {
-	repo        service.Repository
-	projectID   string
-	bearerToken string
+	repo service.Repository
+	// tokens resolves a project's SCIM token digest.
+	tokens service.SCIMTokens
 	// audit records the account-lifecycle audit entries a SCIM mutation
 	// produces, using the SAME audit.Logger the admin/gRPC paths write through
 	// (nil ⇒ no audit, matching the best-effort contract).
@@ -44,150 +51,207 @@ type scimHandler struct {
 	// (Config.DefaultTenantID).
 	tenantID string
 	logger   *zap.Logger
-	// projects reads the configured project's stored policy (nil on drivers
-	// without a control plane). defaultProjectID and defaultAccounts are the
+	// projects reads a project's stored policy (nil on drivers without a
+	// control plane). defaultProjectID and defaultAccounts are the
 	// env-configured default project and its account policy, used when the
-	// SCIM project is the default one, exactly as the project-resolution
+	// served project is the default one, exactly as the project-resolution
 	// middleware's default pin uses them.
 	projects         service.ActiveProjectStore
 	defaultProjectID string
 	defaultAccounts  service.ProjectAccountsConfig
 }
 
-// register wires the SCIM routes onto mux when enabled is true. The bearer
-// auth wrapper runs before the SCIM provider so an unauthenticated request
-// never reaches the store.
-func (h *scimHandler) register(mux *http.ServeMux, enabled bool) {
-	if !enabled {
-		return
-	}
-	mux.Handle(middleware.SCIMPathPrefix, h.authenticate(h.scimProvider()))
-}
-
-// validateSCIMProject fails boot when GATEWAY_SCIM_PROJECT_ID does not name a
-// real, ACTIVE control-plane project, so a typo surfaces as a clear startup
-// error rather than a 500 on the first SCIM request. lookup is the driver's
-// control-plane project-by-id read; it is nil on drivers without a control
-// plane (memory), where there is nothing to verify against and the check is a
-// no-op — matching how the native-OAuth product→project validation and
-// ensureDefaultProject skip the memory driver.
-func validateSCIMProject(lookup service.ActiveProjectStore, projectID string) error {
-	if lookup == nil {
+// mountSCIM registers inbound SCIM 2.0 provisioning (#260) when
+// GATEWAY_SCIM_ENABLED is true; otherwise /scim/v2/* 404s and the headless
+// RPCs are unaffected. tokens is the one source of each project's token
+// (buildProjectRegistrations).
+func mountSCIM(mux *http.ServeMux, deps Deps, tokens service.SCIMTokens, repo service.Repository, auditLog *audit.Logger, publisher events.Publisher, logger *zap.Logger) error {
+	if !deps.Config.SCIMEnabled {
+		logger.Info("scim_server_disabled",
+			zap.String("hint", "set GATEWAY_SCIM_ENABLED=true to serve /scim/v2"))
 		return nil
 	}
-	proj, err := lookup.ActiveProjectByID(context.Background(), projectID)
+	defaultAccounts, err := service.NewDefaultProjectAccounts(deps.Config)
 	if err != nil {
-		return fmt.Errorf("scim: verify GATEWAY_SCIM_PROJECT_ID %q: %w", projectID, err)
+		return fmt.Errorf("default project accounts config (check GATEWAY_DEFAULT_EMAIL_DOMAIN): %w", err)
 	}
-	if proj == nil {
-		return fmt.Errorf("scim: GATEWAY_SCIM_PROJECT_ID %q does not name an active project", projectID)
-	}
+	logger.Info("scim_server_enabled", zap.String("mount", middleware.SCIMPathPrefix))
+	(&scimHandler{
+		repo:      repo,
+		tokens:    tokens,
+		audit:     auditLog,
+		publisher: publisher,
+		tenantID:  deps.Config.DefaultTenantID,
+		logger:    logger,
+
+		projects:         deps.ActiveProjects,
+		defaultProjectID: deps.Config.DefaultProjectID,
+		defaultAccounts:  defaultAccounts,
+	}).register(mux)
 	return nil
 }
 
-// scimProvider builds the scim.Provider over the repository bound to the single
-// configured project. The binding is fixed (it does NOT read the request's
-// resolved project), so the deployment-wide bearer token is constrained to that
-// one project's users — the cross-project provisioning hole. The bound repo is
-// built once and reused: every SCIM request shares the same project scope.
-func (h *scimHandler) scimProvider() http.Handler {
-	repo := h.repo.WithProject(h.projectID)
-	store := &repoSCIMStore{
-		repo:      repo,
-		audit:     h.audit,
-		publisher: h.publisher,
-		projectID: h.projectID,
-		tenantID:  h.tenantID,
-		logger:    h.logger,
-	}
-	return scim.NewProvider(store).Handler()
+// register serves the SCIM surface on mux under /scim/v2/.
+func (h *scimHandler) register(mux *http.ServeMux) {
+	mux.Handle(middleware.SCIMPathPrefix, h)
 }
 
-// authenticate enforces the SCIM bearer token using a constant-time compare.
-// A missing or wrong token is a 401 with a SCIM-shaped JSON error, and is
-// logged and audited (see refuse).
+// ServeHTTP authenticates the request as the served project's and hands it
+// to the SCIM provider bound to that project.
 //
-// On success it pins the request to the configured project by OVERWRITING any
-// ProjectScope the upstream project-resolution middleware injected from the
-// request's Host/auth-domain. This is the same fixed binding the store's
-// repository uses, so an audit write — which resolves its project from the
-// request scope — lands under GATEWAY_SCIM_PROJECT_ID and never the
-// Host-resolved project. It is what keeps the deployment-wide bearer token
-// constrained to exactly one project across BOTH the data write and its audit.
-//
-// The pinned scope carries the project's account policy, read once the token
-// is accepted, so a SCIM email change re-derives an account address exactly
-// as a self-service one does. A failed policy read is a 503: provisioning
-// without the policy would leave addresses spelling emails people gave up.
-func (h *scimHandler) authenticate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: h.projectID})
-		if reason := h.bearerRefusal(r.Header.Get("Authorization")); reason != "" {
-			h.refuse(ctx, w, r, reason)
-			return
+// It pins the request to the served project by OVERWRITING any ProjectScope
+// the upstream project-resolution middleware injected, so an audit write,
+// which resolves its project from the request scope, lands under the project
+// the token belongs to. The pinned scope carries the project's account
+// policy, so a SCIM email change re-derives an account address exactly as a
+// self-service one does. A failed token or policy read is a 503:
+// provisioning without the policy would leave addresses spelling emails
+// people gave up.
+func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	projectID, base, ok := h.servedProject(r)
+	if !ok {
+		writeSCIMError(w, http.StatusNotFound, "no SCIM surface is served at this address")
+		return
+	}
+	ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID})
+	reason, err := h.bearerRefusal(ctx, projectID, r.Header.Get("Authorization"))
+	if err != nil {
+		h.logger.Error("scim_token_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		http.Error(w, "project token unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if reason != "" {
+		h.refuse(ctx, w, r, reason)
+		return
+	}
+	accounts, active, err := h.projectAccounts(ctx, projectID)
+	if err != nil {
+		h.logger.Error("scim_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		http.Error(w, "project policy unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !active {
+		h.refuse(ctx, w, r, scimRefusedProjectInactive)
+		return
+	}
+	ctx = service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID, Accounts: accounts})
+	h.provider(projectID).Handler(base).ServeHTTP(w, r.WithContext(ctx))
+}
+
+// servedProject is the project a SCIM request is for and the base path its
+// surface is served under, or false when the request names no project this
+// address may serve.
+func (h *scimHandler) servedProject(r *http.Request) (projectID, base string, ok bool) {
+	scope := service.ProjectScopeFromContext(r.Context())
+	if scope == nil || scope.ProjectID == "" {
+		return "", "", false
+	}
+	rest, named := strings.CutPrefix(r.URL.Path, scimProjectsPath)
+	if !named {
+		return scope.ProjectID, scim.DefaultBasePath, true
+	}
+	id, _, _ := strings.Cut(rest, "/")
+	if !validSCIMProjectID(id) {
+		return "", "", false
+	}
+	if id != scope.ProjectID && scope.ProjectID != h.defaultProjectID {
+		return "", "", false
+	}
+	return id, scimProjectsPath + id, true
+}
+
+// validSCIMProjectID reports whether id can be a project id in a SCIM path:
+// non-empty, of letters, digits, '-', '_' and '.' only. A project id is
+// generated in that alphabet; anything else names no project, and is kept
+// out of the provider's route patterns.
+func validSCIMProjectID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, c := range id {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
+			return false
 		}
-		accounts, err := h.projectAccounts(ctx)
-		if err != nil {
-			h.logger.Error("scim_project_policy_unavailable", zap.String("project_id", h.projectID), zap.Error(err))
-			http.Error(w, "project policy unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		ctx = service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: h.projectID, Accounts: accounts})
-		next.ServeHTTP(w, r.WithContext(ctx))
+	}
+	return true
+}
+
+// provider builds the scim.Provider over the repository bound to projectID.
+func (h *scimHandler) provider(projectID string) *scim.Provider {
+	return scim.NewProvider(&repoSCIMStore{
+		repo:      h.repo.WithProject(projectID),
+		audit:     h.audit,
+		publisher: h.publisher,
+		projectID: projectID,
+		tenantID:  h.tenantID,
+		logger:    h.logger,
 	})
 }
 
-// projectAccounts is the SCIM project's account policy: the env default
+// projectAccounts is the served project's account policy: the env default
 // project's for the default project (as the middleware's default pin), else
-// the project's stored config. A deployment with no control plane has only
-// the default project.
-func (h *scimHandler) projectAccounts(ctx context.Context) (service.ProjectAccountsConfig, error) {
-	if h.projectID == h.defaultProjectID || h.projects == nil {
-		return h.defaultAccounts, nil
+// the project's stored config. active is false for a project that is not
+// active. A deployment with no control plane has only the default project.
+func (h *scimHandler) projectAccounts(ctx context.Context, projectID string) (service.ProjectAccountsConfig, bool, error) {
+	if projectID == h.defaultProjectID || h.projects == nil {
+		return h.defaultAccounts, true, nil
 	}
-	proj, err := h.projects.ActiveProjectByID(ctx, h.projectID)
+	proj, err := h.projects.ActiveProjectByID(ctx, projectID)
 	if err != nil {
-		return service.ProjectAccountsConfig{}, err
+		return service.ProjectAccountsConfig{}, false, err
 	}
 	if proj == nil {
-		return service.ProjectAccountsConfig{}, fmt.Errorf("project %q is not active", h.projectID)
+		return service.ProjectAccountsConfig{}, false, nil
 	}
-	return proj.Accounts, nil
+	return proj.Accounts, true, nil
 }
 
-// Reasons a SCIM request is refused, recorded on the scim_auth_failed audit
-// entry and log line.
+// Reasons a SCIM request is refused, recorded on the scim_auth_failed log
+// line and, for a project that has a token, its audit entry.
 const (
-	scimRefusedMissingToken = "missing_token"
-	scimRefusedInvalidToken = "invalid_token"
+	scimRefusedMissingToken    = "missing_token"
+	scimRefusedInvalidToken    = "invalid_token"
+	scimRefusedNoProjectToken  = "project_has_no_token"
+	scimRefusedProjectInactive = "project_inactive"
 )
 
 // bearerRefusal returns why the Authorization header does not authenticate
-// the SCIM surface, or "" when it carries the configured bearer token.
-func (h *scimHandler) bearerRefusal(authorization string) string {
+// the request as projectID's, or "" when it carries that project's token. A
+// project with no token refuses every request.
+func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorization string) (string, error) {
+	digest, err := h.tokens.ProjectSCIMTokenDigest(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if digest == nil {
+		return scimRefusedNoProjectToken, nil
+	}
 	const prefix = "Bearer "
 	token, ok := strings.CutPrefix(authorization, prefix)
 	if !ok || token == "" {
-		return scimRefusedMissingToken
+		return scimRefusedMissingToken, nil
 	}
-	if subtle.ConstantTimeCompare([]byte(token), []byte(h.bearerToken)) != 1 {
-		return scimRefusedInvalidToken
+	if !service.SCIMTokenMatches(digest, token) {
+		return scimRefusedInvalidToken, nil
 	}
-	return ""
+	return "", nil
 }
 
 // refuse answers an unauthenticated SCIM request with a 401 and leaves a
-// trace of it: a warning log line for operators watching the process and a
-// scim_auth_failed audit entry under the SCIM project, so a stream of guesses
-// at the deployment-wide token is visible rather than silent. The per-IP
-// limit on the SCIM path bounds how many of either one source can cause.
+// trace of it: a warning log line for operators watching the process and,
+// when the project has a token being guessed at, a scim_auth_failed audit
+// entry under that project, so a stream of guesses is visible rather than
+// silent. The per-IP limit on the SCIM path bounds how many of either one
+// source can cause.
 func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, reason string) {
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
 	h.logger.Warn("scim_auth_failed",
 		zap.String("reason", reason),
 		zap.String("path", r.URL.Path),
 		zap.String("client_ip", clientIP))
-	if h.audit != nil {
+	if h.audit != nil && reason != scimRefusedNoProjectToken {
 		h.audit.Log(ctx, audit.EventSCIMAuthFailed,
 			audit.WithActor(scimAuditActor),
 			audit.WithIP(clientIP),
@@ -196,10 +260,16 @@ func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http
 			audit.WithDetails(map[string]any{"reason": reason}),
 		)
 	}
-	w.Header().Set("Content-Type", "application/scim+json")
 	w.Header().Set("WWW-Authenticate", "Bearer")
-	w.WriteHeader(http.StatusUnauthorized)
-	_, _ = w.Write([]byte(`{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"detail":"invalid or missing bearer token","status":"401"}`))
+	writeSCIMError(w, http.StatusUnauthorized, "invalid or missing bearer token")
+}
+
+// writeSCIMError writes a SCIM-shaped error (RFC 7644 §3.12) the handler
+// answers before the provider runs.
+func writeSCIMError(w http.ResponseWriter, status int, detail string) {
+	w.Header().Set("Content-Type", "application/scim+json")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `{"schemas":[%q],"detail":%q,"status":"%d"}`, scim.SchemaError, detail, status)
 }
 
 // repoSCIMStore adapts service.Repository to scim.Store. It maps the SCIM
@@ -232,8 +302,8 @@ const (
 )
 
 // scimAuditActor is the fixed actor recorded on a SCIM-driven audit entry: the
-// SCIM surface has no user principal (its sole credential is the deployment-wide
-// bearer token), so the acting identity is the SCIM system. scimAuditSource tags
+// SCIM surface has no user principal (its sole credential is the project's SCIM
+// token), so the acting identity is the SCIM system. scimAuditSource tags
 // the entry's details so the audit trail distinguishes SCIM-driven lifecycle
 // changes from admin/gRPC ones.
 const (

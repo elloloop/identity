@@ -18,8 +18,9 @@ const (
 	StatusPending DeliveryStatus = "pending"
 	// StatusDelivered means the subscriber acknowledged the webhook (2xx).
 	StatusDelivered DeliveryStatus = "delivered"
-	// StatusFailed means the delivery exhausted its retry budget and was
-	// abandoned. Failures are surfaced to the operator (audit/log), never
+	// StatusFailed means the delivery will not be attempted again: it
+	// exhausted its retry budget, or its subscription was deleted. An
+	// exhausted budget is surfaced to the operator (audit/log), never
 	// silently dropped.
 	StatusFailed DeliveryStatus = "failed"
 )
@@ -30,27 +31,25 @@ const (
 // fanned out to a subscription is a no-op rather than a duplicate.
 var ErrDeliveryExists = errors.New("events: delivery already enqueued for this event/subscription")
 
-// Subscription is a per-tenant webhook endpoint. The delivery engine fans
-// an event out to every active subscription in the event's project whose
+// Subscription is one project's webhook endpoint. The delivery engine fans
+// an event out to every subscription of the event's project whose
 // EventTypes filter matches (an empty filter matches all types). Secret is
-// the HMAC key used to sign the payload so the subscriber can verify the
-// webhook originated from this server.
+// the project's own HMAC key for this endpoint, so a subscriber can verify
+// that the webhook came from this server, and no other project's key
+// produces a signature it accepts.
 type Subscription struct {
 	ID         string
 	ProjectID  string
-	TenantID   string
 	URL        string
 	Secret     string
 	EventTypes []EventType // empty ⇒ all types
-	Active     bool
 }
 
-// matches reports whether this subscription should receive e.
+// matches reports whether this subscription should receive e. A
+// subscription never receives another project's event, whatever store
+// returned it.
 func (s Subscription) matches(e Event) bool {
-	if !s.Active || s.ProjectID != e.ProjectID {
-		return false
-	}
-	if s.TenantID != "" && e.TenantID != "" && s.TenantID != e.TenantID {
+	if s.ProjectID == "" || s.ProjectID != e.ProjectID {
 		return false
 	}
 	if len(s.EventTypes) == 0 {
@@ -64,17 +63,32 @@ func (s Subscription) matches(e Event) bool {
 	return false
 }
 
+// Subscriptions is where the delivery engine reads a project's
+// subscriptions. Both reads are scoped to one project: an id that belongs to
+// another project is not found. The publisher reads ProjectSubscriptions
+// when an event is emitted; the worker reads ProjectSubscription before
+// every attempt, so a deleted subscription stops receiving at once and a
+// rotated secret signs the next attempt.
+type Subscriptions interface {
+	// ProjectSubscriptions returns every subscription of projectID, for the
+	// fan-out. It need not carry Secret, which the fan-out does not use.
+	ProjectSubscriptions(ctx context.Context, projectID string) ([]Subscription, error)
+	// ProjectSubscription returns projectID's subscription id, or nil when
+	// the project has none by that id.
+	ProjectSubscription(ctx context.Context, projectID, id string) (*Subscription, error)
+}
+
 // Delivery is one durable outbox row: a single event bound to a single
-// subscription, with its attempt bookkeeping. The payload is the exact
-// signed bytes so a retry re-sends an identical body (and identical
-// signature), which is what makes delivery idempotent by event id on the
-// receiving end.
+// subscription, with its attempt bookkeeping. The payload is the exact bytes
+// every attempt sends, so a retry re-sends an identical body, which is what
+// makes delivery idempotent by event id on the receiving end. The row holds
+// neither the endpoint nor the secret: each attempt reads the subscription
+// afresh from the delivery's project (Subscriptions.ProjectSubscription).
 type Delivery struct {
 	ID             string
 	EventID        string
+	ProjectID      string
 	SubscriptionID string
-	URL            string
-	Secret         string
 	Payload        []byte
 	Status         DeliveryStatus
 	Attempts       int
@@ -107,12 +121,8 @@ type OutboxStore interface {
 	// Reschedule records a failed attempt and sets the next retry time.
 	Reschedule(ctx context.Context, id string, attempts int, lastErr string, nextAttemptAt time.Time) error
 
-	// MarkFailed records a delivery that exhausted its retry budget.
+	// MarkFailed records a delivery that will not be attempted again.
 	MarkFailed(ctx context.Context, id string, attempts int, lastErr string) error
-
-	// ListActiveSubscriptions returns every active subscription in the
-	// given project so the engine can fan an event out.
-	ListActiveSubscriptions(ctx context.Context, projectID string) ([]Subscription, error)
 }
 
 // MemoryOutbox is an in-process OutboxStore. It is the differential
@@ -127,7 +137,6 @@ type MemoryOutbox struct {
 	// claimed tracks delivery IDs currently in-flight in a worker so
 	// ClaimDue does not hand the same row to two workers.
 	claimed map[string]bool
-	subs    map[string]Subscription
 }
 
 // NewMemoryOutbox returns an empty in-memory outbox.
@@ -136,16 +145,7 @@ func NewMemoryOutbox() *MemoryOutbox {
 		deliveries: make(map[string]*Delivery),
 		dedupe:     make(map[string]string),
 		claimed:    make(map[string]bool),
-		subs:       make(map[string]Subscription),
 	}
-}
-
-// AddSubscription registers a subscription. Provided as a test/wiring seam
-// since this slice does not yet expose subscription-management RPCs.
-func (m *MemoryOutbox) AddSubscription(s Subscription) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.subs[s.ID] = s
 }
 
 func dedupeKey(eventID, subID string) string { return eventID + "\x00" + subID }
@@ -250,20 +250,6 @@ func (m *MemoryOutbox) MarkFailed(_ context.Context, id string, attempts int, la
 	d.LastError = lastErr
 	delete(m.claimed, id)
 	return nil
-}
-
-// ListActiveSubscriptions implements OutboxStore.
-func (m *MemoryOutbox) ListActiveSubscriptions(_ context.Context, projectID string) ([]Subscription, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]Subscription, 0)
-	for _, s := range m.subs {
-		if s.Active && s.ProjectID == projectID {
-			out = append(out, s)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
 }
 
 // Pending returns how many deliveries still await an attempt or a retry.

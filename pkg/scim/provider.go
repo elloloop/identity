@@ -20,9 +20,20 @@ const (
 	maxPageSize     = 500
 )
 
+// DefaultBasePath is where a host usually mounts the SCIM surface.
+const DefaultBasePath = "/scim/v2"
+
+// The SCIM endpoints, relative to the base path the surface is mounted at.
+const (
+	pathServiceProviderConfig = "/ServiceProviderConfig"
+	pathSchemas               = "/Schemas"
+	pathResourceTypes         = "/ResourceTypes"
+	pathUsers                 = "/Users"
+)
+
 // Provider serves the SCIM /Users surface and the discovery endpoints over a
-// Store. It is mounted by the host under /scim/v2/ once the host has
-// authenticated the request and resolved its project.
+// Store. It is mounted by the host once the host has authenticated the
+// request and resolved its project.
 type Provider struct {
 	store Store
 }
@@ -32,20 +43,34 @@ func NewProvider(store Store) *Provider {
 	return &Provider{store: store}
 }
 
-// Handler returns an http.Handler routing the SCIM v2 endpoints. The host
-// mounts it at /scim/v2/ (StripPrefix not required — the provider matches on
-// the full path suffix).
-func (p *Provider) Handler() http.Handler {
+// mount is a Provider served under one base path: it routes on the base path
+// and writes it into every location it returns, so a client that follows one
+// stays on the surface it called.
+type mount struct {
+	*Provider
+	base string
+}
+
+// Handler returns an http.Handler routing the SCIM v2 endpoints under
+// basePath, such as DefaultBasePath (StripPrefix not required: the provider
+// matches on the full path).
+func (p *Provider) Handler(basePath string) http.Handler {
+	m := &mount{Provider: p, base: strings.TrimSuffix(basePath, "/")}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/scim/v2/ServiceProviderConfig", p.handleServiceProviderConfig)
-	mux.HandleFunc("/scim/v2/Schemas", p.handleSchemas)
-	mux.HandleFunc("/scim/v2/ResourceTypes", p.handleResourceTypes)
-	mux.HandleFunc("/scim/v2/Users", p.handleUsersCollection)
-	mux.HandleFunc("/scim/v2/Users/", p.handleUserItem)
+	mux.HandleFunc(m.base+pathServiceProviderConfig, m.handleServiceProviderConfig)
+	mux.HandleFunc(m.base+pathSchemas, m.handleSchemas)
+	mux.HandleFunc(m.base+pathResourceTypes, m.handleResourceTypes)
+	mux.HandleFunc(m.base+pathUsers, m.handleUsersCollection)
+	mux.HandleFunc(m.usersPath()+"/", m.handleUserItem)
 	return mux
 }
 
-func (p *Provider) handleUsersCollection(w http.ResponseWriter, r *http.Request) {
+// usersPath is the collection the surface's users are located under.
+func (p *mount) usersPath() string {
+	return p.base + pathUsers
+}
+
+func (p *mount) handleUsersCollection(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		p.listUsers(w, r)
@@ -56,8 +81,8 @@ func (p *Provider) handleUsersCollection(w http.ResponseWriter, r *http.Request)
 	}
 }
 
-func (p *Provider) handleUserItem(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimPrefix(r.URL.Path, userResourceLocationPrefix)
+func (p *mount) handleUserItem(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, p.usersPath()+"/")
 	if id == "" || strings.Contains(id, "/") {
 		writeError(w, http.StatusNotFound, "", "user not found")
 		return
@@ -76,7 +101,7 @@ func (p *Provider) handleUserItem(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (p *Provider) createUser(w http.ResponseWriter, r *http.Request) {
+func (p *mount) createUser(w http.ResponseWriter, r *http.Request) {
 	var body Resource
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
@@ -91,19 +116,19 @@ func (p *Provider) createUser(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeResource(w, http.StatusCreated, created)
+	p.writeResource(w, http.StatusCreated, created)
 }
 
-func (p *Provider) getUser(w http.ResponseWriter, r *http.Request, id string) {
+func (p *mount) getUser(w http.ResponseWriter, r *http.Request, id string) {
 	u, err := p.store.GetUser(r.Context(), id)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	writeResource(w, http.StatusOK, u)
+	p.writeResource(w, http.StatusOK, u)
 }
 
-func (p *Provider) replaceUser(w http.ResponseWriter, r *http.Request, id string) {
+func (p *mount) replaceUser(w http.ResponseWriter, r *http.Request, id string) {
 	var body Resource
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
@@ -127,10 +152,10 @@ func (p *Provider) replaceUser(w http.ResponseWriter, r *http.Request, id string
 		writeStoreError(w, err)
 		return
 	}
-	writeResource(w, http.StatusOK, updated)
+	p.writeResource(w, http.StatusOK, updated)
 }
 
-func (p *Provider) patchUser(w http.ResponseWriter, r *http.Request, id string) {
+func (p *mount) patchUser(w http.ResponseWriter, r *http.Request, id string) {
 	var body PatchRequest
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
@@ -154,10 +179,10 @@ func (p *Provider) patchUser(w http.ResponseWriter, r *http.Request, id string) 
 		writeStoreError(w, err)
 		return
 	}
-	writeResource(w, http.StatusOK, updated)
+	p.writeResource(w, http.StatusOK, updated)
 }
 
-func (p *Provider) deleteUser(w http.ResponseWriter, r *http.Request, id string) {
+func (p *mount) deleteUser(w http.ResponseWriter, r *http.Request, id string) {
 	if err := p.store.DeleteUser(r.Context(), id); err != nil {
 		writeStoreError(w, err)
 		return
@@ -165,7 +190,7 @@ func (p *Provider) deleteUser(w http.ResponseWriter, r *http.Request, id string)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (p *Provider) listUsers(w http.ResponseWriter, r *http.Request) {
+func (p *mount) listUsers(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseListFilter(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalidFilter", err.Error())
@@ -181,7 +206,7 @@ func (p *Provider) listUsers(w http.ResponseWriter, r *http.Request) {
 	// totalResults with an empty Resources page.
 	if filter.Count != 0 {
 		for _, u := range users {
-			resources = append(resources, toResource(u))
+			resources = append(resources, toResource(u, p.usersPath()))
 		}
 	}
 	writeJSON(w, http.StatusOK, ListResponse{
@@ -266,8 +291,8 @@ func decodeJSON(r *http.Request, dst any) error {
 	return nil
 }
 
-func writeResource(w http.ResponseWriter, status int, u User) {
-	writeJSON(w, status, toResource(u))
+func (p *mount) writeResource(w http.ResponseWriter, status int, u User) {
+	writeJSON(w, status, toResource(u, p.usersPath()))
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

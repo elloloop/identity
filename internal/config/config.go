@@ -1052,25 +1052,22 @@ type Config struct {
 
 	// SCIM 2.0 inbound provisioning (#260). When SCIMEnabled is false the
 	// /scim/v2/* routes are not registered and return 404, leaving the
-	// headless RPCs untouched. When true, SCIMBearerToken and SCIMProjectID
-	// MUST both be set (enforced by Validate). The bearer token is the shared
-	// secret an external IdP (Okta/Entra/Google) presents in the
-	// Authorization: Bearer header on every SCIM request. The project id binds
-	// that single credential to exactly one project: every SCIM operation
-	// (create/list/get/replace/patch/delete) is constrained to that project's
-	// users, so the deployment-wide token can never read or mutate another
-	// project's user pool. A deployment that needs to provision multiple
-	// projects runs one scoped credential per project.
+	// headless RPCs untouched. Each project has its own SCIM token, which
+	// provisions that project's users and no other's (ADR-0027). With a
+	// control plane (postgres) a project's token is set with the SCIM token
+	// RPCs, and SCIMBearerToken and SCIMProjectID are only what the first
+	// boot of v6.2 imports into the project named. Without one (sqlite,
+	// memory) they are the default project's token, required to serve SCIM,
+	// and SCIMProjectID must be the default project.
 
 	// SCIMEnabled gates the inbound SCIM 2.0 routes (default false).
 	SCIMEnabled bool // GATEWAY_SCIM_ENABLED (default false)
-	// SCIMBearerToken is the shared secret an external IdP presents in the
-	// Authorization: Bearer header on every SCIM request (required when SCIMEnabled).
-	SCIMBearerToken string // GATEWAY_SCIM_BEARER_TOKEN (required when SCIMEnabled)
-	// SCIMProjectID is the single project whose users the SCIM endpoint
-	// provisions; every SCIM operation is scoped to this project (required
-	// when SCIMEnabled).
-	SCIMProjectID string // GATEWAY_SCIM_PROJECT_ID (required when SCIMEnabled)
+	// SCIMBearerToken is the token an identity provider presents in the
+	// Authorization: Bearer header: on postgres imported once into
+	// SCIMProjectID, on sqlite and memory the default project's token.
+	SCIMBearerToken string // GATEWAY_SCIM_BEARER_TOKEN
+	// SCIMProjectID is the project SCIMBearerToken provisions; set with it.
+	SCIMProjectID string // GATEWAY_SCIM_PROJECT_ID
 
 	// Password.
 
@@ -1972,9 +1969,10 @@ type Config struct {
 	// Outbound webhooks / user-lifecycle eventing (#261). When disabled
 	// (the default), the service emits events to a no-op publisher: there is
 	// no observable behaviour change and no background worker runs. When
-	// enabled, user create/update/deactivate events are fanned out to
-	// per-tenant subscriptions and delivered as signed webhooks
-	// at-least-once, with retry/backoff recorded in a transactional outbox.
+	// enabled, user create/update/deactivate events are fanned out to the
+	// subscriptions of the project they happened in and delivered as webhooks
+	// signed with each subscription's own secret, at-least-once, with
+	// retry/backoff recorded in an outbox.
 
 	// WebhooksEnabled is the master switch for outbound user-lifecycle
 	// eventing; when false the service emits to a no-op publisher and runs no
@@ -2019,13 +2017,17 @@ type Config struct {
 	// Driven by GATEWAY_OUTBOUND_NAT64_PREFIXES (default empty).
 	OutboundNAT64Prefixes string
 
-	// WebhookSubscriptions is the raw JSON array declaring the outbound-webhook
-	// endpoints seeded into the outbox at boot. Driven by
-	// GATEWAY_WEBHOOK_SUBSCRIPTIONS; each element is a WebhookSubscription.
-	// Parsed and validated by WebhookSubscriptionList (see
-	// webhook_subscriptions.go). Empty ⇒ no subscriptions: with webhooks
-	// enabled that is legal but inert (nothing is delivered). The secret in
-	// each entry is sensitive and never logged.
+	// WebhookSubscriptions is the raw JSON array declaring webhook endpoints,
+	// each a WebhookSubscription. Each project has its own subscriptions
+	// (ADR-0027). With a control plane (postgres) they are registered with
+	// the webhook subscription RPCs, and this is only what the first boot of
+	// v6.2 imports into the project each entry names (the default project for
+	// an entry that names none); it is never read for delivery after. Without
+	// one (sqlite, memory) it is the default project's subscriptions, and an
+	// entry naming another project refuses the boot. Every delivery connects
+	// through the outbound address guard (OutboundAllowCIDRs). Driven by
+	// GATEWAY_WEBHOOK_SUBSCRIPTIONS. The secret in each entry is sensitive
+	// and never logged.
 	WebhookSubscriptions string
 
 	// AnonymousRetentionRaisedFrom is the unset default that was raised,
@@ -3363,19 +3365,21 @@ func (c *Config) validateOIDC() error {
 // is the minimum a generated secret should ever be.
 const MinSCIMBearerTokenLength = 32
 
-// validateSCIM enforces the SCIM invariant: a deployment that turns the
-// inbound SCIM server on must supply a sufficiently long bearer token (the
-// only credential gating account lifecycle operations) and a project id, since
-// every SCIM operation is scoped to that single project's users. Failing closed
-// at boot beats serving an unauthenticated, weakly-authenticated, or unscoped
-// provisioning endpoint.
+// validateSCIM checks the SCIM token the environment declares. Each project
+// has its own token (ADR-0027). With a control plane (postgres) the pair is
+// only what the first boot imports into the project it names, and SCIM may
+// be on with neither, each project's token being set with the SCIM token
+// RPCs. Without one (sqlite, memory) the pair is the one project's token,
+// and the boot refuses SCIM without it (buildProjectRegistrations). Either
+// way a token and its project go together, and a token is long enough to
+// resist guessing.
 func (c *Config) validateSCIM() error {
-	if !c.SCIMEnabled {
+	if !c.SCIMEnabled || (c.SCIMBearerToken == "" && c.SCIMProjectID == "") {
 		return nil
 	}
 	if c.SCIMBearerToken == "" {
 		return errors.New(
-			"config: GATEWAY_SCIM_ENABLED=true requires GATEWAY_SCIM_BEARER_TOKEN to be set",
+			"config: GATEWAY_SCIM_PROJECT_ID is set but GATEWAY_SCIM_BEARER_TOKEN is not; set both or neither",
 		)
 	}
 	if len(c.SCIMBearerToken) < MinSCIMBearerTokenLength {
@@ -3386,8 +3390,8 @@ func (c *Config) validateSCIM() error {
 	}
 	if c.SCIMProjectID == "" {
 		return errors.New(
-			"config: GATEWAY_SCIM_ENABLED=true requires GATEWAY_SCIM_PROJECT_ID to be set " +
-				"(the single project whose users the SCIM endpoint provisions)",
+			"config: GATEWAY_SCIM_BEARER_TOKEN is set but GATEWAY_SCIM_PROJECT_ID is not; " +
+				"set the project the token provisions",
 		)
 	}
 	return nil

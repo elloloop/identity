@@ -132,7 +132,7 @@ func TestSCIM_ThrottledThroughFullChain(t *testing.T) {
 	cfg := newTestConfig()
 	cfg.SCIMEnabled = true
 	cfg.SCIMBearerToken = strings.Repeat("s", config.MinSCIMBearerTokenLength)
-	cfg.SCIMProjectID = testSCIMProjectID
+	cfg.SCIMProjectID = config.DefaultProjectIDFallback
 	cfg.RateLimitSCIMPerIP = 2
 	cfg.RateLimitWindowSeconds = 45
 	handler, _, stop := buildTestApp(t, cfg)
