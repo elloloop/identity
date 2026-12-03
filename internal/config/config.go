@@ -1828,6 +1828,19 @@ type Config struct {
 	// WebhooksBatchSize is the number of due deliveries claimed per tick.
 	// Driven by GATEWAY_WEBHOOKS_BATCH_SIZE (default 50).
 	WebhooksBatchSize int
+	// OutboundAllowCIDRs lists, comma-separated, the networks the server may
+	// connect to even though they are private or otherwise non-global, when it
+	// makes a connection on behalf of a project (for example to a project's own
+	// OIDC provider).
+	// By default every such connection is refused unless it reaches a public
+	// address, so a project owner cannot point the server at loopback, the
+	// private network or a cloud metadata service. Set this only for a
+	// self-hosted setup whose projects legitimately use an internal provider
+	// or mail relay, and name the narrowest ranges that cover it. Each entry
+	// is a CIDR with no host bits set; /0 is refused. Driven by
+	// GATEWAY_OUTBOUND_ALLOW_CIDRS (default empty).
+	OutboundAllowCIDRs string
+
 	// WebhookSubscriptions is the raw JSON array declaring the outbound-webhook
 	// endpoints seeded into the outbox at boot. Driven by
 	// GATEWAY_WEBHOOK_SUBSCRIPTIONS; each element is a WebhookSubscription.
@@ -2223,6 +2236,7 @@ func loadFromEnv() *Config {
 		WebhooksWorkerIntervalSeconds: envInt("GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS", 1),
 		WebhooksBatchSize:             envInt("GATEWAY_WEBHOOKS_BATCH_SIZE", 50),
 		WebhookSubscriptions:          envStr("GATEWAY_WEBHOOK_SUBSCRIPTIONS", ""),
+		OutboundAllowCIDRs:            envStr("GATEWAY_OUTBOUND_ALLOW_CIDRS", ""),
 	}
 }
 
@@ -2858,6 +2872,10 @@ func (c *Config) Validate() error {
 	}
 
 	if err := c.validateWebhooks(); err != nil {
+		return err
+	}
+
+	if _, err := c.OutboundPolicy(); err != nil {
 		return err
 	}
 

@@ -1,5 +1,42 @@
 # Upgrade guide
 
+## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
+
+The server now refuses to connect to a non-global address on behalf of a
+project. Every call to a URL a project supplied (today: the token, JWKS,
+userinfo and discovery URLs of a project's own Google, GitHub and OpenID
+Connect providers, including their host clients) resolves the name and checks
+the address that answered as the connection is made, so a name that later
+resolves somewhere private (DNS rebinding) is refused too. Refused are
+loopback, private (RFC 1918, unique-local), link-local (including the
+`169.254.169.254` metadata address), carrier-grade NAT, multicast,
+unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
+(IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
+environment's proxy settings. Endpoints set in the server's own environment
+(`GATEWAY_OAUTH_*`, SMTP, webhooks) are the operator's and are not guarded.
+
+**If a project's provider is on a private network** (a self-hosted identity
+provider, a test double on loopback), its sign-in now fails with a refusal
+that names the address. Set `GATEWAY_OUTBOUND_ALLOW_CIDRS` to the narrowest
+ranges that cover it, for example `10.20.0.0/16`. The list is comma- or
+space-separated, each entry a CIDR with no host bits set; `/0` and a
+malformed entry stop the server at boot.
+
+**A provider that answers with a redirect** (for example a JWKS URL that
+redirects to a CDN) now fails where the redirect was followed before. Point the
+project at the final URL.
+
+Saving a project's config now also refuses a URL that embeds credentials
+(`https://user:pass@host/`) or carries a port outside 1-65535, and no longer
+repeats the rejected URL in its error.
+
+### Go API
+
+`pkg/netguard` is new: `Policy` (`NewPolicy`, `Check`), the `Dialer` it builds
+(`DialContext`, `DialSMTP`), `NewHTTPClient`, and the validators `ParseCIDRs`,
+`ValidateHTTPSURL`, `ValidateHost` and `ValidatePort`. `config.Config` gains
+`OutboundAllowCIDRs` and `OutboundPolicy`.
+
 ## Next — v6.1.1: OpenID Connect provider hardening (migration `0086_add_oidc_authorization_requester`, schema 86; SQLite `0042`; additive; no API or configuration change; **behaviour changes for a deployment with `GATEWAY_OIDC_PROVIDER_ENABLED`**; `OIDCProviderRepository.CreateOIDCAuthorization`, `OIDCProviderService.ConfirmEndSession` and `jwt.VerifyOIDCLogoutTicket` change shape (Go API))
 
 Four fixes to the provider of v6.1.0

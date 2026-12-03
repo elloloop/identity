@@ -197,6 +197,14 @@ import { Code } from "astro-expressive-code/components";
     response redact all secret material, reporting only
     <code>has_client_secret</code> / <code>has_private_key</code> booleans.
   </p>
+  <p>
+    <strong>Endpoints a project supplies are guarded.</strong> The server's calls
+    to a project's own token, JWKS, userinfo and discovery URLs refuse
+    loopback, private, link-local and other non-global addresses, checked as
+    each connection is made, and do not follow redirects. See
+    <a href="/identity/docs/installation/configuration#project-supplied-hosts">Outbound
+    connections</a> for the rules and <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code>.
+  </p>
   <Code code={`message ProjectOAuthProviderConfig {
   string provider = 1;              // "google" | "microsoft" | "apple" | "github" | "oidc"
   string client_id = 2;

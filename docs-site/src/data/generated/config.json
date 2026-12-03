@@ -1395,6 +1395,15 @@
     "anchor": "opentelemetry"
   },
   {
+    "name": "GATEWAY_OUTBOUND_ALLOW_CIDRS",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "lists, comma-separated, the networks the server may connect to even though they are private or otherwise non-global, when it makes a connection on behalf of a project (for example to a project's own OIDC provider).",
+    "category": "Outbound connections",
+    "anchor": "outbound-connections"
+  },
+  {
     "name": "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS",
     "type": "integer",
     "default": "300",
