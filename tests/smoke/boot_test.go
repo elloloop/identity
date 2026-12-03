@@ -147,10 +147,6 @@ func TestBootSmoke(t *testing.T) {
 	//                            parallel runs don't collide and so the test
 	//                            never needs root for port 80 (the default).
 	//    GATEWAY_METRICS_PORT  — Prometheus metrics listener; same reasoning.
-	//    GATEWAY_GRPC_PORT     — set even though the binary doesn't currently
-	//                            bind a gRPC listener, to avoid the default
-	//                            50051 colliding with anything else on the
-	//                            host.
 	//    GATEWAY_REPO_DRIVER=memory — boot against the in-process store so
 	//                            the smoke test needs no external datastore.
 	//    GATEWAY_DEFAULT_TENANT_ID — exercise the dev default explicitly.
@@ -162,7 +158,6 @@ func TestBootSmoke(t *testing.T) {
 		os.Environ(),
 		"GATEWAY_CONNECT_PORT="+strconv.Itoa(connectPort),
 		"GATEWAY_METRICS_PORT="+strconv.Itoa(metricsPort),
-		"GATEWAY_GRPC_PORT="+strconv.Itoa(freePort(t)),
 		"GATEWAY_REPO_DRIVER=memory",
 		"GATEWAY_DEFAULT_TENANT_ID=smoke-test",
 	)

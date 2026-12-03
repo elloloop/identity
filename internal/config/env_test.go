@@ -18,13 +18,10 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 		got   interface{}
 		want  interface{}
 	}{
-		{"GRPCPort", cfg.GRPCPort, 50051},
 		{"ConnectPort", cfg.ConnectPort, 80},
 		{"MetricsPort", cfg.MetricsPort, 9090},
 		{"RepoDriver", cfg.RepoDriver, "postgres"},
 		{"DefaultTenantID", cfg.DefaultTenantID, "local"},
-		{"EmailServiceHost", cfg.EmailServiceHost, "email-service"},
-		{"EmailServicePort", cfg.EmailServicePort, 50053},
 		{"JWTSigner", cfg.JWTSigner, "file"},
 		{"JWTKeysFile", cfg.JWTKeysFile, ""},
 		{"JWTKMSKeys", cfg.JWTKMSKeys, ""},
@@ -281,20 +278,20 @@ func TestEnvTest_OverrideSMTPProviders(t *testing.T) {
 
 func TestEnvTest_InvalidIntFallback(t *testing.T) {
 	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_GRPC_PORT", "not_a_number")
+	t.Setenv("GATEWAY_CONNECT_PORT", "not_a_number")
 	cfg := Load()
-	if cfg.GRPCPort != 50051 {
-		t.Errorf("GRPCPort with invalid env: got %d, want 50051 (default)", cfg.GRPCPort)
+	if cfg.ConnectPort != 80 {
+		t.Errorf("ConnectPort with invalid env: got %d, want 80 (default)", cfg.ConnectPort)
 	}
 }
 
 func TestEnvTest_EmptyIntFallback(t *testing.T) {
 	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_GRPC_PORT", "")
-	_ = os.Unsetenv("GATEWAY_GRPC_PORT")
+	t.Setenv("GATEWAY_CONNECT_PORT", "")
+	_ = os.Unsetenv("GATEWAY_CONNECT_PORT")
 	cfg := Load()
-	if cfg.GRPCPort != 50051 {
-		t.Errorf("GRPCPort with empty env: got %d, want 50051 (default)", cfg.GRPCPort)
+	if cfg.ConnectPort != 80 {
+		t.Errorf("ConnectPort with empty env: got %d, want 80 (default)", cfg.ConnectPort)
 	}
 }
 
@@ -346,23 +343,6 @@ func TestEnvTest_PasswordResetExpiry(t *testing.T) {
 	cfg := &Config{PasswordResetExpirySeconds: 7200}
 	if cfg.PasswordResetExpiry() != 2*time.Hour {
 		t.Errorf("PasswordResetExpiry: got %v, want 2h", cfg.PasswordResetExpiry())
-	}
-}
-
-func TestEnvTest_EmailServiceAddress(t *testing.T) {
-	cfg := &Config{EmailServiceHost: "mail.internal", EmailServicePort: 50053}
-	want := "mail.internal:50053"
-	if got := cfg.EmailServiceAddress(); got != want {
-		t.Errorf("EmailServiceAddress: got %q, want %q", got, want)
-	}
-}
-
-func TestEnvTest_EmailServiceAddress_DefaultPorts(t *testing.T) {
-	clearGatewayEnv(t)
-	cfg := Load()
-	expected := "email-service:50053"
-	if got := cfg.EmailServiceAddress(); got != expected {
-		t.Errorf("EmailServiceAddress default: got %q, want %q", got, expected)
 	}
 }
 
