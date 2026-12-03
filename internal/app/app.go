@@ -186,9 +186,10 @@ type Deps struct {
 	EmailTransport email.Transport
 
 	// SMTPDialer opens the connection to a project's own SMTP server
-	// (email_delivery.source "project"). Nil dials the host directly; a
-	// deployment sets one that refuses addresses the server must not reach,
-	// since a project, not the operator, names that host.
+	// (email_delivery.source "project"). A project, not the operator, names
+	// that host, so it must refuse addresses the server must not reach. Nil
+	// refuses every project's own server, at save time and at send time, and
+	// only the host's relay sends.
 	SMTPDialer email.Dialer
 
 	// SMSSender delivers outbound SMS for phone verification. If nil, New
@@ -1668,7 +1669,8 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog))
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).
+		WithProjectSMTPPolicy(service.ProjectSMTPPolicy{Guarded: deps.SMTPDialer != nil})
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets
@@ -1720,6 +1722,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		MailDelivers:       mailDelivers,
 		Secrets:            buildProjectSecrets(deps, auditLog),
 		ServerConfig:       deps.Config,
+		SMTPPolicy:         service.ProjectSMTPPolicy{Guarded: deps.SMTPDialer != nil},
 		Audit:              auditLog,
 		Logger:             logger,
 	})

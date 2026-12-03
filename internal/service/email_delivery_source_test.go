@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +59,15 @@ type emailFixture struct {
 	vault     *ProjectSecretVault
 }
 
+// guardedDialer stands in for a dialer that guards the connection: the tests
+// build their transports with it, so only the transport's own policy is under
+// test.
+type guardedDialer struct{}
+
+func (guardedDialer) DialSMTP(context.Context, string, int, *tls.Config) (net.Conn, error) {
+	return nil, errors.New("not dialed in a test")
+}
+
 func newEmailFixture(t *testing.T, hostDelivers bool) *emailFixture {
 	t.Helper()
 	f := &emailFixture{
@@ -68,7 +79,7 @@ func newEmailFixture(t *testing.T, hostDelivers bool) *emailFixture {
 	}
 	transport := NewProjectMailTransport(ProjectMailTransportDeps{
 		Host: f.host, HostDelivers: hostDelivers, DefaultProjectID: "default", Projects: f.projects,
-		Vault: f.vault, Audit: audit.NewLogger(f.audit, "default", zap.NewNop()),
+		Vault: f.vault, Dialer: guardedDialer{}, Audit: audit.NewLogger(f.audit, "default", zap.NewNop()),
 	})
 	transport.(*projectMailTransport).newSMTP = f.factory.build
 	f.transport = transport
@@ -366,4 +377,85 @@ func TestProjectSecrets_ThePasswordIsSetThroughTheSameMechanism(t *testing.T) {
 	require.ErrorIs(t, f.set(ProjectSecretSMTPPassword, ""), ErrInvalidArgument, "a login needs its password")
 	assert.Contains(t, f.storedConfig(), "password_enc")
 	require.ErrorIs(t, f.set(ProjectSecretSMTPPassword, "line\nbreak"), ErrInvalidArgument)
+}
+
+// Without a guarded dialer a project's own server is never dialed: the send is
+// refused with a clear error and audited, whatever else is configured, and the
+// host's relay is the only thing that sends.
+func TestEmailSource_WithoutAGuardedDialerOnlyTheHostRelaySends(t *testing.T) {
+	f := newEmailFixture(t, true)
+	f.transport.(*projectMailTransport).deps.Dialer = nil
+	f.project("acme", f.ownSMTP(t, "acme", "smtp.example.com"))
+	f.project("globex", ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault})
+
+	err := f.send("acme")
+	require.ErrorIs(t, err, ErrEmailDeliveryDisabled)
+	assert.Contains(t, err.Error(), "outbound address guard")
+	assert.Empty(t, f.factory.built, "no transport is built, so nothing is dialed")
+	assert.Empty(t, f.host.Sent(), "a refused project never falls back to the host's relay")
+	require.Len(t, f.refusals(), 1)
+	assert.Contains(t, f.refusals()[0], emailRefusedUnguarded)
+
+	require.NoError(t, f.send("globex"))
+	require.Len(t, f.host.Sent(), 1)
+}
+
+func TestProjectSMTPPolicy_RefusesOnlyAChangeToAnUnguardedOwnServer(t *testing.T) {
+	t.Parallel()
+	none := ProjectConfig{}
+	own := ProjectConfig{EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587}}}
+	moved := own
+	moved.EmailDelivery.SMTP.Host = "smtp.other.example.com"
+	hostDefault := ProjectConfig{EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}}
+	unguarded, guarded := ProjectSMTPPolicy{}, ProjectSMTPPolicy{Guarded: true}
+
+	require.ErrorIs(t, unguarded.refuse(none, own), ErrInvalidArgument)
+	require.ErrorIs(t, unguarded.refuse(hostDefault, own), ErrInvalidArgument)
+	require.ErrorIs(t, unguarded.refuse(own, moved), ErrInvalidArgument, "a new host is a new connection to guard")
+	require.NoError(t, unguarded.refuse(own, own), "an edit that leaves the email settings alone is not refused")
+	require.NoError(t, unguarded.refuse(none, hostDefault))
+	require.NoError(t, unguarded.refuse(own, none))
+	require.NoError(t, guarded.refuse(none, own))
+	require.NoError(t, guarded.refuse(own, moved))
+}
+
+func TestProjectSMTPPolicy_TheOperatorsWriteRefusesAnOwnServerUntilGuarded(t *testing.T) {
+	f := newSecretsFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.set(ProjectSecretSMTPPassword, testSMTPPassword))
+	config := `{"email_delivery":{"source":"project","smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com"}}}`
+
+	_, version, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
+	require.NoError(t, err)
+	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, &version)
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	assert.Contains(t, err.Error(), "outbound address guard")
+	assert.NotContains(t, f.storedConfig(), "smtp.example.com")
+
+	f.svc.WithProjectSMTPPolicy(ProjectSMTPPolicy{Guarded: true})
+	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, &version)
+	require.NoError(t, err)
+	assert.Contains(t, f.storedConfig(), "smtp.example.com")
+}
+
+func TestProjectSMTPPolicy_AnOwnersWriteRefusesAnOwnServerUntilGuarded(t *testing.T) {
+	f, call := newSecretsConsole(t)
+	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["email_delivery"]}}`
+	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretSMTPPassword, testSMTPPassword)
+	require.NoError(t, err)
+	settings := `{"email_delivery":{"source":"project","smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com"}}}`
+	update := func() error {
+		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
+		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+		return err
+	}
+
+	err = update()
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	assert.Contains(t, err.Error(), "outbound address guard")
+	assert.NotContains(t, f.settings.config[testUsersProject], "smtp.example.com")
+
+	f.svc.smtpPolicy = ProjectSMTPPolicy{Guarded: true}
+	require.NoError(t, update())
+	assert.Contains(t, f.settings.config[testUsersProject], "smtp.example.com")
 }

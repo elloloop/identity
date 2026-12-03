@@ -132,10 +132,12 @@ same mechanism.
   settings describe, which has no stored config) are the exception: it is the
   host's, so it sends through the host's relay.
 - The connection to a project's own SMTP server goes through
-  `email.Dialer`, wired as `app.Deps.SMTPDialer`. Until a deployment sets one
-  the server dials the host directly; set one that refuses addresses the
-  server must not reach before an untrusted party can set an SMTP host (the
-  default `console.owner_editable_settings` does not list `email_delivery`).
+  `email.Dialer`, wired as `app.Deps.SMTPDialer`, which must refuse addresses
+  the server must not reach. **Until a deployment sets one, a project's own
+  SMTP server is refused**: a config that selects or changes one is refused
+  with `INVALID_ARGUMENT` naming the missing guard, a send from one is refused
+  and audited as `project_delivery_refused` (`smtp_unguarded`), and nothing
+  dials the host directly. Only `host_default` sends.
 - New audit events: `project_secret_set`, `project_secret_cleared` and
   `project_delivery_refused`.
 

@@ -229,8 +229,11 @@ type ProjectConsoleDeps struct {
 	// the choices a project's owners may make for their own project (the
 	// host default of an integration). Nil lets them choose none of them.
 	ServerConfig *config.Config
-	Audit        *audit.Logger
-	Logger       *zap.Logger
+	// SMTPPolicy says whether a project's owners may name their project's own
+	// SMTP server. The zero value refuses it.
+	SMTPPolicy ProjectSMTPPolicy
+	Audit      *audit.Logger
+	Logger     *zap.Logger
 }
 
 // ProjectConsoleService implements the project console (ADR-0022, ADR-0023):
@@ -260,6 +263,7 @@ type ProjectConsoleService struct {
 	oidc         *OIDCProviderService
 	secrets      *ProjectSecrets
 	serverConfig *config.Config
+	smtpPolicy   ProjectSMTPPolicy
 	repo         Repository
 	mailDelivers bool
 	audit        *audit.Logger
@@ -291,6 +295,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		nonHumanIdentities: deps.NonHumanIdentities,
 		secrets:            deps.Secrets,
 		serverConfig:       deps.ServerConfig,
+		smtpPolicy:         deps.SMTPPolicy,
 		repo:               deps.Repo,
 		mailDelivers:       deps.MailDelivers,
 		audit:              auditLog,
@@ -548,6 +553,9 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		return "", 0, err
 	}
 	if err := s.refuseUnpermittedHostDefaults(project, current, next); err != nil {
+		return "", 0, err
+	}
+	if err := s.smtpPolicy.refuseStored(current, next); err != nil {
 		return "", 0, err
 	}
 	if err := checkNewHostKeys(current, next); err != nil {

@@ -272,6 +272,9 @@ type ControlPlaneAdminService struct {
 	// secrets writes and reports a project's integration secrets
 	// (WithProjectSecrets); nil leaves those RPCs ErrUnimplemented.
 	secrets *ProjectSecrets
+	// smtpPolicy says whether a project may name its own SMTP server
+	// (WithProjectSMTPPolicy); the zero value refuses it.
+	smtpPolicy ProjectSMTPPolicy
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

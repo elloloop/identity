@@ -433,13 +433,14 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     mode. A host name that plainly belongs to a private network
     (<code>localhost</code>, <code>.internal</code>, <code>.local</code>) or
     an IP address that is not public is refused. The connection goes through
-    <code>email.Dialer</code> (<code>app.Deps.SMTPDialer</code>); set one that
-    refuses addresses the server must not reach before anyone but the operator
-    can set <code>email_delivery</code>, which the default
-    <code>console.owner_editable_settings</code> does not allow. A refused send
-    is audited as <code>project_delivery_refused</code> with the reason
-    <code>source_none</code>, <code>host_default_unavailable</code> or
-    <code>project_secret_unavailable</code>.
+    <code>email.Dialer</code> (<code>app.Deps.SMTPDialer</code>), which must
+    refuse addresses the server must not reach. Until a deployment sets one, a
+    project's own server is refused: a config that selects or changes it fails
+    with <code>invalid_argument</code>, a send from it is refused, and nothing
+    dials the host directly, so only <code>host_default</code> sends. A refused
+    send is audited as <code>project_delivery_refused</code> with the reason
+    <code>source_none</code>, <code>host_default_unavailable</code>,
+    <code>project_secret_unavailable</code> or <code>smtp_unguarded</code>.
   </p>
 
   <h2>Password reset &amp; signup toggles</h2>

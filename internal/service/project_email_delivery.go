@@ -20,6 +20,7 @@ const (
 	emailRefusedSourceNone         = "source_none"
 	emailRefusedHostDefaultMissing = "host_default_unavailable"
 	emailRefusedProjectSecret      = "project_secret_unavailable"
+	emailRefusedUnguarded          = "smtp_unguarded"
 )
 
 // emailIntegration names the project's email in the audit trail.
@@ -99,9 +100,9 @@ type ProjectMailTransportDeps struct {
 	Projects ActiveProjectStore
 	// Vault opens a project's own SMTP password.
 	Vault *ProjectSecretVault
-	// Dialer opens the connection to a project's own SMTP server. Nil dials
-	// it directly; a deployment wires in one that refuses addresses the
-	// server must not reach.
+	// Dialer opens the connection to a project's own SMTP server and must
+	// refuse addresses the server must not reach. Nil refuses every project's
+	// own server: only the host's relay sends.
 	Dialer email.Dialer
 	// Audit records each refusal. Nil records none.
 	Audit  *audit.Logger
@@ -170,6 +171,12 @@ func (m *projectMailTransport) Send(ctx context.Context, message email.Message) 
 // validated when written; they are checked again here because the secret can
 // fail to open afterwards (a rotated server key).
 func (m *projectMailTransport) projectTransport(ctx context.Context, cfg ProjectEmailDeliveryConfig) (email.Transport, error) {
+	// A host the project named is dialed only through a guard. Without one
+	// nothing is sent: there is no direct-dial fallback.
+	if m.deps.Dialer == nil {
+		m.refuse(ctx, emailRefusedUnguarded)
+		return nil, fmt.Errorf("%w: this server has no outbound address guard for a project's own SMTP host", ErrEmailDeliveryDisabled)
+	}
 	if err := cfg.validate(); err != nil {
 		m.refuse(ctx, emailRefusedProjectSecret)
 		return nil, fmt.Errorf("%w: %w", ErrEmailDeliveryDisabled, err)

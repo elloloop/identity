@@ -162,4 +162,6 @@ settings before it, and reaches every project created before that boot.
   config, and is the host's own, so it sends through the host's relay.
 - A host a project names is untrusted. The connection to it goes through
   `email.Dialer`, so the shared outbound address guard is wired in at one
-  point; the config check only refuses hosts that are plainly private.
+  point. Without a dialer a project's own server is refused, when a config
+  selects or changes it and again at every send, and never dialed directly;
+  the config check on the host only refuses names that are plainly private.

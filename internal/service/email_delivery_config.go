@@ -36,6 +36,43 @@ const (
 	maxSMTPUsernameLen = 256
 )
 
+// ProjectSMTPPolicy says whether this server can let a project name its own
+// SMTP server. A host a project names is untrusted: the connection to it
+// must go through a dialer that refuses addresses the server must not reach,
+// so without one a project's own server is refused, at save time and at send
+// time, and only the host's relay sends.
+type ProjectSMTPPolicy struct {
+	// Guarded says the transport's dialer refuses such addresses.
+	Guarded bool
+}
+
+// refuse refuses a write that selects, or changes, a project's own SMTP
+// server on a server that cannot guard the connection to it. A config that
+// does not touch the project's email settings is not refused.
+func (p ProjectSMTPPolicy) refuse(current, next ProjectConfig) error {
+	if p.Guarded || next.EmailDelivery.source() != IntegrationSourceProject || current.EmailDelivery == next.EmailDelivery {
+		return nil
+	}
+	return fmt.Errorf("%w: email_delivery.source %q is unavailable: this server has no outbound address guard for a project's own SMTP host, "+
+		"so only %q can send until the operator configures one", ErrInvalidArgument, IntegrationSourceProject, IntegrationSourceHostDefault)
+}
+
+// refuseStored is refuse for the two stored configs a write moves between.
+func (p ProjectSMTPPolicy) refuseStored(current, next string) error {
+	if p.Guarded {
+		return nil
+	}
+	before, err := parseStoredConfig(current)
+	if err != nil {
+		return err
+	}
+	after, err := parseStoredConfig(next)
+	if err != nil {
+		return err
+	}
+	return p.refuse(before, after)
+}
+
 // localNameSuffixes are DNS names that only ever name something on the
 // server's own network.
 var localNameSuffixes = []string{".localhost", ".local", ".internal", ".lan", ".home.arpa"}
