@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted (2026-12-01), for v6.1.0. Off by default.
+Accepted (2026-12-01), for v6.1.0. Off by default. Amended for v6.1.1:
+the sign-out confirmation is bound to its browser (9), a decision takes only
+a sign-in made for its request (5), pending requests are also bounded per
+requester (4), and end-session bounds what it echoes (9).
 
 It adds to ADR-0016, whose authorization
 server refuses `openid` and issues no ID token. That stays as it is: the
@@ -145,12 +148,17 @@ for the records that name it.
    the error response would have to carry it back to the relying party.
 3. An accepted request is stored server-side as a pending authorization
    that expires in ten minutes. A client has at most 10000 requests
-   pending at once; past that, the relying party is answered
+   pending at once, and at most 32 of them from one requester: the
+   request's rate-limit subject, an IPv4 address or an IPv6 /64, kept as
+   its SHA-256 digest. Past either bound, the relying party is answered
    `temporarily_unavailable`, so requests anyone can make cannot grow the
-   store without end. The browser goes to the hosted page `/auth/oidc`
-   with only the request's id. The browser routes also enforce
-   `GATEWAY_OIDC_PROVIDER_PER_IP`. Distributed load can still exhaust the
-   client's shared budget until pending authorizations expire.
+   store without end, and a few addresses cannot fill the client's whole
+   bound and turn every human away. The browser goes to the hosted page
+   `/auth/oidc` with only the request's id. The browser routes also
+   enforce `GATEWAY_OIDC_PROVIDER_PER_IP`. Load spread over more than
+   about 300 requesters can still exhaust the client's shared bound until
+   pending authorizations expire; the per-requester share is small next to
+   it, and still leaves room for many humans behind one shared address.
 4. Every refusal after the redirect is known, and every answer the human's
    decision produces, is a redirect the server builds. Each carries `state`
    and `iss` (RFC 9207), so a relying party talking to several providers
@@ -160,7 +168,7 @@ for the records that name it.
 
 - `prompt=none` is always `login_required`.
 - `prompt=login` and `prompt=select_account` take only a sign-in made after
-  the request.
+  the request, as every request does (5).
 - `prompt=consent` asks for consent even if it was given before.
 - `max_age` shortens the project's sign-in window, and `max_age=0` acts as
   `prompt=login`.
@@ -187,8 +195,13 @@ request:
 - They are a human, never a non-human identity or an anonymous account.
 - Their session is still held in the store, which requires
   `GATEWAY_REVOCATION_MODE=session`.
+- Their sign-in was made for this request: at or after the request was
+  made (`auth_time` is whole seconds, so the request's own second counts).
+  A token the human already held, however recent, is not the sign-in they
+  made to answer this application, and decides nothing; any page or holder
+  of such a token could otherwise answer the request for them.
 - Their sign-in is within the project's `oidc_provider.sign_in_max_age_seconds`
-  (default 300) and the request's `max_age`.
+  (default 300) and the request's `max_age` when they decide.
 - No recovery hold binds the session.
 - They are admitted to the project as a sign-in would admit them. This is
   `admitHuman`, the one rule the delegated flow also uses: standing, a
@@ -306,13 +319,35 @@ lists, and a claim left out could be the one that withholds a role.
   at once. A shorter refresh lifetime or governing session limit takes
   precedence. The provider records `oidc_session_ended`.
 - **An older hint.** A valid hint for a live session issued before that
-  limit could have been kept for a long time to sign the human out by a link.
-  The human is shown a page asking to sign out. Its one form posts back a
-  ticket good for five minutes with the `oidc-logout+jwt` type. Its issuer
-  is the logout endpoint and its audience is `urn:identity:oidc:logout-confirmation`.
-  Private claims bind the client, account and session. The page runs
-  no script, may only submit to this origin and cannot be framed, and a POST
-  whose `Origin` is another origin is refused. Nothing ends until that POST.
+  limit could have been kept for a long time to sign the human out by a link,
+  so on its own it ends nothing. The human is shown a page asking to sign
+  out, and nothing ends until its form is posted back from the browser that
+  was shown it:
+  - The form carries a ticket good for five minutes with the
+    `oidc-logout+jwt` type. Its issuer is the logout endpoint and its
+    audience is `urn:identity:oidc:logout-confirmation`. Private claims bind
+    the client, account and session, and the SHA-256 digest of a fresh
+    random secret.
+  - The secret itself goes only into a `__Host-oidc-logout` cookie that the
+    page's response sets: `Secure`, `HttpOnly`, `SameSite=Strict`, path `/`,
+    for the ticket's five minutes. The page never carries it. The POST must
+    carry the cookie, and its digest must match the ticket's, compared in
+    constant time. A successful confirmation deletes the cookie.
+  - The POST must say it came from this origin: its `Origin` must be this
+    origin, or, from a browser that sends no `Origin`, its `Referer` must
+    be on it. A POST that says neither, or says `Origin: null`, is refused
+    403. The page's referrer policy is `strict-origin` so a browser posts
+    its form with the origin (under `no-referrer` it sends `Origin: null`),
+    and never the page's URL, which may carry the hint.
+  - The page runs no script, may only submit to this origin and cannot be
+    framed.
+
+  So the hint alone, a ticket replayed without its browser, and a form
+  another site submits each end nothing. What this does not do is tell the
+  human's browser from any other: with no browser session at the identity
+  origin (14), someone who holds a stale hint and drives the page and its
+  POST from a client of their own can still end the session. The v6.2
+  session is what can require the confirmation to come from the human.
 - **No hint, or a session already ended.** Nothing is ended: the provider
   keeps no browser session, so it cannot know whose session a logout is for.
 - **An invalid hint** is refused with 400.
@@ -320,6 +355,12 @@ lists, and a claim left out could be the one that withholds a role.
 The browser returns to `post_logout_redirect_uri`, with `state`, only when it
 is one the client registered, matched exactly. Otherwise it goes to a
 signed-out page that runs no script.
+
+Both are echoed, into the confirmation page or the redirect, so both are
+bounded as the authorization request bounds them: `state` at 1024 bytes and
+`post_logout_redirect_uri` at 2048, the longest redirect a client may
+register. A longer one, on the request or the confirmation's POST, is
+refused with a bare 400 that does not repeat it.
 
 ### 10. Hardening
 
@@ -364,6 +405,9 @@ project by project.
 
 Three tables are added: `oidc_clients`, `oidc_authorizations` and
 `oidc_consents`, in Postgres migration 0085 and SQLite migration 0041.
+Postgres migration 0086 and SQLite migration 0042 add each authorization's
+requester digest and the index that counts a requester's pending requests
+(4).
 
 - Every query carries the project predicate. Postgres adds forced row-level
   security on all three tables.

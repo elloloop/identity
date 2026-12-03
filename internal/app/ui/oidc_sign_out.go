@@ -23,6 +23,10 @@ type oidcSignOutPage struct {
 // confirm with a page whose one form posts the confirmation ticket back to
 // action, on this origin. The page runs no script, submits only to its own
 // origin and cannot be framed, so no other site can submit it for the human.
+// Its referrer policy is strict-origin, not no-referrer: under no-referrer a
+// browser posts the form with Origin "null", and the confirmation must say
+// where it came from. Only the origin is ever sent, never the page's URL,
+// which may carry the id_token_hint.
 func WriteOIDCSignOutConfirmation(w http.ResponseWriter, action string, confirmation service.OIDCEndSessionConfirmation) {
 	var body bytes.Buffer
 	if err := oidcSignOutTemplate.Execute(&body, oidcSignOutPage{Action: action, Confirmation: confirmation}); err != nil {
@@ -31,7 +35,7 @@ func WriteOIDCSignOutConfirmation(w http.ResponseWriter, action string, confirma
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

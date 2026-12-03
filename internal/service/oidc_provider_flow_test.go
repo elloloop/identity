@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	oidcProject  = "acme"
-	oidcIssuer   = "https://id.example.test"
-	oidcRedirect = "https://dashboards.example.test/login/generic_oauth"
+	oidcProject   = "acme"
+	oidcIssuer    = "https://id.example.test"
+	oidcRedirect  = "https://dashboards.example.test/login/generic_oauth"
+	oidcRequester = "192.0.2.10"
 )
 
 // oidcProjects is the control plane's record of each project's stored
@@ -125,18 +126,26 @@ func (f *oidcFlow) seedUser(t *testing.T, u *service.User) *service.User {
 }
 
 // signedIn is userID signed in agoSec seconds ago in a session of its own.
+// A request takes only a sign-in made at or after it, so a test signs in
+// after it starts the request it answers.
 func (f *oidcFlow) signedIn(t *testing.T, userID string, agoSec int64) service.OIDCHuman {
+	t.Helper()
+	return f.signedInAt(t, userID, time.Now().Add(-time.Duration(agoSec)*time.Second))
+}
+
+// signedInAt is userID signed in at at, in a session of its own.
+func (f *oidcFlow) signedInAt(t *testing.T, userID string, at time.Time) service.OIDCHuman {
 	t.Helper()
 	f.opened++
 	sid := "session-" + strconv.Itoa(f.opened)
-	_, err := f.store.CreateSession(f.ctx, &service.SessionRecord{SID: sid, UserID: userID, CreatedAtMs: time.Now().UnixMilli(), SecondFactor: true})
+	_, err := f.store.CreateSession(f.ctx, &service.SessionRecord{SID: sid, UserID: userID, CreatedAtMs: at.UnixMilli(), SecondFactor: true})
 	require.NoError(t, err)
-	return service.OIDCHuman{UserID: userID, SignIn: service.SessionSignIn{SessionID: sid, AuthTimeSec: time.Now().Unix() - agoSec}}
+	return service.OIDCHuman{UserID: userID, SignIn: service.SessionSignIn{SessionID: sid, AuthTimeSec: at.Unix()}}
 }
 
 func (f *oidcFlow) start(t *testing.T, mutate func(*service.OIDCAuthorizationRequest)) string {
 	t.Helper()
-	req := service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid profile email groups roles", State: "s", Nonce: "n"}
+	req := service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid profile email groups roles", State: "s", Nonce: "n", ClientIP: oidcRequester}
 	if mutate != nil {
 		mutate(&req)
 	}
@@ -183,7 +192,8 @@ func TestOIDCProvider_NonHumanIdentityGetsNoInteractiveLogin(t *testing.T) {
 func TestOIDCProvider_AnonymousAccountIsRefused(t *testing.T) {
 	f := newOIDCFlow(t)
 	anonymous := f.seedUser(t, &service.User{Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindHuman, IsAnonymous: true})
-	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, anonymous.ID, 0), f.start(t, nil))
+	id := f.start(t, nil)
+	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, anonymous.ID, 0), id)
 	require.ErrorIs(t, err, service.ErrPermissionDenied)
 }
 
@@ -213,30 +223,42 @@ func TestOIDCProvider_SessionMustBeTheHumansLiveRecentOne(t *testing.T) {
 	}
 }
 
+// The sign-in made for a request must still be recent when the human
+// decides: within the project's window, shortened by max_age. The test moves
+// the service's clock instead of waiting.
 func TestOIDCProvider_MaxAgeAndPromptLoginShortenTheWindow(t *testing.T) {
 	f := newOIDCFlow(t)
+	now := time.Now()
+	f.auth.WithClock(func() time.Time { return now })
+
 	short := f.start(t, func(r *service.OIDCAuthorizationRequest) { r.MaxAge = "60" })
-	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 120), short)
+	early := f.signedInAt(t, f.human.ID, now)
+	now = now.Add(90 * time.Second)
+	_, err := f.provider.GetAuthorization(f.ctx, early, short)
 	require.ErrorIs(t, err, service.ErrOIDCReauthenticationRequired, "max_age shortens the project's window")
-	_, err = f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 30), short)
+	_, err = f.provider.GetAuthorization(f.ctx, f.signedInAt(t, f.human.ID, now.Add(-30*time.Second)), short)
 	require.NoError(t, err)
 
 	login := f.start(t, func(r *service.OIDCAuthorizationRequest) { r.Prompt = "login" })
-	_, err = f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 60), login)
+	_, err = f.provider.GetAuthorization(f.ctx, f.signedInAt(t, f.human.ID, now.Add(-time.Second)), login)
 	require.ErrorIs(t, err, service.ErrOIDCReauthenticationRequired, "prompt=login takes only a sign-in made after the request")
-	_, err = f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 0), login)
+	_, err = f.provider.GetAuthorization(f.ctx, f.signedInAt(t, f.human.ID, now), login)
 	require.NoError(t, err)
 
 	f.projects.store(oidcProject, service.ProjectOIDCProviderConfig{Enabled: true, SignInMaxAgeSeconds: 900})
-	_, err = f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 600), f.start(t, nil))
+	wide := f.start(t, nil)
+	signedIn := f.signedInAt(t, f.human.ID, now)
+	now = now.Add(500 * time.Second)
+	_, err = f.provider.GetAuthorization(f.ctx, signedIn, wide)
 	require.NoError(t, err, "the project's oidc_provider.sign_in_max_age_seconds sets the window")
 }
 
 func TestOIDCProvider_RecoverySessionUnderTheHoldRuleIsRefused(t *testing.T) {
 	f := newOIDCFlow(t)
+	id := f.start(t, nil)
 	human := f.signedIn(t, f.human.ID, 0)
 	human.SignIn.AMR = []string{service.AMRRecoveryEmail}
-	_, err := f.provider.GetAuthorization(f.ctx, human, f.start(t, nil))
+	_, err := f.provider.GetAuthorization(f.ctx, human, id)
 	require.ErrorIs(t, err, service.ErrRecoverySession, "a recovery session that cannot name its address decides nothing")
 }
 
@@ -258,13 +280,15 @@ func TestOIDCProvider_ProjectSignInRulesApply(t *testing.T) {
 func TestOIDCProvider_UnverifiedEmailIsRefusedWhereRequired(t *testing.T) {
 	f := newOIDCFlow(t, func(c *config.Config) { c.AuthRequireVerifiedEmail = true })
 	unverified := f.seedUser(t, &service.User{Email: "dave@example.test", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindHuman})
-	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, unverified.ID, 0), f.start(t, nil))
+	id := f.start(t, nil)
+	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, unverified.ID, 0), id)
 	require.ErrorIs(t, err, service.ErrEmailVerificationRequired)
 }
 
 func TestOIDCProvider_TokensAndClaims(t *testing.T) {
 	f := newOIDCFlow(t)
-	tokens := f.redeem(t, f.approve(t, f.signedIn(t, f.human.ID, 0), f.start(t, nil)))
+	id := f.start(t, nil)
+	tokens := f.redeem(t, f.approve(t, f.signedIn(t, f.human.ID, 0), id))
 	claims, err := f.provider.UserInfo(f.ctx, tokens.AccessToken)
 	require.NoError(t, err)
 	require.Equal(t, f.human.ID, claims.Subject)
@@ -418,7 +442,8 @@ func TestOIDCProvider_OffRefusesEverything(t *testing.T) {
 
 func TestOIDCProvider_ReusedCodeIsAuditedAndRevokes(t *testing.T) {
 	f := newOIDCFlow(t)
-	code := f.approve(t, f.signedIn(t, f.human.ID, 0), f.start(t, nil))
+	id := f.start(t, nil)
+	code := f.approve(t, f.signedIn(t, f.human.ID, 0), id)
 	tokens := f.redeem(t, code)
 	_, err := f.provider.RedeemCode(f.ctx, f.client, code, oidcRedirect, "")
 	require.ErrorIs(t, err, service.ErrOIDCGrant)
@@ -476,11 +501,17 @@ func TestOIDCProvider_TheDefaultProjectsStoredSettingsGovern(t *testing.T) {
 	require.True(t, f.provider.Enabled(f.ctx))
 
 	f.projects.store(oidcProject, service.ProjectOIDCProviderConfig{Enabled: true, MaxAccessTokenSeconds: 120})
-	tokens := f.redeem(t, f.approve(t, f.signedIn(t, f.human.ID, 0), f.start(t, nil)))
+	first := f.start(t, nil)
+	tokens := f.redeem(t, f.approve(t, f.signedIn(t, f.human.ID, 0), first))
 	require.LessOrEqual(t, tokens.ExpiresIn, uint64(120), "the stored token cap")
 
+	now := time.Now()
+	f.auth.WithClock(func() time.Time { return now })
 	f.projects.store(oidcProject, service.ProjectOIDCProviderConfig{Enabled: true, SignInMaxAgeSeconds: 60})
-	_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, 90), f.start(t, nil))
+	windowed := f.start(t, nil)
+	signedIn := f.signedInAt(t, f.human.ID, now)
+	now = now.Add(90 * time.Second)
+	_, err := f.provider.GetAuthorization(f.ctx, signedIn, windowed)
 	require.ErrorIs(t, err, service.ErrOIDCReauthenticationRequired, "the stored sign-in window")
 
 	id := f.start(t, nil)
@@ -555,16 +586,50 @@ func TestOIDCProvider_AnOversizedStateIsNotSentBack(t *testing.T) {
 
 // A client's requests awaiting a decision are bounded, so requests anyone
 // can make cannot grow the store without end. Past the bound the relying
-// party is told to try later.
+// party is told to try later, whoever asks.
 func TestOIDCProvider_PendingRequestsPerClientAreBounded(t *testing.T) {
 	f := newOIDCFlow(t)
 	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
 	require.NoError(t, err)
 	request := service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: "s"}
-	for range service.MaxOIDCPendingAuthorizationsPerClient {
+	for i := range service.MaxOIDCPendingAuthorizationsPerClient {
+		// Each address keeps within its own share, so only the client's
+		// bound can refuse.
+		request.ClientIP = "10.0." + strconv.Itoa(i/service.MaxOIDCPendingAuthorizationsPerRequester) + ".1"
 		_, err := f.provider.StartAuthorization(f.ctx, client, request, oidcRedirect)
 		require.NoError(t, err)
 	}
+	request.ClientIP = "198.51.100.1"
+	requireTemporarilyUnavailable(t, f, client, request)
+}
+
+// One address's share of a client's pending requests is bounded well below
+// the client's own bound, so a few addresses cannot fill it and turn away
+// every other human's sign-in. An IPv6 caller is one requester for its
+// whole /64.
+func TestOIDCProvider_PendingRequestsPerRequesterAreBounded(t *testing.T) {
+	f := newOIDCFlow(t)
+	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
+	require.NoError(t, err)
+	request := service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: "s"}
+	for i := range service.MaxOIDCPendingAuthorizationsPerRequester {
+		request.ClientIP = "2001:db8:1:2::" + strconv.FormatInt(int64(i+1), 16)
+		_, err := f.provider.StartAuthorization(f.ctx, client, request, oidcRedirect)
+		require.NoError(t, err)
+	}
+	request.ClientIP = "2001:db8:1:2:ffff::1"
+	requireTemporarilyUnavailable(t, f, client, request)
+
+	request.ClientIP = "2001:db8:1:3::1"
+	page, err := f.provider.StartAuthorization(f.ctx, client, request, oidcRedirect)
+	require.NoError(t, err)
+	target, err := url.Parse(page)
+	require.NoError(t, err)
+	require.Equal(t, oidcIssuer+service.OIDCSignInPagePath, target.Scheme+"://"+target.Host+target.Path, "another requester still signs in")
+}
+
+func requireTemporarilyUnavailable(t *testing.T, f *oidcFlow, client *service.OIDCClient, request service.OIDCAuthorizationRequest) {
+	t.Helper()
 	page, err := f.provider.StartAuthorization(f.ctx, client, request, oidcRedirect)
 	require.NoError(t, err)
 	target, err := url.Parse(page)
@@ -573,4 +638,91 @@ func TestOIDCProvider_PendingRequestsPerClientAreBounded(t *testing.T) {
 	require.Equal(t, "temporarily_unavailable", target.Query().Get("error"))
 	require.Equal(t, "s", target.Query().Get("state"))
 	require.Empty(t, target.Query().Get("code"))
+}
+
+// oldHintSession is a live session of the flow's human whose ID token was
+// issued outside the immediate logout window, so a sign-out by it needs
+// the human's confirmation. It returns the hint and the access token issued
+// with it; the service's clock is left at now.
+func (f *oidcFlow) oldHintSession(t *testing.T) (hint, accessToken string) {
+	t.Helper()
+	now := time.Now()
+	issued := now.Add(-6 * time.Minute)
+	clock := issued
+	f.auth.WithClock(func() time.Time { return clock })
+	id := f.start(t, nil)
+	tokens := f.redeem(t, f.approve(t, f.signedInAt(t, f.human.ID, issued), id))
+	clock = now
+	return tokens.IDToken, tokens.AccessToken
+}
+
+// An old hint on its own ends nothing: the confirmation it is answered with
+// ends the session only for the ticket and the browser secret together,
+// the one the page's browser was given. Neither alone, nor the ticket with
+// another browser's secret, ends anything.
+func TestOIDCProvider_ASignOutConfirmationIsBoundToItsBrowser(t *testing.T) {
+	f := newOIDCFlow(t)
+	hint, access := f.oldHintSession(t)
+	result, err := f.provider.EndSession(f.ctx, service.OIDCEndSession{IDTokenHint: hint, State: "bye"})
+	require.NoError(t, err)
+	require.NotNil(t, result.Confirm, "an old hint asks the human")
+	confirm := *result.Confirm
+	require.NotEmpty(t, confirm.Browser)
+	require.NotContains(t, confirm.Ticket, confirm.Browser, "the ticket carries only the secret's digest")
+	_, err = f.provider.UserInfo(f.ctx, access)
+	require.NoError(t, err, "asking ends nothing")
+
+	other, err := f.provider.EndSession(f.ctx, service.OIDCEndSession{IDTokenHint: hint})
+	require.NoError(t, err)
+	require.NotEqual(t, confirm.Browser, other.Confirm.Browser, "each page's browser gets its own secret")
+	for name, browser := range map[string]string{
+		"no browser secret":         "",
+		"another page's secret":     other.Confirm.Browser,
+		"a secret that was guessed": confirm.Browser + "x",
+	} {
+		_, err := f.provider.ConfirmEndSession(f.ctx, service.OIDCEndSessionConfirm{Ticket: confirm.Ticket, Browser: browser, ClientID: confirm.ClientID})
+		require.ErrorIs(t, err, service.ErrInvalidArgument, name)
+	}
+	_, err = f.provider.UserInfo(f.ctx, access)
+	require.NoError(t, err, "no refused confirmation ended the session")
+
+	target, err := f.provider.ConfirmEndSession(f.ctx, service.OIDCEndSessionConfirm{Ticket: confirm.Ticket, Browser: confirm.Browser, ClientID: confirm.ClientID, State: "bye"})
+	require.NoError(t, err)
+	require.Equal(t, oidcIssuer+service.OIDCSignedOutPagePath, target)
+	_, err = f.provider.UserInfo(f.ctx, access)
+	require.ErrorIs(t, err, service.ErrOIDCGrant, "the confirmation ended the session")
+}
+
+// End-session puts state and post_logout_redirect_uri in a page or a
+// redirect, so each is held to the bound the authorization request holds it
+// to, and an oversized one is refused without being repeated.
+func TestOIDCProvider_EndSessionBoundsWhatItEchoes(t *testing.T) {
+	f := newOIDCFlow(t)
+	hint, _ := f.oldHintSession(t)
+	longState := strings.Repeat("s", 1025)
+	longRedirect := "https://dashboards.example.test/" + strings.Repeat("r", 2048)
+	for name, req := range map[string]service.OIDCEndSession{
+		"a long state with no hint":    {State: longState},
+		"a long redirect with no hint": {PostLogoutRedirectURI: longRedirect},
+		"a long state with a hint":     {IDTokenHint: hint, State: longState},
+		"a long redirect with a hint":  {IDTokenHint: hint, PostLogoutRedirectURI: longRedirect},
+	} {
+		result, err := f.provider.EndSession(f.ctx, req)
+		require.ErrorIs(t, err, service.ErrInvalidArgument, name)
+		require.Nil(t, result, name)
+		require.NotContains(t, err.Error(), strings.Repeat("s", 64), name)
+		require.NotContains(t, err.Error(), strings.Repeat("r", 64), name)
+	}
+	result, err := f.provider.EndSession(f.ctx, service.OIDCEndSession{IDTokenHint: hint, State: strings.Repeat("s", 1024)})
+	require.NoError(t, err, "a state at the bound is taken")
+	confirm := *result.Confirm
+	for name, req := range map[string]service.OIDCEndSessionConfirm{
+		"a long state":    {State: longState},
+		"a long redirect": {PostLogoutRedirectURI: longRedirect},
+	} {
+		req.Ticket, req.Browser, req.ClientID = confirm.Ticket, confirm.Browser, confirm.ClientID
+		target, err := f.provider.ConfirmEndSession(f.ctx, req)
+		require.ErrorIs(t, err, service.ErrInvalidArgument, name)
+		require.Empty(t, target, name)
+	}
 }

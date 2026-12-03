@@ -68,6 +68,9 @@ type OIDCAuthorizationRequest struct {
 	// RequestObject is a request or request_uri parameter, neither of which
 	// is supported.
 	RequestObject bool
+	// ClientIP is the address the request came from, as the server resolved
+	// it. Its RateLimitSubject is the requester the pending bound charges.
+	ClientIP string
 }
 
 // OIDCAuthorizationView is what the hosted page shows a signed-in human.
@@ -423,15 +426,16 @@ func (s *OIDCProviderService) StartAuthorization(ctx context.Context, client *OI
 	now := s.auth.nowMs()
 	authorization.ID = rand.Text()
 	authorization.RedirectURI = redirectURI
+	authorization.RequesterDigest = oidcDigest(RateLimitSubject(req.ClientIP))
 	authorization.CreatedAtMs, authorization.ExpiresAtMs = now, now+OIDCRequestLifetime.Milliseconds()
 	authorization.RetainUntilMs = authorization.ExpiresAtMs
 	store, err := s.store(ctx)
 	if err != nil {
 		return "", err
 	}
-	err = store.CreateOIDCAuthorization(ctx, authorization, MaxOIDCPendingAuthorizationsPerClient)
+	err = store.CreateOIDCAuthorization(ctx, authorization, DefaultOIDCPendingCaps())
 	if errors.Is(err, ErrOIDCPendingLimit) {
-		return refuse(oidcRefusal("temporarily_unavailable", "the client has too many requests awaiting a decision"))
+		return refuse(oidcRefusal("temporarily_unavailable", "too many requests are awaiting a decision"))
 	}
 	if err != nil {
 		return "", err
@@ -535,9 +539,9 @@ func OIDCAuthorizationResponse(redirectURI, issuer, state, code string, refusal 
 // admitHumanForOIDC holds the hosted page's caller to what an OpenID
 // Connect sign-in for authorization needs: a human (never a non-human
 // identity, never an anonymous account) whose session the store still
-// holds, signed in recently enough for it (signInMaxAge, notBefore), bound
-// by no recovery hold, and admitted to the project as a sign-in would admit
-// them now.
+// holds, signed in for this request (notBefore) and recently enough
+// (signInMaxAge), bound by no recovery hold, and admitted to the project as
+// a sign-in would admit them now.
 func (s *OIDCProviderService) admitHumanForOIDC(ctx context.Context, human OIDCHuman, authorization *OIDCAuthorization) (*User, error) {
 	if human.UserID == "" || human.SignIn.SessionID == "" {
 		return nil, ErrOIDCReauthenticationRequired
@@ -618,8 +622,8 @@ func (s *OIDCProviderService) pendingAuthorization(ctx context.Context, id strin
 
 // signInMaxAge is how recent a human's sign-in must be for authorization:
 // the project's ceiling, shortened by the request's max_age. A max_age of 0
-// is notBefore's to enforce, since no sign-in is ever 0 seconds old by the
-// time the human has read the page.
+// is notBefore's to enforce, as every request's is, since no sign-in is ever
+// 0 seconds old by the time the human has read the page.
 func (s *OIDCProviderService) signInMaxAge(ctx context.Context, authorization *OIDCAuthorization) (time.Duration, error) {
 	policy, err := s.projectConfig(ctx)
 	if err != nil {
@@ -632,17 +636,14 @@ func (s *OIDCProviderService) signInMaxAge(ctx context.Context, authorization *O
 	return maxAge, nil
 }
 
-// notBefore is the earliest sign-in a request accepts, in epoch seconds: a
-// request that asked for a fresh sign-in (prompt=login, or max_age=0) takes
-// only one made after the request was. auth_time is whole seconds, so the
-// request's own second counts; no replica clock skew is allowed for, since
-// a sign-in before the request is the very one the relying party asked to
-// replace.
+// notBefore is the earliest sign-in a request accepts, in epoch seconds:
+// one made for this request, at or after it was made. A sign-in from before
+// the request, however recent, is not the one the human made to answer it,
+// so a token the human holds from anywhere else in the project decides
+// nothing. auth_time is whole seconds, so the request's own second counts;
+// no replica clock skew is allowed for.
 func notBefore(authorization *OIDCAuthorization) int64 {
-	if authorization.MaxAgeSec == 0 {
-		return authorization.CreatedAtMs / time.Second.Milliseconds()
-	}
-	return 0
+	return authorization.CreatedAtMs / time.Second.Milliseconds()
 }
 
 // GetAuthorization is what the hosted page shows the signed-in human: the

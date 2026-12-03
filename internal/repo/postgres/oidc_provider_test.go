@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,8 +40,8 @@ func TestOIDCProviderRowLevelSecurity(t *testing.T) {
 	require.NoError(t, repo.CreateOIDCClient(ctx, client))
 	require.NoError(t, repo.CreateOIDCAuthorization(ctx, &service.OIDCAuthorization{
 		ID: rand.Text(), ClientID: client.ID, ClientRevision: 1, RedirectURI: client.RedirectURIs[0], Scopes: []string{"openid"},
-		MaxAgeSec: -1, CreatedAtMs: 100, ExpiresAtMs: 700, RetainUntilMs: 700, Status: service.OIDCAuthorizationPending, Revision: 1,
-	}, service.MaxOIDCPendingAuthorizationsPerClient))
+		MaxAgeSec: -1, RequesterDigest: strings.Repeat("a", 64), CreatedAtMs: 100, ExpiresAtMs: 700, RetainUntilMs: 700, Status: service.OIDCAuthorizationPending, Revision: 1,
+	}, service.DefaultOIDCPendingCaps()))
 	require.NoError(t, repo.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: client.ID, ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 100}))
 
 	raw, err := pgx.Connect(ctx, appDSN)

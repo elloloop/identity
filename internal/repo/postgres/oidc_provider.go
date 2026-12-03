@@ -15,7 +15,7 @@ var _ service.OIDCProviderRepository = (*pgRepository)(nil)
 
 const oidcClientColumns = "id, name, type, secret_hash, redirect_uris, post_logout_redirect_uris, scopes, require_pkce, require_consent, access_token_seconds, id_token_seconds, disabled, revision, created_at_ms, updated_at_ms, secret_rotated_at_ms"
 
-const oidcAuthorizationColumns = "id, client_id, client_revision, redirect_uri, state, nonce, challenge, scopes, max_age_sec, force_consent, created_at_ms, expires_at_ms, status, user_id, session_id, amr, auth_time_sec, decided_at_ms, code_hash, code_expires_at_ms, code_used_at_ms, access_token_hash, access_expires_at_ms, revoked_at_ms, retain_until_ms, revision"
+const oidcAuthorizationColumns = "id, client_id, client_revision, redirect_uri, state, nonce, challenge, scopes, max_age_sec, force_consent, requester_digest, created_at_ms, expires_at_ms, status, user_id, session_id, amr, auth_time_sec, decided_at_ms, code_hash, code_expires_at_ms, code_used_at_ms, access_token_hash, access_expires_at_ms, revoked_at_ms, retain_until_ms, revision"
 
 // pgErrCodeForeignKeyViolation is the SQLSTATE of an authorization or consent
 // that names no client of its project.
@@ -63,7 +63,7 @@ func scanOIDCClient(row pgx.Row) (*service.OIDCClient, error) {
 func scanOIDCAuthorization(row pgx.Row) (*service.OIDCAuthorization, error) {
 	var a service.OIDCAuthorization
 	var scopes, amr []byte
-	if err := row.Scan(&a.ID, &a.ClientID, &a.ClientRevision, &a.RedirectURI, &a.State, &a.Nonce, &a.Challenge, &scopes, &a.MaxAgeSec, &a.ForceConsent,
+	if err := row.Scan(&a.ID, &a.ClientID, &a.ClientRevision, &a.RedirectURI, &a.State, &a.Nonce, &a.Challenge, &scopes, &a.MaxAgeSec, &a.ForceConsent, &a.RequesterDigest,
 		&a.CreatedAtMs, &a.ExpiresAtMs, &a.Status, &a.UserID, &a.SessionID, &amr, &a.AuthTimeSec, &a.DecidedAtMs, &a.CodeHash, &a.CodeExpiresAtMs, &a.CodeUsedAtMs,
 		&a.AccessTokenHash, &a.AccessExpiresAtMs, &a.RevokedAtMs, &a.RetainUntilMs, &a.Revision); err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func (r *pgRepository) UpdateOIDCClient(ctx context.Context, client *service.OID
 	return wrapPgErr("UpdateOIDCClient", tx.Commit(ctx))
 }
 
-func (r *pgRepository) CreateOIDCAuthorization(ctx context.Context, a *service.OIDCAuthorization, maxPending int) error {
+func (r *pgRepository) CreateOIDCAuthorization(ctx context.Context, a *service.OIDCAuthorization, caps service.OIDCPendingCaps) error {
 	if err := service.ValidateNewOIDCAuthorization(a); err != nil {
 		return err
 	}
@@ -215,21 +215,25 @@ func (r *pgRepository) CreateOIDCAuthorization(ctx context.Context, a *service.O
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	// One creator per client at a time, so concurrent requests cannot each
-	// count below the cap and all insert past it.
+	// count below a cap and all insert past it.
 	if err = lockXact(ctx, tx, "CreateOIDCAuthorization", advisoryKey("oidc_pending", r.projectID, a.ClientID)); err != nil {
 		return err
 	}
-	var pending int
+	var pending, fromRequester int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM oidc_authorizations WHERE project_id=$1 AND client_id=$2 AND status='pending' AND revoked_at_ms=0 AND expires_at_ms>$3 LIMIT $4) pending`,
-		r.projectID, a.ClientID, a.CreatedAtMs, maxPending).Scan(&pending); err != nil {
+		r.projectID, a.ClientID, a.CreatedAtMs, caps.PerClient).Scan(&pending); err != nil {
 		return wrapPgErr("CreateOIDCAuthorization", err)
 	}
-	if pending >= maxPending {
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM oidc_authorizations WHERE project_id=$1 AND client_id=$2 AND requester_digest=$3 AND status='pending' AND revoked_at_ms=0 AND expires_at_ms>$4 LIMIT $5) pending`,
+		r.projectID, a.ClientID, a.RequesterDigest, a.CreatedAtMs, caps.PerRequester).Scan(&fromRequester); err != nil {
+		return wrapPgErr("CreateOIDCAuthorization", err)
+	}
+	if pending >= caps.PerClient || fromRequester >= caps.PerRequester {
 		return service.ErrOIDCPendingLimit
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO oidc_authorizations (project_id, `+oidcAuthorizationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
+	_, err = tx.Exec(ctx, `INSERT INTO oidc_authorizations (project_id, `+oidcAuthorizationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
 		r.projectID, a.ID, a.ClientID, a.ClientRevision, a.RedirectURI, a.State, a.Nonce, a.Challenge, scopes, a.MaxAgeSec, a.ForceConsent,
-		a.CreatedAtMs, a.ExpiresAtMs, a.Status, a.UserID, a.SessionID, amr, a.AuthTimeSec, a.DecidedAtMs, a.CodeHash, a.CodeExpiresAtMs, a.CodeUsedAtMs,
+		a.RequesterDigest, a.CreatedAtMs, a.ExpiresAtMs, a.Status, a.UserID, a.SessionID, amr, a.AuthTimeSec, a.DecidedAtMs, a.CodeHash, a.CodeExpiresAtMs, a.CodeUsedAtMs,
 		a.AccessTokenHash, a.AccessExpiresAtMs, a.RevokedAtMs, a.RetainUntilMs, a.Revision)
 	if err != nil {
 		return wrapOIDCWriteErr("CreateOIDCAuthorization", err)

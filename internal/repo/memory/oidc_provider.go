@@ -75,7 +75,7 @@ func (r *Repo) UpdateOIDCClient(_ context.Context, client *service.OIDCClient, e
 	return nil
 }
 
-func (r *Repo) CreateOIDCAuthorization(_ context.Context, a *service.OIDCAuthorization, maxPending int) error {
+func (r *Repo) CreateOIDCAuthorization(_ context.Context, a *service.OIDCAuthorization, caps service.OIDCPendingCaps) error {
 	if err := service.ValidateNewOIDCAuthorization(a); err != nil {
 		return err
 	}
@@ -87,13 +87,16 @@ func (r *Repo) CreateOIDCAuthorization(_ context.Context, a *service.OIDCAuthori
 	if r.oidcAuthorizations[a.ID] != nil {
 		return service.ErrAlreadyExists
 	}
-	pending := 0
+	pending, fromRequester := 0, 0
 	for _, held := range r.oidcAuthorizations {
 		if held.ClientID == a.ClientID && held.Status == service.OIDCAuthorizationPending && held.RevokedAtMs == 0 && held.ExpiresAtMs > a.CreatedAtMs {
 			pending++
+			if held.RequesterDigest == a.RequesterDigest {
+				fromRequester++
+			}
 		}
 	}
-	if pending >= maxPending {
+	if pending >= caps.PerClient || fromRequester >= caps.PerRequester {
 		return service.ErrOIDCPendingLimit
 	}
 	r.oidcAuthorizations[a.ID] = a.Clone()
