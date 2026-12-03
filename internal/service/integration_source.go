@@ -104,13 +104,23 @@ func sourceForProject(stored string, defaultProject, inUse bool) string {
 	return stored
 }
 
+// resolvedSource is the source the setting resolves to in a project whose
+// config is c (sourceForProject).
+func (s integrationSourceSetting) resolvedSource(c ProjectConfig, defaultProject bool) string {
+	return sourceForProject(s.Source(c), defaultProject, s.InUse(c))
+}
+
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to
 // host_default for an integration whose host has not let owners choose it. A
-// project already on the host default keeps it through unrelated edits.
+// project already on the host default keeps it through unrelated edits. It
+// compares the sources the project resolves to (sourceForProject), so in the
+// default project, where an unset source is the host's default, clearing a
+// source the project chose is moving it to host_default too.
 // cfg is the server's configuration; nil permits nothing.
-func refuseUnpermittedHostDefaults(current, next ProjectConfig, cfg *config.Config) error {
+func refuseUnpermittedHostDefaults(current, next ProjectConfig, defaultProject bool, cfg *config.Config) error {
 	for _, setting := range integrationSourceSettings {
-		if setting.Source(next) != IntegrationSourceHostDefault || setting.Source(current) == IntegrationSourceHostDefault {
+		if setting.resolvedSource(next, defaultProject) != IntegrationSourceHostDefault ||
+			setting.resolvedSource(current, defaultProject) == IntegrationSourceHostDefault {
 			continue
 		}
 		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -187,6 +188,25 @@ func TestProjectIDVPolicy_FailsClosedWithoutThePolicy(t *testing.T) {
 
 	_, err := svc.PasswordLogin(context.Background(), user.Email, strongPW, "", "")
 	require.ErrorIs(t, err, ErrUnavailable)
+}
+
+// TestRefuseUnpermittedHostDefaults_ComparesTheResolvedSource: the refusal
+// judges the source the project resolves to, so in the default project an
+// unset source is the host's default, and a requirement of its own is not.
+func TestRefuseUnpermittedHostDefaults_ComparesTheResolvedSource(t *testing.T) {
+	t.Parallel()
+	chose := ProjectConfig{IDV: ProjectIDVConfig{RequiredSource: IntegrationSourceNone}}
+	unset := ProjectConfig{}
+	own := ProjectConfig{IDV: ProjectIDVConfig{Required: true}}
+	denied := &config.Config{}
+	allowed := &config.Config{IDVOwnersMayChooseHostDefault: true}
+
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(chose, unset, true, denied), ErrPermissionDenied, "clearing to the host's default")
+	require.NoError(t, refuseUnpermittedHostDefaults(chose, unset, true, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(chose, unset, false, denied), "elsewhere unset is the project's own value")
+	require.NoError(t, refuseUnpermittedHostDefaults(unset, unset, true, denied), "already on the host's default")
+	require.NoError(t, refuseUnpermittedHostDefaults(chose, own, true, denied), "its own requirement is not the host's")
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(own, unset, true, denied), ErrPermissionDenied, "dropping its own requirement for the host's")
 }
 
 func TestAdoptHostDefaults_IDVRequirement(t *testing.T) {

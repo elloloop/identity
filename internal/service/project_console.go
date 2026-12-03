@@ -547,7 +547,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err := validateProjectConfigJSON(next); err != nil {
 		return "", 0, err
 	}
-	if err := s.refuseUnpermittedHostDefaults(current, next); err != nil {
+	if err := s.refuseUnpermittedHostDefaults(projectID, current, next); err != nil {
 		return "", 0, err
 	}
 	if err := checkNewHostKeys(current, next); err != nil {

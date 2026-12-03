@@ -150,9 +150,9 @@ func (s *ProjectConsoleService) ListProjectSecrets(ctx context.Context, call Con
 }
 
 // refuseUnpermittedHostDefaults refuses a member's write that moves an
-// integration to the host's default where the host has not let owners choose
-// it (refuseUnpermittedHostDefaults).
-func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(current, next string) error {
+// integration of project projectID to the host's default where the host has
+// not let owners choose it (refuseUnpermittedHostDefaults).
+func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(projectID, current, next string) error {
 	before, err := parseStoredConfig(current)
 	if err != nil {
 		return err
@@ -161,5 +161,6 @@ func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(current, next stri
 	if err != nil {
 		return err
 	}
-	return refuseUnpermittedHostDefaults(before, after, s.serverConfig)
+	defaultProject := s.serverConfig != nil && projectID == s.serverConfig.DefaultProjectID
+	return refuseUnpermittedHostDefaults(before, after, defaultProject, s.serverConfig)
 }

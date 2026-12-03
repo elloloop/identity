@@ -69,6 +69,48 @@ func TestProjectConsole_IDVRequirementIsTheHostsToGrant(t *testing.T) {
 	stored(`{"idv":{"required_source":"host_default"}}`)
 }
 
+// TestProjectConsole_ClearingTheDefaultProjectsSourceIsChoosingTheHostDefault:
+// in the default project an unset source resolves to the host's default, so
+// an owner who clears a source the project chose is moving it to the host's
+// requirement, which only the operator may do unless the server lets owners
+// (GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT). In any other project clearing
+// it is choosing the project's own value.
+func TestProjectConsole_ClearingTheDefaultProjectsSourceIsChoosingTheHostDefault(t *testing.T) {
+	const (
+		defaultProject = "project-default"
+		otherProject   = "project-other"
+		chose          = `{"idv":{"required_source":"none"}}`
+		cleared        = `{"idv":{"required_source":""}}`
+	)
+	f := newConsoleFixture(t, true)
+	f.setConsole(`{"owner_editable_settings": ["access", "idv"]}`)
+	for _, projectID := range []string{defaultProject, otherProject} {
+		f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
+		f.settings.config[projectID] = chose
+		f.settings.version[projectID] = 2
+	}
+	update := func(projectID string) error {
+		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[projectID], "", "")
+		return err
+	}
+
+	f.svc.serverConfig = &config.Config{DefaultProjectID: defaultProject}
+	if err := update(defaultProject); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("clearing the default project's source unlet: err = %v, want ErrPermissionDenied", err)
+	}
+	if got := f.settings.config[defaultProject]; !reflect.DeepEqual(decodeForTest(t, got), decodeForTest(t, chose)) {
+		t.Fatalf("stored config = %s, want %s", got, chose)
+	}
+	if err := update(otherProject); err != nil {
+		t.Fatalf("clearing another project's source is its own value: %v", err)
+	}
+
+	f.svc.serverConfig = &config.Config{DefaultProjectID: defaultProject, IDVOwnersMayChooseHostDefault: true}
+	if err := update(defaultProject); err != nil {
+		t.Fatalf("clearing the default project's source where the server lets owners: %v", err)
+	}
+}
+
 // TestUpsertProjectConfig_IDVRequirement: the operator sets either field, and
 // a config that would carry a requirement not in force, or an unknown
 // source, is refused.
