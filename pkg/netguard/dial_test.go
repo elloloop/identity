@@ -243,7 +243,7 @@ func TestDialSMTPPlainAndImplicitTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -296,7 +296,10 @@ func TestHTTPClientRefusesNonGlobalByDefault(t *testing.T) {
 
 	var p *Policy
 	client := p.NewHTTPClient(testTimeout)
-	_, err := client.Get(srv.URL)
+	resp, err := client.Get(srv.URL)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("Get(%s) = %v, want ErrBlocked", srv.URL, err)
 	}
@@ -314,7 +317,7 @@ func TestHTTPClientReachesAllowedRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	if string(body) != "ok" {
 		t.Fatalf("body = %q", body)
@@ -337,7 +340,7 @@ func TestHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("status = %d, want the 302 returned to the caller", resp.StatusCode)
 	}
@@ -373,7 +376,10 @@ func TestHTTPClientRefusesNameResolvingToMetadata(t *testing.T) {
 	d := p.NewDialer(testTimeout)
 	d.resolver = r
 	client := &http.Client{Transport: &http.Transport{DialContext: d.DialContext}}
-	_, err := client.Get("http://meta.example.com/latest/meta-data/")
+	resp, err := client.Get("http://meta.example.com/latest/meta-data/")
+	if err == nil {
+		_ = resp.Body.Close()
+	}
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("Get = %v, want ErrBlocked", err)
 	}
