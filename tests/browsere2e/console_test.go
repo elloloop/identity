@@ -37,11 +37,11 @@ const (
 	consoleDeveloperKey = "pk_browsere2e_developers"
 	consolePassword     = "Str0ng!Console#Pass"
 	consoleAdminSecret  = "browsere2e-admin-secret"
-	// consoleDevelopersConfig opens the developer project, lets its accounts
-	// create projects, and sends its email (sign-up links, resets, owner
-	// invitations) through the server's relay: a project shares nothing with
-	// the host unless its source says so.
-	consoleDevelopersConfig = `{"access":{"mode":"open"},"console":{"self_service_projects":true},"email_delivery":{"source":"host_default"}}`
+	// consoleDevelopersConfig opens the developer project and lets its
+	// accounts create projects. It names no email source: the developer
+	// project is the host's own, so its sign-up links, resets and owner
+	// invitations go through the server's relay without one.
+	consoleDevelopersConfig = `{"access":{"mode":"open"},"console":{"self_service_projects":true}}`
 )
 
 // consoleServer is a server with the project console on, the browser's

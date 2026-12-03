@@ -405,9 +405,10 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     operator's to assign unless
     <code>GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>;
     <code>project</code> sends through the project's own SMTP server. The
-    server's default project, which has no stored config, is the host's own
-    and sends through the relay. <code>email_delivery.disabled</code> still
-    switches email off whatever the source.
+    server's own projects, the default one (which has no stored config), the
+    developer one (the console's accounts) and the staff one, send through
+    the relay where they chose no source. <code>email_delivery.disabled</code>
+    still switches email off whatever the source.
   </p>
   <Code lang="json" code={`{
   "email_delivery": {

@@ -217,7 +217,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	if !s.mailerDelivers {
 		return refuse("no_mailer", ErrManagedSetupNeedsMailer)
 	}
-	if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("email_delivery", err)
 	}
 

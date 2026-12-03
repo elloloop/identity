@@ -128,9 +128,12 @@ same mechanism.
   project owners choose `host_default` themselves.
 - **A project that has not chosen an email source sends no email**, and every
   flow that needs one answers as it does for `email_delivery.disabled`. The
-  sends of the host's own default project (the one the `GATEWAY_DEFAULT_PROJECT_*`
-  settings describe, which has no stored config) are the exception: it is the
-  host's, so it sends through the host's relay.
+  host's own projects are the exception, by the one rule every source setting
+  follows (`sourceForProject`): the default project (`GATEWAY_DEFAULT_PROJECT_ID`,
+  which has no stored config), the developer project (`GATEWAY_DEVELOPER_PROJECT_ID`,
+  whose accounts are the console's, so its invitations and resets) and the staff
+  project (`GATEWAY_STAFF_PROJECT_ID`) send through the host's relay where they
+  chose no source. A source they chose, or `email_delivery.disabled`, wins.
 - The connection to a project's own SMTP server goes through the outbound
   address guard (below): the name is resolved as the connection is made and an
   address on a private network is refused unless

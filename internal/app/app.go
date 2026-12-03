@@ -1159,9 +1159,6 @@ func New(deps Deps) (*Built, error) {
 			Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
 			Accounts:  defaultAccounts,
 			Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
-			// The default project is the host's own, not a customer's: it
-			// sends through the host's relay.
-			EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		},
 		projectResolver,
 		logger,
@@ -1232,6 +1229,7 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 		return outboundSenders{}, err
 	}
 	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
+		Config:           deps.Config,
 		Host:             observability.WrapMailer(out.mailer),
 		HostDelivers:     out.mailDelivers,
 		DefaultProjectID: deps.Config.DefaultProjectID,

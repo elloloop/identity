@@ -296,11 +296,11 @@ func TestEmailDelivery_HostDefaultIsTheOperatorsUnlessTheHostLetsOwners(t *testi
 	none := ProjectConfig{}
 	hostDefault := ProjectConfig{EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}}
 	allowed := &config.Config{EmailOwnersMayChooseHostDefault: true}
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, &config.Config{}), ErrPermissionDenied)
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, &config.Config{TemplateMessageOwnersMayChooseHostDefault: true}), ErrPermissionDenied,
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, &config.Config{}), ErrPermissionDenied)
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, &config.Config{TemplateMessageOwnersMayChooseHostDefault: true}), ErrPermissionDenied,
 		"the WhatsApp permission is not the email one")
-	require.NoError(t, refuseUnpermittedHostDefaults(none, hostDefault, allowed))
-	require.NoError(t, refuseUnpermittedHostDefaults(hostDefault, hostDefault, &config.Config{}))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, hostDefault, hostDefault, &config.Config{}))
 }
 
 func TestAdoptHostDefaults_EmailGoesToProjectsThatSentBefore(t *testing.T) {
@@ -319,7 +319,7 @@ func TestAdoptHostDefaults_EmailGoesToProjectsThatSentBefore(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			next, adopted, err := adoptHostDefaults(tc.config, tc.host)
+			next, adopted, err := adoptHostDefaults(tc.config, tc.host, integrationSourceSettings)
 			require.NoError(t, err)
 			if !tc.adopted {
 				assert.Empty(t, adopted)

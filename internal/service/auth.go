@@ -2113,7 +2113,7 @@ func (s *AuthService) dispatchEmailSendOr(ctx context.Context, op string, send, 
 		}()
 		sendCtx, cancel := context.WithTimeout(detached, asyncEmailSendTimeout)
 		defer cancel()
-		if err := requireProjectEmailDelivery(sendCtx, s.cfg.DefaultProjectID, s.activeProjects); err != nil {
+		if err := requireProjectEmailDelivery(sendCtx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects); err != nil {
 			if !errors.Is(err, ErrEmailDeliveryDisabled) {
 				s.logger.Warn("email_dispatch_refused", zap.String("op", op), zap.Error(err))
 			}

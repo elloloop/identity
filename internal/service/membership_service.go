@@ -280,7 +280,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		return nil, err
 	}
 	if s.mailerDelivers {
-		if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+		if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 			return nil, err
 		}
 	}

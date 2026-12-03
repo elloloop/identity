@@ -110,7 +110,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if !s.mailerDelivers {
 		return refuse("mail_not_delivered", ErrEmailDeliveryDisabled)
 	}
-	if err := requireProjectEmailDelivery(ctx, projectID, s.projects); err != nil {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("mail_not_delivered", err)
 	}
 

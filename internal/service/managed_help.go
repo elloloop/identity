@@ -144,7 +144,7 @@ func (s *AuthService) RouteAdminHelp(ctx context.Context, address, reason, sourc
 		ordinary(ctx)
 		return
 	}
-	if err := requireProjectEmailDelivery(ctx, s.cfg.DefaultProjectID, s.activeProjects); errors.Is(err, ErrEmailDeliveryDisabled) {
+	if err := requireProjectEmailDelivery(ctx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects); errors.Is(err, ErrEmailDeliveryDisabled) {
 		ordinary(ctx)
 		return
 	}

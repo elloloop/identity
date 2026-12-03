@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -48,34 +49,45 @@ func (c ProjectEmailDeliveryConfig) off() bool {
 	return c.Disabled || c.source() == IntegrationSourceNone
 }
 
-// projectEmailDeliveryConfig is the project's email settings as the request
-// carries them, or as the store holds them now when it is given one.
-func projectEmailDeliveryConfig(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) (ProjectEmailDeliveryConfig, error) {
-	if projects == nil {
-		scope := ProjectScopeFromContext(ctx)
-		if scope == nil {
-			return ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}, nil
-		}
-		return scope.EmailDelivery, nil
-	}
+// resolvedFor is the email settings with the source resolved for the project
+// (sourceForProject): a project of the host's own that sends email and chose
+// no source sends through the host's relay, like the host's other settings;
+// every other project's empty source stays none. cfg is the server's
+// configuration; nil names no project as the host's.
+func (c ProjectEmailDeliveryConfig) resolvedFor(cfg *config.Config, projectID string) ProjectEmailDeliveryConfig {
+	c.Source = sourceForProject(cfg, projectID, c.Source, !c.Disabled)
+	return c
+}
+
+// projectEmailDeliveryConfig is the project's email settings, resolved for the
+// project, as the request carries them, or as the store holds them now when it
+// is given one.
+func projectEmailDeliveryConfig(ctx context.Context, cfg *config.Config, defaultProjectID string, projects ActiveProjectStore) (ProjectEmailDeliveryConfig, error) {
 	projectID := requestProjectID(ctx, defaultProjectID)
+	var stored ProjectEmailDeliveryConfig
+	if projects == nil {
+		if scope := ProjectScopeFromContext(ctx); scope != nil {
+			stored = scope.EmailDelivery
+		}
+		return stored.resolvedFor(cfg, projectID), nil
+	}
 	project, err := projects.ActiveProjectByID(ctx, projectID)
 	if err != nil || project == nil || project.ID != projectID {
 		return ProjectEmailDeliveryConfig{}, fmt.Errorf("%w: project email policy unavailable", ErrUnavailable)
 	}
-	return project.EmailDelivery, nil
+	return project.EmailDelivery.resolvedFor(cfg, projectID), nil
 }
 
-func projectEmailDeliveryDisabled(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) (bool, error) {
-	cfg, err := projectEmailDeliveryConfig(ctx, defaultProjectID, projects)
+func projectEmailDeliveryDisabled(ctx context.Context, cfg *config.Config, defaultProjectID string, projects ActiveProjectStore) (bool, error) {
+	delivery, err := projectEmailDeliveryConfig(ctx, cfg, defaultProjectID, projects)
 	if err != nil {
 		return false, err
 	}
-	return cfg.off(), nil
+	return delivery.off(), nil
 }
 
-func requireProjectEmailDelivery(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) error {
-	disabled, err := projectEmailDeliveryDisabled(ctx, defaultProjectID, projects)
+func requireProjectEmailDelivery(ctx context.Context, cfg *config.Config, defaultProjectID string, projects ActiveProjectStore) error {
+	disabled, err := projectEmailDeliveryDisabled(ctx, cfg, defaultProjectID, projects)
 	if err != nil {
 		return err
 	}
@@ -86,23 +98,26 @@ func requireProjectEmailDelivery(ctx context.Context, defaultProjectID string, p
 }
 
 func (s *AuthService) ProjectEmailDeliveryDisabled(ctx context.Context) (bool, error) {
-	return projectEmailDeliveryDisabled(ctx, s.cfg.DefaultProjectID, s.activeProjects)
+	return projectEmailDeliveryDisabled(ctx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects)
 }
 
 func (s *AuthService) requireEmailDelivery(ctx context.Context) error {
 	scope := ProjectScopeFromContext(ctx)
 	if resolved, ok := ctx.Value(resolvedProjectPolicyKey{}).(string); ok && scope != nil && resolved == scope.ProjectID {
-		if scope.EmailDelivery.off() {
+		if scope.EmailDelivery.resolvedFor(s.cfg, scope.ProjectID).off() {
 			return ErrEmailDeliveryDisabled
 		}
 		return nil
 	}
-	return requireProjectEmailDelivery(ctx, s.cfg.DefaultProjectID, s.activeProjects)
+	return requireProjectEmailDelivery(ctx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects)
 }
 
 // ProjectMailTransportDeps is what the transport that sends a project's email
 // is built from.
 type ProjectMailTransportDeps struct {
+	// Config is the server's configuration, which names the projects of the
+	// host's own (sourceForProject). Nil names none.
+	Config *config.Config
 	// Host is the host's mail relay, used by projects whose source is
 	// host_default. HostDelivers says it really delivers: a host with no
 	// relay has a log-only one, which a project's host default must not
@@ -162,7 +177,7 @@ func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
 }
 
 func (m *projectMailTransport) Send(ctx context.Context, message email.Message) error {
-	cfg, err := projectEmailDeliveryConfig(ctx, m.deps.DefaultProjectID, m.deps.Projects)
+	cfg, err := projectEmailDeliveryConfig(ctx, m.deps.Config, m.deps.DefaultProjectID, m.deps.Projects)
 	if err != nil {
 		return err
 	}

@@ -324,7 +324,7 @@ func (f *consoleFixture) setConsole(section string) {
 
 // addProject makes projectID a project the console can name.
 func (f *consoleFixture) addProject(projectID string, access ProjectAccessConfig) {
-	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access, EmailDelivery: testHostMail}
+	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access}
 	if _, ok := f.settings.config[projectID]; !ok {
 		f.settings.config[projectID] = "{}"
 	}
@@ -356,17 +356,20 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, config.Load(), f.mail, zap.NewNop())
 	f.svc = NewProjectConsoleService(ProjectConsoleDeps{
 		DeveloperProjectID: testConsoleProject,
-		Members:            f.members,
-		Settings:           f.settings,
-		Projects:           f.projects,
-		Scopes:             f.projects,
-		Users:              f.users,
-		Accounts:           accounts,
-		Resets:             f.resets,
-		Repo:               f.repos,
-		MailDelivers:       true,
-		Audit:              auditLog,
-		Logger:             zap.NewNop(),
+		// The developer project is the host's own, so it sends through the
+		// host's relay without saying so.
+		ServerConfig: &config.Config{DeveloperProjectID: testConsoleProject},
+		Members:      f.members,
+		Settings:     f.settings,
+		Projects:     f.projects,
+		Scopes:       f.projects,
+		Users:        f.users,
+		Accounts:     accounts,
+		Resets:       f.resets,
+		Repo:         f.repos,
+		MailDelivers: true,
+		Audit:        auditLog,
+		Logger:       zap.NewNop(),
 	})
 	f.svc.nowFunc = func() time.Time { return f.now }
 	return f
@@ -374,7 +377,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject})
+	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testConsoleProject})
 }
 
 // passwordSignIn is a session a password opened: one no recovery hold binds.
@@ -465,7 +468,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 		{name: "no project scope", ctx: context.Background(), caller: testConsoleOwner, want: ErrPermissionDenied},
 		{
 			name: "token of another project", caller: testConsoleOwner, want: ErrPermissionDenied,
-			ctx: WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testOtherProject}),
+			ctx: WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject}),
 			prepare: func(f *consoleFixture) {
 				// The same id exists in the other project: it must not be read
 				// as the console account of that id.

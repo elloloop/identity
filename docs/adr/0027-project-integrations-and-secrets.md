@@ -186,8 +186,9 @@ settings before it, and reaches every project created before that boot.
   `email_delivery.smtp.password`, and every message goes out through one
   transport that resolves the project's source at the last handoff, so no
   flow can skip it. There is no unencrypted mode, and the ports are limited
-  to 25, 465, 587 and 2525. The env-configured default project has no stored
-  config, and is the host's own, so it sends through the host's relay.
+  to 25, 465, 587 and 2525. The host's own projects (default, developer, staff) take the
+  host's relay where they chose no source, by the one rule every source
+  setting follows (`sourceForProject`); a source they chose wins.
 - A host a project names is untrusted. The connection to it goes through
   `email.Dialer`, which the app fills with the shared outbound address guard
   (`pkg/netguard`, `DialSMTP`): it resolves the name as it connects and
