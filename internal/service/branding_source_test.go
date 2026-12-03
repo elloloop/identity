@@ -218,7 +218,7 @@ func TestRequestPasswordReset_HostBrandingOnlyWhereChosen(t *testing.T) {
 			svc.cfg.EmailBrandProductName, svc.cfg.EmailBrandFrom, svc.cfg.EmailBrandFromName = host.EmailBrandProductName, host.EmailBrandFrom, host.EmailBrandFromName
 			svc.cfg.EmailBrandSupportEmail, svc.cfg.EmailListUnsubscribe = host.EmailBrandSupportEmail, host.EmailListUnsubscribe
 			ctx := WithProjectScope(context.Background(), &ProjectScope{
-				ProjectID: "acme", Access: ProjectAccessConfig{Mode: AccessModeOpen}, Branding: tc.project,
+				ProjectID: "acme", Access: ProjectAccessConfig{Mode: AccessModeOpen}, Branding: tc.project, EmailDelivery: testHostMail,
 			})
 			seedUser(repo, "alice@test.com", "x", "active")
 
