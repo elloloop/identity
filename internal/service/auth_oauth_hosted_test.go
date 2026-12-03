@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/passkeys"
@@ -500,6 +501,11 @@ func TestHostedOAuth_ProviderMismatchLogOmitsProviderInput(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	entries := logs.All()
 	require.Len(t, entries, 1)
-	assert.Equal(t, "hosted_oauth_provider_mismatch", entries[0].Message)
-	assert.Empty(t, entries[0].ContextMap())
+	assert.Equal(t, refusal.MsgRPC, entries[0].Message)
+	fields := entries[0].ContextMap()
+	assert.Equal(t, string(refusal.OAuthProviderMismatch), fields["reason"])
+	assert.Equal(t, "google", fields["provider"], "the provider is the signed state's, never the request's")
+	for key, v := range fields {
+		assert.NotContains(t, fmt.Sprint(v), "forged_log_entry", "field %s", key)
+	}
 }

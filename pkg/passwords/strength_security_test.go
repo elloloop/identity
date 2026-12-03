@@ -5,69 +5,87 @@ import (
 	"time"
 )
 
+const (
+	// constantTimeSamples is the number of interleaved samples taken per
+	// candidate. The per-candidate minimum is the statistic compared, so more
+	// samples only make a load-free sample more likely.
+	constantTimeSamples = 40
+
+	// constantTimeMaxRatio bounds how far any candidate's fastest observed
+	// Verify may sit from another's. Real bcrypt work is identical for every
+	// candidate, so the minima agree closely; a short-circuit compare would
+	// be orders of magnitude (not 2x) faster.
+	constantTimeMaxRatio = 2.0
+)
+
 // TestSec_VerifyConstantTime asserts that Verify does not leak information
-// via timing — comparing a wrong password whose first byte differs should
-// not be measurably faster than one whose last byte differs.
+// via timing: a wrong password whose first byte differs must not be
+// measurably faster than one whose last byte differs, and neither may skip
+// the bcrypt work a correct password pays for.
 //
-// We rely on the fact that bcrypt.CompareHashAndPassword internally hashes
-// the candidate with the salt and compares the resulting digest in
-// constant time. A non-constant-time path would make early-mismatch much
-// faster than late-mismatch.
+// bcrypt.CompareHashAndPassword hashes the candidate with the stored salt and
+// compares digests in constant time, so every candidate costs the same. A
+// short-circuit comparison would make an early mismatch far faster.
 //
-// The assertion is a coarse ratio check (bench-style): early-mismatch
-// must NOT be more than 2x faster than late-mismatch on average. This
-// guards against accidental short-circuit comparisons.
+// Why this is robust under CPU load: a wall-clock mean is dominated by
+// whichever candidate happened to be measured while the machine was busy, and
+// measuring candidates in separate blocks lets one burst of contention skew
+// only one side. Instead the candidates are sampled interleaved, round by
+// round, so contention hits all of them alike, and the per-candidate minimum
+// is compared. Contention only ever adds time, so the minimum converges on the
+// true cost and is insensitive to outliers.
 func TestSec_VerifyConstantTime(t *testing.T) {
-	if raceEnabled {
-		// Race detector adds ~10x overhead and significant scheduling
-		// jitter; timing tests are unreliable under -race. The leak this
-		// guards against is a short-circuit byte compare which is orders
-		// of magnitude faster than bcrypt — race mode has nothing to
-		// usefully detect. Run this test in non-race CI passes.
-		t.Skip("skipping timing test under -race (unreliable; run separately without -race)")
-	}
 	correct := "TheC0rrect#PasswordValue!"
 	hash, err := Hash(correct)
 	if err != nil {
 		t.Fatalf("Hash failed: %v", err)
 	}
 
-	// Same length as `correct` to keep length effects out of timing.
-	earlyDiff := "XheC0rrect#PasswordValue!" // first byte differs
-	lateDiff := "TheC0rrect#PasswordValueX"  // last byte differs
+	// Wrong candidates have the same length as `correct` to keep length
+	// effects out of timing.
+	candidates := []struct {
+		name     string
+		password string
+		want     bool
+	}{
+		{"correct", correct, true},
+		{"early-diff", "XheC0rrect#PasswordValue!", false}, // first byte differs
+		{"late-diff", "TheC0rrect#PasswordValueX", false},  // last byte differs
+	}
 
-	const iters = 30
-	measure := func(candidate string) time.Duration {
-		var total time.Duration
-		for i := 0; i < iters; i++ {
+	minimum := make([]time.Duration, len(candidates))
+	for round := 0; round < constantTimeSamples; round++ {
+		for i, c := range candidates {
 			start := time.Now()
-			_ = Verify(candidate, hash)
-			total += time.Since(start)
+			got := Verify(c.password, hash)
+			elapsed := time.Since(start)
+			if got != c.want {
+				t.Fatalf("Verify(%s) = %v, want %v", c.name, got, c.want)
+			}
+			if round == 0 || elapsed < minimum[i] {
+				minimum[i] = elapsed
+			}
 		}
-		return total / iters
 	}
 
-	// Warm-up: bcrypt timing is dominated by the cost factor, so JIT/cache
-	// effects on the first iteration shouldn't matter, but be safe.
-	_ = Verify(earlyDiff, hash)
-	_ = Verify(lateDiff, hash)
-
-	avgEarly := measure(earlyDiff)
-	avgLate := measure(lateDiff)
-
-	t.Logf("Verify avg early-diff=%v late-diff=%v", avgEarly, avgLate)
-
-	// Ratio must be near 1.0; allow up to 5x to account for goroutine
-	// scheduling jitter under -race and busy CI runners. The leak we're
-	// guarding against is a short-circuit byte compare which would be
-	// orders of magnitude faster than bcrypt — 5x is plenty of headroom.
-	if avgEarly == 0 || avgLate == 0 {
-		t.Fatalf("zero-duration measurement: early=%v late=%v", avgEarly, avgLate)
+	for i, c := range candidates {
+		t.Logf("Verify min %-10s = %v", c.name, minimum[i])
+		if minimum[i] <= 0 {
+			t.Fatalf("non-positive measurement for %s: %v", c.name, minimum[i])
+		}
 	}
-	ratio := float64(avgLate) / float64(avgEarly)
-	if ratio < 0.2 || ratio > 5.0 {
-		t.Errorf("Verify timing differs >5x: early=%v late=%v ratio=%.2f (possible timing leak)",
-			avgEarly, avgLate, ratio)
+
+	// Every pair of candidates must cost about the same. This covers the
+	// early-vs-late leak and a wrong password skipping work that a correct
+	// one performs.
+	for i := range candidates {
+		for j := i + 1; j < len(candidates); j++ {
+			ratio := float64(minimum[i]) / float64(minimum[j])
+			if ratio > constantTimeMaxRatio || ratio < 1/constantTimeMaxRatio {
+				t.Errorf("Verify timing differs >%.0fx between %s (%v) and %s (%v): ratio=%.2f (possible timing leak)",
+					constantTimeMaxRatio, candidates[i].name, minimum[i], candidates[j].name, minimum[j], ratio)
+			}
+		}
 	}
 }
 

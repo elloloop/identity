@@ -12,6 +12,7 @@ import (
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/observability"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/emailaddr"
@@ -1166,27 +1167,28 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 	if !caller.IsNonHumanIdentity() {
 		return nil
 	}
-	refuse := func(reason string) error {
+	refuse := func(reason refusal.Reason) error {
 		if c.audit != nil {
 			c.audit.Log(ctx, audit.EventTenantAdminRefused,
 				audit.WithActor(caller.ID), audit.WithTarget(c.act.member), audit.WithSuccess(false),
-				audit.WithDetails(map[string]any{"reason": reason, "tenant_id": tenantID}))
+				audit.WithDetails(map[string]any{"reason": string(reason), "tenant_id": tenantID}))
 		}
-		return ErrPermissionDenied
+		return refuseCall(ctx, c.logger, reason, ErrPermissionDenied,
+			refusal.TenantID(tenantID), refusal.UserID(caller.ID))
 	}
 	switch {
 	case !adminRolesAllowed(ctx):
-		return refuse("admin_roles_off")
+		return refuse(refusal.AdminRolesOff)
 	case c.act.credential:
-		return refuse("non_human_credential")
+		return refuse(refusal.NonHumanCredential)
 	case c.act.domain:
-		return refuse("non_human_domain")
+		return refuse(refusal.NonHumanDomain)
 	case c.act.note:
-		return refuse("non_human_note")
+		return refuse(refusal.NonHumanNote)
 	case c.act.ownership:
-		return refuse("non_human_ownership")
+		return refuse(refusal.NonHumanOwnership)
 	case roleRank(c.act.grant) > roleRank(RoleMember):
-		return refuse("non_human_grant")
+		return refuse(refusal.NonHumanGrant)
 	case c.act.member == "":
 		return nil
 	}
@@ -1195,7 +1197,7 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 		return err
 	}
 	if target.IsNonHumanIdentity() {
-		return refuse("non_human_target")
+		return refuse(refusal.NonHumanTarget)
 	}
 	return nil
 }

@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"time"
+
+	"github.com/elloloop/identity/internal/refusal"
 )
 
 // The algorithms a non-human identity's key signs with, as they are stored.
@@ -139,28 +141,28 @@ type NonHumanIdentityRefusal string
 const (
 	NonHumanIdentityAccepted NonHumanIdentityRefusal = ""
 	// NonHumanIdentityRefusedKeyUnknown: no such key, or not this identity's.
-	NonHumanIdentityRefusedKeyUnknown NonHumanIdentityRefusal = "key_unknown"
+	NonHumanIdentityRefusedKeyUnknown NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.KeyUnknown)
 	// NonHumanIdentityRefusedKeyStopped: the key is revoked or expired.
-	NonHumanIdentityRefusedKeyStopped NonHumanIdentityRefusal = "key_stopped"
+	NonHumanIdentityRefusedKeyStopped NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.KeyStopped)
 	// NonHumanIdentityRefusedIdentityInactive: the account is not an active
 	// non-human identity.
-	NonHumanIdentityRefusedIdentityInactive NonHumanIdentityRefusal = "identity_inactive"
+	NonHumanIdentityRefusedIdentityInactive NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.IdentityInactive)
 	// NonHumanIdentityRefusedOutsideWindow: now is before the assertion's
 	// window or at or after its expiry.
-	NonHumanIdentityRefusedOutsideWindow NonHumanIdentityRefusal = "outside_window"
+	NonHumanIdentityRefusedOutsideWindow NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.OutsideWindow)
 	// NonHumanIdentityRefusedReplayed: the identity has used the id before.
-	NonHumanIdentityRefusedReplayed NonHumanIdentityRefusal = "replayed"
+	NonHumanIdentityRefusedReplayed NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.Replayed)
 	// NonHumanIdentityRefusedRotatedRecently: a rotation only; the identity
 	// rotated less than NonHumanIdentityRotationInterval ago.
-	NonHumanIdentityRefusedRotatedRecently NonHumanIdentityRefusal = "rotated_recently"
+	NonHumanIdentityRefusedRotatedRecently NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.RotatedRecently)
 	// NonHumanIdentityRefusedKeyLimit: a rotation only; the identity already
 	// has MaxActiveNonHumanIdentityKeys keys that work.
-	NonHumanIdentityRefusedKeyLimit NonHumanIdentityRefusal = "key_limit"
+	NonHumanIdentityRefusedKeyLimit NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.KeyLimit)
 	// NonHumanIdentityRefusedKeyExists: a rotation only; the project already
 	// holds the new public key.
-	NonHumanIdentityRefusedKeyExists NonHumanIdentityRefusal = "key_exists"
+	NonHumanIdentityRefusedKeyExists NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.KeyExists)
 	// NonHumanIdentityRefusedRateLimited: a rotation only; its Admit refused.
-	NonHumanIdentityRefusedRateLimited NonHumanIdentityRefusal = "rate_limited"
+	NonHumanIdentityRefusedRateLimited NonHumanIdentityRefusal = NonHumanIdentityRefusal(refusal.RateLimited)
 )
 
 // Within reports whether nowMs is inside the assertion's window: no earlier

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -119,7 +120,7 @@ func TestNonHumanAdmin_UpdateUserNeverSetsAnIdentitysRole(t *testing.T) {
 
 	assert.Equal(t, RoleMember, f.db.nodes[nhAdminIdent].Payload[ufRole])
 	assert.Equal(t, RoleAdmin, f.db.nodes[nhAdminBot].Payload[ufRole])
-	all, matching := f.refusals(nhAdminBot, nhAdminIdent, refusalNonHumanTarget)
+	all, matching := f.refusals(nhAdminBot, nhAdminIdent, string(refusal.NonHumanTarget))
 	assert.Equal(t, 2, all, "each refusal is audited")
 	assert.Equal(t, 1, matching, "one names the other identity as its target")
 	assert.Equal(t, 1, f.writer.countByEventTypeActorTarget(string(audit.EventTenantAdminRefused), nhAdminBot, nhAdminBot), "one names itself")

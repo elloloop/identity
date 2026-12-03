@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -202,9 +203,11 @@ func TestCreateTenantInvitation_NoteRefusedOnASelfServiceTenant(t *testing.T) {
 // non-human refusals are, and the identity still invites without one.
 func TestCreateTenantInvitation_NonHumanAdminWritesNoNote(t *testing.T) {
 	f := newInvitationRoleFixture(t)
+	logs := refusalLines(&f.svc.logger)
 
 	_, err := f.noteFor(invBotID, "Please click the link")
 	require.ErrorIs(t, err, ErrPermissionDenied)
+	assert.Equal(t, string(refusal.NonHumanNote), onlyRPCRefusal(t, logs)["reason"], "the log line carries the same reason as the audit event")
 	assert.Equal(t, 1, f.audit.countByEventTypeAndDetail(string(audit.EventTenantAdminRefused), "reason", "non_human_note"))
 	f.requireNothingStoredOrSent(t)
 

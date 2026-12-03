@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/oauth"
 )
@@ -320,7 +321,7 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 		return nil, ErrOAuthDisabled
 	}
 	if strings.TrimSpace(code) == "" {
-		return nil, ErrOAuthCodeInvalid
+		return nil, s.refuse(ctx, refusal.OAuthCodeInvalid, ErrOAuthCodeInvalid)
 	}
 	codeChallenge := ""
 	if codeVerifier != "" {
@@ -333,7 +334,7 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 	rec, err := s.repo(ctx).ConsumeOAuthOneTimeCode(ctx, sha256Hex(code), codeChallenge, s.nowMs())
 	if err != nil {
 		if errors.Is(err, ErrOAuthCodeInvalid) {
-			return nil, ErrOAuthCodeInvalid
+			return nil, s.refuse(ctx, refusal.OAuthCodeInvalid, ErrOAuthCodeInvalid)
 		}
 		return nil, fmt.Errorf("consuming oauth one-time code: %w", err)
 	}
@@ -343,11 +344,11 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 		return nil, err
 	}
 	if user == nil {
-		return nil, ErrOAuthCodeInvalid
+		return nil, s.refuse(ctx, refusal.OAuthCodeInvalid, ErrOAuthCodeInvalid)
 	}
 
 	if err := s.checkAccountStatus(ctx, user, ipAddr, userAgent, sessionGateSignIn); err != nil {
-		return nil, err
+		return nil, s.refuseOAuthGate(ctx, user, "", err)
 	}
 
 	// The hosted code was minted only after a verified provider login, so
@@ -398,19 +399,17 @@ func (s *AuthService) verifyHostedOAuthReturn(ctx context.Context, providerFromP
 	claims, err := oauth.VerifyHostedStateToken(stateToken, s.signer, s.nowFunc().UTC())
 	if err != nil {
 		s.logger.Info("hosted_oauth_state_validation_failed", zap.Error(err))
-		return nil, fmt.Errorf("%w: invalid oauth state", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthStateInvalid, fmt.Errorf("%w: invalid oauth state", ErrUnauthenticated))
 	}
 	matchedCSRFToken := 0
 	for _, token := range csrfTokens {
 		matchedCSRFToken |= subtle.ConstantTimeCompare([]byte(claims.CSRFToken), []byte(token))
 	}
 	if matchedCSRFToken != 1 {
-		s.logger.Info("hosted_oauth_csrf_mismatch")
-		return nil, fmt.Errorf("%w: csrf mismatch", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthCSRFMismatch, fmt.Errorf("%w: csrf mismatch", ErrUnauthenticated), refusal.Provider(claims.Provider))
 	}
 	if want := strings.ToLower(strings.TrimSpace(providerFromPath)); want != "" && claims.Provider != want {
-		s.logger.Info("hosted_oauth_provider_mismatch")
-		return nil, fmt.Errorf("%w: provider mismatch", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthProviderMismatch, fmt.Errorf("%w: provider mismatch", ErrUnauthenticated), refusal.Provider(claims.Provider))
 	}
 
 	// The token's project_id claim must name the project the request
@@ -418,8 +417,8 @@ func (s *AuthService) verifyHostedOAuthReturn(ctx context.Context, providerFromP
 	// project B, whatever prefix or host the callback arrived with.
 	scope := ProjectScopeFromContext(ctx)
 	if scope == nil || claims.ProjectID != scope.ProjectID {
-		s.logger.Info("hosted_oauth_project_mismatch", zap.String("expected", claims.ProjectID))
-		return nil, fmt.Errorf("%w: project mismatch", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthProjectMismatch, fmt.Errorf("%w: project mismatch", ErrUnauthenticated),
+			refusal.TokenProjectID(claims.ProjectID), refusal.Provider(claims.Provider))
 	}
 
 	return claims, nil

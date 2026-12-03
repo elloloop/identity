@@ -29,6 +29,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/audit"
@@ -2418,15 +2419,15 @@ const replayedRefusalAuditWindow = 10 * time.Minute
 // refusalAuditDue reports whether a gate's refusal is to be audited: a
 // sign-in's always is; a replayable step's at most once per account, step
 // and reason per replayedRefusalAuditWindow on each replica.
-func (s *AuthService) refusalAuditDue(user *User, gate sessionGate, reason string) bool {
+func (s *AuthService) refusalAuditDue(user *User, gate sessionGate, reason refusal.Reason) bool {
 	return gate == sessionGateSignIn ||
-		s.replayedRefusalAudits.allow(user.ID+"\x00"+string(gate)+"\x00"+reason, s.nowMs())
+		s.replayedRefusalAudits.allow(user.ID+"\x00"+string(gate)+"\x00"+string(reason), s.nowMs())
 }
 
 // auditSessionRefusal records a gate's refusal to issue a session as
 // login_failure with its reason and the step that refused, when
 // refusalAuditDue.
-func (s *AuthService) auditSessionRefusal(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate, reason string) {
+func (s *AuthService) auditSessionRefusal(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate, reason refusal.Reason) {
 	if !s.refusalAuditDue(user, gate, reason) {
 		return
 	}
@@ -2434,7 +2435,7 @@ func (s *AuthService) auditSessionRefusal(ctx context.Context, user *User, ipAdd
 		ctx, audit.EventLoginFailure,
 		audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 		audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"reason": reason, "gate": string(gate)}),
+		audit.WithDetails(map[string]any{"reason": string(reason), "gate": string(gate)}),
 	)
 }
 
@@ -2449,7 +2450,7 @@ func (s *AuthService) enforceVerifiedEmail(ctx context.Context, user *User, ipAd
 	if !s.needsEmailVerification(user) {
 		return nil
 	}
-	s.auditSessionRefusal(ctx, user, ipAddr, userAgent, gate, "email_not_verified")
+	s.auditSessionRefusal(ctx, user, ipAddr, userAgent, gate, refusal.EmailNotVerified)
 	if gate != sessionGateRefresh && s.emailThrottle.allow(strings.ToLower(user.Email), s.nowMs()) {
 		recipient := *user
 		s.dispatchEmailSend(ctx, "email_verification", func(ctx context.Context) {
@@ -2913,7 +2914,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		return nil, "", "", err
 	}
 	if rawRefreshToken == "" {
-		return nil, "", "", fmt.Errorf("%w: missing refresh token", ErrUnauthenticated)
+		return nil, "", "", s.refuse(ctx, refusal.RefreshTokenMissing, fmt.Errorf("%w: missing refresh token", ErrUnauthenticated), refusal.Gate(string(sessionGateRefresh)))
 	}
 	tenantID, err = s.selectedTenant(ctx, tenantID)
 	if err != nil {
@@ -2926,7 +2927,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		return nil, "", "", fmt.Errorf("querying refresh token: %w", err)
 	}
 	if record == nil {
-		return nil, "", "", fmt.Errorf("%w: invalid refresh token", ErrUnauthenticated)
+		return nil, "", "", s.refuse(ctx, refusal.RefreshTokenInvalid, fmt.Errorf("%w: invalid refresh token", ErrUnauthenticated), refusal.Gate(string(sessionGateRefresh)))
 	}
 
 	if record.ConsumedAtMs > 0 {
@@ -2935,7 +2936,6 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		// revoke ALL refresh tokens for that user — even the legitimate
 		// user will be forced to re-authenticate.
 		userID := record.UserID
-		s.logger.Warn("refresh_token_replay_detected", zap.String("user_id", userID))
 		if delErr := s.repo(ctx).DeleteRefreshTokensForUser(ctx, userID); delErr != nil {
 			s.logger.Warn("refresh_token_replay_revoke_failed",
 				zap.String("user_id", userID), zap.Error(delErr))
@@ -2945,22 +2945,22 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		// who triggered the replay still holds a live JWT until its
 		// natural expiry (the bug the two-mode contract exists to
 		// fix; see docs/IDENTITY.md decision log §6).
-		s.revokeUserSessionsIfModeSession(ctx, userID, "refresh_token_replay")
+		s.revokeUserSessionsIfModeSession(ctx, userID, string(refusal.RefreshTokenReplay))
 		s.audit.Log(
 			ctx, audit.EventLoginFailure,
 			audit.WithActor(userID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 			audit.WithSuccess(false),
-			audit.WithDetails(map[string]any{"reason": "refresh_token_replay"}),
+			audit.WithDetails(map[string]any{"reason": string(refusal.RefreshTokenReplay)}),
 		)
-		return nil, "", "", fmt.Errorf("%w: refresh token replay", ErrUnauthenticated)
+		return nil, "", "", s.refuseSession(ctx, record, refusal.RefreshTokenReplay, fmt.Errorf("%w: refresh token replay", ErrUnauthenticated))
 	}
 
 	if record.ExpiresAt < s.nowMs() {
 		_ = s.repo(ctx).DeleteRefreshToken(ctx, record.NodeID)
 		// A deployer may set the JWT expiry longer than the refresh TTL in
 		// mode=session, so the access session must die with its refresh token.
-		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "refresh_token_expired")
-		return nil, "", "", fmt.Errorf("%w: refresh token expired", ErrTokenExpired)
+		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, string(refusal.RefreshTokenExpired))
+		return nil, "", "", s.refuseSession(ctx, record, refusal.RefreshTokenExpired, fmt.Errorf("%w: refresh token expired", ErrTokenExpired))
 	}
 
 	// Per-tenant session timeout (idle / absolute). Enforced BEFORE the
@@ -2974,15 +2974,15 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		return nil, "", "", err
 	}
 	if timeoutUser == nil {
-		return nil, "", "", fmt.Errorf("%w: user not found", ErrNotFound)
+		return nil, "", "", s.refuseSession(ctx, record, refusal.RefreshUserNotFound, fmt.Errorf("%w: user not found", ErrNotFound))
 	}
 	if err := s.enforceSessionTimeout(ctx, timeoutUser.Email, s.nowMs(), record.SessionStartedAt, record.LastUsedAt); err != nil {
 		_ = s.repo(ctx).DeleteRefreshToken(ctx, record.NodeID)
 		// Under mode=session the deleted refresh row is not enough: the access
 		// token minted alongside it is still valid until its natural expiry, so
 		// revoke the matching access session (scoped to this sid) too.
-		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "session_timeout")
-		return nil, "", "", err
+		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, string(refusal.SessionTimeout))
+		return nil, "", "", s.refuseSessionBy(ctx, record, err)
 	}
 
 	// Every check that can refuse an ANONYMOUS account runs BEFORE the token
@@ -2995,7 +2995,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// in.
 	if timeoutUser.IsAnonymous {
 		if !s.anonymousEnabled(ctx) {
-			return nil, "", "", ErrAnonymousRefreshDisabled
+			return nil, "", "", s.refuseSession(ctx, record, refusal.AnonymousDisabled, ErrAnonymousRefreshDisabled)
 		}
 	}
 
@@ -3007,8 +3007,8 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// may hold no session until its address is proven, and under mode=session
 	// that token would otherwise outlive the refusal until its natural expiry.
 	if err := s.enforceVerifiedEmail(ctx, timeoutUser, ipAddr, userAgent, sessionGateRefresh); err != nil {
-		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "email_not_verified")
-		return nil, "", "", err
+		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, string(refusal.EmailNotVerified))
+		return nil, "", "", s.refuseSessionBy(ctx, record, err)
 	}
 
 	// Same reasoning for the required-DOB gate, and it applies to EVERY
@@ -3022,7 +3022,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// exists only so the refusal is non-destructive and the client can
 	// complete the step and rotate normally.
 	if err := s.enforceDOBRequired(ctx, timeoutUser, record.AuthTimeMs, record.RecoveryEmailID, ipAddr, userAgent, sessionGateRefresh, credentialEnrollment{Trusted: record.CredentialEnrollmentEligible, PasskeyID: record.CredentialEnrollmentPasskeyID}); err != nil {
-		return nil, "", "", err
+		return nil, "", "", s.refuseSessionBy(ctx, record, err)
 	}
 
 	// Project access, checked BEFORE the token is consumed for the same reason
@@ -3032,7 +3032,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// out everywhere. That matters most for the deny layer, the one access rule
 	// an operator is told to switch on for an existing population: without this
 	// pass, flipping it would spend a burst of writes and stamp a routine config
-	// change into the audit log as refresh_token_replay_detected. The
+	// change into the audit log as a refresh_token_replay refusal. The
 	// authoritative check still runs after rotation below; this one exists only
 	// so a denial does not destroy the credential on its way out. Anonymous
 	// accounts carry no email to judge, and their own refusals run above.
@@ -3050,7 +3050,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		return nil, "", "", s.refuseNonHumanIdentitySignIn(ctx, timeoutUser, ipAddr, userAgent)
 	case !timeoutUser.IsAnonymous:
 		if err := s.enforceAccountAccessLogin(ctx, timeoutUser); err != nil {
-			return nil, "", "", err
+			return nil, "", "", s.refuseSessionBy(ctx, record, err)
 		}
 	}
 
@@ -3062,7 +3062,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// token, below.
 	statusErr := s.checkAccountStatus(ctx, timeoutUser, ipAddr, userAgent, sessionGateRefresh)
 	if errors.Is(statusErr, ErrAccountLocked) {
-		return nil, "", "", statusErr
+		return nil, "", "", s.refuseSessionBy(ctx, record, statusErr)
 	}
 	// A managed account out of standing in its tenant is refused over its own
 	// state, as a status refusal is: its token is spent and its session ends.
@@ -3094,11 +3094,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		// it may not. The gate still runs inside issueTokensWithSessionStart.
 		s.stampAgeBand(ctx, timeoutUser)
 		if err := s.enforceProductAgeGate(ctx, timeoutUser); err != nil {
-			return nil, "", "", err
+			return nil, "", "", s.refuseSessionBy(ctx, record, err)
 		}
 		if tenantID != "" {
 			if err := s.checkTenantSelection(ctx, timeoutUser, record, tenantID); err != nil {
-				return nil, "", "", err
+				return nil, "", "", s.refuseTenantSelection(ctx, record, tenantID, err)
 			}
 		}
 	}
@@ -3110,7 +3110,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// and gets ErrUnauthenticated.
 	if err := s.repo(ctx).ConsumeRefreshTokenByHash(ctx, tokenHash, s.nowMs()); err != nil {
 		if errors.Is(err, ErrUnauthenticated) {
-			return nil, "", "", fmt.Errorf("%w: refresh token already consumed", ErrUnauthenticated)
+			return nil, "", "", s.refuseSession(ctx, record, refusal.RefreshTokenConsumed, fmt.Errorf("%w: refresh token already consumed", ErrUnauthenticated))
 		}
 		return nil, "", "", fmt.Errorf("consuming refresh token: %w", err)
 	}
@@ -3122,8 +3122,8 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// from a still-valid refresh token, and its access session ends with the
 	// refusal.
 	if statusErr != nil {
-		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, "account_not_active")
-		return nil, "", "", statusErr
+		s.revokeSessionIfModeSession(ctx, record.SID, record.UserID, string(refusal.AccountNotActive))
+		return nil, "", "", s.refuseSessionBy(ctx, record, statusErr)
 	}
 
 	// Re-enforce the project access mode (login context) on every refresh: a user
@@ -3148,7 +3148,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		// life; stamping it here is what keeps an active one out of the sweep.
 		s.touchAnonymousActivity(ctx, user)
 	} else if err := s.enforceAccountAccessLogin(ctx, user); err != nil {
-		return nil, "", "", err
+		return nil, "", "", s.refuseSessionBy(ctx, record, err)
 	}
 
 	// Propagate the session-start anchor UNCHANGED across the rotation so the
@@ -3159,7 +3159,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// get 0 because a rotation is not a sign-in.
 	accessToken, newRefresh, err := s.issueTokensWithSessionStart(ctx, user, ipAddr, userAgent, sessionGateRefresh, record.SessionStartedAt, 0, record.AuthTimeMs, record.RecoveryEmailID, tenantID, credentialEnrollment{Trusted: record.CredentialEnrollmentEligible, PasskeyID: record.CredentialEnrollmentPasskeyID})
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", s.refuseSessionBy(ctx, record, err)
 	}
 	return user, accessToken, newRefresh, nil
 }
@@ -3244,6 +3244,16 @@ func (s *AuthService) tenantSelectionUnavailable(projectID, tenantID string, err
 		Reason: TenantSelectionUnavailable,
 		Err:    fmt.Errorf("%w: the tenant could not be checked", ErrUnavailable),
 	}
+}
+
+// refuseTenantSelection logs the refusal of the tenant a refresh named, under
+// the reason its TenantSelectionRefusedError names, and returns it.
+func (s *AuthService) refuseTenantSelection(ctx context.Context, record *RefreshTokenRecord, tenantID string, err error) error {
+	var refused *TenantSelectionRefusedError
+	if !errors.As(err, &refused) {
+		return err
+	}
+	return s.refuseSession(ctx, record, tenantSelectionRefusalReason(refused.Reason), err, refusal.TenantID(tenantID))
 }
 
 // ── Logout ─────────────────────────────────────────────────────────────

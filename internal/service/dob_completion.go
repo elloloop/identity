@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/jwt"
@@ -81,7 +82,7 @@ func (s *AuthService) enforceDOBRequired(ctx context.Context, user *User, authTi
 	if err != nil {
 		return err
 	}
-	s.auditSessionRefusal(ctx, user, ipAddr, userAgent, gate, "dob_required")
+	s.auditSessionRefusal(ctx, user, ipAddr, userAgent, gate, refusal.DOBRequired)
 	return &DOBRequiredError{Ticket: ticket}
 }
 
