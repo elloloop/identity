@@ -1902,6 +1902,15 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Sweeper (GC)",
 	},
 	{
+		Name:        "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.TemplateMessageOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host default sender for their project in the console (phone.whatsapp.source \"host_default\").",
+		Category:    "Phone / SMS verification",
+	},
+	{
 		Name:        "GATEWAY_TEMPLATEMSG_PROVIDER",
 		Value:       func(c *Config) any { return c.TemplateMessageProvider },
 		Type:        SettingTypeString,
@@ -1921,7 +1930,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TemplateMessageWhatsAppAPIVersion },
 		Type:        SettingTypeString,
 		Default:     "v26.0",
-		Description: "is the Graph API version called, such as v26.0 (provider \"whatsapp_cloud\").",
+		Description: "is the Graph API version every WhatsApp sender calls, a project's own included, such as v26.0.",
 		Category:    "Phone / SMS verification",
 	},
 	{
@@ -2378,6 +2387,7 @@ const (
 	EnvSweeperBatchSize                                  = "GATEWAY_SWEEPER_BATCH_SIZE"
 	EnvSweeperGraceSeconds                               = "GATEWAY_SWEEPER_GRACE_SECONDS"
 	EnvSweeperIntervalSeconds                            = "GATEWAY_SWEEPER_INTERVAL_SECONDS"
+	EnvTemplatemsgOwnersMayChooseHostDefault             = "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvTemplatemsgProvider                               = "GATEWAY_TEMPLATEMSG_PROVIDER"
 	EnvTemplatemsgWhatsappAccessToken                    = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
 	EnvTemplatemsgWhatsappApiVersion                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"

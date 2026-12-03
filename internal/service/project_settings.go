@@ -123,6 +123,16 @@ func MemberSettings(configJSON string, editable []string) (string, error) {
 		}
 		out[section] = encoded
 	}
+	// A member never reads a secret, whatever sections they may edit.
+	secretPaths, err := secretSettingPaths()
+	if err != nil {
+		return "", err
+	}
+	for _, path := range secretPaths {
+		if err := removeAtPath(out, path); err != nil {
+			return "", err
+		}
+	}
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		return "", fmt.Errorf("stored project config: %w", err)
@@ -164,9 +174,15 @@ func ApplyMemberSettings(configJSON, settingsJSON string, editable []string) (ne
 	if strings.TrimSpace(settingsJSON) == "" {
 		return "", nil, fmt.Errorf("%w: settings_json is required", ErrInvalidArgument)
 	}
+	if err := refuseAmbiguousKeys(settingsJSON); err != nil {
+		return "", nil, err
+	}
 	settings, err := decodeJSONObject(settingsJSON)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: settings_json: %s", ErrInvalidArgument, err.Error())
+	}
+	if err := refuseProjectSecretsIn(settings); err != nil {
+		return "", nil, err
 	}
 
 	sections := make([]string, 0, len(settings))
@@ -213,7 +229,11 @@ func ApplyMemberSettings(configJSON, settingsJSON string, editable []string) (ne
 	if err != nil {
 		return "", nil, fmt.Errorf("project config: %w", err)
 	}
-	return string(encoded), changed, nil
+	next, err = restoreProjectSecrets(configJSON, string(encoded))
+	if err != nil {
+		return "", nil, err
+	}
+	return next, changed, nil
 }
 
 // parseStoredConfig parses a project's stored config, which is blank for a

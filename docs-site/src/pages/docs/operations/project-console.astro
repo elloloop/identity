@@ -387,6 +387,20 @@ curl -s https://auth.example.com/identity.v1.IdentityService/AdminRemoveProjectM
     what owners may do.
   </p>
   <p>
+    An operator can list <code>phone</code> to let members set where the
+    project's phone codes are sent from; the <em>Message delivery</em> page
+    then edits it. A member can choose <code>none</code> or the project's own
+    sender, and <code>host_default</code> only where the server sets
+    <code>GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>. A
+    project secret, such as the WhatsApp access token, is never part of a
+    section: it is set through <code>SetProjectSecret</code>, which needs a
+    recent sign-in, a session that proved a second factor and the secret's
+    section among the editable ones, and a member can neither read it,
+    write it through a section nor wipe it by saving one. See
+    <a href="/identity/docs/auth/phone-verification#whatsapp-source">phone
+    verification</a>.
+  </p>
+  <p>
     While any product of the project sets a <code>minimum_age_band</code>,
     <code>age_gate</code> and <code>jurisdictions</code> are the operator's
     as well: the guardrail is built on them, and a member who lowered a

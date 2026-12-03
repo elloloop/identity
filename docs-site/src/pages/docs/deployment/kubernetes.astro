@@ -22,7 +22,7 @@ type: Opaque
 stringData:
   GATEWAY_POSTGRES_DSN: "postgres://identity:secret@postgres.identity.svc.cluster.local:5432/identity?sslmode=require"
   GATEWAY_TOTP_ENCRYPTION_KEY: "<base64 32-byte key>"
-  # Required with postgres — encrypts per-project OAuth secrets at rest.
+  # Required with postgres — encrypts per-project secrets (OAuth clients, WhatsApp tokens) at rest.
   # Generate: openssl rand -base64 32
   GATEWAY_PROJECT_SECRETS_KEY: "<base64 32-byte key>"
   GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET: "..."

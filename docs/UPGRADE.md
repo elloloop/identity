@@ -1,5 +1,92 @@
 # Upgrade guide
 
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
+
+Each project can now bring its own delivery configuration, and **projects share
+nothing with the host by default**. The design is
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). This release moves
+the WhatsApp phone-code sender; every other integration follows the same
+mechanism.
+
+### What changes
+
+- Every integration has a per-project `source`: `none` (the default), `project`
+  (the project's own settings and secrets) or `host_default` (the server-wide
+  settings). With `none`, the feature is off for the project and a send is
+  refused and audited as `project_delivery_refused` with a reason. A refusal
+  never falls back to another source.
+- For the WhatsApp sender, `phone.whatsapp` holds `source`, `phone_number_id`
+  and `code_button`. The access token is a **write-only secret**, set through
+  `AdminSetProjectSecret` (operator) or `SetProjectSecret` (console owners and
+  admins, who need a recent sign-in, a live session that proved a second
+  factor, and the secret's section, here `phone`, among
+  `console.owner_editable_settings`). `UpsertProjectConfig` refuses a config
+  that carries a secret and keeps the stored one. **A config write that spells
+  one key more than one way, at any depth and ignoring case (`"phone"` and
+  `"Phone"`, or a key repeated), is now refused with `INVALID_ARGUMENT`**, for
+  `UpsertProjectConfig` and a project owner's `UpdateProjectSettings` alike:
+  the parser reads the last spelling, and a check that read the first could
+  be walked around. Write each key once. Its name is
+  `phone.whatsapp.access_token`. An empty value clears it. A read shows only
+  whether it is set and when; no API, log line or audit event carries the
+  value. `AdminListProjectSecrets` and `ListProjectSecrets` list the status.
+- `GATEWAY_PROJECT_SECRETS_KEY` is required to set or use a project secret,
+  as it already is for other per-project secrets. Without it the RPCs answer
+  `FAILED_PRECONDITION` and a send from a project's own sender is refused.
+- `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`)
+  decides whether project owners may choose `host_default` themselves. By
+  default only the operator can assign a project to the host's sender.
+- New audit events: `project_secret_set`, `project_secret_cleared` and
+  `project_delivery_refused`.
+
+### What happens to existing projects
+
+A one-time step at boot, recorded in the new `upgrade_steps` table (migration
+`0088_add_upgrade_steps`), keeps existing projects working. It sets
+`phone.whatsapp.source` to `host_default` for a project **only if** the host
+has a server-wide WhatsApp sender configured
+(`GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID` and `GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN`) and the project
+already lists `message` in `phone.channels` with no source chosen. It writes a
+`project_config_updated` audit event for each project it changes. Projects
+created after the upgrade start at `none`. A host with no server-wide sender
+changes nothing.
+
+It is a Go step and not a SQL migration because the host's configuration is
+in the server environment, which SQL cannot see. A failed step is retried at
+the next boot; one that succeeded never runs again.
+
+The step reaches only projects **created before it first began**. That moment
+is recorded once (the `host_default_sources_cutoff` row of `upgrade_steps`) and
+kept by every retry and every replica, so a project a new replica creates
+while a rolling upgrade is still going starts at `none` and is never adopted.
+A project an *old* replica creates after that moment is not adopted either:
+give it its source by hand. The cutoff compares the replicas' clocks.
+
+A project whose stored config does not parse cannot be read, so it is skipped:
+the step records `project_config_updated` with `success: false` and the reason
+`host_default_adoption_skipped_unparseable_config` for it, logs
+`host_defaults_adoption_skipped_projects` at error with the project ids (never a
+config), and is **not** recorded as finished. Repair the config and restart: the
+step runs again, adopts the project, and finishes once none is skipped. A boot
+that adopted projects logs `host_defaults_adopted` (named
+`host_default_senders_adopted` in pre-release builds of this version).
+
+### To move a project to its own number
+
+1. Set the project's `phone.whatsapp.source` to `project` and its
+   `phone_number_id`, then set the token with `SetProjectSecret`. Setting
+   `source` to `project` before both are present is refused. So is listing the
+   `message` channel without `phone.message_language`: a project's own sender
+   never uses the server's language.
+2. Or, to keep the host's number, leave `host_default`. To stop a project
+   sending, set it to `none`.
+
+### Go API
+
+`service.ProjectConsoleDeps` gains `Secrets` and `ServerConfig`;
+`identityserver` deps gain `UpgradeSteps` through the repository driver. No
+existing function changes shape.
+
 ## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
 
 The server now refuses to connect to a non-global address on behalf of a
@@ -129,6 +216,7 @@ for its tenant lookups (a nil logger records nothing). `pkg/jwt`'s
 `VerifyAccessToken` now returns errors matching `ErrTokenExpired`,
 `ErrTokenAudience` or `ErrTokenPurpose` for those refusals.
 
+
 ## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
 
 `GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and
@@ -143,6 +231,7 @@ your convenience.
 `config.Config` no longer has the `GRPCPort`, `EmailServiceHost` and
 `EmailServicePort` fields or the `EmailServiceAddress` method. Nothing in this
 module used them.
+
 
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 

@@ -361,6 +361,40 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     application serves.
   </aside>
 
+  <h2 id="per-project-integrations">Per-project integrations and secrets</h2>
+  <p>
+    A project shares none of the server's delivery configuration by default.
+    Each integration has a per-project <code>source</code>:
+    <code>none</code> (the default; the feature is off and a send is refused
+    and audited), <code>project</code> (the project's own settings and
+    secrets) or <code>host_default</code> (the server-wide configuration).
+    Today the WhatsApp phone-code sender uses it
+    (<a href="/identity/docs/auth/phone-verification#whatsapp-source">phone verification</a>);
+    other integrations follow the same rules.
+  </p>
+  <ul>
+    <li>
+      <code>GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> (default
+      <code>false</code>) lets project owners choose <code>host_default</code>
+      themselves. Otherwise only the operator assigns it.
+    </li>
+    <li>
+      A project's secrets are write-only and need
+      <code>GATEWAY_PROJECT_SECRETS_KEY</code>. They are set through
+      <code>AdminSetProjectSecret</code> or the console's
+      <code>SetProjectSecret</code>, listed as set or not set with their
+      last-set time, and audited without their value. Rotating the key makes
+      every stored secret unreadable, and sends that need one refuse until it
+      is set again.
+    </li>
+    <li>
+      On upgrade, a one-time step sets <code>host_default</code> for existing
+      projects only where the server has a value configured and the project
+      already used the feature. See the upgrade guide. Projects created
+      afterwards start at <code>none</code>.
+    </li>
+  </ul>
+
   <h2>Password reset &amp; signup toggles</h2>
   <p>
     When <code>GATEWAY_PASSWORD_RESET_ENABLED=false</code>,

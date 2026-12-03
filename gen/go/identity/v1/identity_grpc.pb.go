@@ -278,6 +278,10 @@ const (
 	IdentityService_ListProjectOIDCClients_FullMethodName                    = "/identity.v1.IdentityService/ListProjectOIDCClients"
 	IdentityService_UpdateProjectOIDCClient_FullMethodName                   = "/identity.v1.IdentityService/UpdateProjectOIDCClient"
 	IdentityService_RotateProjectOIDCClientSecret_FullMethodName             = "/identity.v1.IdentityService/RotateProjectOIDCClientSecret"
+	IdentityService_AdminSetProjectSecret_FullMethodName                     = "/identity.v1.IdentityService/AdminSetProjectSecret"
+	IdentityService_AdminListProjectSecrets_FullMethodName                   = "/identity.v1.IdentityService/AdminListProjectSecrets"
+	IdentityService_SetProjectSecret_FullMethodName                          = "/identity.v1.IdentityService/SetProjectSecret"
+	IdentityService_ListProjectSecrets_FullMethodName                        = "/identity.v1.IdentityService/ListProjectSecrets"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -1585,6 +1589,51 @@ type IdentityServiceClient interface {
 	ListProjectOIDCClients(ctx context.Context, in *ListProjectOIDCClientsRequest, opts ...grpc.CallOption) (*ListProjectOIDCClientsResponse, error)
 	UpdateProjectOIDCClient(ctx context.Context, in *UpdateProjectOIDCClientRequest, opts ...grpc.CallOption) (*UpdateProjectOIDCClientResponse, error)
 	RotateProjectOIDCClientSecret(ctx context.Context, in *RotateProjectOIDCClientSecretRequest, opts ...grpc.CallOption) (*RotateProjectOIDCClientSecretResponse, error)
+	// Per-project integration secrets (ADR-0027). A project that brings its own
+	// delivery channel or provider account keeps the credential for it in its
+	// own config. The value is write-only: stored encrypted with
+	// GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+	// returned by any read of the config or of these RPCs, which report only
+	// whether a secret is set and when it last was. Each change is audited
+	// (project_secret_set, project_secret_cleared) with the project and the
+	// name, never the value. The settings catalog marks each such setting
+	// secret and names these RPCs.
+	//
+	// AdminSetProjectSecret sets the project's secret called name, or clears it
+	// when value is empty. INVALID_ARGUMENT for a name that is not a project
+	// secret, a value its setting cannot use, or a clear that would leave the
+	// project's config incomplete (a source that needs the secret);
+	// FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+	// NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+	// tenant_operator credential, whose authority is a tenant's.
+	AdminSetProjectSecret(ctx context.Context, in *AdminSetProjectSecretRequest, opts ...grpc.CallOption) (*AdminSetProjectSecretResponse, error)
+	// AdminListProjectSecrets reports, for every secret a project can hold,
+	// whether it is set and when it last was. It never returns a value.
+	AdminListProjectSecrets(ctx context.Context, in *AdminListProjectSecretsRequest, opts ...grpc.CallOption) (*AdminListProjectSecretsResponse, error)
+	// SetProjectSecret and ListProjectSecrets are the console's calls for an
+	// owner or admin of the project, refused as GetProjectSettings is for a
+	// project the caller is not a member of. ListProjectSecrets asks nothing
+	// more. SetProjectSecret, which sets a secret or clears it, also needs:
+	//   - a session no recovery hold binds and a sign-in within
+	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
+	//     `reauthentication_required`, as every console change that stores a
+	//     credential does;
+	//   - the caller's own live console session, which proved a second factor,
+	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
+	//     that is missing, revoked or another account's, and
+	//     `second_factor_required` for one opened without a second factor, as
+	//     enrolling a non-human identity's key does;
+	//   - the secret's section of the project's config (`phone` for
+	//     phone.whatsapp.access_token) among the project's
+	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
+	//     decides which sections owners may change, and a secret belongs to its
+	//     section.
+	//
+	// An unknown secret name is INVALID_ARGUMENT. Its event lands in the audit
+	// log of the project acted on, with the console account as actor.
+	// UNIMPLEMENTED unless the console is served.
+	SetProjectSecret(ctx context.Context, in *SetProjectSecretRequest, opts ...grpc.CallOption) (*SetProjectSecretResponse, error)
+	ListProjectSecrets(ctx context.Context, in *ListProjectSecretsRequest, opts ...grpc.CallOption) (*ListProjectSecretsResponse, error)
 }
 
 type identityServiceClient struct {
@@ -4185,6 +4234,46 @@ func (c *identityServiceClient) RotateProjectOIDCClientSecret(ctx context.Contex
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminSetProjectSecret(ctx context.Context, in *AdminSetProjectSecretRequest, opts ...grpc.CallOption) (*AdminSetProjectSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminSetProjectSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminSetProjectSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListProjectSecrets(ctx context.Context, in *AdminListProjectSecretsRequest, opts ...grpc.CallOption) (*AdminListProjectSecretsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListProjectSecretsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListProjectSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetProjectSecret(ctx context.Context, in *SetProjectSecretRequest, opts ...grpc.CallOption) (*SetProjectSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetProjectSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetProjectSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectSecrets(ctx context.Context, in *ListProjectSecretsRequest, opts ...grpc.CallOption) (*ListProjectSecretsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectSecretsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -5490,6 +5579,51 @@ type IdentityServiceServer interface {
 	ListProjectOIDCClients(context.Context, *ListProjectOIDCClientsRequest) (*ListProjectOIDCClientsResponse, error)
 	UpdateProjectOIDCClient(context.Context, *UpdateProjectOIDCClientRequest) (*UpdateProjectOIDCClientResponse, error)
 	RotateProjectOIDCClientSecret(context.Context, *RotateProjectOIDCClientSecretRequest) (*RotateProjectOIDCClientSecretResponse, error)
+	// Per-project integration secrets (ADR-0027). A project that brings its own
+	// delivery channel or provider account keeps the credential for it in its
+	// own config. The value is write-only: stored encrypted with
+	// GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+	// returned by any read of the config or of these RPCs, which report only
+	// whether a secret is set and when it last was. Each change is audited
+	// (project_secret_set, project_secret_cleared) with the project and the
+	// name, never the value. The settings catalog marks each such setting
+	// secret and names these RPCs.
+	//
+	// AdminSetProjectSecret sets the project's secret called name, or clears it
+	// when value is empty. INVALID_ARGUMENT for a name that is not a project
+	// secret, a value its setting cannot use, or a clear that would leave the
+	// project's config incomplete (a source that needs the secret);
+	// FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+	// NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+	// tenant_operator credential, whose authority is a tenant's.
+	AdminSetProjectSecret(context.Context, *AdminSetProjectSecretRequest) (*AdminSetProjectSecretResponse, error)
+	// AdminListProjectSecrets reports, for every secret a project can hold,
+	// whether it is set and when it last was. It never returns a value.
+	AdminListProjectSecrets(context.Context, *AdminListProjectSecretsRequest) (*AdminListProjectSecretsResponse, error)
+	// SetProjectSecret and ListProjectSecrets are the console's calls for an
+	// owner or admin of the project, refused as GetProjectSettings is for a
+	// project the caller is not a member of. ListProjectSecrets asks nothing
+	// more. SetProjectSecret, which sets a secret or clears it, also needs:
+	//   - a session no recovery hold binds and a sign-in within
+	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
+	//     `reauthentication_required`, as every console change that stores a
+	//     credential does;
+	//   - the caller's own live console session, which proved a second factor,
+	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
+	//     that is missing, revoked or another account's, and
+	//     `second_factor_required` for one opened without a second factor, as
+	//     enrolling a non-human identity's key does;
+	//   - the secret's section of the project's config (`phone` for
+	//     phone.whatsapp.access_token) among the project's
+	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
+	//     decides which sections owners may change, and a secret belongs to its
+	//     section.
+	//
+	// An unknown secret name is INVALID_ARGUMENT. Its event lands in the audit
+	// log of the project acted on, with the console account as actor.
+	// UNIMPLEMENTED unless the console is served.
+	SetProjectSecret(context.Context, *SetProjectSecretRequest) (*SetProjectSecretResponse, error)
+	ListProjectSecrets(context.Context, *ListProjectSecretsRequest) (*ListProjectSecretsResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -6276,6 +6410,18 @@ func (UnimplementedIdentityServiceServer) UpdateProjectOIDCClient(context.Contex
 }
 func (UnimplementedIdentityServiceServer) RotateProjectOIDCClientSecret(context.Context, *RotateProjectOIDCClientSecretRequest) (*RotateProjectOIDCClientSecretResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectOIDCClientSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminSetProjectSecret(context.Context, *AdminSetProjectSecretRequest) (*AdminSetProjectSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminSetProjectSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListProjectSecrets(context.Context, *AdminListProjectSecretsRequest) (*AdminListProjectSecretsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListProjectSecrets not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetProjectSecret(context.Context, *SetProjectSecretRequest) (*SetProjectSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetProjectSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectSecrets(context.Context, *ListProjectSecretsRequest) (*ListProjectSecretsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectSecrets not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -10960,6 +11106,78 @@ func _IdentityService_RotateProjectOIDCClientSecret_Handler(srv interface{}, ctx
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminSetProjectSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminSetProjectSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminSetProjectSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminSetProjectSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminSetProjectSecret(ctx, req.(*AdminSetProjectSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListProjectSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListProjectSecretsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListProjectSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListProjectSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListProjectSecrets(ctx, req.(*AdminListProjectSecretsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetProjectSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetProjectSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetProjectSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetProjectSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetProjectSecret(ctx, req.(*SetProjectSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectSecretsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectSecrets(ctx, req.(*ListProjectSecretsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -12002,6 +12220,22 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RotateProjectOIDCClientSecret",
 			Handler:    _IdentityService_RotateProjectOIDCClientSecret_Handler,
+		},
+		{
+			MethodName: "AdminSetProjectSecret",
+			Handler:    _IdentityService_AdminSetProjectSecret_Handler,
+		},
+		{
+			MethodName: "AdminListProjectSecrets",
+			Handler:    _IdentityService_AdminListProjectSecrets_Handler,
+		},
+		{
+			MethodName: "SetProjectSecret",
+			Handler:    _IdentityService_SetProjectSecret_Handler,
+		},
+		{
+			MethodName: "ListProjectSecrets",
+			Handler:    _IdentityService_ListProjectSecrets_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

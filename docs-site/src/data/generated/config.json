@@ -2205,6 +2205,15 @@
     "anchor": "sweeper-gc"
   },
   {
+    "name": "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins choose the host default sender for their project in the console (phone.whatsapp.source \"host_default\").",
+    "category": "Phone / SMS verification",
+    "anchor": "phone-sms-verification"
+  },
+  {
     "name": "GATEWAY_TEMPLATEMSG_PROVIDER",
     "type": "string",
     "default": "",
@@ -2227,7 +2236,7 @@
     "type": "string",
     "default": "v26.0",
     "required": false,
-    "description": "is the Graph API version called, such as v26.0 (provider \"whatsapp_cloud\").",
+    "description": "is the Graph API version every WhatsApp sender calls, a project's own included, such as v26.0.",
     "category": "Phone / SMS verification",
     "anchor": "phone-sms-verification"
   },
