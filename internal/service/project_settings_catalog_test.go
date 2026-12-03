@@ -546,10 +546,10 @@ func TestProjectSettingsCatalog_FormatsAreWhatTheWritePathEnforces(t *testing.T)
 		if !ok {
 			t.Fatalf("%s: format %d has no samples", s.Path, s.Format)
 		}
-		if err := validateProjectConfigJSON(inContext(t, s, asValue(s, sample.good))); err != nil {
+		if err := validateProjectConfigWithin("{}", inContext(t, s, asValue(s, sample.good)), HostBounds{}); err != nil {
 			t.Errorf("%s: %q refused: %v", s.Path, sample.good, err)
 		}
-		if err := validateProjectConfigJSON(inContext(t, s, asValue(s, sample.bad))); err == nil {
+		if err := validateProjectConfigWithin("{}", inContext(t, s, asValue(s, sample.bad)), HostBounds{}); err == nil {
 			t.Errorf("%s: %q taken, which does not have the format", s.Path, sample.bad)
 		}
 	}
@@ -563,7 +563,7 @@ func TestProjectSettingsCatalog_FormatsAreWhatTheWritePathEnforces(t *testing.T)
 		sample := formatSamples[meta.format]
 		for key, want := range map[string]bool{sample.good: true, sample.bad: false} {
 			config := configUnderKey(t, keyPath, key)
-			if err := validateProjectConfigJSON(config); (err == nil) != want {
+			if err := validateProjectConfigWithin("{}", config, HostBounds{}); (err == nil) != want {
 				t.Errorf("%s: key %q in %s: err = %v, want accepted = %v", keyPath, key, config, err, want)
 			}
 		}

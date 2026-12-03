@@ -11,11 +11,6 @@ import (
 	"github.com/elloloop/identity/pkg/events"
 )
 
-// DefaultAccountDeletionGraceDays is the fallback self-service deletion grace
-// window used when the wired value is non-positive. It guarantees a
-// misconfiguration can never schedule a grace-less (immediate) purge.
-const DefaultAccountDeletionGraceDays = 30
-
 // msPerDay is the milliseconds-in-a-day multiplier used to turn the configured
 // grace window (days) into the epoch-ms purge instant.
 const msPerDay int64 = 24 * 60 * 60 * 1000
@@ -45,21 +40,19 @@ func revokeAllUserSessions(ctx context.Context, repo Repository, userID string, 
 	return nil
 }
 
-// WithAccountDeletionGraceDays wires the self-service deletion grace window and
-// returns the service for chaining. A non-positive value keeps the safe default
-// (DefaultAccountDeletionGraceDays).
-func (s *ProfileService) WithAccountDeletionGraceDays(days int) *ProfileService {
-	s.accountDeletionGraceDays = days
+// WithHostBounds wires what the host lets a project choose for the
+// self-service deletion grace window and the data export's audit-event cap,
+// and returns the service for chaining. Without it the compiled defaults are
+// the bounds.
+func (s *ProfileService) WithHostBounds(bounds HostBounds) *ProfileService {
+	s.hostBounds = bounds
 	return s
 }
 
-// graceDays returns the effective grace window, clamping a non-positive
-// configured value to the safe default.
-func (s *ProfileService) graceDays() int {
-	if s.accountDeletionGraceDays < 1 {
-		return DefaultAccountDeletionGraceDays
-	}
-	return s.accountDeletionGraceDays
+// graceDays is the grace window, in days, in force for the request's
+// project: its own, within the host's range, or the host's.
+func (s *ProfileService) graceDays(ctx context.Context) int {
+	return s.hostBounds.AccountDeletionGraceDaysFor(ProjectScopeFromContext(ctx))
 }
 
 // DeleteMyAccount schedules self-service deletion of the CALLER's own account
@@ -113,7 +106,7 @@ func (s *ProfileService) DeleteMyAccount(ctx context.Context, actorID string, si
 	}
 
 	now := s.nowMs()
-	scheduledAt := now + int64(s.graceDays())*msPerDay
+	scheduledAt := now + int64(s.graceDays(ctx))*msPerDay
 	if err := repo.UpdateUser(ctx, actorID, map[string]any{
 		"status":                   StatusPendingDeletion,
 		"deletion_scheduled_at_ms": scheduledAt,

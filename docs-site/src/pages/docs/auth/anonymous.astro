@@ -57,10 +57,9 @@ GATEWAY_ANONYMOUS_RETENTION_DAYS=30`}
 }`}
   />
   <p>
-    <code>enabled</code> is the only key. Retention is
-    <strong>deployment-wide</strong> — there is no per-project override,
-    because the sweeper runs against the boot-default project (see
-    <a href="#retention">Retention</a>).
+    <code>enabled</code> is the only key. How long anonymous users are kept is
+    the project's <code>retention.anonymous_days</code>, within the range the
+    server operator allows (see <a href="#retention">Retention</a>).
   </p>
 
   <h2 id="access-mode">Sign-in is independent of the access mode</h2>
@@ -272,9 +271,11 @@ GATEWAY_ANONYMOUS_RETENTION_DAYS=30`}
 
   <h2 id="retention">Retention</h2>
   <p>
-    Anonymous accounts are reaped after
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS</code> of inactivity (default 30),
-    measured from the <strong>last token refresh</strong>, not from creation.
+    Anonymous accounts are reaped after the project's
+    <code>retention.anonymous_days</code> of inactivity, or after
+    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS</code> (default 30) where the
+    project chose none, measured from the <strong>last token
+    refresh</strong>, not from creation.
     An account that keeps refreshing is never reaped. Their rows cascade, so
     the account's tokens and sessions go with it.
   </p>
@@ -305,13 +306,15 @@ GATEWAY_ANONYMOUS_RETENTION_DAYS=30`}
     </li>
   </ul>
   <p>
-    <strong>The sweep covers the boot-default project only.</strong> It runs
-    against the repository bound at startup, so anonymous users in other
-    control-plane projects are <em>not</em> reaped. A deployment that enables
-    anonymous sign-in on non-default projects must reap those rows itself
-    until a per-project sweep ships — otherwise the table grows by one
-    permanent row per app install, from an unauthenticated endpoint. The
-    attested-device sweep has the same limitation.
+    <strong>A project chooses its own window within the operator's
+    range.</strong> The operator sets
+    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN</code> and
+    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX</code>; a project's
+    <code>retention.anonymous_days</code> must lie within them, and never
+    below one day past the refresh lifetime. The sweep runs for every
+    project, each under its own window, and a write outside the range is
+    refused. The attested-device sweep still covers the boot-default project
+    only.
   </p>
 
   <h2 id="disabling">Turning it off is destructive</h2>

@@ -223,7 +223,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
-	limits := s.invitationLimits(now)
+	limits := s.invitationLimits(ctx, now)
 	done, err := s.managed.ResetManaged(ctx, ManagedReset{
 		ProjectID: projectID, TenantID: tenantID, UserID: userID, By: callerID,
 		DeliveryEmail: delivery, TokenHash: sha256Hex(rawToken),

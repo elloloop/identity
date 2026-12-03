@@ -420,7 +420,7 @@ func TestBuildRateLimits_SCIMLimited(t *testing.T) {
 	pl, _ = middleware.MatchPathLimit(buildRateLimits(cfg), path)
 	now := time.Now()
 	for i := range 50 {
-		require.True(t, pl.Allow("9.9.9.9", now), "a zero quota admits request %d", i+1)
+		require.True(t, pl.Allow(nil, "9.9.9.9", now), "a zero quota admits request %d", i+1)
 	}
 }
 
@@ -545,7 +545,7 @@ func TestBuildRateLimits_QrLoginLimited(t *testing.T) {
 	pl, _ := middleware.MatchPathLimit(buildRateLimits(cfg), poll)
 	now := time.Now()
 	for i := range 50 {
-		require.True(t, pl.Allow("9.9.9.9", now), "a zero quota admits poll %d", i+1)
+		require.True(t, pl.Allow(nil, "9.9.9.9", now), "a zero quota admits poll %d", i+1)
 	}
 }
 
@@ -697,7 +697,7 @@ func TestBuildRateLimits_TenantInvitationLimited(t *testing.T) {
 	pl, _ = middleware.MatchPathLimit(buildRateLimits(cfg), invite)
 	now := time.Now()
 	for i := range 50 {
-		require.True(t, pl.Allow("198.51.100.7", now), "a zero quota admits invitation %d", i+1)
+		require.True(t, pl.Allow(nil, "198.51.100.7", now), "a zero quota admits invitation %d", i+1)
 	}
 }
 
@@ -762,7 +762,7 @@ func TestBuildRateLimits_TenantDomainLimited(t *testing.T) {
 	pl, _ := middleware.MatchPathLimit(buildRateLimits(cfg), verify)
 	now := time.Now()
 	for i := range 50 {
-		require.True(t, pl.Allow("198.51.100.9", now), "a zero quota admits attempt %d", i+1)
+		require.True(t, pl.Allow(nil, "198.51.100.9", now), "a zero quota admits attempt %d", i+1)
 	}
 }
 
@@ -847,9 +847,9 @@ func TestBuildRateLimits_AdminHelpLimitedWithManagedAccounts(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "admin_help", limit.Tag)
 	now := time.Now()
-	assert.True(t, limit.Allow("9.9.9.9", now))
-	assert.True(t, limit.Allow("9.9.9.9", now))
-	assert.False(t, limit.Allow("9.9.9.9", now), "the third request in the window is over the budget")
+	assert.True(t, limit.Allow(nil, "9.9.9.9", now))
+	assert.True(t, limit.Allow(nil, "9.9.9.9", now))
+	assert.False(t, limit.Allow(nil, "9.9.9.9", now), "the third request in the window is over the budget")
 }
 
 // The per-identity sign-in budget counts over the same window as every

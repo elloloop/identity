@@ -237,17 +237,41 @@ func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, caller
 // is a caller error rather than a write the login/resolver path later trips
 // over.
 func validateProjectConfigJSON(configJSON string) error {
-	if err := refuseAmbiguousKeys(configJSON); err != nil {
+	_, err := parseValidProjectConfig(configJSON)
+	return err
+}
+
+// validateProjectConfigWithin is validateProjectConfigJSON for a write that
+// replaces current with configJSON and may change the project's limits, caps
+// or retention: the values it changes must also lie within what the host
+// allows (HostBounds), so the operator's ceilings bind every such writer, the
+// operator included. A value the write leaves as it is is not checked again, so
+// a host that narrows a bound later does not refuse every other write to a
+// project that chose within the old one.
+func validateProjectConfigWithin(current, configJSON string, bounds HostBounds) error {
+	cfg, err := parseValidProjectConfig(configJSON)
+	if err != nil {
 		return err
+	}
+	stored, err := ParseProjectConfig(current)
+	if err != nil {
+		stored = ProjectConfig{}
+	}
+	return cfg.validateAgainst(bounds, stored)
+}
+
+func parseValidProjectConfig(configJSON string) (ProjectConfig, error) {
+	if err := refuseAmbiguousKeys(configJSON); err != nil {
+		return ProjectConfig{}, err
 	}
 	cfg, err := ParseProjectConfig(configJSON)
 	if err != nil {
-		return fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+		return ProjectConfig{}, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
 	if _, err := cfg.CORS.Allowlist(); err != nil {
-		return fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+		return ProjectConfig{}, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
-	return nil
+	return cfg, nil
 }
 
 // replacementConfig is the config stored when configJSON replaces current: the
@@ -321,6 +345,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	replace := func(current string) (string, error) {
 		next, err := replacementConfig(current, configJSON)
 		if err != nil {
+			return "", err
+		}
+		if err := validateProjectConfigWithin(current, next, NewHostBounds(s.serverConfig)); err != nil {
 			return "", err
 		}
 		if op.isPlatformAdmin() && projectID == s.staff.ProjectID {

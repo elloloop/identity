@@ -11,11 +11,6 @@ import (
 // to the export's structure.
 const ExportFormatVersion = 1
 
-// DefaultExportMaxAuditEvents is the fallback cap on how many of the caller's
-// own audit events a data export includes when the wired value is
-// non-positive. It guarantees an export can never trigger an unbounded scan.
-const DefaultExportMaxAuditEvents = 1000
-
 // DataExport is the aggregated, self-describing copy of the personal data the
 // identity service holds about ONE caller (GDPR Art 15 access + Art 20
 // portability). It carries NO secret material — no password hash, TOTP secret,
@@ -33,21 +28,11 @@ type DataExport struct {
 	AuditEvents      []*AuditEvent
 }
 
-// WithExportMaxAuditEvents wires the cap on the number of the caller's own
-// audit events a data export includes and returns the service for chaining. A
-// non-positive value keeps the safe default (DefaultExportMaxAuditEvents).
-func (s *ProfileService) WithExportMaxAuditEvents(max int) *ProfileService {
-	s.exportMaxAuditEvents = max
-	return s
-}
-
-// exportAuditLimit returns the effective audit-event cap, clamping a
-// non-positive configured value to the safe default.
-func (s *ProfileService) exportAuditLimit() int {
-	if s.exportMaxAuditEvents < 1 {
-		return DefaultExportMaxAuditEvents
-	}
-	return s.exportMaxAuditEvents
+// exportAuditLimit is the cap on the caller's own audit events a data export
+// includes in force for the request's project: its own, within the host's
+// range, or the host's.
+func (s *ProfileService) exportAuditLimit(ctx context.Context) int {
+	return s.hostBounds.ExportMaxAuditEventsFor(ProjectScopeFromContext(ctx))
 }
 
 // ExportMyData aggregates the caller's own data into a single structured
@@ -92,7 +77,7 @@ func (s *ProfileService) ExportMyData(ctx context.Context, userID string) (*Data
 		return nil, fmt.Errorf("export: totp status: %w", err)
 	}
 
-	auditEvents, err := repo.ListAuditEventsForUser(ctx, userID, s.exportAuditLimit())
+	auditEvents, err := repo.ListAuditEventsForUser(ctx, userID, s.exportAuditLimit(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("export: list audit events: %w", err)
 	}

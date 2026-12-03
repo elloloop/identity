@@ -140,14 +140,14 @@ func (s *MembershipService) CreateTenant(ctx context.Context, callerID, name, ip
 		return nil, fmt.Errorf("%w: verify your email before creating a tenant", ErrEmailVerificationRequired)
 	}
 
-	cfg := s.config()
+	perUser, window := NewHostBounds(s.config()).TenantCreationLimitFor(ProjectScopeFromContext(ctx))
 	now := s.nowFunc()
 	tenant, membership, err := s.tenants.CreateOwnedTenant(ctx, OwnedTenantRequest{
 		ProjectID:     projectID,
 		Name:          name,
 		OwnerID:       callerID,
-		MaxPerWindow:  cfg.SelfServiceTenantsLimit(),
-		WindowStartMs: now.Add(-cfg.SelfServiceTenantsWindow()).UnixMilli(),
+		MaxPerWindow:  perUser,
+		WindowStartMs: now.Add(-window).UnixMilli(),
 		NowMs:         now.UnixMilli(),
 	})
 	if errors.Is(err, ErrTenantCreationLimited) {
