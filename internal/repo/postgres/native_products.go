@@ -27,29 +27,48 @@ func (s *ProjectStore) ProjectIDForNativeProduct(ctx context.Context, product st
 	return projectID, true, nil
 }
 
-// ClaimNativeProduct gives product to the project. The primary key makes a
-// selector one project's, however many replicas claim it together: the second
-// claim by another project is ErrAlreadyExists, and one by the holder changes
-// nothing. A project that does not exist is ErrNotFound.
-func (s *ProjectStore) ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) error {
-	_, err := s.pool.Exec(ctx,
+// ClaimNativeProduct gives product to the project and reports whether it
+// inserted the claim. The project is checked first (ErrNotFound), then that
+// product is not another project's id in any case (ErrInvalidArgument), and
+// the primary key then makes a selector one project's, however many replicas
+// claim it together: the second claim by another project is ErrAlreadyExists,
+// and one by the holder changes nothing.
+func (s *ProjectStore) ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) (bool, error) {
+	var exists, collides bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1)`, projectID).Scan(&exists); err != nil {
+		return false, wrapPgErr("ClaimNativeProduct", err)
+	}
+	if !exists {
+		return false, fmt.Errorf("postgres: ClaimNativeProduct: project %q: %w", projectID, service.ErrNotFound)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE lower(id) = $1 AND id <> $2)`, product, projectID).Scan(&collides); err != nil {
+		return false, wrapPgErr("ClaimNativeProduct", err)
+	}
+	if collides {
+		return false, fmt.Errorf("%w: product %q is the id of another project", service.ErrInvalidArgument, product)
+	}
+	tag, err := s.pool.Exec(ctx,
 		`INSERT INTO native_product_claims (product, project_id, claimed_at_ms) VALUES ($1, $2, $3)
 		 ON CONFLICT (product) DO NOTHING`, product, projectID, atMs)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgErrCodeForeignKeyViolation {
-		return fmt.Errorf("postgres: ClaimNativeProduct: project %q: %w", projectID, service.ErrNotFound)
+		// The project was deleted since it was checked.
+		return false, fmt.Errorf("postgres: ClaimNativeProduct: project %q: %w", projectID, service.ErrNotFound)
 	}
 	if err != nil {
-		return wrapPgErr("ClaimNativeProduct", err)
+		return false, wrapPgErr("ClaimNativeProduct", err)
+	}
+	if tag.RowsAffected() == 1 {
+		return true, nil
 	}
 	holder, held, err := s.ProjectIDForNativeProduct(ctx, product)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !held || holder != projectID {
-		return fmt.Errorf("postgres: ClaimNativeProduct: product %q: %w", product, service.ErrAlreadyExists)
+		return false, fmt.Errorf("postgres: ClaimNativeProduct: product %q: %w", product, service.ErrAlreadyExists)
 	}
-	return nil
+	return false, nil
 }
 
 // ReleaseNativeProduct takes product from the project, or is ErrNotFound when

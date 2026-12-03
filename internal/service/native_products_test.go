@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -17,16 +18,21 @@ import (
 )
 
 const (
-	testNativeProduct       = "acme-kids"
-	testNativeProjectA      = "proj-a"
-	testNativeProjectB      = "proj-b"
-	testNativeAdminSecret   = "native-admin-secret"
-	nativeProductClaimEvent = "native_product_claimed"
+	testNativeProduct  = "acme-kids"
+	testNativeProjectA = "proj-a"
+	testNativeProjectB = "proj-b"
+	// testNativeMixedCaseProject is a project id with capitals, which a native
+	// client sends as its product verbatim.
+	testNativeMixedCaseProject = "Proj-MixedCase"
+	testNativeAdminSecret      = "native-admin-secret"
+	nativeProductClaimEvent    = "native_product_claimed"
 )
 
 // fakeNativeProductStore is an in-memory NativeProductStore with the
-// postgres store's semantics: a selector belongs to one project, claiming it
-// again as the holder changes nothing, and releasing is the holder's alone.
+// postgres store's semantics: a missing project is refused first, then a
+// selector that is another project's id in any case, then one another project
+// holds; claiming a held selector again changes nothing, and releasing is the
+// holder's alone.
 type fakeNativeProductStore struct {
 	mu     sync.Mutex
 	claims map[string]string // product → project id
@@ -49,20 +55,28 @@ func (f *fakeNativeProductStore) ProjectIDForNativeProduct(_ context.Context, pr
 	return id, ok, nil
 }
 
-func (f *fakeNativeProductStore) ClaimNativeProduct(_ context.Context, projectID, product string, _ int64) error {
+func (f *fakeNativeProductStore) ClaimNativeProduct(_ context.Context, projectID, product string, _ int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return f.err
+		return false, f.err
 	}
-	if f.known != nil && !f.known[projectID] {
-		return ErrNotFound
+	if f.known != nil {
+		if !f.known[projectID] {
+			return false, ErrNotFound
+		}
+		for id := range f.known {
+			if id != projectID && strings.EqualFold(id, product) {
+				return false, fmt.Errorf("%w: product %q is the id of another project", ErrInvalidArgument, product)
+			}
+		}
 	}
-	if holder, held := f.claims[product]; held && holder != projectID {
-		return ErrAlreadyExists
+	holder, held := f.claims[product]
+	if held && holder != projectID {
+		return false, ErrAlreadyExists
 	}
 	f.claims[product] = projectID
-	return nil
+	return !held, nil
 }
 
 func (f *fakeNativeProductStore) ReleaseNativeProduct(_ context.Context, projectID, product string) error {
@@ -96,12 +110,8 @@ type nativeProductFixture struct {
 func newNativeProductFixture(t *testing.T) *nativeProductFixture {
 	t.Helper()
 	f := &nativeProductFixture{adminFixture: newAdminFixture(testNativeAdminSecret), claims: newFakeNativeProductStore()}
+	f.claims.known = map[string]bool{testNativeProjectA: true, testNativeProjectB: true, testNativeMixedCaseProject: true}
 	f.svc.WithNativeProducts(f.claims)
-	for _, id := range []string{testNativeProjectA, testNativeProjectB} {
-		_, err := f.svc.AdminCreateProject(context.Background(), asAdmin(testNativeAdminSecret), id, "scope-"+id)
-		require.NoError(t, err)
-		f.projects.projects[id] = &AdminProject{ID: id}
-	}
 	return f
 }
 
@@ -145,6 +155,7 @@ func TestAdminNativeProducts_ClaimListReleaseAndAudit(t *testing.T) {
 
 	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), "  Acme-Kids"))
 	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct), "claiming a held selector again is a no-op")
+	assert.Equal(t, 1, f.audit.countByEventType(nativeProductClaimEvent), "a claim that changes nothing records nothing")
 
 	got, err := f.svc.AdminListNativeProducts(ctx, f.call(testNativeProjectA))
 	require.NoError(t, err)
@@ -185,16 +196,33 @@ func TestAdminNativeProducts_AProjectCannotTakeAnothersSelector(t *testing.T) {
 	assert.Equal(t, testNativeProjectA, holder)
 }
 
-// A native client may send a project's id as its product; a claim of that id
-// by another project would take those sign-ins from the project.
+// A native client may send a project's id as its product, and a login routes
+// a claimed selector before it reads the product as an id. A claim of another
+// project's id, in any case, would take that project's sign-ins.
 func TestAdminNativeProducts_AProjectIDCannotBeClaimedByAnotherProject(t *testing.T) {
 	f := newNativeProductFixture(t)
 	ctx := context.Background()
 
-	err := f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProjectB)
-	require.ErrorIs(t, err, ErrInvalidArgument)
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProjectA),
-		"a project may claim its own id")
+	for _, product := range []string{testNativeProjectB, "PROJ-B", strings.ToLower(testNativeMixedCaseProject), strings.ToUpper(testNativeMixedCaseProject)} {
+		err := f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), product)
+		require.ErrorIs(t, err, ErrInvalidArgument, product)
+	}
+	assert.Empty(t, f.claims.claims, "a refused claim holds nothing")
+	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProjectA), "a project may claim its own id")
+	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeMixedCaseProject), strings.ToLower(testNativeMixedCaseProject)),
+		"a project may claim its own id in another case")
+}
+
+// A project that does not exist is NOT_FOUND whatever else is wrong with the
+// claim: the project is checked before the selector's holder.
+func TestAdminNativeProducts_AMissingProjectIsNotFoundBeforeAlreadyExists(t *testing.T) {
+	f := newNativeProductFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct))
+
+	err := f.svc.AdminClaimNativeProduct(ctx, f.call("proj-gone"), testNativeProduct)
+	require.ErrorIs(t, err, ErrNotFound, "the selector is held by another project, but the project does not exist")
+	require.NotErrorIs(t, err, ErrAlreadyExists)
 }
 
 func TestAdminNativeProducts_OnlyTheOperatorMayClaim(t *testing.T) {
@@ -253,13 +281,17 @@ func TestNativeProductImport_ClaimsTheMapOnceAndAuditsEachClaim(t *testing.T) {
 		"orphan":    "proj-gone",
 		"taken":     testNativeProjectA,
 	}
-	require.NoError(t, claims.ClaimNativeProduct(ctx, testNativeProjectB, "taken", 1))
+	_, err := claims.ClaimNativeProduct(ctx, testNativeProjectB, "taken", 1)
+	require.NoError(t, err)
+	_, err = claims.ClaimNativeProduct(ctx, testNativeProjectA, "already-mine", 1)
+	require.NoError(t, err)
+	pairs["already-mine"] = testNativeProjectA
 
 	imported := NewNativeProductImport(claims, steps, pairs, auditLog, zap.NewNop())
 	n, err := imported.Run(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 2, n, "a selector of the wrong shape, for a missing project, or held by another project is left out")
-	assert.Equal(t, map[string]string{"acme-kids": testNativeProjectA, "acme-pro": testNativeProjectB, "taken": testNativeProjectB}, claims.claims)
+	assert.Equal(t, 2, n, "a selector of the wrong shape, for a missing project, or held by another project is left out, and one the project holds is not a claim")
+	assert.Equal(t, map[string]string{"acme-kids": testNativeProjectA, "acme-pro": testNativeProjectB, "taken": testNativeProjectB, "already-mine": testNativeProjectA}, claims.claims)
 	assert.Equal(t, 2, writer.countByEventType(nativeProductClaimEvent))
 	for _, d := range writer.detailsOf(nativeProductClaimEvent) {
 		assert.Equal(t, nativeProductClaimSourceUpgrade, d["source"])

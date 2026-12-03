@@ -50,10 +50,14 @@ type NativeProductRoutes interface {
 // replicas claim it together.
 type NativeProductStore interface {
 	NativeProductRoutes
-	// ClaimNativeProduct gives product to the project. Claiming a selector the
-	// project already holds is a no-op; one another project holds is
-	// ErrAlreadyExists, and a project that does not exist is ErrNotFound.
-	ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) error
+	// ClaimNativeProduct gives product to the project and reports whether it
+	// changed anything: claiming a selector the project already holds is a
+	// no-op (false). It checks, in this order, that the project exists
+	// (ErrNotFound), that product is not another project's id however it is
+	// cased (ErrInvalidArgument: a native client may send a project's id as
+	// its product, and a claim would take those sign-ins), and that no other
+	// project holds it (ErrAlreadyExists).
+	ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) (claimed bool, err error)
 	// ReleaseNativeProduct takes product from the project that holds it. A
 	// selector the project does not hold is ErrNotFound.
 	ReleaseNativeProduct(ctx context.Context, projectID, product string) error
@@ -102,10 +106,10 @@ func (s *ControlPlaneAdminService) operatorNativeProductCall(ctx context.Context
 }
 
 // AdminClaimNativeProduct gives the project a product selector, so that a
-// native client sending it signs in to that project. A selector held by
-// another project is ErrAlreadyExists. A selector that is another project's
-// id is refused: a native client may send a project's id as its product, and
-// the claim would take those sign-ins from that project.
+// native client sending it signs in to that project. A project that does not
+// exist is ErrNotFound; a selector that is another project's id, in any
+// case, is ErrInvalidArgument; one held by another project is
+// ErrAlreadyExists. A claim that changes nothing writes no audit event.
 func (s *ControlPlaneAdminService) AdminClaimNativeProduct(ctx context.Context, call OperatorCall, rawProduct string) error {
 	ctx, projectID, err := s.operatorNativeProductCall(ctx, call, operatorWrite)
 	if err != nil {
@@ -115,17 +119,13 @@ func (s *ControlPlaneAdminService) AdminClaimNativeProduct(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	if product != projectID {
-		if _, _, err := s.projects.GetProjectConfig(ctx, product); err == nil {
-			return fmt.Errorf("%w: product %q is the id of a project", ErrInvalidArgument, product)
-		} else if !errors.Is(err, ErrNotFound) {
-			return err
-		}
-	}
-	if err := s.nativeProducts.ClaimNativeProduct(ctx, projectID, product, s.nowFunc()); err != nil {
+	claimed, err := s.nativeProducts.ClaimNativeProduct(ctx, projectID, product, s.nowFunc())
+	if err != nil {
 		return err
 	}
-	s.auditNativeProduct(ctx, audit.EventNativeProductClaimed, projectID, product, nativeProductClaimSourceOperator)
+	if claimed {
+		s.auditNativeProduct(ctx, audit.EventNativeProductClaimed, projectID, product, nativeProductClaimSourceOperator)
+	}
 	return nil
 }
 
@@ -186,7 +186,7 @@ func NewNativeProductImport(store NativeProductStore, steps UpgradeStepStore, pa
 }
 
 // Run imports the pairs unless an earlier boot has, and returns how many
-// claims it made. A pair that cannot be a claim (a selector of the wrong
+// claims it made (a pair the project already holds is not one). A pair that cannot be a claim (a selector of the wrong
 // shape, a project that does not exist, or a selector another project holds)
 // is logged and left out, as a native login through it was refused before; any
 // other failure stops the run before it is recorded, so the next boot tries
@@ -209,10 +209,13 @@ func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
 	for _, raw := range products {
 		projectID := i.pairs[raw]
 		product, err := normalizeNativeProduct(raw)
+		inserted := false
 		if err == nil {
-			err = i.store.ClaimNativeProduct(ctx, projectID, product, i.nowFunc().UnixMilli())
+			inserted, err = i.store.ClaimNativeProduct(ctx, projectID, product, i.nowFunc().UnixMilli())
 		}
 		switch {
+		case err == nil && !inserted:
+			// Held by this project already: nothing changed, so nothing to count or audit.
 		case err == nil:
 			claimed++
 			i.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: projectID}), audit.EventNativeProductClaimed, audit.WithSuccess(true), audit.WithDetails(map[string]any{

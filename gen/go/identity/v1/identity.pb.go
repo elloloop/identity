@@ -3584,9 +3584,10 @@ type NativeOAuthLoginRequest struct {
 	// Product/project selector (e.g. "acme" | "kids"), with the same
 	// semantics as the hosted hub's ?product= query. The server maps it to an
 	// identity Project, by the product selector the operator claimed for it
-	// (AdminClaimNativeProduct) or else by treating it as the project's id, and
-	// scopes token issuance to that project. An unknown/unresolvable product is
-	// InvalidArgument.
+	// (AdminClaimNativeProduct: 1 to 128 letters, digits, ".", "_" and "-",
+	// matched without regard to case) or else by treating it as the project's
+	// id (matched exactly), and scopes token issuance to that project. An
+	// unknown/unresolvable product is InvalidArgument.
 	Product string `protobuf:"bytes,3,opt,name=product,proto3" json:"product,omitempty"`
 	// Apple only: the RAW nonce the client passed to the native Sign in with
 	// Apple request. Omit for Google.
@@ -17979,10 +17980,10 @@ func (*AdminAddProjectAuthDomainResponse) Descriptor() ([]byte, []int) {
 type AdminClaimNativeProductRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	// product is the selector, case-insensitive and stored lower-cased:
-	// letters, digits, "-" and "_", at most 64 characters, starting with a
-	// letter or digit. It must not be another project's id, which a native
-	// client may send in its place.
+	// product is the selector, case-insensitive and stored lower-cased: 1 to
+	// 128 letters, digits, ".", "_" and "-", starting with a letter or digit.
+	// It must not be another project's id in any case, which a native client
+	// may send in its place.
 	Product       string `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -18069,9 +18070,11 @@ func (*AdminClaimNativeProductResponse) Descriptor() ([]byte, []int) {
 }
 
 type AdminReleaseNativeProductRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	Product       string                 `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// product is a selector the project holds, in the shape
+	// AdminClaimNativeProductRequest.product describes (case-insensitive).
+	Product       string `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

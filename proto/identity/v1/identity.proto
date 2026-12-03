@@ -402,9 +402,10 @@ message NativeOAuthLoginRequest {
   // Product/project selector (e.g. "acme" | "kids"), with the same
   // semantics as the hosted hub's ?product= query. The server maps it to an
   // identity Project, by the product selector the operator claimed for it
-  // (AdminClaimNativeProduct) or else by treating it as the project's id, and
-  // scopes token issuance to that project. An unknown/unresolvable product is
-  // InvalidArgument.
+  // (AdminClaimNativeProduct: 1 to 128 letters, digits, ".", "_" and "-",
+  // matched without regard to case) or else by treating it as the project's
+  // id (matched exactly), and scopes token issuance to that project. An
+  // unknown/unresolvable product is InvalidArgument.
   string product = 3;
 
   // Apple only: the RAW nonce the client passed to the native Sign in with
@@ -2849,10 +2850,10 @@ message AdminAddProjectAuthDomainResponse {}
 // holding another's selector would receive that product's sign-ins.
 message AdminClaimNativeProductRequest {
   string project_id = 1;
-  // product is the selector, case-insensitive and stored lower-cased:
-  // letters, digits, "-" and "_", at most 64 characters, starting with a
-  // letter or digit. It must not be another project's id, which a native
-  // client may send in its place.
+  // product is the selector, case-insensitive and stored lower-cased: 1 to
+  // 128 letters, digits, ".", "_" and "-", starting with a letter or digit.
+  // It must not be another project's id in any case, which a native client
+  // may send in its place.
   string product = 2;
 }
 
@@ -2860,6 +2861,8 @@ message AdminClaimNativeProductResponse {}
 
 message AdminReleaseNativeProductRequest {
   string project_id = 1;
+  // product is a selector the project holds, in the shape
+  // AdminClaimNativeProductRequest.product describes (case-insensitive).
   string product = 2;
 }
 
@@ -5455,11 +5458,13 @@ service IdentityService {
   rpc AdminAddProjectAuthDomain(AdminAddProjectAuthDomainRequest) returns (AdminAddProjectAuthDomainResponse);
   // Claims a product selector for a project: a native client that sends the
   // selector as the product of NativeOAuthLogin then signs in to that project.
-  // Operator-only; no project setting claims a selector. Idempotent for the
-  // project that already holds it; ALREADY_EXISTS when another project does;
-  // INVALID_ARGUMENT for a selector of the wrong shape or one that is another
-  // project's id; NOT_FOUND for an unknown project; PERMISSION_DENIED for a
-  // tenant_operator credential, whose authority is a tenant's.
+  // Operator-only; no project setting claims a selector. NOT_FOUND for an
+  // unknown project (checked first); INVALID_ARGUMENT for a selector of the
+  // wrong shape or one that is another project's id in any case;
+  // ALREADY_EXISTS when another project holds it. Idempotent for the project
+  // that already holds it, and then it changes and records nothing.
+  // PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+  // tenant's.
   rpc AdminClaimNativeProduct(AdminClaimNativeProductRequest) returns (AdminClaimNativeProductResponse);
   // Releases a product selector the project holds, so native clients sending
   // it route by project id again. NOT_FOUND when the project does not hold it.

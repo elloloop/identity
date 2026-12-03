@@ -963,11 +963,13 @@ type IdentityServiceClient interface {
 	AdminAddProjectAuthDomain(ctx context.Context, in *AdminAddProjectAuthDomainRequest, opts ...grpc.CallOption) (*AdminAddProjectAuthDomainResponse, error)
 	// Claims a product selector for a project: a native client that sends the
 	// selector as the product of NativeOAuthLogin then signs in to that project.
-	// Operator-only; no project setting claims a selector. Idempotent for the
-	// project that already holds it; ALREADY_EXISTS when another project does;
-	// INVALID_ARGUMENT for a selector of the wrong shape or one that is another
-	// project's id; NOT_FOUND for an unknown project; PERMISSION_DENIED for a
-	// tenant_operator credential, whose authority is a tenant's.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
 	AdminClaimNativeProduct(ctx context.Context, in *AdminClaimNativeProductRequest, opts ...grpc.CallOption) (*AdminClaimNativeProductResponse, error)
 	// Releases a product selector the project holds, so native clients sending
 	// it route by project id again. NOT_FOUND when the project does not hold it.
@@ -4996,11 +4998,13 @@ type IdentityServiceServer interface {
 	AdminAddProjectAuthDomain(context.Context, *AdminAddProjectAuthDomainRequest) (*AdminAddProjectAuthDomainResponse, error)
 	// Claims a product selector for a project: a native client that sends the
 	// selector as the product of NativeOAuthLogin then signs in to that project.
-	// Operator-only; no project setting claims a selector. Idempotent for the
-	// project that already holds it; ALREADY_EXISTS when another project does;
-	// INVALID_ARGUMENT for a selector of the wrong shape or one that is another
-	// project's id; NOT_FOUND for an unknown project; PERMISSION_DENIED for a
-	// tenant_operator credential, whose authority is a tenant's.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
 	AdminClaimNativeProduct(context.Context, *AdminClaimNativeProductRequest) (*AdminClaimNativeProductResponse, error)
 	// Releases a product selector the project holds, so native clients sending
 	// it route by project id again. NOT_FOUND when the project does not hold it.

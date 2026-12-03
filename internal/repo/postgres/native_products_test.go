@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -35,7 +36,9 @@ func TestNativeProductClaims_Smoke(t *testing.T) {
 	_, held, err := store.ProjectIDForNativeProduct(ctx, product)
 	require.NoError(t, err)
 	assert.False(t, held)
-	require.NoError(t, store.ClaimNativeProduct(ctx, projA, product, 1))
+	inserted, err := store.ClaimNativeProduct(ctx, projA, product, 1)
+	require.NoError(t, err)
+	assert.True(t, inserted)
 	holder, held, err := store.ProjectIDForNativeProduct(ctx, product)
 	require.NoError(t, err)
 	require.True(t, held)
@@ -43,20 +46,45 @@ func TestNativeProductClaims_Smoke(t *testing.T) {
 
 	// The holder claiming again changes nothing; another project is refused
 	// and cannot release the holder's claim.
-	require.NoError(t, store.ClaimNativeProduct(ctx, projA, product, 2))
-	require.ErrorIs(t, store.ClaimNativeProduct(ctx, projB, product, 3), service.ErrAlreadyExists)
+	inserted, err = store.ClaimNativeProduct(ctx, projA, product, 2)
+	require.NoError(t, err)
+	assert.False(t, inserted, "a claim the holder already has inserts nothing")
+	_, err = store.ClaimNativeProduct(ctx, projB, product, 3)
+	require.ErrorIs(t, err, service.ErrAlreadyExists)
 	require.ErrorIs(t, store.ReleaseNativeProduct(ctx, projB, product), service.ErrNotFound)
 	holder, _, err = store.ProjectIDForNativeProduct(ctx, product)
 	require.NoError(t, err)
 	assert.Equal(t, projA, holder, "another project's claim and release leave the holder's claim")
 
-	// A project that does not exist cannot claim.
-	require.ErrorIs(t, store.ClaimNativeProduct(ctx, "no-such-project", "other", 4), service.ErrNotFound)
+	// A project that does not exist cannot claim, and that is reported before
+	// a holder is: the selector here is held by projA.
+	_, err = store.ClaimNativeProduct(ctx, "no-such-project", product, 4)
+	require.ErrorIs(t, err, service.ErrNotFound)
+	require.NotErrorIs(t, err, service.ErrAlreadyExists)
 
 	// A selector is stored lower-cased, so an upper-case one is not a claim.
-	require.Error(t, store.ClaimNativeProduct(ctx, projA, "Upper", 5))
+	_, err = store.ClaimNativeProduct(ctx, projA, "Upper", 5)
+	require.Error(t, err)
 
-	require.NoError(t, store.ClaimNativeProduct(ctx, projA, "acme-adults", 6))
+	// A selector that is another project's id, in any case, is refused; the
+	// project's own id is not.
+	_, err = store.ClaimNativeProduct(ctx, projA, projB, 5)
+	require.ErrorIs(t, err, service.ErrInvalidArgument)
+	const mixedCaseID = "Acme-MixedCase"
+	projC, err := store.createProject(ctx, &Project{ID: mixedCaseID, StorageScopeID: "scope-np-c", Name: "C"})
+	require.NoError(t, err)
+	_, err = store.ClaimNativeProduct(ctx, projA, strings.ToLower(mixedCaseID), 5)
+	require.ErrorIs(t, err, service.ErrInvalidArgument, "selectors are lower-cased, a project id may not be")
+	inserted, err = store.ClaimNativeProduct(ctx, projC, strings.ToLower(mixedCaseID), 5)
+	require.NoError(t, err, "a project may claim its own id in another case")
+	assert.True(t, inserted)
+	inserted, err = store.ClaimNativeProduct(ctx, projA, projA, 5)
+	require.NoError(t, err)
+	assert.True(t, inserted)
+	require.NoError(t, store.ReleaseNativeProduct(ctx, projA, projA))
+
+	_, err = store.ClaimNativeProduct(ctx, projA, "acme-adults", 6)
+	require.NoError(t, err)
 	listed, err := store.ListNativeProducts(ctx, projA)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"acme-adults", product}, listed)
@@ -100,7 +128,7 @@ func TestNativeProductClaims_ConcurrentClaimsHaveOneWinner(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = store.ClaimNativeProduct(ctx, id, "contended", int64(i))
+			_, errs[i] = store.ClaimNativeProduct(ctx, id, "contended", int64(i))
 		}()
 	}
 	wg.Wait()

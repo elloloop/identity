@@ -25,11 +25,12 @@ func (c *claimRecorder) ProjectIDForNativeProduct(_ context.Context, product str
 	return id, ok, nil
 }
 
-func (c *claimRecorder) ClaimNativeProduct(_ context.Context, projectID, product string, _ int64) error {
+func (c *claimRecorder) ClaimNativeProduct(_ context.Context, projectID, product string, _ int64) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	_, held := c.claims[product]
 	c.claims[product] = projectID
-	return nil
+	return !held, nil
 }
 
 func (c *claimRecorder) ReleaseNativeProduct(context.Context, string, string) error { return nil }
