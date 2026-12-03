@@ -471,6 +471,16 @@ func TestConsoleSecrets_OwnersSetOnlyTheSecretsOfTheSectionsTheyMayEdit(t *testi
 	require.NoError(t, err, "status is readable whatever sections are editable")
 }
 
+func TestConsoleSecrets_WithoutTheAuthServiceNoChangeIsMade(t *testing.T) {
+	f, call := newSecretsConsole(t)
+	f.svc.nonHumanIdentities = nil
+	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	require.ErrorIs(t, err, ErrUnimplemented, "a session that cannot be read cannot be shown to hold a second factor")
+	assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
+	_, err = f.svc.ListProjectSecrets(consoleCtx(), call)
+	require.NoError(t, err, "reading status needs no session")
+}
+
 func TestConsoleSecrets_UnwiredIsUnimplemented(t *testing.T) {
 	f, call := newSecretsConsole(t)
 	f.svc.secrets = nil

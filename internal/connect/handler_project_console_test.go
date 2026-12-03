@@ -221,6 +221,7 @@ func newConsoleHandlerFixtureOver(console string, repo service.Repository, ident
 	}
 	db := newFakeDB()
 	auditLog := audit.NewLogger(nil, consoleTestProject, zap.NewNop())
+	secrets := service.NewProjectSecrets(store, service.NewProjectSecretVault(handlerSecretsKey()), auditLog)
 	svc := service.NewProjectConsoleService(service.ProjectConsoleDeps{
 		DeveloperProjectID: consoleTestProject,
 		NonHumanIdentities: identities,
@@ -232,9 +233,11 @@ func newConsoleHandlerFixtureOver(console string, repo service.Repository, ident
 		Accounts:           service.NewAdminService(repo, db, consoleTestProject, auditLog, testConfig(), nil, zap.NewNop()),
 		Repo:               repo,
 		MailDelivers:       true,
+		Secrets:            secrets,
+		ServerConfig:       testConfig(),
 		Audit:              auditLog,
 	})
-	admin := service.NewControlPlaneAdminService(consoleTestSecret, false, nil, nil, nil, nil, users, nil, nil, nil, nil, nil).WithProjectConsole(svc)
+	admin := service.NewControlPlaneAdminService(consoleTestSecret, false, nil, nil, nil, nil, users, nil, nil, nil, nil, nil).WithProjectConsole(svc).WithProjectSecrets(secrets)
 	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, admin, nil, testConfig()).WithProjectConsole(svc)
 	return &consoleHandlerFixture{h: h, store: store, db: db}
 }

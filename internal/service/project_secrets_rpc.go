@@ -114,7 +114,9 @@ func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call C
 // SetProjectSecret sets the call's project's secret called name, or clears it
 // when value is empty (ProjectSecrets.Set). The value is never returned.
 func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call ConsoleCall, name, value string) (ProjectSecretStatus, error) {
-	if s.secrets == nil {
+	// The session check reads the console session through the auth service,
+	// so without it no change can be told to have a second factor.
+	if s.secrets == nil || s.nonHumanIdentities == nil {
 		return ProjectSecretStatus{}, ErrUnimplemented
 	}
 	ctx, caller, err := s.admitProjectCall(ctx, call, true)
