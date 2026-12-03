@@ -380,7 +380,9 @@ func (s *WebAuthnService) completeAuthentication(credentialJSON, expectedChallen
 		return 0, false, errors.New("passkeys: authenticator counter regression detected")
 	}
 
-	return credential.Authenticator.SignCount, credential.Flags.UserVerified, nil
+	// credential.Flags.UserVerified is a latched record property, not a statement
+	// about this ceremony, so the assertion's own UV flag is what we report.
+	return credential.Authenticator.SignCount, parsedResponse.Response.AuthenticatorData.Flags.HasUserVerified(), nil
 }
 
 // ExtractCredentialID extracts the credential ID from a raw credential JSON
