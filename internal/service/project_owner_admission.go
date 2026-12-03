@@ -211,7 +211,7 @@ func (s *ProjectConsoleService) inviteOwner(devCtx context.Context, project *Adm
 	if strings.TrimSpace(req.UserID) != "" {
 		return nil, fmt.Errorf("%w: an invitation names the human by email", ErrInvalidArgument)
 	}
-	if !s.mailDelivers || ProjectScopeFromContext(devCtx).EmailDelivery.Disabled {
+	if !s.mailDelivers || ProjectScopeFromContext(devCtx).EmailDelivery.off() {
 		return nil, ErrEmailDeliveryDisabled
 	}
 	account, invitation, _, err := s.accounts.prepareInvitation(devCtx,

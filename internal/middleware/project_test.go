@@ -116,6 +116,19 @@ func TestProjectResolver_DefaultPin_CarriesAccessMode(t *testing.T) {
 	assert.Equal(t, service.AccessModeClosed, cap.scope.Access.Mode)
 }
 
+// The default pin carries the email source the host gave its own project, so
+// the env-configured default project, which has no config_json to say, sends
+// through the host's relay.
+func TestProjectResolver_DefaultPin_CarriesEmailDelivery(t *testing.T) {
+	delivery := service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}
+	cap := &projectScopeCapture{}
+	h := NewProjectResolver(DefaultProject{ProjectID: defProjectID, StorageScopeID: defScopeID, EmailDelivery: delivery}, nil, nil)(cap.handler())
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+
+	require.NotNil(t, cap.scope)
+	assert.Equal(t, delivery, cap.scope.EmailDelivery)
+}
+
 // Both the default pin and a resolved project carry the account policy, so
 // account addresses are issued on every path.
 func TestProjectResolver_CarriesAccounts(t *testing.T) {

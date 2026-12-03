@@ -153,6 +153,13 @@ settings before it, and reaches every project created before that boot.
   server-wide.
 - Rotating `GATEWAY_PROJECT_SECRETS_KEY` makes every sealed secret unreadable.
   Sends that need one refuse, audited, until the owner sets it again.
-- Per-project outbound hosts (an SMTP server a project names) must dial
-  through the shared outbound address guard; that wiring is a separate
-  change.
+- Email is the second integration. A project's own SMTP server is stored in
+  `email_delivery.smtp`, its password is the write-only secret
+  `email_delivery.smtp.password`, and every message goes out through one
+  transport that resolves the project's source at the last handoff, so no
+  flow can skip it. There is no unencrypted mode, and the ports are limited
+  to 25, 465, 587 and 2525. The env-configured default project has no stored
+  config, and is the host's own, so it sends through the host's relay.
+- A host a project names is untrusted. The connection to it goes through
+  `email.Dialer`, so the shared outbound address guard is wired in at one
+  point; the config check only refuses hosts that are plainly private.

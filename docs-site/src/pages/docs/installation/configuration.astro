@@ -368,9 +368,10 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     <code>none</code> (the default; the feature is off and a send is refused
     and audited), <code>project</code> (the project's own settings and
     secrets) or <code>host_default</code> (the server-wide configuration).
-    Today the WhatsApp phone-code sender uses it
-    (<a href="/identity/docs/auth/phone-verification#whatsapp-source">phone verification</a>);
-    other integrations follow the same rules.
+    The WhatsApp phone-code sender
+    (<a href="/identity/docs/auth/phone-verification#whatsapp-source">phone verification</a>)
+    and email (<a href="#per-project-email">below</a>) use it; other
+    integrations follow the same rules.
   </p>
   <ul>
     <li>
@@ -394,6 +395,52 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
       afterwards start at <code>none</code>.
     </li>
   </ul>
+
+  <h3 id="per-project-email">Per-project email</h3>
+  <p>
+    A project sends email only as its <code>email_delivery.source</code>
+    says. <code>none</code> (the default) refuses every send, so sign-in
+    codes, resets and invitations fail; <code>host_default</code> sends
+    through the server's own relay (<code>GATEWAY_SMTP_*</code>) and is the
+    operator's to assign unless
+    <code>GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>;
+    <code>project</code> sends through the project's own SMTP server. The
+    server's default project, which has no stored config, is the host's own
+    and sends through the relay. <code>email_delivery.disabled</code> still
+    switches email off whatever the source.
+  </p>
+  <Code lang="json" code={`{
+  "email_delivery": {
+    "source": "project",
+    "smtp": {
+      "host": "smtp.example.com",
+      "port": 587,
+      "tls_mode": "starttls",
+      "username": "mailer",
+      "from": "no-reply@example.com"
+    }
+  }
+}`} />
+  <p>
+    The password is the write-only secret
+    <code>email_delivery.smtp.password</code>, set with
+    <code>AdminSetProjectSecret</code> or the console's
+    <code>SetProjectSecret</code>. A project's own server needs its host,
+    port and <code>from</code>, and a login name needs the password; anything
+    less is refused when the config is written. <code>port</code> is 25, 465,
+    587 or 2525; <code>tls_mode</code> is <code>starttls</code> (the default)
+    or <code>implicit</code>, which is for 465, and there is no unencrypted
+    mode. A host name that plainly belongs to a private network
+    (<code>localhost</code>, <code>.internal</code>, <code>.local</code>) or
+    an IP address that is not public is refused. The connection goes through
+    <code>email.Dialer</code> (<code>app.Deps.SMTPDialer</code>); set one that
+    refuses addresses the server must not reach before anyone but the operator
+    can set <code>email_delivery</code>, which the default
+    <code>console.owner_editable_settings</code> does not allow. A refused send
+    is audited as <code>project_delivery_refused</code> with the reason
+    <code>source_none</code>, <code>host_default_unavailable</code> or
+    <code>project_secret_unavailable</code>.
+  </p>
 
   <h2>Password reset &amp; signup toggles</h2>
   <p>

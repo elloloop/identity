@@ -64,6 +64,11 @@ type DefaultProject struct {
 	Accounts service.ProjectAccountsConfig
 	// Tenants is the GATEWAY_SELF_SERVICE_TENANTS_ENABLED policy.
 	Tenants service.ProjectTenantsConfig
+	// EmailDelivery is how the default project's mail leaves the server. The
+	// env-configured project is the host's own, so it sends through the
+	// host's relay (source host_default); every other project starts with
+	// none (ADR-0027).
+	EmailDelivery service.ProjectEmailDeliveryConfig
 }
 
 // NewProjectResolver builds the middleware. def describes the default
@@ -175,10 +180,11 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		// mode=open/allowlist/invite. Anonymous is likewise off until
 		// GATEWAY_ANONYMOUS_ENABLED says otherwise, and is deliberately NOT
 		// derived from Access — the two gate different things.
-		Access:    pr.def.Access,
-		Anonymous: pr.def.Anonymous,
-		Accounts:  pr.def.Accounts,
-		Tenants:   pr.def.Tenants,
+		Access:        pr.def.Access,
+		Anonymous:     pr.def.Anonymous,
+		Accounts:      pr.def.Accounts,
+		Tenants:       pr.def.Tenants,
+		EmailDelivery: pr.def.EmailDelivery,
 	}, true
 }
 

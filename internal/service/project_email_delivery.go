@@ -4,23 +4,58 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
+	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
 
 var ErrEmailDeliveryDisabled = errors.New("email_delivery_disabled: this project does not send email")
 
-func projectEmailDeliveryDisabled(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) (bool, error) {
+// The reasons a project's email is refused. They are the values of the
+// "reason" detail of project_delivery_refused.
+const (
+	emailRefusedSourceNone         = "source_none"
+	emailRefusedHostDefaultMissing = "host_default_unavailable"
+	emailRefusedProjectSecret      = "project_secret_unavailable"
+)
+
+// emailIntegration names the project's email in the audit trail.
+const emailIntegration = "email_delivery"
+
+// off reports whether the project sends no email at all: it switched email
+// off, or it has no source for it (none, the default). It says nothing of
+// whether the source it chose works; the send itself checks that.
+func (c ProjectEmailDeliveryConfig) off() bool {
+	return c.Disabled || c.source() == IntegrationSourceNone
+}
+
+// projectEmailDeliveryConfig is the project's email settings as the request
+// carries them, or as the store holds them now when it is given one.
+func projectEmailDeliveryConfig(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) (ProjectEmailDeliveryConfig, error) {
 	if projects == nil {
 		scope := ProjectScopeFromContext(ctx)
-		return scope != nil && scope.EmailDelivery.Disabled, nil
+		if scope == nil {
+			return ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}, nil
+		}
+		return scope.EmailDelivery, nil
 	}
 	projectID := requestProjectID(ctx, defaultProjectID)
 	project, err := projects.ActiveProjectByID(ctx, projectID)
 	if err != nil || project == nil || project.ID != projectID {
-		return false, fmt.Errorf("%w: project email policy unavailable", ErrUnavailable)
+		return ProjectEmailDeliveryConfig{}, fmt.Errorf("%w: project email policy unavailable", ErrUnavailable)
 	}
-	return project.EmailDelivery.Disabled, nil
+	return project.EmailDelivery, nil
+}
+
+func projectEmailDeliveryDisabled(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) (bool, error) {
+	cfg, err := projectEmailDeliveryConfig(ctx, defaultProjectID, projects)
+	if err != nil {
+		return false, err
+	}
+	return cfg.off(), nil
 }
 
 func requireProjectEmailDelivery(ctx context.Context, defaultProjectID string, projects ActiveProjectStore) error {
@@ -41,7 +76,7 @@ func (s *AuthService) ProjectEmailDeliveryDisabled(ctx context.Context) (bool, e
 func (s *AuthService) requireEmailDelivery(ctx context.Context) error {
 	scope := ProjectScopeFromContext(ctx)
 	if resolved, ok := ctx.Value(resolvedProjectPolicyKey{}).(string); ok && scope != nil && resolved == scope.ProjectID {
-		if scope.EmailDelivery.Disabled {
+		if scope.EmailDelivery.off() {
 			return ErrEmailDeliveryDisabled
 		}
 		return nil
@@ -49,21 +84,133 @@ func (s *AuthService) requireEmailDelivery(ctx context.Context) error {
 	return requireProjectEmailDelivery(ctx, s.cfg.DefaultProjectID, s.activeProjects)
 }
 
+// ProjectMailTransportDeps is what the transport that sends a project's email
+// is built from.
+type ProjectMailTransportDeps struct {
+	// Host is the host's mail relay, used by projects whose source is
+	// host_default. HostDelivers says it really delivers: a host with no
+	// relay has a log-only one, which a project's host default must not
+	// count as sending.
+	Host         email.Transport
+	HostDelivers bool
+	// DefaultProjectID names the project of a request that carries none.
+	DefaultProjectID string
+	// Projects is read at each send for the project's current settings.
+	Projects ActiveProjectStore
+	// Vault opens a project's own SMTP password.
+	Vault *ProjectSecretVault
+	// Dialer opens the connection to a project's own SMTP server. Nil dials
+	// it directly; a deployment wires in one that refuses addresses the
+	// server must not reach.
+	Dialer email.Dialer
+	// Audit records each refusal. Nil records none.
+	Audit  *audit.Logger
+	Logger *zap.Logger
+}
+
 type projectMailTransport struct {
-	transport        email.Transport
-	defaultProjectID string
-	projects         ActiveProjectStore
+	deps     ProjectMailTransportDeps
+	refusals *keyCooldown
+	nowMs    func() int64
+	// newSMTP builds the transport of a project's own server, the one place
+	// a send leaves the process for it.
+	newSMTP func(email.SMTPConfig) (email.Transport, error)
 }
 
+// NewProjectMailTransport returns the transport every email of the server
+// goes out through. The project's source decides where a message is sent,
+// and nothing else does: none refuses, host_default sends through the host's
+// relay or refuses where it has none, and project sends through the
+// project's own SMTP server or refuses where its settings are incomplete or
+// its password cannot be read. A refusal never falls back to another source.
 // Policy is read at the last handoff so delayed sends cannot use a stale
-// request snapshot. A failed lookup must never fall back to the shared relay.
-func NewProjectMailTransport(transport email.Transport, defaultProjectID string, projects ActiveProjectStore) email.Transport {
-	return projectMailTransport{transport: transport, defaultProjectID: defaultProjectID, projects: projects}
+// request snapshot, and a failed lookup must never fall back to the shared
+// relay.
+func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
+	if deps.Logger == nil {
+		deps.Logger = zap.NewNop()
+	}
+	return &projectMailTransport{
+		deps:     deps,
+		refusals: newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
+		nowMs:    func() int64 { return time.Now().UnixMilli() },
+		newSMTP:  email.NewSMTP,
+	}
 }
 
-func (m projectMailTransport) Send(ctx context.Context, message email.Message) error {
-	if err := requireProjectEmailDelivery(ctx, m.defaultProjectID, m.projects); err != nil {
+func (m *projectMailTransport) Send(ctx context.Context, message email.Message) error {
+	cfg, err := projectEmailDeliveryConfig(ctx, m.deps.DefaultProjectID, m.deps.Projects)
+	if err != nil {
 		return err
 	}
-	return m.transport.Send(ctx, message)
+	if cfg.Disabled {
+		return ErrEmailDeliveryDisabled
+	}
+	switch cfg.source() {
+	case IntegrationSourceHostDefault:
+		if m.deps.Host == nil || !m.deps.HostDelivers {
+			m.refuse(ctx, emailRefusedHostDefaultMissing)
+			return ErrEmailDeliveryDisabled
+		}
+		return m.deps.Host.Send(ctx, message)
+	case IntegrationSourceProject:
+		transport, err := m.projectTransport(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		return transport.Send(ctx, message)
+	default:
+		m.refuse(ctx, emailRefusedSourceNone)
+		return ErrEmailDeliveryDisabled
+	}
+}
+
+// projectTransport builds the transport of the project's own SMTP server. The
+// password is opened afresh for the send and never kept. The settings were
+// validated when written; they are checked again here because the secret can
+// fail to open afterwards (a rotated server key).
+func (m *projectMailTransport) projectTransport(ctx context.Context, cfg ProjectEmailDeliveryConfig) (email.Transport, error) {
+	if err := cfg.validate(); err != nil {
+		m.refuse(ctx, emailRefusedProjectSecret)
+		return nil, fmt.Errorf("%w: %w", ErrEmailDeliveryDisabled, err)
+	}
+	smtp := cfg.SMTP
+	password := ""
+	if smtp.PasswordEnc != "" {
+		opened, err := m.deps.Vault.Open(requestProjectID(ctx, m.deps.DefaultProjectID), ProjectSecretSMTPPassword, smtp.PasswordEnc)
+		if err != nil {
+			m.refuse(ctx, emailRefusedProjectSecret)
+			return nil, err
+		}
+		password = opened
+	}
+	return m.newSMTP(email.SMTPConfig{
+		Host:     smtp.Host,
+		Port:     smtp.Port,
+		User:     smtp.Username,
+		Pass:     password,
+		From:     smtp.From,
+		TLS:      smtp.tlsMode() == SMTPTLSModeImplicit,
+		StartTLS: smtp.tlsMode() == SMTPTLSModeStartTLS,
+		Dialer:   m.deps.Dialer,
+	})
+}
+
+// refuse records, at most once per project and reason per
+// replayedRefusalAuditWindow, a send the project's source refused
+// (project_delivery_refused). A signed-in caller can trigger mail at will, so
+// unpaced it would write a row per request.
+func (m *projectMailTransport) refuse(ctx context.Context, reason string) {
+	if m.deps.Audit == nil {
+		return
+	}
+	projectID := requestProjectID(ctx, m.deps.DefaultProjectID)
+	if !m.refusals.allow(projectID+"\x00"+reason, m.nowMs()) {
+		return
+	}
+	m.deps.Audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{
+		"project_id":  projectID,
+		"integration": emailIntegration,
+		"reason":      reason,
+	}))
 }

@@ -174,7 +174,7 @@ func (s *ProjectConsoleService) view(ctx context.Context, call projectUsersCall,
 // whole effect is an email, where the server or the project ctx is scoped to
 // sends none.
 func (s *ProjectConsoleService) requireMailDelivery(ctx context.Context) error {
-	if !s.mailDelivers || ProjectScopeFromContext(ctx).EmailDelivery.Disabled {
+	if !s.mailDelivers || ProjectScopeFromContext(ctx).EmailDelivery.off() {
 		return ErrEmailDeliveryDisabled
 	}
 	return nil

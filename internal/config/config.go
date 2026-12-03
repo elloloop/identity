@@ -1150,6 +1150,13 @@ type Config struct {
 	// the host's WhatsApp number unless the host says it may.
 	TemplateMessageOwnersMayChooseHostDefault bool
 
+	// EmailOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's mail relay for their project in the console
+	// (email_delivery.source "host_default"). False, the default, leaves
+	// that choice to the operator: a project never sends through the host's
+	// relay unless the host says it may.
+	EmailOwnersMayChooseHostDefault bool
+
 	// PhoneCodeTTLSeconds is the phone-verification OTP lifetime in seconds.
 	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
@@ -2092,6 +2099,7 @@ func loadFromEnv() *Config {
 		TemplateMessageWhatsAppCodeButton:    envBool("GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON", true),
 
 		TemplateMessageOwnersMayChooseHostDefault: envBool("GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		EmailOwnersMayChooseHostDefault:           envBool("GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),

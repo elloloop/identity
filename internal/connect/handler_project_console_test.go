@@ -58,7 +58,7 @@ func (s *consoleStore) ResolveByID(_ context.Context, projectID string) (*servic
 	if _, ok := s.config[projectID]; !ok {
 		return nil, nil
 	}
-	return &service.ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}}, nil
+	return &service.ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}}, nil
 }
 
 func (s *consoleStore) ActiveProjectByID(_ context.Context, projectID string) (*service.AdminProject, error) {
@@ -257,7 +257,7 @@ func consoleRequest[T any](msg *T, userID string) *connect.Request[T] {
 }
 
 func consoleContext() context.Context {
-	return service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: consoleTestProject})
+	return service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: consoleTestProject, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}})
 }
 
 func TestProjectConsoleRPCs_NoConsole_ReturnUnimplemented(t *testing.T) {

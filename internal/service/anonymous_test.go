@@ -26,9 +26,10 @@ func decodeAccessTokenClaims(t *testing.T, svc *AuthService, token string) *jwt.
 // purpose — their independence is what most of this file tests.
 func anonCtx(enabled bool, mode string) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "proj-anon",
-		Access:    ProjectAccessConfig{Mode: mode},
-		Anonymous: ProjectAnonymousConfig{Enabled: enabled},
+		ProjectID:     "proj-anon",
+		EmailDelivery: testHostMail,
+		Access:        ProjectAccessConfig{Mode: mode},
+		Anonymous:     ProjectAnonymousConfig{Enabled: enabled},
 	})
 }
 

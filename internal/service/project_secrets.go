@@ -50,6 +50,9 @@ const (
 	// ProjectSecretWhatsAppAccessToken is the WhatsApp Business Cloud API
 	// token of the project's own sender (phone.whatsapp.phone_number_id).
 	ProjectSecretWhatsAppAccessToken = "phone.whatsapp.access_token"
+	// ProjectSecretSMTPPassword is the login password of the project's own
+	// SMTP server (email_delivery.smtp.username).
+	ProjectSecretSMTPPassword = "email_delivery.smtp.password"
 )
 
 // ProjectSecretDef declares one secret a project can hold.
@@ -85,6 +88,13 @@ var projectSecretDefs = []ProjectSecretDef{
 			"SetProjectSecret, under the name " + ProjectSecretWhatsAppAccessToken + ". Needed once phone.whatsapp.phone_number_id is set.",
 		validate: validateNoWhitespace,
 	},
+	{
+		Name: ProjectSecretSMTPPassword,
+		Description: "The password the project's own SMTP server logs in with, for email_delivery.smtp.username. Write-only, set with " +
+			"AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " + ProjectSecretSMTPPassword + ". " +
+			"Needed once email_delivery.smtp.username is set.",
+		validate: validateNoControlCharacters,
+	},
 }
 
 // validateNoWhitespace holds a bearer token to a value with no spaces or line
@@ -92,6 +102,16 @@ var projectSecretDefs = []ProjectSecretDef{
 func validateNoWhitespace(value string) error {
 	if strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return errors.New("must have no spaces, line breaks or control characters")
+	}
+	return nil
+}
+
+// validateNoControlCharacters holds a secret that may contain spaces, such as
+// a password, to printable text: a line break or control character would
+// corrupt the protocol it is sent in.
+func validateNoControlCharacters(value string) error {
+	if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return errors.New("must have no line breaks or control characters")
 	}
 	return nil
 }

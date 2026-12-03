@@ -496,6 +496,8 @@ func TestConsoleScriptSpeaksTheProjectSecrets(t *testing.T) {
 	script := servedConsole(t).script
 	for _, want := range []string{
 		"WHATSAPP_TOKEN = '" + service.ProjectSecretWhatsAppAccessToken + "'",
+		"SMTP_PASSWORD = '" + service.ProjectSecretSMTPPassword + "'",
+		"SMTP_PORTS = Object.freeze([587, 465, 25, 2525])",
 		"'SetProjectSecret'",
 		"'ListProjectSecrets'",
 		"type: 'password'",

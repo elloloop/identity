@@ -25,6 +25,7 @@ func TestMembershipHandlers_RefuseASessionWhoseRecoveryEmailIsGone(t *testing.T)
 		WithAccounts(newFakeRepo())
 	srv := startMembershipServerInScope(t, svc, &service.ProjectScope{
 		ProjectID:      testProjectID,
+		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	})
 	ctx := context.Background()

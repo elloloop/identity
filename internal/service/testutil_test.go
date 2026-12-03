@@ -2856,3 +2856,8 @@ func (r *fakeRepo) MarkPasskeyReauthenticationEligible(_ context.Context, verifi
 	current.ReauthenticationEligible = true
 	return true, nil
 }
+
+// testHostMail is the email source of a project in a test that sends mail
+// through the test's own transport: the project chose the host default, as
+// every project sends nothing otherwise (ADR-0027).
+var testHostMail = ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}

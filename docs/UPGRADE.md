@@ -79,13 +79,13 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
 [ADR-0027](adr/0027-project-integrations-and-secrets.md). This release moves
-the WhatsApp phone-code sender; every other integration follows the same
-mechanism.
+the WhatsApp phone-code sender and email; every other integration follows the
+same mechanism.
 
 ### What changes
 
@@ -115,6 +115,27 @@ mechanism.
 - `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`)
   decides whether project owners may choose `host_default` themselves. By
   default only the operator can assign a project to the host's sender.
+- Email has the same switch. `email_delivery.source` is `none` (the
+  default), `project` or `host_default`. With `project`, the project's own
+  SMTP server is `email_delivery.smtp`: `host`, `port` (25, 465, 587 or 2525),
+  `tls_mode` (`starttls`, the default, or `implicit` for port 465; there is no
+  unencrypted mode), `username` and `from`. Its password is the write-only
+  secret `email_delivery.smtp.password`, set the same way as the WhatsApp
+  token. A host name that plainly belongs to a private network, or an IP
+  literal that is not public, is refused when the config is written.
+  `email_delivery.disabled` still switches email off whatever the source.
+  `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
+  project owners choose `host_default` themselves.
+- **A project that has not chosen an email source sends no email**, and every
+  flow that needs one answers as it does for `email_delivery.disabled`. The
+  sends of the host's own default project (the one the `GATEWAY_DEFAULT_PROJECT_*`
+  settings describe, which has no stored config) are the exception: it is the
+  host's, so it sends through the host's relay.
+- The connection to a project's own SMTP server goes through
+  `email.Dialer`, wired as `app.Deps.SMTPDialer`. Until a deployment sets one
+  the server dials the host directly; set one that refuses addresses the
+  server must not reach before an untrusted party can set an SMTP host (the
+  default `console.owner_editable_settings` does not list `email_delivery`).
 - New audit events: `project_secret_set`, `project_secret_cleared` and
   `project_delivery_refused`.
 
@@ -125,7 +146,10 @@ A one-time step at boot, recorded in the new `upgrade_steps` table (migration
 `phone.whatsapp.source` to `host_default` for a project **only if** the host
 has a server-wide WhatsApp sender configured
 (`GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID` and `GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN`) and the project
-already lists `message` in `phone.channels` with no source chosen. It writes a
+already lists `message` in `phone.channels` with no source chosen. It sets
+`email_delivery.source` to `host_default` for a project **only if** the host
+has a mail relay (`GATEWAY_SMTP_*`, or a transport an embedder supplied), the
+project has not switched email off and it has not chosen a source. It writes a
 `project_config_updated` audit event for each project it changes. Projects
 created after the upgrade start at `none`. A host with no server-wide sender
 changes nothing.

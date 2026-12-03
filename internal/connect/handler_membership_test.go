@@ -120,7 +120,7 @@ type membershipServer struct {
 
 func startMembershipServer(t *testing.T, svc *service.MembershipService) *membershipServer {
 	t.Helper()
-	return startMembershipServerInScope(t, svc, &service.ProjectScope{ProjectID: testProjectID})
+	return startMembershipServerInScope(t, svc, &service.ProjectScope{ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}})
 }
 
 // startMembershipServerInScope serves svc with scope as the resolved project.
@@ -711,7 +711,7 @@ func TestJoinTenantByDomain_Handler(t *testing.T) {
 // ── CreateTenant / ListMyTenants through the handler ────────────────────
 
 func selfServiceScope(on bool) *service.ProjectScope {
-	return &service.ProjectScope{ProjectID: testProjectID, Tenants: service.ProjectTenantsConfig{SelfService: on}}
+	return &service.ProjectScope{ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}, Tenants: service.ProjectTenantsConfig{SelfService: on}}
 }
 
 func TestCreateTenant_Handler(t *testing.T) {

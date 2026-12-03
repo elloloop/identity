@@ -149,10 +149,6 @@ type ProjectAgeGateConfig struct {
 	RequireDOB bool `json:"require_dob"`
 }
 
-type ProjectEmailDeliveryConfig struct {
-	Disabled bool `json:"disabled"`
-}
-
 // ProjectGuardianConfig may strengthen, but never weaken, the deployment policy.
 type ProjectGuardianConfig struct {
 	// RequireStepUp disallows the deployment-wide passwordless exception.
@@ -453,6 +449,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.Phone.validate(); err != nil {
+		return err
+	}
+	if err := c.EmailDelivery.validate(); err != nil {
 		return err
 	}
 	if err := c.NonHumanIdentities.validate(); err != nil {

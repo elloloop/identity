@@ -185,6 +185,12 @@ type Deps struct {
 	// reports an invitation email as sent.
 	EmailTransport email.Transport
 
+	// SMTPDialer opens the connection to a project's own SMTP server
+	// (email_delivery.source "project"). Nil dials the host directly; a
+	// deployment sets one that refuses addresses the server must not reach,
+	// since a project, not the operator, names that host.
+	SMTPDialer email.Dialer
+
 	// SMSSender delivers outbound SMS for phone verification. If nil, New
 	// constructs a sender from cfg via buildSMSSender — a log-only sender
 	// when GATEWAY_SMS_ENABLED is false, otherwise the configured
@@ -871,7 +877,7 @@ func New(deps Deps) (*Built, error) {
 		repo = middleware.WrapSessionRepository(repo, sessionCache)
 	}
 
-	senders, err := buildOutboundSenders(deps, logger)
+	senders, err := buildOutboundSenders(deps, auditLog, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -1152,6 +1158,9 @@ func New(deps Deps) (*Built, error) {
 			Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
 			Accounts:  defaultAccounts,
 			Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
+			// The default project is the host's own, not a customer's: it
+			// sends through the host's relay.
+			EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		},
 		projectResolver,
 		logger,
@@ -1190,7 +1199,7 @@ type outboundSenders struct {
 // builds the others from the config. The message channel's sender is the one
 // GATEWAY_TEMPLATEMSG_PROVIDER names; no provider builds none, and neither
 // does local_capture, since the service mails those codes itself.
-func buildOutboundSenders(deps Deps, logger *zap.Logger) (outboundSenders, error) {
+func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger) (outboundSenders, error) {
 	out := outboundSenders{
 		mailer: deps.EmailTransport, mailDelivers: deps.EmailTransport != nil,
 		sms: deps.SMSSender, templates: deps.TemplateMessageSender,
@@ -1198,7 +1207,16 @@ func buildOutboundSenders(deps Deps, logger *zap.Logger) (outboundSenders, error
 	if out.mailer == nil {
 		out.mailer, out.mailDelivers = buildEmailTransport(deps.Config, logger)
 	}
-	out.mailer = service.NewProjectMailTransport(observability.WrapMailer(out.mailer), deps.Config.DefaultProjectID, deps.ActiveProjects)
+	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
+		Host:             observability.WrapMailer(out.mailer),
+		HostDelivers:     out.mailDelivers,
+		DefaultProjectID: deps.Config.DefaultProjectID,
+		Projects:         deps.ActiveProjects,
+		Vault:            service.NewProjectSecretVault(deps.ProjectSecretsKey),
+		Dialer:           deps.SMTPDialer,
+		Audit:            auditLog,
+		Logger:           logger,
+	})
 	var err error
 	if out.sms == nil {
 		if out.sms, err = buildSMSSender(deps.Config, logger); err != nil {

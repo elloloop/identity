@@ -1183,7 +1183,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
     { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
-    { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends phone codes from, and the credentials it sends them with.', delivery: true },
+    { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends email and phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
@@ -3372,11 +3372,21 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PHONE_SECTION = 'phone';
   const MESSAGE_CHANNEL = 'message';
   const PHONE_NUMBER_ID_SHAPE = /^[0-9]{1,64}$/;
+  const EMAIL_SECTION = 'email_delivery';
+  const SMTP_PASSWORD = 'email_delivery.smtp.password';
+  const TLS_MODE = Object.freeze({ starttls: 'starttls', implicit: 'implicit' });
+  const SMTP_PORTS = Object.freeze([587, 465, 25, 2525]);
+  const SMTP_IMPLICIT_TLS_PORT = 465;
+  const EMAIL_SOURCE_CHOICES = Object.freeze([
+    { value: SOURCE.none, title: 'Off', text: 'This project sends no email.' },
+    { value: SOURCE.project, title: "This project's own mail server", text: 'Email is sent through an SMTP server this project owns, with its own login.' },
+    { value: SOURCE.hostDefault, title: "The server's mail relay", text: "Email is sent through the relay the server's operator set up for everyone. The operator may reserve this choice for themselves." },
+  ]);
 
   function deliveryFor(projectId) {
     let delivery = state.delivery.get(projectId);
     if (!delivery) {
-      delivery = { status: LOAD.idle, secrets: [], failure: null, notice: null, busy: false, draft: null };
+      delivery = { status: LOAD.idle, secrets: [], failure: null, notice: null, busy: false, draft: null, emailDraft: null };
       state.delivery.set(projectId, delivery);
     }
     return delivery;
@@ -3424,6 +3434,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       await run();
       delivery.notice = { kind: 'ok', problem: { text: done } };
       delivery.draft = null;
+      delivery.emailDraft = null;
     } catch (err) {
       if (err.code === Code.sessionEnded) return;
       delivery.notice = { kind: 'error', problem: deliveryProblem(err) };
@@ -3498,55 +3509,60 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     }, 'Delivery settings saved.');
   }
 
-  function deliveryTokenCard(project, delivery) {
-    const status = secretStatus(delivery, WHATSAPP_TOKEN);
-    const id = uid('token');
+  // One write-only secret: its state, a box to set or replace it, and a way to
+  // clear it. The value is sent once and never kept here.
+  function secretCard(project, delivery, secret) {
+    const status = secretStatus(delivery, secret.name);
+    const id = uid('secret');
     const input = h('input', {
       class: 'input', id, type: 'password', autocomplete: 'new-password', spellcheck: 'false', autocapitalize: 'none',
-      'aria-describedby': id + '-help', placeholder: status.set ? 'Enter a new token to replace it' : 'Paste the access token',
+      'aria-describedby': id + '-help', placeholder: status.set ? 'Enter a new ' + secret.noun + ' to replace it' : secret.placeholder,
     });
     const message = h('div', { hidden: true });
     const set = () => {
-      const value = input.value.trim();
+      const value = secret.spaces ? input.value : input.value.trim();
       if (!value) {
-        showIn(message, 'error', { text: 'Paste the access token first.' });
+        showIn(message, 'error', { text: secret.placeholder + ' first.' });
         return;
       }
-      if (/\s/.test(input.value.trim())) {
-        showIn(message, 'error', { text: 'An access token has no spaces in it.' });
+      if (!secret.spaces && /\s/.test(value)) {
+        showIn(message, 'error', { text: 'A ' + secret.noun + ' has no spaces in it.' });
         return;
       }
       actOnDelivery(project.projectId, async () => {
-        await authed('SetProjectSecret', { projectId: project.projectId, name: WHATSAPP_TOKEN, value: value });
-      }, 'The access token was saved.');
+        await authed('SetProjectSecret', { projectId: project.projectId, name: secret.name, value });
+      }, 'The ' + secret.noun + ' was saved.');
       input.value = '';
     };
     const clear = async () => {
-      const sure = await confirm({
-        title: 'Clear the access token?',
-        text: 'This project can no longer send from its own WhatsApp number until a token is set again.',
-        accept: 'Clear it',
-      });
+      const sure = await confirm({ title: 'Clear the ' + secret.noun + '?', text: secret.clearText, accept: 'Clear it' });
       if (!sure) return;
       actOnDelivery(project.projectId, async () => {
-        await authed('SetProjectSecret', { projectId: project.projectId, name: WHATSAPP_TOKEN, value: '' });
-      }, 'The access token was cleared.');
+        await authed('SetProjectSecret', { projectId: project.projectId, name: secret.name, value: '' });
+      }, 'The ' + secret.noun + ' was cleared.');
     };
     const when = Number(status.setAtMs) ? formatDate(Number(status.setAtMs)) : '';
     return h('section', { class: 'card' },
-      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'WhatsApp access token' }),
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: secret.title }),
         h('p', { text: 'Write-only. Once saved it cannot be read back, here or anywhere else; set a new one to replace it.' }))),
       h('div', { class: 'detail-form card-pad' },
         h('p', null, h('span', { class: 'pill', text: status.set ? 'Set' : 'Not set' }), ' ',
           status.set && when && h('span', { class: 'help', text: 'Last set ' + when + '.' })),
         h('div', { class: 'stack' },
-          h('label', { class: 'field-label', for: id, text: 'Access token' }), input,
-          h('p', { class: 'help', id: id + '-help', text: 'A permanent system-user token with permission to send messages from the number. Changing it needs a recent sign-in.' })),
+          h('label', { class: 'field-label', for: id, text: secret.label }), input,
+          h('p', { class: 'help', id: id + '-help', text: secret.help })),
         message,
         h('div', { class: 'actions' },
-          h('button', { class: 'btn btn-primary', type: 'button', disabled: delivery.busy, click: set }, status.set ? 'Replace token' : 'Save token'),
-          status.set && h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: clear }, 'Clear token'))));
+          h('button', { class: 'btn btn-primary', type: 'button', disabled: delivery.busy, click: set }, (status.set ? 'Replace ' : 'Save ') + secret.noun),
+          status.set && h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: clear }, 'Clear ' + secret.noun))));
   }
+
+  const WHATSAPP_SECRET = {
+    name: WHATSAPP_TOKEN, noun: 'access token', title: 'WhatsApp access token', label: 'Access token',
+    placeholder: 'Paste the access token', spaces: false,
+    help: 'A permanent system-user token with permission to send messages from the number. Changing it needs a recent sign-in.',
+    clearText: 'This project can no longer send from its own WhatsApp number until a token is set again.',
+  };
 
   function deliveryForm(project, record, delivery) {
     const draft = deliveryDraft(record, delivery);
@@ -3599,6 +3615,117 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: () => { delivery.draft = null; renderMain(); } }, 'Discard'))));
   }
 
+  function emailDraftOf(record, delivery) {
+    if (!delivery.emailDraft) {
+      const stored = storedSection(record, EMAIL_SECTION);
+      const smtp = isRecord(stored.smtp) ? stored.smtp : {};
+      delivery.emailDraft = {
+        source: token(stored.source) || SOURCE.none,
+        host: typeof smtp.host === 'string' ? smtp.host : '',
+        port: smtp.port ? String(smtp.port) : String(SMTP_PORTS[0]),
+        username: typeof smtp.username === 'string' ? smtp.username : '',
+        tlsMode: token(smtp.tls_mode) || TLS_MODE.starttls,
+        from: typeof smtp.from === 'string' ? smtp.from : '',
+      };
+    }
+    return delivery.emailDraft;
+  }
+
+  // The email section to write: what the server stores (its disabled switch
+  // included), with the form's answers laid over it. The password is not in
+  // it, and the server keeps the one it holds.
+  function emailSectionFrom(record, draft) {
+    const section = Object.assign({}, storedSection(record, EMAIL_SECTION));
+    section.source = draft.source;
+    const smtp = { host: draft.host.trim(), port: Number(draft.port), tls_mode: draft.tlsMode, from: draft.from.trim() };
+    if (draft.username.trim()) smtp.username = draft.username.trim();
+    section.smtp = smtp;
+    return section;
+  }
+
+  function emailChecks(draft, passwordIsSet) {
+    if (draft.source !== SOURCE.project) return '';
+    if (!draft.host.trim()) return 'Enter the mail server\'s host name, such as smtp.example.com.';
+    if (!SMTP_PORTS.includes(Number(draft.port))) return 'Choose one of the ports ' + SMTP_PORTS.join(', ') + '.';
+    if (draft.tlsMode === TLS_MODE.implicit && Number(draft.port) !== SMTP_IMPLICIT_TLS_PORT) return 'Implicit TLS is for port ' + SMTP_IMPLICIT_TLS_PORT + '.';
+    if (Number(draft.port) === SMTP_IMPLICIT_TLS_PORT && draft.tlsMode !== TLS_MODE.implicit) return 'Port ' + SMTP_IMPLICIT_TLS_PORT + ' is implicit TLS: choose it as the connection security.';
+    if (!draft.from.trim()) return 'Enter the address email is sent from, such as no-reply@example.com.';
+    if (draft.username.trim() && !passwordIsSet) return 'Set the password first: a login needs it.';
+    return '';
+  }
+
+  async function saveEmailDelivery(project, draft) {
+    const record = recordFor(project.projectId);
+    await actOnDelivery(project.projectId, async () => {
+      const answer = await authed('UpdateProjectSettings', {
+        projectId: project.projectId,
+        settingsJson: JSON.stringify({ [EMAIL_SECTION]: emailSectionFrom(record, draft) }),
+        expectedVersion: record.version,
+      });
+      acceptSettings(record, answer);
+    }, 'Email settings saved.');
+  }
+
+  function emailForm(project, record, delivery) {
+    const draft = emailDraftOf(record, delivery);
+    const id = (name) => 'email-' + name;
+    const field = (name, label, control, help) => h('div', { class: 'stack' },
+      h('label', { class: 'field-label', for: id(name), text: label }), control,
+      help && h('p', { class: 'help', id: id(name) + '-help', text: help }));
+    const text = (name, key, placeholder) => h('input', {
+      class: 'input', id: id(name), type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none',
+      placeholder, value: draft[key], 'aria-describedby': id(name) + '-help',
+      input: (event) => { draft[key] = event.target.value; },
+    });
+    const choices = h('fieldset', { class: 'stack' },
+      h('legend', { class: 'field-label', text: 'Send email through' }),
+      EMAIL_SOURCE_CHOICES.map((choice) => h('label', { class: 'check', for: id('source-' + choice.value) },
+        h('input', {
+          id: id('source-' + choice.value), type: 'radio', name: id('source'), value: choice.value, checked: draft.source === choice.value,
+          change: () => { draft.source = choice.value; renderMain(); },
+        }),
+        h('span', null, h('strong', { text: choice.title }), h('br'), h('span', { class: 'help', text: choice.text })))));
+    const port = h('select', { class: 'input', id: id('port'), change: (event) => { draft.port = event.target.value; } },
+      SMTP_PORTS.map((value) => h('option', { value: String(value), text: String(value), selected: String(value) === draft.port })));
+    const security = h('select', { class: 'input', id: id('tls'), change: (event) => { draft.tlsMode = event.target.value; } },
+      h('option', { value: TLS_MODE.starttls, text: 'STARTTLS (ports 587, 25, 2525)', selected: draft.tlsMode === TLS_MODE.starttls }),
+      h('option', { value: TLS_MODE.implicit, text: 'Implicit TLS (port 465)', selected: draft.tlsMode === TLS_MODE.implicit }));
+    const message = h('div', { hidden: true });
+    const passwordIsSet = secretStatus(delivery, SMTP_PASSWORD).set;
+    const submit = (event) => {
+      event.preventDefault();
+      const problem = emailChecks(draft, passwordIsSet);
+      if (problem) {
+        showIn(message, 'error', { text: problem });
+        return;
+      }
+      saveEmailDelivery(project, draft);
+    };
+    return h('form', { class: 'card', method: 'post', novalidate: true, submit },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Email' }),
+        h('p', { text: 'A project shares nothing with the server unless you choose to. With Off, no email is sent: sign-in codes, resets and invitations are refused.' }))),
+      h('div', { class: 'detail-form card-pad' },
+        choices,
+        draft.source === SOURCE.project && field('host', 'Mail server host', text('host', 'host', 'smtp.example.com'),
+          'A public host name, in lower case, with no port or scheme. The server refuses a name that belongs to a private network.'),
+        draft.source === SOURCE.project && field('port', 'Port', port),
+        draft.source === SOURCE.project && field('tls', 'Connection security', security, 'There is no unencrypted option.'),
+        draft.source === SOURCE.project && field('username', 'Login name (optional)', text('username', 'username', 'mailer'),
+          'Blank sends without logging in. A login name needs its password, set below.'),
+        draft.source === SOURCE.project && field('from', 'Send from', text('from', 'from', 'no-reply@example.com')),
+        message,
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn btn-primary', type: 'submit', disabled: delivery.busy }, 'Save'),
+          h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: () => { delivery.emailDraft = null; renderMain(); } }, 'Discard'))));
+  }
+
+  const SMTP_SECRET = {
+    name: SMTP_PASSWORD, noun: 'password', title: 'Mail server password', label: 'Password',
+    placeholder: 'Paste the password', spaces: true,
+    help: 'The password for the login name above. Changing it needs a recent sign-in.',
+    clearText: 'This project can no longer log in to its own mail server until a password is set again.',
+  };
+
   function deliveryPage(project, page) {
     const record = recordFor(project.projectId);
     const delivery = deliveryFor(project.projectId);
@@ -3611,7 +3738,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (record.status !== LOAD.ready || delivery.status !== LOAD.ready) {
       return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading delivery settings.' }), h('div', { class: 'skeleton skeleton-block' })];
     }
-    if (record.editable && !record.editable.includes(PHONE_SECTION)) {
+    const editable = (section) => !record.editable || record.editable.includes(section);
+    if (!editable(PHONE_SECTION) && !editable(EMAIL_SECTION)) {
       return [head, h('section', { class: 'card empty' },
         h('span', { class: 'empty-mark' }, icon('lock')),
         h('h2', { text: 'Managed by the server' }),
@@ -3620,8 +3748,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return [
       head,
       delivery.notice && alertBox(delivery.notice.kind, delivery.notice.problem),
-      deliveryForm(project, record, delivery),
-      deliveryTokenCard(project, delivery),
+      editable(PHONE_SECTION) && deliveryForm(project, record, delivery),
+      editable(PHONE_SECTION) && secretCard(project, delivery, WHATSAPP_SECRET),
+      editable(EMAIL_SECTION) && emailForm(project, record, delivery),
+      editable(EMAIL_SECTION) && secretCard(project, delivery, SMTP_SECRET),
     ];
   }
 

@@ -33,6 +33,7 @@ func (recoveryProject) ResolveByHostname(context.Context, string) (*service.Reso
 	return &service.ResolvedProject{
 		ID:             "project-recovery",
 		StorageScopeID: "tenant",
+		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	}, nil
