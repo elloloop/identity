@@ -2254,10 +2254,7 @@ func (s *AuthService) tenantID(context.Context) string {
 // memory deployments with no control plane), in which case the token
 // simply carries no project claim.
 func (s *AuthService) projectID(ctx context.Context) string {
-	if scope := ProjectScopeFromContext(ctx); scope != nil && scope.ProjectID != "" {
-		return scope.ProjectID
-	}
-	return s.cfg.DefaultProjectID
+	return ProjectIDFromContext(ctx, s.cfg.DefaultProjectID)
 }
 
 // maybeAutoFormTenant auto-forms a company tenant from a newly-created

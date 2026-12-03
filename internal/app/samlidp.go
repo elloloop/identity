@@ -16,7 +16,8 @@ import (
 // guaranteed the required fields are present when enabled, so the only error
 // here is the signing material failing to parse or the cert/key not
 // matching — a fail-closed boot error rather than minting unverifiable
-// assertions later.
+// assertions later. The issuer holds only the host's signing material: each
+// project's identity is resolved per request (service.SAMLIDPIdentities).
 func buildSAMLIssuer(cfg *config.Config, logger *zap.Logger) (samlidp.Issuer, error) {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -28,15 +29,12 @@ func buildSAMLIssuer(cfg *config.Config, logger *zap.Logger) (samlidp.Issuer, er
 	}
 
 	iss, err := samlidp.NewRSAIssuer(samlidp.Options{
-		EntityID: cfg.SAMLEntityID,
-		SSOURL:   cfg.SAMLSSOURL,
-		SLOURL:   cfg.SAMLSLOURL,
-		KeyPEM:   []byte(cfg.SAMLSigningKey),
-		CertPEM:  []byte(cfg.SAMLSigningCert),
+		KeyPEM:  []byte(cfg.SAMLSigningKey),
+		CertPEM: []byte(cfg.SAMLSigningCert),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("saml idp: %w", err)
 	}
-	logger.Info("saml_idp_enabled", zap.String("entity_id", cfg.SAMLEntityID))
+	logger.Info("saml_idp_enabled")
 	return iss, nil
 }

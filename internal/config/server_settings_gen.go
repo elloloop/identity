@@ -1606,19 +1606,11 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "JWT & tokens",
 	},
 	{
-		Name:        "GATEWAY_SAML_ENTITY_ID",
-		Value:       func(c *Config) any { return c.SAMLEntityID },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the IdP entityID published in metadata (metadata URL).",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
 		Name:        "GATEWAY_SAML_IDP_ENABLED",
 		Value:       func(c *Config) any { return c.SAMLIDPEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "turns on the SAML 2.0 IdP surface.",
+		Description: "lets projects serve a SAML 2.0 IdP: the host's capability gate.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -1635,21 +1627,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Required:    true,
 		Description: "is the PEM-encoded RSA private key used to sign assertions.",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
-		Name:        "GATEWAY_SAML_SLO_URL",
-		Value:       func(c *Config) any { return c.SAMLSLOURL },
-		Type:        SettingTypeString,
-		Description: "is the optional single-logout endpoint.",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
-		Name:        "GATEWAY_SAML_SSO_URL",
-		Value:       func(c *Config) any { return c.SAMLSSOURL },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the HTTP-POST/Redirect single sign-on endpoint.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -2357,12 +2334,9 @@ const (
 	EnvRepoDriver                                        = "GATEWAY_REPO_DRIVER"
 	EnvRequireVerifiedAuthDomain                         = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
 	EnvRevocationMode                                    = "GATEWAY_REVOCATION_MODE"
-	EnvSamlEntityId                                      = "GATEWAY_SAML_ENTITY_ID"
 	EnvSamlIdpEnabled                                    = "GATEWAY_SAML_IDP_ENABLED"
 	EnvSamlSigningCert                                   = "GATEWAY_SAML_SIGNING_CERT"
 	EnvSamlSigningKey                                    = "GATEWAY_SAML_SIGNING_KEY"
-	EnvSamlSloUrl                                        = "GATEWAY_SAML_SLO_URL"
-	EnvSamlSsoUrl                                        = "GATEWAY_SAML_SSO_URL"
 	EnvScimBearerToken                                   = "GATEWAY_SCIM_BEARER_TOKEN"
 	EnvScimEnabled                                       = "GATEWAY_SCIM_ENABLED"
 	EnvScimProjectId                                     = "GATEWAY_SCIM_PROJECT_ID"

@@ -1863,20 +1863,11 @@
     "anchor": "jwt-and-tokens"
   },
   {
-    "name": "GATEWAY_SAML_ENTITY_ID",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the IdP entityID published in metadata (metadata URL).",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
     "name": "GATEWAY_SAML_IDP_ENABLED",
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "turns on the SAML 2.0 IdP surface.",
+    "description": "lets projects serve a SAML 2.0 IdP: the host's capability gate.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },
@@ -1895,24 +1886,6 @@
     "default": "",
     "required": true,
     "description": "is the PEM-encoded RSA private key used to sign assertions.",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
-    "name": "GATEWAY_SAML_SLO_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the optional single-logout endpoint.",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
-    "name": "GATEWAY_SAML_SSO_URL",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the HTTP-POST/Redirect single sign-on endpoint.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },

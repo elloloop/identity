@@ -1160,18 +1160,16 @@ type Config struct {
 	PhoneCodeCooldownSeconds int
 
 	// SAML 2.0 Identity Provider. Disabled by default; the server mounts no
-	// SAML surface and holds a no-op issuer. When SAMLIDPEnabled is true the
-	// entityID, SSO URL, and a signing key + certificate are required
-	// (enforced by Validate). SLO URL is optional.
+	// SAML surface and holds a no-op issuer. When SAMLIDPEnabled is true a
+	// signing key + certificate and an HTTPS GATEWAY_JWT_ISSUER origin are
+	// required (enforced by Validate). The signing key is the host's and is
+	// shared; each project's entityID and endpoints are derived from its own
+	// origin, so no project's identity is a server setting.
 
-	// SAMLIDPEnabled turns on the SAML 2.0 IdP surface (default false).
+	// SAMLIDPEnabled lets projects serve a SAML 2.0 IdP (default false): the
+	// host's capability gate. The default project serves whenever it is on;
+	// every other project also turns it on with its saml_idp.enabled.
 	SAMLIDPEnabled bool
-	// SAMLEntityID is the IdP entityID published in metadata (metadata URL).
-	SAMLEntityID string
-	// SAMLSSOURL is the HTTP-POST/Redirect single sign-on endpoint.
-	SAMLSSOURL string
-	// SAMLSLOURL is the optional single-logout endpoint.
-	SAMLSLOURL string
 	// SAMLSigningKey is the PEM-encoded RSA private key used to sign assertions.
 	SAMLSigningKey string
 	// SAMLSigningCert is the PEM-encoded X.509 certificate published in metadata.
@@ -2098,9 +2096,6 @@ func loadFromEnv() *Config {
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
 
 		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
-		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
-		SAMLSSOURL:      envStr("GATEWAY_SAML_SSO_URL", ""),
-		SAMLSLOURL:      envStr("GATEWAY_SAML_SLO_URL", ""),
 		SAMLSigningKey:  envStr("GATEWAY_SAML_SIGNING_KEY", ""),
 		SAMLSigningCert: envStr("GATEWAY_SAML_SIGNING_CERT", ""),
 
@@ -2723,14 +2718,19 @@ func revocationModeFromEnv(key string, def RevocationMode) RevocationMode {
 // Validate before handing it to app.New.
 // The breaking releases that removed an environment variable.
 const (
-	releaseV4 = "v4.0.0"
-	releaseV5 = "v5.0.0"
-	releaseV6 = "v6.0.0"
+	releaseV4  = "v4.0.0"
+	releaseV5  = "v5.0.0"
+	releaseV6  = "v6.0.0"
+	releaseV62 = "v6.2.0"
 )
 
 // envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
 // human's and of everything they do, their sign-in included.
 const envNonHumanIdentitiesEnabled = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
+
+// samlIdentityReplacement is what replaced the server-wide SAML entityID and
+// endpoints: each project's own, derived from its origin.
+const samlIdentityReplacement = "the project setting saml_idp.enabled, which derives each project's entityID and endpoints from its own origin"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -2779,6 +2779,9 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", releaseV6},
 	"GATEWAY_AGENT_MACHINE_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV6},
 	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":        {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_SAML_ENTITY_ID":                        {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SSO_URL":                          {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SLO_URL":                          {samlIdentityReplacement, releaseV62},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -3222,21 +3225,20 @@ func (c *Config) validateAgeGate() error {
 	return nil
 }
 
-// validateSAML enforces the SAML-IdP invariant: enabling the IdP requires
-// an entityID, an SSO URL, and a signing key + certificate. A disabled
-// deployment is unconstrained — the no-op issuer is wired and the fields
-// are ignored. The cryptographic validity of the key/cert pair is checked
-// when the issuer is constructed (samlidp.NewRSAIssuer); here we only fail
-// closed on missing required values so the server never boots an "enabled
-// but unusable" SAML surface.
+// validateSAML enforces the SAML-IdP invariant: enabling the IdP requires a
+// signing key + certificate, and an HTTPS GATEWAY_JWT_ISSUER origin, which
+// is the identity of the default project when it has no auth domain of its
+// own. A disabled deployment is unconstrained — the no-op issuer is wired
+// and the fields are ignored. The cryptographic validity of the key/cert
+// pair is checked when the issuer is constructed (samlidp.NewRSAIssuer);
+// here we only fail closed on missing required values so the server never
+// boots an "enabled but unusable" SAML surface.
 func (c *Config) validateSAML() error {
 	if !c.SAMLIDPEnabled {
 		return nil
 	}
-	if c.SAMLEntityID == "" || c.SAMLSSOURL == "" {
-		return errors.New(
-			"config: GATEWAY_SAML_IDP_ENABLED=true requires GATEWAY_SAML_ENTITY_ID and GATEWAY_SAML_SSO_URL",
-		)
+	if err := c.requireHTTPSIssuerOrigin(EnvSamlIdpEnabled); err != nil {
+		return err
 	}
 	if c.SAMLSigningKey == "" || c.SAMLSigningCert == "" {
 		return errors.New(

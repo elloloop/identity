@@ -44,28 +44,33 @@ const (
 
 // RSAIssuer is the real SAML 2.0 IdP: it signs assertions with an RSA key
 // and advertises the matching certificate in its metadata. It is
-// constructed once at boot from the configured key/cert and entityID and is
-// safe for concurrent use (it holds only immutable signing material).
+// constructed once at boot from the configured key/cert and is safe for
+// concurrent use (it holds only immutable signing material). It holds no
+// identity: every call names the Identity it acts for.
 type RSAIssuer struct {
-	entityID string // IdP entityID (also its metadata URL by convention)
-	ssoURL   string // IdP SSO endpoint (HTTP-POST + HTTP-Redirect)
-	sloURL   string // IdP SLO endpoint (optional; empty omits SLO metadata)
-
 	key     *rsa.PrivateKey
 	certDER []byte // raw signing certificate (DER)
 }
 
 var _ Issuer = (*RSAIssuer)(nil)
 
-// Options configures an RSAIssuer. EntityID and SSOURL are required;
-// SLOURL is optional. KeyPEM/CertPEM are the PEM-encoded RSA private key
-// and X.509 certificate.
+// Options configures an RSAIssuer. KeyPEM/CertPEM are the PEM-encoded RSA
+// private key and X.509 certificate.
 type Options struct {
-	EntityID string
-	SSOURL   string
-	SLOURL   string
-	KeyPEM   []byte
-	CertPEM  []byte
+	KeyPEM  []byte
+	CertPEM []byte
+}
+
+// validate refuses an Identity an SP could not be configured from: the
+// entityID and the SSO endpoint are required, the SLO endpoint is optional.
+func (id Identity) validate() error {
+	if strings.TrimSpace(id.EntityID) == "" {
+		return errors.New("samlidp: EntityID is required")
+	}
+	if strings.TrimSpace(id.SSOURL) == "" {
+		return errors.New("samlidp: SSOURL is required")
+	}
+	return nil
 }
 
 // NewRSAIssuer builds an RSAIssuer from PEM key/cert material. It validates
@@ -73,12 +78,6 @@ type Options struct {
 // misconfigured deployment fails closed at boot rather than minting
 // assertions an SP cannot verify.
 func NewRSAIssuer(opts Options) (*RSAIssuer, error) {
-	if strings.TrimSpace(opts.EntityID) == "" {
-		return nil, errors.New("samlidp: EntityID is required")
-	}
-	if strings.TrimSpace(opts.SSOURL) == "" {
-		return nil, errors.New("samlidp: SSOURL is required")
-	}
 	key, err := parseRSAPrivateKey(opts.KeyPEM)
 	if err != nil {
 		return nil, err
@@ -94,13 +93,7 @@ func NewRSAIssuer(opts Options) (*RSAIssuer, error) {
 	if certPub.N.Cmp(key.N) != 0 || certPub.E != key.E {
 		return nil, errors.New("samlidp: certificate does not match private key")
 	}
-	return &RSAIssuer{
-		entityID: opts.EntityID,
-		ssoURL:   opts.SSOURL,
-		sloURL:   opts.SLOURL,
-		key:      key,
-		certDER:  cert.Raw,
-	}, nil
+	return &RSAIssuer{key: key, certDER: cert.Raw}, nil
 }
 
 func parseRSAPrivateKey(pemBytes []byte) (*rsa.PrivateKey, error) {
@@ -139,9 +132,6 @@ func (i *RSAIssuer) Name() string { return ProviderRSA }
 
 // Enabled implements Issuer.
 func (i *RSAIssuer) Enabled() bool { return true }
-
-// EntityID implements MetadataProvider.
-func (i *RSAIssuer) EntityID() string { return i.entityID }
 
 // certBase64 returns the bare base64 DER certificate (no PEM armor), the
 // form embedded in <ds:X509Certificate> and <md:KeyDescriptor>.

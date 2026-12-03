@@ -46,9 +46,6 @@ func (c *Config) publicAddresses() []publicAddress {
 	add("GATEWAY_COOKIE_DOMAIN", c.CookieDomain)
 	add("GATEWAY_ALLOWED_ORIGINS", strings.Split(c.AllowedOrigins, ",")...)
 	add("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", strings.Split(c.OAuthAllowedReturnURLs, ",")...)
-	add("GATEWAY_SAML_ENTITY_ID", c.SAMLEntityID)
-	add("GATEWAY_SAML_SSO_URL", c.SAMLSSOURL)
-	add("GATEWAY_SAML_SLO_URL", c.SAMLSLOURL)
 	return out
 }
 

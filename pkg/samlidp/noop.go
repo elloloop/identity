@@ -18,11 +18,8 @@ func (NoopIssuer) Name() string { return ProviderNoop }
 // Enabled implements Issuer; the no-op IdP is never enabled.
 func (NoopIssuer) Enabled() bool { return false }
 
-// EntityID implements MetadataProvider; the disabled IdP has no entityID.
-func (NoopIssuer) EntityID() string { return "" }
-
 // Metadata implements MetadataProvider; it returns ErrDisabled.
-func (NoopIssuer) Metadata() ([]byte, error) { return nil, ErrDisabled }
+func (NoopIssuer) Metadata(Identity) ([]byte, error) { return nil, ErrDisabled }
 
 // ParseAuthnRequest implements AssertionIssuer; it returns ErrDisabled.
 func (NoopIssuer) ParseAuthnRequest([]byte, string) (AuthnRequestInfo, error) {
@@ -30,6 +27,6 @@ func (NoopIssuer) ParseAuthnRequest([]byte, string) (AuthnRequestInfo, error) {
 }
 
 // Issue implements AssertionIssuer; it returns ErrDisabled.
-func (NoopIssuer) Issue(context.Context, ServiceProvider, Subject, AuthnRequestInfo) (Response, error) {
+func (NoopIssuer) Issue(context.Context, Identity, ServiceProvider, Subject, AuthnRequestInfo) (Response, error) {
 	return Response{}, ErrDisabled
 }

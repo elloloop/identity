@@ -15,6 +15,10 @@
 // construction (GATEWAY_SAML_*). Assertions are signed with RSA-SHA256 and
 // SHA-256 digests per the SAML 2.0 / xmldsig-core profiles that modern SPs
 // (Okta, Azure AD, Google Workspace) accept.
+//
+// The signing material is the host's and is shared; the IdP identity is not:
+// each metadata document and assertion names the Identity of the project it
+// is issued for, so one project's entityID never appears in another's.
 package samlidp
 
 import (
@@ -48,6 +52,40 @@ var ErrInvalidAuthnRequest = errors.New("samlidp: invalid AuthnRequest")
 // surface resolves the SP connection from its store before calling Issue;
 // this guards a mismatch.
 var ErrUnknownServiceProvider = errors.New("samlidp: unknown service provider")
+
+// The paths an IdP serves its SAML endpoints on, relative to its origin.
+const (
+	// MetadataPath serves the IdP's EntityDescriptor.
+	MetadataPath = "/saml/metadata"
+	// SSOPath is the single sign-on endpoint.
+	SSOPath = "/saml/sso"
+	// SLOPath is the single logout endpoint.
+	SLOPath = "/saml/slo"
+)
+
+// IdentityAt returns the Identity of the IdP served on origin, a scheme and
+// host with no path ("https://auth.example.test"). The entityID is the
+// metadata URL, by convention.
+func IdentityAt(origin string) Identity {
+	return Identity{
+		EntityID: origin + MetadataPath,
+		SSOURL:   origin + SSOPath,
+		SLOURL:   origin + SLOPath,
+	}
+}
+
+// Identity is how one project's IdP presents itself: the entityID an SP
+// trusts, and the endpoints it is sent to. A project's Identity is derived
+// from the origin it serves on, never taken as free text, so one project
+// cannot publish another's.
+type Identity struct {
+	// EntityID is the IdP's SAML entityID (its metadata URL by convention).
+	EntityID string
+	// SSOURL is the IdP's single sign-on endpoint.
+	SSOURL string
+	// SLOURL is the IdP's single logout endpoint.
+	SLOURL string
+}
 
 // ServiceProvider is the relying-party configuration the IdP needs to mint
 // an assertion: who the SP is (EntityID), where the signed Response is
@@ -115,12 +153,9 @@ type Response struct {
 // MetadataProvider exposes the IdP's SAML metadata so an SP can be
 // configured to trust this IdP.
 type MetadataProvider interface {
-	// EntityID returns the IdP's SAML entityID (its metadata URL by
-	// convention).
-	EntityID() string
-	// Metadata returns the IdP EntityDescriptor XML advertising the SSO
-	// endpoint(s) and the signing certificate.
-	Metadata() ([]byte, error)
+	// Metadata returns the EntityDescriptor XML of the IdP identified by id,
+	// advertising the signing certificate.
+	Metadata(id Identity) ([]byte, error)
 }
 
 // AssertionIssuer mints signed SAML Responses.
@@ -129,10 +164,10 @@ type AssertionIssuer interface {
 	// base64/inflate-decoded XML bytes) and returns its echoed subset.
 	// relayState is the transport-level RelayState to carry through.
 	ParseAuthnRequest(raw []byte, relayState string) (AuthnRequestInfo, error)
-	// Issue mints a signed SAML Response asserting subject for sp, echoing
-	// req. It returns ErrUnknownServiceProvider when req.Issuer disagrees
-	// with sp.EntityID.
-	Issue(ctx context.Context, sp ServiceProvider, subject Subject, req AuthnRequestInfo) (Response, error)
+	// Issue mints a signed SAML Response, issued by the IdP identified by
+	// id, asserting subject for sp, echoing req. It returns
+	// ErrUnknownServiceProvider when req.Issuer disagrees with sp.EntityID.
+	Issue(ctx context.Context, id Identity, sp ServiceProvider, subject Subject, req AuthnRequestInfo) (Response, error)
 }
 
 // Issuer is the single capability the server holds: an IdP that both

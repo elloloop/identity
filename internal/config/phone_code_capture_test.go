@@ -73,9 +73,6 @@ func TestValidatePhoneCodeCapture_RefusesADeploymentThatIsNotLocal(t *testing.T)
 		{"GATEWAY_ALLOWED_ORIGINS", func(c *Config) { c.AllowedOrigins = "https://*.previews.example.app" }},
 		{"GATEWAY_ALLOWED_ORIGINS", func(c *Config) { c.AllowedOrigins = "http://0.0.0.0:3000" }},
 		{"GATEWAY_OAUTH_ALLOWED_RETURN_URLS", func(c *Config) { c.OAuthAllowedReturnURLs = "https://app.example.com/" }},
-		{"GATEWAY_SAML_ENTITY_ID", func(c *Config) { c.SAMLEntityID = "https://idp.example.com/metadata" }},
-		{"GATEWAY_SAML_SSO_URL", func(c *Config) { c.SAMLSSOURL = "https://idp.example.com/sso" }},
-		{"GATEWAY_SAML_SLO_URL", func(c *Config) { c.SAMLSLOURL = "https://idp.example.com/slo" }},
 	}
 	for _, channel := range []struct {
 		name   string

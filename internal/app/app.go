@@ -1065,12 +1065,13 @@ func New(deps Deps) (*Built, error) {
 
 	// SAML 2.0 IdP surface (#255). Mounted only when GATEWAY_SAML_IDP_ENABLED
 	// is set with valid signing material; a disabled deployment registers no
-	// routes, so /saml/* returns 404 (unchanged behavior).
+	// routes, so /saml/* returns 404 (unchanged behavior). Each project then
+	// serves its own identity, and only once it turned SAML on.
 	samlIssuer, err := buildSAMLIssuer(deps.Config, logger)
 	if err != nil {
 		return nil, fmt.Errorf("saml issuer: %w", err)
 	}
-	(&samlHandler{issuer: samlIssuer, logger: logger}).register(mux)
+	(&samlHandler{issuer: samlIssuer, identities: service.NewSAMLIDPIdentities(deps.Config), logger: logger}).register(mux)
 
 	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
 	if err != nil {
