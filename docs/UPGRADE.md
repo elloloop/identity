@@ -39,10 +39,25 @@ project created before this release's first boot) sets
 `idv.required_source` to `host_default` on every existing project that has
 not chosen a source and does not require verification itself, and writes a
 `project_config_updated` audit event for each. Those projects stay held to
-the server's requirement. A project created after the upgrade, other than the
-default project, starts with no requirement until its own settings, or the
-operator, say otherwise. A deployment with `GATEWAY_IDV_REQUIRED` unset or
-`false` changes nothing.
+the server's requirement. A deployment with `GATEWAY_IDV_REQUIRED` unset or
+`false` changes nothing at the upgrade.
+
+After the upgrade:
+
+- A new project, other than the default project, starts with no requirement,
+  as with `required_source: none`, until its own settings or the operator say
+  otherwise.
+- Turning `GATEWAY_IDV_REQUIRED` on later, or off, changes only the default
+  project (unless its own `idv` settings say otherwise) and the projects whose
+  `idv.required_source` is `host_default`. The adoption step does not run
+  again. With the flag on, the server logs `idv_required_is_a_host_default`
+  at boot to say so.
+- During a rolling deploy, a replica still on the old version creates
+  projects without an `idv` section. A project it creates after a new
+  replica's adoption step has run gets no requirement, even with
+  `GATEWAY_IDV_REQUIRED=true`. Once the rollout finishes, check the projects
+  created during it, and set `idv.required` or `idv.required_source` on
+  those that need it.
 
 To keep requiring verification on projects you create later, set
 `idv.required` on them, or assign them `idv.required_source: host_default`.

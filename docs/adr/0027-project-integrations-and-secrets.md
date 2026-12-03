@@ -110,8 +110,11 @@ The server's environment configured the default project before projects had
 settings of their own. So in the default project, and only there, a source
 setting the project uses and never chose a source for resolves to
 `host_default`, whatever its stored config holds, an empty one included. One
-function (`sourceForProject`) decides this for every setting that has a
-source. It does not depend on the upgrade's adoption having run.
+function (`sourceForProject`) decides this, and the identity-verification
+requirement resolves its source through it, without depending on the
+upgrade's adoption having run. The WhatsApp sender does not resolve its source
+through it yet: there an unset source is `none` in the default project too,
+unless the adoption recorded `host_default`.
 
 ### Upgrading
 
