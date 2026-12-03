@@ -644,8 +644,8 @@ https://app.example.com/invitations/accept/?token=…`}</code></pre>
     </li>
     <li>
       <strong>Shape checked when the setting is saved.</strong> URLs must be
-      absolute <code>https://</code> with no embedded credentials; an SMTP host
-      must be a bare host name on port 25, 465, 587 or 2525.
+      absolute <code>https://</code> with no embedded credentials and a valid
+      port.
     </li>
   </ul>
   <p>
@@ -655,8 +655,7 @@ https://app.example.com/invitations/accept/?token=…`}</code></pre>
   </p>
   <p>
     <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> (default empty) is for a
-    self-hosted setup whose projects legitimately use an internal provider or
-    mail relay: a comma-separated list of CIDRs the guard permits despite
+    self-hosted setup whose projects legitimately use an internal provider: a comma-separated list of CIDRs the guard permits despite
     being private, such as <code>10.20.0.0/16</code>. Name the narrowest ranges
     that cover the service. Each entry must be a network with no host bits set
     and narrower than <code>/0</code>; a malformed list stops the server at

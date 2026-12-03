@@ -33,8 +33,8 @@ repeats the rejected URL in its error.
 ### Go API
 
 `pkg/netguard` is new: `Policy` (`NewPolicy`, `Check`), the `Dialer` it builds
-(`DialContext`, `DialSMTP`), `NewHTTPClient`, and the validators `ParseCIDRs`,
-`ValidateHTTPSURL`, `ValidateHost` and `ValidatePort`. `config.Config` gains
+(`DialContext`), `NewHTTPClient`, and the validators `ParseCIDRs` and
+`ValidateHTTPSURL`. `config.Config` gains
 `OutboundAllowCIDRs` and `OutboundPolicy`.
 
 ## Next — v6.1.1: OpenID Connect provider hardening (migration `0086_add_oidc_authorization_requester`, schema 86; SQLite `0042`; additive; no API or configuration change; **behaviour changes for a deployment with `GATEWAY_OIDC_PROVIDER_ENABLED`**; `OIDCProviderRepository.CreateOIDCAuthorization`, `OIDCProviderService.ConfirmEndSession` and `jwt.VerifyOIDCLogoutTicket` change shape (Go API))

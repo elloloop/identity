@@ -2,14 +2,12 @@ package netguard
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -213,68 +211,6 @@ func TestDialContextAllowRangeForSelfHosted(t *testing.T) {
 	}
 	if _, err := d.DialContext(context.Background(), "tcp", "127.0.0.1:587"); !errors.Is(err, ErrBlocked) {
 		t.Fatalf("loopback with only 10.20.0.0/16 allowed: %v, want ErrBlocked", err)
-	}
-}
-
-func TestDialSMTPRefusesUnlistedPortBeforeResolving(t *testing.T) {
-	rec := &recordingDial{}
-	r := &scriptedResolver{script: map[string][][]string{"smtp.example.com": {{"93.184.216.34"}}}}
-	d := newTestDialer(nil, r, rec.dial)
-	for _, port := range []int{22, 80, 3306, 0, 65536} {
-		if _, err := d.DialSMTP(context.Background(), "smtp.example.com", port, nil); err == nil {
-			t.Fatalf("DialSMTP accepted port %d", port)
-		}
-	}
-	if got := rec.addresses(); len(got) != 0 || len(r.calls) != 0 {
-		t.Fatalf("a refused port still resolved or dialed: dials=%v lookups=%v", got, r.calls)
-	}
-}
-
-func TestDialSMTPRefusesPrivateHost(t *testing.T) {
-	rec := &recordingDial{}
-	d := newTestDialer(nil, &scriptedResolver{}, rec.dial)
-	if _, err := d.DialSMTP(context.Background(), "10.0.0.25", 25, nil); !errors.Is(err, ErrBlocked) {
-		t.Fatalf("DialSMTP = %v, want ErrBlocked", err)
-	}
-}
-
-func TestDialSMTPPlainAndImplicitTLS(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Close() }()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			_ = c.Close()
-		}
-	}()
-
-	// The name resolves to a public address, so the guard permits it; the
-	// connection function then reaches the local listener instead of the network.
-	toListener := func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, ln.Addr().String())
-	}
-	r := &scriptedResolver{script: map[string][][]string{"smtp.example.com": {{"93.184.216.34"}}}}
-	d := newTestDialer(nil, r, toListener)
-
-	conn, err := d.DialSMTP(context.Background(), "smtp.example.com", 587, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, isTLS := conn.(*tls.Conn); isTLS {
-		t.Fatal("a nil tls.Config returned a TLS connection")
-	}
-	_ = conn.Close()
-
-	// The listener hangs up without speaking TLS, so an implicit-TLS dial must fail the handshake.
-	_, err = d.DialSMTP(context.Background(), "smtp.example.com", 465, &tls.Config{ServerName: "smtp.example.com", MinVersion: tls.VersionTLS12})
-	if err == nil || !strings.Contains(err.Error(), "tls handshake") {
-		t.Fatalf("DialSMTP over a non-TLS server = %v, want a handshake error", err)
 	}
 }
 

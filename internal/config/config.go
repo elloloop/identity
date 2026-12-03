@@ -1835,8 +1835,8 @@ type Config struct {
 	// By default every such connection is refused unless it reaches a public
 	// address, so a project owner cannot point the server at loopback, the
 	// private network or a cloud metadata service. Set this only for a
-	// self-hosted setup whose projects legitimately use an internal provider
-	// or mail relay, and name the narrowest ranges that cover it. Each entry
+	// self-hosted setup whose projects legitimately use an internal provider,
+	// and name the narrowest ranges that cover it. Each entry
 	// is a CIDR with no host bits set; /0 is refused. Driven by
 	// GATEWAY_OUTBOUND_ALLOW_CIDRS (default empty).
 	OutboundAllowCIDRs string
