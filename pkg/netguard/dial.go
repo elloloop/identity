@@ -17,7 +17,9 @@ const (
 	idleConnsPerHost    = 2
 )
 
-type resolver interface {
+// Resolver looks a name up for a Dialer. net.DefaultResolver is the one a
+// Dialer starts with; WithResolver gives it another, such as a test's.
+type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
@@ -27,7 +29,7 @@ type dialFunc func(ctx context.Context, network, address string) (net.Conn, erro
 // whose resolved address the Policy does not permit.
 type Dialer struct {
 	policy   *Policy
-	resolver resolver
+	resolver Resolver
 	dial     dialFunc
 }
 
@@ -39,6 +41,14 @@ func (p *Policy) NewDialer(timeout time.Duration) *Dialer {
 		resolver: net.DefaultResolver,
 		dial:     (&net.Dialer{Timeout: timeout}).DialContext,
 	}
+}
+
+// WithResolver returns a copy of d that looks names up with r. Every address
+// r answers with is still checked against the policy.
+func (d *Dialer) WithResolver(r Resolver) *Dialer {
+	next := *d
+	next.resolver = r
+	return &next
 }
 
 // DialContext resolves address itself, checks every address the name
@@ -74,6 +84,15 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 		}
 	}
 	return nil, dialErr
+}
+
+// CheckHost resolves host and checks every address it answers with, as a
+// dial would, without connecting. It is the early refusal for a project that
+// writes an address the guard would refuse; it does not replace the check at
+// dial time, since what the name resolves to can change after it is written.
+func (d *Dialer) CheckHost(ctx context.Context, host string) error {
+	_, err := d.resolve(ctx, "tcp", host)
+	return err
 }
 
 func (d *Dialer) resolve(ctx context.Context, network, host string) ([]netip.Addr, error) {
@@ -137,11 +156,17 @@ func (d *Dialer) DialSMTP(ctx context.Context, host string, port int, tlsConfig 
 // the failure it is, so a project's server cannot bounce the request to an
 // address of its choosing.
 func (p *Policy) NewHTTPClient(timeout time.Duration) *http.Client {
+	return p.NewDialer(timeout).HTTPClient(timeout)
+}
+
+// HTTPClient returns an HTTP client, as NewHTTPClient describes, whose every
+// connection goes through d.
+func (d *Dialer) HTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
 			Proxy:               nil,
-			DialContext:         p.NewDialer(timeout).DialContext,
+			DialContext:         d.DialContext,
 			ForceAttemptHTTP2:   true,
 			TLSHandshakeTimeout: tlsHandshakeTimeout,
 			MaxIdleConnsPerHost: idleConnsPerHost,
