@@ -178,9 +178,9 @@ default), `project` or `host_default`, the same switch as above.
   transport's own address (`GATEWAY_SMTP_FROM`).
 - With `host_default`, the server values fill only the fields the project
   leaves empty. A product's `branding` block follows its project's source and
-  cannot set one. The default project (`GATEWAY_DEFAULT_PROJECT_ID`) is the
-  host's own: it takes the server values unless it chose another source, even
-  with no stored config. A deployment with no project resolved keeps the
+  cannot set one. The default project (`GATEWAY_DEFAULT_PROJECT_ID`), the
+  developer project and the staff project are the host's own: they take the
+  server values unless they chose another source, even with no stored config. A deployment with no project resolved keeps the
   server values as before.
 - `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
   project owners choose `host_default` themselves in the console.
@@ -209,8 +209,8 @@ default), `project` or `host_default`, the same switch as above.
   stays operator-only: where emailed tokens go is not an owner's setting.
 
 For an existing deployment: a one-time step of its own, recorded as
-`host_default_sources_branding` (so a database that already ran the WhatsApp
-step still runs it), sets `branding.source` to
+`host_default_sources.branding` (so a database that already ran the steps
+before it still runs it, with a cutoff of its own), sets `branding.source` to
 `host_default` on every existing project **only if** the host has any of the
 values above configured, so those projects look as they did. It writes a
 `project_config_updated` audit event for each project it changes. Projects
