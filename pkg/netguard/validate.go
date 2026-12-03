@@ -10,8 +10,15 @@ import (
 	"strings"
 )
 
+// SMTPPorts are the ports a project-supplied SMTP host may use: the SMTP
+// relay, implicit-TLS submission, STARTTLS submission, and the alternative
+// submission port some providers offer where 25 is blocked.
+var SMTPPorts = []int{25, 465, 587, 2525}
+
 const (
 	maxPort        = 65535
+	maxHostLen     = 253
+	maxLabelLen    = 63
 	listSeparators = ", \t\r\n"
 )
 
@@ -118,4 +125,62 @@ func checkPortNumber(port, field string) error {
 		return fmt.Errorf("%s has an invalid port %q", field, port)
 	}
 	return nil
+}
+
+// ValidateHost checks that host is a bare host name or IP literal, as a
+// project supplies for an SMTP server: no scheme, path, port, credentials or
+// spaces. field names the setting in the error.
+func ValidateHost(host, field string) error {
+	if host == "" {
+		return fmt.Errorf("%s is required", field)
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return nil
+	}
+	if strings.ContainsAny(host, "/:@ \t\r\n?#[]") {
+		return fmt.Errorf("%s %q must be a bare host name, without a scheme, port, path or credentials", field, host)
+	}
+	if len(host) > maxHostLen {
+		return fmt.Errorf("%s is longer than %d characters", field, maxHostLen)
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(host, "."), ".") {
+		if !validLabel(label) {
+			return fmt.Errorf("%s %q is not a valid host name", field, host)
+		}
+	}
+	return nil
+}
+
+// ValidatePort checks that port is one of allowed. field names the setting in
+// the error. An empty allowed list accepts any valid port.
+func ValidatePort(port int, allowed []int, field string) error {
+	if port < 1 || port > maxPort {
+		return fmt.Errorf("%s %d is not a valid port", field, port)
+	}
+	if len(allowed) > 0 && !slices.Contains(allowed, port) {
+		return fmt.Errorf("%s %d is not allowed; use one of %s", field, port, joinPorts(allowed))
+	}
+	return nil
+}
+
+func validLabel(label string) bool {
+	if label == "" || len(label) > maxLabelLen || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := range len(label) {
+		c := label[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func joinPorts(ports []int) string {
+	parts := make([]string, len(ports))
+	for i, p := range ports {
+		parts[i] = strconv.Itoa(p)
+	}
+	return strings.Join(parts, ", ")
 }

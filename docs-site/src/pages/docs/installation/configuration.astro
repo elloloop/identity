@@ -430,17 +430,19 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     less is refused when the config is written. <code>port</code> is 25, 465,
     587 or 2525; <code>tls_mode</code> is <code>starttls</code> (the default)
     or <code>implicit</code>, which is for 465, and there is no unencrypted
-    mode. A host name that plainly belongs to a private network
-    (<code>localhost</code>, <code>.internal</code>, <code>.local</code>) or
-    an IP address that is not public is refused. The connection goes through
-    <code>email.Dialer</code> (<code>app.Deps.SMTPDialer</code>), which must
-    refuse addresses the server must not reach. Until a deployment sets one, a
-    project's own server is refused: a config that selects or changes it fails
-    with <code>invalid_argument</code>, a send from it is refused, and nothing
-    dials the host directly, so only <code>host_default</code> sends. A refused
-    send is audited as <code>project_delivery_refused</code> with the reason
+    mode. The host must be a bare host name or IP address, with no scheme,
+    port, path or credentials. The connection to it goes through the outbound
+    guard described under
+    <a href="#project-supplied-hosts">outbound guard for project-supplied hosts</a>: the name is
+    resolved as the connection is made, and an address on a private network is
+    refused unless <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> allows it. The
+    server's own relay (<code>GATEWAY_SMTP_*</code>) is the operator's and is
+    not guarded. A refused send is audited as
+    <code>project_delivery_refused</code> with the reason
     <code>source_none</code>, <code>host_default_unavailable</code>,
-    <code>project_secret_unavailable</code> or <code>smtp_unguarded</code>.
+    <code>project_secret_unavailable</code> or <code>smtp_unguarded</code>
+    (the last only for an embedder that built the transport with no dialer,
+    which then sends nothing from a project's own server).
   </p>
 
   <h2>Password reset &amp; signup toggles</h2>
@@ -727,17 +729,19 @@ https://app.example.com/invitations/accept/?token=…`}</code></pre>
     <li>
       <strong>Shape checked when the setting is saved.</strong> URLs must be
       absolute <code>https://</code> with no embedded credentials and a valid
-      port.
+      port; a project's SMTP host must be a bare host name on port 25, 465, 587
+      or 2525.
     </li>
   </ul>
   <p>
     Endpoints you configure yourself in the environment, such as
-    <code>GATEWAY_OAUTH_OIDC_ISSUER</code> or the SMTP and webhook settings, are
+    <code>GATEWAY_OAUTH_OIDC_ISSUER</code> or the server's own SMTP relay and webhook settings, are
     the operator's own and are not subject to this guard.
   </p>
   <p>
     <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> (default empty) is for a
-    self-hosted setup whose projects legitimately use an internal provider: a
+    self-hosted setup whose projects legitimately use an internal provider or
+    mail relay: a
     list of CIDRs, separated by commas or whitespace, that the guard permits
     despite being private, such as <code>10.20.0.0/16</code>. Name the
     narrowest ranges that cover the service. Each entry must be a network with

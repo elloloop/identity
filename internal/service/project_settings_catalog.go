@@ -444,7 +444,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
 		},
 		"email_delivery.smtp.host": {
-			description: "The DNS name or public IP address of the project's own SMTP server, at most " + strconv.Itoa(maxSMTPHostLen) + " bytes, in lower case with no scheme, port or path. A name that plainly belongs to a private network is refused, and the server checks the address it resolves to when it connects. Read with source project, which needs it.",
+			description: "The DNS name or IP address of the project's own SMTP server, with no scheme, port, path or credentials. The server resolves it when it connects and refuses an address on a private network (loopback, link-local, metadata) unless the operator allows the range with GATEWAY_OUTBOUND_ALLOW_CIDRS. Read with source project, which needs it.",
 		},
 		"email_delivery.smtp.port": {
 			description: "The port of the project's own SMTP server: 25, 465 (implicit TLS), 587 or 2525. Read with source project, which needs it.",

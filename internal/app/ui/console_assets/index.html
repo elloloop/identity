@@ -3707,7 +3707,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('div', { class: 'detail-form card-pad' },
         choices,
         draft.source === SOURCE.project && field('host', 'Mail server host', text('host', 'host', 'smtp.example.com'),
-          'A public host name, in lower case, with no port or scheme. The server refuses a name that belongs to a private network.'),
+          'A host name or address with no port or scheme. The server refuses a connection to a private network unless the operator allows it.'),
         draft.source === SOURCE.project && field('port', 'Port', port),
         draft.source === SOURCE.project && field('tls', 'Connection security', security, 'There is no unencrypted option.'),
         draft.source === SOURCE.project && field('username', 'Login name (optional)', text('username', 'username', 'mailer'),

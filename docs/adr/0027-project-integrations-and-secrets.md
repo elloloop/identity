@@ -161,7 +161,10 @@ settings before it, and reaches every project created before that boot.
   to 25, 465, 587 and 2525. The env-configured default project has no stored
   config, and is the host's own, so it sends through the host's relay.
 - A host a project names is untrusted. The connection to it goes through
-  `email.Dialer`, so the shared outbound address guard is wired in at one
-  point. Without a dialer a project's own server is refused, when a config
-  selects or changes it and again at every send, and never dialed directly;
-  the config check on the host only refuses names that are plainly private.
+  `email.Dialer`, which the app fills with the shared outbound address guard
+  (`pkg/netguard`, `DialSMTP`): it resolves the name as it connects and
+  refuses a private address unless the operator allowed the range. The config
+  check holds the host and port to the shapes the guard dials and never
+  resolves a name, since only the dial sees the address that answers. A
+  transport built with no dialer refuses a project's own server at send time
+  and never dials directly.

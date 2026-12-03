@@ -252,16 +252,17 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		return ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: smtp}
 	}
 	valid := map[string]ProjectEmailDeliveryConfig{
-		"nothing":               {},
-		"none":                  {Source: IntegrationSourceNone},
-		"host default":          {Source: IntegrationSourceHostDefault},
-		"complete":              own(func(*ProjectSMTPConfig) {}),
-		"implicit tls":          own(func(s *ProjectSMTPConfig) { s.Port, s.TLSMode = 465, SMTPTLSModeImplicit }),
-		"no login":              own(func(s *ProjectSMTPConfig) { s.Username, s.PasswordEnc = "", "" }),
-		"alternative port":      own(func(s *ProjectSMTPConfig) { s.Port = 2525 }),
-		"public address":        own(func(s *ProjectSMTPConfig) { s.Host = "203.0.113.10" }),
-		"kept while switched":   {Source: IntegrationSourceNone, SMTP: ProjectSMTPConfig{Host: "smtp.example.com"}},
-		"disabled with a relay": {Disabled: true, Source: IntegrationSourceHostDefault},
+		"nothing":                          {},
+		"none":                             {Source: IntegrationSourceNone},
+		"host default":                     {Source: IntegrationSourceHostDefault},
+		"complete":                         own(func(*ProjectSMTPConfig) {}),
+		"implicit tls":                     own(func(s *ProjectSMTPConfig) { s.Port, s.TLSMode = 465, SMTPTLSModeImplicit }),
+		"no login":                         own(func(s *ProjectSMTPConfig) { s.Username, s.PasswordEnc = "", "" }),
+		"alternative port":                 own(func(s *ProjectSMTPConfig) { s.Port = 2525 }),
+		"public address":                   own(func(s *ProjectSMTPConfig) { s.Host = "203.0.113.10" }),
+		"an address for the dial to judge": own(func(s *ProjectSMTPConfig) { s.Host = "10.0.0.5" }),
+		"kept while switched":              {Source: IntegrationSourceNone, SMTP: ProjectSMTPConfig{Host: "smtp.example.com"}},
+		"disabled with a relay":            {Disabled: true, Source: IntegrationSourceHostDefault},
 	}
 	for name, cfg := range valid {
 		t.Run("valid "+name, func(t *testing.T) { require.NoError(t, cfg.validate()) })
@@ -281,16 +282,6 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		"host with a port":        own(func(s *ProjectSMTPConfig) { s.Host = "smtp.example.com:25" }),
 		"host with a scheme":      own(func(s *ProjectSMTPConfig) { s.Host = "smtp://smtp.example.com" }),
 		"host with credentials":   own(func(s *ProjectSMTPConfig) { s.Host = "user@smtp.example.com" }),
-		"host in upper case":      own(func(s *ProjectSMTPConfig) { s.Host = "SMTP.example.com" }),
-		"localhost":               own(func(s *ProjectSMTPConfig) { s.Host = "localhost" }),
-		"single label":            own(func(s *ProjectSMTPConfig) { s.Host = "mailserver" }),
-		"internal suffix":         own(func(s *ProjectSMTPConfig) { s.Host = "smtp.corp.internal" }),
-		"local suffix":            own(func(s *ProjectSMTPConfig) { s.Host = "printer.local" }),
-		"loopback address":        own(func(s *ProjectSMTPConfig) { s.Host = "127.0.0.1" }),
-		"private address":         own(func(s *ProjectSMTPConfig) { s.Host = "10.0.0.5" }),
-		"link-local address":      own(func(s *ProjectSMTPConfig) { s.Host = "169.254.169.254" }),
-		"unspecified address":     own(func(s *ProjectSMTPConfig) { s.Host = "0.0.0.0" }),
-		"ipv6 loopback":           own(func(s *ProjectSMTPConfig) { s.Host = "::1" }),
 		"from with a display":     own(func(s *ProjectSMTPConfig) { s.From = "Acme <no-reply@example.com>" }),
 		"from with two addresses": own(func(s *ProjectSMTPConfig) { s.From = "a@example.com,b@example.com" }),
 		"username with a newline": own(func(s *ProjectSMTPConfig) { s.Username = "mailer\nRCPT TO:<x@example.com>" }),
@@ -398,64 +389,4 @@ func TestEmailSource_WithoutAGuardedDialerOnlyTheHostRelaySends(t *testing.T) {
 
 	require.NoError(t, f.send("globex"))
 	require.Len(t, f.host.Sent(), 1)
-}
-
-func TestProjectSMTPPolicy_RefusesOnlyAChangeToAnUnguardedOwnServer(t *testing.T) {
-	t.Parallel()
-	none := ProjectConfig{}
-	own := ProjectConfig{EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587}}}
-	moved := own
-	moved.EmailDelivery.SMTP.Host = "smtp.other.example.com"
-	hostDefault := ProjectConfig{EmailDelivery: ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}}
-	unguarded, guarded := ProjectSMTPPolicy{}, ProjectSMTPPolicy{Guarded: true}
-
-	require.ErrorIs(t, unguarded.refuse(none, own), ErrInvalidArgument)
-	require.ErrorIs(t, unguarded.refuse(hostDefault, own), ErrInvalidArgument)
-	require.ErrorIs(t, unguarded.refuse(own, moved), ErrInvalidArgument, "a new host is a new connection to guard")
-	require.NoError(t, unguarded.refuse(own, own), "an edit that leaves the email settings alone is not refused")
-	require.NoError(t, unguarded.refuse(none, hostDefault))
-	require.NoError(t, unguarded.refuse(own, none))
-	require.NoError(t, guarded.refuse(none, own))
-	require.NoError(t, guarded.refuse(own, moved))
-}
-
-func TestProjectSMTPPolicy_TheOperatorsWriteRefusesAnOwnServerUntilGuarded(t *testing.T) {
-	f := newSecretsFixture(t)
-	ctx := context.Background()
-	require.NoError(t, f.set(ProjectSecretSMTPPassword, testSMTPPassword))
-	config := `{"email_delivery":{"source":"project","smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com"}}}`
-
-	_, version, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
-	require.NoError(t, err)
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, &version)
-	require.ErrorIs(t, err, ErrInvalidArgument)
-	assert.Contains(t, err.Error(), "outbound address guard")
-	assert.NotContains(t, f.storedConfig(), "smtp.example.com")
-
-	f.svc.WithProjectSMTPPolicy(ProjectSMTPPolicy{Guarded: true})
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, &version)
-	require.NoError(t, err)
-	assert.Contains(t, f.storedConfig(), "smtp.example.com")
-}
-
-func TestProjectSMTPPolicy_AnOwnersWriteRefusesAnOwnServerUntilGuarded(t *testing.T) {
-	f, call := newSecretsConsole(t)
-	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["email_delivery"]}}`
-	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretSMTPPassword, testSMTPPassword)
-	require.NoError(t, err)
-	settings := `{"email_delivery":{"source":"project","smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com"}}}`
-	update := func() error {
-		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
-		return err
-	}
-
-	err = update()
-	require.ErrorIs(t, err, ErrInvalidArgument)
-	assert.Contains(t, err.Error(), "outbound address guard")
-	assert.NotContains(t, f.settings.config[testUsersProject], "smtp.example.com")
-
-	f.svc.smtpPolicy = ProjectSMTPPolicy{Guarded: true}
-	require.NoError(t, update())
-	assert.Contains(t, f.settings.config[testUsersProject], "smtp.example.com")
 }

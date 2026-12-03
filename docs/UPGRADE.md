@@ -121,8 +121,8 @@ same mechanism.
   `tls_mode` (`starttls`, the default, or `implicit` for port 465; there is no
   unencrypted mode), `username` and `from`. Its password is the write-only
   secret `email_delivery.smtp.password`, set the same way as the WhatsApp
-  token. A host name that plainly belongs to a private network, or an IP
-  literal that is not public, is refused when the config is written.
+  token. The host must be a bare host name or IP address and the port one the
+  guard lists; what the host resolves to is judged when the server connects.
   `email_delivery.disabled` still switches email off whatever the source.
   `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
   project owners choose `host_default` themselves.
@@ -131,13 +131,15 @@ same mechanism.
   sends of the host's own default project (the one the `GATEWAY_DEFAULT_PROJECT_*`
   settings describe, which has no stored config) are the exception: it is the
   host's, so it sends through the host's relay.
-- The connection to a project's own SMTP server goes through
-  `email.Dialer`, wired as `app.Deps.SMTPDialer`, which must refuse addresses
-  the server must not reach. **Until a deployment sets one, a project's own
-  SMTP server is refused**: a config that selects or changes one is refused
-  with `INVALID_ARGUMENT` naming the missing guard, a send from one is refused
-  and audited as `project_delivery_refused` (`smtp_unguarded`), and nothing
-  dials the host directly. Only `host_default` sends.
+- The connection to a project's own SMTP server goes through the outbound
+  address guard (below): the name is resolved as the connection is made and an
+  address on a private network is refused unless
+  `GATEWAY_OUTBOUND_ALLOW_CIDRS` allows it. The server's own relay is not
+  guarded. A self-hosted setup whose projects use an internal mail relay lists
+  its range there. The transport takes an `email.Dialer`, `app.Deps.SMTPDialer`
+  when set, else the guard; a transport built with none refuses every project's
+  own server (`project_delivery_refused`, `smtp_unguarded`) and never dials
+  directly.
 - New audit events: `project_secret_set`, `project_secret_cleared` and
   `project_delivery_refused`.
 
@@ -205,7 +207,8 @@ loopback, private (RFC 1918, unique-local), link-local (including the
 unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
 (IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
 environment's proxy settings. Endpoints set in the server's own environment
-(`GATEWAY_OAUTH_*`, SMTP, webhooks) are the operator's and are not guarded.
+(`GATEWAY_OAUTH_*`, the server's own SMTP relay, webhooks) are the operator's
+and are not guarded.
 
 **If a project's provider is on a private network** (a self-hosted identity
 provider, a test double on loopback), its sign-in now fails, and the server's
@@ -245,8 +248,9 @@ repeats the rejected URL in its error.
 ### Go API
 
 `pkg/netguard` is new: `Policy` (`NewPolicy`, `Check`), the `Dialer` it builds
-(`DialContext`), `NewHTTPClient`, and the validators `ParseCIDRs`,
-`ParseNAT64Prefixes` and `ValidateHTTPSURL`. `config.Config` gains
+(`DialContext`, `DialSMTP`), `NewHTTPClient`, `SMTPPorts`, and the validators
+`ParseCIDRs`, `ParseNAT64Prefixes`, `ValidateHTTPSURL`, `ValidateHost` and
+`ValidatePort`. `config.Config` gains
 `OutboundAllowCIDRs`, `OutboundNAT64Prefixes` and `OutboundPolicy`.
 `playintegrity.New` refuses a service-account key whose `token_uri` is not
 Google's token endpoint, and its default HTTP client is the guarded one.

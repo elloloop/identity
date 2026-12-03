@@ -188,8 +188,8 @@ type Deps struct {
 	// SMTPDialer opens the connection to a project's own SMTP server
 	// (email_delivery.source "project"). A project, not the operator, names
 	// that host, so it must refuse addresses the server must not reach. Nil
-	// refuses every project's own server, at save time and at send time, and
-	// only the host's relay sends.
+	// uses the outbound guard (GATEWAY_OUTBOUND_ALLOW_CIDRS). A test or an
+	// embedder may inject its own.
 	SMTPDialer email.Dialer
 
 	// SMSSender delivers outbound SMS for phone verification. If nil, New
@@ -1196,6 +1196,25 @@ type outboundSenders struct {
 	templates    templatemsg.Sender
 }
 
+// smtpDialTimeout bounds how long the connection to a project's own SMTP
+// server may take to open.
+const smtpDialTimeout = 10 * time.Second
+
+// projectSMTPDialer is the dialer for a project's own SMTP server: the one the
+// deployment injected, else the outbound guard on the operator's policy, which
+// resolves the host itself and refuses any address that policy does not allow,
+// so a project cannot aim the server's connections at its own network.
+func projectSMTPDialer(deps Deps) (email.Dialer, error) {
+	if deps.SMTPDialer != nil {
+		return deps.SMTPDialer, nil
+	}
+	policy, err := deps.Config.OutboundPolicy()
+	if err != nil {
+		return nil, fmt.Errorf("outbound policy: %w", err)
+	}
+	return policy.NewDialer(smtpDialTimeout), nil
+}
+
 // buildOutboundSenders takes each sender the embedder wired in deps and
 // builds the others from the config. The message channel's sender is the one
 // GATEWAY_TEMPLATEMSG_PROVIDER names; no provider builds none, and neither
@@ -1208,17 +1227,20 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 	if out.mailer == nil {
 		out.mailer, out.mailDelivers = buildEmailTransport(deps.Config, logger)
 	}
+	smtpDialer, err := projectSMTPDialer(deps)
+	if err != nil {
+		return outboundSenders{}, err
+	}
 	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
 		Host:             observability.WrapMailer(out.mailer),
 		HostDelivers:     out.mailDelivers,
 		DefaultProjectID: deps.Config.DefaultProjectID,
 		Projects:         deps.ActiveProjects,
 		Vault:            service.NewProjectSecretVault(deps.ProjectSecretsKey),
-		Dialer:           deps.SMTPDialer,
+		Dialer:           smtpDialer,
 		Audit:            auditLog,
 		Logger:           logger,
 	})
-	var err error
 	if out.sms == nil {
 		if out.sms, err = buildSMSSender(deps.Config, logger); err != nil {
 			return outboundSenders{}, fmt.Errorf("sms sender: %w", err)
@@ -1669,8 +1691,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).
-		WithProjectSMTPPolicy(service.ProjectSMTPPolicy{Guarded: deps.SMTPDialer != nil})
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog))
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets
@@ -1722,7 +1743,6 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		MailDelivers:       mailDelivers,
 		Secrets:            buildProjectSecrets(deps, auditLog),
 		ServerConfig:       deps.Config,
-		SMTPPolicy:         service.ProjectSMTPPolicy{Guarded: deps.SMTPDialer != nil},
 		Audit:              auditLog,
 		Logger:             logger,
 	})

@@ -17,14 +17,6 @@ func (s *ControlPlaneAdminService) WithProjectSecrets(secrets *ProjectSecrets) *
 	return s
 }
 
-// WithProjectSMTPPolicy sets whether a project may name its own SMTP server
-// (ProjectSMTPPolicy) and returns the service for chaining. Without it no
-// project may.
-func (s *ControlPlaneAdminService) WithProjectSMTPPolicy(policy ProjectSMTPPolicy) *ControlPlaneAdminService {
-	s.smtpPolicy = policy
-	return s
-}
-
 // operatorSecretsCall admits an operator call on a project's secrets: the
 // admin secret or a platform admin, never a tenant_operator credential, whose
 // authority is a tenant's and not the project's. It returns the context bound
