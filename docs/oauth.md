@@ -81,8 +81,9 @@ links that return to an app are refused for the project. An `allowed` entry
 follows the rules below and is refused when it is written if it could admit
 nothing, or uses `http` for anything but a loopback host.
 
-The server's list is the host's default. The default project uses it while
-its `source` is unset, and every other project only when its `source` is
+The server's list is the host's default. The host's own projects (the
+default, developer and staff projects) use it while their `source` is unset,
+and every other project only when its `source` is
 `host_default`; only the operator assigns that, unless
 `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` lets owners
 choose it:

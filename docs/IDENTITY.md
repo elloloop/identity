@@ -1572,8 +1572,9 @@ before you ship.
       descendants; anything else is rejected with 400 at `/oauth/start`
       before any provider round-trip. Since v6.2.0 the list is each
       project's own (`return_urls`, on the ADR-0027 source mechanism) and
-      this variable is the host's default, used by the default project
-      while its `return_urls.source` is unset and by the projects whose
+      this variable is the host's default, used by the host's own projects
+      (default, developer, staff) while their `return_urls.source` is unset
+      and by the projects whose
       `return_urls.source` is `host_default`. **With no list and no control plane the hosted flow
       is off** — the `/oauth/*` routes are not registered (404) and only
       the headless RPCs work; a project with no list is refused with 400. This is the

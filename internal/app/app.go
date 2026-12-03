@@ -768,7 +768,7 @@ func logHostedOAuthFlow(logger *zap.Logger, hostAllow service.ReturnAllowlist, s
 		logger.Info("oauth_hosted_flow_enabled",
 			zap.Strings("host_allowed_return_urls", hostAllow.Entries()),
 			zap.Strings("host_allowed_return_url_patterns", hostAllow.Patterns()),
-			zap.String("detail", "each project returns only to its own return_urls; the host's list applies to the default project while its return_urls.source is unset and to projects whose return_urls.source is host_default"))
+			zap.String("detail", "each project returns only to its own return_urls; the host's list applies to the host's own projects (default, developer, staff) while their return_urls.source is unset and to projects whose return_urls.source is host_default"))
 		return
 	}
 	hint := "set GATEWAY_OAUTH_ALLOWED_RETURN_URLS to enable GET /oauth/start, /oauth/callback and /auth/code"

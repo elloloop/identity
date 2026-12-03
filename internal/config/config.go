@@ -740,10 +740,10 @@ type Config struct {
 	// links and emailed links may send a browser back to (the return_to of
 	// GET /oauth/start/{provider} and of the link requests). Each project has
 	// its own list (return_urls in its config); this one is used only by the
-	// default project while its return_urls.source is unset, and by the
-	// projects whose return_urls.source is host_default. A return_to must
-	// match an entry's origin and, for path entries, its path or one of its
-	// descendants. Validation is fail-closed: a return_to that matches no
+	// host's own projects (the default, developer and staff projects) while
+	// their return_urls.source is unset, and by the projects whose
+	// return_urls.source is host_default. A return_to must match an entry's
+	// origin and, for path entries, its path or one of its descendants. Validation is fail-closed: a return_to that matches no
 	// entry is rejected with 400.
 	//
 	// A wildcard entry, https://*.parent.example (optionally with a path

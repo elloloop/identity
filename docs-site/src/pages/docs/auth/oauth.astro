@@ -736,7 +736,8 @@ message NativeOAuthLoginResponse {
     <code>source</code> is <code>project</code> (the <code>allowed</code>
     list), <code>host_default</code> (the server's list below) or
     <code>none</code>, the default. The server's list is the host's default:
-    the default project uses it while its <code>source</code> is unset, and
+    the host's own projects (the default, developer and staff projects) use
+    it while their <code>source</code> is unset, and
     every other project only when its <code>source</code> is <code>host_default</code>,
     which the operator assigns unless
     <code>GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets
