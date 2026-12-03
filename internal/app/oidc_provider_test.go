@@ -215,10 +215,19 @@ func (f *oidcFixture) decide(t *testing.T, token, id string, revision int64, app
 	return url.Parse(resp.Msg.RedirectUri)
 }
 
+// signInFor signs the fixture's human in again, as the hosted page has them
+// do for every request (a request takes only a sign-in made at or after
+// it), and keeps the new session's access token as f.token.
+func (f *oidcFixture) signInFor(t *testing.T) {
+	t.Helper()
+	f.token, _ = f.signInWithRefresh(t)
+}
+
 // code runs a request through approval and returns the code.
 func (f *oidcFixture) code(t *testing.T, params url.Values) string {
 	t.Helper()
 	id := f.start(t, params)
+	f.signInFor(t)
 	view, err := f.view(t, f.token, id)
 	require.NoError(t, err)
 	callback, err := f.decide(t, f.token, id, view.Revision, true)
@@ -639,6 +648,7 @@ func TestOIDCProvider_ConsentIsPerClientRevisionAndPromptConsentAsksAgain(t *tes
 	f := newOIDCFixture(t)
 	_, challenge := oidcVerifier()
 	id := f.start(t, f.request(f.confidential, challenge))
+	f.signInFor(t)
 	view, err := f.view(t, f.token, id)
 	require.NoError(t, err)
 	require.True(t, view.ConsentRequired)
@@ -647,6 +657,7 @@ func TestOIDCProvider_ConsentIsPerClientRevisionAndPromptConsentAsksAgain(t *tes
 	require.NoError(t, err)
 
 	id = f.start(t, f.request(f.confidential, challenge))
+	f.signInFor(t)
 	view, err = f.view(t, f.token, id)
 	require.NoError(t, err)
 	require.False(t, view.ConsentRequired, "consent given for these scopes covers the next request")
@@ -654,12 +665,14 @@ func TestOIDCProvider_ConsentIsPerClientRevisionAndPromptConsentAsksAgain(t *tes
 	params := f.request(f.confidential, challenge)
 	params.Set("prompt", "consent")
 	id = f.start(t, params)
+	f.signInFor(t)
 	view, err = f.view(t, f.token, id)
 	require.NoError(t, err)
 	require.True(t, view.ConsentRequired)
 
 	f.confidential = f.updateClient(t, f.confidential, func(c *service.OIDCClient) { c.Name = "Acme dashboards (renamed)" })
 	id = f.start(t, f.request(f.confidential, challenge))
+	f.signInFor(t)
 	view, err = f.view(t, f.token, id)
 	require.NoError(t, err)
 	require.True(t, view.ConsentRequired, "a client change asks again")
@@ -669,6 +682,7 @@ func TestOIDCProvider_DenyReturnsAccessDenied(t *testing.T) {
 	f := newOIDCFixture(t)
 	_, challenge := oidcVerifier()
 	id := f.start(t, f.request(f.confidential, challenge))
+	f.signInFor(t)
 	view, err := f.view(t, f.token, id)
 	require.NoError(t, err)
 	callback, err := f.decide(t, f.token, id, view.Revision, false)
@@ -753,13 +767,27 @@ func (f *oidcFixture) oldHint(t *testing.T, sid string) string {
 	return token
 }
 
-func (f *oidcFixture) postEndSession(t *testing.T, form url.Values, origin string) httpResult {
+// confirmPost is a sign-out confirmation POST: the form, the headers that
+// say where it came from, and the browser cookie it carries ("" for none).
+type confirmPost struct {
+	form            url.Values
+	origin, referer string
+	browser         string
+}
+
+func (f *oidcFixture) postEndSession(t *testing.T, post confirmPost) httpResult {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+service.OIDCEndSessionPath, strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(http.MethodPost, f.server.URL+service.OIDCEndSessionPath, strings.NewReader(post.form.Encode()))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if origin != "" {
-		req.Header.Set("Origin", origin)
+	if post.origin != "" {
+		req.Header.Set("Origin", post.origin)
+	}
+	if post.referer != "" {
+		req.Header.Set("Referer", post.referer)
+	}
+	if post.browser != "" {
+		req.AddCookie(oidcLogoutCookie(post.browser, int(service.OIDCEndSessionConfirmationLifetime.Seconds())))
 	}
 	resp, err := f.noRedirect().Do(req)
 	require.NoError(t, err)
@@ -767,16 +795,10 @@ func (f *oidcFixture) postEndSession(t *testing.T, form url.Values, origin strin
 	return readResult(t, resp)
 }
 
-// A hint older than any session may last could have been kept to sign the
-// human out by a link: the human is asked first, on a page whose POST
-// carries a ticket only the service mints, and nothing ends until then.
-func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
-	f := newOIDCFixture(t)
-	tokens := f.tokens(t)
-	access := tokens["access_token"].(string)
-	sid := decodeJWTClaims(t, tokens["id_token"].(string))["sid"].(string)
-	hint := f.oldHint(t, sid)
-
+// confirmationPage asks for a sign-out with an old hint and returns the
+// page and the browser cookie it set.
+func (f *oidcFixture) confirmationPage(t *testing.T, hint string) (httpResult, *http.Cookie) {
+	t.Helper()
 	resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + url.Values{
 		"id_token_hint": {hint}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {"bye"},
 	}.Encode())
@@ -784,10 +806,44 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	page := readResult(t, resp)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusOK, page.StatusCode)
+	var browser *http.Cookie
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == oidcLogoutBrowserCookie {
+			browser = cookie
+		}
+	}
+	require.NotNil(t, browser, "the page binds its confirmation to the browser shown it")
+	return page, browser
+}
+
+// A hint older than any session may last could have been kept to sign the
+// human out by a link: the human is asked first, on a page whose POST
+// carries a ticket only the service mints, and nothing ends until then.
+// The ticket confirms only in the browser that was shown the page, posting
+// from this origin: the hint alone, a replayed ticket, or a form another
+// site submits ends nothing.
+func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
+	f := newOIDCFixture(t)
+	tokens := f.tokens(t)
+	access := tokens["access_token"].(string)
+	sid := decodeJWTClaims(t, tokens["id_token"].(string))["sid"].(string)
+	hint := f.oldHint(t, sid)
+
+	page, browser := f.confirmationPage(t, hint)
 	require.Contains(t, page.Header.Get("Content-Security-Policy"), "form-action 'self'")
 	require.Contains(t, page.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
+	require.Equal(t, "strict-origin", page.Header.Get("Referrer-Policy"), "the page's form must say its origin, and only its origin")
+	require.Contains(t, page.Body, `<meta name="referrer" content="strict-origin">`)
 	require.NotContains(t, page.Body, "<script")
 	require.Contains(t, page.Body, "Acme dashboards")
+	require.True(t, strings.HasPrefix(browser.Name, "__Host-"))
+	require.True(t, browser.Secure)
+	require.True(t, browser.HttpOnly)
+	require.Equal(t, http.SameSiteStrictMode, browser.SameSite)
+	require.Equal(t, "/", browser.Path)
+	require.Empty(t, browser.Domain)
+	require.Equal(t, int(service.OIDCEndSessionConfirmationLifetime.Seconds()), browser.MaxAge)
+	require.NotContains(t, page.Body, browser.Value, "the page never carries the browser's secret")
 	userinfo, _ := f.userinfo(t, access)
 	require.Equal(t, http.StatusOK, userinfo.StatusCode, "showing the page ends nothing")
 
@@ -798,22 +854,87 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	require.NotContains(t, ticketClaims, "sub")
 	require.Equal(t, f.confidential.ID, ticketClaims["client_id"])
 
+	_, otherBrowser := f.confirmationPage(t, hint)
 	form := url.Values{"confirm_ticket": {ticket}, "client_id": {f.confidential.ID}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {"bye"}}
-	require.Equal(t, http.StatusForbidden, f.postEndSession(t, form, "https://attacker.example.test").StatusCode, "another origin cannot post it")
-	tampered := url.Values{"confirm_ticket": {ticket + "x"}, "client_id": {f.confidential.ID}}
-	require.Equal(t, http.StatusBadRequest, f.postEndSession(t, tampered, "").StatusCode)
-	otherClient := url.Values{"confirm_ticket": {ticket}, "client_id": {f.plain.ID}}
-	require.Equal(t, http.StatusBadRequest, f.postEndSession(t, otherClient, "").StatusCode, "the ticket names its client")
-	hintAsTicket := url.Values{"confirm_ticket": {hint}, "client_id": {f.confidential.ID}}
-	require.Equal(t, http.StatusBadRequest, f.postEndSession(t, hintAsTicket, "").StatusCode, "an ID token is no ticket")
+	for name, c := range map[string]struct {
+		post confirmPost
+		want int
+	}{
+		"another origin":                       {confirmPost{form: form, origin: "https://attacker.example.test", browser: browser.Value}, http.StatusForbidden},
+		"an opaque origin":                     {confirmPost{form: form, origin: "null", browser: browser.Value}, http.StatusForbidden},
+		"another origin with our referer":      {confirmPost{form: form, origin: "https://attacker.example.test", referer: oidcTestIssuer + "/", browser: browser.Value}, http.StatusForbidden},
+		"no origin and no referer":             {confirmPost{form: form, browser: browser.Value}, http.StatusForbidden},
+		"no origin and another site's referer": {confirmPost{form: form, referer: "https://attacker.example.test/", browser: browser.Value}, http.StatusForbidden},
+		"a referer that only names our host":   {confirmPost{form: form, referer: "https://" + strings.TrimPrefix(oidcTestIssuer, "https://") + "@attacker.example.test/", browser: browser.Value}, http.StatusForbidden},
+		"no browser cookie":                    {confirmPost{form: form, origin: oidcTestIssuer}, http.StatusBadRequest},
+		"another browser's cookie":             {confirmPost{form: form, origin: oidcTestIssuer, browser: otherBrowser.Value}, http.StatusBadRequest},
+		"a tampered ticket":                    {confirmPost{form: url.Values{"confirm_ticket": {ticket + "x"}, "client_id": {f.confidential.ID}}, origin: oidcTestIssuer, browser: browser.Value}, http.StatusBadRequest},
+		"another client":                       {confirmPost{form: url.Values{"confirm_ticket": {ticket}, "client_id": {f.plain.ID}}, origin: oidcTestIssuer, browser: browser.Value}, http.StatusBadRequest},
+		"an ID token as the ticket":            {confirmPost{form: url.Values{"confirm_ticket": {hint}, "client_id": {f.confidential.ID}}, origin: oidcTestIssuer, browser: browser.Value}, http.StatusBadRequest},
+		"an oversized state":                   {confirmPost{form: url.Values{"confirm_ticket": {ticket}, "client_id": {f.confidential.ID}, "state": {strings.Repeat("s", 1025)}}, origin: oidcTestIssuer, browser: browser.Value}, http.StatusBadRequest},
+	} {
+		refused := f.postEndSession(t, c.post)
+		require.Equal(t, c.want, refused.StatusCode, name)
+		require.NotContains(t, refused.Body, "sssssssss", name)
+	}
 	userinfo, _ = f.userinfo(t, access)
 	require.Equal(t, http.StatusOK, userinfo.StatusCode, "no refused post ended the session")
 
-	confirmed := f.postEndSession(t, form, oidcTestIssuer)
-	require.Equal(t, http.StatusSeeOther, confirmed.StatusCode)
+	confirmed := f.postEndSession(t, confirmPost{form: form, referer: oidcTestIssuer + "/", browser: browser.Value})
+	require.Equal(t, http.StatusSeeOther, confirmed.StatusCode, "a browser that sends no Origin is placed by its Referer")
 	require.Equal(t, oidcTestLogout+"?state=bye", confirmed.Header.Get("Location"))
+	cleared := (&http.Response{Header: confirmed.Header}).Cookies()
+	require.Len(t, cleared, 1)
+	require.Equal(t, oidcLogoutBrowserCookie, cleared[0].Name)
+	require.Negative(t, cleared[0].MaxAge, "the cookie served its one confirmation")
 	userinfo, _ = f.userinfo(t, access)
 	require.Equal(t, http.StatusUnauthorized, userinfo.StatusCode, "the confirmation ended the session")
+}
+
+// End-session refuses an oversized state or post_logout_redirect_uri with a
+// bare 400, never a redirect or a page that repeats it.
+func TestOIDCProvider_EndSessionRefusesOversizedEchoes(t *testing.T) {
+	f := newOIDCFixture(t)
+	sid := decodeJWTClaims(t, f.tokens(t)["id_token"].(string))["sid"].(string)
+	hint := f.oldHint(t, sid)
+	longRedirect := oidcTestLogout + "?" + strings.Repeat("r", 2048)
+	for name, params := range map[string]url.Values{
+		"a long state":                {"client_id": {f.confidential.ID}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {strings.Repeat("s", 1025)}},
+		"a long redirect":             {"client_id": {f.confidential.ID}, "post_logout_redirect_uri": {longRedirect}},
+		"a long state with a hint":    {"id_token_hint": {hint}, "state": {strings.Repeat("s", 1025)}},
+		"a long redirect with a hint": {"id_token_hint": {hint}, "post_logout_redirect_uri": {longRedirect}},
+	} {
+		resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + params.Encode())
+		require.NoError(t, err)
+		result := readResult(t, resp)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusBadRequest, result.StatusCode, name)
+		require.Empty(t, result.Header.Get("Location"), name)
+		require.Empty(t, resp.Cookies(), name)
+		require.NotContains(t, result.Body, "sssssssss", name)
+		require.NotContains(t, result.Body, "rrrrrrrrr", name)
+	}
+}
+
+// The hosted page's decision takes only a sign-in made at or after the
+// request: an access token the human already held from before it, however
+// recent, decides nothing, so no other page or holder of such a token can
+// answer a relying party's request for them.
+func TestOIDCProvider_ADecisionTakesOnlyASignInMadeAtOrAfterTheRequest(t *testing.T) {
+	f := newOIDCFixture(t)
+	earlier := f.token
+	// auth_time is whole seconds and a sign-in in the request's own second
+	// counts, so the request is made in a later second than the sign-in.
+	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 10*time.Millisecond)))
+	_, challenge := oidcVerifier()
+	id := f.start(t, f.request(f.confidential, challenge))
+	_, err := f.view(t, earlier, id)
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a sign-in from before the request")
+	_, err = f.decide(t, earlier, id, 1, true)
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a sign-in from before the request approves nothing")
+	f.signInFor(t)
+	_, err = f.view(t, f.token, id)
+	require.NoError(t, err, "a sign-in made after the request")
 }
 
 func hiddenField(t *testing.T, body, name string) string {

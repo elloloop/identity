@@ -1,5 +1,87 @@
 # Upgrade guide
 
+## Next — v6.1.1: OpenID Connect provider hardening (migration `0086_add_oidc_authorization_requester`, schema 86; SQLite `0042`; additive; no API or configuration change; **behaviour changes for a deployment with `GATEWAY_OIDC_PROVIDER_ENABLED`**; `OIDCProviderRepository.CreateOIDCAuthorization`, `OIDCProviderService.ConfirmEndSession` and `jwt.VerifyOIDCLogoutTicket` change shape (Go API))
+
+Four fixes to the provider of v6.1.0
+([ADR-0026](adr/0026-openid-connect-provider.md), amended). Nothing changes
+for a deployment that has not turned the provider on, beyond the migration.
+
+**A sign-out confirmation counts only from the browser shown its page.**
+An `id_token_hint` older than the immediate logout window still asks the
+human to confirm, and on its own still ends nothing. The page now also sets
+a `__Host-oidc-logout` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, five
+minutes) whose secret the confirmation ticket is bound to, and the POST
+must carry it. The POST must also say it came from the identity origin: by
+its `Origin`, or by its `Referer` from a browser that sends no `Origin`. A
+POST that says neither is refused 403, where v6.1.0 let it through. The page
+now sends its origin as its referrer (`strict-origin`, never its URL), since
+under `no-referrer` browsers post its form with `Origin: null`. A
+confirmation page served by v6.1.0 and still open at the upgrade carries a
+ticket with no browser binding; it is refused, and the human signs out
+again from the application. Each confirmation page replaces the browser's
+cookie, so with two sign-out pages open only the one opened last confirms;
+the other answers 400.
+
+**A decision takes only a sign-in made at or after its request.** The hosted page's
+`GetOIDCAuthorization` and `DecideOIDCAuthorization` refuse, with
+`reauthentication_required`, a token whose sign-in is older than the
+authorization request, however recent, as v6.1.0 did only for
+`prompt=login` and `max_age=0`. The hosted page already signs the human in
+for every request, so it is unaffected. A page of your own that calls these
+RPCs with a token it held before the application's request must sign the
+human in again first.
+
+**Pending requests are bounded per requester.** Besides the 10000 requests
+a client may have awaiting a decision, at most 32 may come from one address
+(an IPv6 caller's /64), so a few addresses cannot fill the client's bound
+and turn everyone else's sign-in away. Past either, the application is
+answered `temporarily_unavailable`. Many humans behind one shared address,
+a carrier-grade NAT included, share one budget: more than 32 sign-ins to the
+same application within ten minutes, left undecided, are refused until
+those expire.
+
+The requester is the client address the server resolves, so check that
+`GATEWAY_TRUSTED_PROXIES` names exactly the proxies in front of the service.
+With a proxy missing from it, every request through that proxy counts as
+one address, and a busy application is soon answered
+`temporarily_unavailable`. A request whose address the server did not
+resolve is refused.
+
+Each pending request records an unsalted SHA-256 digest of its requester's
+address, only to count this bound. The digest is not a privacy protection;
+an address is easily recovered from it. It is cleared when the human
+decides, and the sweep deletes an unanswered request, digest and all, once
+it expires.
+
+**End-session bounds what it echoes.** `state` longer than 1024 bytes or
+`post_logout_redirect_uri` longer than 2048 is refused with a bare 400, on
+the request and on the confirmation's POST, instead of being put in a page
+or a redirect.
+
+### Migration
+
+`0086_add_oidc_authorization_requester` adds `oidc_authorizations.requester_digest`
+with a constant default, which PostgreSQL stores without rewriting the
+table, and builds an index on it non-concurrently; the table holds only
+authorizations not yet past their retention, so the build is short.
+Requests pending at the upgrade count toward their client's total until
+they expire, ten minutes at most, and toward no requester's share. Rolling
+back drops the column and the index; v6.1.0 then bounds pending requests in
+total only.
+
+### Go API
+
+- `OIDCProviderRepository.CreateOIDCAuthorization` takes an
+  `OIDCPendingCaps` (`PerClient`, `PerRequester`) in place of one bound;
+  `DefaultOIDCPendingCaps()` is the provider's. `OIDCAuthorization` gains
+  `RequesterDigest`, which a new authorization must carry.
+- `OIDCAuthorizationRequest` gains `ClientIP`.
+- `OIDCProviderService.ConfirmEndSession` takes an `OIDCEndSessionConfirm`,
+  whose `Browser` is the cookie's secret, and `OIDCEndSessionConfirmation`
+  gains `Browser`.
+- `jwt.OIDCLogoutTicket` gains `Browser`, the secret's digest, and
+  `jwt.VerifyOIDCLogoutTicket` takes the digest to match.
+
 ## Next — v6.1.0: OpenID Connect provider (migration `0085_add_oidc_provider`, schema 85; SQLite `0041`; additive and off by default; `GATEWAY_OIDC_PROVIDER_ENABLED`, `GATEWAY_OIDC_PROVIDER_PER_IP`, `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`; an `oidc_provider` section in `config_json`; additive RPCs; nine audit events)
 
 A project can now be an OpenID Connect provider for the applications it

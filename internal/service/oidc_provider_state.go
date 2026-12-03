@@ -52,6 +52,13 @@ const (
 	// A request stops counting when it is decided, revoked or expired
 	// (OIDCRequestLifetime).
 	MaxOIDCPendingAuthorizationsPerClient = 10000
+	// MaxOIDCPendingAuthorizationsPerRequester bounds the share of a
+	// client's pending requests one requester (RateLimitSubject: an IPv4
+	// address or an IPv6 /64) may hold, so that a few addresses cannot fill
+	// the client's whole bound and turn away every human's sign-in. It is
+	// small next to the client's bound, and still leaves room for many
+	// humans behind one shared address to sign in at once.
+	MaxOIDCPendingAuthorizationsPerRequester = 32
 
 	MinOIDCAccessTokenSeconds     = 60
 	MaxOIDCAccessTokenSeconds     = 86400
@@ -89,8 +96,9 @@ var (
 	// ErrOIDCClientLimit is a project that already holds
 	// MaxOIDCClientsPerProject clients.
 	ErrOIDCClientLimit = errors.New("the project holds the most OpenID Connect clients it may")
-	// ErrOIDCPendingLimit is a client that already has
-	// MaxOIDCPendingAuthorizationsPerClient requests awaiting a decision.
+	// ErrOIDCPendingLimit is a client that already has as many requests
+	// awaiting a decision as OIDCPendingCaps allows it, or as it allows the
+	// request's requester.
 	ErrOIDCPendingLimit = errors.New("the client has the most OpenID Connect requests awaiting a decision it may")
 	// ErrOIDCClientChanged is a pending request whose client was changed or
 	// disabled after the request was made: the human starts again from the
@@ -323,12 +331,18 @@ type OIDCAuthorization struct {
 	MaxAgeSec int64
 	// ForceConsent is prompt=consent: consent given before does not count.
 	ForceConsent bool
-	CreatedAtMs  int64
-	ExpiresAtMs  int64
-	Status       string
-	UserID       string
-	SessionID    string
-	AuthTimeSec  int64
+	// RequesterDigest is the SHA-256 digest of the RateLimitSubject the
+	// request came from, which OIDCPendingCaps.PerRequester bounds. It is
+	// there only to count that bound: an unsalted digest of an address is
+	// easily reversed, so a decision clears it, and the sweep deletes an
+	// unanswered request, digest and all, once it expires.
+	RequesterDigest string
+	CreatedAtMs     int64
+	ExpiresAtMs     int64
+	Status          string
+	UserID          string
+	SessionID       string
+	AuthTimeSec     int64
 	// AMR is the amr of the session the human approved from, kept so the
 	// tenants claim applies the rule a session's own token is held to: a
 	// session a recovery email opened is a member of no tenant through the
@@ -361,7 +375,7 @@ func (a *OIDCAuthorization) Clone() *OIDCAuthorization {
 // ValidateNewOIDCAuthorization is the store's check of a pending request.
 func ValidateNewOIDCAuthorization(a *OIDCAuthorization) error {
 	if a == nil || !validOIDCAuthorizationID(a.ID) || !validOIDCClientID(a.ClientID) || a.ClientRevision <= 0 ||
-		a.RedirectURI == "" || len(a.State) > maxOIDCStateBytes || len(a.Nonce) > maxOIDCNonceBytes ||
+		a.RedirectURI == "" || !validSHA256Hex(a.RequesterDigest) || len(a.State) > maxOIDCStateBytes || len(a.Nonce) > maxOIDCNonceBytes ||
 		(a.Challenge != "" && !ValidS256Challenge(a.Challenge)) || !slices.Contains(a.Scopes, OIDCScopeOpenID) ||
 		a.MaxAgeSec < -1 || a.CreatedAtMs <= 0 || a.ExpiresAtMs <= a.CreatedAtMs || a.Status != OIDCAuthorizationPending ||
 		a.Revision != 1 || a.UserID != "" || a.CodeHash != "" || a.AccessTokenHash != "" || a.RevokedAtMs != 0 || a.RetainUntilMs != a.ExpiresAtMs {
@@ -405,7 +419,7 @@ func ApplyOIDCAuthorizationMutation(cur *OIDCAuthorization, m OIDCAuthorizationM
 			m.UserID == "" || m.SessionID == "" || m.AuthTimeSec <= 0 || !validSHA256Hex(m.CodeHash) || m.CodeExpiresAtMs <= m.AtMs {
 			return nil, ErrOIDCGrant
 		}
-		next.Status, next.DecidedAtMs = OIDCAuthorizationApproved, m.AtMs
+		next.Status, next.DecidedAtMs, next.RequesterDigest = OIDCAuthorizationApproved, m.AtMs, ""
 		next.UserID, next.SessionID, next.AuthTimeSec, next.AMR = m.UserID, m.SessionID, m.AuthTimeSec, cloneOIDCStrings(m.AMR)
 		next.CodeHash, next.CodeExpiresAtMs = m.CodeHash, m.CodeExpiresAtMs
 	case OIDCMutationDeny:
@@ -414,7 +428,7 @@ func ApplyOIDCAuthorizationMutation(cur *OIDCAuthorization, m OIDCAuthorizationM
 		if cur.Status != OIDCAuthorizationPending || cur.RevokedAtMs != 0 || m.AtMs >= cur.ExpiresAtMs {
 			return nil, ErrOIDCGrant
 		}
-		next.Status, next.DecidedAtMs = OIDCAuthorizationDenied, m.AtMs
+		next.Status, next.DecidedAtMs, next.RequesterDigest = OIDCAuthorizationDenied, m.AtMs, ""
 	case OIDCMutationRedeem:
 		if cur.Status != OIDCAuthorizationApproved || cur.CodeHash == "" || subtle.ConstantTimeCompare([]byte(cur.CodeHash), []byte(m.CodeHash)) != 1 {
 			return nil, ErrOIDCGrant
@@ -481,6 +495,19 @@ func (c *OIDCConsent) Covers(client *OIDCClient, scopes []string) bool {
 	return true
 }
 
+// OIDCPendingCaps bounds the requests awaiting a decision that
+// CreateOIDCAuthorization admits: PerClient for the client as a whole, and
+// PerRequester for each requester (OIDCAuthorization.RequesterDigest) of it.
+type OIDCPendingCaps struct {
+	PerClient    int
+	PerRequester int
+}
+
+// DefaultOIDCPendingCaps are the bounds the provider holds every client to.
+func DefaultOIDCPendingCaps() OIDCPendingCaps {
+	return OIDCPendingCaps{PerClient: MaxOIDCPendingAuthorizationsPerClient, PerRequester: MaxOIDCPendingAuthorizationsPerRequester}
+}
+
 // OIDCProviderRepository is the OpenID Connect provider's store, scoped to
 // one project. Get and Find return nil, nil for a record that does not
 // exist. MutateOIDCAuthorization reads the record under a write lock,
@@ -490,14 +517,15 @@ func (c *OIDCConsent) Covers(client *OIDCClient, scopes []string) bool {
 // revision (ErrOIDCClientRevision). CreateOIDCClient refuses a project's
 // client past MaxOIDCClientsPerProject (ErrOIDCClientLimit) and an id in use
 // (ErrAlreadyExists). CreateOIDCAuthorization refuses a request whose
-// client already has maxPending pending, unrevoked requests unexpired at its
-// CreatedAtMs (ErrOIDCPendingLimit), counting and inserting as one step.
+// client already has caps.PerClient pending, unrevoked requests unexpired at
+// its CreatedAtMs, or caps.PerRequester such requests from its requester
+// (ErrOIDCPendingLimit), counting and inserting as one step.
 type OIDCProviderRepository interface {
 	CreateOIDCClient(ctx context.Context, client *OIDCClient) error
 	GetOIDCClient(ctx context.Context, id string) (*OIDCClient, error)
 	ListOIDCClients(ctx context.Context, afterID string, limit int) ([]*OIDCClient, error)
 	UpdateOIDCClient(ctx context.Context, client *OIDCClient, expectedRevision int64) error
-	CreateOIDCAuthorization(ctx context.Context, authorization *OIDCAuthorization, maxPending int) error
+	CreateOIDCAuthorization(ctx context.Context, authorization *OIDCAuthorization, caps OIDCPendingCaps) error
 	GetOIDCAuthorization(ctx context.Context, id string) (*OIDCAuthorization, error)
 	FindOIDCAuthorizationByCode(ctx context.Context, codeHash string) (*OIDCAuthorization, error)
 	FindOIDCAuthorizationByAccessToken(ctx context.Context, accessTokenHash string) (*OIDCAuthorization, error)

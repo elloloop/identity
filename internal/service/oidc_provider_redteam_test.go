@@ -71,16 +71,17 @@ func TestOIDCRedTeam_AccessTokenEndsAtTheGoverningPolicysSessionTimeout(t *testi
 	now := time.Now()
 	f.auth.WithClock(func() time.Time { return now })
 
-	// The human signed in, in a session the policy ends secondsLeft from now.
+	// The human signs in again for the request, in a session the policy
+	// ends secondsLeft from now.
 	started := now.Add(-(absoluteSeconds - secondsLeft) * time.Second)
 	const sid = "session-near-its-policy-end"
 	_, err = f.store.CreateSession(f.ctx, &service.SessionRecord{SID: sid, UserID: f.human.ID, CreatedAtMs: started.UnixMilli()})
 	require.NoError(t, err)
-	human := service.OIDCHuman{UserID: f.human.ID, SignIn: service.SessionSignIn{SessionID: sid, AuthTimeSec: started.Unix()}}
+	human := service.OIDCHuman{UserID: f.human.ID, SignIn: service.SessionSignIn{SessionID: sid, AuthTimeSec: now.Unix()}}
 
 	authorizing, err := f.provider.AuthorizationClient(f.ctx, client.ID, oidcRedirect)
 	require.NoError(t, err)
-	page, err := f.provider.StartAuthorization(f.ctx, authorizing, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: service.OIDCScopeOpenID}, oidcRedirect)
+	page, err := f.provider.StartAuthorization(f.ctx, authorizing, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: service.OIDCScopeOpenID, ClientIP: oidcRequester}, oidcRedirect)
 	require.NoError(t, err)
 	pageURL, err := url.Parse(page)
 	require.NoError(t, err)
@@ -101,15 +102,18 @@ func TestOIDCRedTeam_AccessTokenEndsAtTheGoverningPolicysSessionTimeout(t *testi
 		"the session passed its governing policy's absolute timeout; its access token (expires_in=%d) must end with it", tokens.ExpiresIn)
 }
 
-// prompt=login and max_age=0 "take only a sign-in made after the request"
-// (ADR-0026 §4). A sign-in made before the request, however recent, is the
-// one the relying party asked to be replaced.
-func TestOIDCRedTeam_PromptLoginTakesOnlyASignInMadeAfterTheRequest(t *testing.T) {
+// Every request takes only a sign-in made at or after it (ADR-0026 §5). A sign-in made before the request, however recent and
+// whatever the request asked, is a token of the project the human holds for
+// something else: a page that holds one, or anyone who took one, must not
+// answer a relying party's request with it.
+func TestOIDCRedTeam_EveryRequestTakesOnlyASignInMadeAtOrAfterIt(t *testing.T) {
 	const secondsBeforeTheRequest = 20
 	f := newOIDCFlow(t)
 	for name, mutate := range map[string]func(*service.OIDCAuthorizationRequest){
-		"prompt=login": func(r *service.OIDCAuthorizationRequest) { r.Prompt = "login" },
-		"max_age=0":    func(r *service.OIDCAuthorizationRequest) { r.MaxAge = "0" },
+		"no prompt or max_age": nil,
+		"prompt=login":         func(r *service.OIDCAuthorizationRequest) { r.Prompt = "login" },
+		"max_age=0":            func(r *service.OIDCAuthorizationRequest) { r.MaxAge = "0" },
+		"a long max_age":       func(r *service.OIDCAuthorizationRequest) { r.MaxAge = "3600" },
 	} {
 		id := f.start(t, mutate)
 		_, err := f.provider.GetAuthorization(f.ctx, f.signedIn(t, f.human.ID, secondsBeforeTheRequest), id)
@@ -127,7 +131,7 @@ func TestOIDCRedTeam_ErrorDescriptionCarriesNoRequestText(t *testing.T) {
 	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
 	require.NoError(t, err)
 	refusal, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{
-		ResponseType: "code", Scope: "openid " + injected, State: "s",
+		ResponseType: "code", Scope: "openid " + injected, State: "s", ClientIP: oidcRequester,
 	}, oidcRedirect)
 	require.NoError(t, err)
 	target, err := url.Parse(refusal)

@@ -45,7 +45,7 @@ func oidcAuthorizationRecord(id, clientID string) *service.OIDCAuthorization {
 		ID: id, ClientID: clientID, ClientRevision: 1,
 		RedirectURI: "https://dashboards.example.test/login/generic_oauth",
 		State:       "state-1", Nonce: "nonce-1", Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-		Scopes: []string{"openid", "email"}, MaxAgeSec: -1,
+		Scopes: []string{"openid", "email"}, MaxAgeSec: -1, RequesterDigest: oidcDigest("192.0.2.1"),
 		CreatedAtMs: 1_000, ExpiresAtMs: 601_000, RetainUntilMs: 601_000,
 		Status: service.OIDCAuthorizationPending, Revision: 1,
 	}
@@ -122,7 +122,7 @@ func runOIDCConcurrentRedeem(t *testing.T, driver Driver) {
 	t.Helper()
 	ctx := context.Background()
 	store := oidcStoreWithClient(t, driver.NewRepo(t))
-	require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-c"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
+	require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-c"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 	_, err := store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-c"), approveOIDC("code-c", 1))
 	require.NoError(t, err)
 	var group sync.WaitGroup
@@ -250,28 +250,66 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 		})
 
 		t.Run("PendingRequestsPerClientAreBounded", func(t *testing.T) {
-			const maxPending = 3
+			caps := service.OIDCPendingCaps{PerClient: 3, PerRequester: 100}
 			ctx := context.Background()
 			store := oidcStoreWithClient(t, driver.NewRepo(t))
 			require.NoError(t, store.CreateOIDCClient(ctx, oidcClientRecord("oidc_b")))
-			for i := range maxPending {
-				require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID(fmt.Sprintf("pending-%d", i)), "oidc_a"), maxPending))
+			for i := range caps.PerClient {
+				request := oidcAuthorizationRecord(oidcAuthzID(fmt.Sprintf("pending-%d", i)), "oidc_a")
+				request.RequesterDigest = oidcDigest(fmt.Sprintf("192.0.2.%d", i))
+				require.NoError(t, store.CreateOIDCAuthorization(ctx, request, caps))
 			}
 			over := oidcAuthorizationRecord(oidcAuthzID("pending-over"), "oidc_a")
-			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, over, maxPending), service.ErrOIDCPendingLimit)
+			over.RequesterDigest = oidcDigest("198.51.100.1")
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, over, caps), service.ErrOIDCPendingLimit, "a requester with none pending is still held to the client's bound")
 			got, err := store.GetOIDCAuthorization(ctx, over.ID)
 			require.NoError(t, err)
 			require.Nil(t, got, "a refused request is not stored")
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("pending-b"), "oidc_b"), maxPending),
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("pending-b"), "oidc_b"), caps),
 				"each client has its own bound")
 
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("pending-0"), service.OIDCAuthorizationMutation{Operation: service.OIDCMutationDeny, AtMs: 2_000})
 			require.NoError(t, err)
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, over, maxPending), "a decided request stops counting")
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, over, caps), "a decided request stops counting")
 
 			later := oidcAuthorizationRecord(oidcAuthzID("pending-later"), "oidc_a")
 			later.CreatedAtMs, later.ExpiresAtMs, later.RetainUntilMs = 601_000, 1_201_000, 1_201_000
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, later, maxPending), "an expired request stops counting")
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, later, caps), "an expired request stops counting")
+		})
+
+		// One requester's share of a client's pending requests is bounded
+		// below the client's own bound, so a few addresses cannot fill it
+		// and turn away everyone else's sign-in.
+		t.Run("PendingRequestsPerRequesterAreBounded", func(t *testing.T) {
+			caps := service.OIDCPendingCaps{PerClient: 100, PerRequester: 2}
+			ctx := context.Background()
+			store := oidcStoreWithClient(t, driver.NewRepo(t))
+			require.NoError(t, store.CreateOIDCClient(ctx, oidcClientRecord("oidc_b")))
+			from := func(name, clientID, requester string) *service.OIDCAuthorization {
+				request := oidcAuthorizationRecord(oidcAuthzID(name), clientID)
+				request.RequesterDigest = oidcDigest(requester)
+				return request
+			}
+			for i := range caps.PerRequester {
+				require.NoError(t, store.CreateOIDCAuthorization(ctx, from(fmt.Sprintf("flood-%d", i), "oidc_a", "203.0.113.7"), caps))
+			}
+			over := from("flood-over", "oidc_a", "203.0.113.7")
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, over, caps), service.ErrOIDCPendingLimit)
+			got, err := store.GetOIDCAuthorization(ctx, over.ID)
+			require.NoError(t, err)
+			require.Nil(t, got, "a refused request is not stored")
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, from("other", "oidc_a", "198.51.100.9"), caps),
+				"another requester still signs in")
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, from("other-client", "oidc_b", "203.0.113.7"), caps),
+				"the share is per client")
+
+			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("flood-0"), service.OIDCAuthorizationMutation{Operation: service.OIDCMutationDeny, AtMs: 2_000})
+			require.NoError(t, err)
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, over, caps), "a decided request stops counting")
+
+			later := from("flood-later", "oidc_a", "203.0.113.7")
+			later.CreatedAtMs, later.ExpiresAtMs, later.RetainUntilMs = 601_000, 1_201_000, 1_201_000
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, later, caps), "an expired request stops counting")
 		})
 
 		t.Run("SortedBoundedPages", func(t *testing.T) {
@@ -305,8 +343,8 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			ctx := context.Background()
 			store := oidcStoreWithClient(t, driver.NewRepo(t))
 			request := oidcAuthorizationRecord(oidcAuthzID("authz-1"), "oidc_a")
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, request, service.MaxOIDCPendingAuthorizationsPerClient))
-			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, request, service.MaxOIDCPendingAuthorizationsPerClient), service.ErrAlreadyExists)
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, request, service.DefaultOIDCPendingCaps()))
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, request, service.DefaultOIDCPendingCaps()), service.ErrAlreadyExists)
 			got, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-1"))
 			require.NoError(t, err)
 			require.Equal(t, request, got)
@@ -353,18 +391,21 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 		t.Run("DenyAndExpiry", func(t *testing.T) {
 			ctx := context.Background()
 			store := oidcStoreWithClient(t, driver.NewRepo(t))
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-deny"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-deny"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 			denied, err := store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-deny"), service.OIDCAuthorizationMutation{Operation: service.OIDCMutationDeny, AtMs: 2_000, ExpectedRevision: 1})
 			require.NoError(t, err)
 			require.Equal(t, service.OIDCAuthorizationDenied, denied.Status)
+			storedDenial, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-deny"))
+			require.NoError(t, err)
+			require.Empty(t, storedDenial.RequesterDigest, "a decided request keeps no requester: the digest is there only to count the pending bound")
 
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-late"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-late"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 			late := approveOIDC("code-late", 1)
 			late.AtMs = 601_000
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-late"), late)
 			require.ErrorIs(t, err, service.ErrOIDCGrant, "an expired request cannot be approved")
 
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-slow"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-slow"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-slow"), approveOIDC("code-slow", 1))
 			require.NoError(t, err)
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-slow"), redeemOIDC("code-slow", "access-slow", 62_000))
@@ -375,7 +416,11 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-missing"), approveOIDC("code-x", 1))
 			require.ErrorIs(t, err, service.ErrOIDCGrant)
-			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, &service.OIDCAuthorization{ID: "bad"}, service.MaxOIDCPendingAuthorizationsPerClient), service.ErrInvalidArgument)
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, &service.OIDCAuthorization{ID: "bad"}, service.DefaultOIDCPendingCaps()), service.ErrInvalidArgument)
+			anonymous := oidcAuthorizationRecord(oidcAuthzID("authz-no-requester"), "oidc_a")
+			anonymous.RequesterDigest = ""
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, anonymous, service.DefaultOIDCPendingCaps()), service.ErrInvalidArgument,
+				"a request names who made it, so the requester's bound applies")
 		})
 
 		t.Run("ConcurrentRedeemHasOneWinner", func(t *testing.T) {
@@ -385,7 +430,7 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 		t.Run("UnknownClientRefused", func(t *testing.T) {
 			ctx := context.Background()
 			store := oidcStore(t, driver.NewRepo(t))
-			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-orphan"), "oidc_missing"), service.MaxOIDCPendingAuthorizationsPerClient), service.ErrNotFound)
+			require.ErrorIs(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-orphan"), "oidc_missing"), service.DefaultOIDCPendingCaps()), service.ErrNotFound)
 			require.ErrorIs(t, store.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_missing", ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 1}), service.ErrNotFound)
 			missing, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-orphan"))
 			require.NoError(t, err)
@@ -415,8 +460,8 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 		t.Run("SweepDeletesOnlyWhatCannotBeUsed", func(t *testing.T) {
 			ctx := context.Background()
 			store := oidcStoreWithClient(t, driver.NewRepo(t))
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-old"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
-			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-live"), "oidc_a"), service.MaxOIDCPendingAuthorizationsPerClient))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-old"), "oidc_a"), service.DefaultOIDCPendingCaps()))
+			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-live"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 			_, err := store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-live"), approveOIDC("code-live", 1))
 			require.NoError(t, err)
 			_, err = store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-live"), redeemOIDC("code-live", "access-live", 3_000))
@@ -429,6 +474,7 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			live, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-live"))
 			require.NoError(t, err)
 			require.NotNil(t, live, "an access token still in date keeps its record")
+			require.Empty(t, live.RequesterDigest, "an approved request keeps no requester")
 		})
 
 		// A sweep whose limit is smaller than what has expired takes what
@@ -439,7 +485,7 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			for id, retainUntilMs := range map[string]int64{oidcAuthzID("authz-a"): 500_000, oidcAuthzID("authz-b"): 300_000, oidcAuthzID("authz-c"): 400_000, oidcAuthzID("authz-e"): 300_000} {
 				record := oidcAuthorizationRecord(id, "oidc_a")
 				record.ExpiresAtMs, record.RetainUntilMs = retainUntilMs, retainUntilMs
-				require.NoError(t, store.CreateOIDCAuthorization(ctx, record, service.MaxOIDCPendingAuthorizationsPerClient))
+				require.NoError(t, store.CreateOIDCAuthorization(ctx, record, service.DefaultOIDCPendingCaps()))
 			}
 			first := min(oidcAuthzID("authz-b"), oidcAuthzID("authz-e"))
 			second := max(oidcAuthzID("authz-b"), oidcAuthzID("authz-e"))
@@ -480,12 +526,12 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			require.Empty(t, list)
 			require.NoError(t, two.CreateOIDCClient(ctx, oidcClientRecord("oidc_same")), "client ids are per project")
 			require.NoError(t, one.CreateOIDCClient(ctx, oidcClientRecord("oidc_only_one")))
-			require.ErrorIs(t, two.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-cross"), "oidc_only_one"), service.MaxOIDCPendingAuthorizationsPerClient), service.ErrNotFound,
+			require.ErrorIs(t, two.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-cross"), "oidc_only_one"), service.DefaultOIDCPendingCaps()), service.ErrNotFound,
 				"an authorization cannot name another project's client")
 			require.ErrorIs(t, two.PutOIDCConsent(ctx, &service.OIDCConsent{UserID: "user-1", ClientID: "oidc_only_one", ClientRevision: 1, Scopes: []string{"openid"}, GrantedAtMs: 1}), service.ErrNotFound,
 				"a consent cannot name another project's client")
 
-			require.NoError(t, one.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-iso"), "oidc_same"), service.MaxOIDCPendingAuthorizationsPerClient))
+			require.NoError(t, one.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-iso"), "oidc_same"), service.DefaultOIDCPendingCaps()))
 			_, err = one.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-iso"), approveOIDC("code-iso", 1))
 			require.NoError(t, err)
 			_, err = one.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-iso"), redeemOIDC("code-iso", "access-iso", 3_000))

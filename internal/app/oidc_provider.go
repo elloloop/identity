@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/elloloop/identity/internal/app/ui"
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -133,6 +135,7 @@ func (p *oidcProviderProtocol) VerifyAuthRequest(ctx context.Context, r *op.Requ
 		CodeChallenge: form.Get("code_challenge"), CodeChallengeMethod: form.Get("code_challenge_method"),
 		Prompt: form.Get("prompt"), MaxAge: form.Get("max_age"),
 		RequestObject: form.Has("request") || form.Has("request_uri"),
+		ClientIP:      middleware.ClientIPFromContext(ctx),
 	}, form.Get("redirect_uri"))
 	if err != nil {
 		return nil, oidcError(err)
@@ -195,25 +198,21 @@ func (p *oidcProviderProtocol) UserInfo(ctx context.Context, r *op.Request[oidc.
 	return op.NewResponse(claims), nil
 }
 
+// oidcLogoutBrowserCookie holds the secret that binds a sign-out
+// confirmation to the browser shown its page. The __Host- prefix makes the
+// browser refuse it unless it is Secure, host-only and on path /, so no
+// sibling subdomain can set or overwrite it.
+const oidcLogoutBrowserCookie = "__Host-oidc-logout"
+
 // endSession serves RP-Initiated Logout itself, not through the engine,
 // since it may answer with a page the human confirms on. A POST that carries
-// confirm_ticket is that confirmation: it must come from this origin, when
-// the browser says where it came from, and the ticket must be one this
-// service minted for the session.
+// confirm_ticket is that confirmation: it must say it came from this origin,
+// it must carry the browser cookie the page set, and the ticket must be one
+// this service minted for the session and that browser.
 func (p *oidcProviderProtocol) endSession(w http.ResponseWriter, r *http.Request) {
 	form := r.Form
 	if r.Method == http.MethodPost && form.Has("confirm_ticket") {
-		if !p.sameOrigin(r) {
-			http.Error(w, "invalid_request", http.StatusForbidden)
-			return
-		}
-		target, err := p.service.ConfirmEndSession(r.Context(), form.Get("confirm_ticket"), form.Get("client_id"), form.Get("post_logout_redirect_uri"), form.Get("state"))
-		if err != nil {
-			writeEndSessionError(w, err)
-			return
-		}
-		// #nosec G710 -- ConfirmEndSession selects the local signed-out page or an exact client-registered redirect.
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		p.confirmEndSession(w, r)
 		return
 	}
 	result, err := p.service.EndSession(r.Context(), service.OIDCEndSession{
@@ -225,21 +224,61 @@ func (p *oidcProviderProtocol) endSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if result.Confirm != nil {
+		http.SetCookie(w, oidcLogoutCookie(result.Confirm.Browser, int(service.OIDCEndSessionConfirmationLifetime.Seconds())))
 		ui.WriteOIDCSignOutConfirmation(w, service.OIDCEndSessionPath, *result.Confirm)
 		return
 	}
 	http.Redirect(w, r, result.Redirect, http.StatusFound)
 }
 
-// sameOrigin reports whether a POST came from the provider's own origin, as
-// far as the browser says: an Origin header, when there is one, must be it.
-func (p *oidcProviderProtocol) sameOrigin(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
+func (p *oidcProviderProtocol) confirmEndSession(w http.ResponseWriter, r *http.Request) {
+	if !p.postedFromOwnOrigin(r) {
+		http.Error(w, "invalid_request", http.StatusForbidden)
+		return
 	}
+	browser := ""
+	if cookie, err := r.Cookie(oidcLogoutBrowserCookie); err == nil {
+		browser = cookie.Value
+	}
+	form := r.Form
+	target, err := p.service.ConfirmEndSession(r.Context(), service.OIDCEndSessionConfirm{
+		Ticket: form.Get("confirm_ticket"), Browser: browser, ClientID: form.Get("client_id"),
+		PostLogoutRedirectURI: form.Get("post_logout_redirect_uri"), State: form.Get("state"),
+	})
+	if err != nil {
+		writeEndSessionError(w, err)
+		return
+	}
+	http.SetCookie(w, oidcLogoutCookie("", -1))
+	// #nosec G710 -- ConfirmEndSession selects the local signed-out page or an exact client-registered redirect.
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// oidcLogoutCookie is the sign-out confirmation's browser cookie holding
+// value for maxAge seconds; a negative maxAge deletes it. SameSite=Strict
+// keeps every other site's request from carrying it, and HttpOnly keeps it
+// from any script.
+func oidcLogoutCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name: oidcLogoutBrowserCookie, Value: value, Path: "/", MaxAge: maxAge,
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	}
+}
+
+// postedFromOwnOrigin reports whether the browser says a POST came from the
+// provider's own origin: its Origin header when it sent one, and otherwise
+// its Referer. A POST that says neither is refused, as is Origin "null",
+// which a browser sends when it will not say.
+func (p *oidcProviderProtocol) postedFromOwnOrigin(r *http.Request) bool {
 	own, err := p.service.Origin(r.Context())
-	return err == nil && origin == own
+	if err != nil {
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		return origin == own
+	}
+	referer, err := url.Parse(r.Header.Get("Referer"))
+	return err == nil && referer.Scheme != "" && referer.Scheme+"://"+referer.Host == own
 }
 
 func writeEndSessionError(w http.ResponseWriter, err error) {
