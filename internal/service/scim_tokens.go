@@ -207,6 +207,11 @@ func (im SCIMTokenImport) Run(ctx context.Context, cfg *config.Config) (bool, er
 		}
 		return false, nil
 	}
+	// Read only now, while the import has not run: once it has, a stale or
+	// malformed pair warns above and never stops the server.
+	if err := cfg.ValidateSCIMEnvironmentToken(); err != nil {
+		return false, fmt.Errorf("SCIM token import: %w", err)
+	}
 	var (
 		projectID string
 		digest    []byte
@@ -228,7 +233,8 @@ func (im SCIMTokenImport) Run(ctx context.Context, cfg *config.Config) (bool, er
 	if !imported || digest == nil {
 		return false, nil
 	}
-	im.Logger.Info("scim_token_imported", zap.String("project_id", projectID))
+	// The token has no id of its own: the project it provisions names it.
+	im.Logger.Info("scim_token_imported", zap.String("project_id", projectID), zap.String("source", config.EnvScimBearerToken))
 	if im.Audit != nil {
 		scoped := WithProjectScope(ctx, &ProjectScope{ProjectID: projectID})
 		im.Audit.Log(scoped, audit.EventSCIMTokenImported, audit.WithActor(upgradeAuditActor), audit.WithSuccess(true),

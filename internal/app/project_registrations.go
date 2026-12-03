@@ -81,11 +81,11 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 	}
 	dialer := policy.NewDialer(webhookDeliveryTimeout)
 	out.sender = events.NewHTTPSender(dialer.HTTPClient(webhookDeliveryTimeout))
-	configured, err := deps.Config.WebhookSubscriptionList()
-	if err != nil {
-		return err
-	}
 	if !hasControlPlane(deps) {
+		configured, err := deps.Config.WebhookSubscriptionList()
+		if err != nil {
+			return err
+		}
 		subs, err := service.NewSingleProjectWebhookSubscriptions(deps.Config.DefaultProjectID, configured)
 		if err != nil {
 			return err
@@ -107,7 +107,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 		Audit:            auditLog,
 		Logger:           logger,
 		Now:              time.Now,
-	}.Run(ctx, configured)
+	}.Run(ctx, deps.Config)
 	if err != nil {
 		return err
 	}
@@ -146,6 +146,9 @@ func (out *projectRegistrations) buildSCIM(ctx context.Context, deps Deps, audit
 // plane unless the environment gives the default project its token: there
 // is no other way to set one, and no other project for it to provision.
 func checkSingleProjectSCIM(cfg *config.Config) error {
+	if err := cfg.ValidateSCIMEnvironmentToken(); err != nil {
+		return err
+	}
 	if cfg.SCIMBearerToken == "" {
 		return fmt.Errorf("GATEWAY_SCIM_ENABLED=true needs %s and %s on a driver without a control plane, where they are the default project's SCIM token",
 			config.EnvScimBearerToken, config.EnvScimProjectId)

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strconv"
 	"sync"
@@ -53,6 +54,15 @@ func newRegistrationsFixture(t *testing.T) *registrationsFixture {
 	_, err = store.pool.Exec(ctx, `DELETE FROM upgrade_steps WHERE name = ANY($1)`, []string{registrationsImportStepWebhooks, registrationsImportStepSCIM})
 	require.NoError(t, err)
 	return &registrationsFixture{store: store, projectA: a, projectB: b}
+}
+
+// declaredSubscriptions is a server configuration whose environment declares
+// subs.
+func declaredSubscriptions(t *testing.T, subs []config.WebhookSubscription) *config.Config {
+	t.Helper()
+	raw, err := json.Marshal(subs) // #nosec G117 -- the test declares made-up secrets, as the environment would.
+	require.NoError(t, err)
+	return &config.Config{WebhookSubscriptions: string(raw)}
 }
 
 func registrationRecord(projectID, id string) *service.WebhookSubscriptionRecord {
@@ -217,7 +227,7 @@ func TestRegistrationsImport_EnvironmentNeverServesAfterTheImport(t *testing.T) 
 		n, err := service.WebhookSubscriptionImport{
 			Store: f.store, Steps: f.store, Projects: f.store, Vault: vault, DefaultProjectID: f.projectA,
 			Logger: zap.NewNop(), Now: time.Now,
-		}.Run(ctx, subs)
+		}.Run(ctx, declaredSubscriptions(t, subs))
 		require.NoError(t, err)
 		return n
 	}
@@ -268,7 +278,7 @@ func TestRegistrationsImport_DefaultProjectWithAnEmptyConfigTakesTheHostValues(t
 	n, err := service.WebhookSubscriptionImport{
 		Store: f.store, Steps: f.store, Projects: f.store, Vault: vault, DefaultProjectID: f.projectA,
 		Logger: zap.NewNop(), Now: time.Now,
-	}.Run(ctx, subs)
+	}.Run(ctx, declaredSubscriptions(t, subs))
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
 	const token = "scim-token-of-the-host-0123456789abcdef"

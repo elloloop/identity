@@ -3133,10 +3133,6 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	if err := c.validateSCIM(); err != nil {
-		return err
-	}
-
 	if err := c.validateSAML(); err != nil {
 		return err
 	}
@@ -3365,16 +3361,18 @@ func (c *Config) validateOIDC() error {
 // is the minimum a generated secret should ever be.
 const MinSCIMBearerTokenLength = 32
 
-// validateSCIM checks the SCIM token the environment declares. Each project
-// has its own token (ADR-0027). With a control plane (postgres) the pair is
-// only what the first boot imports into the project it names, and SCIM may
-// be on with neither, each project's token being set with the SCIM token
-// RPCs. Without one (sqlite, memory) the pair is the one project's token,
-// and the boot refuses SCIM without it (buildProjectRegistrations). Either
-// way a token and its project go together, and a token is long enough to
-// resist guessing.
-func (c *Config) validateSCIM() error {
-	if !c.SCIMEnabled || (c.SCIMBearerToken == "" && c.SCIMProjectID == "") {
+// ValidateSCIMEnvironmentToken checks the SCIM token the environment
+// declares. Each project has its own token (ADR-0027). With a control plane
+// (postgres) the pair is only what the first boot imports into the project
+// it names, and is read only until it has been imported, so a stale value
+// cannot stop the server; SCIM may be on with neither, each project's token
+// being set with the SCIM token RPCs. Without one (sqlite, memory) the pair
+// is the one project's token, and the boot refuses SCIM without it
+// (buildProjectRegistrations). Either way a token and its project go
+// together, and a token is long enough to resist guessing. Neither set is
+// valid.
+func (c *Config) ValidateSCIMEnvironmentToken() error {
+	if c.SCIMBearerToken == "" && c.SCIMProjectID == "" {
 		return nil
 	}
 	if c.SCIMBearerToken == "" {
@@ -3436,13 +3434,10 @@ func (c *Config) validateWebhooks() error {
 	if c.WebhooksBatchSize < 1 {
 		return fmt.Errorf("config: GATEWAY_WEBHOOKS_BATCH_SIZE=%d must be >= 1", c.WebhooksBatchSize)
 	}
-	// Fail fast on a malformed subscription (bad JSON, non-HTTPS URL, empty
-	// secret, unknown event type) so a misconfigured deploy never serves a
-	// request believing its webhooks are wired. Zero subscriptions is legal:
-	// the composition root logs a warning that nothing will be delivered.
-	if _, err := c.WebhookSubscriptionList(); err != nil {
-		return err
-	}
+	// GATEWAY_WEBHOOK_SUBSCRIPTIONS is parsed where it is used, and refused
+	// there when malformed: without a control plane as the default project's
+	// subscriptions, at every boot; with one only until it has been imported,
+	// after which it is never read, so a stale value cannot stop the server.
 	return nil
 }
 

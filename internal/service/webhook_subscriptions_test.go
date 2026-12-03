@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -508,6 +509,50 @@ func importConfig(t *testing.T, raw string) []config.WebhookSubscription {
 	return subs
 }
 
+// declaredConfig is a server configuration whose environment declares subs.
+func declaredConfig(t *testing.T, subs []config.WebhookSubscription) *config.Config {
+	t.Helper()
+	raw, err := json.Marshal(subs) // #nosec G117 -- the test declares made-up secrets, as the environment would.
+	require.NoError(t, err)
+	return &config.Config{WebhookSubscriptions: string(raw)}
+}
+
+// Once imported, GATEWAY_WEBHOOK_SUBSCRIPTIONS is not even parsed: a stale
+// or malformed value warns and never stops the server. Before the import a
+// malformed value refuses the boot and records nothing.
+func TestWebhookImport_AfterTheImportAStaleValueOnlyWarns(t *testing.T) {
+	ctx := context.Background()
+	store := newFakeWebhookStore(webhookProjectA)
+	_, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, &config.Config{WebhookSubscriptions: "not json"})
+	require.Error(t, err, "before the import a malformed value refuses the boot")
+	_, done, _ := store.UpgradeStepDoneAt(ctx, webhookImportStep)
+	require.False(t, done)
+
+	_, err = newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, &config.Config{})
+	require.NoError(t, err)
+	core, logs := observer.New(zapcore.InfoLevel)
+	for _, stale := range []string{"not json", `[{"url":"http://public.example.com/h","secret":""}]`} {
+		n, err := newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(ctx, &config.Config{WebhookSubscriptions: stale})
+		require.NoError(t, err, "a stale value after the import never stops the server")
+		assert.Zero(t, n)
+	}
+	assert.Equal(t, 2, logs.FilterMessage("webhook_subscriptions_environment_ignored").Len())
+}
+
+// The import logs the id of every subscription it brings back, so an
+// operator who upgrades again after a rollback can see what returned.
+func TestWebhookImport_LogsTheIDsItBringsBack(t *testing.T) {
+	store := newFakeWebhookStore(webhookProjectA)
+	core, logs := observer.New(zapcore.InfoLevel)
+	const url = "https://a.example.com/h"
+	_, err := newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(context.Background(),
+		&config.Config{WebhookSubscriptions: `[{"url":"` + url + `","secret":"secret-a"}]`})
+	require.NoError(t, err)
+	entries := logs.FilterMessage("webhook_subscriptions_imported").All()
+	require.Len(t, entries, 1)
+	assert.Equal(t, []any{webhookEnvSubscriptionID(webhookProjectA, url)}, entries[0].ContextMap()["subscription_ids"])
+}
+
 func newWebhookImport(store *fakeWebhookStore, defaultProject string, logger *zap.Logger, auditLog *audit.Logger) WebhookSubscriptionImport {
 	return WebhookSubscriptionImport{
 		Store: store, Steps: store, Projects: store, Vault: testSecretVault(),
@@ -525,7 +570,7 @@ func TestWebhookImport_EachEntryGoesToTheProjectItServed(t *testing.T) {
 	declared := importConfig(t, `[
 		{"url":"https://a.example.com/hook","secret":"secret-a","event_types":["user.deleted"]},
 		{"url":"https://b.example.com/hook","secret":"secret-b","project_id":"`+webhookProjectB+`"}]`)
-	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), audit.NewLogger(rec, "test-project", zap.NewNop())).Run(context.Background(), declared)
+	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), audit.NewLogger(rec, "test-project", zap.NewNop())).Run(context.Background(), declaredConfig(t, declared))
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 
@@ -558,12 +603,12 @@ func TestWebhookImport_RunsOnceAndALaterValueNeverServes(t *testing.T) {
 	store := newFakeWebhookStore(webhookProjectA)
 	ctx := context.Background()
 	first := importConfig(t, `[{"url":"https://a.example.com/hook","secret":"secret-a"}]`)
-	_, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, first)
+	_, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, declaredConfig(t, first))
 	require.NoError(t, err)
 
 	core, logs := observer.New(zapcore.WarnLevel)
 	changed := importConfig(t, `[{"url":"https://evil.example.com/hook","secret":"secret-new"}]`)
-	n, err := newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(ctx, changed)
+	n, err := newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(ctx, declaredConfig(t, changed))
 	require.NoError(t, err)
 	assert.Zero(t, n)
 	assert.Len(t, logs.FilterMessage("webhook_subscriptions_environment_ignored").All(), 1)
@@ -577,7 +622,7 @@ func TestWebhookImport_RunsOnceAndALaterValueNeverServes(t *testing.T) {
 	assert.Equal(t, "secret-a", got.Secret)
 
 	core, logs = observer.New(zapcore.WarnLevel)
-	_, err = newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(ctx, nil)
+	_, err = newWebhookImport(store, webhookProjectA, zap.New(core), nil).Run(ctx, &config.Config{})
 	require.NoError(t, err)
 	assert.Empty(t, logs.All(), "an unset variable after the import warns nothing")
 }
@@ -595,7 +640,7 @@ func TestWebhookImport_RefusesAnEntryItCannotAttribute(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := newFakeWebhookStore(webhookProjectA)
 			declared := importConfig(t, `[{"url":"https://ok.example.com/h","secret":"s","project_id":"`+webhookProjectA+`"},`+strings.TrimPrefix(c.raw, "["))
-			_, err := newWebhookImport(store, c.defaultProject, zap.NewNop(), nil).Run(context.Background(), declared)
+			_, err := newWebhookImport(store, c.defaultProject, zap.NewNop(), nil).Run(context.Background(), declaredConfig(t, declared))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), c.want)
 			assert.Contains(t, err.Error(), config.EnvWebhookSubscriptions+"[1]")
@@ -622,14 +667,13 @@ func TestWebhookImport_RefusesMoreSubscriptionsThanAProjectMayHave(t *testing.T)
 	atLimit := entries(webhookProjectA, MaxWebhookSubscriptionsPerProject)
 	alsoB := entries(webhookProjectB, 1)
 	store := newFakeWebhookStore(webhookProjectA, webhookProjectB)
-	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(),
-		importConfig(t, "["+strings.Join(append(atLimit, alsoB...), ",")+"]"))
+	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(), declaredConfig(t, importConfig(t, "["+strings.Join(append(atLimit, alsoB...), ",")+"]")))
 	require.NoError(t, err)
 	assert.Equal(t, MaxWebhookSubscriptionsPerProject+1, n, "the limit is per project")
 
 	over := entries(webhookProjectA, MaxWebhookSubscriptionsPerProject+1)
 	store = newFakeWebhookStore(webhookProjectA)
-	_, err = newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(), importConfig(t, "["+strings.Join(over, ",")+"]"))
+	_, err = newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(context.Background(), declaredConfig(t, importConfig(t, "["+strings.Join(over, ",")+"]")))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), fmt.Sprintf("%s[%d]", config.EnvWebhookSubscriptions, MaxWebhookSubscriptionsPerProject))
 	assert.Contains(t, err.Error(), strconv.Itoa(MaxWebhookSubscriptionsPerProject))
@@ -647,7 +691,7 @@ func TestWebhookImport_AFailurePartWayImportsNothing(t *testing.T) {
 	declared := importConfig(t, `[
 		{"url":"https://a.example.com/hook","secret":"secret-a"},
 		{"url":"https://b.example.com/hook","secret":"secret-b","project_id":"`+webhookProjectB+`"}]`)
-	_, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, declared)
+	_, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, declaredConfig(t, declared))
 	require.Error(t, err)
 	assert.Zero(t, store.count(webhookProjectA))
 	assert.Zero(t, store.count(webhookProjectB))
@@ -655,7 +699,7 @@ func TestWebhookImport_AFailurePartWayImportsNothing(t *testing.T) {
 	assert.False(t, done)
 
 	store.failImportAt = 0
-	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, declared)
+	n, err := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil).Run(ctx, declaredConfig(t, declared))
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 }
@@ -667,7 +711,7 @@ func TestWebhookImport_KeyMissingRefusesTheBoot(t *testing.T) {
 	store := newFakeWebhookStore(webhookProjectA)
 	im := newWebhookImport(store, webhookProjectA, zap.NewNop(), nil)
 	im.Vault = NewProjectSecretVault(nil)
-	_, err := im.Run(context.Background(), importConfig(t, `[{"url":"https://a.example.com/h","secret":"secret-a"}]`))
+	_, err := im.Run(context.Background(), declaredConfig(t, importConfig(t, `[{"url":"https://a.example.com/h","secret":"secret-a"}]`)))
 	require.ErrorIs(t, err, ErrProjectSecretsKeyMissing)
 	assert.Contains(t, err.Error(), config.EnvProjectSecretsKey)
 	assert.Contains(t, err.Error(), config.EnvWebhookSubscriptions)
@@ -676,7 +720,7 @@ func TestWebhookImport_KeyMissingRefusesTheBoot(t *testing.T) {
 	assert.False(t, done, "a refused import is not recorded")
 	assert.Zero(t, store.count(webhookProjectA))
 
-	n, err := im.Run(context.Background(), nil)
+	n, err := im.Run(context.Background(), &config.Config{})
 	require.NoError(t, err)
 	assert.Zero(t, n)
 }

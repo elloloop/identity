@@ -52,7 +52,8 @@ create a subscription afterwards. The SCIM token needs no key.
   subscriptions.
 - `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` /
   `GATEWAY_SCIM_PROJECT_ID` are read **only** by the one-time import below.
-  After it, they never serve; the server logs
+  After it, they never serve and are not even parsed, so a stale or malformed
+  value cannot stop the server; the server logs
   `webhook_subscriptions_environment_ignored` or
   `scim_token_environment_ignored` at every boot while they are still set.
   Remove them once the import has run.
@@ -126,6 +127,13 @@ carries a secret, a token or a digest.
 The down migration drops both tables and the imports' records
 (`webhook_subscriptions_from_environment` and `scim_token_from_environment`
 in `upgrade_steps`), so upgrading again imports the environment afresh.
+**Before upgrading again, remove from `GATEWAY_WEBHOOK_SUBSCRIPTIONS` every
+subscription that was deleted or whose secret was rotated since the first
+upgrade, and unset `GATEWAY_SCIM_BEARER_TOKEN` if the project's token was
+rotated or revoked**: the import brings back whatever the variables still
+hold, old secrets and tokens included. Each import logs what it brought
+back (`webhook_subscriptions_imported` with the subscription ids per
+project, `scim_token_imported` with the project), and audits it.
 
 ### Go API
 

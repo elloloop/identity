@@ -112,15 +112,22 @@ func TestWebhookSubscriptionList_EmptyEventTypesMeansAll(t *testing.T) {
 	}
 }
 
-func TestValidateWebhooks_EnabledValidatesSubscriptions(t *testing.T) {
-	good := enabledWebhookConfig(`[{"url":"https://a.example.com","secret":"k","event_types":["user.deleted"]}]`)
-	if err := good.Validate(); err != nil {
-		t.Fatalf("valid subscription config should pass Validate: %v", err)
+// The subscriptions are parsed where they are used, not by the
+// configuration's validation: with a control plane they are read only until
+// they have been imported, and a stale value must not stop the server.
+// WebhookSubscriptionList still refuses a malformed one.
+func TestValidateWebhooks_LeavesTheSubscriptionsToTheirUse(t *testing.T) {
+	for _, raw := range []string{
+		`[{"url":"https://a.example.com","secret":"k","event_types":["user.deleted"]}]`,
+		`[{"url":"http://public.example.com","secret":"k"}]`,
+		"not json",
+	} {
+		if err := enabledWebhookConfig(raw).Validate(); err != nil {
+			t.Fatalf("Validate(%s) = %v, want the subscriptions left to their use", raw, err)
+		}
 	}
-
-	bad := enabledWebhookConfig(`[{"url":"http://public.example.com","secret":"k"}]`)
-	if err := bad.Validate(); err == nil {
-		t.Fatal("Validate should reject a non-HTTPS subscription URL")
+	if _, err := enabledWebhookConfig(`[{"url":"http://public.example.com","secret":"k"}]`).WebhookSubscriptionList(); err == nil {
+		t.Fatal("WebhookSubscriptionList should reject a non-HTTPS subscription URL")
 	}
 }
 

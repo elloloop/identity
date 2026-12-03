@@ -42,11 +42,11 @@ func TestValidateSCIM_ProjectIDRequiresToken(t *testing.T) {
 	c.SCIMEnabled = true
 	c.SCIMBearerToken = ""
 	c.SCIMProjectID = "proj-1"
-	if err := c.Validate(); err == nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err == nil {
 		t.Fatal("a SCIM project id with no bearer token must fail")
 	}
 	c.SCIMBearerToken = validSCIMToken
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err != nil {
 		t.Fatalf("enabled SCIM with a token and project id must validate: %v", err)
 	}
 }
@@ -57,12 +57,12 @@ func TestValidateSCIM_BearerTokenMinLength(t *testing.T) {
 	c.SCIMProjectID = "proj-1"
 	// A short token (below the entropy floor) is rejected.
 	c.SCIMBearerToken = strings.Repeat("a", MinSCIMBearerTokenLength-1)
-	if err := c.Validate(); err == nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err == nil {
 		t.Fatalf("bearer token shorter than %d chars must fail", MinSCIMBearerTokenLength)
 	}
 	// Exactly the minimum length passes.
 	c.SCIMBearerToken = strings.Repeat("a", MinSCIMBearerTokenLength)
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err != nil {
 		t.Fatalf("bearer token of exactly %d chars must validate: %v", MinSCIMBearerTokenLength, err)
 	}
 }
@@ -72,12 +72,28 @@ func TestValidateSCIM_EnabledRequiresProjectID(t *testing.T) {
 	c.SCIMEnabled = true
 	c.SCIMBearerToken = validSCIMToken
 	c.SCIMProjectID = ""
-	if err := c.Validate(); err == nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err == nil {
 		t.Fatal("a SCIM token with no project id must fail (the token must be scoped to one project)")
 	}
 	c.SCIMProjectID = "proj-1"
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateSCIMEnvironmentToken(); err != nil {
 		t.Fatalf("enabled SCIM with a token and project id must validate: %v", err)
+	}
+}
+
+// The pair is checked where it is used, not by the configuration's
+// validation: with a control plane it is read only until it has been
+// imported, and a stale value must not stop the server.
+func TestValidateSCIM_LeavesThePairToItsUse(t *testing.T) {
+	c := baseSCIMConfig()
+	c.SCIMEnabled = true
+	c.SCIMBearerToken = "short"
+	c.SCIMProjectID = ""
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate = %v, want the SCIM pair left to its use", err)
+	}
+	if err := c.ValidateSCIMEnvironmentToken(); err == nil {
+		t.Fatal("the pair itself is still refused")
 	}
 }
 

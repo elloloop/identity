@@ -136,7 +136,7 @@ func (s *ProjectConsoleService) WithProjectRegistrations(webhooks *ProjectWebhoo
 // project (admitProjectCall), then refuses a change the operator kept from
 // owners, then a server that does not serve it (off).
 func (s *ProjectConsoleService) admitIntegration(ctx context.Context, call ConsoleCall, change bool, integration string, off bool, offErr error) (context.Context, error) {
-	ctx, caller, err := s.admitProjectCall(ctx, call, change)
+	ctx, caller, _, err := s.admitProjectCall(ctx, call, change)
 	if err != nil {
 		return nil, err
 	}

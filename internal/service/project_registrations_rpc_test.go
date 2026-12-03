@@ -144,6 +144,27 @@ func TestAdminRegistrations_Authority(t *testing.T) {
 	require.NoError(t, f.svc.AdminRevokeProjectSCIMToken(ctx, admin))
 }
 
+// Without the auth service no console session can be told to have a second
+// factor, so every console change is unimplemented, never let through, and
+// a read still answers.
+func TestConsoleRegistrations_ChangesWithoutTheAuthServiceAreUnimplemented(t *testing.T) {
+	f, call := newRegistrationsConsole(t)
+	store, tokens := wireRegistrations(f)
+	f.svc.nonHumanIdentities = nil
+	ctx := consoleCtx()
+	_, _, err := f.svc.CreateProjectWebhookSubscription(ctx, call, webhookEndpoint, nil)
+	require.ErrorIs(t, err, ErrUnimplemented)
+	_, _, err = f.svc.RotateProjectSCIMToken(ctx, call)
+	require.ErrorIs(t, err, ErrUnimplemented)
+	require.ErrorIs(t, f.svc.RevokeProjectSCIMToken(ctx, call), ErrUnimplemented)
+	_, err = f.svc.SetProjectSecret(ctx, call, ProjectSecretWhatsAppAccessToken, "token")
+	require.ErrorIs(t, err, ErrUnimplemented)
+	_, err = f.svc.ListProjectWebhookSubscriptions(ctx, call)
+	require.NoError(t, err, "a read needs no session check")
+	assert.Zero(t, store.count(testUsersProject))
+	assert.Empty(t, tokens.digests)
+}
+
 // A call acts on the project its admission resolved, not the id as the
 // request spelled it: a padded id reaches the project it names, and nothing
 // is stored or looked up under the padded spelling.
@@ -417,6 +438,33 @@ func TestSCIMImport_RunsOnceAndALaterValueNeverServes(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, SCIMTokenMatches(digest, importedSCIMToken))
 	assert.False(t, SCIMTokenMatches(digest, changed))
+
+	// Not even checked once imported: a pair that would be refused, a token
+	// too short or a project id alone, warns and never stops the server.
+	for _, stale := range []*config.Config{{SCIMBearerToken: "short", SCIMProjectID: "proj"}, {SCIMProjectID: "proj"}} {
+		imported, err = newSCIMImport(tokens, zap.New(core), nil).Run(ctx, stale)
+		require.NoError(t, err, "a stale value after the import never stops the server")
+		assert.False(t, imported)
+	}
+	assert.Len(t, logs.FilterMessage("scim_token_environment_ignored").All(), 3)
+}
+
+// Before the import has run, a pair the import cannot use refuses the boot
+// and records nothing.
+func TestSCIMImport_RefusesAMalformedPairBeforeTheImport(t *testing.T) {
+	ctx := context.Background()
+	for _, bad := range []*config.Config{
+		{SCIMBearerToken: "short", SCIMProjectID: "proj"},
+		{SCIMProjectID: "proj"},
+		{SCIMBearerToken: importedSCIMToken},
+	} {
+		tokens := newMemoryRegistrationTokens("proj")
+		_, err := newSCIMImport(tokens, zap.NewNop(), nil).Run(ctx, bad)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), importedSCIMToken, "the refusal never repeats the token")
+		_, done, _ := tokens.UpgradeStepDoneAt(ctx, scimImportStep)
+		assert.False(t, done)
+	}
 }
 
 // With no token in the environment the step is recorded alone, so a token
