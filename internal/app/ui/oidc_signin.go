@@ -4,7 +4,6 @@ import (
 	"embed"
 	"net/http"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -16,12 +15,12 @@ var oidcFS embed.FS
 // application and the scopes it asks for when consent is needed, and hands
 // back the redirect the server builds. It holds no session of its own: every
 // call it makes is a project-scoped RPC that checks the human's session.
-func OIDCSignInHandler(cfg *config.Config, options OptionsSource, returnAllow service.ReturnAllowlist) http.Handler {
+func OIDCSignInHandler(options OptionsSource, returnAllow service.ReturnAllowlist) http.Handler {
 	page, err := oidcFS.ReadFile("oidc_assets/signin.html")
 	if err != nil {
 		panic(err)
 	}
-	return hostedSignInPage(cfg, options, returnAllow, hostedSignInPageSpec{
+	return hostedSignInPage(options, returnAllow, hostedSignInPageSpec{
 		page: page, placeholder: "<!--IDENTITY_OIDC_CONFIG-->", configID: "oidc-config", path: service.OIDCSignInPagePath,
 	})
 }

@@ -20,11 +20,15 @@ import { Code } from "astro-expressive-code/components";
   </p>
   <ul>
     <li>
-      <code>sms</code> texts the code through the deployment's SMS provider:
+      <code>sms</code> texts the code through an SMS provider account. A
+      project sends from its own Twilio, SNS or Azure account
+      (<a href="#project-sms">below</a>). The deployment's account,
       <code>GATEWAY_SMS_ENABLED=true</code>, <code>GATEWAY_SMS_PROVIDER</code>
       (<code>twilio</code>, <code>sns</code> or <code>azure</code>) and its
-      credentials (<code>GATEWAY_SMS_*</code>); the server refuses to boot when
-      the provider's are missing.
+      credentials (<code>GATEWAY_SMS_*</code>), is only a <strong>host
+      default</strong>: a project uses it only when its
+      <code>phone.sms.source</code> is <code>host_default</code>. The server
+      refuses to boot when the provider's credentials are missing.
     </li>
     <li>
       <code>message</code> sends a pre-approved messaging-app template message.
@@ -63,10 +67,13 @@ import { Code } from "astro-expressive-code/components";
 
   <h2 id="project">Per project</h2>
   <p>
-    A project with no <code>phone</code> block in its <code>config_json</code>
-    verifies phones as the deployment does, by SMS. The block can only narrow
-    that: it can switch verification off, drop a channel and refuse calling
-    codes, but cannot use a channel the deployment has no sender for.
+    Projects share nothing with the deployment by default. A project with no
+    <code>phone.sms</code> block has no SMS channel: a code that would go by
+    SMS is refused, and the refusal is audited as
+    <code>project_delivery_refused</code> with the reason
+    <code>source_none</code>. The block can switch verification off, drop a
+    channel and refuse calling codes, and it chooses where each channel sends
+    from; it cannot use a channel nobody has a sender for.
   </p>
   <Code lang="json" code={`{
   "phone": {
@@ -76,6 +83,11 @@ import { Code } from "astro-expressive-code/components";
     "channels": ["message", "sms"],
     "message_template": "verification_code",
     "message_language": "en",
+    "sms": {
+      "source": "project",
+      "provider": "twilio",
+      "twilio": {"account_sid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "from": "+14155550100"}
+    },
     "whatsapp": {
       "source": "project",
       "phone_number_id": "104500000000001"
@@ -141,6 +153,62 @@ import { Code } from "astro-expressive-code/components";
     </tbody>
   </table>
   </div>
+
+  <h3 id="project-sms">The SMS channel's account</h3>
+  <p>
+    <code>phone.sms.source</code> says whose provider account the
+    <code>sms</code> channel sends from:
+  </p>
+  <ul>
+    <li><code>none</code> (the default): the channel is off for the project, whatever the deployment has configured.</li>
+    <li>
+      <code>project</code>: the project's own account. Set
+      <code>phone.sms.provider</code> (<code>twilio</code>, <code>sns</code> or
+      <code>azure</code>), that provider's plain settings, and its secret.
+      Anything missing is refused when the settings are saved.
+    </li>
+    <li>
+      <code>host_default</code>: the deployment's account, when the deployment
+      has one. The operator assigns it; a project's owners can choose it
+      themselves only where the deployment sets
+      <code>GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>.
+    </li>
+  </ul>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="The SMS channel's account">
+  <table>
+    <thead>
+      <tr><th scope="col">Setting</th><th scope="col">Provider</th><th scope="col">Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>phone.sms.twilio.account_sid</code></td><td>twilio</td><td>The account SID: <code>AC</code> and 32 hexadecimal digits.</td></tr>
+      <tr><td><code>phone.sms.twilio.from</code></td><td>twilio</td><td>The number or messaging service the texts come from.</td></tr>
+      <tr><td><code>phone.sms.twilio.auth_token</code></td><td>twilio</td><td>Secret. The account's auth token.</td></tr>
+      <tr><td><code>phone.sms.sns.region</code></td><td>sns</td><td>The AWS region, such as <code>us-east-1</code>.</td></tr>
+      <tr><td><code>phone.sms.sns.access_key_id</code></td><td>sns</td><td>The IAM access key id.</td></tr>
+      <tr><td><code>phone.sms.sns.sender_id</code></td><td>sns</td><td>Optional alphanumeric sender id, 1 to 11 characters.</td></tr>
+      <tr><td><code>phone.sms.sns.secret_access_key</code></td><td>sns</td><td>Secret. The IAM secret access key.</td></tr>
+      <tr><td><code>phone.sms.azure.from</code></td><td>azure</td><td>The number or sender id the texts come from.</td></tr>
+      <tr><td><code>phone.sms.azure.connection_string</code></td><td>azure</td><td>Secret. <code>endpoint=https://NAME.communication.azure.com/;accesskey=KEY</code>. The endpoint must be a host under <code>.communication.azure.com</code>.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>
+    The three secrets are <strong>write-only</strong>. Set one with
+    <code>AdminSetProjectSecret</code> (the operator) or
+    <code>SetProjectSecret</code> (a project's owners and admins, with a recent
+    sign-in and a second factor), under the name in the table; an empty value
+    clears it. No read of a project's settings returns one, and none appears in
+    a log line or an audit event. A secret is sealed for its project and name,
+    so a copy in another project's settings does not open.
+  </p>
+  <p>
+    A project's own account is called through the server's outbound address
+    guard, which refuses loopback, private and link-local addresses and does not
+    follow redirects. The Azure endpoint is also held to
+    <code>.communication.azure.com</code>, and Twilio's account SID, the AWS
+    region and the senders are checked against the shape the provider gives
+    them, because each goes into a URL or a signed request.
+  </p>
   <p>
     The channels are tried in order and the first that accepts the message
     wins; one that fails is logged and the next is tried. A project switched

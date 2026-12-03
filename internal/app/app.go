@@ -1060,7 +1060,7 @@ func New(deps Deps) (*Built, error) {
 
 	// Default auth UI (login/signup). Rendered per request so it offers
 	// exactly the sign-in options the resolved project enables server-side.
-	mux.Handle("/auth/", ui.Handler(deps.Config, authSvc, returnAllow.Enabled()))
+	mux.Handle("/auth/", ui.Handler(authSvc, returnAllow.Enabled()))
 	mountProjectConsole(mux, deps.Config, consoleSvc, authSvc)
 	mountOIDCProvider(mux, deps.Config, oidcProvider, authSvc, returnAllow)
 	logHostedOAuthFlow(logger, returnAllow)
@@ -1768,11 +1768,11 @@ func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *servic
 		if err != nil {
 			return ui.ConsoleOptions{}, err
 		}
-		open := signIn.HostedUIOptions(r.Context(), ui.RequestOrigin(r).String()).PasswordSignupEnabled
+		page := signIn.HostedUIOptions(r.Context(), ui.RequestOrigin(r).String())
 		return ui.ConsoleOptions{
 			ProjectKey:    key,
-			SignUp:        ui.ConsoleSignUp(cfg, open),
-			PasswordReset: ui.ConsolePasswordReset(cfg),
+			SignUp:        ui.ConsoleSignUp(page.Captcha, page.PasswordSignupEnabled),
+			PasswordReset: ui.ConsolePasswordReset(cfg, page.Captcha),
 			// A saved setting governs sign-ins once the project-resolution
 			// cache has let go of the project's old config, so the page tells
 			// its user that lifetime rather than letting a change look as if

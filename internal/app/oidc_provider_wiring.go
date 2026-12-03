@@ -48,7 +48,7 @@ func mountOIDCProvider(mux *http.ServeMux, cfg *config.Config, provider *service
 		return
 	}
 	(&oidcProviderProtocol{service: provider}).register(mux)
-	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(cfg, options, returnAllow))
+	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(options, returnAllow))
 	mux.Handle(service.OIDCSignedOutPagePath, ui.OIDCSignedOutHandler())
 }
 

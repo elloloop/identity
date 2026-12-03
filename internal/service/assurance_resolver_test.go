@@ -208,7 +208,7 @@ func TestAssuranceResolver_PlatformBuildFailuresAreIsolated(t *testing.T) {
 	}
 }
 
-func TestProjectAssuranceConfigHashAndIsZero(t *testing.T) {
+func TestProjectAssuranceConfigAppsHashAndIsZero(t *testing.T) {
 	zero := ProjectAssuranceConfig{}
 	if !zero.isZero() {
 		t.Error("empty config must report isZero")
@@ -217,11 +217,35 @@ func TestProjectAssuranceConfigHashAndIsZero(t *testing.T) {
 	if a.isZero() {
 		t.Error("configured block must not report isZero")
 	}
-	if a.hash() != iosBlock("TEAMAAAAAA", "com.example.a").hash() {
+	if a.appsHash() != iosBlock("TEAMAAAAAA", "com.example.a").appsHash() {
 		t.Error("identical configs must hash equal")
 	}
-	if a.hash() == iosBlock("TEAMAAAAAA", "com.example.b").hash() {
+	if a.appsHash() == iosBlock("TEAMAAAAAA", "com.example.b").appsHash() {
 		t.Error("differing configs must hash differently")
+	}
+}
+
+// The web captcha and the enforcement are the project's too, but neither
+// builds a verifier of an app: changing them must not rebuild one, and a
+// project that has only them has no app to attest.
+func TestProjectAssuranceConfig_WebAndEnforceLeaveTheAppsAlone(t *testing.T) {
+	apps := iosBlock("TEAMAAAAAA", "com.example.a")
+	withWeb := apps
+	withWeb.Web = ProjectAssuranceWeb{Source: IntegrationSourceHostDefault}
+	withWeb.Enforce = ProjectAssuranceEnforce{PasswordLogin: true}
+	if apps.appsHash() != withWeb.appsHash() {
+		t.Error("web and enforce are not part of an app's identity")
+	}
+	if apps.webHash() == withWeb.webHash() {
+		t.Error("a web change must change the web hash")
+	}
+
+	onlyWeb := ProjectAssuranceConfig{Web: ProjectAssuranceWeb{Source: IntegrationSourceHostDefault}}
+	if onlyWeb.hasApps() {
+		t.Error("a project with only a web captcha has no app to attest")
+	}
+	if onlyWeb.isZero() {
+		t.Error("a project's web captcha is configuration: clearing the apps must not delete it")
 	}
 }
 

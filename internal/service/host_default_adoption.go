@@ -62,6 +62,11 @@ type HostDefaults struct {
 	// channel of phone verification (GATEWAY_TEMPLATEMSG_*, or a sender an
 	// embedder supplied).
 	TemplateMessages bool
+	// SMS: the host has an SMS account for phone verification (Config.HasDefaultSMS).
+	SMS bool
+	// WebCaptcha: the host has a web CAPTCHA, from the server's environment or
+	// a verifier an embedder supplied.
+	WebCaptcha bool
 	// IDVRequired: the host requires identity verification
 	// (GATEWAY_IDV_REQUIRED), which every project was held to before the
 	// requirement became each project's own.

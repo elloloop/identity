@@ -83,7 +83,13 @@ func buildAssuranceResolver(cfg *config.Config, secretsKey []byte, logger *zap.L
 		defaults.PlayIntegrity = v
 		logger.Info("assurance_android_loaded", zap.String("package", cfg.AssuranceAndroidPackageName))
 	}
-	return service.NewAssuranceResolver(cfg.DefaultProjectID, defaults, secretsKey, logger), nil
+	// The CAPTCHA sites of projects that bring their own are called under the
+	// same outbound policy as every other connection made for a project.
+	outbound, err := cfg.OutboundPolicy()
+	if err != nil {
+		return nil, fmt.Errorf("outbound policy: %w", err)
+	}
+	return service.NewAssuranceResolver(cfg.DefaultProjectID, defaults, secretsKey, logger).WithOutboundPolicy(outbound), nil
 }
 
 // wireAssurance builds the web verifier (unless the caller injected one)

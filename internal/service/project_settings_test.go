@@ -446,14 +446,18 @@ func TestMemberSettings_FollowEditableList(t *testing.T) {
 	}
 }
 
-// accounts stays restricted to its member fields however the list reads, and
-// a section above the ceiling opens for no list, even one validation would
-// have refused.
+// accounts and assurance stay restricted to their member fields however the
+// list reads, and a section above the ceiling opens for no list, even one
+// validation would have refused.
 func TestMemberSettings_CeilingAndRestrictedFieldsHoldForEveryList(t *testing.T) {
 	config := `{
 		"accounts": {"domain": "accounts.example.com", "email_signup": "self"},
 		"oauth": {"google": {"client_id": "id", "client_secret_enc": "ciphertext"}},
-		"assurance": {"ios": {"team_id": "ACME000000", "bundle_id": "com.example.app"}},
+		"assurance": {
+			"ios": {"team_id": "ACME000000", "bundle_id": "com.example.app"},
+			"web": {"source": "project", "provider": "turnstile", "site_key": "site-key", "secret_enc": "ciphertext"},
+			"enforce": {"password_login": true}
+		},
 		"console": {"self_service_projects": true}
 	}`
 	everything := append([]string{}, projectConfigSections...)
@@ -462,18 +466,45 @@ func TestMemberSettings_CeilingAndRestrictedFieldsHoldForEveryList(t *testing.T)
 	if err != nil {
 		t.Fatalf("MemberSettings: %v", err)
 	}
-	if want := map[string]any{"accounts": map[string]any{"email_signup": "self"}}; !reflect.DeepEqual(decodeForTest(t, got), want) {
-		t.Fatalf("settings = %s, want %v", got, want)
+	want := map[string]any{
+		"accounts": map[string]any{"email_signup": "self"},
+		"assurance": map[string]any{
+			"web": map[string]any{"source": "project", "provider": "turnstile", "site_key": "site-key", "score_threshold_percent": float64(0)},
+			"enforce": map[string]any{
+				"password_login": true, "password_signup": false, "password_reset": false, "magic_link": false,
+				"email_login_code": false, "passkey_signup": false, "anonymous": false,
+			},
+		},
+	}
+	if !reflect.DeepEqual(decodeForTest(t, got), want) {
+		t.Fatalf("settings = %s, want %v: the app identities and every secret stay the operator's", got, want)
 	}
 	for _, settings := range []string{
 		`{"accounts": {"domain": "other.example.com"}}`,
 		`{"oauth": null}`,
-		`{"assurance": null}`,
+		`{"assurance": {"ios": {"team_id": "OTHER00000"}}}`,
+		`{"assurance": {"android": {"package_name": "com.example.other"}}}`,
+		`{"assurance": {"web": {"secret_enc": "forged"}}}`,
 		`{"console": {"self_service_projects": false}}`,
 	} {
 		if _, _, err := ApplyMemberSettings(config, settings, everything); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("ApplyMemberSettings(%s): err = %v, want ErrInvalidArgument", settings, err)
 		}
+	}
+
+	// Clearing the section clears what members own of it. The app identities
+	// stay, and so does the sealed secret: only SetProjectSecret changes one.
+	next, changed, err := ApplyMemberSettings(config, `{"assurance": null}`, everything)
+	if err != nil || !reflect.DeepEqual(changed, []string{"assurance"}) {
+		t.Fatalf("clearing assurance: changed=%v err=%v", changed, err)
+	}
+	cleared, ok := decodeForTest(t, next)["assurance"].(map[string]any)
+	wantCleared := map[string]any{
+		"ios": map[string]any{"team_id": "ACME000000", "bundle_id": "com.example.app"},
+		"web": map[string]any{"secret_enc": "ciphertext"},
+	}
+	if !ok || !reflect.DeepEqual(cleared, wantCleared) {
+		t.Errorf("assurance after a member cleared it = %v, want %v", decodeForTest(t, next)["assurance"], wantCleared)
 	}
 }
 

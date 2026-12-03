@@ -53,11 +53,7 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		}
 		return nil
 	}
-	host := service.HostDefaults{
-		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
-		IDVRequired:      deps.Config.IDVRequired,
-		Email:            senders.mailDelivers,
-	}
+	host := hostDefaultsOf(deps, senders)
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {
@@ -88,4 +84,25 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 				"repair each config and restart: the adoption runs again until none is skipped"))
 	}
 	return nil
+}
+
+// hostDefaultsOf says which integrations the host has a default for.
+func hostDefaultsOf(deps Deps, senders outboundSenders) service.HostDefaults {
+	return service.HostDefaults{
+		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
+		SMS:              deps.Config.HasDefaultSMS(),
+		WebCaptcha:       webCaptchaIsHostDefault(deps),
+		IDVRequired:      deps.Config.IDVRequired,
+		Email:            senders.mailDelivers,
+	}
+}
+
+// webCaptchaIsHostDefault reports whether the host has a web captcha for
+// projects that choose it: a verifier an embedder supplied, or a provider the
+// server's environment configures. Whether the assurance layer is on at this
+// boot is not asked: a host that has configured a captcha and has the layer
+// off today still has the captcha its projects used, and a project that
+// misses the adoption would find it off when the layer comes on.
+func webCaptchaIsHostDefault(deps Deps) bool {
+	return deps.AssuranceWebVerifier != nil || deps.Config.AssuranceWebProvider != ""
 }

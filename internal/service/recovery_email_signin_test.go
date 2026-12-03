@@ -319,6 +319,7 @@ func (f *recoveryEmailFixture) heldSecurityChanges(userID string, session Sessio
 func TestRecoveryEmailSignIn_MarksTheSessionAndHoldsOnlyIt(t *testing.T) {
 	f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 	f.svc.cfg.SMSEnabled = true
+	f.ctx = withHostDefaultSMS(f.ctx)
 	f.svc.cfg.NonHumanIdentitiesEnabled = true
 	user := seedVerified(f.repo, "owner@example.com", "")
 	f.add(t, user, "spare@example.net")
@@ -404,6 +405,7 @@ func TestRecoveryHold_ARemovedAddressEndsItsSessionsChangesInEitherMode(t *testi
 			f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
 			f.svc.cfg.RevocationMode = mode
 			f.svc.cfg.SMSEnabled = true
+			f.ctx = withHostDefaultSMS(f.ctx)
 			f.svc.cfg.NonHumanIdentitiesEnabled = true
 			f.svc.cfg.AccountMergeEnabled = true
 			user := seedVerified(f.repo, "owner@example.com", "")

@@ -195,6 +195,9 @@ func TestAnonymousAccount_CannotAttachCredentialsOutsideUpgrade(t *testing.T) {
 			svc := newTestAuthService(t, repo)
 			svc.cfg.SMSEnabled = true // so the phone doors reach the guard
 			ctx := anonCtx(true, AccessModeOpen)
+			// The project texts from the host's account, so the phone doors
+			// are open and it is the anonymous guard that refuses.
+			ProjectScopeFromContext(ctx).Phone.SMS.Source = IntegrationSourceHostDefault
 
 			res, err := svc.SignInAnonymously(ctx, "1.2.3.4", "ua")
 			if err != nil {

@@ -697,8 +697,11 @@ func TestConsumeAssuranceChallengeGuards(t *testing.T) {
 // token valid on project-B requests.
 func TestAssuranceTokenIsProjectScoped(t *testing.T) {
 	svc := newAssuranceService(t, newFakeRepo(), nil, fakeWebVerifier{})
-	projA := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-a"})
-	projB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-b"})
+	// Each project checks browsers with the host's CAPTCHA, the source a
+	// project has to choose to use it.
+	web := ProjectAssuranceConfig{Web: ProjectAssuranceWeb{Source: IntegrationSourceHostDefault}}
+	projA := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-a", Assurance: web})
+	projB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-b", Assurance: web})
 
 	tok, err := svc.IssueAssuranceToken(projA, AssuranceEvidence{
 		Platform: AssurancePlatformWeb, WebToken: "solution",

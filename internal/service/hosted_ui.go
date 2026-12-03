@@ -52,6 +52,9 @@ type HostedUIOptions struct {
 	// config, then the default registry for the default project or under
 	// hub sharing). Empty when the project disallows the oauth method.
 	OAuthProviders []HostedUIProvider
+	// Captcha is the CAPTCHA widget the page renders for the project, and the
+	// endpoints it must present an assurance token on.
+	Captcha HostedUICaptcha
 }
 
 // HostedUIOptions resolves what the hosted auth UI served on pageOrigin may
@@ -75,6 +78,7 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 
 	opts := HostedUIOptions{
 		PasswordLoginEnabled: s.cfg.AuthAllowLocal && methodAllowed(LoginMethodPassword),
+		Captcha:              s.HostedUICaptcha(ctx),
 	}
 	signupOn := opts.PasswordLoginEnabled && s.cfg.PasswordSignupEnabled
 	accounts := accountsFor(scope)

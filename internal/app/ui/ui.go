@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -66,14 +65,11 @@ type configData struct {
 // project (the project middleware runs before this handler). options
 // resolves those per-project capabilities; hostedOAuthEnabled reports
 // whether the hosted OAuth routes are mounted at all.
-func Handler(cfg *config.Config, options OptionsSource, hostedOAuthEnabled bool) http.Handler {
+func Handler(options OptionsSource, hostedOAuthEnabled bool) http.Handler {
 	tmpl, err := template.ParseFS(staticFS, "static/index.html")
 	if err != nil {
 		panic(err)
 	}
-
-	siteKey := captchaUISiteKey(cfg)
-	captchaProvider := captchaUIProvider(cfg)
 
 	sub, err := fs.Sub(staticFS, "static")
 	if err != nil {
@@ -94,10 +90,10 @@ func Handler(cfg *config.Config, options OptionsSource, hostedOAuthEnabled bool)
 			UsernameLoginEnabled:  opts.UsernameLoginEnabled,
 			OAuthProviders:        providers,
 			HostedOAuthEnabled:    hostedOAuthEnabled,
-			CaptchaProvider:       captchaProvider,
-			CaptchaSiteKey:        siteKey,
-			CaptchaEnforceLogin:   siteKey != "" && cfg.AssuranceEnforcePasswordLogin,
-			CaptchaEnforceSignup:  siteKey != "" && cfg.AssuranceEnforcePasswordSignup,
+			CaptchaProvider:       opts.Captcha.Provider,
+			CaptchaSiteKey:        opts.Captcha.SiteKey,
+			CaptchaEnforceLogin:   opts.Captcha.Renders() && opts.Captcha.EnforceLogin,
+			CaptchaEnforceSignup:  opts.Captcha.Renders() && opts.Captcha.EnforceSignup,
 		}
 		b, err := json.Marshal(data)
 		if err != nil {
@@ -106,10 +102,14 @@ func Handler(cfg *config.Config, options OptionsSource, hostedOAuthEnabled bool)
 		}
 		var buf bytes.Buffer
 		if err := tmpl.Execute(&buf, map[string]any{
-			// b is json.Marshal of a configData struct (bools, operator-set
-			// strings from server env config, and server-side provider keys),
-			// with no user-controlled input, so injecting it unescaped is safe.
-			"JSONConfig": template.JS("window.serverConfig = " + string(b) + ";"), //nolint:gosec // G203: static server-generated config, no user input
+			// b is json.Marshal of a configData struct. Its strings are the
+			// server's settings and the request's project's: the CAPTCHA site
+			// key is the project owner's, so it comes from
+			// service.AuthService.HostedUICaptcha, which renders only a key of
+			// letters, digits, hyphens and underscores (config.ValidWebSiteKey).
+			// json.Marshal also escapes <, > and &, so no value can close the
+			// script element.
+			"JSONConfig": template.JS("window.serverConfig = " + string(b) + ";"), //nolint:gosec // G203: json.Marshal output, site key held to a safe alphabet by HostedUICaptcha
 		}); err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
@@ -130,26 +130,4 @@ func Handler(cfg *config.Config, options OptionsSource, hostedOAuthEnabled bool)
 		}
 		fsHandler.ServeHTTP(w, r)
 	})
-}
-
-// captchaUISiteKey returns the PUBLIC site key for the active provider, or ""
-// when assurance is disabled or no site key is configured — in which case the
-// hosted auth UI (login + sign-up) renders no widget.
-func captchaUISiteKey(cfg *config.Config) string {
-	if !cfg.AssuranceEnabled {
-		return ""
-	}
-	if cfg.AssuranceWebProvider == config.AssuranceWebProviderTurnstile {
-		return cfg.AssuranceTurnstileSiteKey
-	}
-	return ""
-}
-
-// captchaUIProvider names the provider the hosted auth UI should render, or
-// "" when there is no public site key to render a widget for.
-func captchaUIProvider(cfg *config.Config) string {
-	if captchaUISiteKey(cfg) == "" {
-		return ""
-	}
-	return cfg.AssuranceWebProvider
 }

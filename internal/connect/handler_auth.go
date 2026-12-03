@@ -141,7 +141,7 @@ func (h *IdentityHandler) PasswordSignup(
 	if h.cfg != nil && !h.cfg.PasswordSignupEnabled {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, service.ErrSignupDisabled)
 	}
-	if err := h.requireAssurance(ctx, h.assuranceEnforcePasswordSignup(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordSignup); err != nil {
 		return nil, toConnectError(err)
 	}
 	dob, err := dateOfBirthInput(req.Msg.DateOfBirthMs, req.Msg.DateOfBirthUnixMs)
@@ -181,7 +181,7 @@ func (h *IdentityHandler) UsernameSignup(
 	if h.cfg != nil && !h.cfg.PasswordSignupEnabled {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, service.ErrSignupDisabled)
 	}
-	if err := h.requireAssurance(ctx, h.assuranceEnforcePasswordSignup(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordSignup); err != nil {
 		return nil, toConnectError(err)
 	}
 	dob, err := dateOfBirthInput(req.Msg.DateOfBirthMs, req.Msg.DateOfBirthUnixMs)
@@ -213,7 +213,7 @@ func (h *IdentityHandler) PasswordLogin(
 	ipAddr := clientIP(req.Header())
 	userAgent := clientUserAgent(req.Header())
 
-	if err := h.requireAssurance(ctx, h.assuranceEnforcePasswordLogin(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordLogin); err != nil {
 		return nil, toConnectError(err)
 	}
 
@@ -311,7 +311,7 @@ func (h *IdentityHandler) RequestEmailLoginCode(
 	ctx context.Context,
 	req *connect.Request[identitypb.RequestEmailLoginCodeRequest],
 ) (*connect.Response[identitypb.RequestEmailLoginCodeResponse], error) {
-	if err := h.requireAssurance(ctx, h.assuranceEnforceEmailLoginCode(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointEmailLoginCode); err != nil {
 		return nil, toConnectError(err)
 	}
 	if err := h.auth.RequestEmailLoginCode(ctx, req.Msg.Email); err != nil {
@@ -351,7 +351,7 @@ func (h *IdentityHandler) RequestMagicLink(
 	ctx context.Context,
 	req *connect.Request[identitypb.RequestMagicLinkRequest],
 ) (*connect.Response[identitypb.RequestMagicLinkResponse], error) {
-	if err := h.requireAssurance(ctx, h.assuranceEnforceMagicLink(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointMagicLink); err != nil {
 		return nil, toConnectError(err)
 	}
 	if err := h.auth.RequestMagicLink(ctx, req.Msg.Email, req.Msg.ReturnTo); err != nil {
@@ -442,7 +442,7 @@ func (h *IdentityHandler) BeginPasskeySignup(
 	ctx context.Context,
 	req *connect.Request[identitypb.BeginPasskeySignupRequest],
 ) (*connect.Response[identitypb.BeginPasskeySignupResponse], error) {
-	if err := h.requireAssurance(ctx, h.assuranceEnforcePasskeySignup(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasskeySignup); err != nil {
 		return nil, toConnectError(err)
 	}
 	optionsJSON, challengeID, err := h.auth.BeginPasskeySignup(ctx, req.Msg.Email, req.Msg.DeviceName)
