@@ -1612,13 +1612,26 @@ type IdentityServiceClient interface {
 	AdminListProjectSecrets(ctx context.Context, in *AdminListProjectSecretsRequest, opts ...grpc.CallOption) (*AdminListProjectSecretsResponse, error)
 	// SetProjectSecret and ListProjectSecrets are the console's calls for an
 	// owner or admin of the project, refused as GetProjectSettings is for a
-	// project the caller is not a member of. SetProjectSecret also needs a
-	// session no recovery hold binds and a sign-in within
-	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
-	// `reauthentication_required`), as every console change that stores a
-	// credential does. Its event lands in the audit log of the project acted
-	// on, with the console account as actor. UNIMPLEMENTED unless the console
-	// is served.
+	// project the caller is not a member of. ListProjectSecrets asks nothing
+	// more. SetProjectSecret, which sets a secret or clears it, also needs:
+	//   - a session no recovery hold binds and a sign-in within
+	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
+	//     `reauthentication_required`, as every console change that stores a
+	//     credential does;
+	//   - the caller's own live console session, which proved a second factor,
+	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
+	//     that is missing, revoked or another account's, and
+	//     `second_factor_required` for one opened without a second factor, as
+	//     enrolling a non-human identity's key does;
+	//   - the secret's section of the project's config (`phone` for
+	//     phone.whatsapp.access_token) among the project's
+	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
+	//     decides which sections owners may change, and a secret belongs to its
+	//     section.
+	//
+	// An unknown secret name is INVALID_ARGUMENT. Its event lands in the audit
+	// log of the project acted on, with the console account as actor.
+	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(ctx context.Context, in *SetProjectSecretRequest, opts ...grpc.CallOption) (*SetProjectSecretResponse, error)
 	ListProjectSecrets(ctx context.Context, in *ListProjectSecretsRequest, opts ...grpc.CallOption) (*ListProjectSecretsResponse, error)
 }
@@ -5589,13 +5602,26 @@ type IdentityServiceServer interface {
 	AdminListProjectSecrets(context.Context, *AdminListProjectSecretsRequest) (*AdminListProjectSecretsResponse, error)
 	// SetProjectSecret and ListProjectSecrets are the console's calls for an
 	// owner or admin of the project, refused as GetProjectSettings is for a
-	// project the caller is not a member of. SetProjectSecret also needs a
-	// session no recovery hold binds and a sign-in within
-	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
-	// `reauthentication_required`), as every console change that stores a
-	// credential does. Its event lands in the audit log of the project acted
-	// on, with the console account as actor. UNIMPLEMENTED unless the console
-	// is served.
+	// project the caller is not a member of. ListProjectSecrets asks nothing
+	// more. SetProjectSecret, which sets a secret or clears it, also needs:
+	//   - a session no recovery hold binds and a sign-in within
+	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
+	//     `reauthentication_required`, as every console change that stores a
+	//     credential does;
+	//   - the caller's own live console session, which proved a second factor,
+	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
+	//     that is missing, revoked or another account's, and
+	//     `second_factor_required` for one opened without a second factor, as
+	//     enrolling a non-human identity's key does;
+	//   - the secret's section of the project's config (`phone` for
+	//     phone.whatsapp.access_token) among the project's
+	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
+	//     decides which sections owners may change, and a secret belongs to its
+	//     section.
+	//
+	// An unknown secret name is INVALID_ARGUMENT. Its event lands in the audit
+	// log of the project acted on, with the console account as actor.
+	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(context.Context, *SetProjectSecretRequest) (*SetProjectSecretResponse, error)
 	ListProjectSecrets(context.Context, *ListProjectSecretsRequest) (*ListProjectSecretsResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
