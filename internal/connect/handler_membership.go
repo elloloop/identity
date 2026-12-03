@@ -2,8 +2,6 @@ package connect
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	"connectrpc.com/connect"
 
@@ -30,12 +28,9 @@ func (h *IdentityHandler) CreateTenantInvitation(
 	var created *service.CreatedInvitation
 	var err error
 	if m := req.Msg; m.GetAccountUsername() != "" || m.GetAccountDomain() != "" || m.GetDisplayName() != "" {
-		if strings.TrimSpace(m.GetNote()) != "" {
-			return nil, toConnectError(fmt.Errorf("%w: a note cannot go with a managed account's set-up link", service.ErrInvalidArgument))
-		}
 		created, err = h.members.CreateManagedSetupInvitation(ctx, userID, authenticatedSignIn(req.Header()), service.ManagedAccountRequest{
 			TenantID: m.GetTenantId(), Username: m.GetAccountUsername(), Domain: m.GetAccountDomain(),
-			DisplayName: m.GetDisplayName(), DeliveryEmail: m.GetEmail(), Role: m.GetRole(),
+			DisplayName: m.GetDisplayName(), DeliveryEmail: m.GetEmail(), Role: m.GetRole(), Note: m.GetNote(),
 		}, clientIP(req.Header()), clientUserAgent(req.Header()))
 	} else {
 		created, err = h.members.CreateTenantInvitation(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.TenantId, req.Msg.Email, req.Msg.Role, req.Msg.GetNote())

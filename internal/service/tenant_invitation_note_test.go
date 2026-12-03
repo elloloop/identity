@@ -224,3 +224,23 @@ func TestNormalizeOptionalText(t *testing.T) {
 	_, err = normalizeOptionalText("note", "a\u202eb", 10)
 	require.ErrorIs(t, err, ErrInvalidArgument)
 }
+
+// A set-up link has no place for a note, and that is judged like the rest of a
+// request: after the caller's authority, so a caller who may not create a
+// managed account learns nothing from it.
+func TestCreateManagedSetupInvitation_NoteIsRefusedAfterTheCallersAuthority(t *testing.T) {
+	f, _ := managedMembershipFixture(&managedSetupsMock{create: func(ManagedSetup) (*ManagedSetupIssued, error) {
+		t.Fatal("a set-up with a note reached the store")
+		return nil, nil
+	}})
+	f.seedMember(mTestProject, mTestTenant, "user-plain-member", RoleMember)
+	req := annRequest()
+	req.Note = "welcome"
+
+	_, err := f.svc.CreateManagedSetupInvitation(withProject(mTestProject), "user-plain-member", SessionSignIn{}, req, "203.0.113.1", "ua")
+	require.ErrorIs(t, err, ErrPermissionDenied)
+
+	_, err = f.svc.CreateManagedSetupInvitation(withProject(mTestProject), mAdminID, SessionSignIn{}, req, "203.0.113.1", "ua")
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	assert.Zero(t, f.mailer.count())
+}

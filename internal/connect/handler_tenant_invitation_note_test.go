@@ -63,9 +63,6 @@ func TestCreateTenantInvitation_Handler_NoteRefusals(t *testing.T) {
 		{"bidi override", claimedTenantStore(), &identitypb.CreateTenantInvitationRequest{Email: "a@acme.com", Note: "exe\u202etxt"}, connect.CodeInvalidArgument},
 		{"too long", claimedTenantStore(), &identitypb.CreateTenantInvitationRequest{Email: "a@acme.com", Note: strings.Repeat("x", 281)}, connect.CodeInvalidArgument},
 		{"self-service tenant", selfService(), &identitypb.CreateTenantInvitationRequest{Email: "a@acme.com", Note: "hello"}, connect.CodeFailedPrecondition},
-		{"managed account set-up link", claimedTenantStore(), &identitypb.CreateTenantInvitationRequest{
-			Email: "a@acme.com", AccountUsername: "ann", AccountDomain: "acme.com", DisplayName: "Ann", Note: "hello",
-		}, connect.CodeInvalidArgument},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

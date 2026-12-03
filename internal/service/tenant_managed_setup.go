@@ -23,6 +23,10 @@ type ManagedAccountRequest struct {
 	DisplayName   string
 	DeliveryEmail string
 	Role          string
+	// Note is the invitation note of an ordinary invitation. A set-up link
+	// has no place for one, so any text in it is refused, after the caller's
+	// authority, like every other judgement of what the caller sent.
+	Note string
 }
 
 // WithManagedSetups wires the store managed accounts' set-up links are
@@ -92,6 +96,9 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	}
 	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role, credential: true}); err != nil {
 		return refuse("not_permitted", err)
+	}
+	if strings.TrimSpace(req.Note) != "" {
+		return refuse("invalid_argument", fmt.Errorf("%w: a note cannot go with a managed account's set-up link", ErrInvalidArgument))
 	}
 	scope := ProjectScopeFromContext(ctx)
 	if err := requireManagedAccountsAdmitted(ctx, s.cfg, s.tenants, scope, tenantID); err != nil {
