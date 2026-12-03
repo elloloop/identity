@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,6 +15,8 @@ import (
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/pkg/events"
+	"github.com/elloloop/identity/pkg/scim"
 )
 
 // consoleCSPNonce captures the nonce the console's policy admits scripts by.
@@ -504,6 +507,54 @@ func TestConsoleScriptSpeaksTheProjectSecrets(t *testing.T) {
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("the script does not say %q", want)
+		}
+	}
+}
+
+// The Webhooks & SCIM page calls every console RPC of a project's
+// subscriptions and SCIM token, offers every event type the server delivers,
+// and reads the server's own limit and SCIM path, so none of them can drift
+// from what the page says.
+func TestConsoleScriptSpeaksTheProjectRegistrations(t *testing.T) {
+	script := servedConsole(t).script
+	want := []string{
+		"'CreateProjectWebhookSubscription'",
+		"'ListProjectWebhookSubscriptions'",
+		"'DeleteProjectWebhookSubscription'",
+		"'RotateProjectWebhookSubscriptionSecret'",
+		"'RotateProjectSCIMToken'",
+		"'RevokeProjectSCIMToken'",
+		"'GetProjectSCIMToken'",
+		"WEBHOOK_LIMIT = " + strconv.Itoa(service.MaxWebhookSubscriptionsPerProject) + ";",
+		"SCIM_BASE_PATH = '" + scim.DefaultBasePath + "'",
+		"SCIM_BASE_PATH + '/projects/'",
+	}
+	for _, eventType := range []events.EventType{
+		events.EventUserCreated, events.EventUserUpdated, events.EventUserDeactivated, events.EventUserDeleted, events.EventUserMerged,
+	} {
+		want = append(want, "value: '"+string(eventType)+"'")
+	}
+	for _, w := range want {
+		if !strings.Contains(script, w) {
+			t.Errorf("the script does not say %q", w)
+		}
+	}
+}
+
+// The page tells "this server does not serve this" from other refusals by a
+// phrase of the server's own error, which must stay in it.
+func TestConsoleScriptRecognisesTheRegistrationRefusals(t *testing.T) {
+	script := servedConsole(t).script
+	for mark, err := range map[string]error{
+		"WEBHOOKS_OFF_MARK": service.ErrWebhooksDisabled,
+		"SCIM_OFF_MARK":     service.ErrSCIMDisabled,
+	} {
+		found := regexp.MustCompile(mark + ` = '([^']+)'`).FindStringSubmatch(script)
+		if found == nil {
+			t.Fatalf("the script has no %s", mark)
+		}
+		if !strings.Contains(strings.ToLower(err.Error()), found[1]) {
+			t.Errorf("%s %q is not in the server's %q", mark, found[1], err.Error())
 		}
 	}
 }
