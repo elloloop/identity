@@ -67,7 +67,7 @@ func (f *fakeNativeProductStore) ClaimNativeProduct(_ context.Context, projectID
 		}
 		for id := range f.known {
 			if id != projectID && strings.EqualFold(id, product) {
-				return false, fmt.Errorf("%w: product %q is the id of another project", ErrInvalidArgument, product)
+				return false, fmt.Errorf("%w (project %q)", ErrNativeProductIsProjectID, id)
 			}
 		}
 	}
@@ -279,19 +279,16 @@ func TestNativeProductImport_ClaimsTheMapOnceAndAuditsEachClaim(t *testing.T) {
 		"acme-pro":  testNativeProjectB,
 		"bad name":  testNativeProjectA,
 		"orphan":    "proj-gone",
-		"taken":     testNativeProjectA,
 	}
-	_, err := claims.ClaimNativeProduct(ctx, testNativeProjectB, "taken", 1)
-	require.NoError(t, err)
-	_, err = claims.ClaimNativeProduct(ctx, testNativeProjectA, "already-mine", 1)
+	_, err := claims.ClaimNativeProduct(ctx, testNativeProjectA, "already-mine", 1)
 	require.NoError(t, err)
 	pairs["already-mine"] = testNativeProjectA
 
 	imported := NewNativeProductImport(claims, steps, pairs, auditLog, zap.NewNop())
 	n, err := imported.Run(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 2, n, "a selector of the wrong shape, for a missing project, or held by another project is left out, and one the project holds is not a claim")
-	assert.Equal(t, map[string]string{"acme-kids": testNativeProjectA, "acme-pro": testNativeProjectB, "taken": testNativeProjectB, "already-mine": testNativeProjectA}, claims.claims)
+	assert.Equal(t, 2, n, "a selector of the wrong shape or for a missing project is left out, and one the project holds is not a claim")
+	assert.Equal(t, map[string]string{"acme-kids": testNativeProjectA, "acme-pro": testNativeProjectB, "already-mine": testNativeProjectA}, claims.claims)
 	assert.Equal(t, 2, writer.countByEventType(nativeProductClaimEvent))
 	for _, d := range writer.detailsOf(nativeProductClaimEvent) {
 		assert.Equal(t, nativeProductClaimSourceUpgrade, d["source"])
@@ -305,6 +302,49 @@ func TestNativeProductImport_ClaimsTheMapOnceAndAuditsEachClaim(t *testing.T) {
 	_, held, _ := claims.ProjectIDForNativeProduct(ctx, "acme-kids")
 	assert.False(t, held)
 	assert.Equal(t, 2, writer.countByEventType(nativeProductClaimEvent), "the second run audits nothing")
+}
+
+// A selector the map sent to one project that cannot be claimed because it is
+// another project's id, or because another project holds it, would route to
+// that other project after the upgrade. The import claims the rest, fails
+// naming each selector and project, and does not record the step, so the
+// boot stops until the map is corrected and the next boot imports it.
+func TestNativeProductImport_ASelectorThatWouldReachAnotherProjectFailsTheBoot(t *testing.T) {
+	ctx := context.Background()
+	const (
+		otherID      = "Acme-Kids" // a project whose id the mapped selector matches in another case
+		heldSelector = "held"
+	)
+	claims := newFakeNativeProductStore()
+	claims.known = map[string]bool{testNativeProjectA: true, testNativeProjectB: true, otherID: true}
+	_, err := claims.ClaimNativeProduct(ctx, testNativeProjectB, heldSelector, 1)
+	require.NoError(t, err)
+	steps := &fakeUpgradeSteps{done: map[string]int64{}}
+	pairs := map[string]string{
+		"acme-kids":  testNativeProjectA, // lower-case form of another project's id
+		heldSelector: testNativeProjectA, // held by another project
+		"fine":       testNativeProjectA,
+	}
+	imported := NewNativeProductImport(claims, steps, pairs, audit.NewLogger(nil, "test", nil), zap.NewNop())
+
+	n, err := imported.Run(ctx)
+	require.Error(t, err)
+	require.ErrorIs(t, err, ErrNativeProductIsProjectID)
+	require.ErrorIs(t, err, ErrAlreadyExists)
+	for _, want := range []string{`"acme-kids"`, `"` + otherID + `"`, `"` + heldSelector + `"`, `"` + testNativeProjectA + `"`} {
+		assert.Contains(t, err.Error(), want, "the error names the selector and the project")
+	}
+	assert.Equal(t, 1, n, "the pairs that can be claimed are")
+	assert.Empty(t, steps.done, "the step is not recorded while such a selector remains")
+
+	// The next boot, with the map corrected, finishes the import.
+	delete(pairs, "acme-kids")
+	delete(pairs, heldSelector)
+	n, err = imported.Run(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, n, "what was claimed already is not claimed twice")
+	assert.Contains(t, steps.done, nativeProductImportStep)
+	assert.Equal(t, map[string]string{heldSelector: testNativeProjectB, "fine": testNativeProjectA}, claims.claims)
 }
 
 func TestNativeProductImport_AStoreFailureLeavesTheImportToTheNextBoot(t *testing.T) {

@@ -79,7 +79,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0089_add_native_product_claims` and `0090_add_saml_idp_settings_authority`, schema 90; SQLite `0043`; additive; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
+## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0089_add_native_product_claims` and `0090_add_saml_idp_settings_authority`, schema 90; SQLite `0043`; additive; `GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP`; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
 
 Three settings that were one value for the whole server become per project, and
 **one project never serves another's**.
@@ -164,6 +164,14 @@ began, a moment kept in its own row, `host_default_sources_saml_idp_cutoff`
 (each area has its own cutoff), and a project whose stored config does not parse
 is skipped, audited once, and keeps the step pending.
 
+### SAML metadata is rate limited
+
+The public `/saml/metadata` document now has a per-IP budget,
+`GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP` (default 120 requests per window; `0`
+disables it), applied only where `GATEWAY_SAML_IDP_ENABLED` is on. A project's
+own signing key is parsed once and kept until it is rotated, so the document is
+not built from the sealed key on every request.
+
 ### SAML settings do not revoke delegated grants (migration `0090_add_saml_idp_settings_authority`)
 
 Rotating a project's SAML signing key rewrites its `saml_idp` section. The
@@ -206,11 +214,19 @@ would receive another product's sign-ins.
 At the first boot of this version, a step recorded in `upgrade_steps` claims
 every pair of `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` for its project, so the
 deployment routes as it did, and writes a `native_product_claimed` audit event
-(source `upgrade`) for each. A pair that cannot be a claim (a selector of
-the wrong shape, a project that does not exist, one another pair already
-gave to a different project) is logged as `native_product_import_skipped` and
-left out. **The setting is not read again**: remove it once the claims are
-there, and any change after that is an operator call. A server with the
+(source `upgrade`) for each. A pair whose selector has the wrong shape, or
+whose project does not exist, is logged as `native_product_import_skipped` and
+left out: a login through it did not reach a working project before either.
+**A selector that is the id of another project (in any case), or that another
+project already holds, stops the boot.** Left out, those sign-ins would reach a
+different project after the upgrade than the map sent them to before. The
+import claims every other pair, then the server refuses to start with an error
+that names each such selector, the project the map sent it to and the project
+involved, and the step stays unrecorded. Correct
+`GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` (remove the entry, or give the selector
+to one project: two entries that differ only in case name the same selector)
+and start again; what was claimed already is not claimed twice. **The setting is not read again** once the import succeeds: remove it
+once the claims are there, and any change after that is an operator call. A server with the
 setting set and `GATEWAY_REPO_DRIVER` other than `postgres` refuses to boot.
 
 ### Go API

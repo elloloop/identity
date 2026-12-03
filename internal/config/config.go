@@ -157,6 +157,12 @@ const (
 	// under /scim/v2/ when GATEWAY_RATE_LIMIT_SCIM_PER_IP is unset.
 	DefaultRateLimitSCIMPerIP = 300
 
+	// DefaultRateLimitSAMLMetadataPerIP is the per-IP cap per window on the
+	// public SAML metadata document when
+	// GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP is unset. Service providers
+	// fetch it rarely, so the cap is far below any login budget.
+	DefaultRateLimitSAMLMetadataPerIP = 120
+
 	// DefaultRateLimitQrPollPerIP is the per-IP cap per window on PollQrLogin
 	// when GATEWAY_RATE_LIMIT_QR_POLL_PER_IP is unset: a device polling every
 	// half second, or two behind one address polling every second, stays
@@ -1582,6 +1588,11 @@ type Config struct {
 	// guessed at line rate and refused attempts cannot flood the audit trail.
 	// Zero disables it.
 	RateLimitSCIMPerIP int
+	// RateLimitSAMLMetadataPerIP is the per-IP cap per window on the SAML
+	// metadata document, which anyone can fetch and which a project's own
+	// signing key makes more than a static read. Applies only where
+	// GATEWAY_SAML_IDP_ENABLED is on. Zero disables it.
+	RateLimitSAMLMetadataPerIP int
 	// RateLimitQrPollPerIP is the per-IP cap per window on PollQrLogin. It is
 	// apart from the login budget because a waiting device polls by design,
 	// many times a minute; each poll reads the hand-off, and the one that
@@ -2199,6 +2210,7 @@ func loadFromEnv() *Config {
 		RateLimitPhoneMatchPerTenant:          envInt("GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT", DefaultRateLimitPhoneMatchPerTenant),
 		RateLimitManagedAddressCheckPerTenant: envInt("GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT", DefaultRateLimitManagedAddressCheckPerTenant),
 		RateLimitSCIMPerIP:                    envInt("GATEWAY_RATE_LIMIT_SCIM_PER_IP", DefaultRateLimitSCIMPerIP),
+		RateLimitSAMLMetadataPerIP:            envInt("GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP", DefaultRateLimitSAMLMetadataPerIP),
 		RateLimitQrPollPerIP:                  envInt("GATEWAY_RATE_LIMIT_QR_POLL_PER_IP", DefaultRateLimitQrPollPerIP),
 		RateLimitManagedChildAuthPerIP:        envInt("GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP", DefaultRateLimitManagedChildAuthPerIP),
 		RateLimitAccountClassificationPerIP:   envInt("GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP", DefaultRateLimitAccountClassificationPerIP),
@@ -3316,6 +3328,9 @@ func (c *Config) validateRateLimits() error {
 	}
 	if c.RateLimitSCIMPerIP < 0 {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_SCIM_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitSCIMPerIP)
+	}
+	if c.RateLimitSAMLMetadataPerIP < 0 {
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitSAMLMetadataPerIP)
 	}
 	if c.RateLimitQrPollPerIP < 0 {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_QR_POLL_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitQrPollPerIP)

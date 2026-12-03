@@ -69,12 +69,14 @@ func TestNativeProductClaims_Smoke(t *testing.T) {
 	// A selector that is another project's id, in any case, is refused; the
 	// project's own id is not.
 	_, err = store.ClaimNativeProduct(ctx, projA, projB, 5)
+	require.ErrorIs(t, err, service.ErrNativeProductIsProjectID)
 	require.ErrorIs(t, err, service.ErrInvalidArgument)
+	assert.Contains(t, err.Error(), projB, "the refusal names the project whose id it is")
 	const mixedCaseID = "Acme-MixedCase"
 	projC, err := store.createProject(ctx, &Project{ID: mixedCaseID, StorageScopeID: "scope-np-c", Name: "C"})
 	require.NoError(t, err)
 	_, err = store.ClaimNativeProduct(ctx, projA, strings.ToLower(mixedCaseID), 5)
-	require.ErrorIs(t, err, service.ErrInvalidArgument, "selectors are lower-cased, a project id may not be")
+	require.ErrorIs(t, err, service.ErrNativeProductIsProjectID, "selectors are lower-cased, a project id may not be")
 	inserted, err = store.ClaimNativeProduct(ctx, projC, strings.ToLower(mixedCaseID), 5)
 	require.NoError(t, err, "a project may claim its own id in another case")
 	assert.True(t, inserted)

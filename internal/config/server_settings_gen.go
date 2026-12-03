@@ -1534,6 +1534,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Rate limiting",
 	},
 	{
+		Name:        "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP",
+		Value:       func(c *Config) any { return c.RateLimitSAMLMetadataPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "120",
+		Description: "is the per-IP cap per window on the SAML metadata document, which anyone can fetch and which a project's own signing key makes more than a static read.",
+		Category:    "Rate limiting",
+	},
+	{
 		Name:        "GATEWAY_RATE_LIMIT_SCIM_PER_IP",
 		Value:       func(c *Config) any { return c.RateLimitSCIMPerIP },
 		Type:        SettingTypeInteger,
@@ -2325,6 +2333,7 @@ const (
 	EnvRateLimitPhonePerIp                               = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
 	EnvRateLimitQrPollPerIp                              = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
 	EnvRateLimitResetPerIp                               = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
+	EnvRateLimitSamlMetadataPerIp                        = "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP"
 	EnvRateLimitScimPerIp                                = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
 	EnvRateLimitSignupPerIp                              = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
 	EnvRateLimitUsernameTakenPerIp                       = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"

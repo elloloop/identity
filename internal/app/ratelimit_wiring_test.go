@@ -12,6 +12,7 @@ import (
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
+	"github.com/elloloop/identity/pkg/samlidp"
 )
 
 // TestBuildRateLimits_PasswordlessPathsLimited asserts the two
@@ -864,4 +865,24 @@ func TestNonHumanIdentityLimiter_ZeroWindowIsTheDefaultMinute(t *testing.T) {
 		assert.False(t, limiter.Allow("acme\x00identity", now.Add(2*time.Second)), "window %d: a third within the minute", window)
 		assert.True(t, limiter.Allow("acme\x00identity", now.Add(time.Minute+time.Second)), "window %d: the next window", window)
 	}
+}
+
+// The public SAML metadata document carries a per-IP quota where the server
+// serves SAML, and none where it does not, so a project's key is not opened
+// and parsed at line rate by an unauthenticated caller.
+func TestBuildRateLimits_SAMLMetadataLimited(t *testing.T) {
+	cfg := &config.Config{RateLimitWindowSeconds: 60, SAMLIDPEnabled: true, RateLimitSAMLMetadataPerIP: 2}
+	limits := buildRateLimits(cfg)
+	pl, ok := middleware.MatchPathLimit(limits, samlidp.MetadataPath)
+	require.True(t, ok, "the SAML metadata path must carry a rate limit")
+	require.Equal(t, "saml_metadata", pl.Tag)
+
+	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	assertQuotaExhausts(t, handler, samlidp.MetadataPath, "9.9.9.9", 2)
+
+	off := &config.Config{RateLimitWindowSeconds: 60, RateLimitSAMLMetadataPerIP: 2}
+	_, ok = middleware.MatchPathLimit(buildRateLimits(off), samlidp.MetadataPath)
+	require.False(t, ok, "no limit for a surface that is not served")
 }

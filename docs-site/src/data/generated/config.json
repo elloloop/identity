@@ -1782,6 +1782,15 @@
     "anchor": "rate-limiting"
   },
   {
+    "name": "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP",
+    "type": "integer",
+    "default": "120",
+    "required": false,
+    "description": "is the per-IP cap per window on the SAML metadata document, which anyone can fetch and which a project's own signing key makes more than a static read.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
     "name": "GATEWAY_RATE_LIMIT_SCIM_PER_IP",
     "type": "integer",
     "default": "300",

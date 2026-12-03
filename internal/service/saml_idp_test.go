@@ -226,6 +226,37 @@ func TestSAMLIDPResolver_ProjectsSignWithAndPublishOnlyTheirOwnKey(t *testing.T)
 	require.ErrorIs(t, err, ErrSAMLSigningKeyUnavailable)
 }
 
+// The metadata endpoint is public, so a project's key is opened and parsed
+// once and reused, not on every request; a rotation, which changes what is
+// sealed, replaces it, and the end of an overlap changes what is published
+// without parsing the key again.
+func TestSAMLIDPResolver_AProjectsKeyIsParsedOnceUntilItIsRotated(t *testing.T) {
+	f := newSAMLKeyFixture(t)
+	id := f.newProject(t, "a")
+	resolver, _ := f.resolver(t)
+	f.rotate(t, id, SAMLKeyRotationRequest{})
+	serve := func() SAMLIDPServing {
+		serving, err := resolver.Resolve(samlScope(id, "auth.a.example.test", f.section(t, id)))
+		require.NoError(t, err)
+		return serving
+	}
+
+	first := serve()
+	for range 5 {
+		assert.Same(t, first.Issuer, serve().Issuer, "an unchanged key is not parsed again")
+	}
+
+	f.rotate(t, id, SAMLKeyRotationRequest{Overlap: time.Hour})
+	rotated := serve()
+	assert.NotSame(t, first.Issuer, rotated.Issuer, "a rotation is served the new key at once")
+	assert.Same(t, rotated.Issuer, serve().Issuer)
+	assert.Equal(t, 2, strings.Count(metadataOf(t, rotated), `<md:KeyDescriptor use="signing"`))
+
+	*f.clock = f.clock.Add(time.Hour + time.Second)
+	assert.Equal(t, 1, strings.Count(metadataOf(t, serve()), `<md:KeyDescriptor use="signing"`),
+		"the replaced key stops being published when its overlap ends")
+}
+
 func TestSAMLIDPResolver_AProjectOnItsOwnKeyWithNoReadableKeyFailsClosed(t *testing.T) {
 	f := newSAMLKeyFixture(t)
 	resolver, hostPair := f.resolver(t)

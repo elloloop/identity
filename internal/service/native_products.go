@@ -37,6 +37,12 @@ const (
 // nativeProductPattern is the shape of a normalized selector.
 var nativeProductPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,` + strconv.Itoa(maxNativeProductBytes-1) + `}$`)
 
+// ErrNativeProductIsProjectID is a claim of a selector that is another
+// project's id, in any case. A native client may send a project's id as its
+// product, so the claim would take that project's sign-ins. It is an
+// ErrInvalidArgument.
+var ErrNativeProductIsProjectID = fmt.Errorf("%w: product is the id of another project", ErrInvalidArgument)
+
 // NativeProductRoutes resolves the product selector of a native sign-in to the
 // project that holds it.
 type NativeProductRoutes interface {
@@ -54,9 +60,9 @@ type NativeProductStore interface {
 	// changed anything: claiming a selector the project already holds is a
 	// no-op (false). It checks, in this order, that the project exists
 	// (ErrNotFound), that product is not another project's id however it is
-	// cased (ErrInvalidArgument: a native client may send a project's id as
-	// its product, and a claim would take those sign-ins), and that no other
-	// project holds it (ErrAlreadyExists).
+	// cased (ErrNativeProductIsProjectID: a native client may send a project's
+	// id as its product, and a claim would take those sign-ins), and that no
+	// other project holds it (ErrAlreadyExists).
 	ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) (claimed bool, err error)
 	// ReleaseNativeProduct takes product from the project that holds it. A
 	// selector the project does not hold is ErrNotFound.
@@ -187,9 +193,15 @@ func NewNativeProductImport(store NativeProductStore, steps UpgradeStepStore, pa
 
 // Run imports the pairs unless an earlier boot has, and returns how many
 // claims it made (a pair the project already holds is not one). A pair that
-// cannot be a claim (a selector of the wrong shape, a project that does not
-// exist, or a selector another project holds) is logged and left out, as a native login through it was refused before; any
-// other failure stops the run before it is recorded, so the next boot tries
+// cannot be a claim because of its own shape (a selector of the wrong shape) or
+// because the project it names does not exist is logged and left out: a native
+// login through it did not reach a working project before either. A selector
+// that is another project's id, or that another project holds, is different:
+// left out, the sign-ins through it would reach another project after the
+// upgrade than the map sent them to before. Run claims every other pair, then
+// fails without recording the step, naming each such selector and the project
+// involved, so the boot stops until the operator corrects the map. Any other
+// failure also stops the run before it is recorded, so the next boot tries
 // again and what it claimed is not claimed twice.
 func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
 	_, done, err := i.steps.UpgradeStepDoneAt(ctx, nativeProductImportStep)
@@ -206,6 +218,7 @@ func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
 	sort.Strings(products)
 
 	claimed := 0
+	var conflicts []error
 	for _, raw := range products {
 		projectID := i.pairs[raw]
 		product, err := normalizeNativeProduct(raw)
@@ -223,12 +236,17 @@ func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
 				"product":    product,
 				"source":     nativeProductClaimSourceUpgrade,
 			}))
-		case errors.Is(err, ErrInvalidArgument), errors.Is(err, ErrNotFound), errors.Is(err, ErrAlreadyExists):
+		case errors.Is(err, ErrNativeProductIsProjectID), errors.Is(err, ErrAlreadyExists):
+			conflicts = append(conflicts, fmt.Errorf("selector %q (mapped to project %q): %w", raw, projectID, err))
+		case errors.Is(err, ErrInvalidArgument), errors.Is(err, ErrNotFound):
 			i.logger.Warn("native_product_import_skipped",
 				zap.String("product", raw), zap.String("project_id", projectID), zap.Error(err))
 		default:
 			return claimed, fmt.Errorf("native product import: product %q: %w", raw, err)
 		}
+	}
+	if len(conflicts) > 0 {
+		return claimed, fmt.Errorf("native product import: GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS cannot be imported until these are corrected: %w", errors.Join(conflicts...))
 	}
 	if err := i.steps.MarkUpgradeStepDone(ctx, nativeProductImportStep, i.nowFunc().UnixMilli()); err != nil {
 		return claimed, fmt.Errorf("native product import: %w", err)

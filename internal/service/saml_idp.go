@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/elloloop/identity/internal/config"
@@ -87,13 +89,39 @@ type SAMLIDPResolver struct {
 	host    samlidp.Issuer
 	vault   *ProjectSecretVault
 	nowFunc func() time.Time
+
+	mu sync.Mutex
+	// issuers holds at most one parsed key per project, so the metadata
+	// endpoint, which anyone can call, does not open and parse a private key
+	// on every request. An entry is valid for the sealed values it was built
+	// from: a rotation changes them, and the next request builds anew.
+	issuers map[string]projectIssuerEntry
+}
+
+// projectIssuerEntry is a project's parsed key. The sealed values it was built
+// from are summarised by sealed; withRetiring publishes the certificate the
+// last rotation replaced as well, until retiringUntil.
+type projectIssuerEntry struct {
+	sealed        [sha256.Size]byte
+	current       samlidp.Issuer
+	withRetiring  samlidp.Issuer
+	retiringUntil time.Time
+}
+
+// issuerAt is the issuer to serve at now: the one that also publishes the
+// retiring certificate while its publication lasts.
+func (e projectIssuerEntry) issuerAt(now time.Time) samlidp.Issuer {
+	if e.withRetiring != nil && now.Before(e.retiringUntil) {
+		return e.withRetiring
+	}
+	return e.current
 }
 
 // NewSAMLIDPResolver returns the resolver for a server configured by cfg whose
 // own signing key is host (the no-op issuer when the server serves no SAML),
 // opening projects' keys with vault.
 func NewSAMLIDPResolver(cfg *config.Config, host samlidp.Issuer, vault *ProjectSecretVault) *SAMLIDPResolver {
-	return &SAMLIDPResolver{cfg: cfg, host: host, vault: vault, nowFunc: time.Now}
+	return &SAMLIDPResolver{cfg: cfg, host: host, vault: vault, nowFunc: time.Now, issuers: make(map[string]projectIssuerEntry)}
 }
 
 // Enabled reports whether the server serves SAML at all: its switch is on and
@@ -145,21 +173,47 @@ func (r *SAMLIDPResolver) issuerFor(projectID string, section ProjectSAMLIDPConf
 	}
 }
 
-// projectIssuer opens the project's own key. A retiring certificate that
-// cannot be read, or whose publication has ended, is left out: it never signs,
-// so the project still serves with its current key.
+// projectIssuer returns the issuer for the project's own key, parsed once and
+// reused until the sealed values change (a rotation). A retiring certificate
+// that cannot be read, or whose publication has ended, is left out: it never
+// signs, so the project still serves with its current key.
 func (r *SAMLIDPResolver) projectIssuer(projectID string, section ProjectSAMLIDPConfig) (samlidp.Issuer, error) {
+	sealed := sha256.Sum256([]byte(section.SigningKeyEnc + "\x00" + section.RetiringCertificateEnc))
+	now := r.nowFunc()
+	r.mu.Lock()
+	entry, hit := r.issuers[projectID]
+	r.mu.Unlock()
+	if hit && entry.sealed == sealed {
+		return entry.issuerAt(now), nil
+	}
+	entry, err := r.buildProjectIssuer(projectID, section)
+	if err != nil {
+		return nil, err
+	}
+	entry.sealed = sealed
+	r.mu.Lock()
+	r.issuers[projectID] = entry
+	r.mu.Unlock()
+	return entry.issuerAt(now), nil
+}
+
+// buildProjectIssuer opens the project's key and certificates and parses them.
+func (r *SAMLIDPResolver) buildProjectIssuer(projectID string, section ProjectSAMLIDPConfig) (projectIssuerEntry, error) {
+	var entry projectIssuerEntry
 	pair, err := openSAMLSigningKey(r.vault, projectID, section.SigningKeyEnc)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrSAMLSigningKeyUnavailable, err)
+		return entry, fmt.Errorf("%w: %w", ErrSAMLSigningKeyUnavailable, err)
 	}
-	var retiring [][]byte
-	if cert, until, err := openSAMLRetiringCertificate(r.vault, projectID, section.RetiringCertificateEnc); err == nil && until.After(r.nowFunc()) {
-		retiring = append(retiring, cert)
+	if entry.current, err = samlidp.NewRSAIssuerFromKeyPair(pair); err != nil {
+		return entry, fmt.Errorf("%w: %w", ErrSAMLSigningKeyUnavailable, err)
 	}
-	issuer, err := samlidp.NewRSAIssuerFromKeyPair(pair, retiring...)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrSAMLSigningKeyUnavailable, err)
+	// A retiring certificate that cannot be read or used is left out: it is
+	// published for the convenience of service providers that have not
+	// refreshed, and the current key serves without it.
+	if cert, until, retiringErr := openSAMLRetiringCertificate(r.vault, projectID, section.RetiringCertificateEnc); retiringErr == nil {
+		if withRetiring, issuerErr := samlidp.NewRSAIssuerFromKeyPair(pair, cert); issuerErr == nil {
+			entry.withRetiring, entry.retiringUntil = withRetiring, until
+		}
 	}
-	return issuer, nil
+	return entry, nil
 }

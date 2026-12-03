@@ -29,23 +29,26 @@ func (s *ProjectStore) ProjectIDForNativeProduct(ctx context.Context, product st
 
 // ClaimNativeProduct gives product to the project and reports whether it
 // inserted the claim. The project is checked first (ErrNotFound), then that
-// product is not another project's id in any case (ErrInvalidArgument), and
+// product is not another project's id in any case
+// (ErrNativeProductIsProjectID, an ErrInvalidArgument), and
 // the primary key then makes a selector one project's, however many replicas
 // claim it together: the second claim by another project is ErrAlreadyExists,
 // and one by the holder changes nothing.
 func (s *ProjectStore) ClaimNativeProduct(ctx context.Context, projectID, product string, atMs int64) (bool, error) {
-	var exists, collides bool
+	var exists bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1)`, projectID).Scan(&exists); err != nil {
 		return false, wrapPgErr("ClaimNativeProduct", err)
 	}
 	if !exists {
 		return false, fmt.Errorf("postgres: ClaimNativeProduct: project %q: %w", projectID, service.ErrNotFound)
 	}
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE lower(id) = $1 AND id <> $2)`, product, projectID).Scan(&collides); err != nil {
-		return false, wrapPgErr("ClaimNativeProduct", err)
+	var other string
+	err := s.pool.QueryRow(ctx, `SELECT id FROM projects WHERE lower(id) = $1 AND id <> $2 ORDER BY id LIMIT 1`, product, projectID).Scan(&other)
+	if err == nil {
+		return false, fmt.Errorf("%w (project %q)", service.ErrNativeProductIsProjectID, other)
 	}
-	if collides {
-		return false, fmt.Errorf("%w: product %q is the id of another project", service.ErrInvalidArgument, product)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, wrapPgErr("ClaimNativeProduct", err)
 	}
 	tag, err := s.pool.Exec(ctx,
 		`INSERT INTO native_product_claims (product, project_id, claimed_at_ms) VALUES ($1, $2, $3)

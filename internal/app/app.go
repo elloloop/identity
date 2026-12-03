@@ -39,6 +39,7 @@ import (
 	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/passkeys"
+	"github.com/elloloop/identity/pkg/samlidp"
 	"github.com/elloloop/identity/pkg/sms"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
@@ -700,6 +701,14 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 	}
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	limits = append(limits, oidcProviderRateLimits(window, cfg)...)
+	if cfg.SAMLIDPEnabled {
+		// The metadata document is public, and a project on its own key has it
+		// built from a sealed key, so it is held to a per-address budget.
+		limits = append(limits, middleware.PathLimit{
+			PathPrefix: samlidp.MetadataPath, Tag: "saml_metadata",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSAMLMetadataPerIP, 0),
+		})
+	}
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
 		limits = append(limits, middleware.PathLimit{
