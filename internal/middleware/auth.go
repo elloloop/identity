@@ -117,6 +117,7 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminClaimNativeProduct":           true,
 	"/identity.v1.IdentityService/AdminReleaseNativeProduct":         true,
 	"/identity.v1.IdentityService/AdminListNativeProducts":           true,
+	"/identity.v1.IdentityService/AdminRotateProjectSAMLKey":         true,
 	"/identity.v1.IdentityService/AddProjectAuthDomain":              true,
 	"/identity.v1.IdentityService/VerifyProjectAuthDomain":           true,
 	"/identity.v1.IdentityService/ListProjectAuthDomains":            true,

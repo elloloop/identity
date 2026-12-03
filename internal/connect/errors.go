@@ -218,6 +218,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrAuthDomainNotVerified),
 		errors.Is(err, service.ErrProjectSecretsKeyMissing),
 		errors.Is(err, service.ErrProjectSecretSecondFactorRequired),
+		errors.Is(err, service.ErrSAMLKeyOverlapRunning),
 		errors.Is(err, service.ErrLastCredential):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 

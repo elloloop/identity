@@ -52,7 +52,7 @@ type integrationSourceSetting struct {
 	// owners choose the host default for this integration.
 	OwnersMayChooseHostDefault func(*config.Config) bool
 	// Setting is the server setting behind OwnersMayChooseHostDefault, named
-	// in the refusal.
+	// in the refusal. Empty where owners can never choose the host default.
 	Setting string
 	// InUse reports whether a project already uses the integration, so that
 	// the upgrade that introduced sources leaves it working (AdoptHostDefaults).
@@ -88,6 +88,16 @@ var integrationSourceSettings = []integrationSourceSetting{
 		InUse:          func(c ProjectConfig) bool { return c.IDV.requirementUnset() },
 		HostHasDefault: func(h HostDefaults) bool { return h.IDVRequired },
 		AdoptionStep:   "host_default_sources.idv_required",
+	},
+	{
+		Path:   "saml_idp.key_source",
+		Source: func(c ProjectConfig) string { return c.SAMLIDP.KeySource },
+		// The section is above the owner ceiling, so owners can never choose
+		// the host's key: only the operator assigns it.
+		OwnersMayChooseHostDefault: func(*config.Config) bool { return false },
+		InUse:                      func(c ProjectConfig) bool { return c.SAMLIDP.Enabled },
+		HostHasDefault:             func(h HostDefaults) bool { return h.SAMLIDP },
+		AdoptionStep:               adoptionStepSAMLIDP,
 	},
 }
 
@@ -153,6 +163,9 @@ func refuseUnpermittedHostDefaults(project *MemberProject, current, next Project
 		}
 		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {
 			continue
+		}
+		if setting.Setting == "" {
+			return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault)
 		}
 		return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
 			ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault, setting.Setting)

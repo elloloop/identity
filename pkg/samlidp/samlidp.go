@@ -16,9 +16,11 @@
 // SHA-256 digests per the SAML 2.0 / xmldsig-core profiles that modern SPs
 // (Okta, Azure AD, Google Workspace) accept.
 //
-// The signing material is the host's and is shared; the IdP identity is not:
-// each metadata document and assertion names the Identity of the project it
-// is issued for, so one project's entityID never appears in another's.
+// An Issuer holds one signing key. The host's key serves the projects that
+// opted in to it; every other project signs with a key of its own
+// (GenerateKeyPair), and each metadata document and assertion names the
+// Identity of the project it is issued for, so one project's entityID and
+// certificate never appear in another's.
 package samlidp
 
 import (

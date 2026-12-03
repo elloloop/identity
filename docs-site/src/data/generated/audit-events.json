@@ -109,6 +109,7 @@
   "project_oauth_provider_set",
   "project_owner_admission_pending",
   "project_owner_appointed",
+  "project_saml_key_rotated",
   "project_secret_cleared",
   "project_secret_set",
   "project_settings_updated",

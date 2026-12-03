@@ -1556,6 +1556,10 @@ func (b *grpcBridge) AdminReleaseNativeProduct(ctx context.Context, in *identity
 	return invoke(ctx, b, in, b.h.AdminReleaseNativeProduct)
 }
 
+func (b *grpcBridge) AdminRotateProjectSAMLKey(ctx context.Context, in *identitypb.AdminRotateProjectSAMLKeyRequest) (*identitypb.AdminRotateProjectSAMLKeyResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminRotateProjectSAMLKey)
+}
+
 func (b *grpcBridge) AdminListNativeProducts(ctx context.Context, in *identitypb.AdminListNativeProductsRequest) (*identitypb.AdminListNativeProductsResponse, error) {
 	return invoke(ctx, b, in, b.h.AdminListNativeProducts)
 }

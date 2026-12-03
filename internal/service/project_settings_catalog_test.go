@@ -297,6 +297,8 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.reassign_after_seconds", `{"phone":{"unique":true}}`},
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
+	// key_source project needs the key it names.
+	{"saml_idp.key_source", `{"saml_idp":{"signing_key_enc":"enc"}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -625,6 +627,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
+		"saml_idp.key_source":                    strconv.Quote(ProjectSAMLIDPConfig{}.keySource(false)),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 
@@ -781,7 +784,7 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 	probes := map[string]string{}
 	for i, s := range catalog.Settings {
 		if !slices.Contains(redactedSections, s.Section) {
-			if s.Secret && s.SetByRPC != rpcSetProjectSecret {
+			if s.Secret && s.SetByRPC != rpcSetProjectSecret && s.SetByRPC != rpcRotateProjectSAMLKey {
 				t.Errorf("%s is secret but in a section no redacting read covers; cover it here", s.Path)
 			}
 			continue

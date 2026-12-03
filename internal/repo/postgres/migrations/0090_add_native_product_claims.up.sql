@@ -1,4 +1,4 @@
--- 0089_add_native_product_claims.up.sql
+-- 0090_add_native_product_claims.up.sql
 --
 -- Which project holds each native product selector. A native client names the
 -- product it signs in for, and the selector routes the sign-in to a project.

@@ -34,8 +34,11 @@ func (i *RSAIssuer) Metadata(id Identity) ([]byte, error) {
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
 	fmt.Fprintf(&b, `<md:EntityDescriptor xmlns:md="%s" entityID="%s">`, escape(nsMetadata), escape(id.EntityID))
 	fmt.Fprintf(&b, `<md:IDPSSODescriptor WantAuthnRequestsSigned="false" protocolSupportEnumeration="%s">`, escape(nsProtocol))
-	// Signing certificate.
-	fmt.Fprintf(&b, `<md:KeyDescriptor use="signing"><ds:KeyInfo xmlns:ds="%s"><ds:X509Data><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`, escape(nsDSig), i.certBase64())
+	// Signing certificates: the one assertions are signed with, then any a
+	// rotation is still publishing.
+	for _, cert := range i.publishedCertsBase64() {
+		fmt.Fprintf(&b, `<md:KeyDescriptor use="signing"><ds:KeyInfo xmlns:ds="%s"><ds:X509Data><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`, escape(nsDSig), cert)
+	}
 	fmt.Fprintf(&b, `<md:NameIDFormat>%s</md:NameIDFormat>`, escape(nameIDFormatEmail))
 	b.WriteString(`</md:IDPSSODescriptor></md:EntityDescriptor>`)
 	return []byte(b.String()), nil

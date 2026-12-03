@@ -38,6 +38,9 @@ import (
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
 
+// adoptionStepSAMLIDP is the step of the SAML signing key's source.
+const adoptionStepSAMLIDP = "host_default_sources_saml_idp"
+
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
 const adoptionCutoffSuffix = "_cutoff"
@@ -62,6 +65,9 @@ type HostDefaults struct {
 	// (GATEWAY_IDV_REQUIRED), which every project was held to before the
 	// requirement became each project's own.
 	IDVRequired bool
+	// SAMLIDP: the host serves SAML and has a signing key of its own
+	// (GATEWAY_SAML_IDP_ENABLED and its key and certificate).
+	SAMLIDP bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

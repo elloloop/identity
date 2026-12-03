@@ -464,6 +464,9 @@ func (c ProjectConfig) Validate() error {
 	if err := c.NonHumanIdentities.validate(); err != nil {
 		return err
 	}
+	if err := c.SAMLIDP.validate(); err != nil {
+		return err
+	}
 	if err := c.OIDCProvider.validate(); err != nil {
 		return err
 	}

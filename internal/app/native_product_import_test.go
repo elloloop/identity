@@ -41,9 +41,9 @@ func (c *claimRecorder) ListNativeProducts(context.Context, string) ([]string, e
 
 type stepRecorder struct{ done map[string]int64 }
 
-func (s *stepRecorder) UpgradeStepDone(_ context.Context, name string) (bool, error) {
-	_, ok := s.done[name]
-	return ok, nil
+func (s *stepRecorder) UpgradeStepDoneAt(_ context.Context, name string) (int64, bool, error) {
+	at, ok := s.done[name]
+	return at, ok, nil
 }
 
 func (s *stepRecorder) MarkUpgradeStepDone(_ context.Context, name string, at int64) error {

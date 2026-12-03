@@ -1164,17 +1164,22 @@ type Config struct {
 	// SAML 2.0 Identity Provider. Disabled by default; the server mounts no
 	// SAML surface and holds a no-op issuer. When SAMLIDPEnabled is true a
 	// signing key + certificate and an HTTPS GATEWAY_JWT_ISSUER origin are
-	// required (enforced by Validate). The signing key is the host's and is
-	// shared; each project's entityID and endpoints are derived from its own
-	// origin, so no project's identity is a server setting.
+	// required (enforced by Validate). The signing key is the host's: only the
+	// default project, and a project the operator assigned it with
+	// saml_idp.key_source host_default, signs with it. Every other project
+	// signs with a key generated for it. Each project's entityID and endpoints
+	// are derived from its own origin, so no project's identity is a server
+	// setting.
 
 	// SAMLIDPEnabled lets projects serve a SAML 2.0 IdP (default false): the
 	// host's capability gate. The default project serves whenever it is on;
 	// every other project also turns it on with its saml_idp.enabled.
 	SAMLIDPEnabled bool
-	// SAMLSigningKey is the PEM-encoded RSA private key used to sign assertions.
+	// SAMLSigningKey is the PEM-encoded RSA private key of the host's signing
+	// key, which signs for the default project and for projects assigned it.
 	SAMLSigningKey string
-	// SAMLSigningCert is the PEM-encoded X.509 certificate published in metadata.
+	// SAMLSigningCert is the PEM-encoded X.509 certificate of the host's
+	// signing key, published in the metadata of the projects that sign with it.
 	SAMLSigningCert string
 
 	// TOTP (2FA).

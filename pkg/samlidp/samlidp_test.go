@@ -308,6 +308,16 @@ func TestIssue_SignedAssertionVerifies(t *testing.T) {
 // valid (the SP-side check, in miniature).
 func verifyAssertionSignature(t *testing.T, responseXML string, pub *rsa.PublicKey) {
 	t.Helper()
+	if err := assertionSignatureError(t, responseXML, pub); err != nil {
+		t.Fatalf("signature verification failed: %v", err)
+	}
+}
+
+// assertionSignatureError is verifyAssertionSignature's check, returning the
+// signature failure so a test can assert that a key does NOT verify it. A
+// digest mismatch still fails the test: the digest does not depend on the key.
+func assertionSignatureError(t *testing.T, responseXML string, pub *rsa.PublicKey) error {
+	t.Helper()
 
 	assertion := between(t, responseXML, "<saml:Assertion ", "</saml:Assertion>")
 	assertion = "<saml:Assertion " + assertion + "</saml:Assertion>"
@@ -331,9 +341,7 @@ func verifyAssertionSignature(t *testing.T, responseXML string, pub *rsa.PublicK
 		t.Fatalf("decode sig: %v", err)
 	}
 	siDigest := sha256.Sum256([]byte(signedInfo))
-	if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, siDigest[:], sigBytes); err != nil {
-		t.Fatalf("signature verification failed: %v", err)
-	}
+	return rsa.VerifyPKCS1v15(pub, crypto.SHA256, siDigest[:], sigBytes)
 }
 
 func between(t *testing.T, s, start, end string) string {

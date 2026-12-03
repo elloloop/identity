@@ -243,6 +243,12 @@ const (
 	EventNativeProductClaimed  EventType = "native_product_claimed"
 	EventNativeProductReleased EventType = "native_product_released"
 
+	// EventProjectSAMLKeyRotated records an operator giving a project a new SAML
+	// signing key. The details carry the project id, the new certificate's
+	// SHA-256 fingerprint, when the replaced key stops being published (0 for
+	// none) and whether it was dropped at once; never key material.
+	EventProjectSAMLKeyRotated EventType = "project_saml_key_rotated"
+
 	// EventProjectCredentialCreated / EventProjectCredentialRevoked record an
 	// operator minting or revoking a project credential. The details carry
 	// the project id, credential id and (on creation) kind; the raw key and its
@@ -729,6 +735,7 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectDeliveryRefused:                   {},
 	EventNativeProductClaimed:                     {},
 	EventNativeProductReleased:                    {},
+	EventProjectSAMLKeyRotated:                    {},
 	EventProjectCredentialCreated:                 {},
 	EventProjectCredentialRevoked:                 {},
 	EventProjectCreated:                           {},

@@ -1876,7 +1876,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the PEM-encoded X.509 certificate published in metadata.",
+    "description": "is the PEM-encoded X.509 certificate of the host's signing key, published in the metadata of the projects that sign with it.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },
@@ -1885,7 +1885,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the PEM-encoded RSA private key used to sign assertions.",
+    "description": "is the PEM-encoded RSA private key of the host's signing key, which signs for the default project and for projects assigned it.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },

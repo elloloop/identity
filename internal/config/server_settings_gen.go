@@ -1618,7 +1618,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SAMLSigningCert },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the PEM-encoded X.509 certificate published in metadata.",
+		Description: "is the PEM-encoded X.509 certificate of the host's signing key, published in the metadata of the projects that sign with it.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -1626,7 +1626,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SAMLSigningKey },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the PEM-encoded RSA private key used to sign assertions.",
+		Description: "is the PEM-encoded RSA private key of the host's signing key, which signs for the default project and for projects assigned it.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{

@@ -50,6 +50,9 @@ const (
 type RSAIssuer struct {
 	key     *rsa.PrivateKey
 	certDER []byte // raw signing certificate (DER)
+	// retiringCertsDER are the certificates of keys a rotation replaced, which
+	// the metadata still publishes until SPs have refreshed it. They never sign.
+	retiringCertsDER [][]byte
 }
 
 var _ Issuer = (*RSAIssuer)(nil)
@@ -86,6 +89,12 @@ func NewRSAIssuer(opts Options) (*RSAIssuer, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newRSAIssuer(key, cert, nil)
+}
+
+// newRSAIssuer builds the issuer once key and cert are parsed, refusing a
+// certificate that is not key's, and retiring certificates that do not parse.
+func newRSAIssuer(key *rsa.PrivateKey, cert *x509.Certificate, retiringCertsDER [][]byte) (*RSAIssuer, error) {
 	certPub, ok := cert.PublicKey.(*rsa.PublicKey)
 	if !ok {
 		return nil, errors.New("samlidp: certificate public key is not RSA")
@@ -93,7 +102,12 @@ func NewRSAIssuer(opts Options) (*RSAIssuer, error) {
 	if certPub.N.Cmp(key.N) != 0 || certPub.E != key.E {
 		return nil, errors.New("samlidp: certificate does not match private key")
 	}
-	return &RSAIssuer{key: key, certDER: cert.Raw}, nil
+	for _, retiring := range retiringCertsDER {
+		if _, err := x509.ParseCertificate(retiring); err != nil {
+			return nil, fmt.Errorf("samlidp: parse retiring certificate: %w", err)
+		}
+	}
+	return &RSAIssuer{key: key, certDER: cert.Raw, retiringCertsDER: retiringCertsDER}, nil
 }
 
 func parseRSAPrivateKey(pemBytes []byte) (*rsa.PrivateKey, error) {
@@ -137,6 +151,16 @@ func (i *RSAIssuer) Enabled() bool { return true }
 // form embedded in <ds:X509Certificate> and <md:KeyDescriptor>.
 func (i *RSAIssuer) certBase64() string {
 	return base64.StdEncoding.EncodeToString(i.certDER)
+}
+
+// publishedCertsBase64 returns every certificate the metadata publishes: the
+// signing one first, then the retiring ones.
+func (i *RSAIssuer) publishedCertsBase64() []string {
+	certs := []string{i.certBase64()}
+	for _, retiring := range i.retiringCertsDER {
+		certs = append(certs, base64.StdEncoding.EncodeToString(retiring))
+	}
+	return certs
 }
 
 // ParseAuthnRequest implements AssertionIssuer.

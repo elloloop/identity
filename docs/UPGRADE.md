@@ -79,9 +79,9 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: each project's SAML identity is its own, and native product routing is the operator's (migration `0089_add_native_product_claims`, schema 89; additive; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; a `saml_idp` section in `config_json`; three additive RPCs; two audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
+## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0089_add_native_product_claims` and `0090_add_saml_idp_settings_authority`, schema 90; SQLite `0043`; additive; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
 
-Two settings that were one value for the whole server become per project, and
+Three settings that were one value for the whole server become per project, and
 **one project never serves another's**.
 
 ### SAML: the entityID and URLs come from the project's own origin
@@ -104,12 +104,35 @@ the identity a service provider trusts.
   switch for the default project. Every other project also sets
   `saml_idp.enabled` to `true`; until it does, its metadata and sign-in answer
   `404`, and it no longer answers with the default project's identity.
-  By default only the operator sets `saml_idp.enabled`; owners may when the
-  developer project's `console.owner_editable_settings` names `saml_idp`.
-- The signing key and certificate (`GATEWAY_SAML_SIGNING_KEY`,
-  `GATEWAY_SAML_SIGNING_CERT`) are unchanged and stay the host's, one for the
-  server. A project whose service providers must trust its own certificate
-  needs a separate deployment.
+  The whole `saml_idp` section is the operator's: it is above the owner
+  ceiling, so no `console.owner_editable_settings` can hand it to owners.
+- **Each project signs with its own key.** `saml_idp.key_source` says whose
+  key: `project` (a key generated for that project), `host_default` (the
+  server's `GATEWAY_SAML_SIGNING_KEY` and `GATEWAY_SAML_SIGNING_CERT`, shared by
+  every project on it; the operator assigns it) or `none`, the default, under
+  which the project serves nothing. A project's metadata publishes its own
+  certificate only, never the host's or another project's, and an assertion
+  one project signed does not verify against another's metadata. The default
+  project, the host's own, is on the host's key unless its `key_source`
+  says otherwise, so a deployment that serves SAML for its default project
+  needs no config written.
+- `AdminRotateProjectSAMLKey` (operator: the admin secret or a platform admin;
+  never a `tenant_operator` credential) generates the project's key, and again
+  replaces it. The key is stored sealed with `GATEWAY_PROJECT_SECRETS_KEY`,
+  which it needs, as the secrets `saml_idp.signing_key` and
+  `saml_idp.retiring_certificate`; they appear in the secret lists, are
+  generated and never supplied (`AdminSetProjectSecret` and `SetProjectSecret`
+  refuse them), and no read returns them. `key_source` `project` is refused
+  until the key exists.
+- A rotation has an **overlap**: the new key signs at once, and the
+  certificate of the key it replaced stays in the metadata, signing nothing,
+  for `overlap_seconds` (default 14 days, at most 90) so service providers
+  that have not refreshed the metadata keep trusting what they were sent.
+  Rotating again while an overlap is running is refused;
+  `drop_previous` removes the replaced key from the metadata at once, for a key
+  that must stop being trusted now. The response names the new certificate by
+  its SHA-256 fingerprint; the audit event `project_saml_key_rotated` records
+  the project and fingerprint, never key material.
 
 #### What to do
 
@@ -119,8 +142,31 @@ the identity a service provider trusts.
    service providers already use. If your entityID was a different value,
    re-register it with each service provider as the new
    `<origin>/saml/metadata`.
-3. For every other project that serves SAML, set `saml_idp.enabled` to `true`
-   and give it a primary auth domain.
+3. For every other project that serves SAML, give it a primary auth domain,
+   generate its key with `AdminRotateProjectSAMLKey`, and set
+   `saml_idp.enabled` to `true` and `saml_idp.key_source` to `project`
+   (or to `host_default` to keep the server's key).
+
+#### What happens to existing projects
+
+A one-time step recorded in `upgrade_steps` as `host_default_sources_saml_idp`,
+a name of its own so a database that already ran the WhatsApp step still runs
+it, sets `saml_idp.key_source` to `host_default` for a project **only if** the
+host serves SAML (`GATEWAY_SAML_IDP_ENABLED` with its key and certificate) and
+the project already has `saml_idp.enabled` with no source chosen, and writes a
+`project_config_updated` audit event for each project it changes. The
+default project needs nothing, as above. Every other project served the
+default project's identity before this release and has no SAML identity of its
+own to carry forward, so none is recorded for it: until the operator sets it
+up as above it answers `404`. Projects created afterwards start at `none`.
+
+### SAML settings do not revoke delegated grants (migration `0090_add_saml_idp_settings_authority`)
+
+Rotating a project's SAML signing key rewrites its `saml_idp` section. The
+section joins the settings whose change does not revoke the project's
+delegated non-human identity grants, as delegation admission never reads it
+(Postgres `0090`, SQLite `0043`; both replace the list the previous migration
+wrote with `saml_idp` added).
 
 ### Native sign-in: a product selector is a claim only the operator makes
 
@@ -139,8 +185,17 @@ would receive another product's sign-ins.
   native client may send a project's id as its product.
 - An unclaimed selector is still read as a project id, as before. Without a
   control plane a native login names its project by id.
+- A selector is 1 to 128 letters, digits, `.`, `_` and `-`, starting with a
+  letter or digit, matched without regard to case. A claim is refused when the
+  selector is **another project's id in any case** (a login routes a claimed
+  selector before it reads the product as a project id, so the claim would
+  take that project's sign-ins); a project may claim its own id. A project
+  that does not exist answers `NOT_FOUND` before anything else, including
+  `ALREADY_EXISTS`.
 - New audit events: `native_product_claimed` and `native_product_released`,
   with the project, the selector and the `source` (`operator` or `upgrade`).
+  Claiming a selector the project already holds changes nothing and writes no
+  event.
 
 #### What happens to an existing deployment
 
@@ -157,10 +212,17 @@ setting set and `GATEWAY_REPO_DRIVER` other than `postgres` refuses to boot.
 ### Go API
 
 `AuthService.WithNativeOAuth` no longer reads the product map; wire it with
-`AuthService.WithNativeProductRoutes`. `config.Config` loses `SAMLEntityID`,
+`AuthService.WithNativeProductRoutes`. `NativeProductStore.ClaimNativeProduct`
+reports whether it inserted the claim. `service.SAMLIDPIdentities` is replaced
+by `service.SAMLIDPResolver`, which returns the issuer holding the key as well
+as the identity; `service.NewSAMLSigningKeys` and
+`ControlPlaneAdminService.WithSAMLSigningKeys` wire the rotation, and
+`HostDefaultAdoption` runs one step per area (`integrationSourceSettings`
+entries carry a `Step`). `config.Config` loses `SAMLEntityID`,
 `SAMLSSOURL` and `SAMLSLOURL`. `samlidp.MetadataProvider.Metadata` and
 `samlidp.AssertionIssuer.Issue` take the per-call `samlidp.Identity`, and
-`samlidp.Options` carries the key and certificate only.
+`samlidp.Options` carries the key and certificate only. `samlidp.GenerateKeyPair`
+and `samlidp.NewRSAIssuerFromKeyPair` make an issuer for a project's own key.
 
 ## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
 

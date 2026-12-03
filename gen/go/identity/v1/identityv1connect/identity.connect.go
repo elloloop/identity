@@ -553,6 +553,9 @@ const (
 	// IdentityServiceAdminListNativeProductsProcedure is the fully-qualified name of the
 	// IdentityService's AdminListNativeProducts RPC.
 	IdentityServiceAdminListNativeProductsProcedure = "/identity.v1.IdentityService/AdminListNativeProducts"
+	// IdentityServiceAdminRotateProjectSAMLKeyProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateProjectSAMLKey RPC.
+	IdentityServiceAdminRotateProjectSAMLKeyProcedure = "/identity.v1.IdentityService/AdminRotateProjectSAMLKey"
 	// IdentityServiceAddProjectAuthDomainProcedure is the fully-qualified name of the IdentityService's
 	// AddProjectAuthDomain RPC.
 	IdentityServiceAddProjectAuthDomainProcedure = "/identity.v1.IdentityService/AddProjectAuthDomain"
@@ -1518,6 +1521,16 @@ type IdentityServiceClient interface {
 	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
 	// Lists the product selectors a project holds.
 	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -3257,6 +3270,12 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
 			connect.WithClientOptions(opts...),
 		),
+		adminRotateProjectSAMLKey: connect.NewClient[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+			connect.WithClientOptions(opts...),
+		),
 		addProjectAuthDomain: connect.NewClient[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse](
 			httpClient,
 			baseURL+IdentityServiceAddProjectAuthDomainProcedure,
@@ -3993,6 +4012,7 @@ type identityServiceClient struct {
 	adminClaimNativeProduct                   *connect.Client[v1.AdminClaimNativeProductRequest, v1.AdminClaimNativeProductResponse]
 	adminReleaseNativeProduct                 *connect.Client[v1.AdminReleaseNativeProductRequest, v1.AdminReleaseNativeProductResponse]
 	adminListNativeProducts                   *connect.Client[v1.AdminListNativeProductsRequest, v1.AdminListNativeProductsResponse]
+	adminRotateProjectSAMLKey                 *connect.Client[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse]
 	addProjectAuthDomain                      *connect.Client[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse]
 	verifyProjectAuthDomain                   *connect.Client[v1.VerifyProjectAuthDomainRequest, v1.VerifyProjectAuthDomainResponse]
 	listProjectAuthDomains                    *connect.Client[v1.ListProjectAuthDomainsRequest, v1.ListProjectAuthDomainsResponse]
@@ -4969,6 +4989,11 @@ func (c *identityServiceClient) AdminReleaseNativeProduct(ctx context.Context, r
 // AdminListNativeProducts calls identity.v1.IdentityService.AdminListNativeProducts.
 func (c *identityServiceClient) AdminListNativeProducts(ctx context.Context, req *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
 	return c.adminListNativeProducts.CallUnary(ctx, req)
+}
+
+// AdminRotateProjectSAMLKey calls identity.v1.IdentityService.AdminRotateProjectSAMLKey.
+func (c *identityServiceClient) AdminRotateProjectSAMLKey(ctx context.Context, req *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return c.adminRotateProjectSAMLKey.CallUnary(ctx, req)
 }
 
 // AddProjectAuthDomain calls identity.v1.IdentityService.AddProjectAuthDomain.
@@ -6131,6 +6156,16 @@ type IdentityServiceHandler interface {
 	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
 	// Lists the product selectors a project holds.
 	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -7866,6 +7901,12 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminRotateProjectSAMLKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+		svc.AdminRotateProjectSAMLKey,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceAddProjectAuthDomainHandler := connect.NewUnaryHandler(
 		IdentityServiceAddProjectAuthDomainProcedure,
 		svc.AddProjectAuthDomain,
@@ -8773,6 +8814,8 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceAdminReleaseNativeProductHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminListNativeProductsProcedure:
 			identityServiceAdminListNativeProductsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateProjectSAMLKeyProcedure:
+			identityServiceAdminRotateProjectSAMLKeyHandler.ServeHTTP(w, r)
 		case IdentityServiceAddProjectAuthDomainProcedure:
 			identityServiceAddProjectAuthDomainHandler.ServeHTTP(w, r)
 		case IdentityServiceVerifyProjectAuthDomainProcedure:
@@ -9660,6 +9703,10 @@ func (UnimplementedIdentityServiceHandler) AdminReleaseNativeProduct(context.Con
 
 func (UnimplementedIdentityServiceHandler) AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListNativeProducts is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateProjectSAMLKey is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) AddProjectAuthDomain(context.Context, *connect.Request[v1.AddProjectAuthDomainRequest]) (*connect.Response[v1.AddProjectAuthDomainResponse], error) {

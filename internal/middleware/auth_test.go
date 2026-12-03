@@ -59,6 +59,7 @@ func TestAuthMiddleware_OperatorRPCs_Exempt(t *testing.T) {
 		"AdminClaimNativeProduct",
 		"AdminReleaseNativeProduct",
 		"AdminListNativeProducts",
+		"AdminRotateProjectSAMLKey",
 		"AddProjectAuthDomain",
 		"VerifyProjectAuthDomain",
 		"ListProjectAuthDomains",

@@ -1081,7 +1081,7 @@ func New(deps Deps) (*Built, error) {
 	if err != nil {
 		return nil, fmt.Errorf("saml issuer: %w", err)
 	}
-	(&samlHandler{issuer: samlIssuer, identities: service.NewSAMLIDPIdentities(deps.Config), logger: logger}).register(mux)
+	(&samlHandler{resolver: service.NewSAMLIDPResolver(deps.Config, samlIssuer, service.NewProjectSecretVault(deps.ProjectSecretsKey)), logger: logger}).register(mux)
 
 	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
 	if err != nil {
@@ -1661,7 +1661,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithSAMLSigningKeys(buildSAMLSigningKeys(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets
@@ -1672,6 +1672,16 @@ func buildProjectSecrets(deps Deps, auditLog *audit.Logger) *service.ProjectSecr
 		return nil
 	}
 	return service.NewProjectSecrets(deps.ControlPlaneStore, service.NewProjectSecretVault(deps.ProjectSecretsKey), auditLog)
+}
+
+// buildSAMLSigningKeys returns the writer of projects' SAML signing keys, or
+// nil without a control plane, which leaves the rotation RPC unimplemented.
+func buildSAMLSigningKeys(deps Deps, auditLog *audit.Logger) *service.SAMLSigningKeys {
+	secrets := buildProjectSecrets(deps, auditLog)
+	if secrets == nil {
+		return nil
+	}
+	return service.NewSAMLSigningKeys(secrets, auditLog)
 }
 
 // consoleAccounts is the account-side wiring the project console is built

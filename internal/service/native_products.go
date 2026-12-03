@@ -186,13 +186,13 @@ func NewNativeProductImport(store NativeProductStore, steps UpgradeStepStore, pa
 }
 
 // Run imports the pairs unless an earlier boot has, and returns how many
-// claims it made (a pair the project already holds is not one). A pair that cannot be a claim (a selector of the wrong
-// shape, a project that does not exist, or a selector another project holds)
-// is logged and left out, as a native login through it was refused before; any
+// claims it made (a pair the project already holds is not one). A pair that
+// cannot be a claim (a selector of the wrong shape, a project that does not
+// exist, or a selector another project holds) is logged and left out, as a native login through it was refused before; any
 // other failure stops the run before it is recorded, so the next boot tries
 // again and what it claimed is not claimed twice.
 func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
-	done, err := i.steps.UpgradeStepDone(ctx, nativeProductImportStep)
+	_, done, err := i.steps.UpgradeStepDoneAt(ctx, nativeProductImportStep)
 	if err != nil {
 		return 0, fmt.Errorf("native product import: %w", err)
 	}

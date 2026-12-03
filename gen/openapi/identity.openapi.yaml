@@ -2150,6 +2150,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRotateOIDCClientSecretResponse'
+  /identity.v1.IdentityService/AdminRotateProjectSAMLKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRotateProjectSAMLKey
+      description: |-
+        Generates a project's own SAML signing key, replacing the one it has (the
+         first call makes its first), and publishes the replaced key's certificate
+         for the overlap the request names. Operator-only: the admin secret or a
+         platform admin, never a tenant_operator credential. The project signs
+         with it when saml_idp.key_source is project; the key is never returned.
+         FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+         drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+         INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+         unknown project. Audited as project_saml_key_rotated.
+      operationId: identity.v1.IdentityService.AdminRotateProjectSAMLKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRotateProjectSAMLKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRotateProjectSAMLKeyResponse'
   /identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks:
     post:
       tags:
@@ -12019,6 +12064,64 @@ components:
           title: client_secret
           description: client_secret is the new secret, shown this once.
       title: AdminRotateOIDCClientSecretResponse
+      additionalProperties: false
+    identity.v1.AdminRotateProjectSAMLKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        overlapSeconds:
+          type:
+            - integer
+            - string
+          title: overlap_seconds
+          format: int64
+          description: |-
+            overlap_seconds is how long the key this one replaces stays published in
+             the project's metadata, signing nothing, so service providers that have
+             not refreshed it keep trusting what they were sent. 0 is the default, 14
+             days; at most 90 days.
+        dropPrevious:
+          type: boolean
+          title: drop_previous
+          description: |-
+            drop_previous takes the replaced key out of the metadata at once, for a
+             key that must stop being trusted now. It ignores overlap_seconds, and is
+             the only way to rotate while an earlier rotation's overlap is running.
+      title: AdminRotateProjectSAMLKeyRequest
+      additionalProperties: false
+      description: |-
+        AdminRotateProjectSAMLKeyRequest gives a project a new SAML signing key. The
+         first rotation makes the project's first key. The key is generated for the
+         project, stored sealed like a project secret and published in that
+         project's metadata only; no call returns it.
+    identity.v1.AdminRotateProjectSAMLKeyResponse:
+      type: object
+      properties:
+        certificateSha256:
+          type: string
+          title: certificate_sha256
+          description: |-
+            certificate_sha256 is the new certificate's SHA-256 fingerprint in hex,
+             to compare with what a service provider imported.
+        notAfterMs:
+          type:
+            - integer
+            - string
+          title: not_after_ms
+          format: int64
+          description: not_after_ms is when the new certificate expires, in epoch milliseconds.
+        previousPublishedUntilMs:
+          type:
+            - integer
+            - string
+          title: previous_published_until_ms
+          format: int64
+          description: |-
+            previous_published_until_ms is when the replaced key stops being
+             published, in epoch milliseconds; 0 when there was none or it was dropped.
+      title: AdminRotateProjectSAMLKeyResponse
       additionalProperties: false
     identity.v1.AdminSetNonHumanIdentityAllowedNetworksRequest:
       type: object

@@ -31,7 +31,8 @@ func samlHTTPMux(t *testing.T, cfg *config.Config) *http.ServeMux {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	(&samlHandler{issuer: iss, identities: service.NewSAMLIDPIdentities(cfg), logger: zap.NewNop()}).register(mux)
+	resolver := service.NewSAMLIDPResolver(cfg, iss, service.NewProjectSecretVault([]byte("0123456789abcdef0123456789abcdef")))
+	(&samlHandler{resolver: resolver, logger: zap.NewNop()}).register(mux)
 	return mux
 }
 
@@ -46,9 +47,8 @@ func getSAMLMetadata(mux http.Handler, scope *service.ProjectScope) *httptest.Re
 func TestSAMLHandler_DisabledMountsNothing(t *testing.T) {
 	mux := http.NewServeMux()
 	(&samlHandler{
-		issuer:     samlidp.NewNoopIssuer(),
-		identities: service.NewSAMLIDPIdentities(&config.Config{}),
-		logger:     zap.NewNop(),
+		resolver: service.NewSAMLIDPResolver(&config.Config{}, samlidp.NewNoopIssuer(), nil),
+		logger:   zap.NewNop(),
 	}).register(mux)
 
 	rec := httptest.NewRecorder()
@@ -89,8 +89,8 @@ func TestSAMLHandler_MetadataRejectsNonGET(t *testing.T) {
 // project publishes its own, and only after it opted in.
 func TestSAMLHandler_ProjectsServeOnlyTheirOwnIdentity(t *testing.T) {
 	mux := samlHTTPMux(t, samlHTTPConfig())
-	a := &service.ProjectScope{ProjectID: "proj_a", PrimaryAuthDomain: "auth.a.example.test", SAMLIDP: service.ProjectSAMLIDPConfig{Enabled: true}}
-	b := &service.ProjectScope{ProjectID: "proj_b", PrimaryAuthDomain: "auth.b.example.test", SAMLIDP: service.ProjectSAMLIDPConfig{Enabled: true}}
+	a := &service.ProjectScope{ProjectID: "proj_a", PrimaryAuthDomain: "auth.a.example.test", SAMLIDP: service.ProjectSAMLIDPConfig{Enabled: true, KeySource: service.IntegrationSourceHostDefault}}
+	b := &service.ProjectScope{ProjectID: "proj_b", PrimaryAuthDomain: "auth.b.example.test", SAMLIDP: service.ProjectSAMLIDPConfig{Enabled: true, KeySource: service.IntegrationSourceHostDefault}}
 	off := &service.ProjectScope{ProjectID: "proj_c", PrimaryAuthDomain: "auth.c.example.test"}
 
 	for _, tc := range []struct {
@@ -134,5 +134,33 @@ func TestSAMLMetadata_ServedThroughFullChain(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "EntityDescriptor") {
 		t.Fatalf("metadata body is not an EntityDescriptor: %s", rec.Body.String())
+	}
+}
+
+// A project that serves SAML on its own key but whose key cannot be read is
+// answered 503, not 404 (it does serve) and never with the host's key.
+func TestSAMLHandler_AProjectWithNoReadableKeyFailsClosed(t *testing.T) {
+	mux := samlHTTPMux(t, samlHTTPConfig())
+	broken := &service.ProjectScope{
+		ProjectID:         "proj_a",
+		PrimaryAuthDomain: "auth.a.example.test",
+		SAMLIDP:           service.ProjectSAMLIDPConfig{Enabled: true, KeySource: service.IntegrationSourceProject, SigningKeyEnc: "not a ciphertext"},
+	}
+	rec := getSAMLMetadata(mux, broken)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "X509Certificate") {
+		t.Fatalf("a failed key served a certificate: %s", rec.Body.String())
+	}
+}
+
+// A project that opted in to SAML but chose no key source is not served the
+// host's key: it answers as a project that does not serve SAML.
+func TestSAMLHandler_AProjectWithoutAKeySourceIsNotServedTheHostKey(t *testing.T) {
+	mux := samlHTTPMux(t, samlHTTPConfig())
+	scope := &service.ProjectScope{ProjectID: "proj_a", PrimaryAuthDomain: "auth.a.example.test", SAMLIDP: service.ProjectSAMLIDPConfig{Enabled: true}}
+	if rec := getSAMLMetadata(mux, scope); rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
