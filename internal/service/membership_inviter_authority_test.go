@@ -32,7 +32,7 @@ func TestAcceptTenantInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 			f := newMembershipFixtureNoMail()
 			f.seedAdmin(mTestProject, mTestTenant, mAdminID)
 			f.seedMember(mTestProject, mTestTenant, inviterID, RoleAdmin)
-			out, err := f.svc.CreateTenantInvitation(withProject(mTestProject), inviterID, SessionSignIn{}, mTestTenant, mInvitee, c.invited)
+			out, err := f.svc.CreateTenantInvitation(withProject(mTestProject), inviterID, SessionSignIn{}, mTestTenant, mInvitee, c.invited, "")
 			require.NoError(t, err)
 			f.users.put(mTestProject, mInviteeID, mInvitee)
 			c.strip(t, f)

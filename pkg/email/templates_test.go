@@ -120,6 +120,61 @@ func TestRenderTenantInvitation_WithoutTenantName(t *testing.T) {
 	}
 }
 
+// TestRenderTenantInvitation_Note: a note is shown in both parts after the
+// invitation sentence and before the link, labelled as the inviter's own
+// words; the HTML part escapes it, and the text part quotes it. Without a note
+// neither part has a note section.
+func TestRenderTenantInvitation_Note(t *testing.T) {
+	t.Parallel()
+	data := func(note any) map[string]any {
+		d := map[string]any{
+			"UserName": "Erin", "InviterName": "Frank", "TenantName": "Globex", "Role": "member",
+			"ExpiresIn": "7 days", "Link": "https://example.com/invite?t=bar",
+		}
+		if note != nil {
+			d["Note"] = note
+		}
+		return d
+	}
+	const label = "A note from the inviter, in their own words:"
+
+	html, text, err := Render(TemplateTenantInvitation, data(`See <script>alert(1)</script> & "enjoy"`))
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	for _, want := range []string{"<blockquote", "See &lt;script&gt;alert(1)&lt;/script&gt; &amp; &#34;enjoy&#34;"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html missing %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "<script>") {
+		t.Errorf("html carries the note as markup:\n%s", html)
+	}
+	if !strings.Contains(text, `> See <script>alert(1)</script> & "enjoy"`) {
+		t.Errorf("text part does not quote the note as written:\n%s", text)
+	}
+	for name, body := range map[string]string{"html": html, "text": text} {
+		if !strings.Contains(body, label) {
+			t.Errorf("%s missing the label:\n%s", name, body)
+		}
+		if i, j := strings.Index(body, label), strings.Index(body, "https://example.com/invite?t=bar"); i > j {
+			t.Errorf("%s puts the note after the link:\n%s", name, body)
+		}
+	}
+
+	for name, note := range map[string]any{"absent": nil, "empty": ""} {
+		html, text, err := Render(TemplateTenantInvitation, data(note))
+		if err != nil {
+			t.Fatalf("%s: Render: %v", name, err)
+		}
+		for part, body := range map[string]string{"html": html, "text": text} {
+			if strings.Contains(body, "note from the inviter") || strings.Contains(body, "blockquote") || strings.Contains(body, "\n> ") {
+				t.Errorf("%s note, %s part has a note section:\n%s", name, part, body)
+			}
+		}
+	}
+}
+
 // TestRenderManagedAccountSetup: the set-up email names the account, its
 // tenant and role, and carries the link; the name the tenant gave is escaped
 // in the HTML part, and a missing tenant name reads as the organization.

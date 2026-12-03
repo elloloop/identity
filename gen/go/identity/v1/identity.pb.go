@@ -15145,7 +15145,10 @@ type TenantInvitation struct {
 	AccountAddress string `protobuf:"bytes,11,opt,name=account_address,json=accountAddress,proto3" json:"account_address,omitempty"`
 	// user_id is the managed account the set-up link is for. Empty unless
 	// is_managed_setup.
-	UserId        string `protobuf:"bytes,12,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,12,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// note is the line the inviter wrote for the invitee, as the invitation
+	// email and GetTenantInvitation show it. Empty when none was given.
+	Note          string `protobuf:"bytes,13,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15264,6 +15267,13 @@ func (x *TenantInvitation) GetUserId() string {
 	return ""
 }
 
+func (x *TenantInvitation) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
 type CreateTenantInvitationRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -15291,7 +15301,18 @@ type CreateTenantInvitationRequest struct {
 	// display_name is the managed account's name: required with
 	// account_username, plain text, at most 100 characters, with no control or
 	// invisible formatting characters.
-	DisplayName   string `protobuf:"bytes,6,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	DisplayName string `protobuf:"bytes,6,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// note is an optional line of plain text, at most 280 characters, for the
+	// invitee to read: the invitation email and GetTenantInvitation show it,
+	// labelled as the inviter's own words. It carries no control, line-break
+	// or invisible formatting characters, so it is one line; a blank note is
+	// none. It is for an ordinary invitation only (INVALID_ARGUMENT with
+	// account_username, account_domain or display_name) and only on a tenant
+	// an operator or a verified domain made: a tenant made through self-service
+	// CreateTenant is FAILED_PRECONDITION, as its name stays out of the email
+	// for the same reason. It is judged after the caller's authority, so a
+	// caller who may not invite learns nothing from it.
+	Note          string `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15364,6 +15385,13 @@ func (x *CreateTenantInvitationRequest) GetAccountDomain() string {
 func (x *CreateTenantInvitationRequest) GetDisplayName() string {
 	if x != nil {
 		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *CreateTenantInvitationRequest) GetNote() string {
+	if x != nil {
+		return x.Note
 	}
 	return ""
 }
@@ -15785,8 +15813,11 @@ type GetTenantInvitationResponse struct {
 	// tenant made through self-service CreateTenant, as tenant_name is.
 	AccountAddress string `protobuf:"bytes,11,opt,name=account_address,json=accountAddress,proto3" json:"account_address,omitempty"`
 	DisplayName    string `protobuf:"bytes,12,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// note is the inviter's note, as written; plain text to show escaped, never
+	// as markup. Empty when the invitation carries none.
+	Note          string `protobuf:"bytes,13,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetTenantInvitationResponse) Reset() {
@@ -15899,6 +15930,13 @@ func (x *GetTenantInvitationResponse) GetAccountAddress() string {
 func (x *GetTenantInvitationResponse) GetDisplayName() string {
 	if x != nil {
 		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *GetTenantInvitationResponse) GetNote() string {
+	if x != nil {
+		return x.Note
 	}
 	return ""
 }
@@ -35277,7 +35315,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12;\n" +
-	"\faccount_kind\x18\t \x01(\x0e2\x18.identity.v1.AccountKindR\vaccountKind\"\xbf\x03\n" +
+	"\faccount_kind\x18\t \x01(\x0e2\x18.identity.v1.AccountKindR\vaccountKind\"\xd3\x03\n" +
 	"\x10TenantInvitation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x14\n" +
@@ -35295,14 +35333,16 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x10is_managed_setup\x18\n" +
 	" \x01(\bR\x0eisManagedSetup\x12'\n" +
 	"\x0faccount_address\x18\v \x01(\tR\x0eaccountAddress\x12\x17\n" +
-	"\auser_id\x18\f \x01(\tR\x06userId\"\xdb\x01\n" +
+	"\auser_id\x18\f \x01(\tR\x06userId\x12\x12\n" +
+	"\x04note\x18\r \x01(\tR\x04note\"\xef\x01\n" +
 	"\x1dCreateTenantInvitationRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
 	"\x04role\x18\x03 \x01(\tR\x04role\x12)\n" +
 	"\x10account_username\x18\x04 \x01(\tR\x0faccountUsername\x12%\n" +
 	"\x0eaccount_domain\x18\x05 \x01(\tR\raccountDomain\x12!\n" +
-	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\"Z\n" +
+	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\x12\x12\n" +
+	"\x04note\x18\a \x01(\tR\x04note\"Z\n" +
 	"\x1cManagedAccountRefusedDetails\x12:\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\".identity.v1.ManagedAccountRefusalR\x06reason\"v\n" +
 	"\x1cCheckManagedAddressesRequest\x12\x1b\n" +
@@ -35323,7 +35363,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\traw_token\x18\x02 \x01(\tR\brawToken\x12H\n" +
 	"\x11email_send_status\x18\x03 \x01(\x0e2\x1c.identity.v1.EmailSendStatusR\x0femailSendStatus\"2\n" +
 	"\x1aGetTenantInvitationRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"\xa6\x03\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\xba\x03\n" +
 	"\x1bGetTenantInvitationResponse\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1f\n" +
 	"\vtenant_name\x18\x02 \x01(\tR\n" +
@@ -35338,7 +35378,8 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x10is_managed_setup\x18\n" +
 	" \x01(\bR\x0eisManagedSetup\x12'\n" +
 	"\x0faccount_address\x18\v \x01(\tR\x0eaccountAddress\x12!\n" +
-	"\fdisplay_name\x18\f \x01(\tR\vdisplayName\"i\n" +
+	"\fdisplay_name\x18\f \x01(\tR\vdisplayName\x12\x12\n" +
+	"\x04note\x18\r \x01(\tR\x04note\"i\n" +
 	"!SignUpWithTenantInvitationRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +

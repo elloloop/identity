@@ -30,10 +30,10 @@ func (h *IdentityHandler) CreateTenantInvitation(
 	if m := req.Msg; m.GetAccountUsername() != "" || m.GetAccountDomain() != "" || m.GetDisplayName() != "" {
 		created, err = h.members.CreateManagedSetupInvitation(ctx, userID, authenticatedSignIn(req.Header()), service.ManagedAccountRequest{
 			TenantID: m.GetTenantId(), Username: m.GetAccountUsername(), Domain: m.GetAccountDomain(),
-			DisplayName: m.GetDisplayName(), DeliveryEmail: m.GetEmail(), Role: m.GetRole(),
+			DisplayName: m.GetDisplayName(), DeliveryEmail: m.GetEmail(), Role: m.GetRole(), Note: m.GetNote(),
 		}, clientIP(req.Header()), clientUserAgent(req.Header()))
 	} else {
-		created, err = h.members.CreateTenantInvitation(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.TenantId, req.Msg.Email, req.Msg.Role)
+		created, err = h.members.CreateTenantInvitation(ctx, userID, authenticatedSignIn(req.Header()), req.Msg.TenantId, req.Msg.Email, req.Msg.Role, req.Msg.GetNote())
 	}
 	if err != nil {
 		return nil, toConnectError(err)
@@ -280,6 +280,7 @@ func invitationToProto(inv *service.TenantInvitation) *identitypb.TenantInvitati
 		ExpiresAt:  msToTimestamp(inv.ExpiresAtMs),
 		AcceptedAt: msToTimestamp(inv.AcceptedAtMs),
 		CreatedAt:  msToTimestamp(inv.CreatedAtMs),
+		Note:       inv.Note,
 	}
 	if inv.IsManagedSetup() {
 		out.IsManagedSetup = true

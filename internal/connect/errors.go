@@ -152,6 +152,7 @@ func toConnectError(err error) *connect.Error {
 		errors.Is(err, service.ErrAccountMergeDisabled),
 		errors.Is(err, service.ErrNonHumanIdentitiesDisabled),
 		errors.Is(err, service.ErrSelfServiceTenantsDisabled),
+		errors.Is(err, service.ErrInvitationNoteNotAllowed),
 		errors.Is(err, service.ErrSelfServiceProjectsDisabled),
 		errors.Is(err, service.ErrOwnerAdmissionDisabled),
 		errors.Is(err, service.ErrOwnerActionDisabled),
