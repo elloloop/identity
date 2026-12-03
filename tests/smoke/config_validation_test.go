@@ -101,7 +101,6 @@ func cfgEnv(t *testing.T, overrides map[string]string) (env []string, connectPor
 	base := map[string]string{
 		"GATEWAY_CONNECT_PORT":      strconv.Itoa(connectPort),
 		"GATEWAY_METRICS_PORT":      strconv.Itoa(freePort(t)),
-		"GATEWAY_GRPC_PORT":         strconv.Itoa(freePort(t)),
 		"GATEWAY_REPO_DRIVER":       "memory",
 		"GATEWAY_DEFAULT_TENANT_ID": "cfg-smoke",
 	}

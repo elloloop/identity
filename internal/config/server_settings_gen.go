@@ -571,22 +571,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
-		Name:        "GATEWAY_EMAIL_SERVICE_HOST",
-		Value:       func(c *Config) any { return c.EmailServiceHost },
-		Type:        SettingTypeString,
-		Default:     "email-service",
-		Description: "is the host of the internal email-sending gRPC service.",
-		Category:    "Server & ports",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_SERVICE_PORT",
-		Value:       func(c *Config) any { return c.EmailServicePort },
-		Type:        SettingTypeInteger,
-		Default:     "50053",
-		Description: "is the port of the internal email-sending gRPC service.",
-		Category:    "Server & ports",
-	},
-	{
 		Name:        "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS",
 		Value:       func(c *Config) any { return c.EmailTokenExpirySeconds },
 		Type:        SettingTypeInteger,
@@ -601,14 +585,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "1000",
 		Description: "caps how many of the caller's own audit events a self-service data export (GDPR Art 15) includes, newest first.",
 		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_GRPC_PORT",
-		Value:       func(c *Config) any { return c.GRPCPort },
-		Type:        SettingTypeInteger,
-		Default:     "50051",
-		Description: "is the native gRPC listener port (reserved; currently unused).",
-		Category:    "Server & ports",
 	},
 	{
 		Name:        "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",
@@ -2216,11 +2192,8 @@ const (
 	EnvEmailLinkBaseUrl                                  = "GATEWAY_EMAIL_LINK_BASE_URL"
 	EnvEmailListUnsubscribe                              = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
 	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
-	EnvEmailServiceHost                                  = "GATEWAY_EMAIL_SERVICE_HOST"
-	EnvEmailServicePort                                  = "GATEWAY_EMAIL_SERVICE_PORT"
 	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
 	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
-	EnvGrpcPort                                          = "GATEWAY_GRPC_PORT"
 	EnvGuardianStepupAllowNoPassword                     = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
 	EnvHttpMaxBodyBytes                                  = "GATEWAY_HTTP_MAX_BODY_BYTES"
 	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
