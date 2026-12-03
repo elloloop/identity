@@ -296,6 +296,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"assurance.android.", `{"assurance":{"android":{"package_name":"com.example.app","cert_sha256_digests":["digest"],"service_account_key_enc":"enc"}}}`},
 	{"phone.reassign_after_seconds", `{"phone":{"unique":true}}`},
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
+	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -623,6 +624,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"recovery_emails.hold_seconds":           seconds(ProjectRecoveryEmailsConfig{}.hold()),
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
+		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 
 		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
@@ -778,7 +780,7 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 	probes := map[string]string{}
 	for i, s := range catalog.Settings {
 		if !slices.Contains(redactedSections, s.Section) {
-			if s.Secret {
+			if s.Secret && s.SetByRPC != rpcSetProjectSecret {
 				t.Errorf("%s is secret but in a section no redacting read covers; cover it here", s.Path)
 			}
 			continue

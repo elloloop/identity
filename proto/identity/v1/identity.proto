@@ -6074,6 +6074,43 @@ service IdentityService {
   rpc ListProjectOIDCClients(ListProjectOIDCClientsRequest) returns (ListProjectOIDCClientsResponse);
   rpc UpdateProjectOIDCClient(UpdateProjectOIDCClientRequest) returns (UpdateProjectOIDCClientResponse);
   rpc RotateProjectOIDCClientSecret(RotateProjectOIDCClientSecretRequest) returns (RotateProjectOIDCClientSecretResponse);
+
+  // Per-project integration secrets (ADR-0027). A project that brings its own
+  // delivery channel or provider account keeps the credential for it in its
+  // own config. The value is write-only: stored encrypted with
+  // GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+  // returned by any read of the config or of these RPCs, which report only
+  // whether a secret is set and when it last was. Each change is audited
+  // (project_secret_set, project_secret_cleared) with the project and the
+  // name, never the value. The settings catalog marks each such setting
+  // secret and names these RPCs.
+  //
+  // AdminSetProjectSecret sets the project's secret called name, or clears it
+  // when value is empty. INVALID_ARGUMENT for a name that is not a project
+  // secret, a value its setting cannot use, or a clear that would leave the
+  // project's config incomplete (a source that needs the secret);
+  // FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+  // NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+  // tenant_operator credential, whose authority is a tenant's.
+  rpc AdminSetProjectSecret(AdminSetProjectSecretRequest) returns (AdminSetProjectSecretResponse);
+  // AdminListProjectSecrets reports, for every secret a project can hold,
+  // whether it is set and when it last was. It never returns a value.
+  rpc AdminListProjectSecrets(AdminListProjectSecretsRequest) returns (AdminListProjectSecretsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // SetProjectSecret and ListProjectSecrets are the console's calls for an
+  // owner or admin of the project, refused as GetProjectSettings is for a
+  // project the caller is not a member of. SetProjectSecret also needs a
+  // session no recovery hold binds and a sign-in within
+  // console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+  // `reauthentication_required`), as every console change that stores a
+  // credential does. Its event lands in the audit log of the project acted
+  // on, with the console account as actor. UNIMPLEMENTED unless the console
+  // is served.
+  rpc SetProjectSecret(SetProjectSecretRequest) returns (SetProjectSecretResponse);
+  rpc ListProjectSecrets(ListProjectSecretsRequest) returns (ListProjectSecretsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // ─── OpenID Connect provider (ADR-0026) ─────────────────────────────
@@ -6256,6 +6293,56 @@ message RotateProjectOIDCClientSecretResponse {
   OIDCClient client = 1;
   // client_secret is the new secret, shown this once.
   string client_secret = 2;
+}
+
+// ─── Per-project integration secrets (ADR-0027) ─────────────────────
+
+// ProjectSecretStatus is what a read of a project's secrets shows: that one
+// is set and when, never the value.
+message ProjectSecretStatus {
+  // name is the secret's stable name, such as phone.whatsapp.access_token.
+  string name = 1;
+  // description says what the secret is for.
+  string description = 2;
+  // set reports that the project has set the secret and it can be read.
+  bool set = 3;
+  // set_at_ms is when it was last set, in epoch milliseconds; 0 when not set.
+  int64 set_at_ms = 4;
+}
+
+message AdminSetProjectSecretRequest {
+  string project_id = 1;
+  // name is the secret's name, from AdminListProjectSecrets.
+  string name = 2;
+  // value is the secret in plaintext, over TLS. Empty clears the secret.
+  string value = 3;
+}
+message AdminSetProjectSecretResponse {
+  ProjectSecretStatus secret = 1;
+}
+
+message AdminListProjectSecretsRequest {
+  string project_id = 1;
+}
+message AdminListProjectSecretsResponse {
+  repeated ProjectSecretStatus secrets = 1;
+}
+
+message SetProjectSecretRequest {
+  string project_id = 1;
+  string name = 2;
+  // value is the secret in plaintext, over TLS. Empty clears the secret.
+  string value = 3;
+}
+message SetProjectSecretResponse {
+  ProjectSecretStatus secret = 1;
+}
+
+message ListProjectSecretsRequest {
+  string project_id = 1;
+}
+message ListProjectSecretsResponse {
+  repeated ProjectSecretStatus secrets = 1;
 }
 
 // ─── Non-human identities: keys, sign-in and controls ───────────────

@@ -1102,8 +1102,12 @@ type Config struct {
 
 	// Template messages — the messaging-app delivery channel ("message") a
 	// project's phone.channels may list, which sends a code as a pre-approved
-	// template the project names (phone.message_template). Unset leaves the
-	// channel to a sender an embedder supplies.
+	// template the project names (phone.message_template). A project sends
+	// from its own WhatsApp number (phone.whatsapp.source "project") or from
+	// the host default below (phone.whatsapp.source "host_default"), and with
+	// neither the channel is refused. The host default is what these
+	// settings, or a sender an embedder supplies, make; it exists only when
+	// they are set.
 
 	// TemplateMessageProvider selects the template-message backend:
 	// "whatsapp_cloud" (the WhatsApp Business Cloud API), or "local_capture",
@@ -1119,8 +1123,8 @@ type Config struct {
 	// number messages are sent from, as WhatsApp Manager shows it, not the
 	// number itself (provider "whatsapp_cloud").
 	TemplateMessageWhatsAppPhoneNumberID string
-	// TemplateMessageWhatsAppAPIVersion is the Graph API version called, such
-	// as v26.0 (provider "whatsapp_cloud").
+	// TemplateMessageWhatsAppAPIVersion is the Graph API version every
+	// WhatsApp sender calls, a project's own included, such as v26.0.
 	TemplateMessageWhatsAppAPIVersion string
 	// TemplateMessageWhatsAppLanguage is the template language code, such as
 	// en_US, used for a project whose phone.message_language is empty
@@ -1130,6 +1134,13 @@ type Config struct {
 	// one-time-password (copy code) button, as authentication templates do,
 	// so each send gives the button the code too (provider "whatsapp_cloud").
 	TemplateMessageWhatsAppCodeButton bool
+	// TemplateMessageOwnersMayChooseHostDefault lets a project's owners and
+	// admins choose the host default sender for their project in the
+	// console (phone.whatsapp.source "host_default"). False, the default,
+	// leaves that choice to the operator: a project's owners may set its
+	// source to "project" or "none" and no more, so a project never spends
+	// the host's WhatsApp number unless the host says it may.
+	TemplateMessageOwnersMayChooseHostDefault bool
 
 	// PhoneCodeTTLSeconds is the phone-verification OTP lifetime in seconds.
 	PhoneCodeTTLSeconds int
@@ -2047,6 +2058,8 @@ func loadFromEnv() *Config {
 		TemplateMessageWhatsAppAPIVersion:    envStr("GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION", DefaultWhatsAppCloudAPIVersion),
 		TemplateMessageWhatsAppLanguage:      envStr("GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE", ""),
 		TemplateMessageWhatsAppCodeButton:    envBool("GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON", true),
+
+		TemplateMessageOwnersMayChooseHostDefault: envBool("GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),

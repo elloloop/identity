@@ -221,6 +221,20 @@ const (
 	EventProjectOAuthProviderSet     EventType = "project_oauth_provider_set"
 	EventProjectOAuthProviderRemoved EventType = "project_oauth_provider_removed"
 
+	// EventProjectSecretSet / EventProjectSecretCleared record someone, the
+	// operator or a project's owner or admin, setting or clearing one of a
+	// project's integration secrets (ADR-0027). The details carry the
+	// project id and the secret's name, never its value.
+	EventProjectSecretSet     EventType = "project_secret_set"
+	EventProjectSecretCleared EventType = "project_secret_cleared"
+
+	// EventProjectDeliveryRefused records a send a project's integration
+	// refused instead of making: the project's source for it is none, it
+	// chose the host's default and the host has none, or its own secret is
+	// not set or cannot be read (ADR-0027). The details carry the project id,
+	// the integration and the reason, never a secret or a recipient.
+	EventProjectDeliveryRefused EventType = "project_delivery_refused"
+
 	// EventProjectCredentialCreated / EventProjectCredentialRevoked record an
 	// operator minting or revoking a project credential. The details carry
 	// the project id, credential id and (on creation) kind; the raw key and its
@@ -702,6 +716,9 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectConfigUpdated:                     {},
 	EventProjectOAuthProviderSet:                  {},
 	EventProjectOAuthProviderRemoved:              {},
+	EventProjectSecretSet:                         {},
+	EventProjectSecretCleared:                     {},
+	EventProjectDeliveryRefused:                   {},
 	EventProjectCredentialCreated:                 {},
 	EventProjectCredentialRevoked:                 {},
 	EventProjectCreated:                           {},

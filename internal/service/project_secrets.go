@@ -1,0 +1,516 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/elloloop/identity/pkg/audit"
+	"github.com/elloloop/identity/pkg/secretcrypto"
+)
+
+// Per-project integration secrets (ADR-0027). A project that brings its own
+// delivery channel or provider account keeps the credential for it in its own
+// config, written through one pair of RPCs and read back by none:
+//
+//   - the secret is declared once, in projectSecretDefs, under a stable name
+//     such as "phone.whatsapp.access_token". The declaration produces the
+//     catalog entry (a secret, set by AdminSetProjectSecret) and the
+//     config path the ciphertext lives at, the name followed by "_enc";
+//   - AdminSetProjectSecret (the operator) and SetProjectSecret (a console
+//     owner or admin) write it; an empty value clears it;
+//   - the stored value is sealed with GATEWAY_PROJECT_SECRETS_KEY, bound to
+//     the project and the name it was written for, so a ciphertext copied to
+//     another project or setting does not open;
+//   - every read of a config redacts it (redactConfigSecrets) and a member's
+//     settings never carry it; AdminListProjectSecrets and ListProjectSecrets
+//     report only whether it is set and when it last was;
+//   - delivery code opens it through ProjectSecretVault.Open, which fails
+//     closed.
+
+// rpcSetProjectSecret is the RPC the catalog names for a secret declared in
+// projectSecretDefs.
+const rpcSetProjectSecret = "AdminSetProjectSecret"
+
+// projectSecretConfigSuffix follows a secret's name to give its path in
+// config_json, as client_secret_enc does for the OAuth client secret.
+const projectSecretConfigSuffix = "_enc"
+
+// maxProjectSecretLen bounds a secret's plaintext in bytes. Provider tokens
+// run to a few hundred; the cap keeps a stored config small.
+const maxProjectSecretLen = 4096
+
+// The names of the secrets a project can hold.
+const (
+	// ProjectSecretWhatsAppAccessToken is the WhatsApp Business Cloud API
+	// token of the project's own sender (phone.whatsapp.phone_number_id).
+	ProjectSecretWhatsAppAccessToken = "phone.whatsapp.access_token"
+)
+
+// ProjectSecretDef declares one secret a project can hold.
+type ProjectSecretDef struct {
+	// Name is the secret's stable name, the path of its setting in
+	// config_json without the "_enc" the ciphertext's key ends in.
+	Name string
+	// Description says what the secret is for, as the catalog shows it.
+	Description string
+	// validate holds a value to the shape its consumer needs; nil asks for
+	// nothing beyond the generic bounds. Its errors must never quote the
+	// value.
+	validate func(value string) error
+}
+
+// Section is the top-level section of the project's config the secret
+// belongs to: the section a project's owners must be allowed to edit to set it.
+func (d ProjectSecretDef) Section() string {
+	section, _, _ := strings.Cut(d.Name, settingPathSeparator)
+	return section
+}
+
+// ConfigPath is the setting's path in config_json, ending in "_enc".
+func (d ProjectSecretDef) ConfigPath() string { return d.Name + projectSecretConfigSuffix }
+
+// projectSecretDefs is every secret a project can hold, in the order the
+// list RPCs return them.
+var projectSecretDefs = []ProjectSecretDef{
+	{
+		Name: ProjectSecretWhatsAppAccessToken,
+		Description: "The WhatsApp Business Cloud API access token the project's phone codes are sent with: a system user's token with the " +
+			"whatsapp_business_messaging permission. Write-only, set with AdminSetProjectSecret or, by a project's owners and admins, " +
+			"SetProjectSecret, under the name " + ProjectSecretWhatsAppAccessToken + ". Needed once phone.whatsapp.phone_number_id is set.",
+		validate: validateNoWhitespace,
+	},
+}
+
+// validateNoWhitespace holds a bearer token to a value with no spaces or line
+// breaks, which an Authorization header cannot carry.
+func validateNoWhitespace(value string) error {
+	if strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return errors.New("must have no spaces, line breaks or control characters")
+	}
+	return nil
+}
+
+// projectSecretDef returns the declaration of the secret called name.
+func projectSecretDef(name string) (ProjectSecretDef, error) {
+	for _, def := range projectSecretDefs {
+		if def.Name == name {
+			return def, nil
+		}
+	}
+	return ProjectSecretDef{}, fmt.Errorf("%w: %q is not a project secret", ErrInvalidArgument, name)
+}
+
+// checkValue holds a plaintext to the generic bounds and the declaration's
+// own shape. An empty value is not checked: it clears the secret.
+func (d ProjectSecretDef) checkValue(value string) error {
+	if value == "" {
+		return nil
+	}
+	if len(value) > maxProjectSecretLen || !utf8.ValidString(value) {
+		return fmt.Errorf("%w: a secret is at most %d bytes of UTF-8", ErrInvalidArgument, maxProjectSecretLen)
+	}
+	if d.validate != nil {
+		if err := d.validate(value); err != nil {
+			return fmt.Errorf("%w: %s %s", ErrInvalidArgument, d.Name, err.Error())
+		}
+	}
+	return nil
+}
+
+// ErrProjectSecretUnavailable is returned by ProjectSecretVault.Open when a
+// secret cannot be used: it is not set, or what is stored does not open under
+// this server's key for this project and name. It carries nothing of the
+// stored value.
+var ErrProjectSecretUnavailable = errors.New("the project's secret is not set or cannot be read")
+
+// ErrProjectSecretSecondFactorRequired refuses a console change to a project's
+// secrets from a session that was opened without a second factor. Mapped to
+// CodeFailedPrecondition.
+var ErrProjectSecretSecondFactorRequired = errors.New("second_factor_required: sign in with a second factor to change a project secret")
+
+// sealedProjectSecret is what a secret's ciphertext holds. The project and
+// name bind it to the place it was written for; SetAtMs is the "last set"
+// time, which a config write cannot forge because it is inside the seal.
+type sealedProjectSecret struct {
+	ProjectID string `json:"p"`
+	Name      string `json:"n"`
+	Value     string `json:"v"`
+	SetAtMs   int64  `json:"t"`
+}
+
+// ProjectSecretVault seals and opens per-project secrets with
+// GATEWAY_PROJECT_SECRETS_KEY. It needs no store, so the services that only
+// read a secret to deliver with it hold one.
+type ProjectSecretVault struct {
+	key []byte
+}
+
+// NewProjectSecretVault returns a vault over key, the decoded
+// GATEWAY_PROJECT_SECRETS_KEY. An empty key gives a vault that seals and
+// opens nothing (ErrProjectSecretsKeyMissing).
+func NewProjectSecretVault(key []byte) *ProjectSecretVault {
+	return &ProjectSecretVault{key: key}
+}
+
+func (v *ProjectSecretVault) seal(projectID string, def ProjectSecretDef, value string, now time.Time) (string, error) {
+	if v == nil || len(v.key) == 0 {
+		return "", ErrProjectSecretsKeyMissing
+	}
+	payload, err := json.Marshal(sealedProjectSecret{ProjectID: projectID, Name: def.Name, Value: value, SetAtMs: now.UnixMilli()})
+	if err != nil {
+		return "", fmt.Errorf("project secret: %w", err)
+	}
+	return secretcrypto.Encrypt(string(payload), v.key)
+}
+
+// open returns the secret ciphertext holds and when it was set. It is
+// ErrProjectSecretUnavailable for a ciphertext that is empty, does not
+// decrypt, or was written for another project or name.
+func (v *ProjectSecretVault) open(projectID string, def ProjectSecretDef, ciphertext string) (value string, setAtMs int64, err error) {
+	if ciphertext == "" {
+		return "", 0, ErrProjectSecretUnavailable
+	}
+	if v == nil || len(v.key) == 0 {
+		return "", 0, ErrProjectSecretsKeyMissing
+	}
+	plain, err := secretcrypto.Decrypt(ciphertext, v.key)
+	if err != nil {
+		return "", 0, ErrProjectSecretUnavailable
+	}
+	var sealed sealedProjectSecret
+	if json.Unmarshal([]byte(plain), &sealed) != nil || sealed.ProjectID != projectID || sealed.Name != def.Name || sealed.Value == "" {
+		return "", 0, ErrProjectSecretUnavailable
+	}
+	return sealed.Value, sealed.SetAtMs, nil
+}
+
+// Open returns the secret a project's config holds as ciphertext, for the
+// delivery that needs it. It fails closed: a secret that is not set, or
+// cannot be read, is ErrProjectSecretUnavailable, never an empty value and
+// never a fallback to another project's or the server's. Whether a project
+// with no secret of its own falls back to a server-wide default is the
+// caller's decision for the whole unit the secret belongs to (a sender, a
+// transport), since a secret means nothing apart from its siblings.
+func (v *ProjectSecretVault) Open(projectID, name, ciphertext string) (string, error) {
+	def, err := projectSecretDef(name)
+	if err != nil {
+		return "", err
+	}
+	value, _, err := v.open(projectID, def, ciphertext)
+	return value, err
+}
+
+// ProjectSecretStatus is what a read of a project's secrets shows: that one
+// is set and when, never the value.
+type ProjectSecretStatus struct {
+	Name        string
+	Description string
+	Set         bool
+	// SetAtMs is when the secret was last set, in epoch milliseconds; 0
+	// when it is not set.
+	SetAtMs int64
+}
+
+// ProjectSecrets writes and reports the secrets of a project's config. Both
+// the operator's RPCs and the console's use it, so the rule is in one place.
+type ProjectSecrets struct {
+	store   ProjectSettingsStore
+	vault   *ProjectSecretVault
+	audit   *audit.Logger
+	nowFunc func() time.Time
+}
+
+// NewProjectSecrets returns the secret writer over store, the control-plane
+// project store. A nil audit logger records nothing.
+func NewProjectSecrets(store ProjectSettingsStore, vault *ProjectSecretVault, auditLog *audit.Logger) *ProjectSecrets {
+	return &ProjectSecrets{store: store, vault: vault, audit: auditLog, nowFunc: time.Now}
+}
+
+// Set stores value as the secret called name in projectID's config, or clears
+// it when value is empty, and records project_secret_set or
+// project_secret_cleared with the project and the name, never the value. The
+// config that results must still pass the rules a config write does, so
+// clearing a secret a setting still needs is ErrInvalidArgument. ctx carries
+// the actor to record. An unknown project is ErrNotFound.
+func (p *ProjectSecrets) Set(ctx context.Context, projectID, name, value string) (ProjectSecretStatus, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return ProjectSecretStatus{}, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
+	}
+	def, err := projectSecretDef(name)
+	if err != nil {
+		return ProjectSecretStatus{}, err
+	}
+	if err := def.checkValue(value); err != nil {
+		return ProjectSecretStatus{}, err
+	}
+	now := p.nowFunc()
+	var sealed string
+	if value != "" {
+		if sealed, err = p.vault.seal(projectID, def, value, now); err != nil {
+			return ProjectSecretStatus{}, err
+		}
+	}
+	for range maxConfigWriteAttempts {
+		current, version, err := p.store.GetProjectConfig(ctx, projectID)
+		if err != nil {
+			return ProjectSecretStatus{}, err
+		}
+		next, err := setConfigSecret(current, def, sealed)
+		if err != nil {
+			return ProjectSecretStatus{}, err
+		}
+		if err := validateProjectConfigJSON(next); err != nil {
+			return ProjectSecretStatus{}, err
+		}
+		_, _, err = p.store.UpdateProjectConfig(ctx, projectID, version, next)
+		if errors.Is(err, ErrProjectConfigConflict) {
+			continue
+		}
+		if err != nil {
+			return ProjectSecretStatus{}, err
+		}
+		p.auditChange(ctx, projectID, def, value == "")
+		return statusOf(def, value != "", now.UnixMilli()), nil
+	}
+	return ProjectSecretStatus{}, fmt.Errorf("%w: project config write contended after %d attempts", ErrProjectConfigConflict, maxConfigWriteAttempts)
+}
+
+func (p *ProjectSecrets) auditChange(ctx context.Context, projectID string, def ProjectSecretDef, cleared bool) {
+	if p.audit == nil {
+		return
+	}
+	event := audit.EventProjectSecretSet
+	if cleared {
+		event = audit.EventProjectSecretCleared
+	}
+	p.audit.Log(ctx, event, audit.WithSuccess(true), audit.WithDetails(map[string]any{
+		"project_id": projectID,
+		"name":       def.Name,
+	}))
+}
+
+// List reports, for every secret a project can hold, whether projectID has
+// set it and when. An unknown project is ErrNotFound.
+func (p *ProjectSecrets) List(ctx context.Context, projectID string) ([]ProjectSecretStatus, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
+	}
+	current, _, err := p.store.GetProjectConfig(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := decodeJSONObject(current)
+	if err != nil {
+		return nil, fmt.Errorf("stored project config: %w", err)
+	}
+	statuses := make([]ProjectSecretStatus, 0, len(projectSecretDefs))
+	for _, def := range projectSecretDefs {
+		ciphertext, err := configSecretCiphertext(stored, def)
+		if err != nil {
+			return nil, err
+		}
+		if ciphertext == "" {
+			statuses = append(statuses, statusOf(def, false, 0))
+			continue
+		}
+		_, setAtMs, err := p.vault.open(projectID, def, ciphertext)
+		if errors.Is(err, ErrProjectSecretUnavailable) {
+			// Stored but unreadable here: lost to this server, which a
+			// delivery treats as not set.
+			statuses = append(statuses, statusOf(def, false, 0))
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		statuses = append(statuses, statusOf(def, true, setAtMs))
+	}
+	return statuses, nil
+}
+
+func statusOf(def ProjectSecretDef, set bool, setAtMs int64) ProjectSecretStatus {
+	if !set {
+		setAtMs = 0
+	}
+	return ProjectSecretStatus{Name: def.Name, Description: def.Description, Set: set, SetAtMs: setAtMs}
+}
+
+// setConfigSecret returns configJSON with the ciphertext of def stored at its
+// path, creating the objects on the way, or removed when ciphertext is empty.
+// Every other key survives untouched, and the key is matched as the config
+// parser matches it, without regard to case, so no second spelling is left
+// beside the one written.
+func setConfigSecret(configJSON string, def ProjectSecretDef, ciphertext string) (string, error) {
+	root, err := decodeJSONObject(configJSON)
+	if err != nil {
+		return "", fmt.Errorf("stored project config: %w", err)
+	}
+	if err := setAtPath(root, strings.Split(def.ConfigPath(), settingPathSeparator), ciphertext); err != nil {
+		return "", err
+	}
+	return encodeJSONObject(root)
+}
+
+func setAtPath(object map[string]json.RawMessage, path []string, value string) error {
+	key := path[0]
+	if len(path) == 1 {
+		deleteFold(object, key)
+		if value == "" {
+			return nil
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		object[key] = encoded
+		return nil
+	}
+	// Every spelling of the object is folded into one, the later over the
+	// earlier as the parser reads them, so no spelling is left beside the one
+	// written.
+	child := map[string]json.RawMessage{}
+	spellings := foldedKeys(object, key)
+	for _, spelled := range spellings {
+		existing, ok, err := childObject(object[spelled])
+		if err != nil {
+			return err
+		}
+		if !ok && !isJSONNull(object[spelled]) {
+			return fmt.Errorf("stored project config: %s is not an object", spelled)
+		}
+		maps.Copy(child, existing)
+		delete(object, spelled)
+	}
+	if len(spellings) > 0 {
+		key = spellings[0]
+	}
+	if err := setAtPath(child, path[1:], value); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(child)
+	if err != nil {
+		return err
+	}
+	object[key] = encoded
+	return nil
+}
+
+// lookupConfigSecret finds the value stored at def's path in a decoded
+// config.
+func lookupConfigSecret(root map[string]json.RawMessage, def ProjectSecretDef) (raw json.RawMessage, found bool, err error) {
+	return lookupConfigPath(root, def.ConfigPath())
+}
+
+// lookupConfigPath finds the value at a dotted path in a decoded config,
+// matching keys as the config parser does, without regard to case. Where the
+// config spells a key more than one way it follows every spelling, so a value
+// is found wherever the parser would read one; raw is the last the spellings
+// reach, in the order foldedKeys lists them. found is true if any spelling
+// leads to a value.
+func lookupConfigPath(root map[string]json.RawMessage, dotted string) (raw json.RawMessage, found bool, err error) {
+	return lookupAcross([]map[string]json.RawMessage{root}, strings.Split(dotted, settingPathSeparator))
+}
+
+// lookupAcross is lookupConfigPath over every object the path's earlier
+// segments reached.
+func lookupAcross(objects []map[string]json.RawMessage, path []string) (raw json.RawMessage, found bool, err error) {
+	if len(path) == 1 {
+		for _, object := range objects {
+			for _, spelled := range foldedKeys(object, path[0]) {
+				raw, found = object[spelled], true
+			}
+		}
+		return raw, found, nil
+	}
+	var children []map[string]json.RawMessage
+	for _, object := range objects {
+		for _, spelled := range foldedKeys(object, path[0]) {
+			child, ok, err := childObject(object[spelled])
+			if err != nil {
+				return nil, false, fmt.Errorf("project config: %w", err)
+			}
+			if ok {
+				children = append(children, child)
+			}
+		}
+	}
+	if len(children) == 0 {
+		return nil, false, nil
+	}
+	return lookupAcross(children, path[1:])
+}
+
+// configSecretCiphertext reads the ciphertext of def from a decoded stored
+// config; "" when it is not there.
+func configSecretCiphertext(root map[string]json.RawMessage, def ProjectSecretDef) (string, error) {
+	raw, found, err := lookupConfigSecret(root, def)
+	if err != nil || !found {
+		return "", err
+	}
+	var ciphertext string
+	if err := json.Unmarshal(raw, &ciphertext); err != nil {
+		// A stored value that is not a string is no ciphertext; it reads as
+		// not set, and the next set replaces it.
+		return "", nil //nolint:nilerr // see above
+	}
+	return ciphertext, nil
+}
+
+// refuseProjectSecretsIn refuses settings, a root-shaped object a whole-config
+// or member write carries, that carry a project secret. Nobody reads one back,
+// and one is set or cleared only through the secret RPCs, which audit the
+// change, so a value here is an attempt to plant or replace a ciphertext.
+func refuseProjectSecretsIn(settings map[string]json.RawMessage) error {
+	for _, def := range projectSecretDefs {
+		_, found, err := lookupConfigSecret(settings, def)
+		if err != nil {
+			return fmt.Errorf("%w: settings_json: %s", ErrInvalidArgument, err.Error())
+		}
+		if found {
+			return fmt.Errorf("%w: %s is write-only and is set with the project secret RPCs as %q", ErrInvalidArgument, def.ConfigPath(), def.Name)
+		}
+	}
+	return nil
+}
+
+// restoreProjectSecrets returns next with every project secret current holds
+// that next lacks. A whole-config or member write replaces a section without
+// ever having read the secret in it, so it must not remove one, nor take the
+// object it sits in away: only the secret RPCs change a secret, and audit it.
+func restoreProjectSecrets(current, next string) (string, error) {
+	stored, err := decodeJSONObject(current)
+	if err != nil {
+		return "", fmt.Errorf("stored project config: %w", err)
+	}
+	root, err := decodeJSONObject(next)
+	if err != nil {
+		return "", err
+	}
+	for _, def := range projectSecretDefs {
+		ciphertext, err := configSecretCiphertext(stored, def)
+		if err != nil {
+			return "", err
+		}
+		path := strings.Split(def.ConfigPath(), settingPathSeparator)
+		// Whatever next holds for the secret, in any spelling, is replaced by
+		// what is stored: a write never carries one of its own.
+		if err := removeAtPath(root, path); err != nil {
+			return "", err
+		}
+		if ciphertext == "" {
+			continue
+		}
+		if err := setAtPath(root, path, ciphertext); err != nil {
+			return "", err
+		}
+	}
+	return encodeJSONObject(root)
+}

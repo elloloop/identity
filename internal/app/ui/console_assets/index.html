@@ -1178,10 +1178,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGE_ACCESS = 'access';
   const PAGE_USERS = 'users';
   const PAGE_SSO = 'sso';
+  const PAGE_DELIVERY = 'delivery';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
     { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
+    { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
@@ -1205,6 +1207,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     users: new Map(),
     identities: new Map(),
     oidc: new Map(),
+    delivery: new Map(),
     saving: null,
   };
 
@@ -1931,6 +1934,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (entered) loadSettings(project.projectId);
     if (project && view.page === PAGE_USERS) loadUsersPage(project.projectId);
     if (project && view.page === PAGE_SSO && oidcFor(project.projectId).status === LOAD.idle) loadOIDCClients(project.projectId, false);
+    if (project && view.page === PAGE_DELIVERY && deliveryFor(project.projectId).status === LOAD.idle) loadSecrets(project.projectId);
     renderSidebar(project);
     renderMain(options);
   }
@@ -1993,6 +1997,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     document.title = page.title + ' · ' + (project.name || project.projectId) + ' · ' + PRODUCT_TITLE;
     if (page.users) return usersPage(project, page);
     if (page.sso) return ssoPage(project, page);
+    if (page.delivery) return deliveryPage(project, page);
     return page.sections ? settingsPage(project, page) : overviewPage(project, page);
   }
 
@@ -3349,6 +3354,277 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     ];
   }
 
+  // ── Message delivery ─────────────────────────────────────────────────
+  //
+  // Where a project's phone codes are sent from. A project shares nothing
+  // with the server by default: it sends from its own WhatsApp number, from
+  // the server's, or not at all. The access token is write-only: this page
+  // sends it once and afterwards can only say whether it is set and when. It
+  // is never kept here, written to storage or put in the address.
+
+  const SOURCE = Object.freeze({ none: 'none', project: 'project', hostDefault: 'host_default' });
+  const SOURCE_CHOICES = Object.freeze([
+    { value: SOURCE.none, title: 'Off', text: 'Phone codes are not sent as WhatsApp messages.' },
+    { value: SOURCE.project, title: "This project's own WhatsApp number", text: 'Codes are sent from a WhatsApp Business number this project owns, with its own access token.' },
+    { value: SOURCE.hostDefault, title: "The server's WhatsApp number", text: "Codes are sent from the number the server's operator set up for everyone. The operator may reserve this choice for themselves." },
+  ]);
+  const WHATSAPP_TOKEN = 'phone.whatsapp.access_token';
+  const PHONE_SECTION = 'phone';
+  const MESSAGE_CHANNEL = 'message';
+  const PHONE_NUMBER_ID_SHAPE = /^[0-9]{1,64}$/;
+
+  function deliveryFor(projectId) {
+    let delivery = state.delivery.get(projectId);
+    if (!delivery) {
+      delivery = { status: LOAD.idle, secrets: [], failure: null, notice: null, busy: false, draft: null };
+      state.delivery.set(projectId, delivery);
+    }
+    return delivery;
+  }
+
+  function deliveryProblem(err) {
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: 'Changing a project\'s delivery settings needs a recent sign-in. Sign out, sign in again, then repeat this.' };
+    }
+    if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
+    if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'That cannot be done from this session or on this server.', detail: said(err) };
+    return { text: 'That did not work.', detail: said(err) };
+  }
+
+  async function loadSecrets(projectId) {
+    const session = state.session;
+    const delivery = deliveryFor(projectId);
+    delivery.status = LOAD.loading;
+    delivery.failure = null;
+    try {
+      const answer = await authed('ListProjectSecrets', { projectId });
+      delivery.secrets = Array.isArray(answer.secrets) ? answer.secrets.filter((secret) => isRecord(secret) && secret.name) : [];
+      delivery.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      delivery.status = LOAD.failed;
+      delivery.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_DELIVERY) renderMain();
+  }
+
+  // Runs one change, then reads the project's secrets again. One runs at a
+  // time, so two answers never race to redraw the page.
+  async function actOnDelivery(projectId, run, done) {
+    const session = state.session;
+    const delivery = deliveryFor(projectId);
+    if (delivery.busy) return;
+    delivery.busy = true;
+    delivery.notice = null;
+    renderMain();
+    try {
+      await run();
+      delivery.notice = { kind: 'ok', problem: { text: done } };
+      delivery.draft = null;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      delivery.notice = { kind: 'error', problem: deliveryProblem(err) };
+    } finally {
+      delivery.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(delivery.notice.problem.text);
+    await loadSecrets(projectId);
+  }
+
+  function whatsAppOf(record) {
+    const stored = storedSection(record, PHONE_SECTION);
+    return isRecord(stored.whatsapp) ? stored.whatsapp : {};
+  }
+
+  // The form as the project has it stored, until the human changes it.
+  function deliveryDraft(record, delivery) {
+    if (!delivery.draft) {
+      const phone = storedSection(record, PHONE_SECTION);
+      const whatsApp = whatsAppOf(record);
+      delivery.draft = {
+        source: token(whatsApp.source) || SOURCE.none,
+        phoneNumberId: typeof whatsApp.phone_number_id === 'string' ? whatsApp.phone_number_id : '',
+        codeButton: whatsApp.code_button === true,
+        sendCodes: Array.isArray(phone.channels) && phone.channels.includes(MESSAGE_CHANNEL),
+        template: typeof phone.message_template === 'string' ? phone.message_template : '',
+        language: typeof phone.message_language === 'string' ? phone.message_language : '',
+      };
+    }
+    return delivery.draft;
+  }
+
+  // The phone section to write: what the server stores, with the form's
+  // answers laid over it. The access token is not in it, and the server
+  // keeps the one it holds.
+  function phoneSectionFrom(record, draft) {
+    const phone = Object.assign({}, storedSection(record, PHONE_SECTION));
+    const others = (Array.isArray(phone.channels) ? phone.channels : []).filter((channel) => channel !== MESSAGE_CHANNEL);
+    phone.channels = draft.sendCodes ? others.concat(MESSAGE_CHANNEL) : others;
+    phone.message_template = draft.template.trim();
+    phone.message_language = draft.language.trim();
+    const whatsApp = { source: draft.source };
+    if (draft.phoneNumberId.trim()) whatsApp.phone_number_id = draft.phoneNumberId.trim();
+    if (draft.codeButton) whatsApp.code_button = true;
+    phone.whatsapp = whatsApp;
+    return phone;
+  }
+
+  function secretStatus(delivery, name) {
+    return delivery.secrets.find((secret) => secret.name === name) || { name, set: false };
+  }
+
+  function deliveryChecks(draft, tokenIsSet) {
+    if (draft.sendCodes && !draft.template.trim()) return 'Name the approved message template that carries the code.';
+    if (draft.sendCodes && draft.source === SOURCE.project && !draft.language.trim()) return 'Enter the template\'s language code, such as en_US: this project\'s own number does not use the server\'s.';
+    if (draft.source !== SOURCE.project) return '';
+    if (!PHONE_NUMBER_ID_SHAPE.test(draft.phoneNumberId.trim())) return 'Enter the id of the WhatsApp phone number, digits only, as WhatsApp Manager shows it.';
+    if (!tokenIsSet) return 'Set the access token first: this project\'s own number cannot send without it.';
+    return '';
+  }
+
+  async function saveDelivery(project, draft) {
+    const record = recordFor(project.projectId);
+    await actOnDelivery(project.projectId, async () => {
+      const answer = await authed('UpdateProjectSettings', {
+        projectId: project.projectId,
+        settingsJson: JSON.stringify({ [PHONE_SECTION]: phoneSectionFrom(record, draft) }),
+        expectedVersion: record.version,
+      });
+      acceptSettings(record, answer);
+    }, 'Delivery settings saved.');
+  }
+
+  function deliveryTokenCard(project, delivery) {
+    const status = secretStatus(delivery, WHATSAPP_TOKEN);
+    const id = uid('token');
+    const input = h('input', {
+      class: 'input', id, type: 'password', autocomplete: 'new-password', spellcheck: 'false', autocapitalize: 'none',
+      'aria-describedby': id + '-help', placeholder: status.set ? 'Enter a new token to replace it' : 'Paste the access token',
+    });
+    const message = h('div', { hidden: true });
+    const set = () => {
+      const value = input.value.trim();
+      if (!value) {
+        showIn(message, 'error', { text: 'Paste the access token first.' });
+        return;
+      }
+      if (/\s/.test(input.value.trim())) {
+        showIn(message, 'error', { text: 'An access token has no spaces in it.' });
+        return;
+      }
+      actOnDelivery(project.projectId, async () => {
+        await authed('SetProjectSecret', { projectId: project.projectId, name: WHATSAPP_TOKEN, value: value });
+      }, 'The access token was saved.');
+      input.value = '';
+    };
+    const clear = async () => {
+      const sure = await confirm({
+        title: 'Clear the access token?',
+        text: 'This project can no longer send from its own WhatsApp number until a token is set again.',
+        accept: 'Clear it',
+      });
+      if (!sure) return;
+      actOnDelivery(project.projectId, async () => {
+        await authed('SetProjectSecret', { projectId: project.projectId, name: WHATSAPP_TOKEN, value: '' });
+      }, 'The access token was cleared.');
+    };
+    const when = Number(status.setAtMs) ? formatDate(Number(status.setAtMs)) : '';
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'WhatsApp access token' }),
+        h('p', { text: 'Write-only. Once saved it cannot be read back, here or anywhere else; set a new one to replace it.' }))),
+      h('div', { class: 'detail-form card-pad' },
+        h('p', null, h('span', { class: 'pill', text: status.set ? 'Set' : 'Not set' }), ' ',
+          status.set && when && h('span', { class: 'help', text: 'Last set ' + when + '.' })),
+        h('div', { class: 'stack' },
+          h('label', { class: 'field-label', for: id, text: 'Access token' }), input,
+          h('p', { class: 'help', id: id + '-help', text: 'A permanent system-user token with permission to send messages from the number. Changing it needs a recent sign-in.' })),
+        message,
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn btn-primary', type: 'button', disabled: delivery.busy, click: set }, status.set ? 'Replace token' : 'Save token'),
+          status.set && h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: clear }, 'Clear token'))));
+  }
+
+  function deliveryForm(project, record, delivery) {
+    const draft = deliveryDraft(record, delivery);
+    const id = (name) => 'delivery-' + name;
+    const field = (name, label, control, help) => h('div', { class: 'stack' },
+      h('label', { class: 'field-label', for: id(name), text: label }), control,
+      help && h('p', { class: 'help', id: id(name) + '-help', text: help }));
+    const text = (name, key, placeholder, mode) => h('input', {
+      class: 'input', id: id(name), type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', inputmode: mode,
+      placeholder, value: draft[key], 'aria-describedby': id(name) + '-help',
+      input: (event) => { draft[key] = event.target.value; },
+    });
+    const check = (name, key, label) => h('label', { class: 'check', for: id(name) },
+      h('input', { id: id(name), type: 'checkbox', checked: draft[key], change: (event) => { draft[key] = event.target.checked; renderMain(); } }),
+      h('span', { text: label }));
+    const choices = h('fieldset', { class: 'stack' },
+      h('legend', { class: 'field-label', text: 'Send WhatsApp messages from' }),
+      SOURCE_CHOICES.map((choice) => h('label', { class: 'check', for: id('source-' + choice.value) },
+        h('input', {
+          id: id('source-' + choice.value), type: 'radio', name: id('source'), value: choice.value, checked: draft.source === choice.value,
+          change: () => { draft.source = choice.value; renderMain(); },
+        }),
+        h('span', null, h('strong', { text: choice.title }), h('br'), h('span', { class: 'help', text: choice.text })))));
+    const message = h('div', { hidden: true });
+    const tokenIsSet = secretStatus(delivery, WHATSAPP_TOKEN).set;
+    const submit = (event) => {
+      event.preventDefault();
+      const problem = deliveryChecks(draft, tokenIsSet);
+      if (problem) {
+        showIn(message, 'error', { text: problem });
+        return;
+      }
+      saveDelivery(project, draft);
+    };
+    return h('form', { class: 'card', method: 'post', novalidate: true, submit },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Phone codes by WhatsApp' }),
+        h('p', { text: 'A project shares nothing with the server unless you choose to. With Off, no code is sent this way.' }))),
+      h('div', { class: 'detail-form card-pad' },
+        check('send-codes', 'sendCodes', 'Send phone verification codes as WhatsApp messages'),
+        field('template', 'Approved message template', text('template', 'template', 'verification_code'), 'The name of the message template WhatsApp approved for sending a code. It takes the code as its one parameter.'),
+        field('language', draft.source === SOURCE.project ? 'Template language' : 'Template language (optional)', text('language', 'language', 'en_US'),
+          draft.source === SOURCE.project ? 'The template\'s language code. Required for the project\'s own number.' : 'The template\'s language code. Blank uses the server\'s.'),
+        choices,
+        draft.source === SOURCE.project && field('number-id', 'WhatsApp phone number id', text('number-id', 'phoneNumberId', '104500000000001', 'numeric'),
+          'The id WhatsApp Manager shows for the number, digits only. It is not the phone number itself.'),
+        draft.source === SOURCE.project && check('code-button', 'codeButton', 'Add a copy-code button to the message'),
+        message,
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn btn-primary', type: 'submit', disabled: delivery.busy }, 'Save'),
+          h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: () => { delivery.draft = null; renderMain(); } }, 'Discard'))));
+  }
+
+  function deliveryPage(project, page) {
+    const record = recordFor(project.projectId);
+    const delivery = deliveryFor(project.projectId);
+    const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    if (record.status === LOAD.failed) return [head, loadFailure(project, record)];
+    if (delivery.status === LOAD.failed) {
+      const again = h('button', { class: 'btn', type: 'button', click: () => { loadSecrets(project.projectId); renderMain(); } }, 'Try again');
+      return [head, alertBox('error', loadProblem(delivery.failure), [again])];
+    }
+    if (record.status !== LOAD.ready || delivery.status !== LOAD.ready) {
+      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading delivery settings.' }), h('div', { class: 'skeleton skeleton-block' })];
+    }
+    if (record.editable && !record.editable.includes(PHONE_SECTION)) {
+      return [head, h('section', { class: 'card empty' },
+        h('span', { class: 'empty-mark' }, icon('lock')),
+        h('h2', { text: 'Managed by the server' }),
+        h('p', { text: 'The operator of this server sets how this project sends messages. Ask them if something here needs to change.' }))];
+    }
+    return [
+      head,
+      delivery.notice && alertBox(delivery.notice.kind, delivery.notice.problem),
+      deliveryForm(project, record, delivery),
+      deliveryTokenCard(project, delivery),
+    ];
+  }
+
   // ── New project ──────────────────────────────────────────────────────
 
   const projectDialog = {
@@ -3730,6 +4006,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     state.users = new Map();
     state.identities = new Map();
     state.oidc = new Map();
+    state.delivery = new Map();
     closeSecret();
     view.projectId = '';
     view.page = '';

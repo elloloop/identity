@@ -801,9 +801,23 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
 		"phone.message_language": {
-			description: "The language code of that template, such as en_US.",
+			description: "The language code of that template, such as en_US. Needed once channels lists message and phone.whatsapp.source is project, since a project's own sender never uses the server's language; with host_default a blank one uses the server's.",
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
+		"phone.whatsapp.source": {
+			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. A project never uses the server's sender unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"phone.whatsapp.phone_number_id": {
+			description: "The id of the project's own WhatsApp Business phone number, as WhatsApp Manager shows it (digits), not the number itself. Read with source project, which needs it.",
+		},
+		"phone.whatsapp.code_button": {
+			description: "Says the project's template has a one-time-password (copy code) button, as authentication templates do, so each send gives the button the code too. Read with source project.",
+		},
+	}
+	for _, secret := range projectSecretDefs {
+		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: rpcSetProjectSecret}
 	}
 
 	addConsoleSettings(meta)

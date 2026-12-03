@@ -1528,6 +1528,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListProjectOAuthProvidersResponse'
+  /identity.v1.IdentityService/AdminListProjectSecrets:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListProjectSecrets
+      description: |-
+        AdminListProjectSecrets reports, for every secret a project can hold,
+         whether it is set and when it last was. It never returns a value.
+      operationId: identity.v1.IdentityService.AdminListProjectSecrets
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListProjectSecretsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListProjectSecretsResponse'
   /identity.v1.IdentityService/AdminListProjects:
     post:
       tags:
@@ -2191,6 +2229,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminSetProjectOAuthProviderResponse'
+  /identity.v1.IdentityService/AdminSetProjectSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: |-
+        Per-project integration secrets (ADR-0027). A project that brings its own
+         delivery channel or provider account keeps the credential for it in its
+         own config. The value is write-only: stored encrypted with
+         GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+         returned by any read of the config or of these RPCs, which report only
+         whether a secret is set and when it last was. Each change is audited
+         (project_secret_set, project_secret_cleared) with the project and the
+         name, never the value. The settings catalog marks each such setting
+         secret and names these RPCs.
+      description: |-
+        AdminSetProjectSecret sets the project's secret called name, or clears it
+         when value is empty. INVALID_ARGUMENT for a name that is not a project
+         secret, a value its setting cannot use, or a clear that would leave the
+         project's config incomplete (a source that needs the secret);
+         FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+         NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+         tenant_operator credential, whose authority is a tenant's.
+      operationId: identity.v1.IdentityService.AdminSetProjectSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminSetProjectSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminSetProjectSecretResponse'
   /identity.v1.IdentityService/AdminSuspendNonHumanIdentities:
     post:
       tags:
@@ -6255,6 +6345,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListProjectOIDCClientsResponse'
+  /identity.v1.IdentityService/ListProjectSecrets:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListProjectSecrets
+      operationId: identity.v1.IdentityService.ListProjectSecrets
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectSecretsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListProjectSecretsResponse'
   /identity.v1.IdentityService/ListProjectUsers:
     post:
       tags:
@@ -8762,6 +8887,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.SetProjectNonHumanIdentityRoleResponse'
+  /identity.v1.IdentityService/SetProjectSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: SetProjectSecret
+      description: |-
+        SetProjectSecret and ListProjectSecrets are the console's calls for an
+         owner or admin of the project, refused as GetProjectSettings is for a
+         project the caller is not a member of. SetProjectSecret also needs a
+         session no recovery hold binds and a sign-in within
+         console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+         `reauthentication_required`), as every console change that stores a
+         credential does. Its event lands in the audit log of the project acted
+         on, with the console account as actor. UNIMPLEMENTED unless the console
+         is served.
+      operationId: identity.v1.IdentityService.SetProjectSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.SetProjectSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.SetProjectSecretResponse'
   /identity.v1.IdentityService/SetProjectUserRole:
     post:
       tags:
@@ -11304,6 +11474,24 @@ components:
              ordered by callback_host and then provider key.
       title: AdminListProjectOAuthProvidersResponse
       additionalProperties: false
+    identity.v1.AdminListProjectSecretsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: AdminListProjectSecretsRequest
+      additionalProperties: false
+    identity.v1.AdminListProjectSecretsResponse:
+      type: object
+      properties:
+        secrets:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectSecretStatus'
+          title: secrets
+      title: AdminListProjectSecretsResponse
+      additionalProperties: false
     identity.v1.AdminListProjectsRequest:
       type: object
       properties:
@@ -11762,6 +11950,30 @@ components:
              instead of any secret material).
           $ref: '#/components/schemas/identity.v1.ProjectOAuthProviderConfig'
       title: AdminSetProjectOAuthProviderResponse
+      additionalProperties: false
+    identity.v1.AdminSetProjectSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        name:
+          type: string
+          title: name
+          description: name is the secret's name, from AdminListProjectSecrets.
+        value:
+          type: string
+          title: value
+          description: value is the secret in plaintext, over TLS. Empty clears the secret.
+      title: AdminSetProjectSecretRequest
+      additionalProperties: false
+    identity.v1.AdminSetProjectSecretResponse:
+      type: object
+      properties:
+        secret:
+          title: secret
+          $ref: '#/components/schemas/identity.v1.ProjectSecretStatus'
+      title: AdminSetProjectSecretResponse
       additionalProperties: false
     identity.v1.AdminSuspendNonHumanIdentitiesRequest:
       type: object
@@ -15256,6 +15468,24 @@ components:
           title: clients
       title: ListProjectOIDCClientsResponse
       additionalProperties: false
+    identity.v1.ListProjectSecretsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: ListProjectSecretsRequest
+      additionalProperties: false
+    identity.v1.ListProjectSecretsResponse:
+      type: object
+      properties:
+        secrets:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ProjectSecretStatus'
+          title: secrets
+      title: ListProjectSecretsResponse
+      additionalProperties: false
     identity.v1.ListProjectUsersRequest:
       type: object
       properties:
@@ -16937,6 +17167,33 @@ components:
         ProjectOAuthProviderConfig is one provider block of a project's hosted/native
          OAuth configuration. Secret fields (client_secret, apple_private_key) are
          WRITE-ONLY: they are accepted on a write and never returned on a read.
+    identity.v1.ProjectSecretStatus:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: name is the secret's stable name, such as phone.whatsapp.access_token.
+        description:
+          type: string
+          title: description
+          description: description says what the secret is for.
+        set:
+          type: boolean
+          title: set
+          description: set reports that the project has set the secret and it can be read.
+        setAtMs:
+          type:
+            - integer
+            - string
+          title: set_at_ms
+          format: int64
+          description: set_at_ms is when it was last set, in epoch milliseconds; 0 when not set.
+      title: ProjectSecretStatus
+      additionalProperties: false
+      description: |-
+        ProjectSecretStatus is what a read of a project's secrets shows: that one
+         is set and when, never the value.
     identity.v1.ProjectSettingDescriptor:
       type: object
       properties:
@@ -18505,6 +18762,29 @@ components:
       title: SetProjectNonHumanIdentityRoleResponse
       additionalProperties: false
       description: 'SetProjectNonHumanIdentityRoleResponse is SetProjectNonHumanIdentityRole''s answer: what SetNonHumanIdentityRoleResponse carries.'
+    identity.v1.SetProjectSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        name:
+          type: string
+          title: name
+        value:
+          type: string
+          title: value
+          description: value is the secret in plaintext, over TLS. Empty clears the secret.
+      title: SetProjectSecretRequest
+      additionalProperties: false
+    identity.v1.SetProjectSecretResponse:
+      type: object
+      properties:
+        secret:
+          title: secret
+          $ref: '#/components/schemas/identity.v1.ProjectSecretStatus'
+      title: SetProjectSecretResponse
+      additionalProperties: false
     identity.v1.SetProjectUserRoleRequest:
       type: object
       properties:

@@ -1436,12 +1436,12 @@ var (
 	// and is not a DOB-change channel.
 	ErrDOBAlreadySet = errors.New("date of birth is already set for this account")
 	// ErrProjectSecretsKeyMissing is returned when an admin write carries a
-	// plaintext provider secret to encrypt but GATEWAY_PROJECT_SECRETS_KEY is
+	// plaintext project secret to encrypt but GATEWAY_PROJECT_SECRETS_KEY is
 	// not configured, so the server cannot encrypt it for storage. It is a
 	// server-configuration precondition (mapped to FailedPrecondition), not a
 	// bad client argument. In a postgres control plane the key is required, so
 	// this only fires on a misconfigured or non-control-plane build.
-	ErrProjectSecretsKeyMissing = errors.New("GATEWAY_PROJECT_SECRETS_KEY is not configured; cannot store per-project OAuth secrets")
+	ErrProjectSecretsKeyMissing = errors.New("GATEWAY_PROJECT_SECRETS_KEY is not configured; cannot store per-project secrets")
 	ErrAlreadyExists            = errors.New("already exists")
 	ErrAccountLocked            = errors.New("account locked")
 	ErrNoPasswordSet            = errors.New("no password set for this account")
@@ -1704,9 +1704,16 @@ type AuthService struct {
 	// (config.RateLimitUsernameTakenPerIP).
 	usernameProbes *probeBudget
 	phoneThrottle  *keyCooldown
-	// templateSender delivers the message channel's verification codes; nil
-	// when the embedder wired none (WithTemplateMessages).
+	// templateSender is the host's default sender of the message channel's
+	// verification codes, which only a project that chose it uses; nil when
+	// the host has none (WithTemplateMessages).
 	templateSender templatemsg.Sender
+	// secretVault opens a project's own secrets, such as the access token of
+	// its WhatsApp number (WithProjectSecretVault).
+	secretVault *ProjectSecretVault
+	// newWhatsAppSender builds the sender of a project's own WhatsApp
+	// number, the one place a send leaves the process for the provider.
+	newWhatsAppSender func(templatemsg.WhatsAppCloudConfig) (templatemsg.Sender, error)
 	// returnAllow validates the magic-link return_to against
 	// GATEWAY_OAUTH_ALLOWED_RETURN_URLS — the same allowlist the hosted
 	// OAuth flow uses. Injected with WithReturnAllowlist; the zero value
@@ -2023,6 +2030,7 @@ func NewAuthServiceWithOAuth(
 		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),
 		usernameProbes:         newProbeBudget(cfg.RateLimitWindow().Milliseconds(), cfg.RateLimitUsernameTakenPerIP),
 		phoneThrottle:          newKeyCooldown(int64(cfg.PhoneCodeCooldownSeconds)*1000, 0),
+		newWhatsAppSender:      templatemsg.NewWhatsAppCloud,
 		nowFunc:                time.Now,
 	}
 }

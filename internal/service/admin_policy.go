@@ -237,6 +237,9 @@ func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, caller
 // is a caller error rather than a write the login/resolver path later trips
 // over.
 func validateProjectConfigJSON(configJSON string) error {
+	if err := refuseAmbiguousKeys(configJSON); err != nil {
+		return err
+	}
 	cfg, err := ParseProjectConfig(configJSON)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
@@ -245,6 +248,37 @@ func validateProjectConfigJSON(configJSON string) error {
 		return fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
 	return nil
+}
+
+// replacementConfig is the config stored when configJSON replaces current: the
+// caller's config, validated, with the stored secrets it leaves out kept. The
+// caller's config spells no key two ways and carries no project secret, which
+// only the secret RPCs set or clear, and each of those is audited
+// (refuseAmbiguousKeys, refuseProjectSecretsIn). A secret whose object the
+// config removes is kept with it, and keepConfigSecrets and
+// restoreProjectSecrets leave the stored ciphertext as the only one.
+func replacementConfig(current, configJSON string) (string, error) {
+	if err := refuseAmbiguousKeys(configJSON); err != nil {
+		return "", err
+	}
+	written, err := decodeJSONObject(configJSON)
+	if err != nil {
+		return "", fmt.Errorf("%w: config_json: %s", ErrInvalidArgument, err.Error())
+	}
+	if err := refuseProjectSecretsIn(written); err != nil {
+		return "", err
+	}
+	next, err := keepConfigSecrets(current, configJSON)
+	if err != nil {
+		return "", err
+	}
+	if next, err = restoreProjectSecrets(current, next); err != nil {
+		return "", err
+	}
+	if err := validateProjectConfigJSON(next); err != nil {
+		return "", err
+	}
+	return next, nil
 }
 
 // UpsertProjectConfig REPLACES a project's config_json blob and returns the
@@ -280,13 +314,10 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		return "", 0, fmt.Errorf("%w: config_json: %s", ErrInvalidArgument, err.Error())
 	}
 	// The written config is the caller's with the stored secrets it left out
-	// kept (keepConfigSecrets), so the checks run on what will be stored.
+	// kept (replacementConfig), so the checks run on what will be stored.
 	replace := func(current string) (string, error) {
-		next, err := keepConfigSecrets(current, configJSON)
+		next, err := replacementConfig(current, configJSON)
 		if err != nil {
-			return "", err
-		}
-		if err := validateProjectConfigJSON(next); err != nil {
 			return "", err
 		}
 		if op.isPlatformAdmin() && projectID == s.staff.ProjectID {

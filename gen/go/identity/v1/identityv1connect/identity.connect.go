@@ -808,6 +808,18 @@ const (
 	// IdentityServiceRotateProjectOIDCClientSecretProcedure is the fully-qualified name of the
 	// IdentityService's RotateProjectOIDCClientSecret RPC.
 	IdentityServiceRotateProjectOIDCClientSecretProcedure = "/identity.v1.IdentityService/RotateProjectOIDCClientSecret"
+	// IdentityServiceAdminSetProjectSecretProcedure is the fully-qualified name of the
+	// IdentityService's AdminSetProjectSecret RPC.
+	IdentityServiceAdminSetProjectSecretProcedure = "/identity.v1.IdentityService/AdminSetProjectSecret"
+	// IdentityServiceAdminListProjectSecretsProcedure is the fully-qualified name of the
+	// IdentityService's AdminListProjectSecrets RPC.
+	IdentityServiceAdminListProjectSecretsProcedure = "/identity.v1.IdentityService/AdminListProjectSecrets"
+	// IdentityServiceSetProjectSecretProcedure is the fully-qualified name of the IdentityService's
+	// SetProjectSecret RPC.
+	IdentityServiceSetProjectSecretProcedure = "/identity.v1.IdentityService/SetProjectSecret"
+	// IdentityServiceListProjectSecretsProcedure is the fully-qualified name of the IdentityService's
+	// ListProjectSecrets RPC.
+	IdentityServiceListProjectSecretsProcedure = "/identity.v1.IdentityService/ListProjectSecrets"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -2113,6 +2125,38 @@ type IdentityServiceClient interface {
 	ListProjectOIDCClients(context.Context, *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error)
 	UpdateProjectOIDCClient(context.Context, *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error)
 	RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error)
+	// Per-project integration secrets (ADR-0027). A project that brings its own
+	// delivery channel or provider account keeps the credential for it in its
+	// own config. The value is write-only: stored encrypted with
+	// GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+	// returned by any read of the config or of these RPCs, which report only
+	// whether a secret is set and when it last was. Each change is audited
+	// (project_secret_set, project_secret_cleared) with the project and the
+	// name, never the value. The settings catalog marks each such setting
+	// secret and names these RPCs.
+	//
+	// AdminSetProjectSecret sets the project's secret called name, or clears it
+	// when value is empty. INVALID_ARGUMENT for a name that is not a project
+	// secret, a value its setting cannot use, or a clear that would leave the
+	// project's config incomplete (a source that needs the secret);
+	// FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+	// NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+	// tenant_operator credential, whose authority is a tenant's.
+	AdminSetProjectSecret(context.Context, *connect.Request[v1.AdminSetProjectSecretRequest]) (*connect.Response[v1.AdminSetProjectSecretResponse], error)
+	// AdminListProjectSecrets reports, for every secret a project can hold,
+	// whether it is set and when it last was. It never returns a value.
+	AdminListProjectSecrets(context.Context, *connect.Request[v1.AdminListProjectSecretsRequest]) (*connect.Response[v1.AdminListProjectSecretsResponse], error)
+	// SetProjectSecret and ListProjectSecrets are the console's calls for an
+	// owner or admin of the project, refused as GetProjectSettings is for a
+	// project the caller is not a member of. SetProjectSecret also needs a
+	// session no recovery hold binds and a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`), as every console change that stores a
+	// credential does. Its event lands in the audit log of the project acted
+	// on, with the console account as actor. UNIMPLEMENTED unless the console
+	// is served.
+	SetProjectSecret(context.Context, *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error)
+	ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the identity.v1.IdentityService service. By
@@ -3689,6 +3733,32 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("RotateProjectOIDCClientSecret")),
 			connect.WithClientOptions(opts...),
 		),
+		adminSetProjectSecret: connect.NewClient[v1.AdminSetProjectSecretRequest, v1.AdminSetProjectSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminSetProjectSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminSetProjectSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListProjectSecrets: connect.NewClient[v1.AdminListProjectSecretsRequest, v1.AdminListProjectSecretsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListProjectSecretsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListProjectSecrets")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectSecret: connect.NewClient[v1.SetProjectSecretRequest, v1.SetProjectSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceSetProjectSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("SetProjectSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectSecrets: connect.NewClient[v1.ListProjectSecretsRequest, v1.ListProjectSecretsResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectSecretsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectSecrets")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3953,6 +4023,10 @@ type identityServiceClient struct {
 	listProjectOIDCClients                    *connect.Client[v1.ListProjectOIDCClientsRequest, v1.ListProjectOIDCClientsResponse]
 	updateProjectOIDCClient                   *connect.Client[v1.UpdateProjectOIDCClientRequest, v1.UpdateProjectOIDCClientResponse]
 	rotateProjectOIDCClientSecret             *connect.Client[v1.RotateProjectOIDCClientSecretRequest, v1.RotateProjectOIDCClientSecretResponse]
+	adminSetProjectSecret                     *connect.Client[v1.AdminSetProjectSecretRequest, v1.AdminSetProjectSecretResponse]
+	adminListProjectSecrets                   *connect.Client[v1.AdminListProjectSecretsRequest, v1.AdminListProjectSecretsResponse]
+	setProjectSecret                          *connect.Client[v1.SetProjectSecretRequest, v1.SetProjectSecretResponse]
+	listProjectSecrets                        *connect.Client[v1.ListProjectSecretsRequest, v1.ListProjectSecretsResponse]
 }
 
 // GetNonHumanIdentityAuthorization calls
@@ -5277,6 +5351,26 @@ func (c *identityServiceClient) RotateProjectOIDCClientSecret(ctx context.Contex
 	return c.rotateProjectOIDCClientSecret.CallUnary(ctx, req)
 }
 
+// AdminSetProjectSecret calls identity.v1.IdentityService.AdminSetProjectSecret.
+func (c *identityServiceClient) AdminSetProjectSecret(ctx context.Context, req *connect.Request[v1.AdminSetProjectSecretRequest]) (*connect.Response[v1.AdminSetProjectSecretResponse], error) {
+	return c.adminSetProjectSecret.CallUnary(ctx, req)
+}
+
+// AdminListProjectSecrets calls identity.v1.IdentityService.AdminListProjectSecrets.
+func (c *identityServiceClient) AdminListProjectSecrets(ctx context.Context, req *connect.Request[v1.AdminListProjectSecretsRequest]) (*connect.Response[v1.AdminListProjectSecretsResponse], error) {
+	return c.adminListProjectSecrets.CallUnary(ctx, req)
+}
+
+// SetProjectSecret calls identity.v1.IdentityService.SetProjectSecret.
+func (c *identityServiceClient) SetProjectSecret(ctx context.Context, req *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error) {
+	return c.setProjectSecret.CallUnary(ctx, req)
+}
+
+// ListProjectSecrets calls identity.v1.IdentityService.ListProjectSecrets.
+func (c *identityServiceClient) ListProjectSecrets(ctx context.Context, req *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error) {
+	return c.listProjectSecrets.CallUnary(ctx, req)
+}
+
 // IdentityServiceHandler is an implementation of the identity.v1.IdentityService service.
 type IdentityServiceHandler interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
@@ -6580,6 +6674,38 @@ type IdentityServiceHandler interface {
 	ListProjectOIDCClients(context.Context, *connect.Request[v1.ListProjectOIDCClientsRequest]) (*connect.Response[v1.ListProjectOIDCClientsResponse], error)
 	UpdateProjectOIDCClient(context.Context, *connect.Request[v1.UpdateProjectOIDCClientRequest]) (*connect.Response[v1.UpdateProjectOIDCClientResponse], error)
 	RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error)
+	// Per-project integration secrets (ADR-0027). A project that brings its own
+	// delivery channel or provider account keeps the credential for it in its
+	// own config. The value is write-only: stored encrypted with
+	// GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never
+	// returned by any read of the config or of these RPCs, which report only
+	// whether a secret is set and when it last was. Each change is audited
+	// (project_secret_set, project_secret_cleared) with the project and the
+	// name, never the value. The settings catalog marks each such setting
+	// secret and names these RPCs.
+	//
+	// AdminSetProjectSecret sets the project's secret called name, or clears it
+	// when value is empty. INVALID_ARGUMENT for a name that is not a project
+	// secret, a value its setting cannot use, or a clear that would leave the
+	// project's config incomplete (a source that needs the secret);
+	// FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured;
+	// NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+	// tenant_operator credential, whose authority is a tenant's.
+	AdminSetProjectSecret(context.Context, *connect.Request[v1.AdminSetProjectSecretRequest]) (*connect.Response[v1.AdminSetProjectSecretResponse], error)
+	// AdminListProjectSecrets reports, for every secret a project can hold,
+	// whether it is set and when it last was. It never returns a value.
+	AdminListProjectSecrets(context.Context, *connect.Request[v1.AdminListProjectSecretsRequest]) (*connect.Response[v1.AdminListProjectSecretsResponse], error)
+	// SetProjectSecret and ListProjectSecrets are the console's calls for an
+	// owner or admin of the project, refused as GetProjectSettings is for a
+	// project the caller is not a member of. SetProjectSecret also needs a
+	// session no recovery hold binds and a sign-in within
+	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
+	// `reauthentication_required`), as every console change that stores a
+	// credential does. Its event lands in the audit log of the project acted
+	// on, with the console account as actor. UNIMPLEMENTED unless the console
+	// is served.
+	SetProjectSecret(context.Context, *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error)
+	ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -8152,6 +8278,32 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("RotateProjectOIDCClientSecret")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminSetProjectSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminSetProjectSecretProcedure,
+		svc.AdminSetProjectSecret,
+		connect.WithSchema(identityServiceMethods.ByName("AdminSetProjectSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListProjectSecretsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListProjectSecretsProcedure,
+		svc.AdminListProjectSecrets,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListProjectSecrets")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceSetProjectSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceSetProjectSecretProcedure,
+		svc.SetProjectSecret,
+		connect.WithSchema(identityServiceMethods.ByName("SetProjectSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListProjectSecretsHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectSecretsProcedure,
+		svc.ListProjectSecrets,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectSecrets")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetNonHumanIdentityAuthorizationProcedure:
@@ -8672,6 +8824,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceUpdateProjectOIDCClientHandler.ServeHTTP(w, r)
 		case IdentityServiceRotateProjectOIDCClientSecretProcedure:
 			identityServiceRotateProjectOIDCClientSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminSetProjectSecretProcedure:
+			identityServiceAdminSetProjectSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListProjectSecretsProcedure:
+			identityServiceAdminListProjectSecretsHandler.ServeHTTP(w, r)
+		case IdentityServiceSetProjectSecretProcedure:
+			identityServiceSetProjectSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectSecretsProcedure:
+			identityServiceListProjectSecretsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -9715,4 +9875,20 @@ func (UnimplementedIdentityServiceHandler) UpdateProjectOIDCClient(context.Conte
 
 func (UnimplementedIdentityServiceHandler) RotateProjectOIDCClientSecret(context.Context, *connect.Request[v1.RotateProjectOIDCClientSecretRequest]) (*connect.Response[v1.RotateProjectOIDCClientSecretResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectOIDCClientSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminSetProjectSecret(context.Context, *connect.Request[v1.AdminSetProjectSecretRequest]) (*connect.Response[v1.AdminSetProjectSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminSetProjectSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListProjectSecrets(context.Context, *connect.Request[v1.AdminListProjectSecretsRequest]) (*connect.Response[v1.AdminListProjectSecretsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListProjectSecrets is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) SetProjectSecret(context.Context, *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.SetProjectSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectSecrets is not implemented"))
 }

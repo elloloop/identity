@@ -1,0 +1,121 @@
+# ADR-0027 — Per-project integrations and write-only secrets
+
+## Status
+
+Accepted (2026-12-03), for v6.2.0.
+
+## Context
+
+This service knows nothing of the hosts that run it. A host runs many
+projects, and each project is a customer of the host with its own accounts,
+senders and providers. Until now every delivery integration (the WhatsApp
+sender, email, SMS) was one server-wide setting, so every project sent from
+the host's own number, mailbox and account, and a project could neither bring
+its own nor be kept off the host's.
+
+Two things were missing:
+
+- a place for a project to keep a credential that nobody can read back, and
+- a rule for which of the project's own and the host's configuration a send
+  uses, that fails closed.
+
+## Decision
+
+### Projects share nothing by default
+
+Every integration has a per-project `source` setting with three values:
+
+| Source         | A send uses                                              |
+| -------------- | -------------------------------------------------------- |
+| `none`         | nothing. The feature is off for the project (the default) |
+| `project`      | the project's own configuration and secrets              |
+| `host_default` | the host's server-wide configuration                     |
+
+An empty or absent `source` is `none`. A project made after the upgrade
+therefore starts with every integration off.
+
+A host server setting per integration (for the WhatsApp sender,
+`GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`) decides whether project
+owners may choose `host_default`. It is off by default, so only the operator
+may assign a project to the host's configuration. A project already on
+`host_default` keeps it through unrelated edits.
+
+### One resolver, failing closed
+
+A send resolves its configuration in one place, with these outcomes:
+
+- `none`: refused. The reason is `source_none`.
+- `host_default`: refused, with `host_default_unavailable`, when the host has
+  no default configured.
+- `project`: refused, with `project_secret_unavailable`, when the project's
+  own configuration is incomplete or a secret it needs cannot be opened.
+
+A refusal never falls back to another source. Each is written to the audit
+log as `project_delivery_refused` with the project, the integration and the
+reason, at most once per ten minutes for the same three, so a refusing
+project cannot flood the log.
+
+A project's own configuration is validated whole when it is written: a
+`project` source without everything it needs is refused with
+`INVALID_ARGUMENT`, and so is clearing a secret a `project` source needs.
+The resolver checks again at send time, because a secret can fail to open
+(a rotated server key) after it was written.
+
+### Secrets are write-only
+
+A secret is declared once, in a registry (`projectSecretDefs`), by its name,
+where its ciphertext lives in the project's `config_json` and how its value
+is validated. Everything else derives from the registry: the settings
+catalog, redaction on every read path, and the protections on the console's
+whole-section writes.
+
+- Two RPCs set one: `AdminSetProjectSecret(project_id, name, value)` for the
+  operator, and `SetProjectSecret` for a console owner or admin, who needs a
+  recent sign-in, a console session the server still holds, a second factor
+  proved on that session (as enrolling a non-human identity's key does), and
+  the secret's section among the `console.owner_editable_settings`. An empty
+  value clears the secret. `UpsertProjectConfig` refuses a config that carries
+  a secret and keeps the stored ones, even when it removes the object they sit
+  in, so no secret changes without its audit event. A config write never spells
+  one key two ways, at any depth: the parser reads the last spelling, so a check
+  that read the first could be walked around.
+- A value is encrypted with AES-256-GCM under `GATEWAY_PROJECT_SECRETS_KEY`.
+  The sealed payload carries the project id, the secret's name, the value and
+  the time it was set, so a ciphertext copied to another project or another
+  setting does not open, and the set-at time cannot be forged.
+- A read shows only whether the secret is set and when it was last set
+  (`AdminListProjectSecrets`, `ListProjectSecrets`). No RPC, log line or
+  audit event carries the value or the ciphertext.
+- Every change writes `project_secret_set` or `project_secret_cleared` to the
+  project's audit log, with the name and without the value.
+- A console member editing a settings section can neither read a secret nor
+  write or remove one through the section.
+
+### Upgrading
+
+Existing projects keep working. A one-time step run at boot, recorded in the
+`upgrade_steps` table so it never runs twice, sets `source = host_default` for
+a project only where the host has a server-wide value configured for that
+integration and the project already uses it. It writes a
+`project_config_updated` audit event per project it changes. Projects made
+afterwards start at `none`. The step needs no operator action and cannot
+grant a project a configuration the host never had.
+
+The step is a Go step run at boot, not a SQL migration, because the host's
+configuration lives in the server environment, which SQL cannot see.
+
+## Consequences
+
+- A new integration (SMS, CAPTCHA, an identity-verification provider,
+  webhooks) adds its `source` and settings to `ProjectConfig`, its secrets to
+  the registry, an entry to the host-default registry, and one resolver. The
+  RPCs, redaction, audit events and console wiring are shared.
+- A host that wants every customer on its own configuration does nothing; a
+  host that wants none of them to send from its account leaves
+  `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT` off, and sets nothing
+  server-wide.
+- Rotating `GATEWAY_PROJECT_SECRETS_KEY` makes every sealed secret unreadable.
+  Sends that need one refuse, audited, until the owner sets it again.
+- Per-project outbound hosts (an SMTP server a project names) must dial
+  through the shared outbound address guard; that wiring is a separate
+  change.

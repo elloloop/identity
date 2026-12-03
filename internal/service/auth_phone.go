@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,23 +33,68 @@ import (
 // belongs to one account. A local deployment may capture a channel instead
 // (local_capture): its codes are mailed to the account's own address.
 
-// WithTemplateMessages wires the sender of the message delivery channel
-// (PhoneChannelMessage) and returns the service for chaining. Without one
-// the channel is skipped wherever a project lists it, unless the deployment
-// captures it.
+// WithTemplateMessages wires the host's default sender of the message
+// delivery channel (PhoneChannelMessage) and returns the service for
+// chaining. Only a project whose phone.whatsapp.source is "host_default" uses
+// it; without one, such a project's channel is refused, unless the
+// deployment captures it.
 func (s *AuthService) WithTemplateMessages(sender templatemsg.Sender) *AuthService {
 	s.templateSender = sender
 	return s
 }
 
-// phoneChannelUsable reports whether the deployment has a sender for ch, or
-// captures it.
-func (s *AuthService) phoneChannelUsable(ch string) bool {
+// WithProjectSecretVault wires the vault a project's own secrets, such as the
+// access token of its WhatsApp number, are opened with.
+func (s *AuthService) WithProjectSecretVault(vault *ProjectSecretVault) *AuthService {
+	s.secretVault = vault
+	return s
+}
+
+// The reasons a project's message channel is refused.
+const (
+	messageRefusedSourceNone          = "source_none"
+	messageRefusedHostDefaultMissing  = "host_default_unavailable"
+	messageRefusedProjectSecretNotSet = "project_secret_unavailable"
+)
+
+// The errors messageSender fails with, one for each reason above: the
+// sender is not the project's to use, or it cannot be built. They are logged
+// and never returned to a caller (deliverPhoneCode).
+var (
+	errMessageSourceNone         = errors.New("the project's message channel has source none, so it has no sender")
+	errMessageHostDefaultMissing = errors.New("the project's message channel uses the host default, which this server has no sender for")
+)
+
+// messageIntegration names the message channel's sender in the audit trail.
+const messageIntegration = "phone.whatsapp"
+
+// messageChannelRefusal says why the message channel cannot send for a
+// project whose phone policy is cfg, or "" when it can. The project's source
+// decides, and nothing else: a project that chose none has no channel
+// whatever the host has configured, and one that chose the host default has
+// it only if the host has one.
+func (s *AuthService) messageChannelRefusal(cfg ProjectPhoneConfig) string {
+	switch cfg.WhatsApp.source() {
+	case IntegrationSourceProject:
+		return ""
+	case IntegrationSourceHostDefault:
+		if s.templateSender != nil || s.cfg.CapturesTemplateMessages() {
+			return ""
+		}
+		return messageRefusedHostDefaultMissing
+	default:
+		return messageRefusedSourceNone
+	}
+}
+
+// phoneChannelUsable reports whether the project whose phone policy is cfg
+// has a sender for ch.
+func (s *AuthService) phoneChannelUsable(cfg ProjectPhoneConfig, ch string) bool {
 	switch ch {
 	case PhoneChannelSMS:
 		return s.cfg.SMSEnabled
 	case PhoneChannelMessage:
-		return s.templateSender != nil || s.cfg.CapturesTemplateMessages()
+		return s.messageChannelRefusal(cfg) == ""
 	default:
 		return false
 	}
@@ -56,11 +102,58 @@ func (s *AuthService) phoneChannelUsable(ch string) bool {
 
 // capturesPhoneCodes reports whether ch's codes are mailed to the account
 // instead of sent. Capture takes precedence over a sender the embedder wired.
-func (s *AuthService) capturesPhoneCodes(ch string) bool {
+// On the message channel capture is the host's default, so it applies to a
+// project that chose the host default, never to one with its own number.
+func (s *AuthService) capturesPhoneCodes(cfg ProjectPhoneConfig, ch string) bool {
 	if ch == PhoneChannelMessage {
-		return s.cfg.CapturesTemplateMessages()
+		return cfg.WhatsApp.source() == IntegrationSourceHostDefault && s.cfg.CapturesTemplateMessages()
 	}
 	return s.cfg.CapturesSMS()
+}
+
+// messageSender returns the sender of the project's message channel, as its
+// source chooses. A project's own sender needs its access token, opened
+// fresh for the send; one that is not set or cannot be read fails the send
+// closed (ErrProjectSecretUnavailable). A source that is none, or the host
+// default where the host has none, has its own error.
+func (s *AuthService) messageSender(ctx context.Context, cfg ProjectPhoneConfig) (templatemsg.Sender, error) {
+	switch cfg.WhatsApp.source() {
+	case IntegrationSourceHostDefault:
+		if s.templateSender == nil {
+			return nil, errMessageHostDefaultMissing
+		}
+		return s.templateSender, nil
+	case IntegrationSourceProject:
+		token, err := s.secretVault.Open(s.projectID(ctx), ProjectSecretWhatsAppAccessToken, cfg.WhatsApp.AccessTokenEnc)
+		if err != nil {
+			s.auditDeliveryRefused(ctx, messageIntegration, messageRefusedProjectSecretNotSet)
+			return nil, err
+		}
+		return s.newWhatsAppSender(templatemsg.WhatsAppCloudConfig{
+			AccessToken:   token,
+			PhoneNumberID: cfg.WhatsApp.PhoneNumberID,
+			APIVersion:    s.cfg.TemplateMessageWhatsAppAPIVersion,
+			CodeButton:    cfg.WhatsApp.CodeButton,
+		})
+	default:
+		return nil, errMessageSourceNone
+	}
+}
+
+// auditDeliveryRefused records, at most once per project, integration and
+// reason per replayedRefusalAuditWindow, a send the project's integration
+// refused (project_delivery_refused). A signed-in caller can ask for a code at
+// will, so unpaced it would write a row per request.
+func (s *AuthService) auditDeliveryRefused(ctx context.Context, integration, reason string) {
+	projectID := s.projectID(ctx)
+	if !s.replayedRefusalAudits.allow(projectID+"\x00delivery\x00"+integration+"\x00"+reason, s.nowMs()) {
+		return
+	}
+	s.audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{
+		"project_id":  projectID,
+		"integration": integration,
+		"reason":      reason,
+	}))
 }
 
 // warnPhoneCodeCapture says at construction, loudly, which channels have
@@ -142,9 +235,15 @@ func (s *AuthService) refusePhoneVerificationOff(ctx context.Context, cfg Projec
 	if len(cfg.Channels) > 0 {
 		log = s.logger.Warn
 	}
-	log("phone_verification_unavailable",
+	fields := []zap.Field{
 		zap.String("reason", reason),
-		zap.String("project_id", s.projectID(ctx)), zap.Strings("channels", cfg.channels()))
+		zap.String("project_id", s.projectID(ctx)), zap.Strings("channels", cfg.channels()),
+	}
+	if refusal := s.messageChannelRefusal(cfg); slices.Contains(cfg.channels(), PhoneChannelMessage) && refusal != "" {
+		fields = append(fields, zap.String("message_channel_refused", refusal))
+		s.auditDeliveryRefused(ctx, messageIntegration, refusal)
+	}
+	log("phone_verification_unavailable", fields...)
 	return ErrPhoneVerificationUnavailable
 }
 
@@ -161,7 +260,7 @@ func (s *AuthService) phoneUnverifiableReason(cfg ProjectPhoneConfig) string {
 		return phoneSwitchedOff
 	}
 	for _, ch := range cfg.channels() {
-		if s.phoneChannelUsable(ch) {
+		if s.phoneChannelUsable(cfg, ch) {
 			return ""
 		}
 	}
@@ -176,17 +275,18 @@ func (s *AuthService) phoneUnverifiableReason(cfg ProjectPhoneConfig) string {
 // provider's and is not the caller's to read.
 func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConfig, user *User, phone, code string, ttl time.Duration) error {
 	for _, ch := range cfg.channels() {
-		if !s.phoneChannelUsable(ch) {
+		if !s.phoneChannelUsable(cfg, ch) {
+			if ch == PhoneChannelMessage {
+				s.auditDeliveryRefused(ctx, messageIntegration, s.messageChannelRefusal(cfg))
+			}
 			continue
 		}
 		var sendErr error
 		switch {
-		case s.capturesPhoneCodes(ch):
+		case s.capturesPhoneCodes(cfg, ch):
 			sendErr = s.mailCapturedPhoneCode(ctx, user, ch, phone, code, ttl)
 		case ch == PhoneChannelMessage:
-			sendErr = s.templateSender.Send(ctx, templatemsg.Message{
-				To: phone, Template: cfg.MessageTemplate, Language: cfg.MessageLanguage, Params: []string{code},
-			})
+			sendErr = s.sendMessageCode(ctx, cfg, phone, code)
 		default:
 			body := fmt.Sprintf("Your verification code is %s. It expires in %s.", code, formatExpiresIn(ttl))
 			sendErr = s.smsSender.Send(ctx, sms.Message{To: phone, Body: body})
@@ -199,6 +299,18 @@ func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConf
 			zap.String("channel", ch), zap.Error(sendErr))
 	}
 	return ErrPhoneVerificationUnavailable
+}
+
+// sendMessageCode sends code to phone as the project's template, from the
+// sender its source chooses.
+func (s *AuthService) sendMessageCode(ctx context.Context, cfg ProjectPhoneConfig, phone, code string) error {
+	sender, err := s.messageSender(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return sender.Send(ctx, templatemsg.Message{
+		To: phone, Template: cfg.MessageTemplate, Language: cfg.MessageLanguage, Params: []string{code},
+	})
 }
 
 const (

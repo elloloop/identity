@@ -488,3 +488,20 @@ func TestConsoleScriptRefusesAPrivateKey(t *testing.T) {
 		}
 	}
 }
+
+// The delivery page names the secret the way the server does and calls both
+// of the console's secret RPCs, so a renamed secret or an unused RPC cannot
+// leave a token box that sets nothing.
+func TestConsoleScriptSpeaksTheProjectSecrets(t *testing.T) {
+	script := servedConsole(t).script
+	for _, want := range []string{
+		"WHATSAPP_TOKEN = '" + service.ProjectSecretWhatsAppAccessToken + "'",
+		"'SetProjectSecret'",
+		"'ListProjectSecrets'",
+		"type: 'password'",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the script does not say %q", want)
+		}
+	}
+}

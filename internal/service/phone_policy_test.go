@@ -113,6 +113,7 @@ func TestPhone_ChannelsAreTriedInTheProjectsOrder(t *testing.T) {
 	policy := ProjectPhoneConfig{
 		Channels:        []string{PhoneChannelMessage, PhoneChannelSMS},
 		MessageTemplate: "verification_code", MessageLanguage: "en",
+		WhatsApp: ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault},
 	}
 
 	t.Run("the message channel goes first and SMS is not used", func(t *testing.T) {

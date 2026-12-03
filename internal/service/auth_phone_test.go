@@ -163,7 +163,7 @@ func TestPhoneVerification_LogsWhyItIsUnavailable(t *testing.T) {
 		level        zapcore.Level
 	}{
 		{name: "switched off", reason: "switched_off_by_project", cfg: ProjectPhoneConfig{Enabled: &off}, level: zapcore.InfoLevel},
-		{name: "no sender for its channels", reason: "no_channel_has_a_sender", cfg: ProjectPhoneConfig{Channels: []string{PhoneChannelMessage}, MessageTemplate: "code"}, level: zapcore.WarnLevel},
+		{name: "no sender for its channels", reason: "no_channel_has_a_sender", cfg: ProjectPhoneConfig{Channels: []string{PhoneChannelMessage}, MessageTemplate: "code", WhatsApp: ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault}}, level: zapcore.WarnLevel},
 		// A project that names no channel uses the deployment's SMS, which a
 		// deployment without SMS does not send by design: not a warning.
 		{name: "the deployment sends no SMS", reason: "no_channel_has_a_sender", noSMS: true, level: zapcore.InfoLevel},

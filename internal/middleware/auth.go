@@ -172,6 +172,10 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminListOIDCClients":        true,
 	"/identity.v1.IdentityService/AdminUpdateOIDCClient":       true,
 	"/identity.v1.IdentityService/AdminRotateOIDCClientSecret": true,
+	// The operator's calls on a project's integration secrets (ADR-0027),
+	// admitted like every Admin* call above.
+	"/identity.v1.IdentityService/AdminSetProjectSecret":   true,
+	"/identity.v1.IdentityService/AdminListProjectSecrets": true,
 	// CreateFirstPlatformAdmin makes the first platform admin, before any
 	// account that could hold a token exists, so it is JWT-exempt. It always
 	// requires the admin secret, which the admin service checks.
