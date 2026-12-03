@@ -105,7 +105,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AppBaseURL },
 		Type:        SettingTypeString,
 		Default:     "http://localhost:9002",
-		Description: "( , e.g. \"https://app.example.com\") is the host default for the public app address emailed links, and the cross-device login QR code, are built on.",
+		Description: "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
 		Category:    "Email & branding",
 	},
 	{

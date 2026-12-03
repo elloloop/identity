@@ -334,7 +334,7 @@ func TestConsoleSettings_OtherEditsDoNotNeedARecentSignIn(t *testing.T) {
 	assert.Empty(t, notifier.users)
 }
 
-func TestConsoleSettings_MovingALinkBaseIsAuditedAndTheOtherOwnersAreTold(t *testing.T) {
+func TestConsoleSettings_MovingALinkBaseIsAuditedAndTheOwnersAreTold(t *testing.T) {
 	f, notifier := newLinksConsole(t)
 
 	require.NoError(t, updateLinks(f, f.recentSignIn(), `{"links":{"app_base_url":"https://app.acme.example"}}`))
@@ -346,6 +346,7 @@ func TestConsoleSettings_MovingALinkBaseIsAuditedAndTheOtherOwnersAreTold(t *tes
 		}
 		found++
 		assert.Equal(t, testConsoleOwner, f.audit.actors[i])
+		assert.Equal(t, testUsersProject, f.audit.targets[i], "the event is about the project, not the caller")
 		details := f.auditDetails(t, i)
 		assert.Equal(t, testUsersProject, details["project_id"])
 		moved := details["link_bases"].(map[string]any)["links.app_base_url"].(map[string]any)
@@ -353,7 +354,7 @@ func TestConsoleSettings_MovingALinkBaseIsAuditedAndTheOtherOwnersAreTold(t *tes
 		assert.Equal(t, "https://app.acme.example", moved["to"])
 	}
 	assert.Equal(t, 1, found, "one project_link_base_changed event")
-	assert.Equal(t, []string{testSecondOwner}, notifier.users, "the other owner, not the one who changed it and not an admin")
+	assert.ElementsMatch(t, []string{testConsoleOwner, testSecondOwner}, notifier.users, "every owner and the one who made the change, once each, and no admin")
 	assert.Contains(t, notifier.texts[0], "links.app_base_url")
 	assert.NotContains(t, notifier.texts[0], "https://app.acme.example", "the notice names what moved, not where it moved to")
 
@@ -363,7 +364,7 @@ func TestConsoleSettings_MovingALinkBaseIsAuditedAndTheOtherOwnersAreTold(t *tes
 	for _, event := range f.audit.events[before:] {
 		assert.NotEqual(t, string(audit.EventProjectLinkBaseChanged), event)
 	}
-	assert.Len(t, notifier.users, 1)
+	assert.Len(t, notifier.users, 2)
 }
 
 func TestConsoleSettings_ALinkBaseIsHeldToTheRulesOfTheVariable(t *testing.T) {

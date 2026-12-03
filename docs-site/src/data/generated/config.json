@@ -112,7 +112,7 @@
     "type": "string",
     "default": "http://localhost:9002",
     "required": false,
-    "description": "( , e.g. \"https://app.example.com\") is the host default for the public app address emailed links, and the cross-device login QR code, are built on.",
+    "description": "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
     "category": "Email \u0026 branding",
     "anchor": "email-and-branding"
   },

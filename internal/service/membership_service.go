@@ -286,6 +286,12 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 	}
 
 	rawToken := randomToken(invitationTokenBytes)
+	// The link is built before anything is stored: a project with no address
+	// to link to refuses the call and leaves no invitation behind.
+	link, err := s.invitationLink(ctx, rawToken)
+	if err != nil {
+		return nil, err
+	}
 	now := s.nowFunc()
 	expiresAtMs := now.Add(s.invitationTTL()).UnixMilli()
 
@@ -315,7 +321,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 	}
 	inv.ID = id
 
-	sendErr := s.sendInvitationEmail(ctx, inv, rawToken)
+	sendErr := s.sendInvitationEmail(ctx, inv, link)
 	out := &CreatedInvitation{Invitation: inv}
 	switch {
 	case !inv.TokenOnlyInEmail:
@@ -817,17 +823,28 @@ func memberChangeDetails(m *TenantMembership) map[string]any {
 	}
 }
 
+// invitationLink is the link an invitation email carries for rawToken. Where
+// the mailer delivers, a project with no address to build it on is refused
+// with ErrLinkBaseUnavailable. Where it does not, the token goes to the
+// caller instead and there is no email to put a link in, so the link is "".
+func (s *MembershipService) invitationLink(ctx context.Context, rawToken string) (string, error) {
+	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
+	if err != nil && s.mailerDelivers {
+		return "", err
+	}
+	return link, nil
+}
+
 // sendInvitationEmail renders and sends the branded tenant invitation email
-// carrying the raw token, and returns why it was not sent. Every line it and
-// the mailer log carries the invitation id and the request's trace id.
-func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *TenantInvitation, rawToken string) error {
+// carrying link, and returns why it was not sent. Every line it and the
+// mailer log carries the invitation id and the request's trace id.
+func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *TenantInvitation, link string) error {
 	fields := invitationLogFields(ctx, inv.ID)
 	ctx = email.ContextWithLogFields(ctx, fields...)
 	logger := s.logger.With(fields...)
-	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
-	if err != nil {
-		logger.Warn("tenant_invitation_link_base_unavailable", zap.Error(err))
-		return err
+	if link == "" {
+		logger.Warn("tenant_invitation_link_base_unavailable")
+		return ErrLinkBaseUnavailable
 	}
 	var brand resolvedBranding
 	if s.cfg != nil {

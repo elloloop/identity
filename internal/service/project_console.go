@@ -231,7 +231,7 @@ type ProjectConsoleDeps struct {
 	// the choices a project's owners may make for their own project (the
 	// host default of an integration). Nil lets them choose none of them.
 	ServerConfig *config.Config
-	// Notifier tells a project's other owners when an owner moves where its
+	// Notifier tells a project's owners, and whoever made the change, when it moves where its
 	// emailed links point (see link_base_change.go). Nil tells no one.
 	Notifier AccountNotifier
 	Audit    *audit.Logger
@@ -586,8 +586,8 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		"sections":   changed,
 	})
 	auditLinkBaseChange(ctx, s.audit, project.ID, movedBases,
-		audit.WithActor(callerID), audit.WithTarget(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
-	s.noticeOtherOwners(ctx, project, callerID, caller.user, movedBases)
+		audit.WithActor(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
+	s.noticeOwners(ctx, project, callerID, caller.user, movedBases)
 	stored, err = MemberSettings(storedConfig, editable)
 	if err != nil {
 		return "", 0, err

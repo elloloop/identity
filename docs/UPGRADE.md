@@ -248,7 +248,10 @@ product, is the base of the password-reset and email-verification pages.
 - `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets project
   owners choose `host_default` themselves in the console. The `links` section
   and `branding.email_link_base_url` are editable by owners in the console, like
-  the other sections an operator allows them.
+  the other sections an operator allows them. An operator who does not want
+  owners to move these addresses removes `links` and `branding` from
+  `console.owner_editable_settings` (`branding` also holds the look of the
+  emails; removing it takes that from owners too).
 - Every address takes the rules of `GATEWAY_EMAIL_LINK_BASE_URL`: an absolute
   `https` URL (`http` for a loopback host only), no userinfo, query or
   fragment, at most 2048 bytes. Another value is refused at write time.
@@ -256,8 +259,9 @@ product, is the base of the password-reset and email-verification pages.
   or a product's page base) takes a recent sign-in in the console
   (`FAILED_PRECONDITION`, `reauthentication_required`), is audited as the new
   `project_link_base_changed` event (the path, the old and the new address,
-  who changed it) and sends a notice that names the path, not the address, to
-  the project's other owners. The operator's write is audited the same way.
+  who changed it; the event's target is the project) and sends a notice that
+  names the path, not the address, to every owner of the project and to the
+  account that made the change. The operator's write is audited the same way.
   Changing `source` alone is not a move.
 - The default project, the developer project and the staff project are the
   host's own: they take the host's values unless they chose another source,

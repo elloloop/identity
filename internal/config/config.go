@@ -1355,11 +1355,10 @@ type Config struct {
 	BrandingOwnersMayChooseHostDefault bool
 
 	// AppBaseURL (GATEWAY_APP_BASE_URL, e.g. "https://app.example.com") is
-	// the host default for the public app address emailed links, and the
-	// cross-device login QR code, are built on. It is also the address of
-	// the host's own projects (the default, developer and staff projects). A
-	// project uses it only when it chose the host's defaults
-	// (links.source "host_default").
+	// the public address of the app that emailed links and the cross-device
+	// login QR code point to. It is the host's default: the default,
+	// developer and staff projects use it, and any other project only when
+	// it chose the host's defaults (links.source "host_default").
 	AppBaseURL string
 	// LinksOwnersMayChooseHostDefault lets a project's owners and admins
 	// choose the host's link defaults (AppBaseURL, EmailLinkBaseURL,

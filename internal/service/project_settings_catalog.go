@@ -854,7 +854,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 // addLinksSettings describes the links section.
 func addLinksSettings(meta map[string]projectSettingMeta) {
 	const (
-		reauth = " Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's other owners."
+		reauth = " Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's owners and to whoever made it."
 		unset  = " Empty takes the server's default when links.source is host_default, else it is unset."
 	)
 	meta["links.source"] = projectSettingMeta{
@@ -978,7 +978,7 @@ func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallbac
 			maxLength:   config.MaxTOTPIssuerLen,
 		},
 		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment. Empty falls back to the project's own base, then to the server's (GATEWAY_EMAIL_LINK_BASE_URL) when links.source is host_default, then to the app address. For the developer project's accounts the project console, which redeems their links itself, comes before the app address. Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's other owners.",
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment. Empty falls back to the project's own base, then to the server's (GATEWAY_EMAIL_LINK_BASE_URL) when links.source is host_default, then to the app address. For the developer project's accounts the project console, which redeems their links itself, comes before the app address. Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's owners and to whoever made it.",
 			format:      SettingFormatHTTPSURL,
 			maxLength:   maxLinkAddressLen,
 		},

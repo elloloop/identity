@@ -15,7 +15,7 @@ import (
 // can change one can send a reset or a sign-in link to a page of their own, so
 // a project owner's change to one is held to more than the rest of the
 // config: a recent sign-in, an audit event naming what moved, and a notice to
-// the project's other owners. The operator's own change is audited but not
+// the project's owners and the account that made it. The operator's own change is audited but not
 // noticed: the operator is the deployment, not a member of the project.
 
 // LinkBaseChange is one link base that a config write moved.
@@ -68,12 +68,13 @@ func linkBaseChangeDetails(projectID string, changes []LinkBaseChange) map[strin
 }
 
 // auditLinkBaseChange records that a write moved link bases of projectID. The
-// actor and request context come from opts.
+// event's target is the project, not whoever made the change; the actor and
+// request context come from opts.
 func auditLinkBaseChange(ctx context.Context, log *audit.Logger, projectID string, changes []LinkBaseChange, opts ...audit.Option) {
 	if len(changes) == 0 {
 		return
 	}
-	opts = append(opts, audit.WithSuccess(true), audit.WithDetails(linkBaseChangeDetails(projectID, changes)))
+	opts = append(opts, audit.WithTarget(projectID), audit.WithSuccess(true), audit.WithDetails(linkBaseChangeDetails(projectID, changes)))
 	log.Log(ctx, audit.EventProjectLinkBaseChanged, opts...)
 }
 
@@ -101,10 +102,12 @@ func (s *AuthService) NotifyAccount(ctx context.Context, userID, headline, detai
 	})
 }
 
-// noticeOtherOwners tells each owner of the project other than the one who
-// made the change that its link bases moved. Best-effort: the change stands,
-// and an owner who cannot be told is logged.
-func (s *ProjectConsoleService) noticeOtherOwners(ctx context.Context, project *MemberProject, callerID string, actor *User, changes []LinkBaseChange) {
+// noticeOwners tells each owner of the project, and whoever made the change,
+// that its link bases moved. The one who made it is told too, so a change
+// made from a stolen session shows up in the inbox of the account it was made
+// as. Best-effort: the change stands, and an owner who cannot be told is
+// logged.
+func (s *ProjectConsoleService) noticeOwners(ctx context.Context, project *MemberProject, callerID string, actor *User, changes []LinkBaseChange) {
 	if s.notifier == nil || len(changes) == 0 {
 		return
 	}
@@ -120,10 +123,13 @@ func (s *ProjectConsoleService) noticeOtherOwners(ctx context.Context, project *
 	headline := fmt.Sprintf("Where %s's emailed links point was changed", project.Name)
 	detail := fmt.Sprintf("%s changed where the project %q sends its emailed links and pages (%s). Emails the project sends from now on use the new address.",
 		displayNameOrEmail(actor), project.Name, strings.Join(paths, ", "))
+	recipients := []string{callerID}
 	for _, member := range members {
-		if member.Role != ProjectRoleOwner || member.UserID == callerID {
-			continue
+		if member.Role == ProjectRoleOwner && !slices.Contains(recipients, member.UserID) {
+			recipients = append(recipients, member.UserID)
 		}
-		s.notifier.NotifyAccount(ctx, member.UserID, headline, detail)
+	}
+	for _, userID := range recipients {
+		s.notifier.NotifyAccount(ctx, userID, headline, detail)
 	}
 }
