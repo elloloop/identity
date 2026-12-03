@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -250,11 +251,19 @@ func TestResourceServers_RotateEndsTheOldSecretAndDeleteEndsTheCredential(t *tes
 func TestResourceServers_RegistrationRefusals(t *testing.T) {
 	store := newFakeResourceServerStore(rsProjectA, rsProjectB)
 	m := NewProjectResourceServers(store, nil)
-	for _, bad := range []string{"", "http://files.example.test", "https://files.example.test/#x", "https://user@files.example.test", "files"} {
+	for _, bad := range []string{
+		"", "http://files.example.test", "https://files.example.test/#x", "https://user@files.example.test", "files",
+		"https://files.example.test/" + strings.Repeat("a", config.MaxNonHumanIdentityDelegationResourceBytes),
+		"https://files.example.test/a\x00b", "https://files.example.test/a\u202eb", "urn:example:a b", "urn:example:a\u00a0b",
+	} {
 		_, _, err := m.Register(context.Background(), rsProjectA, bad)
-		require.ErrorIs(t, err, ErrInvalidArgument, bad)
+		require.ErrorIs(t, err, ErrInvalidArgument, "%q", bad)
 	}
-	_, _, err := m.Register(context.Background(), rsProjectA, rsResource)
+	assert.Zero(t, store.count(rsProjectA), "a refused resource is not stored")
+	atCap, _, err := m.Register(context.Background(), rsProjectA, "https://files.example.test/"+strings.Repeat("a", config.MaxNonHumanIdentityDelegationResourceBytes-len("https://files.example.test/")))
+	require.NoError(t, err, "a resource of exactly the cap is taken")
+	require.NoError(t, m.Delete(context.Background(), rsProjectA, atCap.ID))
+	_, _, err = m.Register(context.Background(), rsProjectA, rsResource)
 	require.NoError(t, err)
 	_, _, err = m.Register(context.Background(), rsProjectA, rsResource)
 	require.ErrorIs(t, err, ErrResourceServerResourceTaken, "a resource is registered once per project")
@@ -291,7 +300,7 @@ func TestResourceServerImport_KeepsCredentialsAndRunsOnce(t *testing.T) {
 		envCredential(rsProjectA, "files", rsResource, "secret-a"),
 		envCredential(rsProjectB, "files", rsResource, "secret-b"),
 	}
-	n, err := im.Run(context.Background(), declared)
+	n, err := im.Run(context.Background(), declaring(declared...))
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 
@@ -304,12 +313,41 @@ func TestResourceServerImport_KeepsCredentialsAndRunsOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	changed := []config.NonHumanIdentityDelegationResourceCredential{envCredential(rsProjectA, "files", rsResource, "secret-new")}
-	n, err = im.Run(context.Background(), changed)
+	n, err = im.Run(context.Background(), declaring(changed...))
 	require.NoError(t, err)
 	assert.Zero(t, n)
 	_, err = svc.AuthenticateResource(rsInProject(rsProjectA), "files", "secret-new")
 	require.ErrorIs(t, err, ErrUnauthenticated, "a value changed after the import is never read")
 	assert.Equal(t, 1, logs.FilterMessage("resource_servers_environment_ignored").Len())
+
+	// Once imported, the variable is not even parsed: a value that no longer
+	// parses, or declares what the import would refuse, warns and boots.
+	for _, stale := range []string{"not json", `[{"id":"x","project_id":"proj-gone","resource":"http://bad","secret_sha256":"zz"}]`} {
+		n, err = im.Run(context.Background(), &config.Config{NonHumanIdentityDelegationResourceCredentialsJSON: stale})
+		require.NoError(t, err, "a stale value after the import never stops the server")
+		assert.Zero(t, n)
+	}
+	assert.Equal(t, 3, logs.FilterMessage("resource_servers_environment_ignored").Len())
+}
+
+// Before the import has run, a value that does not parse refuses the boot,
+// naming the variable, and records nothing.
+func TestResourceServerImport_RefusesAValueThatDoesNotParse(t *testing.T) {
+	store := newFakeResourceServerStore(rsProjectA)
+	_, err := newResourceServerImport(store, zap.NewNop()).Run(context.Background(), &config.Config{NonHumanIdentityDelegationResourceCredentialsJSON: "not json"})
+	require.ErrorContains(t, err, config.EnvNonHumanIdentityDelegationResourceCredentialsJson)
+	_, done, _ := store.UpgradeStepDoneAt(context.Background(), resourceServerImportStep)
+	assert.False(t, done)
+}
+
+// declaring is a server configuration whose environment declares
+// credentials.
+func declaring(credentials ...config.NonHumanIdentityDelegationResourceCredential) *config.Config {
+	raw, err := json.Marshal(credentials)
+	if err != nil {
+		panic(err)
+	}
+	return &config.Config{NonHumanIdentityDelegationResourceCredentialsJSON: string(raw)}
 }
 
 // An entry the import cannot place refuses the boot with a message naming
@@ -329,11 +367,11 @@ func TestResourceServerImport_RefusesWhatItCannotPlace(t *testing.T) {
 		"resource twice in a project": {[]config.NonHumanIdentityDelegationResourceCredential{
 			envCredential(rsProjectA, "files", rsResource, "s"), envCredential(rsProjectA, "other", rsResource, "s"),
 		}, "a second time"},
-		"over the limit": {many, "more than the 64"},
+		"over the limit": {many, "at most 64"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := newFakeResourceServerStore(rsProjectA, rsProjectB)
-			_, err := newResourceServerImport(store, zap.NewNop()).Run(context.Background(), tc.declared)
+			_, err := newResourceServerImport(store, zap.NewNop()).Run(context.Background(), declaring(tc.declared...))
 			require.ErrorContains(t, err, tc.want)
 			require.ErrorContains(t, err, config.EnvNonHumanIdentityDelegationResourceCredentialsJson)
 			assert.Zero(t, store.count(rsProjectA))

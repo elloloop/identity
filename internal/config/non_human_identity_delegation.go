@@ -26,6 +26,10 @@ const (
 	maxNonHumanIdentityDelegationConsentDuration        = 30 * 24 * time.Hour
 	maxNonHumanIdentityDelegationResources              = 64
 	maxNonHumanIdentityDelegationCredentialJSONBytes    = 65536
+	// MaxNonHumanIdentityDelegationResourceBytes bounds a resource server's
+	// resource: it is stored, compared on every delegated request, and
+	// written into each token's audience.
+	MaxNonHumanIdentityDelegationResourceBytes = 2048
 )
 
 // MaxNonHumanIdentityDelegationResources is how many resource servers one
@@ -90,9 +94,15 @@ func ValidNonHumanIdentityDelegationCredentialID(id string) bool {
 }
 
 // ValidNonHumanIdentityDelegationResource reports whether resource can be
-// the resource (audience) of a resource server: an https URL with a host and
-// no user info or fragment, or a urn.
+// the resource (audience) of a resource server: at most
+// MaxNonHumanIdentityDelegationResourceBytes of printable characters with no
+// space, and an https URL with a host and no user info or fragment, or a
+// urn.
 func ValidNonHumanIdentityDelegationResource(resource string) bool {
+	if len(resource) > MaxNonHumanIdentityDelegationResourceBytes ||
+		strings.ContainsFunc(resource, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }) {
+		return false
+	}
 	parsed, err := url.Parse(resource)
 	if err != nil || parsed.Fragment != "" || parsed.User != nil {
 		return false
@@ -126,8 +136,12 @@ func (c *Config) ValidateNonHumanIdentityDelegation() error {
 	if c.NonHumanIdentityDelegationAccessSeconds < 1 || c.NonHumanIdentityDelegationAccessSeconds > maxNonHumanIdentityDelegationAccessSeconds || c.NonHumanIdentityDelegationConsentSeconds < c.NonHumanIdentityDelegationAccessSeconds || c.NonHumanIdentityDelegationConsentSeconds > int(maxNonHumanIdentityDelegationConsentDuration.Seconds()) || c.NonHumanIdentityDelegationRefreshIdleSeconds < c.NonHumanIdentityDelegationAccessSeconds || c.NonHumanIdentityDelegationRefreshIdleSeconds > c.NonHumanIdentityDelegationConsentSeconds {
 		return errors.New("config: invalid delegated access, consent or refresh lifetime")
 	}
-	_, err := c.NonHumanIdentityDelegationCredentials()
-	return err
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON is read
+	// where it is used: as the default project's resource servers without a
+	// control plane, which refuses the boot when it does not parse; and with
+	// one only until it has been imported, after which it is never read, so
+	// a stale value cannot stop the server.
+	return nil
 }
 
 // validateNonHumanIdentityTokenIssuance is what every feature that issues a

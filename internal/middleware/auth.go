@@ -176,6 +176,12 @@ var AuthExemptPaths = map[string]bool{
 	// admitted like every Admin* call above.
 	"/identity.v1.IdentityService/AdminSetProjectSecret":   true,
 	"/identity.v1.IdentityService/AdminListProjectSecrets": true,
+	// The operator's calls on a project's resource servers for delegated
+	// non-human identity OAuth, admitted like every Admin* call above.
+	"/identity.v1.IdentityService/AdminRegisterResourceServer":     true,
+	"/identity.v1.IdentityService/AdminListResourceServers":        true,
+	"/identity.v1.IdentityService/AdminDeleteResourceServer":       true,
+	"/identity.v1.IdentityService/AdminRotateResourceServerSecret": true,
 	// CreateFirstPlatformAdmin makes the first platform admin, before any
 	// account that could hold a token exists, so it is JWT-exempt. It always
 	// requires the admin secret, which the admin service checks.

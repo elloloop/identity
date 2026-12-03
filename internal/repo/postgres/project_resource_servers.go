@@ -12,8 +12,9 @@ import (
 )
 
 // A project's resource servers for delegated non-human identity OAuth
-// (migration 0089). Every statement names its project, so no call reads or
-// changes another project's rows.
+// (migration 0089). Every statement names its project and runs on a
+// connection bound to it (row-level security), so no call reads or changes
+// another project's rows.
 var _ service.ResourceServerStore = (*ProjectStore)(nil)
 
 // resourceServerLockNamespace serialises the count-then-insert of a
@@ -53,7 +54,7 @@ func insertResourceServer(ctx context.Context, tx pgx.Tx, op string, rec *servic
 // CreateResourceServer implements service.ResourceServerStore.
 func (s *ProjectStore) CreateResourceServer(ctx context.Context, rec *service.ResourceServerRecord, limit int) error {
 	const op = "CreateResourceServer"
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.pool.forProject(rec.ProjectID).Begin(ctx)
 	if err != nil {
 		return wrapPgErr(op, err)
 	}
@@ -76,7 +77,7 @@ func (s *ProjectStore) CreateResourceServer(ctx context.Context, rec *service.Re
 
 // ListResourceServers implements service.ResourceServerStore.
 func (s *ProjectStore) ListResourceServers(ctx context.Context, projectID string) ([]*service.ResourceServerRecord, error) {
-	rows, err := s.pool.Query(ctx, `
+	rows, err := s.pool.forProject(projectID).Query(ctx, `
 		SELECT `+resourceServerColumns+` FROM project_resource_servers
 		WHERE project_id = $1 ORDER BY id`, projectID)
 	if err != nil {
@@ -96,20 +97,22 @@ func (s *ProjectStore) ListResourceServers(ctx context.Context, projectID string
 
 // ResourceServer implements service.ResourceServers.
 func (s *ProjectStore) ResourceServer(ctx context.Context, projectID, id string) (*service.ResourceServerRecord, error) {
-	return s.oneResourceServer(ctx, "ResourceServer", `
+	return s.oneResourceServer(ctx, "ResourceServer", projectID, `
 		SELECT `+resourceServerColumns+` FROM project_resource_servers
-		WHERE project_id = $1 AND id = $2`, projectID, id)
+		WHERE project_id = $1 AND id = $2`, id)
 }
 
 // ResourceServerFor implements service.ResourceServers.
 func (s *ProjectStore) ResourceServerFor(ctx context.Context, projectID, resource string) (*service.ResourceServerRecord, error) {
-	return s.oneResourceServer(ctx, "ResourceServerFor", `
+	return s.oneResourceServer(ctx, "ResourceServerFor", projectID, `
 		SELECT `+resourceServerColumns+` FROM project_resource_servers
-		WHERE project_id = $1 AND resource = $2`, projectID, resource)
+		WHERE project_id = $1 AND resource = $2`, resource)
 }
 
-func (s *ProjectStore) oneResourceServer(ctx context.Context, op, query string, args ...any) (*service.ResourceServerRecord, error) {
-	rec, err := scanResourceServer(s.pool.QueryRow(ctx, query, args...))
+// oneResourceServer reads one of projectID's resource servers by query,
+// whose first parameter is the project and the second arg.
+func (s *ProjectStore) oneResourceServer(ctx context.Context, op, projectID, query, arg string) (*service.ResourceServerRecord, error) {
+	rec, err := scanResourceServer(s.pool.forProject(projectID).QueryRow(ctx, query, projectID, arg))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // service.ResourceServers: nil is "the project has none".
 	}
@@ -121,7 +124,7 @@ func (s *ProjectStore) oneResourceServer(ctx context.Context, op, query string, 
 
 // DeleteResourceServer implements service.ResourceServerStore.
 func (s *ProjectStore) DeleteResourceServer(ctx context.Context, projectID, id string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM project_resource_servers WHERE project_id = $1 AND id = $2`, projectID, id)
+	tag, err := s.pool.forProject(projectID).Exec(ctx, `DELETE FROM project_resource_servers WHERE project_id = $1 AND id = $2`, projectID, id)
 	if err != nil {
 		return false, wrapPgErr("DeleteResourceServer", err)
 	}
@@ -130,7 +133,7 @@ func (s *ProjectStore) DeleteResourceServer(ctx context.Context, projectID, id s
 
 // SetResourceServerSecret implements service.ResourceServerStore.
 func (s *ProjectStore) SetResourceServerSecret(ctx context.Context, projectID, id string, secretSHA256 []byte, setAtMs int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `
+	tag, err := s.pool.forProject(projectID).Exec(ctx, `
 		UPDATE project_resource_servers SET secret_sha256 = $3, secret_set_at_ms = $4
 		WHERE project_id = $1 AND id = $2`, projectID, id, secretSHA256, setAtMs)
 	if err != nil {
@@ -144,6 +147,9 @@ func (s *ProjectStore) ImportResourceServers(ctx context.Context, step string, r
 	const op = "ImportResourceServers"
 	return s.runUpgradeStep(ctx, op, step, doneAtMs, func(tx pgx.Tx) error {
 		for _, rec := range recs {
+			if err := setTxProject(ctx, tx, op, rec.ProjectID); err != nil {
+				return err
+			}
 			if err := insertResourceServer(ctx, tx, op, rec); err != nil {
 				return err
 			}

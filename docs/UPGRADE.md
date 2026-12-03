@@ -9,14 +9,18 @@ each, under the integration model of
 is registered under a `resource` (its tokens' audience) unique in its
 project, with a credential id and a secret the server generates and returns
 once; only the secret's SHA-256 digest is kept. A credential of one project
-never authenticates for another. A project may register at most 64.
+never authenticates for another. A project may register at most 64. A
+`resource` is at most 2048 bytes of printable characters with no space.
 
 ### What changes, by driver
 
 **Postgres** (the driver with a control plane):
 
 - A project's resource servers are rows in the new table
-  `project_resource_servers`. The operator manages them with
+  `project_resource_servers`, under forced row-level security on
+  `app.current_project_id` like the project data tables, so a connection
+  bound to one project reads and writes only its rows. The operator manages
+  them with
   `AdminRegisterResourceServer`, `AdminListResourceServers`,
   `AdminRotateResourceServerSecret` and `AdminDeleteResourceServer` (the admin
   secret or a platform admin; a `tenant_operator` key is refused), and a
@@ -32,7 +36,8 @@ never authenticates for another. A project may register at most 64.
   out of it and leaves the list unset should set the list without it.
 - `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` is read
   **only** by the one-time import below, and may now be empty with delegation
-  on. After the import it is never read; the server logs
+  on. After the import it is never read, not even parsed, so a stale or
+  malformed value cannot stop the server; the server logs
   `resource_servers_environment_ignored` at every boot while it is still set.
   Remove it once the import has run.
 
@@ -54,10 +59,10 @@ At the first boot of v6.2.0 a one-time step, recorded in `upgrade_steps` as
 - Each entry goes to the project its `project_id` names, keeping its `id` and
   `secret_sha256`, so each resource server keeps authenticating with the
   secret it holds. Nothing needs rotating.
-- An entry that cannot be placed refuses the boot with a message naming it: a
-  project that is not active, a `resource` declared twice for one project, or
-  one entry more than the 64 a project may have. Fix the variable and
-  restart; nothing has been imported.
+- A value that does not parse (it holds at most 64 entries) refuses the
+  boot, naming the variable, as does an entry that cannot be placed, named:
+  a project that is not active, or a `resource` declared twice for one
+  project. Fix the variable and restart; nothing has been imported.
 - The import is one transaction with its record written last: a crash
   imports everything or nothing, and a boot after a success imports nothing
   again, even if the variable has changed since.
@@ -70,11 +75,12 @@ carries a secret or a digest.
 
 ### Rolling back
 
-The down migration drops the table. The secrets were only ever kept as
-digests, so put the registrations back in
+The down migration drops the table and the import's record
+(`resource_servers_from_environment` in `upgrade_steps`), so upgrading again
+imports the variable afresh. The secrets were only ever kept as digests, so
+put the registrations back in
 `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` for the
-release rolled back to, and clear the `resource_servers_from_environment`
-row of `upgrade_steps` before upgrading again.
+release rolled back to.
 
 ### Go API
 

@@ -25,8 +25,9 @@ server with the project whose tokens it accepts.</p>
 <h3 id="resource-servers">Resource servers are each project's own</h3>
 <p>A resource server is registered with one project, under a <code>resource</code>
 (the audience its tokens name: an <code>https</code> URL with a host and no user
-info or fragment, or a <code>urn</code>) that is unique in that project, and at
-most 64 per project. Identity generates its credential ID and a high-entropy
+info or fragment, or a <code>urn</code>, at most 2048 bytes of printable
+characters with no space) that is unique in that project, and at most 64 per
+project. Identity generates its credential ID and a high-entropy
 secret, returns the secret once and keeps only its SHA-256 digest; the
 resource server presents both to the introspection endpoint. A credential of
 one project never authenticates for another, and one project's resource is
@@ -43,7 +44,8 @@ a session that used a second factor, while the developer project's
 <code>console.owner_non_human_identity_actions</code> lists
 <code>manage_resource_servers</code>. Every change is audited without the secret.
 <code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON</code> is read
-only once, by the upgrade that imports it into its projects.</li>
+only until the upgrade has imported it into its projects; after that it is
+not even parsed, so a stale value cannot stop the server.</li>
 <li><strong>SQLite and memory</strong> serve one project, the default one:
 <code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON</code> is its
 resource servers, a bounded JSON array of <code>id</code>, <code>project_id</code>

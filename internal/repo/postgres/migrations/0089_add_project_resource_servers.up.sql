@@ -7,8 +7,10 @@
 -- the secret it authenticates to the introspection endpoint with; the
 -- secret itself is shown once and never stored.
 --
--- Like the other control-plane tables it has no row-level security: every
--- query names its project. Deleting a project deletes its rows.
+-- Like the project data tables it has row-level security, forced, on
+-- app.current_project_id (migration 0016): a query sees and writes only the
+-- rows of the project its connection is bound to, on top of every query
+-- naming its project. Deleting a project deletes its rows.
 --
 -- What GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON held is
 -- moved into this table by a boot step recorded in upgrade_steps (0088), not
@@ -28,3 +30,8 @@ CREATE TABLE IF NOT EXISTS project_resource_servers (
     PRIMARY KEY (project_id, id),
     CONSTRAINT project_resource_servers_resource_key UNIQUE (project_id, resource)
 );
+
+ALTER TABLE project_resource_servers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_resource_servers FORCE ROW LEVEL SECURITY;
+CREATE POLICY project_resource_servers_project_isolation ON project_resource_servers
+    USING (project_id = current_setting('app.current_project_id', true));

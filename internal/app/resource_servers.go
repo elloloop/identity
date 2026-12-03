@@ -37,11 +37,11 @@ func buildResourceServers(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 	if !deps.Config.NonHumanIdentityDelegationEnabled {
 		return projectResourceServers{}, nil
 	}
-	credentials, err := deps.Config.NonHumanIdentityDelegationCredentials()
-	if err != nil {
-		return projectResourceServers{}, err
-	}
 	if deps.ResourceServers == nil || deps.UpgradeSteps == nil || deps.ActiveProjects == nil {
+		credentials, err := deps.Config.NonHumanIdentityDelegationCredentials()
+		if err != nil {
+			return projectResourceServers{}, err
+		}
 		resolver, err := service.NewSingleProjectResourceServers(deps.Config.DefaultProjectID, credentials)
 		if err != nil {
 			return projectResourceServers{}, err
@@ -57,7 +57,7 @@ func buildResourceServers(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 		Audit:    auditLog,
 		Logger:   logger,
 		Now:      time.Now,
-	}.Run(ctx, credentials)
+	}.Run(ctx, deps.Config)
 	if err != nil {
 		return projectResourceServers{}, err
 	}

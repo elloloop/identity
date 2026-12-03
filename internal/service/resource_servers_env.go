@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -110,22 +111,30 @@ type ResourceServerImport struct {
 	Now      func() time.Time
 }
 
-// Run imports credentials, unless an earlier boot did. It returns how many
-// it imported. A credential whose project is not active, a resource declared
-// twice in one project, or more than a project may hold fails it with a
-// message naming the entry, and nothing is imported.
-func (im ResourceServerImport) Run(ctx context.Context, credentials []config.NonHumanIdentityDelegationResourceCredential) (int, error) {
+// Run imports the resource servers cfg declares, unless an earlier boot did.
+// It returns how many it imported. The variable is read only while the
+// import has not run, so once it has, a stale value warns and never stops
+// the server. One that does not parse (it holds at most
+// MaxResourceServersPerProject, so no project gets more than it may hold), a
+// credential whose project is not active, or a resource declared twice in
+// one project fails the import with a message naming the variable or the
+// entry, and nothing is imported.
+func (im ResourceServerImport) Run(ctx context.Context, cfg *config.Config) (int, error) {
 	_, done, err := im.Steps.UpgradeStepDoneAt(ctx, resourceServerImportStep)
 	if err != nil {
 		return 0, fmt.Errorf("resource server import: %w", err)
 	}
 	if done {
-		if len(credentials) > 0 {
+		if strings.TrimSpace(cfg.NonHumanIdentityDelegationResourceCredentialsJSON) != "" {
 			im.Logger.Warn("resource_servers_environment_ignored",
 				zap.String("setting", config.EnvNonHumanIdentityDelegationResourceCredentialsJson),
 				zap.String("hint", "the resource servers were imported into their projects at an earlier boot and are managed with the resource server RPCs; this value is not read, so remove it"))
 		}
 		return 0, nil
+	}
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	if err != nil {
+		return 0, fmt.Errorf("resource server import: %s: %w", config.EnvNonHumanIdentityDelegationResourceCredentialsJson, err)
 	}
 	now := im.Now()
 	recs, err := im.records(ctx, credentials, now.UnixMilli())
@@ -146,7 +155,6 @@ func (im ResourceServerImport) Run(ctx context.Context, credentials []config.Non
 func (im ResourceServerImport) records(ctx context.Context, credentials []config.NonHumanIdentityDelegationResourceCredential, nowMs int64) ([]*ResourceServerRecord, error) {
 	recs := make([]*ResourceServerRecord, 0, len(credentials))
 	resources := map[string]bool{}
-	perProject := map[string]int{}
 	for i, credential := range credentials {
 		entry := fmt.Sprintf("%s[%d]", config.EnvNonHumanIdentityDelegationResourceCredentialsJson, i)
 		project, err := im.Projects.ActiveProjectByID(ctx, credential.ProjectID)
@@ -161,10 +169,6 @@ func (im ResourceServerImport) records(ctx context.Context, credentials []config
 			return nil, fmt.Errorf("%s declares resource %q for project %q a second time; a project has one resource server per resource", entry, credential.Resource, credential.ProjectID)
 		}
 		resources[key] = true
-		perProject[credential.ProjectID]++
-		if perProject[credential.ProjectID] > MaxResourceServersPerProject {
-			return nil, fmt.Errorf("%s would give project %q more than the %d resource servers a project may have", entry, credential.ProjectID, MaxResourceServersPerProject)
-		}
 		rec, err := resourceServerRecord(credential, nowMs)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", entry, err)
