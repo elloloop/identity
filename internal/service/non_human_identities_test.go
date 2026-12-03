@@ -57,10 +57,10 @@ func newNonHumanIdentityFixture(t *testing.T) *nonHumanIdentityFixture {
 // nonHumanIdentityCapContext is a request context whose project caps the
 // identities one owner holds at n.
 func nonHumanIdentityCapContext(n int) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:      testHostMail,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{MaxPerOwner: n},
-	})
+	}))
 }
 
 // seedHuman seeds an active human account.
@@ -892,7 +892,7 @@ func nonHumanIdentityAccessScope(t *testing.T, cfg ProjectAccessConfig) context.
 	t.Helper()
 	access, err := NewProjectAccessConfig(cfg)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: access})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: access}))
 }
 
 // plantNonHumanIdentityRefreshToken stores the refresh token and the session a

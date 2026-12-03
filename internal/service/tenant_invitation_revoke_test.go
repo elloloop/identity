@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -205,7 +206,9 @@ func TestRevokeTenantInvitation_AcceptedInvitationIsRefused(t *testing.T) {
 func TestRevokeTenantInvitation_ExpiredInvitationIsUnchanged(t *testing.T) {
 	f := newRevokeFixture(t)
 	ctx := withProject(mTestProject)
-	f.svc.nowFunc = func() time.Time { return time.Now().Add(defaultInvitationTTL + time.Hour) }
+	f.svc.nowFunc = func() time.Time {
+		return time.Now().Add(time.Duration(config.DefaultTenantInvitationExpirySeconds)*time.Second + time.Hour)
+	}
 	_, err := f.svc.AcceptTenantInvitation(ctx, mInviteeID, SessionSignIn{}, f.token)
 	require.ErrorIs(t, err, ErrPermissionDenied)
 

@@ -131,6 +131,10 @@ func (s *AuthService) VerifyPasskeyEnrolmentTicket(ctx context.Context, ticket s
 // the response shape is exactly what a session-authenticated completion
 // returns. Refused like BeginPasskeyRegistration during a recovery hold.
 func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID string, signIn SessionSignIn, challengeID, credentialJSON, deviceName string, issueSession bool, ipAddr, userAgent string) (*PasskeyInfo, *LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return nil, nil, err
 	}
@@ -300,7 +304,7 @@ func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID st
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -367,6 +371,10 @@ func (s *AuthService) BeginPasskeyLogin(ctx context.Context, email string) (stri
 
 // CompletePasskeyLogin verifies the assertion response and issues tokens.
 func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, credentialJSON, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if challengeID == "" || credentialJSON == "" {
 		return nil, fmt.Errorf("%w: challenge_id and credential_json are required", ErrInvalidArgument)
 	}
@@ -507,7 +515,7 @@ func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, cre
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

@@ -31,11 +31,11 @@ var _ TenantAutoFormStore = (*fakeAutoFormer)(nil)
 // is open-access (these tests exercise tenant auto-formation, not the access
 // gate), which under default-DENY must be set explicitly.
 func withProject(projectID string) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		ProjectID:     projectID,
 		EmailDelivery: testHostMail,
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
-	})
+	}))
 }
 
 // A signup with a company email domain auto-forms its tenant.

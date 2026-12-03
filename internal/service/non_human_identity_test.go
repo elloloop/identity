@@ -65,7 +65,7 @@ func newNHIFixture(t *testing.T) *nhiFixture {
 		svc: svc, repo: repo, writer: writer, mail: &recordingTransport{},
 		limiter: &countingLimiter{max: 1000, seen: map[string]int{}},
 		now:     time.UnixMilli(1_800_000_000_000),
-		scope:   &ProjectScope{EmailDelivery: testHostMail, ProjectID: nhiTestProject},
+		scope:   hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: nhiTestProject}),
 	}
 	svc.mailer = f.mail
 	svc.cfg.NonHumanIdentitiesEnabled = true
@@ -372,25 +372,25 @@ func TestNonHumanIdentitySignIn_InactiveIdentityAndRevokedKey(t *testing.T) {
 
 func TestNonHumanIdentityRenewal_NeedsANewSignatureWithinTheSessionsLimits(t *testing.T) {
 	f := newNHIFixture(t)
-	f.svc.cfg.RefreshExpirySeconds = 600
+	f.svc.cfg.RefreshExpirySeconds = 3600
 	k := newNHIKey(t, true)
 	f.enroll(t, k)
 	token := f.signIn(t, k)
-	assert.Equal(t, f.now.Add(10*time.Minute).UnixMilli(), token.Session.IdleExpiresAtMs, "the refresh-token lifetime stands in for an idle timeout")
+	assert.Equal(t, f.now.Add(time.Hour).UnixMilli(), token.Session.IdleExpiresAtMs, "the refresh-token lifetime stands in for an idle timeout")
 
 	renew := func() (*NonHumanIdentityToken, error) {
 		return f.svc.RenewNonHumanIdentitySession(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, func(a *jwt.NonHumanIdentityAssertion) { a.SessionID = token.Session.SID }), "", "")
 	}
-	f.now = f.now.Add(9 * time.Minute)
+	f.now = f.now.Add(54 * time.Minute)
 	renewed, err := renew()
 	require.NoError(t, err)
 	assert.Equal(t, token.Session.SID, renewed.Session.SID)
-	assert.Equal(t, f.now.Add(10*time.Minute).UnixMilli(), renewed.Session.IdleExpiresAtMs)
+	assert.Equal(t, f.now.Add(time.Hour).UnixMilli(), renewed.Session.IdleExpiresAtMs)
 
 	_, err = f.svc.RenewNonHumanIdentitySession(f.ctx, f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil), "", "")
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused, "a renewal names its session")
 
-	f.now = f.now.Add(11 * time.Minute)
+	f.now = f.now.Add(66 * time.Minute)
 	_, err = renew()
 	assert.ErrorIs(t, err, ErrNonHumanIdentityAssertionRefused, "past the idle timeout")
 	assert.Equal(t, 1, f.refusals(string(refusal.SessionEnded)))

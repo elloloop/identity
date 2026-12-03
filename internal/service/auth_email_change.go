@@ -37,6 +37,10 @@ import (
 // primary email is the owner's way back in. An account a tenant manages
 // keeps the address the tenant gave it (ErrManagedAccount).
 func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, signIn SessionSignIn, newEmail, currentPassword string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return err
 	}
@@ -113,7 +117,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 	rawToken := randomToken(32)
 	tokenHash := sha256Hex(rawToken)
 	now := s.nowMs()
-	expiry := s.emailTokenExpiry()
+	expiry := s.authPolicy(ctx).EmailTokenExpiry()
 
 	if err := s.repo(ctx).CreateEmailChangeToken(ctx, &EmailChangeToken{
 		TokenHash: tokenHash,

@@ -195,7 +195,7 @@ func seedVerifiedTotp(t *testing.T, repo *fakeRepo, userID string) {
 // whose project-wide login default constrains tenant-less users. It mirrors the
 // scope the project-resolution middleware injects from a project's config_json.
 func withProjectLoginDefaults(projectID, allowedMethods string, require2FA bool) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		ProjectID:     projectID,
 		EmailDelivery: testHostMail,
 		// These tests exercise the login-METHOD policy, which is orthogonal to the
@@ -206,7 +206,7 @@ func withProjectLoginDefaults(projectID, allowedMethods string, require2FA bool)
 			AllowedMethods: allowedMethods,
 			Require2FA:     require2FA,
 		},
-	})
+	}))
 }
 
 // TestEmailDomain_SplitsOnLastAt guards the invariant that emailDomain extracts

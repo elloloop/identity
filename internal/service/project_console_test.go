@@ -377,7 +377,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testConsoleProject})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testConsoleProject}))
 }
 
 // passwordSignIn is a session a password opened: one no recovery hold binds.
@@ -468,7 +468,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 		{name: "no project scope", ctx: context.Background(), caller: testConsoleOwner, want: ErrPermissionDenied},
 		{
 			name: "token of another project", caller: testConsoleOwner, want: ErrPermissionDenied,
-			ctx: WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject}),
+			ctx: WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testOtherProject})),
 			prepare: func(f *consoleFixture) {
 				// The same id exists in the other project: it must not be read
 				// as the console account of that id.

@@ -13,7 +13,7 @@ func TestProjectScope_RoundTrip(t *testing.T) {
 		t.Fatalf("empty context: got %+v, want nil", got)
 	}
 
-	scope := &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-1", StorageScopeID: "scope-1"}
+	scope := hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-1", StorageScopeID: "scope-1"})
 	ctx = WithProjectScope(ctx, scope)
 
 	got := ProjectScopeFromContext(ctx)

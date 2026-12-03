@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	hostconfig "github.com/elloloop/identity/internal/config"
 )
 
 func mustCatalog(t *testing.T) *ProjectSettingsCatalog {
@@ -658,6 +660,18 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
+	}
+	// A project that has opted in to nothing is the policy the code runs for
+	// it, read through the same resolver a sign-in uses.
+	ordinary := resolveAuthPolicy(&hostconfig.Config{}, &ProjectScope{ProjectID: "acme"})
+	for _, v := range hostconfig.PolicyValues() {
+		inForce[v.Path] = strconv.FormatInt(ordinary.value(v.Path), 10)
+		if v.Kind == hostconfig.PolicySwitch {
+			inForce[v.Path] = strconv.Quote(policySwitchName(ordinary.value(v.Path)))
+		}
+	}
+	for _, section := range []string{"login", "sessions", "lifetimes", "cooldowns"} {
+		inForce[section+".source"] = strconv.Quote(IntegrationSourceNone)
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]

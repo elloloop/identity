@@ -66,6 +66,30 @@ type ConsoleOptions struct {
 	// PasswordReset reports whether the page offers to mail a reset link for
 	// a forgotten password.
 	PasswordReset bool `json:"passwordReset"`
+	// PolicyRanges is, for each policy value a project sets, the least and most
+	// the server lets it hold and the value it takes when left empty, keyed by
+	// its path in the project's config. The page builds its number fields from
+	// them, so it never copies a bound the server owns.
+	PolicyRanges map[string]ConsolePolicyRange `json:"policyRanges"`
+}
+
+// ConsolePolicyRange is what a project may hold for one policy value.
+type ConsolePolicyRange struct {
+	Min     int64 `json:"min"`
+	Max     int64 `json:"max"`
+	Default int64 `json:"default"`
+}
+
+// ConsolePolicyRanges reads each policy value's range under cfg: the compiled
+// bounds narrowed by the operator's own (GATEWAY_PROJECT_POLICY_BOUNDS).
+func ConsolePolicyRanges(cfg *config.Config) map[string]ConsolePolicyRange {
+	values := config.PolicyValues()
+	ranges := make(map[string]ConsolePolicyRange, len(values))
+	for _, v := range values {
+		lo, hi := v.Range(cfg)
+		ranges[v.Path] = ConsolePolicyRange{Min: lo, Max: hi, Default: v.Default}
+	}
+	return ranges
 }
 
 // Where the console lets a new developer get an account. The page itself
@@ -93,10 +117,11 @@ func ConsoleSignUp(cfg *config.Config, open bool) string {
 }
 
 // ConsolePasswordReset reports whether the console offers a reset link for a
-// forgotten password: the server mails them, and asks first for no check that
-// a human is human, which the page could not show.
-func ConsolePasswordReset(cfg *config.Config) bool {
-	return cfg.PasswordResetEnabled && !humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordReset)
+// forgotten password: the developer project lets people reset their own, and
+// the server asks first for no check that a human is human, which the page
+// could not show.
+func ConsolePasswordReset(cfg *config.Config, open bool) bool {
+	return open && !humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordReset)
 }
 
 // humanCheckDemanded reports whether the server asks for a check that a

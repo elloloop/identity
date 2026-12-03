@@ -313,9 +313,12 @@ func TestPasswordStrengthPolicy(t *testing.T) {
 	g := withPasswordMinLength(16)
 	svc.WithLoginGovernance(g)
 
-	got := g.passwordStrengthPolicy(ctx, "proj-1", svc.logger, "alice@acme.com")
+	got := g.passwordStrengthPolicy(ctx, "proj-1", svc.logger, "alice@acme.com", 0)
 	require.Equal(t, passwords.StrengthPolicy{MinLength: 16}, got)
 
-	// Ungoverned → zero policy (global default).
-	require.Equal(t, passwords.StrengthPolicy{}, g.passwordStrengthPolicy(ctx, "proj-1", svc.logger, "x@nowhere.example"))
+	// Ungoverned → the project's own minimum.
+	require.Equal(t, passwords.StrengthPolicy{MinLength: 12}, g.passwordStrengthPolicy(ctx, "proj-1", svc.logger, "x@nowhere.example", 12))
+
+	// A tenant raises the project's minimum, and never lowers it.
+	require.Equal(t, passwords.StrengthPolicy{MinLength: 20}, g.passwordStrengthPolicy(ctx, "proj-1", svc.logger, "alice@acme.com", 20))
 }

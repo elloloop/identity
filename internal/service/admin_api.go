@@ -120,6 +120,14 @@ type AdminProject struct {
 	// pinned to the default project checks the source and list its stored
 	// config chose, as a host-resolved request does.
 	ReturnURLs ProjectReturnURLs
+	// Login, Sessions, Lifetimes and Cooldowns are the project's parsed
+	// policy sections, populated on the same reads so a call that resolves
+	// its own scope runs the project's sign-up rules, session lengths,
+	// lockout, lifetimes and cooldowns, not the compiled defaults.
+	Login     ProjectLoginConfig
+	Sessions  ProjectSessionsConfig
+	Lifetimes ProjectLifetimesConfig
+	Cooldowns ProjectCooldownsConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the

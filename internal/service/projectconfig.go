@@ -154,6 +154,13 @@ type ProjectConfig struct {
 	// are suspended. See ProjectNonHumanIdentitiesConfig.
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig `json:"non_human_identities"`
 
+	// Sessions, Lifetimes and Cooldowns hold how long the project's tokens,
+	// links and codes last and how long it waits between messages to one
+	// address, each within the server's bounds. See ProjectSessionsConfig.
+	Sessions  ProjectSessionsConfig  `json:"sessions"`
+	Lifetimes ProjectLifetimesConfig `json:"lifetimes"`
+	Cooldowns ProjectCooldownsConfig `json:"cooldowns"`
+
 	// OIDCProvider holds whether the project is an OpenID Connect provider
 	// for its registered relying parties and the bounds it holds them to.
 	// See ProjectOIDCProviderConfig.
@@ -508,6 +515,9 @@ func (c ProjectConfig) Validate() error {
 	if err := c.validateLimits(); err != nil {
 		return err
 	}
+	if err := c.validatePolicy(nil); err != nil {
+		return err
+	}
 	return c.Console.validate()
 }
 
@@ -790,6 +800,31 @@ type ProjectLoginConfig struct {
 	// Require2FA forces a second factor after the primary method for every
 	// user in the project who is not governed by a tenant policy.
 	Require2FA bool `json:"require_2fa"`
+	// Source is where a value of this section the project leaves unset
+	// comes from: none (or project) the compiled default, host_default the
+	// server's own value. It governs the switches, the password rule and the
+	// lockout below, not allowed_methods or require_2fa.
+	Source string `json:"source"`
+	// RequireVerifiedEmail is on or off: whether an account with an
+	// unproven address gets no session. Unset follows Source.
+	RequireVerifiedEmail string `json:"require_verified_email"`
+	// PasswordSignup, PasskeySignup, PasswordlessSignup and PasswordReset
+	// are on or off: whether people may create a password account, sign up
+	// with a passkey, be created by a verified code or link, or reset their
+	// own password. Unset follows Source.
+	PasswordSignup     string `json:"password_signup"`
+	PasskeySignup      string `json:"passkey_signup"`
+	PasswordlessSignup string `json:"passwordless_signup"`
+	PasswordReset      string `json:"password_reset"`
+	// PasswordMinLength is the shortest password the project accepts, from
+	// the compiled minimum to bcrypt's longest. 0 selects the default. A
+	// tenant's own policy can only raise it.
+	PasswordMinLength int `json:"password_min_length"`
+	// LockoutMaxFailedAttempts is the consecutive failed password sign-ins
+	// that lock an account, and LockoutSeconds how long it stays locked. 0
+	// selects the default.
+	LockoutMaxFailedAttempts int `json:"lockout_max_failed_attempts"`
+	LockoutSeconds           int `json:"lockout_seconds"`
 }
 
 // Access modes an operator selects per project via config_json `access.mode`

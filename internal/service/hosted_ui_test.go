@@ -63,21 +63,21 @@ func TestHostedUIOptions_LocalAuthDisabled(t *testing.T) {
 func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 
-	oauthOnly := WithProjectScope(context.Background(), &ProjectScope{
+	oauthOnly := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
 		LoginDefaults: ProjectLoginConfig{AllowedMethods: "oauth"},
-	})
+	}))
 	opts := svc.HostedUIOptions(oauthOnly, "")
 	assert.False(t, opts.PasswordLoginEnabled)
 	assert.False(t, opts.PasswordSignupEnabled)
 	assert.NotEmpty(t, opts.OAuthProviders)
 
-	passwordOnly := WithProjectScope(context.Background(), &ProjectScope{
+	passwordOnly := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
 		LoginDefaults: ProjectLoginConfig{AllowedMethods: "password, email_otp"},
-	})
+	}))
 	opts = svc.HostedUIOptions(passwordOnly, "")
 	assert.True(t, opts.PasswordLoginEnabled)
 	assert.Empty(t, opts.OAuthProviders)
@@ -111,12 +111,12 @@ func TestHostedUIOptions_ProjectOwnProviderAndBorrowed(t *testing.T) {
 
 	oauthCfg := hostProviderConfig(oauthProviderGitHub, oauthProviderMicrosoft)
 	oauthCfg.Google = &ProjectOAuthGoogle{ClientID: "own-google"}
-	scope := &ProjectScope{
+	scope := hostPolicyScope(&ProjectScope{
 		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: "auth.own.test",
 		OAuth:             oauthCfg,
-	}
+	})
 	opts := svc.HostedUIOptions(WithProjectScope(context.Background(), scope), "")
 
 	assert.Equal(t, []string{"google", "github", "microsoft"}, providerKeys(opts.OAuthProviders))
@@ -143,7 +143,7 @@ func hostedScope(t *testing.T, configJSON string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-1", Access: cfg.Access, Accounts: cfg.Accounts})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-1", Access: cfg.Access, Accounts: cfg.Accounts}))
 }
 
 // The page offers exactly the sign-ups the project's account settings allow.

@@ -93,12 +93,12 @@ func TestBuildProjectConsole(t *testing.T) {
 	}
 }
 
-// stubSignIn answers whether the developer project lets people sign up, as
-// the hosted sign-in page reads it.
-type stubSignIn struct{ open bool }
+// stubSignIn answers whether the developer project lets people sign up and
+// mails password resets, as the hosted sign-in page reads it.
+type stubSignIn struct{ open, reset bool }
 
 func (s stubSignIn) HostedUIOptions(context.Context, string) service.HostedUIOptions {
-	return service.HostedUIOptions{PasswordSignupEnabled: s.open}
+	return service.HostedUIOptions{PasswordSignupEnabled: s.open, PasswordResetEnabled: s.reset}
 }
 
 func consoleRequest(projectID string) *http.Request {
@@ -177,10 +177,9 @@ func TestMountProjectConsole_OffersWhatTheServerAllows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := consoleOn()
-			cfg.PasswordResetEnabled = tc.reset
 			svc := buildProjectConsole(consoleDeps(cfg), consoleAccounts{users: &stubUserDirectory{}}, true, nil, zap.NewNop())
 			mux := http.NewServeMux()
-			mountProjectConsole(mux, cfg, svc, stubSignIn{open: tc.open})
+			mountProjectConsole(mux, cfg, svc, stubSignIn{open: tc.open, reset: tc.reset})
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, consoleRequest(wiringDeveloperProject))
 			for _, want := range tc.want {

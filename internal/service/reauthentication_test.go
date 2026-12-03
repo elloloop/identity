@@ -157,7 +157,7 @@ func TestPasskeyRegistrationRequiresFreshTrustedSignIn(t *testing.T) {
 			f.service.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{
 				f.service.cfg.DefaultProjectID: {ID: f.service.cfg.DefaultProjectID, Guardian: ProjectGuardianConfig{RequireStepUp: policy.strict}},
 			}})
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: f.service.cfg.DefaultProjectID})
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: f.service.cfg.DefaultProjectID}))
 			for _, signIn := range []SessionSignIn{
 				{},
 				{AuthTimeSec: f.service.nowMs()/1000 - 301},

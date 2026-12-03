@@ -179,11 +179,11 @@ func TestAdminService_InviteUser_DeniedByAccessMode(t *testing.T) {
 
 	// Allowlist project that does NOT list the invitee: the invite would
 	// dead-end at redemption, so it must be refused up front.
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "test-tenant",
 		Access:        ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"allowed@test.com"}},
-	})
+	}))
 	_, err := svc.InviteUser(ctx, "admin-1", SessionSignIn{}, "outsider@test.com", "Outsider", "member", "", 1024, false)
 	if !errors.Is(err, ErrAccessNotAllowed) {
 		t.Fatalf("expected ErrAccessNotAllowed, got %v", err)
@@ -196,11 +196,11 @@ func TestAdminService_InviteUser_AllowedByAccessMode(t *testing.T) {
 	svc := newTestAdminService(db)
 
 	// Same allowlist project, invitee IS on the list → the invite proceeds.
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "test-tenant",
 		Access:        ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"allowed@test.com"}},
-	})
+	}))
 	result, err := svc.InviteUser(ctx, "admin-1", SessionSignIn{}, "allowed@test.com", "Allowed", "member", "", 1024, false)
 	if err != nil {
 		t.Fatalf("unexpected error for on-list invitee: %v", err)
@@ -756,7 +756,7 @@ func TestAdminService_InviteUser_LinkAndEmailFollowTheProject(t *testing.T) {
 		{
 			name:        "project with a primary auth domain and a product name",
 			appBase:     "https://app.example.test",
-			scope:       &ProjectScope{EmailDelivery: testHostMail, ProjectID: "test-tenant", PrimaryAuthDomain: "auth.acme.example", Access: ProjectAccessConfig{Mode: AccessModeOpen}, Branding: ProjectBrandingConfig{ProductName: "Acme"}},
+			scope:       hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "test-tenant", PrimaryAuthDomain: "auth.acme.example", Access: ProjectAccessConfig{Mode: AccessModeOpen}, Branding: ProjectBrandingConfig{ProductName: "Acme"}}),
 			wantLink:    "https://auth.acme.example/auth/accept-invitation?token=",
 			wantSubject: "You're invited to Acme",
 		},

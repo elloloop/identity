@@ -184,6 +184,10 @@ func networkAllows(networks []string, ip string) bool {
 // its own key (ADR-0025): it opens a session under the session policy then
 // in force and returns an access token. There is no refresh token.
 func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, userAgent string) (*NonHumanIdentityToken, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	op := audit.EventNonHumanIdentitySignedIn
 	a, err := s.verifyAssertion(ctx, op, compact, jwt.NonHumanIdentityAssertionType, ip, userAgent)
 	if err != nil {
@@ -391,7 +395,7 @@ func (s *AuthService) nonHumanIdentityInTenant(ctx context.Context, identity *Us
 // session. A policy that cannot be read refuses the sign-in rather than open
 // a session without its limits.
 func (s *AuthService) nonHumanIdentitySessionLimits(ctx context.Context, tenantID string) (NonHumanIdentitySessionLimits, error) {
-	limits := NonHumanIdentitySessionLimits{Idle: s.cfg.RefreshExpiry()}
+	limits := NonHumanIdentitySessionLimits{Idle: s.authPolicy(ctx).RefreshExpiry()}
 	if tenantID == "" || s.governance == nil || s.governance.Policies == nil {
 		return limits, nil
 	}

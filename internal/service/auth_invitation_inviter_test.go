@@ -87,10 +87,10 @@ func TestAcceptInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 // its admin role invites only where that setting is on, and an account that is
 // not active or is merged away holds nothing.
 func TestInviterAuthority_FollowsTheRoleTheInviterActsWith(t *testing.T) {
-	allowing := WithProjectScope(context.Background(), &ProjectScope{
+	allowing := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:      testHostMail,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-	})
+	}))
 	for name, c := range map[string]struct {
 		ctx     context.Context
 		inviter *User

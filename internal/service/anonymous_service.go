@@ -98,6 +98,10 @@ func (s *AuthService) anonymousEnabled(ctx context.Context) bool {
 // one project — the per-project email unique index covers non-empty
 // addresses only.
 func (s *AuthService) SignInAnonymously(ctx context.Context, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if !s.anonymousEnabled(ctx) {
 		return nil, ErrAnonymousDisabled
 	}
@@ -143,7 +147,7 @@ func (s *AuthService) SignInAnonymously(ctx context.Context, ipAddr, userAgent s
 		User:         u,
 		AccessToken:  access,
 		RefreshToken: refresh,
-		ExpiresIn:    s.accessTokenExpiresIn(u),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, u),
 	}, nil
 }
 

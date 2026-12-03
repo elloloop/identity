@@ -36,6 +36,9 @@ func newAnonHarness(t *testing.T, enabled bool, mode string, mutate func(*config
 	repo := newFakeRepo()
 	db := newFakeDB()
 	cfg := testConfig()
+	// The default project is the host's own, so the harness's server values
+	// are the policy it runs on.
+	cfg.DefaultProjectID = "default-project"
 	if mutate != nil {
 		mutate(cfg)
 	}

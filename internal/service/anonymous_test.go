@@ -25,12 +25,12 @@ func decodeAccessTokenClaims(t *testing.T, svc *AuthService, token string) *jwt.
 // anonymous switch and access mode. The two are set independently on
 // purpose — their independence is what most of this file tests.
 func anonCtx(enabled bool, mode string) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		ProjectID:     "proj-anon",
 		EmailDelivery: testHostMail,
 		Access:        ProjectAccessConfig{Mode: mode},
 		Anonymous:     ProjectAnonymousConfig{Enabled: enabled},
-	})
+	}))
 }
 
 func TestSignInAnonymously_DisabledByDefault(t *testing.T) {

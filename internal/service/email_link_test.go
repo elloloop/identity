@@ -78,11 +78,11 @@ func TestEmailLinkPageURL(t *testing.T) {
 	t.Parallel()
 
 	project := func(linkBase string) context.Context {
-		return WithProjectScope(context.Background(), &ProjectScope{
+		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			EmailDelivery: testHostMail,
 			ProjectID:     "p", PrimaryAuthDomain: "auth.acme.example",
 			Branding: ProjectBrandingConfig{EmailLinkBaseURL: linkBase},
-		})
+		}))
 	}
 	cases := []struct {
 		name string

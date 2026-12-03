@@ -111,9 +111,9 @@ var (
 	//   - oauth, assurance and console are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
-		"access", "accounts", "age_gate", "anonymous", "cors", "guardian",
-		"invitations", "jurisdictions", "login", "managed_help", "rate_limits",
-		"recovery_emails", "retention", "return_urls", "tenants",
+		"access", "accounts", "age_gate", "anonymous", "cooldowns", "cors", "guardian",
+		"invitations", "jurisdictions", "lifetimes", "login", "managed_help", "rate_limits",
+		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may

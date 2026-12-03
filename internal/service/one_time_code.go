@@ -21,6 +21,10 @@ type oneTimeCode struct {
 	attempts, maxAttempts int64
 	// invalid is the code's one refusal, whatever went wrong.
 	invalid error
+	// budgetKey is the address the guess is at, whose guess budget the caller
+	// reserved a guess from before the code was read (reserveCodeGuess). A right
+	// guess hands it back; a wrong one keeps it spent.
+	budgetKey string
 	// consume spends the code single-use, returning invalid when it is
 	// already spent.
 	consume func(context.Context) error
@@ -32,6 +36,7 @@ type oneTimeCode struct {
 // nil only for a right guess this caller consumed, and c.invalid otherwise.
 func (s *AuthService) settleGuess(ctx context.Context, c oneTimeCode, guess string, logFields ...zap.Field) (right bool, err error) {
 	if subtle.ConstantTimeCompare([]byte(c.hash), []byte(sha256Hex(guess))) == 1 {
+		s.refundCodeGuess(ctx, c.budgetKey)
 		if err := c.consume(ctx); err != nil {
 			return true, c.invalid
 		}

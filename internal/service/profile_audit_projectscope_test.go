@@ -163,7 +163,7 @@ func TestAuditEvent_RoundTripsUnderRequestProject(t *testing.T) {
 	svc := NewProfileService(nil, db, defaultProj, auditLog, zap.NewNop())
 
 	// Log a password-change audit event under a request scoped to project A.
-	ctxA := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: projA})
+	ctxA := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: projA}))
 	svc.audit.Log(ctxA, audit.EventPasswordChanged, audit.WithActor(adminID))
 
 	// Read back from project A: the event must be present.
@@ -179,7 +179,7 @@ func TestAuditEvent_RoundTripsUnderRequestProject(t *testing.T) {
 	}
 
 	// Read from project B: the event must NOT leak across the project boundary.
-	ctxB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: projB})
+	ctxB := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: projB}))
 	eventsB, _, err := svc.ListAuditEvents(ctxB, adminID, AuditEventFilter{}, "", 0)
 	if err != nil {
 		t.Fatalf("ListAuditEvents(B): %v", err)

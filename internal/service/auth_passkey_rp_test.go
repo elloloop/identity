@@ -27,7 +27,7 @@ func TestPasskeysFor_NoPasskeyOverride_ReturnsGlobal(t *testing.T) {
 	t.Parallel()
 	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
 
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"}))
 	got, err := svc.passkeysFor(ctx)
 	require.NoError(t, err)
 	assert.Same(t, svc.passkeys, got)
@@ -37,7 +37,7 @@ func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T)
 	t.Parallel()
 	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
 
-	kidsCtx := WithProjectScope(context.Background(), &ProjectScope{
+	kidsCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "kids",
 		Passkey: ProjectPasskeyConfig{
@@ -45,8 +45,8 @@ func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T)
 			RPName: "Acme Kids",
 			Origin: "https://kids.example.com",
 		},
-	})
-	prosCtx := WithProjectScope(context.Background(), &ProjectScope{
+	}))
+	prosCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "pros",
 		Passkey: ProjectPasskeyConfig{
@@ -54,7 +54,7 @@ func TestPasskeysFor_ProjectOverride_ReturnsDistinctCachedInstance(t *testing.T)
 			RPName: "Acme Pros",
 			Origin: "https://pros.example.com",
 		},
-	})
+	}))
 
 	kids, err := svc.passkeysFor(kidsCtx)
 	require.NoError(t, err)
@@ -80,11 +80,11 @@ func TestPasskeysFor_InvalidOverride_FallsBackToGlobal(t *testing.T) {
 	svc, _ := newAuthSvcWithMailerForRepo(t, newFakeRepo())
 
 	// With no global origin to inherit, this block cannot build.
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "broken",
 		Passkey:       ProjectPasskeyConfig{RPID: "kids.example.com", Origin: ""},
-	})
+	}))
 	svc.cfg.PasskeyOrigin = ""
 	got, err := svc.passkeysFor(ctx)
 	require.NoError(t, err)
@@ -142,7 +142,7 @@ func TestPasskeysFor_HostEntry_WinsOverTheProjectsBlock(t *testing.T) {
 
 	ctx := WithProjectScope(
 		WithRequestHost(context.Background(), "auth.acme.example"),
-		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}},
+		hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}}),
 	)
 	assert.Equal(t, "acme.example", rpIDOffered(ctx, t, svc))
 }
@@ -171,7 +171,7 @@ func TestPasskeysFor_UnlistedHost_KeepsItsProjectsOwnRelyingParty(t *testing.T) 
 
 	ctx := WithProjectScope(
 		WithRequestHost(context.Background(), "auth.other.example"),
-		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}},
+		hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: ProjectPasskeyConfig{RPID: "other.example", Origin: "https://other.example"}}),
 	)
 	assert.Equal(t, "other.example", rpIDOffered(ctx, t, svc))
 }
@@ -189,7 +189,7 @@ func TestPasskeysFor_UnlistedHost_PartialProjectBlockIsRefused(t *testing.T) {
 	} {
 		ctx := WithProjectScope(
 			WithRequestHost(context.Background(), "auth.other.example"),
-			&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: block},
+			hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Passkey: block}),
 		)
 		_, err := svc.passkeysFor(ctx)
 		require.ErrorIs(t, err, ErrPasskeysUnavailable, name)
@@ -318,7 +318,7 @@ func TestPasskeysFor_Refusal_LogsTheHostBounded(t *testing.T) {
 	core, logs := observer.New(zap.WarnLevel)
 	svc.logger = zap.New(core)
 	long := strings.Repeat("a", origin.MaxDNSNameLen+50)
-	ctx := WithProjectScope(WithRequestHost(context.Background(), long), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"})
+	ctx := WithProjectScope(WithRequestHost(context.Background(), long), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p1"}))
 
 	_, err := svc.passkeysFor(ctx)
 	require.ErrorIs(t, err, ErrPasskeysUnavailable)
@@ -376,12 +376,12 @@ func TestPasskeysFor_PerHost_ProjectBlockInheritsName(t *testing.T) {
 	svc.cfg.PasskeyRPName = "Global Name"
 	svc.cfg.PasskeyRelyingPartiesJSON = `[{"host":"auth.acme.example","rp_id":"acme.example","origins":["https://acme.example"]}]`
 	require.NoError(t, svc.cfg.ValidatePasskeyRelyingParties())
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "widgets",
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
 		Passkey:       ProjectPasskeyConfig{RPID: "widgets.example", Origin: "https://widgets.example"},
-	})
+	}))
 
 	optionsJSON, _, err := svc.BeginPasskeySignup(ctx, pkVectorEmail, "My Key")
 	require.NoError(t, err)

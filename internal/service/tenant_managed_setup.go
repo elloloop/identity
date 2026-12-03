@@ -113,6 +113,10 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("mail_not_delivered", err)
 	}
+	ctx, err = s.policyContext(ctx, projectID)
+	if err != nil {
+		return refuse("policy_unavailable", err)
+	}
 
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
@@ -120,7 +124,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	issued, err := s.managedSetups.CreateManagedSetup(ctx, ManagedSetup{
 		ProjectID: projectID, TenantID: tenantID, Address: address, Domain: domain,
 		DisplayName: displayName, DeliveryEmail: delivery, Role: role, InvitedBy: callerID,
-		TokenHash: sha256Hex(rawToken), ExpiresAtMs: now.Add(s.invitationTTL()).UnixMilli(),
+		TokenHash: sha256Hex(rawToken), ExpiresAtMs: now.Add(s.invitationTTL(ctx)).UnixMilli(),
 		Limits:              limits,
 		MaxPerDeliveryEmail: limits.MaxPerRecipient,
 	})
@@ -271,7 +275,7 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 		"TenantName":     tenantName,
 		"AccountAddress": issued.User.Email,
 		"Role":           inv.Role,
-		"ExpiresIn":      formatLinkLifetime(s.invitationTTL()),
+		"ExpiresIn":      formatLinkLifetime(s.invitationTTL(ctx)),
 		"Link":           tenantInvitationLink(ctx, s.cfg, rawToken),
 	}))
 	if err != nil {

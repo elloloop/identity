@@ -69,7 +69,7 @@ func TestDelegatingHuman_SignInWindowIsTheProjectsSetting(t *testing.T) {
 	require.NoError(t, err)
 	now := f.svc.nowMs() / 1000
 	withSetting := func(seconds int) context.Context {
-		return WithProjectScope(base, &ProjectScope{EmailDelivery: testHostMail, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{DelegationReauthMaxAgeSeconds: seconds}})
+		return WithProjectScope(base, hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{DelegationReauthMaxAgeSeconds: seconds}}))
 	}
 
 	for name, tc := range map[string]struct {

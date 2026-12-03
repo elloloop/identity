@@ -15,16 +15,6 @@ import (
 	"github.com/elloloop/identity/pkg/passwords"
 )
 
-// emailTokenExpiry returns the configured expiry for password-reset
-// and email-verification tokens, falling back to 24h if unset.
-func (s *AuthService) emailTokenExpiry() time.Duration {
-	secs := s.cfg.EmailTokenExpirySeconds
-	if secs <= 0 {
-		secs = 86400
-	}
-	return time.Duration(secs) * time.Second
-}
-
 // appBaseURL returns the public app base URL for the request's project,
 // with any trailing slash trimmed, so callers can simply concatenate
 // "/auth/foo". When the request resolved to a project with a primary
@@ -96,11 +86,15 @@ func formatLinkLifetime(d time.Duration) string {
 // reset only while it is active, and only at its own address
 // and only while it stands in its tenant (managedPasswordResettable).
 func (s *AuthService) RequestPasswordReset(ctx context.Context, emailAddr string, params EmailLinkParams) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	link, err := s.checkEmailLinkParams(ctx, params)
 	if err != nil {
 		return err
 	}
-	if !s.cfg.PasswordResetEnabled {
+	if !s.authPolicy(ctx).PasswordResetEnabled() {
 		s.logger.Info("password_reset_requested_while_disabled")
 		return nil
 	}
@@ -167,7 +161,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 		return
 	}
 
-	if !s.emailThrottle.allow(emailAddr, s.nowMs()) {
+	if !s.admitEmail(ctx, emailAddr) {
 		s.logger.Info("password_reset_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
@@ -175,7 +169,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	rawToken := randomToken(32)
 	tokenHash := sha256Hex(rawToken)
 	now := s.nowMs()
-	expiry := s.emailTokenExpiry()
+	expiry := s.authPolicy(ctx).EmailTokenExpiry()
 
 	if err := s.repo(ctx).CreatePasswordResetToken(ctx, &PasswordResetToken{
 		TokenHash: tokenHash,
@@ -272,6 +266,10 @@ func resetTokenBindsAddress(issuedFor, current string) bool {
 // token belonging to the user is revoked — OAuth 2.1 §4.13 best
 // practice for any credential change forces re-login on all devices.
 func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPassword string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	if token == "" {
 		return fmt.Errorf("%w: token is required", ErrInvalidArgument)
 	}
@@ -280,7 +278,7 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	}
 	// Global baseline check up front (before any token lookup); the
 	// tenant-specific tightening runs once the owning user is resolved.
-	if err := validatePasswordStrength(newPassword); err != nil {
+	if err := s.validateProjectPassword(ctx, newPassword); err != nil {
 		return err
 	}
 
@@ -374,6 +372,10 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 // (older tokens remain valid until their own expiry, on the principle that
 // we should never invalidate a token a user might have already clicked).
 func (s *AuthService) SendEmailVerification(ctx context.Context, userID string, params EmailLinkParams) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return err
 	}
@@ -401,7 +403,7 @@ func (s *AuthService) sendEmailVerification(ctx context.Context, userID string, 
 		return fmt.Errorf("%w: user not found", ErrNotFound)
 	}
 
-	if !s.emailThrottle.allow(strings.ToLower(user.Email), s.nowMs()) {
+	if !s.admitEmail(ctx, strings.ToLower(user.Email)) {
 		s.logger.Info("email_verification_throttled", zap.String("user_id", user.ID))
 		return nil
 	}
@@ -414,7 +416,7 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 	rawToken := randomToken(32)
 	tokenHash := sha256Hex(rawToken)
 	now := s.nowMs()
-	expiry := s.emailTokenExpiry()
+	expiry := s.authPolicy(ctx).EmailTokenExpiry()
 
 	if err := s.repo(ctx).CreateEmailVerificationToken(ctx, &EmailVerificationToken{
 		TokenHash: tokenHash,

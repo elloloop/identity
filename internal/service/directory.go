@@ -8,6 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
+
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/emailaddr"
 )
@@ -75,22 +77,23 @@ type DirectoryService struct {
 	// match is ErrUnimplemented.
 	members      TenantMemberPhoneMatcher
 	phoneMatches *probeBudget
-	// requireVerifiedEmail is GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL. When set,
-	// an account whose owner has not proven its address is not returned:
-	// without that, whoever signed up with an address first would be
-	// returned as its owner.
-	requireVerifiedEmail bool
-	audit                *audit.Logger
+	// cfg and scopes decide, for the credential's project, whether verified
+	// email is required (login.require_verified_email). When it is, an account
+	// whose owner has not proven its address is not returned: without that,
+	// whoever signed up with an address first would be returned as its owner.
+	cfg    *config.Config
+	scopes ProjectScopeReader
+	audit  *audit.Logger
 }
 
 // NewDirectoryService wires the lookup over the control-plane credential
 // store and the boot-default user repository, which every lookup rebinds to
 // the credential's project. A nil auditLog defaults to a no-op logger.
-func NewDirectoryService(credentials DirectoryCredentialStore, users Repository, requireVerifiedEmail bool, auditLog *audit.Logger) *DirectoryService {
+func NewDirectoryService(credentials DirectoryCredentialStore, users Repository, cfg *config.Config, scopes ProjectScopeReader, auditLog *audit.Logger) *DirectoryService {
 	if auditLog == nil {
 		auditLog = audit.NewLogger(nil, "", zap.NewNop())
 	}
-	return &DirectoryService{credentials: credentials, users: users, requireVerifiedEmail: requireVerifiedEmail, audit: auditLog}
+	return &DirectoryService{credentials: credentials, users: users, cfg: cfg, scopes: scopes, audit: auditLog}
 }
 
 // LookupUsers resolves emails to the ACTIVE accounts they name in the project
@@ -129,7 +132,7 @@ func (s *DirectoryService) LookupUsers(ctx context.Context, presentedKey string,
 	if err != nil {
 		return nil, err
 	}
-	out := s.directoryUsersInOrder(wanted, found)
+	out := s.directoryUsersInOrder(wanted, found, s.requiresVerifiedEmail(ctx, cred.ProjectID))
 
 	s.audit.Log(ctx, audit.EventDirectoryLookup,
 		audit.WithActor(credentialActor(cred)),
@@ -224,14 +227,29 @@ func directoryLookupEmails(emails []string) ([]directoryAddress, error) {
 	return out, nil
 }
 
+// requiresVerifiedEmail reports whether projectID requires an account's
+// address to be verified. A project whose policy cannot be read is held to
+// the stricter answer, so an outage never returns an unproven address as its
+// owner's.
+func (s *DirectoryService) requiresVerifiedEmail(ctx context.Context, projectID string) bool {
+	if s.scopes == nil {
+		return true
+	}
+	rp, err := s.scopes.ResolveByID(ctx, projectID)
+	if err != nil || rp == nil {
+		return true
+	}
+	return resolveAuthPolicy(s.cfg, rp.Scope()).RequireVerifiedEmail()
+}
+
 // directoryUsersInOrder keeps the accounts among found a lookup may return and
 // orders them by the address that requested them. It pairs them under
 // FoldEmail, the rule the repository matched them by, so no account the
 // repository returned for a requested address can fail to pair with it.
-func (s *DirectoryService) directoryUsersInOrder(wanted []directoryAddress, found []*User) []DirectoryUser {
+func (s *DirectoryService) directoryUsersInOrder(wanted []directoryAddress, found []*User, requireVerifiedEmail bool) []DirectoryUser {
 	byEmail := make(map[string]*User, len(found))
 	for _, u := range found {
-		if isActiveDirectoryAccount(u) && (u.EmailVerified || !s.requireVerifiedEmail) {
+		if isActiveDirectoryAccount(u) && (u.EmailVerified || !requireVerifiedEmail) {
 			byEmail[FoldEmail(u.Email)] = u
 		}
 	}

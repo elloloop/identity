@@ -44,12 +44,12 @@ func newNonHumanAdminFixture(t *testing.T) *nonHumanAdminFixture {
 		db: db, repo: repo, writer: writer, mailer: mailer,
 		admin:  NewAdminService(repo, db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), config.Load(), mailer, zap.NewNop()),
 		groups: NewGroupService(db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), zap.NewNop()),
-		project: WithProjectScope(context.Background(), &ProjectScope{
+		project: WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			EmailDelivery:      testHostMail,
 			ProjectID:          "test-tenant",
 			Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 			NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-		}),
+		})),
 	}
 	db.addUser(nhAdminHuman, "admin@example.test", "Admin", RoleAdmin, StatusActive)
 	db.addUser(nhAdminAlice, "alice@example.test", "Alice", RoleMember, StatusActive)

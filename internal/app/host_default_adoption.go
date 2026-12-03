@@ -58,6 +58,10 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		IDVRequired:      deps.Config.IDVRequired,
 		Email:            senders.mailDelivers,
 		ReturnURLs:       hostReturnAllow.Enabled(),
+		LoginPolicy:      service.HostConfiguresPolicy(deps.Config, "login"),
+		Sessions:         service.HostConfiguresPolicy(deps.Config, "sessions"),
+		Lifetimes:        service.HostConfiguresPolicy(deps.Config, "lifetimes"),
+		Cooldowns:        service.HostConfiguresPolicy(deps.Config, "cooldowns"),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()

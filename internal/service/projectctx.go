@@ -146,6 +146,15 @@ type ProjectScope struct {
 	// none and for the env default project: every default.
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
 
+	// Sessions, Lifetimes and Cooldowns are the project's policy sections,
+	// parsed from config_json; LoginDefaults carries its login policy values
+	// too. A scope with none of them has the compiled defaults, except the
+	// default project's, which has the server's own values for what they
+	// leave unset (resolveAuthPolicy).
+	Sessions  ProjectSessionsConfig
+	Lifetimes ProjectLifetimesConfig
+	Cooldowns ProjectCooldownsConfig
+
 	// OIDCProvider is the project's oidc_provider section, parsed from
 	// config_json; for the env default project, on with
 	// GATEWAY_OIDC_PROVIDER_ENABLED and otherwise every default.
@@ -238,6 +247,9 @@ type ResolvedProject struct {
 	Phone              ProjectPhoneConfig
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
 	OIDCProvider       ProjectOIDCProviderConfig
+	Sessions           ProjectSessionsConfig
+	Lifetimes          ProjectLifetimesConfig
+	Cooldowns          ProjectCooldownsConfig
 }
 
 // Scope is the per-request binding of rp: the same resolved policy whichever
@@ -272,6 +284,9 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		Phone:              rp.Phone,
 		NonHumanIdentities: rp.NonHumanIdentities,
 		OIDCProvider:       rp.OIDCProvider,
+		Sessions:           rp.Sessions,
+		Lifetimes:          rp.Lifetimes,
+		Cooldowns:          rp.Cooldowns,
 	}
 }
 

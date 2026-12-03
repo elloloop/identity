@@ -27,13 +27,17 @@ type InitiateQrLoginResult struct {
 // The returned PollSecret is shown only to the initiating device and must be
 // presented on every PollQrLogin call; it is NEVER embedded in the QR URL.
 func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent, ipAddr string) (*InitiateQrLoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	sessionID := generateSessionID()
 	pollSecret := randomToken(32)
 	now := s.nowMs()
-	expiresIn := secondsToInt32(int(s.cfg.QRLoginExpiry() / time.Second))
+	expiresIn := secondsToInt32(int(s.authPolicy(ctx).QRLoginExpiry() / time.Second))
 	expiresAt := now + int64(expiresIn)*1000
 
-	_, err := s.repo(ctx).CreateQrLoginSession(ctx, &QrLoginSessionRecord{
+	_, err = s.repo(ctx).CreateQrLoginSession(ctx, &QrLoginSessionRecord{
 		SessionID:          sessionID,
 		Status:             "pending",
 		NewDeviceInfo:      deviceInfo,
@@ -236,6 +240,10 @@ func qrCollectionClosed(session *QrLoginSessionRecord, nowMs int64) bool {
 // pollers against the same approved session can complete the flow.
 // The loser sees status="consumed" on the next poll cycle.
 func (s *AuthService) PollQrLogin(ctx context.Context, sessionID, pollSecret, ipAddr, userAgent string) (*PollQrResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if sessionID == "" {
 		return nil, fmt.Errorf("%w: session_id is required", ErrInvalidArgument)
 	}
@@ -346,6 +354,6 @@ func (s *AuthService) PollQrLogin(ctx context.Context, sessionID, pollSecret, ip
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }

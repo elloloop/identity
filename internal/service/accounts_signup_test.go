@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -16,10 +17,10 @@ func signupScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", Access: cfg.Access, Accounts: cfg.Accounts,
-	})
+	}))
 }
 
 func TestProjectAccountsConfig_SignupModes(t *testing.T) {
@@ -218,11 +219,12 @@ func TestUsernameSignup_ChildIsAGuardiansToCreate(t *testing.T) {
 
 func TestUsernameSignup_Throttled(t *testing.T) {
 	svc, _, _ := newAuthSvcWithMailer(t)
-	svc.signupThrottle = newKeyCooldown(60_000, 0)
+	svc.signupThrottle = newKeyCooldown(0)
+	svc.cfg.SignupEmailCooldownSeconds = 60
 	ctx := signupScope(t, `{"access":{"mode":"open"},"accounts":{"username_signup":"self"}}`)
 
 	// Spend the username's bucket.
-	require.True(t, svc.signupThrottle.allow(usernameThrottleKey("project-a", "erin"), svc.nowMs()))
+	require.True(t, svc.signupThrottle.allow("project-a", usernameThrottleKey("project-a", "erin"), time.Minute, svc.nowMs()))
 	_, err := svc.UsernameSignup(ctx, "erin", accessTestPassword, "", nil, "", "")
 	require.ErrorIs(t, err, ErrSignupThrottled)
 
@@ -230,8 +232,8 @@ func TestUsernameSignup_Throttled(t *testing.T) {
 	// another project, and the same string as an email key.
 	_, err = svc.UsernameSignup(ctx, "frank", accessTestPassword, "", nil, "", "")
 	require.NoError(t, err)
-	require.True(t, svc.signupThrottle.allow(usernameThrottleKey("project-b", "erin"), svc.nowMs()))
-	require.True(t, svc.signupThrottle.allow("erin", svc.nowMs()))
+	require.True(t, svc.signupThrottle.allow("project-b", usernameThrottleKey("project-b", "erin"), time.Minute, svc.nowMs()))
+	require.True(t, svc.signupThrottle.allow("project-a", "erin", time.Minute, svc.nowMs()))
 }
 
 func TestValidateUsernameFormat_ReservedRoleNames(t *testing.T) {
@@ -404,7 +406,7 @@ func TestProbeBudget_ReserveRefundWindow(t *testing.T) {
 func TestUsernameSignup_ParallelTakenAnswersStayWithinTheBudget(t *testing.T) {
 	svc, _, _ := newAuthSvcWithMailer(t)
 	svc.usernameProbes = newProbeBudget(60_000, 3)
-	svc.signupThrottle = newKeyCooldown(0, 0)
+	svc.signupThrottle = newKeyCooldown(0)
 	ctx := signupScope(t, `{"access":{"mode":"open"},"accounts":{"username_signup":"self"}}`)
 	_, err := svc.UsernameSignup(ctx, "taken", accessTestPassword, "", nil, "", "")
 	require.NoError(t, err)

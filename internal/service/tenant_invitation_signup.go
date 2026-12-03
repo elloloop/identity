@@ -86,18 +86,18 @@ func (s *AuthService) SignUpWithTenantInvitation(ctx context.Context, rawToken, 
 		}
 		looked = lookup
 	}
-	if !s.cfg.PasswordSignupEnabled {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !s.authPolicy(ctx).PasswordSignupEnabled() {
 		return nil, ErrSignupDisabled
 	}
-	name, err := normalizeText("name", name, accountNameMaxRunes)
-	if err != nil {
+	if name, err = normalizeText("name", name, accountNameMaxRunes); err != nil {
 		return nil, err
 	}
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
-	}
-	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
-		return nil, err
 	}
 	scope := ProjectScopeFromContext(ctx)
 	if err := s.invitationSignupAvailable(ctx, scope); err != nil {
@@ -203,7 +203,7 @@ func (s *AuthService) SignUpWithTenantInvitation(ctx context.Context, rawToken, 
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

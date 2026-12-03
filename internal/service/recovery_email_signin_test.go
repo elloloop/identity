@@ -517,11 +517,11 @@ func TestRecoveryHold_RemovalsAreHeldFromTheRecoverySessionOnly(t *testing.T) {
 // approves none, hold or not.
 func TestRecoveryHold_AnUnvouchedSessionIsTakenForARecoverySessionWhereOneCouldBe(t *testing.T) {
 	f := newRecoveryEmailFixture(t, ProjectRecoveryEmailsConfig{Enabled: true})
-	signInOn := WithProjectScope(context.Background(), &ProjectScope{
+	signInOn := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
+	}))
 	user := seedVerified(f.repo, "owner@example.com", "")
 	f.add(t, user, "spare@example.net")
 	approve := func(ctx context.Context, session SessionSignIn) (string, error) {
@@ -1078,11 +1078,11 @@ func TestRecoveryHold_HoldsTheAdminSeatsGrants(t *testing.T) {
 	throwaway := seedUser(repo, "", hashPW(t, accessTestPassword), StatusActive)
 	throwaway.Username = "throwaway"
 	svc := newTestAdminServiceWithRepo(db, repo)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
+	}))
 	holdAccount(ctx, t, repo, "admin-1", "admin-spare@example.net", nowMs())
 	held, err := repo.FindRecoveryEmailHolder(ctx, "admin-spare@example.net")
 	if err != nil || held == nil {

@@ -116,6 +116,29 @@ func TestProjectResolver_DefaultPin_CarriesAccessMode(t *testing.T) {
 	assert.Equal(t, service.AccessModeClosed, cap.scope.Access.Mode)
 }
 
+// A project the control plane resolved carries the policy sections it chose,
+// as stored, and the default pin carries none: that the default project runs
+// on the server's values is read where the policy is, not decided here.
+func TestProjectResolver_CarriesThePolicySectionsAsStored(t *testing.T) {
+	pinned := &projectScopeCapture{}
+	NewProjectResolver(DefaultProject{ProjectID: defProjectID, StorageScopeID: defScopeID}, nil, nil)(pinned.handler()).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+	require.NotNil(t, pinned.scope)
+	assert.Equal(t, service.ProjectSessionsConfig{}, pinned.scope.Sessions)
+
+	resolver := &fakeProjectResolver{byKey: map[string]*service.ResolvedProject{"pk_acme": {
+		ID:        "acme",
+		Sessions:  service.ProjectSessionsConfig{AccessTokenSeconds: 120},
+		Cooldowns: service.ProjectCooldownsConfig{EmailSendSeconds: 30},
+	}}}
+	_, resolved := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Header.Set(ProjectKeyHeader, "pk_acme") })
+	require.NotNil(t, resolved.scope)
+	assert.Equal(t, "acme", resolved.scope.ProjectID)
+	assert.Empty(t, resolved.scope.Sessions.Source)
+	assert.Equal(t, 120, resolved.scope.Sessions.AccessTokenSeconds)
+	assert.Equal(t, 30, resolved.scope.Cooldowns.EmailSendSeconds)
+}
+
 // Both the default pin and a resolved project carry the account policy, so
 // account addresses are issued on every path.
 func TestProjectResolver_CarriesAccounts(t *testing.T) {

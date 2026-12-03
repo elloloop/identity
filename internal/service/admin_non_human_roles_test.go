@@ -21,7 +21,7 @@ func TestAccountActor_AssignableRole(t *testing.T) {
 	owner := projectOwnerActor("console-1", ProjectRoleOwner)
 	staff := projectOwnerActor("console-2", ProjectRoleAdmin)
 	identity := projectAdminActor(ctx, &User{ID: "b", Kind: UserKindNonHuman, Role: RoleAdmin})
-	allowing := WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}})
+	allowing := WithProjectScope(ctx, hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}}))
 	trusted := projectAdminActor(allowing, &User{ID: "b", Kind: UserKindNonHuman, Role: RoleAdmin})
 
 	for _, c := range []struct {
@@ -100,7 +100,7 @@ func TestNonHumanAdmin_UpdateUserRoleIsValidated(t *testing.T) {
 // admin roles off it is no admin, and sets no role through UpdateUser.
 func TestNonHumanAdmin_UpdateUserRoleNeedsTheAdminRoleItActsWith(t *testing.T) {
 	f := newNonHumanAdminFixture(t)
-	closed := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "test-tenant", Access: ProjectAccessConfig{Mode: AccessModeOpen}})
+	closed := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "test-tenant", Access: ProjectAccessConfig{Mode: AccessModeOpen}}))
 	_, err := f.admin.UpdateUser(closed, nhAdminBot, SessionSignIn{}, nhAdminAlice, "", RoleMember, "")
 	assert.Error(t, err)
 	assert.Equal(t, RoleMember, f.db.nodes[nhAdminAlice].Payload[ufRole])

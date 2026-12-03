@@ -67,7 +67,7 @@ type integrationSourceSetting struct {
 	AdoptionStep string
 }
 
-var integrationSourceSettings = append([]integrationSourceSetting{
+var integrationSourceSettings = append(append([]integrationSourceSetting{
 	{
 		Path:                       "phone.whatsapp.source",
 		Source:                     func(c ProjectConfig) string { return c.Phone.WhatsApp.Source },
@@ -111,7 +111,7 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.ReturnURLs },
 		AdoptionStep:   "host_default_sources.return_urls",
 	},
-}, oauthSourceSettings()...)
+}, oauthSourceSettings()...), policyIntegrationSources()...)
 
 // oauthSourceSettings are the OAuth providers' source settings: one per
 // built-in provider, in the one adoption step of the area. The section is

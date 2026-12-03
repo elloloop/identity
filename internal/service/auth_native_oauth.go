@@ -214,7 +214,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -278,6 +278,7 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 			ProjectID: p.ID, StorageScopeID: p.StorageScopeID, OAuth: p.OAuth, Access: p.Access,
 			Products: p.Products, Jurisdictions: p.Jurisdictions, Accounts: p.Accounts, Branding: p.Branding,
 			AgeGate: p.AgeGate, Guardian: p.Guardian, EmailDelivery: p.EmailDelivery,
+			LoginDefaults: p.Login, Sessions: p.Sessions, Lifetimes: p.Lifetimes, Cooldowns: p.Cooldowns,
 		}, nil
 	}
 
@@ -290,14 +291,15 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 	if projectID != s.cfg.DefaultProjectID {
 		return nil, fmt.Errorf("%w: unknown product %q", ErrInvalidArgument, product)
 	}
-	return &ProjectScope{
+	scope := &ProjectScope{
 		ProjectID:      projectID,
 		StorageScopeID: s.cfg.DefaultTenantID,
 		// Precomputed once at construction (buildDefaultProjectAccess) rather than
 		// re-split/re-punycoded per login.
 		Access:   s.defaultProjectAccess,
 		Accounts: s.defaultProjectAccounts,
-	}, nil
+	}
+	return scope, nil
 }
 
 // nativeVerifyParams builds the per-request verifier inputs from the resolved

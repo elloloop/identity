@@ -75,7 +75,8 @@ func TestRequestEmailLoginCode_PerEmailCooldown(t *testing.T) {
 	// Spam control: per-email send cooldown. A second request inside the
 	// window does not send.
 	svc, _, rec := passwordlessSvc(t)
-	svc.emailThrottle = newKeyCooldown(60_000, 0)
+	svc.emailThrottle = newKeyCooldown(0)
+	svc.cfg.EmailSendCooldownSeconds = 60
 	ctx := context.Background()
 	require.NoError(t, svc.RequestEmailLoginCode(ctx, "victim@test.com"))
 	require.NoError(t, svc.RequestEmailLoginCode(ctx, "victim@test.com"))
@@ -297,7 +298,8 @@ func TestRequestMagicLink_RejectsDisallowedReturnTo(t *testing.T) {
 
 func TestRequestMagicLink_PerEmailCooldown(t *testing.T) {
 	svc, _, rec := passwordlessSvc(t)
-	svc.emailThrottle = newKeyCooldown(60_000, 0)
+	svc.emailThrottle = newKeyCooldown(0)
+	svc.cfg.EmailSendCooldownSeconds = 60
 	ctx := context.Background()
 	require.NoError(t, svc.RequestMagicLink(ctx, "victim@test.com", "https://app.test/cb"))
 	require.NoError(t, svc.RequestMagicLink(ctx, "victim@test.com", "https://app.test/cb"))
@@ -359,18 +361,6 @@ func TestGenerateEmailLoginCode_ShapeIsSixDigits(t *testing.T) {
 		require.Len(t, c, 6)
 		require.True(t, isAllDigits(c), "non-digit code: %q", c)
 	}
-}
-
-// ── Config fallbacks (zero → built-in defaults) ────────────────────────
-
-func TestPasswordlessTTLFallbacks_UseBuiltInDefaults(t *testing.T) {
-	svc, _, _ := passwordlessSvc(t)
-	svc.cfg.PasswordlessCodeTTLSeconds = 0
-	svc.cfg.PasswordlessCodeMaxAttempts = 0
-	svc.cfg.PasswordlessMagicLinkTTLSeconds = 0
-	assert.Equal(t, defaultEmailCodeTTL, svc.emailCodeTTL())
-	assert.Equal(t, int64(defaultCodeMaxAttempts), svc.emailCodeMaxAttempts())
-	assert.Equal(t, defaultMagicLinkTTL, svc.magicLinkTTL())
 }
 
 // A few wrong guesses below the cap leave the code usable: the correct
