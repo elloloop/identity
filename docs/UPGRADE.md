@@ -144,6 +144,18 @@ default**.
   owners `assurance.web` and `assurance.enforce` and nothing else: the iOS and
   Android app identities and the Play service-account key stay the operator's
   (`assurance` used to be refused there).
+- **A secret is kept for the destination it was entered for.** Like the SMTP
+  password of the email entry, the Twilio auth token is bound to the account
+  SID, the SNS secret access key to the access key id and the region, and the
+  CAPTCHA secret key to the provider and the site key. The destination is
+  sealed with the secret and checked when it is opened, so a secret never
+  opens for another account, region or site; while the secret is stored and in
+  use, a config write that changes one of them is refused (the secret is
+  cleared first, or the source set to `none`, the destination changed, and the
+  secret entered again). Enter the secret after the settings it is for: a
+  secret set while they are empty is refused. The Azure connection string
+  carries its endpoint inside itself, so there is no setting beside it to
+  repoint: a different endpoint is a different connection string.
 - `assurance.web.site_key` is written into the hosted sign-in page, so it is
   held to 1 to 128 letters, digits, hyphens and underscores when it is saved
   and again when the page is rendered; `GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY`
