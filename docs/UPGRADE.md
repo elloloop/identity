@@ -18,9 +18,11 @@ now sends its origin as its referrer (`strict-origin`, never its URL), since
 under `no-referrer` browsers post its form with `Origin: null`. A
 confirmation page served by v6.1.0 and still open at the upgrade carries a
 ticket with no browser binding; it is refused, and the human signs out
-again from the application.
+again from the application. Each confirmation page replaces the browser's
+cookie, so with two sign-out pages open only the one opened last confirms;
+the other answers 400.
 
-**A decision takes only a sign-in made for its request.** The hosted page's
+**A decision takes only a sign-in made at or after its request.** The hosted page's
 `GetOIDCAuthorization` and `DecideOIDCAuthorization` refuse, with
 `reauthentication_required`, a token whose sign-in is older than the
 authorization request, however recent, as v6.1.0 did only for
@@ -33,11 +35,23 @@ human in again first.
 a client may have awaiting a decision, at most 32 may come from one address
 (an IPv6 caller's /64), so a few addresses cannot fill the client's bound
 and turn everyone else's sign-in away. Past either, the application is
-answered `temporarily_unavailable`. Many humans behind one shared address
-who open more than 32 sign-ins to the same application within ten minutes,
-and leave them undecided, are refused until those expire. Each request now
-records the SHA-256 digest of its requester's address, which the sweep
-deletes with the request.
+answered `temporarily_unavailable`. Many humans behind one shared address,
+a carrier-grade NAT included, share one budget: more than 32 sign-ins to the
+same application within ten minutes, left undecided, are refused until
+those expire.
+
+The requester is the client address the server resolves, so check that
+`GATEWAY_TRUSTED_PROXIES` names exactly the proxies in front of the service.
+With a proxy missing from it, every request through that proxy counts as
+one address, and a busy application is soon answered
+`temporarily_unavailable`. A request whose address the server did not
+resolve is refused.
+
+Each pending request records an unsalted SHA-256 digest of its requester's
+address, only to count this bound. The digest is not a privacy protection;
+an address is easily recovered from it. It is cleared when the human
+decides, and the sweep deletes an unanswered request, digest and all, once
+it expires.
 
 **End-session bounds what it echoes.** `state` longer than 1024 bytes or
 `post_logout_redirect_uri` longer than 2048 is refused with a bare 400, on

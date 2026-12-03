@@ -291,9 +291,9 @@ func (r *sqliteRepository) MutateOIDCAuthorization(ctx context.Context, id strin
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE oidc_authorizations SET status=$3, user_id=$4, session_id=$5, auth_time_sec=$6, decided_at_ms=$7, code_hash=$8, code_expires_at_ms=$9, code_used_at_ms=$10, access_token_hash=$11, access_expires_at_ms=$12, revoked_at_ms=$13, retain_until_ms=$14, revision=$15, amr=$16 WHERE project_id=$1 AND id=$2`,
+	_, err = tx.Exec(ctx, `UPDATE oidc_authorizations SET status=$3, user_id=$4, session_id=$5, auth_time_sec=$6, decided_at_ms=$7, code_hash=$8, code_expires_at_ms=$9, code_used_at_ms=$10, access_token_hash=$11, access_expires_at_ms=$12, revoked_at_ms=$13, retain_until_ms=$14, revision=$15, amr=$16, requester_digest=$17 WHERE project_id=$1 AND id=$2`,
 		r.projectID, id, next.Status, next.UserID, next.SessionID, next.AuthTimeSec, next.DecidedAtMs, next.CodeHash, next.CodeExpiresAtMs, next.CodeUsedAtMs,
-		next.AccessTokenHash, next.AccessExpiresAtMs, next.RevokedAtMs, next.RetainUntilMs, next.Revision, amr)
+		next.AccessTokenHash, next.AccessExpiresAtMs, next.RevokedAtMs, next.RetainUntilMs, next.Revision, amr, next.RequesterDigest)
 	if err != nil {
 		return nil, wrapErr("MutateOIDCAuthorization", err)
 	}

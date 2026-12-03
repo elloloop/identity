@@ -337,9 +337,9 @@ signout_redirect_url = https://id.example.com/oidc/end-session?client_id=oidc_k3
       project's own social providers (not one it borrows from the hub). The
       page belongs to the project of the host it is served on and ignores
       any <code>project_key</code>. It keeps the session in memory only. The
-      provider admits a human whose session is still held, who signed in for
-      this request (a sign-in from before the request, however recent, does
-      not count), recently enough, and whom the project's sign-in rules
+      provider admits a human whose session is still held, who signed in
+      at or after the request (a sign-in from before it, however recent,
+      does not count), recently enough, and whom the project's sign-in rules
       admit, and only that human can approve or deny the request. A human the project
       refuses is told so; the application gets no answer and the request
       expires.
@@ -414,7 +414,11 @@ signout_redirect_url = https://id.example.com/oidc/end-session?client_id=oidc_k3
       A client has at most 10000 requests awaiting a decision at once, and
       at most 32 from one address (an IPv6 caller's /64), so requests anyone
       can make cannot grow the store without end, and a few addresses cannot
-      use up the client's share.
+      use up the client's share. The address is the one the server resolves,
+      so set <code>GATEWAY_TRUSTED_PROXIES</code> to exactly the proxies in
+      front of the service: with one missing, everyone behind it is one
+      address. People behind one carrier-grade NAT or other shared address
+      share one budget.
     </li>
     <li>
       Audit events: <code>oidc_client_created</code>,
@@ -448,6 +452,8 @@ signout_redirect_url = https://id.example.com/oidc/end-session?client_id=oidc_k3
       <tr><td><code>invalid_token</code> (401) at userinfo</td><td>The access token expired, or was ended by a logout, a client change, a reused code or the human's account.</td></tr>
       <tr><td>The page asks the human to sign in again</td><td>Their sign-in was made before the request, or is older than <code>oidc_provider.sign_in_max_age_seconds</code> or the request's <code>max_age</code>.</td></tr>
       <tr><td><code>invalid_request</code> from <code>/oidc/end-session</code></td><td>The <code>id_token_hint</code> is not an ID token of this issuer, or names another client than <code>client_id</code>; or <code>state</code> or <code>post_logout_redirect_uri</code> is too long; or a sign-out confirmation came without the cookie its page set, from another browser, or after five minutes.</td></tr>
+      <tr><td>400 on confirming a sign-out in one tab after opening another sign-out page</td><td>Each confirmation page replaces the browser's <code>__Host-oidc-logout</code> cookie, so only the page opened last can confirm. Confirm on that page, or sign out again from the application.</td></tr>
+      <tr><td><code>temporarily_unavailable</code> for everyone behind one proxy</td><td><code>GATEWAY_TRUSTED_PROXIES</code> does not name the proxy, so every request through it counts as one address. Add the proxy's address or range.</td></tr>
       <tr><td>403 on confirming a sign-out</td><td>The browser said the form came from another origin, or did not say where it came from at all.</td></tr>
       <tr><td>429</td><td>The address went over its rate limit.</td></tr>
     </tbody>

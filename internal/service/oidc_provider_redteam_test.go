@@ -81,7 +81,7 @@ func TestOIDCRedTeam_AccessTokenEndsAtTheGoverningPolicysSessionTimeout(t *testi
 
 	authorizing, err := f.provider.AuthorizationClient(f.ctx, client.ID, oidcRedirect)
 	require.NoError(t, err)
-	page, err := f.provider.StartAuthorization(f.ctx, authorizing, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: service.OIDCScopeOpenID}, oidcRedirect)
+	page, err := f.provider.StartAuthorization(f.ctx, authorizing, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: service.OIDCScopeOpenID, ClientIP: oidcRequester}, oidcRedirect)
 	require.NoError(t, err)
 	pageURL, err := url.Parse(page)
 	require.NoError(t, err)
@@ -102,12 +102,11 @@ func TestOIDCRedTeam_AccessTokenEndsAtTheGoverningPolicysSessionTimeout(t *testi
 		"the session passed its governing policy's absolute timeout; its access token (expires_in=%d) must end with it", tokens.ExpiresIn)
 }
 
-// Every request takes only a sign-in made for it, at or after the request
-// (ADR-0026 §5). A sign-in made before the request, however recent and
+// Every request takes only a sign-in made at or after it (ADR-0026 §5). A sign-in made before the request, however recent and
 // whatever the request asked, is a token of the project the human holds for
 // something else: a page that holds one, or anyone who took one, must not
 // answer a relying party's request with it.
-func TestOIDCRedTeam_EveryRequestTakesOnlyASignInMadeForIt(t *testing.T) {
+func TestOIDCRedTeam_EveryRequestTakesOnlyASignInMadeAtOrAfterIt(t *testing.T) {
 	const secondsBeforeTheRequest = 20
 	f := newOIDCFlow(t)
 	for name, mutate := range map[string]func(*service.OIDCAuthorizationRequest){
@@ -132,7 +131,7 @@ func TestOIDCRedTeam_ErrorDescriptionCarriesNoRequestText(t *testing.T) {
 	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
 	require.NoError(t, err)
 	refusal, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{
-		ResponseType: "code", Scope: "openid " + injected, State: "s",
+		ResponseType: "code", Scope: "openid " + injected, State: "s", ClientIP: oidcRequester,
 	}, oidcRedirect)
 	require.NoError(t, err)
 	target, err := url.Parse(refusal)

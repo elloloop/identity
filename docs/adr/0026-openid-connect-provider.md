@@ -4,8 +4,8 @@
 
 Accepted (2026-12-01), for v6.1.0. Off by default. Amended for v6.1.1:
 the sign-out confirmation is bound to its browser (9), a decision takes only
-a sign-in made for its request (5), pending requests are also bounded per
-requester (4), and end-session bounds what it echoes (9).
+a sign-in made at or after its request (5), pending requests are also
+bounded per requester (4), and end-session bounds what it echoes (9).
 
 It adds to ADR-0016, whose authorization
 server refuses `openid` and issues no ID token. That stays as it is: the
@@ -149,16 +149,30 @@ for the records that name it.
 3. An accepted request is stored server-side as a pending authorization
    that expires in ten minutes. A client has at most 10000 requests
    pending at once, and at most 32 of them from one requester: the
-   request's rate-limit subject, an IPv4 address or an IPv6 /64, kept as
-   its SHA-256 digest. Past either bound, the relying party is answered
-   `temporarily_unavailable`, so requests anyone can make cannot grow the
-   store without end, and a few addresses cannot fill the client's whole
-   bound and turn every human away. The browser goes to the hosted page
-   `/auth/oidc` with only the request's id. The browser routes also
-   enforce `GATEWAY_OIDC_PROVIDER_PER_IP`. Load spread over more than
-   about 300 requesters can still exhaust the client's shared bound until
-   pending authorizations expire; the per-requester share is small next to
-   it, and still leaves room for many humans behind one shared address.
+   request's rate-limit subject, an IPv4 address or an IPv6 /64. Past
+   either bound, the relying party is answered `temporarily_unavailable`,
+   so requests anyone can make cannot grow the store without end, and a
+   few addresses cannot fill the client's whole bound and turn every human
+   away. The browser goes to the hosted page `/auth/oidc` with only the
+   request's id. The browser routes also enforce
+   `GATEWAY_OIDC_PROVIDER_PER_IP`.
+   - The request records its requester as an unsalted SHA-256 digest, only
+     to count that bound. The digest protects nothing: the address space
+     is small enough to search, so a digest gives the address back. So it
+     is kept no longer than the bound needs it: a decision clears it, and
+     the sweep deletes an unanswered request, digest and all, once it
+     expires.
+   - The requester is the client address the server resolves, so the
+     bound means something only when `GATEWAY_TRUSTED_PROXIES` names the
+     proxies in front of the service, and no others. With a proxy missing
+     from it, every request through that proxy is one requester; with an
+     untrusted hop in it, a caller chooses its own address.
+   - Humans behind one carrier-grade NAT, or any one shared address, share
+     one requester's budget.
+   - A request whose address the server did not resolve is refused, never
+     charged to a budget every such request would share.
+   - Load spread over more than about 300 requesters can still exhaust
+     the client's shared bound until pending authorizations expire.
 4. Every refusal after the redirect is known, and every answer the human's
    decision produces, is a redirect the server builds. Each carries `state`
    and `iss` (RFC 9207), so a relying party talking to several providers
@@ -195,11 +209,10 @@ request:
 - They are a human, never a non-human identity or an anonymous account.
 - Their session is still held in the store, which requires
   `GATEWAY_REVOCATION_MODE=session`.
-- Their sign-in was made for this request: at or after the request was
-  made (`auth_time` is whole seconds, so the request's own second counts).
-  A token the human already held, however recent, is not the sign-in they
-  made to answer this application, and decides nothing; any page or holder
-  of such a token could otherwise answer the request for them.
+- Their sign-in was made at or after the request (`auth_time` is whole
+  seconds, so the request's own second counts). A token the human already
+  held from before the request, however recent, decides nothing; any page
+  or holder of such a token could otherwise answer the request for them.
 - Their sign-in is within the project's `oidc_provider.sign_in_max_age_seconds`
   (default 300) and the request's `max_age` when they decide.
 - No recovery hold binds the session.
@@ -332,7 +345,9 @@ lists, and a claim left out could be the one that withholds a role.
     page's response sets: `Secure`, `HttpOnly`, `SameSite=Strict`, path `/`,
     for the ticket's five minutes. The page never carries it. The POST must
     carry the cookie, and its digest must match the ticket's, compared in
-    constant time. A successful confirmation deletes the cookie.
+    constant time. A successful confirmation deletes the cookie. A second
+    confirmation page in the same browser replaces the cookie, so only the
+    page opened last confirms; the other answers 400.
   - The POST must say it came from this origin: its `Origin` must be this
     origin, or, from a browser that sends no `Origin`, its `Referer` must
     be on it. A POST that says neither, or says `Origin: null`, is refused

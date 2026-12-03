@@ -223,7 +223,7 @@ func TestOIDCProvider_SessionMustBeTheHumansLiveRecentOne(t *testing.T) {
 	}
 }
 
-// The sign-in made for a request must still be recent when the human
+// A sign-in made at or after a request must still be recent when the human
 // decides: within the project's window, shortened by max_age. The test moves
 // the service's clock instead of waiting.
 func TestOIDCProvider_MaxAgeAndPromptLoginShortenTheWindow(t *testing.T) {
@@ -565,7 +565,7 @@ func TestOIDCProvider_MaxAgeIsBounded(t *testing.T) {
 	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
 	require.NoError(t, err)
 	for _, maxAge := range []string{strconv.Itoa(year + 1), "9223372036854775807", "-1", "1e3"} {
-		page, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: "s", MaxAge: maxAge}, oidcRedirect)
+		page, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: "s", MaxAge: maxAge, ClientIP: oidcRequester}, oidcRedirect)
 		require.NoError(t, err)
 		target, err := url.Parse(page)
 		require.NoError(t, err)
@@ -579,7 +579,7 @@ func TestOIDCProvider_AnOversizedStateIsNotSentBack(t *testing.T) {
 	f := newOIDCFlow(t)
 	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
 	require.NoError(t, err)
-	page, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: strings.Repeat("s", 1025)}, oidcRedirect)
+	page, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: strings.Repeat("s", 1025), ClientIP: oidcRequester}, oidcRedirect)
 	require.ErrorIs(t, err, service.ErrInvalidArgument)
 	require.Empty(t, page)
 }
@@ -626,6 +626,17 @@ func TestOIDCProvider_PendingRequestsPerRequesterAreBounded(t *testing.T) {
 	target, err := url.Parse(page)
 	require.NoError(t, err)
 	require.Equal(t, oidcIssuer+service.OIDCSignInPagePath, target.Scheme+"://"+target.Host+target.Path, "another requester still signs in")
+}
+
+// A request whose address the server did not resolve is refused, never
+// charged to a requester budget that every such request would share.
+func TestOIDCProvider_ARequestWithNoAddressIsRefused(t *testing.T) {
+	f := newOIDCFlow(t)
+	client, err := f.provider.AuthorizationClient(f.ctx, f.client.ID, oidcRedirect)
+	require.NoError(t, err)
+	page, err := f.provider.StartAuthorization(f.ctx, client, service.OIDCAuthorizationRequest{ResponseType: "code", Scope: "openid", State: "s"}, oidcRedirect)
+	require.ErrorIs(t, err, service.ErrServiceUnavailable)
+	require.Empty(t, page)
 }
 
 func requireTemporarilyUnavailable(t *testing.T, f *oidcFlow, client *service.OIDCClient, request service.OIDCAuthorizationRequest) {

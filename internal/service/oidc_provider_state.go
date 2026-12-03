@@ -332,8 +332,10 @@ type OIDCAuthorization struct {
 	// ForceConsent is prompt=consent: consent given before does not count.
 	ForceConsent bool
 	// RequesterDigest is the SHA-256 digest of the RateLimitSubject the
-	// request came from, which OIDCPendingCaps.PerRequester bounds. The
-	// record holds the digest, not the address in the clear.
+	// request came from, which OIDCPendingCaps.PerRequester bounds. It is
+	// there only to count that bound: an unsalted digest of an address is
+	// easily reversed, so a decision clears it, and the sweep deletes an
+	// unanswered request, digest and all, once it expires.
 	RequesterDigest string
 	CreatedAtMs     int64
 	ExpiresAtMs     int64
@@ -417,7 +419,7 @@ func ApplyOIDCAuthorizationMutation(cur *OIDCAuthorization, m OIDCAuthorizationM
 			m.UserID == "" || m.SessionID == "" || m.AuthTimeSec <= 0 || !validSHA256Hex(m.CodeHash) || m.CodeExpiresAtMs <= m.AtMs {
 			return nil, ErrOIDCGrant
 		}
-		next.Status, next.DecidedAtMs = OIDCAuthorizationApproved, m.AtMs
+		next.Status, next.DecidedAtMs, next.RequesterDigest = OIDCAuthorizationApproved, m.AtMs, ""
 		next.UserID, next.SessionID, next.AuthTimeSec, next.AMR = m.UserID, m.SessionID, m.AuthTimeSec, cloneOIDCStrings(m.AMR)
 		next.CodeHash, next.CodeExpiresAtMs = m.CodeHash, m.CodeExpiresAtMs
 	case OIDCMutationDeny:
@@ -426,7 +428,7 @@ func ApplyOIDCAuthorizationMutation(cur *OIDCAuthorization, m OIDCAuthorizationM
 		if cur.Status != OIDCAuthorizationPending || cur.RevokedAtMs != 0 || m.AtMs >= cur.ExpiresAtMs {
 			return nil, ErrOIDCGrant
 		}
-		next.Status, next.DecidedAtMs = OIDCAuthorizationDenied, m.AtMs
+		next.Status, next.DecidedAtMs, next.RequesterDigest = OIDCAuthorizationDenied, m.AtMs, ""
 	case OIDCMutationRedeem:
 		if cur.Status != OIDCAuthorizationApproved || cur.CodeHash == "" || subtle.ConstantTimeCompare([]byte(cur.CodeHash), []byte(m.CodeHash)) != 1 {
 			return nil, ErrOIDCGrant

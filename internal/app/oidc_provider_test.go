@@ -916,11 +916,11 @@ func TestOIDCProvider_EndSessionRefusesOversizedEchoes(t *testing.T) {
 	}
 }
 
-// The hosted page's decision takes only a sign-in made for the request: an
-// access token the human already held from before it, however recent,
-// decides nothing, so no other page or holder of such a token can answer a
-// relying party's request for them.
-func TestOIDCProvider_ADecisionTakesOnlyASignInMadeForTheRequest(t *testing.T) {
+// The hosted page's decision takes only a sign-in made at or after the
+// request: an access token the human already held from before it, however
+// recent, decides nothing, so no other page or holder of such a token can
+// answer a relying party's request for them.
+func TestOIDCProvider_ADecisionTakesOnlyASignInMadeAtOrAfterTheRequest(t *testing.T) {
 	f := newOIDCFixture(t)
 	earlier := f.token
 	// auth_time is whole seconds and a sign-in in the request's own second
@@ -934,7 +934,7 @@ func TestOIDCProvider_ADecisionTakesOnlyASignInMadeForTheRequest(t *testing.T) {
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a sign-in from before the request approves nothing")
 	f.signInFor(t)
 	_, err = f.view(t, f.token, id)
-	require.NoError(t, err, "the sign-in made for the request")
+	require.NoError(t, err, "a sign-in made after the request")
 }
 
 func hiddenField(t *testing.T, body, name string) string {

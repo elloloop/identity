@@ -69,7 +69,9 @@ type OIDCAuthorizationRequest struct {
 	// is supported.
 	RequestObject bool
 	// ClientIP is the address the request came from, as the server resolved
-	// it. Its RateLimitSubject is the requester the pending bound charges.
+	// it. Its RateLimitSubject is the requester the pending bound charges; a
+	// request with none is refused, since it would charge a budget every such
+	// request shares.
 	ClientIP string
 }
 
@@ -414,6 +416,9 @@ func (s *OIDCProviderService) StartAuthorization(ctx context.Context, client *OI
 	if len(req.State) > maxOIDCStateBytes {
 		return "", fmt.Errorf("%w: state is too long", ErrInvalidArgument)
 	}
+	if req.ClientIP == "" {
+		return "", fmt.Errorf("%w: the request's address is unknown", ErrServiceUnavailable)
+	}
 	refuse := func(e *OIDCProtocolError) (string, error) {
 		s.auth.audit.Log(ctx, audit.EventOIDCAuthorizationRefused, audit.WithTarget(client.ID), audit.WithSuccess(false),
 			audit.WithDetails(map[string]any{"reason": e.Code, "client_id": client.ID}))
@@ -539,7 +544,7 @@ func OIDCAuthorizationResponse(redirectURI, issuer, state, code string, refusal 
 // admitHumanForOIDC holds the hosted page's caller to what an OpenID
 // Connect sign-in for authorization needs: a human (never a non-human
 // identity, never an anonymous account) whose session the store still
-// holds, signed in for this request (notBefore) and recently enough
+// holds, signed in at or after the request (notBefore) and recently enough
 // (signInMaxAge), bound by no recovery hold, and admitted to the project as
 // a sign-in would admit them now.
 func (s *OIDCProviderService) admitHumanForOIDC(ctx context.Context, human OIDCHuman, authorization *OIDCAuthorization) (*User, error) {
@@ -637,10 +642,9 @@ func (s *OIDCProviderService) signInMaxAge(ctx context.Context, authorization *O
 }
 
 // notBefore is the earliest sign-in a request accepts, in epoch seconds:
-// one made for this request, at or after it was made. A sign-in from before
-// the request, however recent, is not the one the human made to answer it,
-// so a token the human holds from anywhere else in the project decides
-// nothing. auth_time is whole seconds, so the request's own second counts;
+// one made at or after the request was. A sign-in from before the request,
+// however recent, decides nothing, so a token the human already held from
+// anywhere else in the project cannot answer it. auth_time is whole seconds, so the request's own second counts;
 // no replica clock skew is allowed for.
 func notBefore(authorization *OIDCAuthorization) int64 {
 	return authorization.CreatedAtMs / time.Second.Milliseconds()

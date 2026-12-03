@@ -395,6 +395,9 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			denied, err := store.MutateOIDCAuthorization(ctx, oidcAuthzID("authz-deny"), service.OIDCAuthorizationMutation{Operation: service.OIDCMutationDeny, AtMs: 2_000, ExpectedRevision: 1})
 			require.NoError(t, err)
 			require.Equal(t, service.OIDCAuthorizationDenied, denied.Status)
+			storedDenial, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-deny"))
+			require.NoError(t, err)
+			require.Empty(t, storedDenial.RequesterDigest, "a decided request keeps no requester: the digest is there only to count the pending bound")
 
 			require.NoError(t, store.CreateOIDCAuthorization(ctx, oidcAuthorizationRecord(oidcAuthzID("authz-late"), "oidc_a"), service.DefaultOIDCPendingCaps()))
 			late := approveOIDC("code-late", 1)
@@ -471,6 +474,7 @@ func RunOIDCProviderConformance(t *testing.T, driver Driver) {
 			live, err := store.GetOIDCAuthorization(ctx, oidcAuthzID("authz-live"))
 			require.NoError(t, err)
 			require.NotNil(t, live, "an access token still in date keeps its record")
+			require.Empty(t, live.RequesterDigest, "an approved request keeps no requester")
 		})
 
 		// A sweep whose limit is smaller than what has expired takes what
