@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/jwt"
 )
@@ -26,22 +27,6 @@ var (
 	// ErrNonHumanIdentityRotatedRecently refuses a second rotation within
 	// NonHumanIdentityRotationInterval. Mapped to CodeFailedPrecondition.
 	ErrNonHumanIdentityRotatedRecently = errors.New("rotated_recently: the identity rotated a key less than a day ago")
-)
-
-// Why an assertion was refused, as the audit log records it, beside the
-// store's refusals (NonHumanIdentityRefusal).
-const (
-	nonHumanIdentityRefusedMalformed       = "malformed"
-	nonHumanIdentityRefusedInvalid         = "assertion_invalid"
-	nonHumanIdentityRefusedNetwork         = "network_not_allowed"
-	nonHumanIdentityRefusedSessionClaim    = "session_claim"
-	nonHumanIdentityRefusedTenant          = "tenant_not_member"
-	nonHumanIdentityRefusedTenantChanging  = "tenant_concurrent_change"
-	nonHumanIdentityRefusedNotActive       = "identity_not_active"
-	nonHumanIdentityRefusedKeyNotLive      = "key_not_live"
-	nonHumanIdentityRefusedSessionEnded    = "session_ended"
-	nonHumanIdentityRefusedRateLimited     = "rate_limited"
-	nonHumanIdentityRefusedNewKeyMalformed = "new_key_invalid"
 )
 
 // NonHumanIdentityLimiter bounds how often one identity signs in, renews or
@@ -104,18 +89,18 @@ func (s *AuthService) chargeNonHumanIdentity(ctx context.Context, op audit.Event
 	if s.allowNonHumanIdentity(ctx, a.identity.ID) {
 		return nil
 	}
-	_ = s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedRateLimited, ip, userAgent)
+	_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.RateLimited, ip, userAgent)
 	return ErrNonHumanIdentityRateLimited
 }
 
 // refuseAssertion records a refused assertion, with the identity it named
 // when there was one, and returns the one refusal the caller is told.
-func (s *AuthService) refuseAssertion(ctx context.Context, step audit.EventType, identityID, reason, ip, userAgent string) error {
+func (s *AuthService) refuseAssertion(ctx context.Context, step audit.EventType, identityID string, reason refusal.Reason, ip, userAgent string) error {
 	s.audit.Log(ctx, audit.EventNonHumanIdentitySignInRefused,
 		audit.WithActor(identityID), audit.WithTarget(identityID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"reason": reason, "operation": string(step)}))
-	return ErrNonHumanIdentityAssertionRefused
+		audit.WithDetails(map[string]any{"reason": string(reason), "operation": string(step)}))
+	return s.refuse(ctx, reason, ErrNonHumanIdentityAssertionRefused, refusal.UserID(identityID))
 }
 
 // verifyAssertion runs every check of an assertion of type typ that the
@@ -134,41 +119,41 @@ func (s *AuthService) verifyAssertion(ctx context.Context, op audit.EventType, c
 	store := s.repo(ctx)
 	unverified, err := jwt.ReadNonHumanIdentityAssertion(compact)
 	if err != nil {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, "", nonHumanIdentityRefusedMalformed, ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, "", refusal.Malformed, ip, userAgent)
 	}
 	key, err := store.GetNonHumanIdentityKey(ctx, unverified.KeyID)
 	if err != nil {
 		return acceptedAssertion{}, fmt.Errorf("read key: %w", err)
 	}
 	if key == nil || key.IdentityID != unverified.Subject {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, "", string(NonHumanIdentityRefusedKeyUnknown), ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, "", refusal.Reason(NonHumanIdentityRefusedKeyUnknown), ip, userAgent)
 	}
 	alg := nonHumanIdentityKeyAlgorithms[key.Algorithm]
 	audience := jwt.NonHumanIdentityAudience(s.cfg.JWTIssuer, s.projectID(ctx))
 	claims, err := jwt.VerifyNonHumanIdentityAssertion(compact, typ, audience, key.PublicKey, alg)
 	if err != nil {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, nonHumanIdentityRefusedInvalid, ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, refusal.AssertionInvalid, ip, userAgent)
 	}
 	nowMs := s.nowMs()
 	if !key.WorksAt(nowMs) {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedKeyStopped), ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, refusal.Reason(NonHumanIdentityRefusedKeyStopped), ip, userAgent)
 	}
 	if !useOf(claims, key).Within(nowMs) {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedOutsideWindow), ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, refusal.Reason(NonHumanIdentityRefusedOutsideWindow), ip, userAgent)
 	}
 	identity, err := store.GetUser(ctx, key.IdentityID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return acceptedAssertion{}, fmt.Errorf("read identity: %w", err)
 	}
 	if !identity.IsNonHumanIdentity() {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, string(NonHumanIdentityRefusedKeyUnknown), ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, key.IdentityID, refusal.Reason(NonHumanIdentityRefusedKeyUnknown), ip, userAgent)
 	}
 	states, err := store.GetNonHumanIdentityStates(ctx, []string{identity.ID})
 	if err != nil {
 		return acceptedAssertion{}, fmt.Errorf("read identity state: %w", err)
 	}
 	if !networkAllows(states[identity.ID].AllowedNetworks, ip) {
-		return acceptedAssertion{}, s.refuseAssertion(ctx, op, identity.ID, nonHumanIdentityRefusedNetwork, ip, userAgent)
+		return acceptedAssertion{}, s.refuseAssertion(ctx, op, identity.ID, refusal.NetworkNotAllowed, ip, userAgent)
 	}
 	return acceptedAssertion{claims: claims, key: key, identity: identity, store: store}, nil
 }
@@ -205,7 +190,7 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 		return nil, err
 	}
 	if a.claims.SessionID != "" {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedSessionClaim, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.SessionClaim, ip, userAgent)
 	}
 	if a.claims.Tenant != "" {
 		member, err := s.nonHumanIdentityInTenant(ctx, a.identity, a.claims.Tenant)
@@ -213,15 +198,15 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 			return nil, err
 		}
 		if !member {
-			return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+			return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.TenantNotMember, ip, userAgent)
 		}
 	}
-	refusal, err := a.store.UseNonHumanIdentityAssertion(ctx, a.use())
+	refused, err := a.store.UseNonHumanIdentityAssertion(ctx, a.use())
 	if err != nil {
 		return nil, fmt.Errorf("use assertion: %w", err)
 	}
-	if refusal != NonHumanIdentityAccepted {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+	if refused != NonHumanIdentityAccepted {
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 	}
 	if err := s.chargeNonHumanIdentity(ctx, op, a, ip, userAgent); err != nil {
 		return nil, err
@@ -235,16 +220,16 @@ func (s *AuthService) SignInNonHumanIdentity(ctx context.Context, compact, ip, u
 		IPAddress: ip, UserAgent: truncate(userAgent, maxStoredUserAgentBytes),
 	}, limits)
 	if errors.Is(err, ErrNonHumanIdentityTenantRefused) {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.TenantNotMember, ip, userAgent)
 	}
 	if errors.Is(err, ErrNonHumanIdentityTenantChanging) {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenantChanging, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.TenantConcurrentChange, ip, userAgent)
 	}
 	if errors.Is(err, ErrNonHumanIdentityNotActive) {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedNotActive, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.IdentityNotActive, ip, userAgent)
 	}
 	if errors.Is(err, ErrNonHumanIdentityKeyNotLive) {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedKeyNotLive, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.KeyNotLive, ip, userAgent)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open session: %w", err)
@@ -269,14 +254,14 @@ func (s *AuthService) RenewNonHumanIdentitySession(ctx context.Context, compact,
 		return nil, err
 	}
 	if a.claims.SessionID == "" {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedSessionClaim, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.SessionClaim, ip, userAgent)
 	}
-	refusal, err := a.store.UseNonHumanIdentityAssertion(ctx, a.use())
+	refused, err := a.store.UseNonHumanIdentityAssertion(ctx, a.use())
 	if err != nil {
 		return nil, fmt.Errorf("use assertion: %w", err)
 	}
-	if refusal != NonHumanIdentityAccepted {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+	if refused != NonHumanIdentityAccepted {
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 	}
 	if err := s.chargeNonHumanIdentity(ctx, op, a, ip, userAgent); err != nil {
 		return nil, err
@@ -286,7 +271,7 @@ func (s *AuthService) RenewNonHumanIdentitySession(ctx context.Context, compact,
 		return nil, fmt.Errorf("renew session: %w", err)
 	}
 	if session == nil {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedSessionEnded, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.SessionEnded, ip, userAgent)
 	}
 	// A session in a tenant lasts only while the identity is an active
 	// member of it: a suspension or removal since the sign-in ends it here,
@@ -300,7 +285,7 @@ func (s *AuthService) RenewNonHumanIdentitySession(ctx context.Context, compact,
 			if _, err := a.store.RevokeNonHumanIdentitySessions(ctx, a.identity.ID, session.SID); err != nil {
 				return nil, fmt.Errorf("end session: %w", err)
 			}
-			return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedTenant, ip, userAgent)
+			return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.TenantNotMember, ip, userAgent)
 		}
 	}
 	token, err := s.nonHumanIdentityToken(ctx, a.identity, session)
@@ -327,19 +312,19 @@ func (s *AuthService) RotateNonHumanIdentityKey(ctx context.Context, compact, ip
 	}
 	cfg := nonHumanIdentitiesConfig(ProjectScopeFromContext(ctx))
 	if !cfg.selfRotation() {
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, "self_rotation_off", ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.SelfRotationOff, ip, userAgent)
 		return nil, ErrNonHumanIdentitySelfRotationOff
 	}
 	algorithm, ok := storedKeyAlgorithm(a.claims.NewKey.Algorithm)
 	if !ok {
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedNewKeyMalformed, ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.NewKeyInvalid, ip, userAgent)
 	}
 	name, err := validateNonHumanIdentityKey(a.claims.NewKey.Name, algorithm, a.claims.NewKey.PublicKey)
 	if err != nil {
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedNewKeyMalformed, ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.NewKeyInvalid, ip, userAgent)
 		return nil, err
 	}
-	rotated, refusal, err := a.store.RotateNonHumanIdentityKey(ctx, NonHumanIdentityKeyRotation{
+	rotated, refused, err := a.store.RotateNonHumanIdentityKey(ctx, NonHumanIdentityKeyRotation{
 		Use: a.use(),
 		Next: &NonHumanIdentityKey{
 			ID: randomToken(nonHumanIdentityKeyIDBytes), IdentityID: a.identity.ID, Name: name,
@@ -352,22 +337,22 @@ func (s *AuthService) RotateNonHumanIdentityKey(ctx context.Context, compact, ip
 	if err != nil {
 		return nil, fmt.Errorf("rotate key: %w", err)
 	}
-	switch refusal {
+	switch refused {
 	case NonHumanIdentityAccepted:
 	case NonHumanIdentityRefusedRotatedRecently:
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 		return nil, ErrNonHumanIdentityRotatedRecently
 	case NonHumanIdentityRefusedKeyLimit:
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 		return nil, ErrNonHumanIdentityKeyLimit
 	case NonHumanIdentityRefusedKeyExists:
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 		return nil, fmt.Errorf("%w: the project already holds that public key", ErrAlreadyExists)
 	case NonHumanIdentityRefusedRateLimited:
-		_ = s.refuseAssertion(ctx, op, a.identity.ID, nonHumanIdentityRefusedRateLimited, ip, userAgent)
+		_ = s.refuseAssertion(ctx, op, a.identity.ID, refusal.RateLimited, ip, userAgent)
 		return nil, ErrNonHumanIdentityRateLimited
 	default:
-		return nil, s.refuseAssertion(ctx, op, a.identity.ID, string(refusal), ip, userAgent)
+		return nil, s.refuseAssertion(ctx, op, a.identity.ID, refusal.Reason(refused), ip, userAgent)
 	}
 	s.audit.Log(ctx, op, audit.WithActor(a.identity.ID), audit.WithTarget(a.identity.ID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(true),

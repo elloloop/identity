@@ -3,6 +3,9 @@ package middleware
 import (
 	"net/http"
 
+	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -18,12 +21,17 @@ import (
 // is a pass-through: an unauthenticated request carries no token project,
 // and a deployment with no control plane resolves no project scope — so the
 // guard never interferes with those paths.
-func NewProjectScopeGuard() func(http.Handler) http.Handler {
+func NewProjectScopeGuard(logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			scope := service.ProjectScopeFromContext(r.Context())
 			tokenProject := r.Header.Get(AuthenticatedProjectHeader)
 			if scope != nil && scope.ProjectID != "" && tokenProject != "" && scope.ProjectID != tokenProject {
+				refusal.Log(r.Context(), logger, refusal.MsgAuth, refusal.TokenProjectMismatch,
+					refusal.Path(r.URL.Path), refusal.ProjectID(scope.ProjectID), refusal.TokenProjectID(tokenProject),
+					refusal.TenantID(r.Header.Get(AuthenticatedTenantHeader)),
+					refusal.UserID(r.Header.Get(AuthenticatedUserIDHeader)),
+					refusal.SessionID(r.Header.Get(AuthenticatedSessionIDHeader)))
 				writeConnectError(w, http.StatusForbidden, "permission_denied",
 					"access token was issued for a different project")
 				return

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/jwt"
 )
 
@@ -78,7 +79,7 @@ func TestNonHumanIdentitySignIn_FreshAssertionsPastTheLimitAreRefused(t *testing
 	over := f.assertion(t, k, jwt.NonHumanIdentityAssertionType, nil)
 	_, err := f.signInWith(over)
 	require.ErrorIs(t, err, ErrNonHumanIdentityRateLimited)
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedRateLimited))
+	assert.Equal(t, 1, f.refusals(string(refusal.RateLimited)))
 	sessions, err := f.repo.ListNonHumanIdentitySessions(f.ctx, f.identity.ID)
 	require.NoError(t, err)
 	assert.Len(t, sessions, 3, "past the limit no session opens")
@@ -130,7 +131,7 @@ func TestNonHumanIdentityRotation_ChargedOnlyWhenItWouldBeAccepted(t *testing.T)
 	f.limiter.max = 0
 	_, err := f.svc.RotateNonHumanIdentityKey(f.ctx, rotation, "", "")
 	require.ErrorIs(t, err, ErrNonHumanIdentityRateLimited)
-	assert.Equal(t, 1, f.refusals(nonHumanIdentityRefusedRateLimited))
+	assert.Equal(t, 1, f.refusals(string(refusal.RateLimited)))
 	keys, err := f.repo.ListNonHumanIdentityKeys(f.ctx, f.identity.ID)
 	require.NoError(t, err)
 	assert.Len(t, keys, 1, "a rotation refused at the limit adds no key")

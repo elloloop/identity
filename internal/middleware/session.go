@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
@@ -512,7 +513,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 				if token := extractBearerToken(r); token != "" {
 					claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 					if errors.Is(err, errTokenTenantLookup) {
-						writeTokenRefusal(w, err)
+						refuseToken(w, r, tenants.Logger, claims, err)
 						return
 					}
 					if err == nil {
@@ -539,13 +540,12 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 			}
 			token := extractBearerToken(r)
 			if token == "" {
-				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `{"code":"unauthenticated","message":"Missing Authorization header"}`, http.StatusUnauthorized)
+				refuseMissingBearer(w, r, tenants.Logger)
 				return
 			}
 			claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
 			if err != nil {
-				writeTokenRefusal(w, err)
+				refuseToken(w, r, tenants.Logger, claims, err)
 				return
 			}
 			// A purpose token never authenticates a request:
@@ -554,11 +554,13 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 			if claims.SID != "" {
 				state, lookupErr := cache.Lookup(r.Context(), claims.SID)
 				if lookupErr != nil {
+					logRefused(r, tenants.Logger, refusal.SessionUnavailable, claims)
 					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `{"code":"unavailable","message":"Session lookup failed"}`, http.StatusServiceUnavailable)
 					return
 				}
 				if state != SessionStateActive {
+					logRefused(r, tenants.Logger, refusal.SessionRevoked, claims)
 					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `{"code":"unauthenticated","message":"Session revoked"}`, http.StatusUnauthorized)
 					return

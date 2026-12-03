@@ -5,7 +5,10 @@ import (
 	"net/http"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
@@ -146,21 +149,27 @@ func withVerifiedCaller(r *http.Request, claims *jwtpkg.Claims) *http.Request {
 	return r.WithContext(WithVerifiedCaller(r.Context(), VerifiedCaller{Kind: claims.Kind, Role: claims.Role}))
 }
 
-// NonHumanIdentityGate refuses, with 403 and an audit record, a request
+// NonHumanIdentityGate refuses, with 403, a request
 // whose verified token is a non-human identity's on a call it may not make
 // (NonHumanIdentityMayCall), before the handler reads anything of it. It
 // reads the caller only from the context the auth middleware sets, never
 // from a header. A call that needs a token and reaches the gate without a
 // verified caller is refused: the auth middleware did not run before it.
-func NonHumanIdentityGate(refusals NonHumanIdentityRefusals) func(http.Handler) http.Handler {
+// Each refusal is logged (refusal.MsgAuth), and one of a non-human identity's
+// is also audited through refusals.
+func NonHumanIdentityGate(refusals NonHumanIdentityRefusals, logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			caller, verified := VerifiedCallerFrom(r.Context())
 			switch {
 			case !verified && !isAuthExempt(r.URL.Path):
+				logRefused(r, logger, refusal.CallerUnverified, nil)
 				refuseCall(w)
 				return
 			case verified && !CallerMayCall(caller.Kind, caller.Role, r.URL.Path):
+				refusal.Log(r.Context(), logger, refusal.MsgAuth, refusal.CallNotAllowed,
+					refusal.Path(r.URL.Path), requestProjectField(r, nil), refusal.UserID(r.Header.Get(AuthenticatedUserIDHeader)),
+					refusal.TenantID(r.Header.Get(AuthenticatedTenantHeader)), refusal.SessionID(r.Header.Get(AuthenticatedSessionIDHeader)))
 				if refusals != nil {
 					refusals.RecordRefusedNonHumanIdentityCall(r.Context(), r.Header.Get(AuthenticatedUserIDHeader), r.URL.Path, r.Header.Get(ClientIPHeader), r.UserAgent())
 				}

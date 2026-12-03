@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
 )
@@ -159,7 +160,7 @@ func (s *AuthService) refuseNonHumanIdentitySignIn(ctx context.Context, user *Us
 	s.audit.Log(ctx, audit.EventNonHumanIdentityInteractiveSignInRefused,
 		audit.WithActor(user.ID), audit.WithTarget(user.ID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false))
-	return ErrNonHumanIdentitySignIn
+	return s.refuse(ctx, refusal.NonHumanIdentitySignIn, ErrNonHumanIdentitySignIn, refusal.UserID(user.ID))
 }
 
 // normalizeNonHumanIdentityProfile trims and validates a non-human identity's
