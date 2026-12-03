@@ -1,0 +1,2 @@
+{{define "legal"}}{{if or .TermsURL .PrivacyURL}}
+  <p style="font-size: 12px; color: #888; line-height: 1.5;">{{if .TermsURL}}<a href="{{.TermsURL}}" style="color: #888;">Terms of service</a>{{end}}{{if and .TermsURL .PrivacyURL}} &middot; {{end}}{{if .PrivacyURL}}<a href="{{.PrivacyURL}}" style="color: #888;">Privacy policy</a>{{end}}</p>{{end}}{{end}}

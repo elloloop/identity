@@ -29,8 +29,11 @@ import { Code } from "astro-expressive-code/components";
       codes cannot be hashed or verified.
     </li>
     <li>
-      <code>GATEWAY_TOTP_ISSUER</code> — string shown next to the account
-      in user authenticator apps.
+      <code>GATEWAY_TOTP_ISSUER</code> — the host default for the string
+      shown next to the account in authenticator apps. A project uses it only
+      if it chose <code>branding.source: host_default</code>; otherwise it
+      shows its own <code>branding.totp_issuer</code>, then its product name,
+      then <code>Identity</code>.
     </li>
     <li>
       <code>GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS</code> (default 300) —

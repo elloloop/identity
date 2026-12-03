@@ -1,0 +1,4 @@
+{{define "legal"}}{{if or .TermsURL .PrivacyURL}}
+{{if .TermsURL}}Terms of service: {{.TermsURL}}
+{{end}}{{if .PrivacyURL}}Privacy policy: {{.PrivacyURL}}
+{{end}}{{end}}{{end}}

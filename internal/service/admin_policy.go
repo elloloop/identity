@@ -332,6 +332,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		if err := checkNewHostKeys(current, next); err != nil {
 			return "", err
 		}
+		if err := checkNewEmailFromDomains(ctx, s.projects, projectID, current, next); err != nil {
+			return "", err
+		}
 		return next, nil
 	}
 	// A whole-blob replace still routes through the optimistic-concurrency helper

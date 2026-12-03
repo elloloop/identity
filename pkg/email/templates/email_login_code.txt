@@ -10,3 +10,4 @@ If you didn't request this, you can safely ignore this email.
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}
+{{template "legal" .}}

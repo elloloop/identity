@@ -269,10 +269,16 @@ type fakeProjectSettings struct {
 	config  map[string]string
 	version map[string]int64
 	writes  int
+	// domains is each project's auth domains.
+	domains map[string][]*AdminProjectAuthDomain
+}
+
+func (f *fakeProjectSettings) ListAuthDomains(_ context.Context, projectID string) ([]*AdminProjectAuthDomain, error) {
+	return f.domains[projectID], nil
 }
 
 func newFakeProjectSettings() *fakeProjectSettings {
-	return &fakeProjectSettings{config: map[string]string{}, version: map[string]int64{}}
+	return &fakeProjectSettings{config: map[string]string{}, version: map[string]int64{}, domains: map[string][]*AdminProjectAuthDomain{}}
 }
 
 func (f *fakeProjectSettings) GetProjectConfig(_ context.Context, projectID string) (string, int64, error) {
@@ -638,7 +644,10 @@ func TestProjectConsole_SettingsFollowOwnerEditableSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}
-	if want := map[string]any{"access": map[string]any{"mode": "open"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+	if want := map[string]any{
+		"access":   map[string]any{"mode": "open"},
+		"branding": map[string]any{"product_name": "Acme"},
+	}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
 		t.Fatalf("default list: settings = %s, want %v", settings, want)
 	}
 	if !reflect.DeepEqual(editable, defaultOwnerEditableSettings) {

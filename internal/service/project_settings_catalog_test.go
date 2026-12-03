@@ -494,7 +494,7 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 			continue
 		}
 		checked++
-		atLimit := strings.Repeat("a", int(s.MaxLength))
+		atLimit := valueOfLength(s, int(s.MaxLength))
 		if _, err := ParseProjectConfig(inContext(t, s, atLimit)); err != nil {
 			t.Errorf("%s: %d bytes refused: %v", s.Path, s.MaxLength, err)
 		}
@@ -505,6 +505,16 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no setting has a length bound")
 	}
+}
+
+// valueOfLength is a value of exactly n bytes that has the shape setting s
+// requires: a URL is padded in its path, any other string is all "a".
+func valueOfLength(s ProjectSetting, n int) string {
+	if s.Format != SettingFormatHTTPSURL {
+		return strings.Repeat("a", n)
+	}
+	const prefix = "https://example.com/"
+	return prefix + strings.Repeat("a", n-len(prefix))
 }
 
 // formatSamples is, for each format, a value that has the shape and one that
@@ -625,6 +635,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
+		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 

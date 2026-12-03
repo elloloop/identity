@@ -167,9 +167,11 @@ type ProjectMemberStore interface {
 }
 
 // ProjectSettingsStore is the part of the control-plane project store the
-// console reads and writes a project's config through. See
-// ControlPlaneProjectStore for the contract of both methods.
+// console reads and writes a project's config through, and the auth domains
+// an email_from is checked against. See ControlPlaneProjectStore for the
+// contract of its methods.
 type ProjectSettingsStore interface {
+	AuthDomainLister
 	GetProjectConfig(ctx context.Context, projectID string) (configJSON string, version int64, err error)
 	UpdateProjectConfig(ctx context.Context, projectID string, expectedVersion int64, configJSON string) (stored string, version int64, err error)
 }
@@ -551,6 +553,9 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		return "", 0, err
 	}
 	if err := checkNewHostKeys(current, next); err != nil {
+		return "", 0, err
+	}
+	if err := checkNewEmailFromDomains(ctx, s.settings, project.ID, current, next); err != nil {
 		return "", 0, err
 	}
 	if len(changed) == 0 {

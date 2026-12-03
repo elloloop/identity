@@ -325,6 +325,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Authentication",
 	},
 	{
+		Name:        "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.BrandingOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's branding defaults above, and the server's , for their project in the console (branding.source \"host_default\").",
+		Category:    "Other",
+	},
+	{
 		Name:        "GATEWAY_CONNECT_PORT",
 		Value:       func(c *Config) any { return c.ConnectPort },
 		Type:        SettingTypeInteger,
@@ -2070,7 +2078,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TOTPIssuer },
 		Type:        SettingTypeString,
 		Default:     "Identity",
-		Description: "is the issuer name shown in users' authenticator apps.",
+		Description: "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
 		Category:    "TOTP / 2FA",
 	},
 	{
@@ -2190,6 +2198,7 @@ const (
 	EnvAuditRetentionDays                                = "GATEWAY_AUDIT_RETENTION_DAYS"
 	EnvAuthAllowLocal                                    = "GATEWAY_AUTH_ALLOW_LOCAL"
 	EnvAuthRequireVerifiedEmail                          = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
+	EnvBrandingOwnersMayChooseHostDefault                = "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvConnectPort                                       = "GATEWAY_CONNECT_PORT"
 	EnvConsoleEnabled                                    = "GATEWAY_CONSOLE_ENABLED"
 	EnvCookieDomain                                      = "GATEWAY_COOKIE_DOMAIN"

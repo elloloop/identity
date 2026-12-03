@@ -77,11 +77,12 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 		EmailBrandProductName: "Global Product",
 	}
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		Branding: ProjectBrandingConfig{EmailFrom: "p@example.com"},
+		Branding: ProjectBrandingConfig{Source: IntegrationSourceHostDefault, EmailFrom: "p@example.com"},
 	})
 	b := resolveBranding(ctx, cfg, "")
 
-	// EmailFrom is per-project; ProductName falls back to the global default.
+	// EmailFrom is per-project; ProductName falls back to the host's default
+	// because the project chose it.
 	assert.Equal(t, "p@example.com", b.from)
 	assert.Equal(t, "Global Product", b.productName)
 }
@@ -91,6 +92,7 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 func kidsProductScope() context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
 		Branding: ProjectBrandingConfig{
+			Source:        IntegrationSourceHostDefault,
 			ProductName:   "Acme",
 			EmailFrom:     "no-reply@acme.example.com",
 			EmailFromName: "Acme",
