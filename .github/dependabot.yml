@@ -15,6 +15,15 @@ updates:
     commit-message:
       prefix: deps
       include: scope
+    ignore:
+      # chromedp v0.17+ makes Action and Poll generic and drops selector
+      # options such as ByID, so tests/browsere2e does not compile against
+      # it until the suite is ported to the generic API. cdproto is held with
+      # it because each chromedp release requires a matching cdproto.
+      - dependency-name: "github.com/chromedp/chromedp"
+        versions: [">= 0.17.0"]
+      - dependency-name: "github.com/chromedp/cdproto"
+        versions: [">= 0.0.1"]
     groups:
       go-deps:
         patterns:
