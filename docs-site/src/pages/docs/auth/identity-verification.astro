@@ -58,9 +58,10 @@ import { Code } from "astro-expressive-code/components";
     <code>idv.required</code> decides), <code>host_default</code> or
     <code>none</code>. <code>GATEWAY_IDV_REQUIRED</code> is only the host's
     default: it applies to a project whose source is
-    <code>host_default</code>, and to the default project unless its own
-    <code>idv</code> settings say otherwise (always the case on a deployment
-    with no control plane). The operator assigns the host default; a
+    <code>host_default</code>, and to the host's own projects (the default,
+    developer and staff projects) unless their own <code>idv</code> settings
+    say otherwise (always the case on a deployment with no control
+    plane). The operator assigns the host default; a
     project's owners may choose it themselves only when the server sets
     <code>GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>, and may
     edit the <code>idv</code> section at all only when the host lists it in

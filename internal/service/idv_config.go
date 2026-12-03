@@ -1,6 +1,10 @@
 package service
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/elloloop/identity/internal/config"
+)
 
 // ProjectIDVConfig is a project's identity-verification policy: whether its
 // people must have an approved identity verification before they are given a
@@ -52,15 +56,15 @@ func (c ProjectIDVConfig) requirementUnset() bool {
 	return !c.Required
 }
 
-// requires reports whether the project's people must pass identity
-// verification, given the host's default and whether the project is the
-// default project (sourceForProject).
-func (c ProjectIDVConfig) requires(hostDefault, defaultProject bool) bool {
-	switch sourceForProject(c.RequiredSource, defaultProject, c.requirementUnset()) {
+// requires reports whether the people of project projectID, whose policy is
+// c, must pass identity verification on a server configured by cfg
+// (sourceForProject).
+func (c ProjectIDVConfig) requires(cfg *config.Config, projectID string) bool {
+	switch sourceForProject(cfg, projectID, c.RequiredSource, c.requirementUnset()) {
 	case IntegrationSourceNone:
 		return false
 	case IntegrationSourceHostDefault:
-		return hostDefault
+		return cfg != nil && cfg.IDVRequired
 	default:
 		return c.Required
 	}

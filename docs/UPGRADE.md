@@ -16,10 +16,18 @@ requirement never reaches another project's users.
   source other than `project` is refused as a setting that would not be in
   force.
 - `GATEWAY_IDV_REQUIRED` is now only the host default. It applies to a
-  project whose `idv.required_source` is `host_default`, and to the default
-  project unless its own `idv` settings say otherwise, even with an empty
-  stored config. On a deployment without a control plane, where the default
-  project is the only one, nothing changes.
+  project whose `idv.required_source` is `host_default`, and to the host's
+  own projects (the default, developer and staff projects) unless their own
+  `idv` settings say otherwise, even with an empty stored config. On a
+  deployment without a control plane, where the default project is the only
+  one, nothing changes.
+- The host's own projects also send phone codes from the server's WhatsApp
+  sender when they list the `message` channel and have no
+  `phone.whatsapp.source`, the same rule (`sourceForProject`) every setting
+  with a source follows. A stored source, `none` included, always wins. In
+  those projects an owner who clears a chosen source is choosing the host's
+  default, which the matching `_OWNERS_MAY_CHOOSE_HOST_DEFAULT` setting
+  governs.
 - `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) decides
   whether a project's owners may choose `host_default` in the console. The
   `idv` section is not among the sections owners edit by default; the host
@@ -44,11 +52,11 @@ the server's requirement. A deployment with `GATEWAY_IDV_REQUIRED` unset or
 
 After the upgrade:
 
-- A new project, other than the default project, starts with no requirement,
+- A new project, other than the host's own, starts with no requirement,
   as with `required_source: none`, until its own settings or the operator say
   otherwise.
-- Turning `GATEWAY_IDV_REQUIRED` on later, or off, changes only the default
-  project (unless its own `idv` settings say otherwise) and the projects whose
+- Turning `GATEWAY_IDV_REQUIRED` on later, or off, changes only the host's own
+  projects (unless their own `idv` settings say otherwise) and the projects whose
   `idv.required_source` is `host_default`. The adoption step does not run
   again. With the flag on, the server logs `idv_required_is_a_host_default`
   at boot to say so.

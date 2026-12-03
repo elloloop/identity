@@ -70,10 +70,10 @@ type integrationSourceSetting struct {
 var integrationSourceSettings = []integrationSourceSetting{
 	{
 		Path:                       "phone.whatsapp.source",
-		Source:                     func(c ProjectConfig) string { return c.Phone.WhatsApp.source() },
+		Source:                     func(c ProjectConfig) string { return c.Phone.WhatsApp.Source },
 		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.TemplateMessageOwnersMayChooseHostDefault },
 		Setting:                    config.EnvTemplatemsgOwnersMayChooseHostDefault,
-		InUse:                      func(c ProjectConfig) bool { return slices.Contains(c.Phone.Channels, PhoneChannelMessage) },
+		InUse:                      func(c ProjectConfig) bool { return c.Phone.usesMessageChannel() },
 		HostHasDefault:             func(h HostDefaults) bool { return h.TemplateMessages },
 		AdoptionStep:               adoptionStepName,
 	},
@@ -91,36 +91,56 @@ var integrationSourceSettings = []integrationSourceSetting{
 	},
 }
 
-// sourceForProject is the source a project's setting resolves to: the one it
-// stored, except that the default project takes host_default for a setting it
-// uses and never chose a source for. The server's environment configured the
-// default project before projects had settings of their own, so where its
-// stored config says nothing, an empty config included, the host's defaults
-// are its own. Every other project shares nothing unless its source says so.
-func sourceForProject(stored string, defaultProject, inUse bool) string {
-	if stored == "" && defaultProject && inUse {
+// sourceForProject is the source a project's setting resolves to, and the one
+// place that decides it. A source the project stored, none, project or
+// host_default, always wins. A project of the host's own (hostsOwnProject)
+// takes host_default for a setting it uses and never chose a source for: the
+// server's environment configures it, so where its stored config says
+// nothing, an empty config included, the host's defaults are its own. Every
+// other project gets its empty source back, which each setting reads as its
+// own default, and shares nothing with the host unless its source says so.
+// cfg is the server's configuration; nil names no project as the host's.
+func sourceForProject(cfg *config.Config, projectID, stored string, inUse bool) string {
+	if stored == "" && inUse && hostsOwnProject(cfg, projectID) {
 		return IntegrationSourceHostDefault
 	}
 	return stored
 }
 
-// resolvedSource is the source the setting resolves to in a project whose
-// config is c (sourceForProject).
-func (s integrationSourceSetting) resolvedSource(c ProjectConfig, defaultProject bool) string {
-	return sourceForProject(s.Source(c), defaultProject, s.InUse(c))
+// hostsOwnProject reports whether projectID is one of the projects the
+// server's environment names, and so the host's own: the default project
+// (GATEWAY_DEFAULT_PROJECT_ID), the developer project, whose accounts are the
+// console's (GATEWAY_DEVELOPER_PROJECT_ID), and the staff project
+// (GATEWAY_STAFF_PROJECT_ID). A request with no project of its own is the
+// default project's, whatever its id, so that comparison is made as it
+// stands; the developer and staff projects exist only where they are named.
+func hostsOwnProject(cfg *config.Config, projectID string) bool {
+	if cfg == nil {
+		return false
+	}
+	if projectID == cfg.DefaultProjectID {
+		return true
+	}
+	return projectID != "" && (projectID == cfg.DeveloperProjectID || projectID == cfg.StaffProjectID)
+}
+
+// resolvedSource is the source the setting resolves to in project projectID,
+// whose config is c (sourceForProject).
+func (s integrationSourceSetting) resolvedSource(c ProjectConfig, cfg *config.Config, projectID string) string {
+	return sourceForProject(cfg, projectID, s.Source(c), s.InUse(c))
 }
 
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to
 // host_default for an integration whose host has not let owners choose it. A
 // project already on the host default keeps it through unrelated edits. It
-// compares the sources the project resolves to (sourceForProject), so in the
-// default project, where an unset source is the host's default, clearing a
-// source the project chose is moving it to host_default too.
+// compares the sources project projectID resolves to (sourceForProject), so in
+// a project of the host's own, where an unset source is the host's default,
+// clearing a source the project chose is moving it to host_default too.
 // cfg is the server's configuration; nil permits nothing.
-func refuseUnpermittedHostDefaults(current, next ProjectConfig, defaultProject bool, cfg *config.Config) error {
+func refuseUnpermittedHostDefaults(projectID string, current, next ProjectConfig, cfg *config.Config) error {
 	for _, setting := range integrationSourceSettings {
-		if setting.resolvedSource(next, defaultProject) != IntegrationSourceHostDefault ||
-			setting.resolvedSource(current, defaultProject) == IntegrationSourceHostDefault {
+		if setting.resolvedSource(next, cfg, projectID) != IntegrationSourceHostDefault ||
+			setting.resolvedSource(current, cfg, projectID) == IntegrationSourceHostDefault {
 			continue
 		}
 		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {

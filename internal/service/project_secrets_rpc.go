@@ -161,6 +161,5 @@ func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(projectID, current
 	if err != nil {
 		return err
 	}
-	defaultProject := s.serverConfig != nil && projectID == s.serverConfig.DefaultProjectID
-	return refuseUnpermittedHostDefaults(before, after, defaultProject, s.serverConfig)
+	return refuseUnpermittedHostDefaults(projectID, before, after, s.serverConfig)
 }

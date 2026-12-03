@@ -21,7 +21,7 @@ const hostDefaultAdoptionTimeout = 5 * time.Minute
 
 // warnHostIDVRequirement tells an operator who sets GATEWAY_IDV_REQUIRED
 // that it no longer holds every project to identity verification: it reaches
-// the default project and the projects whose idv.required_source is
+// the host's own projects and the projects whose idv.required_source is
 // host_default, and a project created later starts with no requirement.
 func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 	if cfg == nil || !cfg.IDVRequired {
@@ -29,7 +29,7 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 	}
 	logger.Warn("idv_required_is_a_host_default",
 		zap.String("setting", config.EnvIdvRequired),
-		zap.String("applies_to", "the default project and projects whose idv.required_source is host_default"),
+		zap.String("applies_to", "the default, developer and staff projects, and projects whose idv.required_source is host_default"),
 		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
 }
 

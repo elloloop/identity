@@ -442,7 +442,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",
 		},
 		"idv.required_source": {
-			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the default project with idv.required unset, which takes host_default. No other project is held to the server's requirement unless this says host_default.",
+			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. No other project is held to the server's requirement unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
 		},
@@ -814,7 +814,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
 		"phone.whatsapp.source": {
-			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. A project never uses the server's sender unless this says host_default.",
+			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
 		},

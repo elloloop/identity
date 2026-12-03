@@ -311,13 +311,13 @@ func TestHostDefault_OnlyTheOperatorAssignsItUnlessTheHostLetsOwners(t *testing.
 	allowed := &config.Config{TemplateMessageOwnersMayChooseHostDefault: true}
 	denied := &config.Config{}
 
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, false, denied), ErrPermissionDenied)
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(project, hostDefault, false, denied), ErrPermissionDenied)
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, false, nil), ErrPermissionDenied)
-	require.NoError(t, refuseUnpermittedHostDefaults(none, hostDefault, false, allowed))
-	require.NoError(t, refuseUnpermittedHostDefaults(hostDefault, hostDefault, false, denied), "a project already on it keeps it through other edits")
-	require.NoError(t, refuseUnpermittedHostDefaults(hostDefault, project, false, denied))
-	require.NoError(t, refuseUnpermittedHostDefaults(none, project, false, denied))
+	require.ErrorIs(t, refuseUnpermittedHostDefaults("acme", none, hostDefault, denied), ErrPermissionDenied)
+	require.ErrorIs(t, refuseUnpermittedHostDefaults("acme", project, hostDefault, denied), ErrPermissionDenied)
+	require.ErrorIs(t, refuseUnpermittedHostDefaults("acme", none, hostDefault, nil), ErrPermissionDenied)
+	require.NoError(t, refuseUnpermittedHostDefaults("acme", none, hostDefault, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults("acme", hostDefault, hostDefault, denied), "a project already on it keeps it through other edits")
+	require.NoError(t, refuseUnpermittedHostDefaults("acme", hostDefault, project, denied))
+	require.NoError(t, refuseUnpermittedHostDefaults("acme", none, project, denied))
 }
 
 // ── The console's calls ──────────────────────────────────────────────────

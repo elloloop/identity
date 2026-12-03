@@ -54,9 +54,9 @@ func (s *AuthService) requiresDateOfBirth(ctx context.Context) bool {
 // project's stored policy (activeProjectPolicyContext), so the answer is the
 // project's own however the request was routed; the server's
 // GATEWAY_IDV_REQUIRED counts only where the project takes the host's
-// default, which the default project does unless its settings say otherwise
-// (sourceForProject); a deployment with no control plane has that project
-// alone.
+// default, which the host's own projects do unless their settings say
+// otherwise (sourceForProject); a deployment with no control plane has the
+// default project alone.
 func (s *AuthService) requiresIdentityVerification(ctx context.Context) (bool, error) {
 	ctx, err := s.activeProjectPolicyContext(ctx)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *AuthService) requiresIdentityVerification(ctx context.Context) (bool, e
 	if scope := ProjectScopeFromContext(ctx); scope != nil {
 		policy = scope.IDV
 	}
-	return policy.requires(s.cfg.IDVRequired, s.projectID(ctx) == s.cfg.DefaultProjectID), nil
+	return policy.requires(s.cfg, s.projectID(ctx)), nil
 }
 
 func (s *AuthService) requireAgeGateForDOB(ctx context.Context) error {

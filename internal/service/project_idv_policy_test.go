@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -14,11 +15,49 @@ import (
 )
 
 // The projects of the per-project identity-verification tests: acme, whose
-// policy each case sets, and globex, which sets none.
+// policy each case sets, and globex, which sets none; and the host's own
+// projects of the sourceForProject tests.
 const (
 	idvPolicyProject      = "acme"
 	idvPolicyOtherProject = "globex"
+	hostProject           = "host-default"
+	hostDeveloperProject  = "host-developers"
+	hostStaffProject      = "host-staff"
 )
+
+// TestSourceForProject is the one rule for whether a project takes the host's
+// defaults: a stored source always wins; an empty one becomes host_default
+// only in a project of the host's own (default, developer, staff) that uses
+// the setting; any other project gets its empty source back.
+func TestSourceForProject(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{DefaultProjectID: hostProject, DeveloperProjectID: hostDeveloperProject, StaffProjectID: hostStaffProject}
+	stored := []string{"", IntegrationSourceNone, IntegrationSourceProject, IntegrationSourceHostDefault}
+	for _, project := range []struct {
+		kind, id string
+		cfg      *config.Config
+		hostsOwn bool
+	}{
+		{kind: "default", id: hostProject, cfg: cfg, hostsOwn: true},
+		{kind: "developer", id: hostDeveloperProject, cfg: cfg, hostsOwn: true},
+		{kind: "staff", id: hostStaffProject, cfg: cfg, hostsOwn: true},
+		{kind: "customer", id: idvPolicyProject, cfg: cfg},
+		{kind: "unscoped, with no default project id", id: "", cfg: &config.Config{}, hostsOwn: true},
+		{kind: "empty id where the host's are named", id: "", cfg: cfg},
+		{kind: "no server config", id: hostProject},
+	} {
+		for _, source := range stored {
+			for _, inUse := range []bool{true, false} {
+				want := source
+				if source == "" && inUse && project.hostsOwn {
+					want = IntegrationSourceHostDefault
+				}
+				name := fmt.Sprintf("%s project, stored %q, in use %t", project.kind, source, inUse)
+				assert.Equal(t, want, sourceForProject(project.cfg, project.id, source, inUse), name)
+			}
+		}
+	}
+}
 
 func TestProjectIDVConfig_Validate(t *testing.T) {
 	for _, tc := range []struct {
@@ -67,7 +106,12 @@ func TestProjectIDVConfig_Requires(t *testing.T) {
 		{name: "the default project chose none", config: ProjectIDVConfig{RequiredSource: IntegrationSourceNone}, hostDefault: true, defaultProject: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, tc.config.requires(tc.hostDefault, tc.defaultProject))
+			cfg := &config.Config{DefaultProjectID: hostProject, IDVRequired: tc.hostDefault}
+			projectID := idvPolicyProject
+			if tc.defaultProject {
+				projectID = hostProject
+			}
+			require.Equal(t, tc.want, tc.config.requires(cfg, projectID))
 		})
 	}
 }
@@ -198,15 +242,17 @@ func TestRefuseUnpermittedHostDefaults_ComparesTheResolvedSource(t *testing.T) {
 	chose := ProjectConfig{IDV: ProjectIDVConfig{RequiredSource: IntegrationSourceNone}}
 	unset := ProjectConfig{}
 	own := ProjectConfig{IDV: ProjectIDVConfig{Required: true}}
-	denied := &config.Config{}
-	allowed := &config.Config{IDVOwnersMayChooseHostDefault: true}
+	denied := &config.Config{DefaultProjectID: hostProject, DeveloperProjectID: hostDeveloperProject, StaffProjectID: hostStaffProject}
+	allowed := &config.Config{DefaultProjectID: hostProject, IDVOwnersMayChooseHostDefault: true}
 
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(chose, unset, true, denied), ErrPermissionDenied, "clearing to the host's default")
-	require.NoError(t, refuseUnpermittedHostDefaults(chose, unset, true, allowed))
-	require.NoError(t, refuseUnpermittedHostDefaults(chose, unset, false, denied), "elsewhere unset is the project's own value")
-	require.NoError(t, refuseUnpermittedHostDefaults(unset, unset, true, denied), "already on the host's default")
-	require.NoError(t, refuseUnpermittedHostDefaults(chose, own, true, denied), "its own requirement is not the host's")
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(own, unset, true, denied), ErrPermissionDenied, "dropping its own requirement for the host's")
+	for _, hosts := range []string{hostProject, hostDeveloperProject, hostStaffProject} {
+		require.ErrorIs(t, refuseUnpermittedHostDefaults(hosts, chose, unset, denied), ErrPermissionDenied, "clearing to the host's default in %s", hosts)
+	}
+	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, chose, unset, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(idvPolicyProject, chose, unset, denied), "elsewhere unset is the project's own value")
+	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, unset, unset, denied), "already on the host's default")
+	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, chose, own, denied), "its own requirement is not the host's")
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(hostProject, own, unset, denied), ErrPermissionDenied, "dropping its own requirement for the host's")
 }
 
 func TestAdoptHostDefaults_IDVRequirement(t *testing.T) {

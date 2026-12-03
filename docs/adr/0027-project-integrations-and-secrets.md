@@ -104,17 +104,20 @@ an empty source reads it: `project`, which with `idv.required` unset requires
 nothing. Either way a project shares nothing with the host unless its source
 says `host_default`.
 
-### The default project
+### The host's own projects
 
-The server's environment configured the default project before projects had
-settings of their own. So in the default project, and only there, a source
-setting the project uses and never chose a source for resolves to
-`host_default`, whatever its stored config holds, an empty one included. One
-function (`sourceForProject`) decides this, and the identity-verification
-requirement resolves its source through it, without depending on the
-upgrade's adoption having run. The WhatsApp sender does not resolve its source
-through it yet: there an unset source is `none` in the default project too,
-unless the adoption recorded `host_default`.
+The server's environment names three projects of the host's own: the default
+project (`GATEWAY_DEFAULT_PROJECT_ID`), the developer project, whose accounts
+are the console's (`GATEWAY_DEVELOPER_PROJECT_ID`), and the staff project
+(`GATEWAY_STAFF_PROJECT_ID`). In those, and only there, a source setting the
+project uses and never chose a source for resolves to `host_default`,
+whatever its stored config holds, an empty one included. A stored source,
+`none`, `project` or `host_default`, always wins. One function,
+`sourceForProject`, decides this for every setting with a source: the
+WhatsApp sender, the identity-verification requirement, and every setting
+added after them. It does not depend on the upgrade's adoption having run,
+and an owner who clears a chosen source in one of those projects is choosing
+the host's default, which the host's permission governs.
 
 ### Upgrading
 

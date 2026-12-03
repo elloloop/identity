@@ -829,7 +829,8 @@ type Config struct {
 	// IDVRequired is the host's default for whether a project's people need
 	// an approved identity verification before they get a session. It applies
 	// to a project whose idv.required_source is host_default, and to the
-	// default project unless its own idv settings say otherwise; every other
+	// host's own projects (default, developer, staff) unless their own idv
+	// settings say otherwise; every other
 	// project's own idv settings decide, so one project's requirement never
 	// reaches another's users.
 	IDVRequired bool
