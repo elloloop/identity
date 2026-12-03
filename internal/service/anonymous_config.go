@@ -20,9 +20,8 @@ type ProjectAnonymousConfig struct {
 // states are meaningful. It exists so ProjectConfig.Validate has a uniform
 // call for every block.
 //
-// There is deliberately NO per-project retention override. Retention is
-// deployment-wide (GATEWAY_ANONYMOUS_RETENTION_DAYS) because the sweeper
-// runs against the boot repo pinned to the default project — a per-project
-// window would be config an operator could set and the server would ignore.
-// See ADR-0013's "Not shipped" list.
+// How long anonymous users are kept is not set here but in the retention
+// section (retention.anonymous_days), within the range the host allows
+// (GATEWAY_ANONYMOUS_RETENTION_DAYS and its _MIN and _MAX). The sweeper
+// reaps each project under its own window.
 func (a ProjectAnonymousConfig) validate() error { return nil }

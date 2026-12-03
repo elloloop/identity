@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -222,19 +223,19 @@ func TestExportMyData_AuditLimitConfig(t *testing.T) {
 		t.Fatalf("CreateUser: %v", err)
 	}
 
-	// Non-positive → clamps to the safe default (exportAuditLimit branch).
-	clamped := newExportProfileService(repo, newFakeDB()).WithExportMaxAuditEvents(0)
-	if clamped.exportAuditLimit() != DefaultExportMaxAuditEvents {
-		t.Fatalf("clamp: got %d, want %d", clamped.exportAuditLimit(), DefaultExportMaxAuditEvents)
+	// No host value → the compiled default (exportAuditLimit branch).
+	clamped := newExportProfileService(repo, newFakeDB())
+	if clamped.exportAuditLimit(ctx) != config.DefaultExportMaxAuditEvents {
+		t.Fatalf("clamp: got %d, want %d", clamped.exportAuditLimit(ctx), config.DefaultExportMaxAuditEvents)
 	}
 	if _, err := clamped.ExportMyData(ctx, id); err != nil {
 		t.Fatalf("export (clamped limit): %v", err)
 	}
 
 	// Positive → honoured verbatim.
-	wired := newExportProfileService(repo, newFakeDB()).WithExportMaxAuditEvents(5)
-	if wired.exportAuditLimit() != 5 {
-		t.Fatalf("wired limit: got %d, want 5", wired.exportAuditLimit())
+	wired := newExportProfileService(repo, newFakeDB()).WithHostBounds(NewHostBounds(&config.Config{ExportMaxAuditEvents: 5}))
+	if wired.exportAuditLimit(ctx) != 5 {
+		t.Fatalf("wired limit: got %d, want 5", wired.exportAuditLimit(ctx))
 	}
 	if _, err := wired.ExportMyData(ctx, id); err != nil {
 		t.Fatalf("export (wired limit): %v", err)

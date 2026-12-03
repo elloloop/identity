@@ -1111,7 +1111,119 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       fields: [
         {
           key: 'self_service', kind: KIND.toggle, label: 'Let people create their own organization',
-          help: "A signed-in person can create an organization (tenant) they own. Off by default. People can always see and select the organizations they already belong to, however those were made. How many one account may create is the server operator's setting.",
+          help: "A signed-in person can create an organization (tenant) they own. Off by default. People can always see and select the organizations they already belong to, however those were made. How many one account may create is set below, within what the server operator allows.",
+        },
+        {
+          key: 'max_per_user', kind: KIND.number, host: true, max: 1000, label: 'Organizations one person may create per period',
+          help: "Never more than the server operator allows.",
+        },
+        {
+          key: 'window_seconds', kind: KIND.number, host: true, max: 2592000, seconds: true, label: 'Period for that limit',
+          help: "How long the count runs before it starts again. Never shorter than the server operator sets.",
+        },
+      ],
+    },
+    rate_limits: {
+      title: 'Request limits',
+      summary: 'How many requests one client address may make to each sign-in and account page of this project. Each project is counted on its own, so another project being flooded never uses up yours. You can only tighten what the server operator set.',
+      fields: [
+        {
+          key: 'login_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Sign-in attempts per address',
+          help: "Sign-in, passkeys, second-factor checks and merging accounts.",
+        },
+        {
+          key: 'signup_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Sign-ups per address',
+          help: "Creating accounts, anonymous sign-in, and creating organizations or projects.",
+        },
+        {
+          key: 'reset_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Password reset requests per address',
+          help: "Requests for a password reset email.",
+        },
+        {
+          key: 'verify_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Verification requests per address',
+          help: "Email verification requests and invitation lookups.",
+        },
+        {
+          key: 'passwordless_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Emailed sign-in codes per address',
+          help: "Sign-in codes and links by email, and recovery email codes.",
+        },
+        {
+          key: 'phone_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Phone codes per address',
+          help: "Phone verification codes.",
+        },
+        {
+          key: 'assurance_per_ip', kind: KIND.number, host: true, max: 100000, label: 'App attestation requests per address',
+          help: "Challenges and tokens that prove an app is genuine.",
+        },
+        {
+          key: 'idv_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Identity checks per address',
+          help: "Identity verification sessions.",
+        },
+        {
+          key: 'invitation_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Invitations per address',
+          help: "Sending invitations to join an organization.",
+        },
+        {
+          key: 'username_taken_per_ip', kind: KIND.number, host: true, max: 100000, label: 'Times a username may be reported taken per address',
+          help: "Counts the answers that say a username is already in use.",
+        },
+      ],
+    },
+    invitations: {
+      title: 'Invitations',
+      summary: 'Limits on the invitations to join an organization that this project sends. They protect the mail the server sends for you, so you can only be stricter than the server operator.',
+      fields: [
+        {
+          key: 'max_per_tenant', kind: KIND.number, host: true, max: 100000, label: 'Invitations one organization may send',
+          help: "Per period.",
+        },
+        {
+          key: 'max_per_inviter', kind: KIND.number, host: true, max: 100000, label: 'Invitations one person may send',
+          help: "Across all their organizations, per period.",
+        },
+        {
+          key: 'max_per_recipient', kind: KIND.number, host: true, max: 1000, label: 'Invitations to one address',
+          help: "From one organization, per period.",
+        },
+        {
+          key: 'window_seconds', kind: KIND.number, host: true, max: 2592000, seconds: true, label: 'Period for those limits',
+          help: "Never shorter than the server operator sets.",
+        },
+        {
+          key: 'resend_cooldown_seconds', kind: KIND.number, host: true, max: 86400, seconds: true, label: 'Wait before inviting the same address again',
+          help: "Never shorter than the server operator sets.",
+        },
+      ],
+    },
+    managed_help: {
+      title: 'Help requests',
+      summary: 'Limits on the notices sent to organization owners when someone asks for help with an account the organization manages. You can only be stricter than the server operator.',
+      fields: [
+        {
+          key: 'max_per_tenant', kind: KIND.number, host: true, max: 1000, label: 'Notices one organization is sent per day',
+          help: "Counted for the owners and admins of the organization together.",
+        },
+        {
+          key: 'max_per_source', kind: KIND.number, host: true, max: 1000, label: 'Notices one address may cause per day',
+          help: "For one organization.",
+        },
+      ],
+    },
+    retention: {
+      title: 'Retention',
+      summary: 'How long this project keeps what it holds about its people. The server operator sets the range each value must lie in.',
+      fields: [
+        {
+          key: 'account_deletion_grace_days', kind: KIND.number, host: true, max: 36500, label: 'Days before a deleted account is erased',
+          help: "After a person asks to delete their account it can be restored for this long, then it is erased.",
+        },
+        {
+          key: 'anonymous_days', kind: KIND.number, host: true, max: 10000, label: 'Days an anonymous user is kept',
+          help: "Counted from its last activity. It must be longer than a sign-in lasts.",
+        },
+        {
+          key: 'export_max_audit_events', kind: KIND.number, host: true, max: 100000, label: 'Audit events in a data export',
+          help: "The most activity records one data export includes.",
         },
       ],
     },
@@ -1186,7 +1298,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
-    { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants'] },
+    { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
+    { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
     { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser.', sections: ['cors'] },
   ]);
@@ -1477,15 +1590,22 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     };
   }
 
+  const HOST_VALUE = 'server value';
+
   function buildNumber(field, access) {
     const id = uid('field');
     const amount = (count) => (field.seconds ? count + ' seconds (' + spokenSeconds(count) + ')' : String(count));
-    const help = field.help + ' Leave it empty for the default of ' + amount(field.fallback) + '. At most ' + amount(field.max) + '.';
+    // A field the host bounds has no default the page can state: leaving it
+    // empty uses the server operator's value, and the server refuses a value
+    // outside the range the operator allows.
+    const help = field.host
+      ? field.help + ' Leave it empty to use the value the server operator set. The server refuses a value outside the range the operator allows.'
+      : field.help + ' Leave it empty for the default of ' + amount(field.fallback) + '. At most ' + amount(field.max) + '.';
     const hint = h('span', { class: 'input-hint', id: id + '-hint' });
     const problem = problemLine(id);
     const input = h('input', {
       class: 'input input-number', id, type: 'number', inputmode: 'numeric', min: 0, max: field.max, step: 1,
-      placeholder: field.fallback,
+      placeholder: field.host ? HOST_VALUE : field.fallback,
       'aria-describedby': describedBy(id + '-help', id + '-hint', id + '-problem'),
       input: () => {
         const text = input.value.trim();
@@ -1502,7 +1622,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
     function describe() {
       const count = access.value();
-      if (count === 0) hint.textContent = 'Default: ' + amount(field.fallback);
+      if (count === 0) hint.textContent = field.host ? 'The server operator\'s value' : 'Default: ' + amount(field.fallback);
       else hint.textContent = field.seconds ? spokenSeconds(count) : '';
     }
 

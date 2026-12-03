@@ -115,6 +115,24 @@ type ProjectConfig struct {
 	// ProjectTenantsConfig.
 	Tenants ProjectTenantsConfig `json:"tenants"`
 
+	// RateLimits holds the project's own per-address limit on each
+	// customer-facing surface, counted per project, within the host's
+	// ceiling. See ProjectRateLimitsConfig.
+	RateLimits ProjectRateLimitsConfig `json:"rate_limits"`
+
+	// Invitations holds the project's own caps on the tenant invitations it
+	// sends, within the host's ceiling. See ProjectInvitationsConfig.
+	Invitations ProjectInvitationsConfig `json:"invitations"`
+
+	// ManagedHelp holds the project's own caps on the help-request notices
+	// its managed accounts cause, within the host's ceiling. See
+	// ProjectManagedHelpConfig.
+	ManagedHelp ProjectManagedHelpConfig `json:"managed_help"`
+
+	// Retention holds how long the project keeps what it holds about its
+	// people, within the host's range. See ProjectRetentionConfig.
+	Retention ProjectRetentionConfig `json:"retention"`
+
 	// RecoveryEmails holds the project's policy for the additional addresses
 	// an account may prove and keep. Default OFF. A control-plane project
 	// only: the env-configured default project has no config_json and keeps
@@ -459,6 +477,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.OIDCProvider.validate(); err != nil {
+		return err
+	}
+	if err := c.validateLimits(); err != nil {
 		return err
 	}
 	return c.Console.validate()

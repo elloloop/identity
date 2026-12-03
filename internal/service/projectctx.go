@@ -116,6 +116,15 @@ type ProjectScope struct {
 	// that configures none.
 	Tenants ProjectTenantsConfig
 
+	// RateLimits, Invitations, ManagedHelp and Retention are the project's
+	// own choices within the host's ceilings, parsed from config_json. Zero
+	// for a project that chooses none and for the env default project: the
+	// host's values apply (HostBounds).
+	RateLimits  ProjectRateLimitsConfig
+	Invitations ProjectInvitationsConfig
+	ManagedHelp ProjectManagedHelpConfig
+	Retention   ProjectRetentionConfig
+
 	// RecoveryEmails is the project's recovery-email policy, parsed from
 	// config_json. Zero (disabled) for a project that configures none and
 	// for the env default project.
@@ -142,6 +151,16 @@ type ProjectScope struct {
 	// browser page served on one project's host can be made to send another
 	// project's key, so what must stay on a project's own host refuses it.
 	ResolvedByCredential bool
+}
+
+// RateLimitPerIP is the per-address limit the project chose for surface, 0
+// when it chose none or the request carries no project. It is only the
+// project's choice: the host's limit it is held under is the limiter's own.
+func (s *ProjectScope) RateLimitPerIP(surface RateLimitSurface) int {
+	if s == nil {
+		return 0
+	}
+	return s.RateLimits.perIP(surface)
 }
 
 type projectScopeCtxKey struct{}
@@ -204,6 +223,10 @@ type ResolvedProject struct {
 	Jurisdictions      ProjectJurisdictionsConfig
 	Accounts           ProjectAccountsConfig
 	Tenants            ProjectTenantsConfig
+	RateLimits         ProjectRateLimitsConfig
+	Invitations        ProjectInvitationsConfig
+	ManagedHelp        ProjectManagedHelpConfig
+	Retention          ProjectRetentionConfig
 	RecoveryEmails     ProjectRecoveryEmailsConfig
 	Phone              ProjectPhoneConfig
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
@@ -229,6 +252,10 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		Jurisdictions:      rp.Jurisdictions,
 		Accounts:           rp.Accounts,
 		Tenants:            rp.Tenants,
+		RateLimits:         rp.RateLimits,
+		Invitations:        rp.Invitations,
+		ManagedHelp:        rp.ManagedHelp,
+		Retention:          rp.Retention,
 		Guardian:           rp.Guardian,
 		AgeGate:            rp.AgeGate,
 		EmailDelivery:      rp.EmailDelivery,

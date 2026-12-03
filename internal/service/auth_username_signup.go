@@ -83,8 +83,8 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	}
 	// Reserve one "taken" answer before anything can reveal whether the name
 	// exists; every outcome below that reveals nothing gives it back.
-	prober := RateLimitSubject(ipAddr)
-	if !s.usernameProbes.reserve(prober, s.nowMs()) {
+	prober := usernameProbeKey(s.projectID(ctx), ipAddr)
+	if !s.usernameProbes.reserveWithin(prober, ProjectScopeFromContext(ctx).RateLimitPerIP(RateLimitSurfaceUsernameTaken), s.nowMs()) {
 		s.logger.Info("username_signup_probe_budget_spent",
 			zap.String("project_id", s.projectID(ctx)), zap.String("client_ip", ipAddr))
 		return nil, ErrSignupThrottled
@@ -192,4 +192,10 @@ func usernameSelfSignupRefusal(scope *ProjectScope) error {
 		return ErrAccessNotAllowed
 	}
 	return nil
+}
+
+// usernameProbeKey is the budget a "username taken" answer is charged to: the
+// caller within its project, so one project's probing never spends another's.
+func usernameProbeKey(projectID, ipAddr string) string {
+	return projectID + "\x00" + RateLimitSubject(ipAddr)
 }

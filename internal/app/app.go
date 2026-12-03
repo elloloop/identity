@@ -265,6 +265,9 @@ type Built struct {
 	RateLimits      []middleware.PathLimit
 	TrustedProxies  []*net.IPNet
 	ProjectResolver service.ProjectResolver
+	// DefaultProjectID is the project a request that names none is pinned to,
+	// so the native gRPC bridge charges such a call to the budget HTTP does.
+	DefaultProjectID string
 
 	repairEmails func(ctx context.Context, apply bool) (*service.EmailRepairReport, error)
 	drainEvents  func(ctx context.Context) (int, error)
@@ -706,7 +709,7 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			PathPrefix: path, Tag: "guardian_manage", Limiter: guardianLimiter,
 		})
 	}
-	return limits
+	return finishRateLimits(cfg, limits)
 }
 
 // loadAllowedOrigins parses the process-wide CORS allowlist and logs what it
@@ -963,9 +966,9 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.SweeperGraceSeconds,
 		deps.Config.AuditRetentionDays,
 		deps.Config.AssuranceDeviceRetentionDays,
-		deps.Config.AnonymousRetentionDays,
 		logger,
 	)
+	configureAnonymousRetentionSweep(sweep, deps)
 	configureNonHumanIdentityDelegationSweep(sweep, deps)
 	configureOIDCProviderSweep(sweep, deps)
 	configureNonHumanIdentitySweep(sweep, deps, authSvc)
@@ -984,8 +987,7 @@ func New(deps Deps) (*Built, error) {
 	profileSvc := service.NewProfileService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, logger).
 		WithMinorDataMinimizer(minorData).
 		WithLoginGovernance(deps.LoginGovernance).
-		WithAccountDeletionGraceDays(deps.Config.AccountDeletionGraceDays).
-		WithExportMaxAuditEvents(deps.Config.ExportMaxAuditEvents).
+		WithHostBounds(service.NewHostBounds(deps.Config)).
 		WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps))
 
 	var idvSvc *service.IdentityVerificationService
@@ -1168,10 +1170,12 @@ func New(deps Deps) (*Built, error) {
 		RateLimits:      rateLimits,
 		TrustedProxies:  trustedProxies,
 		ProjectResolver: projectResolver,
-		startWork:       startWork,
-		stopWork:        stopWork,
-		repairEmails:    emailRepair(deps, adminSvc),
-		drainEvents:     drainEvents,
+
+		DefaultProjectID: deps.Config.DefaultProjectID,
+		startWork:        startWork,
+		stopWork:         stopWork,
+		repairEmails:     emailRepair(deps, adminSvc),
+		drainEvents:      drainEvents,
 	}, nil
 }
 

@@ -237,11 +237,11 @@ func TestPathLimit_Counts(t *testing.T) {
 func TestPathLimit_Allow(t *testing.T) {
 	pl := PathLimit{Tag: "t", Limiter: NewFixedWindowLimiter(time.Minute, 1, 0)}
 	now := time.Now()
-	assert.True(t, pl.Allow("1.2.3.4", now))
-	assert.False(t, pl.Allow("1.2.3.4", now), "second call from the same IP is over quota")
-	assert.True(t, pl.Allow("5.6.7.8", now), "another IP has its own count")
-	assert.True(t, pl.Allow("", now), "an unattributable request is admitted")
-	assert.True(t, PathLimit{Tag: "t"}.Allow("1.2.3.4", now), "no limiter admits")
+	assert.True(t, pl.Allow(nil, "1.2.3.4", now))
+	assert.False(t, pl.Allow(nil, "1.2.3.4", now), "second call from the same IP is over quota")
+	assert.True(t, pl.Allow(nil, "5.6.7.8", now), "another IP has its own count")
+	assert.True(t, pl.Allow(nil, "", now), "an unattributable request is admitted")
+	assert.True(t, PathLimit{Tag: "t"}.Allow(nil, "1.2.3.4", now), "no limiter admits")
 }
 
 // An IPv6 caller is budgeted by its /64, which one subscriber is routinely
@@ -250,12 +250,12 @@ func TestPathLimit_Allow(t *testing.T) {
 func TestPathLimit_AllowGroupsIPv6ByPrefix(t *testing.T) {
 	pl := PathLimit{Tag: "t", Limiter: NewFixedWindowLimiter(time.Minute, 1, 0)}
 	now := time.Now()
-	assert.True(t, pl.Allow("2001:db8:1:2::1", now))
-	assert.False(t, pl.Allow("2001:db8:1:2::2", now), "the same /64")
-	assert.False(t, pl.Allow("2001:db8:1:2:ffff:ffff:ffff:ffff", now), "the same /64")
-	assert.True(t, pl.Allow("2001:db8:1:3::1", now), "another /64")
-	assert.True(t, pl.Allow("192.0.2.1", now))
-	assert.False(t, pl.Allow("::ffff:192.0.2.1", now), "a mapped address is its IPv4 address")
+	assert.True(t, pl.Allow(nil, "2001:db8:1:2::1", now))
+	assert.False(t, pl.Allow(nil, "2001:db8:1:2::2", now), "the same /64")
+	assert.False(t, pl.Allow(nil, "2001:db8:1:2:ffff:ffff:ffff:ffff", now), "the same /64")
+	assert.True(t, pl.Allow(nil, "2001:db8:1:3::1", now), "another /64")
+	assert.True(t, pl.Allow(nil, "192.0.2.1", now))
+	assert.False(t, pl.Allow(nil, "::ffff:192.0.2.1", now), "a mapped address is its IPv4 address")
 }
 
 // The key is tag|ip, so two limits sharing one limiter under different tags
@@ -263,9 +263,9 @@ func TestPathLimit_AllowGroupsIPv6ByPrefix(t *testing.T) {
 func TestPathLimit_AllowKeysByTag(t *testing.T) {
 	shared := NewFixedWindowLimiter(time.Minute, 1, 0)
 	now := time.Now()
-	assert.True(t, PathLimit{Tag: "a", Limiter: shared}.Allow("1.2.3.4", now))
-	assert.True(t, PathLimit{Tag: "b", Limiter: shared}.Allow("1.2.3.4", now))
-	assert.False(t, PathLimit{Tag: "a", Limiter: shared}.Allow("1.2.3.4", now))
+	assert.True(t, PathLimit{Tag: "a", Limiter: shared}.Allow(nil, "1.2.3.4", now))
+	assert.True(t, PathLimit{Tag: "b", Limiter: shared}.Allow(nil, "1.2.3.4", now))
+	assert.False(t, PathLimit{Tag: "a", Limiter: shared}.Allow(nil, "1.2.3.4", now))
 }
 
 func TestPathLimit_RetryAfterSecondsWithoutLimiter(t *testing.T) {

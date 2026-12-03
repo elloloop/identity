@@ -357,6 +357,101 @@ Go API: `MembershipService.CreateTenantInvitation` takes `note` after
 `role`; `TenantInvitation.Note` and `TenantInvitationView.Note` hold it.
 Pass `""` for none.
 
+## Next — v6.2.0: per-project limits, caps and retention (migration `0090_add_project_limits_settings`, schema 90; SQLite `0044`; additive; `GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN`/`_MAX`, `GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN`/`_MAX`, `GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN`/`_MAX`, `GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR`; `rate_limits`, `invitations`, `managed_help` and `retention` sections and two keys in `tenants` in `config_json`; **behaviour changes: rate-limit buckets are counted per project, and the anonymous retention sweep now covers every project**; `middleware.PathLimit.Allow`, `middleware.RateLimiter`, `ProfileService` and `app.Built` change shape (Go API))
+
+Each project now has budgets, caps and a retention window of its own, and the
+host's settings are the **ceilings** it tunes within.
+
+### What changes
+
+- **Rate limits are counted per project.** A limit's bucket was keyed by the
+  client address alone, so one project being flooded spent the budget of every
+  other project the same address called. It is now keyed by project and
+  address (and the "username taken" answers by project and address too).
+- **One address is also held across all projects together.** Every limit that
+  is on keeps a host-wide bucket for the address beside the per-project one, at
+  `GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR` times the limit (default 4), so an
+  address cannot multiply the mail, SMS and password hashing the host pays for
+  by spreading its requests over projects. It is checked first and needs no
+  project, so over native gRPC an address over it is refused before the
+  `x-project-key` it sent is looked up.
+- **A project may tighten the limit of each customer-facing surface** in
+  `rate_limits.<surface>_per_ip` (`login`, `signup`, `reset`, `verify`,
+  `passwordless`, `phone`, `assurance`, `idv`, `invitation`, `username_taken`).
+  The value is at most the host's `GATEWAY_RATE_LIMIT_<SURFACE>_PER_IP`, which
+  stays the ceiling and is also what a project that chose none gets. Surfaces
+  with no customer meaning (bootstrap, SCIM, the OpenID Connect token endpoint,
+  non-human identities, the directory) stay the operator's alone.
+- **Per-owner caps are the project's within the host's value.**
+  `tenants.max_per_user` and `tenants.window_seconds`, `invitations.*` and
+  `managed_help.*` may only be stricter than `GATEWAY_SELF_SERVICE_TENANTS_*`,
+  `GATEWAY_TENANT_INVITATION_*` and `GATEWAY_MANAGED_HELP_*`: fewer, over a
+  longer window, with a longer wait before inviting the same address again.
+  They protect the mail the host's transport delivers, so the host's value is
+  never exceeded.
+- **Retention is the project's within a range the host sets.**
+  `retention.account_deletion_grace_days`, `retention.anonymous_days` and
+  `retention.export_max_audit_events` must lie within the new
+  `GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN`/`_MAX`,
+  `GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN`/`_MAX` and
+  `GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN`/`_MAX`. A project that chooses none
+  gets `GATEWAY_ACCOUNT_DELETION_GRACE_DAYS`,
+  `GATEWAY_ANONYMOUS_RETENTION_DAYS` and `GATEWAY_EXPORT_MAX_AUDIT_EVENTS`,
+  which must themselves lie within the range. A project's anonymous window can
+  never fall to the refresh-token lifetime or below.
+- **Operators with data-access or erasure obligations: set the floors.** The
+  retention floors default to 1 (`GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN`,
+  `GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN`, `GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN`),
+  so until you set them a project's owners may cut the deletion grace period
+  to one day and a person's data export to one audit event. If you must
+  guarantee a grace period, or that an export includes at least a given number
+  of events, to the people of every project, set
+  `GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN` and
+  `GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN` to your legal floor before upgrading, since
+  the `retention` section is editable by project owners by default, and set the `_MAX` values to your ceiling.
+  Values already stored are never rewritten; one a floor later rules out is read
+  as the floor.
+- **Writes outside the bounds are refused** (`InvalidArgument`), whoever makes
+  them, the operator included. Only the values a write changes are checked, so
+  a host narrowing a range later does not make a project's other settings
+  unwritable, and a stored value outside the narrowed range is read as the
+  nearest end of it.
+- **The anonymous retention sweep now covers every project.** It reaped the
+  boot-default project only, so anonymous users of other projects accumulated.
+  After the upgrade its first runs reap those whose last activity is older than
+  their project's window (the host's `GATEWAY_ANONYMOUS_RETENTION_DAYS`, 30 days
+  by default, for a project that chose none). A project whose window is 0 is
+  skipped. A deployment that does not want
+  that sets the project's `retention.anonymous_days` or, to keep them, the
+  host's window to 0 before upgrading.
+- The console's Settings page has an Organizations section for the caps and a
+  "Limits and retention" page. Members may edit the new sections unless the
+  developer project's `console.owner_editable_settings` leaves them out (a
+  list that names its sections explicitly is not changed).
+
+### Upgrading
+
+The migration replaces the list of settings sections whose change does not
+revoke delegated non-human identity grants (ADR-0016) with the four new
+sections added, and writes no data. A project with none of these set gets the
+host's value, so the behaviour of an existing deployment is unchanged apart
+from the two corrections above. `GATEWAY_*_MIN` and `_MAX` default to 1 and to
+the larger of 3650 days (grace), 10000 days (anonymous) or 10000 events
+(export) and the host's own value, so nothing set today falls outside its
+range. Boot refuses a range that is empty, or one the host's own value lies
+outside.
+
+### Go API
+
+`middleware.PathLimit.Allow` takes the project's scope before the address
+(`AllowHostWide` and `AllowProject` are its two halves, and `HostWide` the
+host-wide limiter),
+`middleware.RateLimiter` gains `AllowWithin`,
+`ProfileService.WithAccountDeletionGraceDays` and `WithExportMaxAuditEvents`
+become `WithHostBounds`, `service.DefaultAccountDeletionGraceDays` and
+`service.DefaultExportMaxAuditEvents` move to `config`, and `app.Built` gains
+`DefaultProjectID`.
+
 ## Next — v6.1.1: OpenID Connect provider hardening (migration `0086_add_oidc_authorization_requester`, schema 86; SQLite `0042`; additive; no API or configuration change; **behaviour changes for a deployment with `GATEWAY_OIDC_PROVIDER_ENABLED`**; `OIDCProviderRepository.CreateOIDCAuthorization`, `OIDCProviderService.ConfirmEndSession` and `jwt.VerifyOIDCLogoutTicket` change shape (Go API))
 
 Four fixes to the provider of v6.1.0

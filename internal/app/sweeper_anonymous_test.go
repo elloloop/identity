@@ -11,6 +11,18 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
+// singleAnonymousProject is the anonymous retention sweep of one project
+// whose window is days; a window of 0 keeps anonymous users forever, so the
+// project has no share, as anonymousRetentionProjects lists it.
+func singleAnonymousProject(repo service.Repository, days int) func(context.Context) ([]anonymousRetentionProject, error) {
+	return func(context.Context) ([]anonymousRetentionProject, error) {
+		if days <= 0 {
+			return nil, nil
+		}
+		return []anonymousRetentionProject{{id: "acme", repo: repo, days: days}}, nil
+	}
+}
+
 // recordingAnonSweepRepo records the cutoff the anonymous-retention sweep is
 // given, separately from the shared expiry cutoff.
 type recordingAnonSweepRepo struct {
@@ -52,7 +64,8 @@ func TestSweeper_AnonymousRetentionIsWiredAndUsesItsOwnCutoff(t *testing.T) {
 		retentionDays = 30 // GATEWAY_ANONYMOUS_RETENTION_DAYS default
 	)
 	repo := &recordingAnonSweepRepo{}
-	s := newSweeper(repo, nil, 1, batch, graceSeconds, 0, 0, retentionDays, zaptest.NewLogger(t))
+	s := newSweeper(repo, nil, 1, batch, graceSeconds, 0, 0, zaptest.NewLogger(t))
+	s.anonymousProjects = singleAnonymousProject(repo, retentionDays)
 
 	now := time.UnixMilli(1_800_000_000_000)
 	s.now = func() time.Time { return now }
@@ -87,7 +100,8 @@ func TestSweeper_AnonymousRetentionIsWiredAndUsesItsOwnCutoff(t *testing.T) {
 
 	t.Run("retention disabled skips the sweep entirely", func(t *testing.T) {
 		r := &recordingAnonSweepRepo{}
-		s := newSweeper(r, nil, 1, batch, graceSeconds, 0, 0, 0, zaptest.NewLogger(t))
+		s := newSweeper(r, nil, 1, batch, graceSeconds, 0, 0, zaptest.NewLogger(t))
+		s.anonymousProjects = singleAnonymousProject(r, 0)
 		s.now = func() time.Time { return now }
 		s.runOnce(context.Background())
 		if r.anonCalls != 0 {
@@ -127,7 +141,8 @@ func TestSweeper_AnonymousRetentionErrorPaths(t *testing.T) {
 
 	t.Run("a backend without the sweep is skipped, not retried noisily", func(t *testing.T) {
 		repo := &erroringAnonSweepRepo{err: service.ErrSweepNotImplemented}
-		s := newSweeper(repo, nil, 1, 500, 60, 0, 0, 30, zaptest.NewLogger(t))
+		s := newSweeper(repo, nil, 1, 500, 60, 0, 0, zaptest.NewLogger(t))
+		s.anonymousProjects = singleAnonymousProject(repo, 30)
 		s.now = func() time.Time { return now }
 		s.runOnce(context.Background())
 		s.runOnce(context.Background())
@@ -142,7 +157,8 @@ func TestSweeper_AnonymousRetentionErrorPaths(t *testing.T) {
 
 	t.Run("a real error does not abort the cycle", func(t *testing.T) {
 		repo := &erroringAnonSweepRepo{err: errors.New("connection reset")}
-		s := newSweeper(repo, nil, 1, 500, 60, 0, 0, 30, zaptest.NewLogger(t))
+		s := newSweeper(repo, nil, 1, 500, 60, 0, 0, zaptest.NewLogger(t))
+		s.anonymousProjects = singleAnonymousProject(repo, 30)
 		s.now = func() time.Time { return now }
 		// runOnce must return normally; a failing retention sweep is logged
 		// and counted, never fatal to the other steps on the same tick.
