@@ -120,6 +120,11 @@ requirement never reaches another project's users.
   those projects an owner who clears a chosen source is choosing the host's
   default, which the matching `_OWNERS_MAY_CHOOSE_HOST_DEFAULT` setting
   governs.
+- An owner of one of the host's own projects who may edit `idv` can lift
+  the server's requirement for that project by storing
+  `idv.required_source: none`, or `project` with `required` unset: a stored
+  source always wins over the host default. List `idv` in
+  `console.owner_editable_settings` only where that is intended.
 - `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) decides
   whether a project's owners may choose `host_default` in the console. The
   `idv` section is not among the sections owners edit by default; the host
