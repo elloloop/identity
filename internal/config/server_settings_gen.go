@@ -361,7 +361,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.BrandingOwnersMayChooseHostDefault },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "lets a project's owners and admins choose the host's branding defaults above, and the server's , for their project in the console (branding.source \"host_default\").",
+		Description: "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
 		Category:    "Other",
 	},
 	{

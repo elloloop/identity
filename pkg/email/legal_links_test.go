@@ -87,3 +87,68 @@ func TestRender_LegalURLStaysOnOneLineInText(t *testing.T) {
 		t.Errorf("a line break in the URL started a line: %q", text)
 	}
 }
+
+// Render is public, so a caller's data may predate the legal links: a map
+// without the two keys, or a struct without the two fields, still renders and
+// links nothing, and a struct that has the fields links them.
+func TestRender_DataWithoutLegalFieldsStillRenders(t *testing.T) {
+	t.Parallel()
+	type legacy struct {
+		UserName, Link, ExpiresIn, ProductName, LogoURL, PrimaryColor, SupportEmail string
+	}
+	type current struct {
+		legacy
+		TermsURL, PrivacyURL string
+	}
+	base := legacy{UserName: "Ann", Link: "https://acme.example/reset?token=t", ExpiresIn: "1 hour", ProductName: "Acme"}
+	for name, data := range map[string]any{
+		"a map with neither key":     map[string]any{"UserName": "Ann", "Link": base.Link, "ExpiresIn": "1 hour", "ProductName": "Acme", "LogoURL": "", "PrimaryColor": "", "SupportEmail": ""},
+		"a struct without the field": base,
+		"a pointer to such a struct": &base,
+	} {
+		html, text, err := Render(TemplatePasswordReset, data)
+		if err != nil {
+			t.Fatalf("%s: Render: %v", name, err)
+		}
+		for _, trace := range []string{"Terms of service", "Privacy policy"} {
+			if strings.Contains(html, trace) || strings.Contains(text, trace) {
+				t.Errorf("%s: renders %q with no legal page", name, trace)
+			}
+		}
+	}
+
+	html, text, err := Render(TemplatePasswordReset, current{legacy: base, TermsURL: testTermsURL})
+	if err != nil {
+		t.Fatalf("a struct with the fields: Render: %v", err)
+	}
+	if !strings.Contains(html, testTermsURL) || !strings.Contains(text, testTermsURL) {
+		t.Errorf("a struct with the fields does not link its terms: %q", text)
+	}
+}
+
+func TestLegalURL(t *testing.T) {
+	t.Parallel()
+	type withField struct{ TermsURL string }
+	type notAString struct{ TermsURL int }
+	var nilPointer *withField
+	for name, tc := range map[string]struct {
+		data any
+		want string
+	}{
+		"a struct field":             {withField{TermsURL: testTermsURL}, testTermsURL},
+		"a pointer to a struct":      {&withField{TermsURL: testTermsURL}, testTermsURL},
+		"a nil pointer":              {nilPointer, ""},
+		"a nil value":                {nil, ""},
+		"a map entry":                {map[string]any{"TermsURL": testTermsURL}, testTermsURL},
+		"a string map entry":         {map[string]string{"TermsURL": testTermsURL}, testTermsURL},
+		"a missing map entry":        {map[string]any{}, ""},
+		"an entry that is no string": {map[string]any{"TermsURL": 7}, ""},
+		"a field that is no string":  {notAString{TermsURL: 7}, ""},
+		"a struct without the field": {struct{ Other string }{"x"}, ""},
+		"a value of another kind":    {"https://acme.example/terms", ""},
+	} {
+		if got := legalURL(tc.data, "TermsURL"); got != tc.want {
+			t.Errorf("%s: legalURL = %q, want %q", name, got, tc.want)
+		}
+	}
+}

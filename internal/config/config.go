@@ -1368,9 +1368,9 @@ type Config struct {
 	// header; auth/transactional mail stays deliverable either way.
 	EmailListUnsubscribe string
 	// BrandingOwnersMayChooseHostDefault lets a project's owners and admins
-	// choose the host's branding defaults above, and the server's
-	// GATEWAY_TOTP_ISSUER, for their project in the console
-	// (branding.source "host_default"). False, the default, leaves that
+	// choose the server's branding defaults for their project in the console
+	// (branding.source "host_default"): the email branding, the unsubscribe
+	// header and the authenticator issuer. False, the default, leaves that
 	// choice to the operator.
 	BrandingOwnersMayChooseHostDefault bool
 
