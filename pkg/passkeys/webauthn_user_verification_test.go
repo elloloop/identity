@@ -24,9 +24,12 @@ const (
 
 // coseES256PublicKey encodes an ES256 public key as the COSE_Key a
 // credential record stores (RFC 9053: kty EC2, alg -7, crv P-256).
-func coseES256PublicKey(pub *ecdsa.PublicKey) []byte {
-	x := pub.X.FillBytes(make([]byte, 32))
-	y := pub.Y.FillBytes(make([]byte, 32))
+func coseES256PublicKey(t *testing.T, pub *ecdsa.PublicKey) []byte {
+	t.Helper()
+	uncompressed, err := pub.Bytes()
+	require.NoError(t, err)
+	// SEC 1 uncompressed point: 0x04 || X || Y, each coordinate 32 bytes.
+	x, y := uncompressed[1:33], uncompressed[33:]
 	key := []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20}
 	key = append(key, x...)
 	key = append(key, 0x22, 0x58, 0x20)
@@ -62,7 +65,7 @@ func signedAssertion(t *testing.T, flags byte) (credentialJSON, storedCredID, st
 	credentialJSON = buildAssertionCredentialJSON(t, authData, clientData, sig, credID, []byte(testAssertionUserID))
 	return credentialJSON,
 		base64.RawURLEncoding.EncodeToString(credID),
-		base64.StdEncoding.EncodeToString(coseES256PublicKey(&priv.PublicKey))
+		base64.StdEncoding.EncodeToString(coseES256PublicKey(t, &priv.PublicKey))
 }
 
 // The reported UV flag must describe this ceremony. The library latches the
