@@ -84,18 +84,17 @@ func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 }
 
 // Provider listing follows the same isolation rules a login attempt hits: a
-// genuinely non-default project with no config of its own lists nothing
-// under strict isolation; under hub sharing it lists the hub's providers as
-// BORROWED — flagged to need a project_key and routed to the hub's origin.
-func TestHostedUIOptions_ProviderIsolationAndHubSharing(t *testing.T) {
-	strict := hubSharingService(t, newFakeRepo(), false)
-	opts := strict.HostedUIOptions(withProject("proj-hub"), "")
+// genuinely non-default project with no config of its own lists nothing;
+// with source host_default it lists the host's providers as BORROWED —
+// flagged to need a project_key and routed to the hub's origin.
+func TestHostedUIOptions_ProviderIsolationAndHostDefault(t *testing.T) {
+	svc := hubService(t, newFakeRepo())
+	opts := svc.HostedUIOptions(withProject("proj-hub"), "")
 	assert.Empty(t, opts.OAuthProviders,
-		"strict isolation must not advertise the hub's providers")
+		"a project with no opt-in must not be advertised the host's providers")
 
-	sharing := hubSharingService(t, newFakeRepo(), true)
-	sharing.cfg.DefaultProjectAuthDomains = "auth.hub.test, alt.hub.test"
-	opts = sharing.HostedUIOptions(withProject("proj-hub"), "")
+	svc.cfg.DefaultProjectAuthDomains = "auth.hub.test, alt.hub.test"
+	opts = svc.HostedUIOptions(withHostProviders("proj-hub", oauthProviderGitHub, oauthProviderGoogle, oauthProviderMicrosoft), "")
 	assert.Equal(t, []string{"github", "google", "microsoft"}, providerKeys(opts.OAuthProviders))
 	for _, p := range opts.OAuthProviders {
 		assert.True(t, p.NeedsProjectKey, "%s: borrowed providers need the key to re-scope the hub callback", p.Key)
@@ -105,16 +104,18 @@ func TestHostedUIOptions_ProviderIsolationAndHubSharing(t *testing.T) {
 }
 
 // A project's own configured provider is its own (relative or own-domain
-// start, no key needed) and wins over the hub's borrowed copy of the same
-// provider; the remaining hub providers merge in as borrowed.
-func TestHostedUIOptions_ProjectOwnProviderWinsOverBorrowed(t *testing.T) {
-	svc := hubSharingService(t, newFakeRepo(), true)
+// start, no key needed), and the host's providers it was given merge in as
+// borrowed; a provider it did not choose is not listed.
+func TestHostedUIOptions_ProjectOwnProviderAndBorrowed(t *testing.T) {
+	svc := hubService(t, newFakeRepo())
 
+	oauthCfg := hostProviderConfig(oauthProviderGitHub, oauthProviderMicrosoft)
+	oauthCfg.Google = &ProjectOAuthGoogle{ClientID: "own-google"}
 	scope := &ProjectScope{
 		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: "auth.own.test",
-		OAuth:             ProjectOAuthConfig{Google: &ProjectOAuthGoogle{ClientID: "own-google"}},
+		OAuth:             oauthCfg,
 	}
 	opts := svc.HostedUIOptions(WithProjectScope(context.Background(), scope), "")
 
@@ -129,10 +130,11 @@ func TestHostedUIOptions_ProjectOwnProviderWinsOverBorrowed(t *testing.T) {
 	assert.True(t, byKey["github"].NeedsProjectKey)
 	assert.True(t, byKey["microsoft"].NeedsProjectKey)
 
-	strict := hubSharingService(t, newFakeRepo(), false)
-	opts = strict.HostedUIOptions(WithProjectScope(context.Background(), scope), "")
+	ownOnly := *scope
+	ownOnly.OAuth = ProjectOAuthConfig{Google: &ProjectOAuthGoogle{ClientID: "own-google"}}
+	opts = svc.HostedUIOptions(WithProjectScope(context.Background(), &ownOnly), "")
 	assert.Equal(t, []string{"google"}, providerKeys(opts.OAuthProviders),
-		"strict isolation lists only the project's own providers")
+		"a project that chose no host provider lists only its own")
 }
 
 func hostedScope(t *testing.T, configJSON string) context.Context {

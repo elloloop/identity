@@ -16,7 +16,7 @@ import (
 func proofSvc(t *testing.T) (*AuthService, *fakeRepo, *recordingTransport) {
 	t.Helper()
 	svc, repo, rec := passwordlessSvc(t)
-	svc.oauthResolver = newOAuthResolver(svc.cfg.DefaultProjectID, defaultTestOAuthRegistry(), svc.cfg.OAuthHubSharing, zap.NewNop())
+	svc.oauthResolver = newOAuthResolver(svc.cfg, defaultTestOAuthRegistry(), zap.NewNop())
 	return svc, repo, rec
 }
 
