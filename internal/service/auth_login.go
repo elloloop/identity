@@ -18,6 +18,7 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/events"
+	"github.com/elloloop/identity/pkg/netguard"
 	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/passwords"
 )
@@ -967,13 +968,18 @@ func (s *AuthService) mapOAuthError(ctx context.Context, provider string, err er
 //
 // A failure to reach the provider's endpoint (DNS, dial, TLS, timeout, a
 // refused address) names the host, address and port of a project's own
-// endpoint, which the caller, who may be unauthenticated, must not read. It
-// goes to the log, with the provider and project it belongs to, and the caller
-// gets a generic answer. A provider URL that does not parse is the project's
-// configuration, not an outage, and is reported as such. A cancelled request
-// is the caller leaving; nothing about the provider is said.
+// endpoint, which the caller, who may be unauthenticated, must not read. That
+// includes a refusal by the outbound address guard. It goes to the log, with
+// the provider and project it belongs to, and the caller gets a generic answer.
+// A provider URL that does not parse is the project's configuration, not an
+// outage, and is reported as such. A cancelled request is the caller leaving;
+// nothing about the provider is said.
 func (s *AuthService) mapOAuthErr(ctx context.Context, provider string, err error) error {
 	switch {
+	case errors.Is(err, netguard.ErrBlocked):
+		s.logger.Warn("oauth_provider_endpoint_refused",
+			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
+		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	case errors.Is(err, oauth.ErrEmailNotVerified):
 		return fmt.Errorf("%w: provider email is not verified", ErrUnauthenticated)
 	case errors.Is(err, context.Canceled):

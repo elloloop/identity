@@ -118,6 +118,11 @@ type Deps struct {
 	// service.ControlPlaneAdminService).
 	ControlPlaneStore service.ControlPlaneProjectStore
 
+	// UpgradeSteps records the data upgrades run once at boot. Non-nil ONLY
+	// for the postgres driver, with the control plane; when nil there are
+	// none to run.
+	UpgradeSteps service.UpgradeStepStore
+
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
 	// Non-nil ONLY for the postgres driver; when nil no DirectoryService is
@@ -920,6 +925,7 @@ func New(deps Deps) (*Built, error) {
 		WithDomainJoin(deps.DomainStore, deps.TenantStore).
 		WithMailDelivery(senders.mailDelivers).
 		WithTemplateMessages(senders.templates).
+		WithProjectSecretVault(service.NewProjectSecretVault(deps.ProjectSecretsKey)).
 		WithEventPublisher(eventPublisher).
 		WithActiveProjects(deps.ActiveProjects).
 		WithNativeOAuth(nativeVerifier).
@@ -999,6 +1005,9 @@ func New(deps Deps) (*Built, error) {
 	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessions)
 	if membershipSvc != nil {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
+	}
+	if err := adoptHostDefaults(deps, senders, auditLog, logger); err != nil {
+		return nil, err
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
@@ -1640,7 +1649,17 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions)
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog))
+}
+
+// buildProjectSecrets returns the writer of a project's integration secrets
+// (ADR-0027), or nil without a control plane, where there is no per-project
+// config to hold them.
+func buildProjectSecrets(deps Deps, auditLog *audit.Logger) *service.ProjectSecrets {
+	if deps.ControlPlaneStore == nil {
+		return nil
+	}
+	return service.NewProjectSecrets(deps.ControlPlaneStore, service.NewProjectSecretVault(deps.ProjectSecretsKey), auditLog)
 }
 
 // consoleAccounts is the account-side wiring the project console is built
@@ -1680,6 +1699,8 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		NonHumanIdentities: accounts.auth,
 		Repo:               accounts.repo,
 		MailDelivers:       mailDelivers,
+		Secrets:            buildProjectSecrets(deps, auditLog),
+		ServerConfig:       deps.Config,
 		Audit:              auditLog,
 		Logger:             logger,
 	})

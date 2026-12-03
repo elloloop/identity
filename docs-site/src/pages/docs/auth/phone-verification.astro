@@ -27,10 +27,13 @@ import { Code } from "astro-expressive-code/components";
       the provider's are missing.
     </li>
     <li>
-      <code>message</code> sends a pre-approved messaging-app template message
-      through a <code>templatemsg.Sender</code>:
-      <code>GATEWAY_TEMPLATEMSG_PROVIDER=whatsapp_cloud</code> sends it through
-      the WhatsApp Business Cloud API (<code>GATEWAY_TEMPLATEMSG_WHATSAPP_*</code>),
+      <code>message</code> sends a pre-approved messaging-app template message.
+      A project sends from its own WhatsApp number, from the server's, or not
+      at all, as its <code>phone.whatsapp.source</code> says (see
+      <a href="#whatsapp-source">Where the message channel sends from</a>).
+      The server's sender is
+      <code>GATEWAY_TEMPLATEMSG_PROVIDER=whatsapp_cloud</code> through the
+      WhatsApp Business Cloud API (<code>GATEWAY_TEMPLATEMSG_WHATSAPP_*</code>),
       and an embedder can set
       <code>identityserver.Options.TemplateMessageSender</code> instead. The
       template's one parameter is the code. A <code>Sender</code> must never
@@ -72,7 +75,11 @@ import { Code } from "astro-expressive-code/components";
     "allowed_calling_codes": ["1", "44"],
     "channels": ["message", "sms"],
     "message_template": "verification_code",
-    "message_language": "en"
+    "message_language": "en",
+    "whatsapp": {
+      "source": "project",
+      "phone_number_id": "104500000000001"
+    }
   }
 }`} />
   <div class="table-scroll" tabindex="0" role="region" aria-label="Per project">
@@ -114,7 +121,22 @@ import { Code } from "astro-expressive-code/components";
       <tr>
         <td><code>message_language</code></td>
         <td><code>""</code></td>
-        <td>The template's language code, when the provider needs one.</td>
+        <td>The template's language code. Required with <code>whatsapp.source</code> <code>"project"</code> when <code>channels</code> lists <code>"message"</code>, since a project's own sender never uses the server's language; with <code>"host_default"</code> a blank one uses the server's.</td>
+      </tr>
+      <tr>
+        <td><code>whatsapp.source</code></td>
+        <td><code>"none"</code></td>
+        <td>Where the message channel sends from: <code>"none"</code>, <code>"project"</code> or <code>"host_default"</code>. See below.</td>
+      </tr>
+      <tr>
+        <td><code>whatsapp.phone_number_id</code></td>
+        <td><code>""</code></td>
+        <td>The id of the project's own WhatsApp Business phone number, digits only, as WhatsApp Manager shows it. Required with <code>"project"</code>.</td>
+      </tr>
+      <tr>
+        <td><code>whatsapp.code_button</code></td>
+        <td><code>false</code></td>
+        <td>Adds a copy-code button to the message; the template must have one.</td>
       </tr>
     </tbody>
   </table>
@@ -133,6 +155,44 @@ import { Code } from "astro-expressive-code/components";
     a deployment without it verifies no phones by design. A channel that
     fails is logged as <code>phone_verification_send_failed</code> with the
     sender's error, which the caller is not shown.
+  </p>
+
+  <h3 id="whatsapp-source">Where the message channel sends from</h3>
+  <p>
+    A project shares nothing with the server by default.
+    <code>phone.whatsapp.source</code> decides what the message channel uses:
+  </p>
+  <ul>
+    <li><code>none</code> (the default, and what an empty value means): the channel is off for the project. Nothing falls back to the server's sender.</li>
+    <li><code>project</code>: the project's own number (<code>phone_number_id</code>) and its own access token.</li>
+    <li><code>host_default</code>: the sender the server's operator configured with <code>GATEWAY_TEMPLATEMSG_*</code>. Only the operator may assign it unless the server sets <code>GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>; a project already on it keeps it through other edits.</li>
+  </ul>
+  <p>
+    The access token is a write-only project secret named
+    <code>phone.whatsapp.access_token</code>. Set it with
+    <code>AdminSetProjectSecret</code> (the operator) or
+    <code>SetProjectSecret</code> (a project's owners and admins, who need a
+    recent sign-in and a second factor), and clear it by setting an empty
+    value. It is stored encrypted and tied to its project, so it cannot be
+    read back: <code>AdminListProjectSecrets</code> and
+    <code>ListProjectSecrets</code> say only whether it is set and when it
+    was last set. Setting <code>source</code> to <code>project</code> without
+    the number id and the token is refused, and so is clearing a token a
+    project's own sender needs. The server needs
+    <code>GATEWAY_PROJECT_SECRETS_KEY</code> to store project secrets.
+  </p>
+  <p>
+    A send that cannot go out fails closed and says why in the audit log, as
+    <code>project_delivery_refused</code> with the project, the integration
+    and a reason: <code>source_none</code>,
+    <code>host_default_unavailable</code> (the server has no sender) or
+    <code>project_secret_unavailable</code> (the project's own configuration is
+    incomplete or its token cannot be opened). The caller sees the same
+    <code>phone verification is not available</code> as for any unavailable
+    channel. Setting a secret and every refusal are audited without the
+    secret. The project console's <em>Message delivery</em> page edits these
+    settings and the token for projects whose <code>console.owner_editable_settings</code>
+    lists <code>phone</code>.
   </p>
 
   <h2 id="rpcs">Verifying and removing a number</h2>

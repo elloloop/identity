@@ -1545,3 +1545,21 @@ func (b *grpcBridge) AdminAddNonHumanIdentityTenantMember(ctx context.Context, i
 	}
 	return invoke(ctx, b, in, b.h.AdminAddNonHumanIdentityTenantMember)
 }
+
+// ─── Per-project integration secrets (ADR-0027) ──────────────────────
+
+func (b *grpcBridge) AdminSetProjectSecret(ctx context.Context, in *identitypb.AdminSetProjectSecretRequest) (*identitypb.AdminSetProjectSecretResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminSetProjectSecret)
+}
+
+func (b *grpcBridge) AdminListProjectSecrets(ctx context.Context, in *identitypb.AdminListProjectSecretsRequest) (*identitypb.AdminListProjectSecretsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminListProjectSecrets)
+}
+
+func (b *grpcBridge) SetProjectSecret(ctx context.Context, in *identitypb.SetProjectSecretRequest) (*identitypb.SetProjectSecretResponse, error) {
+	return invoke(ctx, b, in, b.h.SetProjectSecret)
+}
+
+func (b *grpcBridge) ListProjectSecrets(ctx context.Context, in *identitypb.ListProjectSecretsRequest) (*identitypb.ListProjectSecretsResponse, error) {
+	return invoke(ctx, b, in, b.h.ListProjectSecrets)
+}

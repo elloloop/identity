@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -221,6 +222,13 @@ type ProjectConsoleDeps struct {
 	// invitation whose token goes only into its email is refused when it
 	// does not.
 	MailDelivers bool
+	// Secrets writes and reports a project's integration secrets, for
+	// SetProjectSecret and ListProjectSecrets. Nil leaves them unimplemented.
+	Secrets *ProjectSecrets
+	// ServerConfig is the configuration the server runs with, which decides
+	// the choices a project's owners may make for their own project (the
+	// host default of an integration). Nil lets them choose none of them.
+	ServerConfig *config.Config
 	Audit        *audit.Logger
 	Logger       *zap.Logger
 }
@@ -250,6 +258,8 @@ type ProjectConsoleService struct {
 	// oidc runs the console's calls on a project's OpenID Connect clients
 	// (WithOIDCProvider); nil makes them ErrOIDCProviderDisabled.
 	oidc         *OIDCProviderService
+	secrets      *ProjectSecrets
+	serverConfig *config.Config
 	repo         Repository
 	mailDelivers bool
 	audit        *audit.Logger
@@ -279,6 +289,8 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		accounts:           deps.Accounts,
 		resets:             deps.Resets,
 		nonHumanIdentities: deps.NonHumanIdentities,
+		secrets:            deps.Secrets,
+		serverConfig:       deps.ServerConfig,
 		repo:               deps.Repo,
 		mailDelivers:       deps.MailDelivers,
 		audit:              auditLog,
@@ -533,6 +545,9 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		return "", 0, err
 	}
 	if err := validateProjectConfigJSON(next); err != nil {
+		return "", 0, err
+	}
+	if err := s.refuseUnpermittedHostDefaults(current, next); err != nil {
 		return "", 0, err
 	}
 	if err := checkNewHostKeys(current, next); err != nil {

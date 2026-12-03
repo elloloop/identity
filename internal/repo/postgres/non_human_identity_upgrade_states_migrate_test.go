@@ -52,6 +52,16 @@ func seedV5Project(d machineRemovalDB, project string, createdAtMs int64) {
 	d.exec(`DELETE FROM users WHERE project_id=$1 AND id=$1||'-departed'`, project)
 }
 
+// clockMs is the database's clock, the one the migration stamps with. The host's
+// can differ from it by a millisecond or more when the database runs in a VM,
+// which would put a stamp outside a bound read from the host.
+func (d machineRemovalDB) clockMs() int64 {
+	d.t.Helper()
+	var ms int64
+	require.NoError(d.t, d.conn.QueryRow(d.ctx, `SELECT (EXTRACT(EPOCH FROM clock_timestamp())*1000)::BIGINT`).Scan(&ms))
+	return ms
+}
+
 type identityState struct{ lastActiveAtMs, unownedSinceMs int64 }
 
 func (d machineRemovalDB) states(project string) map[string]identityState {
@@ -87,9 +97,9 @@ func TestNonHumanIdentityStatesBackfillMigration(t *testing.T) {
 		seedV5Project(d, project, old)
 	}
 
-	before := time.Now().UnixMilli()
+	before := d.clockMs()
 	migrateToVersion(t, dsn, statesMigrationVersion)
-	after := time.Now().UnixMilli()
+	after := d.clockMs()
 
 	backfilled := func() {
 		t.Helper()
@@ -121,9 +131,9 @@ func TestNonHumanIdentityStatesBackfillMigration(t *testing.T) {
 	backfilled()
 	migrateToVersion(t, dsn, statesMigrationVersion-1)
 	require.Zero(t, d.count(`SELECT count(*) FROM pg_class WHERE relname='non_human_identity_states'`), "the states go with their table")
-	before = time.Now().UnixMilli()
+	before = d.clockMs()
 	migrateToVersion(t, dsn, statesMigrationVersion)
-	after = time.Now().UnixMilli()
+	after = d.clockMs()
 	backfilled()
 }
 

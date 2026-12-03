@@ -1102,8 +1102,12 @@ type Config struct {
 
 	// Template messages — the messaging-app delivery channel ("message") a
 	// project's phone.channels may list, which sends a code as a pre-approved
-	// template the project names (phone.message_template). Unset leaves the
-	// channel to a sender an embedder supplies.
+	// template the project names (phone.message_template). A project sends
+	// from its own WhatsApp number (phone.whatsapp.source "project") or from
+	// the host default below (phone.whatsapp.source "host_default"), and with
+	// neither the channel is refused. The host default is what these
+	// settings, or a sender an embedder supplies, make; it exists only when
+	// they are set.
 
 	// TemplateMessageProvider selects the template-message backend:
 	// "whatsapp_cloud" (the WhatsApp Business Cloud API), or "local_capture",
@@ -1119,8 +1123,8 @@ type Config struct {
 	// number messages are sent from, as WhatsApp Manager shows it, not the
 	// number itself (provider "whatsapp_cloud").
 	TemplateMessageWhatsAppPhoneNumberID string
-	// TemplateMessageWhatsAppAPIVersion is the Graph API version called, such
-	// as v26.0 (provider "whatsapp_cloud").
+	// TemplateMessageWhatsAppAPIVersion is the Graph API version every
+	// WhatsApp sender calls, a project's own included, such as v26.0.
 	TemplateMessageWhatsAppAPIVersion string
 	// TemplateMessageWhatsAppLanguage is the template language code, such as
 	// en_US, used for a project whose phone.message_language is empty
@@ -1130,6 +1134,13 @@ type Config struct {
 	// one-time-password (copy code) button, as authentication templates do,
 	// so each send gives the button the code too (provider "whatsapp_cloud").
 	TemplateMessageWhatsAppCodeButton bool
+	// TemplateMessageOwnersMayChooseHostDefault lets a project's owners and
+	// admins choose the host default sender for their project in the
+	// console (phone.whatsapp.source "host_default"). False, the default,
+	// leaves that choice to the operator: a project's owners may set its
+	// source to "project" or "none" and no more, so a project never spends
+	// the host's WhatsApp number unless the host says it may.
+	TemplateMessageOwnersMayChooseHostDefault bool
 
 	// PhoneCodeTTLSeconds is the phone-verification OTP lifetime in seconds.
 	PhoneCodeTTLSeconds int
@@ -1819,6 +1830,28 @@ type Config struct {
 	// WebhooksBatchSize is the number of due deliveries claimed per tick.
 	// Driven by GATEWAY_WEBHOOKS_BATCH_SIZE (default 50).
 	WebhooksBatchSize int
+	// OutboundAllowCIDRs lists, separated by commas or whitespace, the
+	// networks the server may connect to even though they are private or
+	// otherwise non-global, when it makes a connection on behalf of a project
+	// (for example to a project's own OIDC provider). By default every such
+	// connection is refused unless it reaches a public address, so a project
+	// owner cannot point the server at loopback, the private network or a cloud
+	// metadata service. Set this only for a self-hosted setup whose projects
+	// legitimately use an internal provider, and name the narrowest ranges that
+	// cover it. Each entry is a CIDR with no host bits set; /0 is refused.
+	// Driven by GATEWAY_OUTBOUND_ALLOW_CIDRS (default empty).
+	OutboundAllowCIDRs string
+	// OutboundNAT64Prefixes lists, separated by commas or whitespace, the
+	// network-specific NAT64 prefixes (RFC 6052) of the network the server runs
+	// on. A NAT64 gateway turns a connection to an address in its prefix into a
+	// connection to the IPv4 address inside it, so the guard judges such an
+	// address by the IPv4 address it carries; the well-known 64:ff9b::/96 is
+	// always unwrapped, and a network that runs its own prefix must list it here
+	// or an address in it looks like an ordinary public one. Each entry is an
+	// IPv6 CIDR of length /32, /40, /48, /56, /64 or /96 with no host bits set.
+	// Driven by GATEWAY_OUTBOUND_NAT64_PREFIXES (default empty).
+	OutboundNAT64Prefixes string
+
 	// WebhookSubscriptions is the raw JSON array declaring the outbound-webhook
 	// endpoints seeded into the outbox at boot. Driven by
 	// GATEWAY_WEBHOOK_SUBSCRIPTIONS; each element is a WebhookSubscription.
@@ -2048,6 +2081,8 @@ func loadFromEnv() *Config {
 		TemplateMessageWhatsAppLanguage:      envStr("GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE", ""),
 		TemplateMessageWhatsAppCodeButton:    envBool("GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON", true),
 
+		TemplateMessageOwnersMayChooseHostDefault: envBool("GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+
 		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
@@ -2210,6 +2245,8 @@ func loadFromEnv() *Config {
 		WebhooksWorkerIntervalSeconds: envInt("GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS", 1),
 		WebhooksBatchSize:             envInt("GATEWAY_WEBHOOKS_BATCH_SIZE", 50),
 		WebhookSubscriptions:          envStr("GATEWAY_WEBHOOK_SUBSCRIPTIONS", ""),
+		OutboundAllowCIDRs:            envStr("GATEWAY_OUTBOUND_ALLOW_CIDRS", ""),
+		OutboundNAT64Prefixes:         envStr("GATEWAY_OUTBOUND_NAT64_PREFIXES", ""),
 	}
 }
 
@@ -2840,6 +2877,10 @@ func (c *Config) Validate() error {
 	}
 
 	if err := c.validateWebhooks(); err != nil {
+		return err
+	}
+
+	if _, err := c.OutboundPolicy(); err != nil {
 		return err
 	}
 

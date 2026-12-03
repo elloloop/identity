@@ -23,6 +23,8 @@ func perProjectOAuthService(t *testing.T, repo *fakeRepo, envGoogleClientID stri
 	t.Helper()
 	cfg := testConfig()
 	cfg.DefaultProjectID = "default"
+	// The mock provider servers these tests drive are on loopback.
+	cfg.OutboundAllowCIDRs = "127.0.0.0/8"
 	passkeysSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{
 		RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin,
 	})

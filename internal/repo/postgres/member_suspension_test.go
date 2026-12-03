@@ -911,7 +911,7 @@ func decideSuspensionsInSQL(ctx context.Context, t *testing.T, raw *pgx.Conn) {
 		"revoked/proj-suspend/t/inv-tagged",
 	}, changes, "the statement lists each member it removed and each invitation it revoked")
 	assert.Zero(t, suspended(), "every suspended member is removed")
-	rows, err := raw.Query(ctx, `SELECT tenant_id || '/' || user_id FROM tenant_member_removals ORDER BY 1`)
+	rows, err := raw.Query(ctx, `SELECT tenant_id || '/' || user_id FROM tenant_member_removals ORDER BY tenant_id, user_id`)
 	require.NoError(t, err)
 	removals, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

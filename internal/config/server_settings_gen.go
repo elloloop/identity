@@ -1170,6 +1170,20 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OpenTelemetry",
 	},
 	{
+		Name:        "GATEWAY_OUTBOUND_ALLOW_CIDRS",
+		Value:       func(c *Config) any { return c.OutboundAllowCIDRs },
+		Type:        SettingTypeString,
+		Description: "lists, separated by commas or whitespace, the networks the server may connect to even though they are private or otherwise non-global, when it makes a connection on behalf of a project (for example to a project's own OIDC provider).",
+		Category:    "Outbound connections",
+	},
+	{
+		Name:        "GATEWAY_OUTBOUND_NAT64_PREFIXES",
+		Value:       func(c *Config) any { return c.OutboundNAT64Prefixes },
+		Type:        SettingTypeString,
+		Description: "lists, separated by commas or whitespace, the network-specific NAT64 prefixes (RFC 6052) of the network the server runs on.",
+		Category:    "Outbound connections",
+	},
+	{
 		Name:        "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS",
 		Value:       func(c *Config) any { return c.PasskeyChallengeExpirySeconds },
 		Type:        SettingTypeInteger,
@@ -1888,6 +1902,15 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Sweeper (GC)",
 	},
 	{
+		Name:        "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.TemplateMessageOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host default sender for their project in the console (phone.whatsapp.source \"host_default\").",
+		Category:    "Phone / SMS verification",
+	},
+	{
 		Name:        "GATEWAY_TEMPLATEMSG_PROVIDER",
 		Value:       func(c *Config) any { return c.TemplateMessageProvider },
 		Type:        SettingTypeString,
@@ -1907,7 +1930,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TemplateMessageWhatsAppAPIVersion },
 		Type:        SettingTypeString,
 		Default:     "v26.0",
-		Description: "is the Graph API version called, such as v26.0 (provider \"whatsapp_cloud\").",
+		Description: "is the Graph API version every WhatsApp sender calls, a project's own included, such as v26.0.",
 		Category:    "Phone / SMS verification",
 	},
 	{
@@ -2271,6 +2294,8 @@ const (
 	EnvOtelLogsEndpoint                                  = "GATEWAY_OTEL_LOGS_ENDPOINT"
 	EnvOtelSampleRatio                                   = "GATEWAY_OTEL_SAMPLE_RATIO"
 	EnvOtelServiceVersion                                = "GATEWAY_OTEL_SERVICE_VERSION"
+	EnvOutboundAllowCidrs                                = "GATEWAY_OUTBOUND_ALLOW_CIDRS"
+	EnvOutboundNat64Prefixes                             = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
 	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
 	EnvPasskeyOrigin                                     = "GATEWAY_PASSKEY_ORIGIN"
 	EnvPasskeyRelyingParties                             = "GATEWAY_PASSKEY_RELYING_PARTIES"
@@ -2362,6 +2387,7 @@ const (
 	EnvSweeperBatchSize                                  = "GATEWAY_SWEEPER_BATCH_SIZE"
 	EnvSweeperGraceSeconds                               = "GATEWAY_SWEEPER_GRACE_SECONDS"
 	EnvSweeperIntervalSeconds                            = "GATEWAY_SWEEPER_INTERVAL_SECONDS"
+	EnvTemplatemsgOwnersMayChooseHostDefault             = "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvTemplatemsgProvider                               = "GATEWAY_TEMPLATEMSG_PROVIDER"
 	EnvTemplatemsgWhatsappAccessToken                    = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
 	EnvTemplatemsgWhatsappApiVersion                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"

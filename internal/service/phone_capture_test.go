@@ -74,6 +74,7 @@ func TestPhoneCapture_ACodeIsMailedToTheAccountAndVerifies(t *testing.T) {
 			name: "the message channel, ahead of the embedder's sender",
 			policy: ProjectPhoneConfig{
 				Channels: []string{PhoneChannelMessage}, MessageTemplate: "verification_code", MessageLanguage: "en",
+				WhatsApp: ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault},
 			},
 			captureMessages: true, wantChannel: "a messaging-app message",
 		},
@@ -109,7 +110,7 @@ func TestPhoneCapture_ACodeIsMailedToTheAccountAndVerifies(t *testing.T) {
 // Capture makes the message channel usable on a deployment with no template
 // sender, as a provider would.
 func TestPhoneCapture_TurnsOnTheMessageChannelWithoutASender(t *testing.T) {
-	policy := ProjectPhoneConfig{Channels: []string{PhoneChannelMessage}, MessageTemplate: "verification_code"}
+	policy := ProjectPhoneConfig{Channels: []string{PhoneChannelMessage}, MessageTemplate: "verification_code", WhatsApp: ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault}}
 	f := newCaptureFixture(t, policy, false, false)
 	f.svc.WithTemplateMessages(nil)
 	id := seedPhoneUser(t, f.repo, "owner@example.com")
@@ -121,7 +122,7 @@ func TestPhoneCapture_TurnsOnTheMessageChannelWithoutASender(t *testing.T) {
 }
 
 func TestPhoneCapture_ACodeThatCannotBeMailedMovesOnToTheNextChannel(t *testing.T) {
-	policy := ProjectPhoneConfig{Channels: []string{PhoneChannelMessage, PhoneChannelSMS}, MessageTemplate: "verification_code"}
+	policy := ProjectPhoneConfig{Channels: []string{PhoneChannelMessage, PhoneChannelSMS}, MessageTemplate: "verification_code", WhatsApp: ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault}}
 	cases := []struct {
 		name  string
 		email string

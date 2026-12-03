@@ -132,6 +132,15 @@ func (b *Built) ControlPlaneStore() service.ControlPlaneProjectStore {
 	return b.ProjectStore
 }
 
+// UpgradeSteps returns the record of the data upgrades run once at boot, or a
+// true nil when this build has no control plane (memory, sqlite).
+func (b *Built) UpgradeSteps() service.UpgradeStepStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
 // ProjectLister returns the control-plane project listing, or a true nil when
 // this build has no control plane (memory, sqlite).
 func (b *Built) ProjectLister() service.ProjectLister {

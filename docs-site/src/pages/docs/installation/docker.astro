@@ -135,7 +135,7 @@ services:
       GATEWAY_POSTGRES_DSN: postgres://identity:secret@postgres:5432/identity?sslmode=disable
       GATEWAY_POSTGRES_AUTO_MIGRATE: "true"
       GATEWAY_DEFAULT_PROJECT_ID: proj_local
-      # Required with postgres — encrypts per-project OAuth secrets at rest.
+      # Required with postgres — encrypts per-project secrets (OAuth clients, WhatsApp tokens) at rest.
       # Dev-only all-zero key; generate a real one: openssl rand -base64 32
       GATEWAY_PROJECT_SECRETS_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       GATEWAY_AUTH_ALLOW_LOCAL: "true"

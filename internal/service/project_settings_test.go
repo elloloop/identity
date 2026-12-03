@@ -254,24 +254,31 @@ func TestApplyMemberSettings_WriteReplacesEverySpelling(t *testing.T) {
 	}
 }
 
-// A whole section is stored as the parser read it, not as it was sent. Two
-// keys that differ only in case name one field, and which wins depends on
+// Two keys that differ only in case name one field, and which wins depends on
 // their order, which the store does not keep; stored as sent, a section could
-// be validated under one reading and enforced under another.
-func TestApplyMemberSettings_StoresAWholeSectionAsParsed(t *testing.T) {
-	const written = `{"access": {"Mode": "closed", "mode": "open", "ALLOWED_EMAILS": [], "block_public_email_domains": false}}`
-	next, changed, err := ApplyMemberSettings(`{}`, written, defaultOwnerEditableSettings)
+// be validated under one reading and enforced under another. A member's
+// settings never spell a key two ways.
+func TestApplyMemberSettings_RefusesAKeySpelledTwoWays(t *testing.T) {
+	for name, written := range map[string]string{
+		"a field":         `{"access": {"Mode": "closed", "mode": "open"}}`,
+		"the same twice":  `{"access": {"mode": "closed", "mode": "open"}}`,
+		"a section":       `{"access": {"mode": "closed"}, "ACCESS": {"mode": "open"}}`,
+		"a nested object": `{"phone": {"whatsapp": {"source": "none"}, "WhatsApp": {"source": "project"}}}`,
+		"inside a list":   `{"cors": {"allowed_origins": [{"a": 1, "A": 2}]}}`,
+	} {
+		next, changed, err := ApplyMemberSettings(`{}`, written, defaultOwnerEditableSettings)
+		if !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("%s: err = %v, want ErrInvalidArgument (next=%q changed=%v)", name, err, next, changed)
+		}
+	}
+
+	// One spelling of each key is stored as the parser reads it, with the
+	// defaults left out.
+	next, changed, err := ApplyMemberSettings(`{}`, `{"access": {"Mode": "closed", "ALLOWED_EMAILS": [], "block_public_email_domains": false}}`, defaultOwnerEditableSettings)
 	if err != nil {
 		t.Fatalf("ApplyMemberSettings: %v", err)
 	}
-	// What the parser makes of the member's own text is what must be stored.
-	var sent struct {
-		Access ProjectAccessConfig `json:"access"`
-	}
-	if err := json.Unmarshal([]byte(written), &sent); err != nil {
-		t.Fatalf("decode the written section: %v", err)
-	}
-	want := map[string]any{"access": map[string]any{"mode": sent.Access.Mode}}
+	want := map[string]any{"access": map[string]any{"mode": "closed"}}
 	if !reflect.DeepEqual(decodeForTest(t, next), want) {
 		t.Fatalf("config = %s, want %v: one canonical key, defaults left out", next, want)
 	}
