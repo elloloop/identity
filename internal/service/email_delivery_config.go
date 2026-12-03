@@ -57,14 +57,16 @@ func (p ProjectSMTPPolicy) refuse(current, next ProjectConfig) error {
 		"so only %q can send until the operator configures one", ErrInvalidArgument, IntegrationSourceProject, IntegrationSourceHostDefault)
 }
 
-// refuseStored is refuse for the two stored configs a write moves between.
+// refuseStored is refuse for the two stored configs a write moves between. A
+// current config that does not parse, which an operator's replacement exists
+// to repair, counts as one that selects nothing.
 func (p ProjectSMTPPolicy) refuseStored(current, next string) error {
 	if p.Guarded {
 		return nil
 	}
 	before, err := parseStoredConfig(current)
 	if err != nil {
-		return err
+		before = ProjectConfig{}
 	}
 	after, err := parseStoredConfig(next)
 	if err != nil {
