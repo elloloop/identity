@@ -328,6 +328,11 @@ func (v *ProjectSecretVault) Open(projectID, name, ciphertext string, section an
 // in no secret's name, so neither ciphertext opens as the other.
 const recordSecretBindingSeparator = ":"
 
+// recordSecretDestination is the destination a record's secret is sealed to
+// (ProjectSecretDef.BoundTo): none. The row it is kept in fixes where it is
+// sent, such as a webhook subscription's URL, which no call changes.
+const recordSecretDestination = ""
+
 // SealRecordSecret seals a secret kept in a control-plane row of its own,
 // such as a webhook subscription's signing secret, rather than in the
 // project's config. binding names the row and must contain ":", which no
@@ -337,7 +342,7 @@ func (v *ProjectSecretVault) SealRecordSecret(projectID, binding, value string, 
 	if !strings.Contains(binding, recordSecretBindingSeparator) {
 		return "", fmt.Errorf("project secret: record binding %q has no %q", binding, recordSecretBindingSeparator)
 	}
-	return v.seal(projectID, ProjectSecretDef{Name: binding}, value, now)
+	return v.seal(projectID, ProjectSecretDef{Name: binding}, value, recordSecretDestination, now)
 }
 
 // OpenRecordSecret opens what SealRecordSecret sealed for projectID and
@@ -346,8 +351,7 @@ func (v *ProjectSecretVault) OpenRecordSecret(projectID, binding, ciphertext str
 	if !strings.Contains(binding, recordSecretBindingSeparator) {
 		return "", ErrProjectSecretUnavailable
 	}
-	value, _, err := v.open(projectID, ProjectSecretDef{Name: binding}, ciphertext)
-	return value, err
+	return v.open(projectID, ProjectSecretDef{Name: binding}, ciphertext, recordSecretDestination)
 }
 
 // ProjectSecretStatus is what a read of a project's secrets shows: that one
