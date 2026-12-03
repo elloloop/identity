@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -46,9 +47,17 @@ type AssuranceResolver struct {
 	// hash) overwrites the superseded entry.
 	cache map[string]assuranceCacheEntry
 	// webCache holds at most one built web verifier per project id, pinned to
-	// the hash of the config it was built from.
-	webCache map[string]webCacheEntry
+	// the hash of the config it was built from. A verifier holds the project's
+	// decrypted CAPTCHA secret, so the cache is bounded in size and in age
+	// (WithWebVerifierCache), and an entry goes as soon as the project stops
+	// using its own CAPTCHA (ForgetWeb) or its config changes (WebFor).
+	webCache *expiringCache[webCacheEntry]
 }
+
+// defaultWebVerifierCacheTTL is how long a project's built web verifier is
+// kept when the resolver is not given the server's project-resolution cache
+// TTL (GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS, whose default it matches).
+const defaultWebVerifierCacheTTL = 30 * time.Second
 
 // webCacheEntry is one web verifier built from a project's own CAPTCHA site.
 type webCacheEntry struct {
@@ -79,8 +88,17 @@ func NewAssuranceResolver(defaultProjectID string, defaults AssuranceProviders, 
 		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
 		logger:           logger,
 		cache:            make(map[string]assuranceCacheEntry),
-		webCache:         make(map[string]webCacheEntry),
+		webCache:         newExpiringCache[webCacheEntry](defaultWebVerifierCacheTTL, defaultProjectResolutionCacheMaxEntries),
 	}
+}
+
+// WithWebVerifierCache bounds the project-built web verifiers the resolver
+// keeps: each for ttl, and at most maxEntries of them, which the server sets
+// from the project-resolution cache's own settings. A ttl of zero or less keeps
+// none. Called once at construction before any request; not concurrency-safe.
+func (r *AssuranceResolver) WithWebVerifierCache(ttl time.Duration, maxEntries int) *AssuranceResolver {
+	r.webCache = newExpiringCache[webCacheEntry](ttl, maxEntries)
+	return r
 }
 
 // WithOutboundPolicy makes policy the outbound address policy of the CAPTCHA
@@ -103,22 +121,28 @@ var ErrWebAssuranceUnavailable = errors.New("the project's web CAPTCHA is not av
 // ErrWebAssuranceUnavailable, never a fallback to the host's CAPTCHA.
 func (r *AssuranceResolver) WebFor(projectID string, assuranceCfg ProjectAssuranceConfig) (assurance.Verifier, error) {
 	hash := assuranceCfg.webHash()
-	r.mu.RLock()
-	entry, ok := r.webCache[projectID]
-	r.mu.RUnlock()
-	if ok && entry.hash == hash {
-		return entry.verifier, nil
+	if entry, ok := r.webCache.get(projectID); ok {
+		if entry.hash == hash {
+			return entry.verifier, nil
+		}
+		// A superseded verifier is dropped before the new one is built, so a
+		// config whose build fails (a secret cleared, say) does not leave the
+		// old secret in use.
+		r.webCache.drop(projectID)
 	}
 	verifier, err := r.buildWeb(projectID, assuranceCfg)
 	if err != nil {
 		r.logger.Error("assurance_web_build_failed", zap.String("project_id", projectID), zap.Error(err))
 		return nil, ErrWebAssuranceUnavailable
 	}
-	r.mu.Lock()
-	r.webCache[projectID] = webCacheEntry{hash: hash, verifier: verifier}
-	r.mu.Unlock()
+	r.webCache.put(projectID, webCacheEntry{hash: hash, verifier: verifier})
 	return verifier, nil
 }
+
+// ForgetWeb drops the project's cached web verifier, and with it the CAPTCHA
+// secret it holds. It is called for a project whose web source is no longer
+// its own CAPTCHA.
+func (r *AssuranceResolver) ForgetWeb(projectID string) { r.webCache.drop(projectID) }
 
 // buildWeb makes the verifier of a project's own CAPTCHA site. Its errors are
 // logged and never reach a caller, and never carry the secret.

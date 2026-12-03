@@ -89,7 +89,11 @@ func buildAssuranceResolver(cfg *config.Config, secretsKey []byte, logger *zap.L
 	if err != nil {
 		return nil, fmt.Errorf("outbound policy: %w", err)
 	}
-	return service.NewAssuranceResolver(cfg.DefaultProjectID, defaults, secretsKey, logger).WithOutboundPolicy(outbound), nil
+	// A verifier a project built holds its decrypted CAPTCHA secret, so it is
+	// kept no longer, and no more of them, than a project resolution is.
+	return service.NewAssuranceResolver(cfg.DefaultProjectID, defaults, secretsKey, logger).
+		WithOutboundPolicy(outbound).
+		WithWebVerifierCache(cfg.ProjectResolutionCacheTTL(), cfg.ProjectResolutionCacheMaxEntries), nil
 }
 
 // wireAssurance builds the web verifier (unless the caller injected one)

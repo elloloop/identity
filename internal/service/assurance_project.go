@@ -137,6 +137,7 @@ func (s *AuthService) webSourceRefusal(web ProjectAssuranceWeb) string {
 // to another source.
 func (s *AuthService) webVerifier(ctx context.Context) (assurance.Verifier, error) {
 	web := s.webConfig(ctx)
+	s.forgetUnusedWebVerifier(ctx, web)
 	if reason := s.webSourceRefusal(web); reason != "" {
 		s.auditDeliveryRefused(ctx, webAssuranceIntegration, reason)
 		return nil, ErrAssuranceDisabled
@@ -156,6 +157,16 @@ func (s *AuthService) webVerifier(ctx context.Context) (assurance.Verifier, erro
 	return verifier, nil
 }
 
+// forgetUnusedWebVerifier drops the cached verifier, and the CAPTCHA secret it
+// holds, of a project whose web source is no longer its own CAPTCHA. It is
+// done by whatever sees the change first, a request of the project's.
+func (s *AuthService) forgetUnusedWebVerifier(ctx context.Context, web ProjectAssuranceWeb) {
+	if s.assuranceResolver == nil || web.source() == IntegrationSourceProject {
+		return
+	}
+	s.assuranceResolver.ForgetWeb(s.projectID(ctx))
+}
+
 // webRefusedEnforcedWithoutCaptcha is why a request that lacked an assurance
 // token is refused when the project has no web CAPTCHA to get one from.
 const webRefusedEnforcedWithoutCaptcha = "enforced_without_web_captcha"
@@ -167,7 +178,9 @@ const webRefusedEnforcedWithoutCaptcha = "enforced_without_web_captcha"
 // enforces tokens as a floor, and the refusal would otherwise read as a client
 // that forgot its token. It records nothing where the project has a CAPTCHA.
 func (s *AuthService) NoteAssuranceRefused(ctx context.Context) {
-	if s.webSourceRefusal(s.webConfig(ctx)) == "" {
+	web := s.webConfig(ctx)
+	s.forgetUnusedWebVerifier(ctx, web)
+	if s.webSourceRefusal(web) == "" {
 		return
 	}
 	s.auditDeliveryRefused(ctx, webAssuranceIntegration, webRefusedEnforcedWithoutCaptcha)

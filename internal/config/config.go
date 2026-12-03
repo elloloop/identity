@@ -660,13 +660,16 @@ type Config struct {
 	// limiter and on every CORS preflight, so caching it removes 2-3
 	// uncached DB queries from the hot path. Kept short so a suspended
 	// project or revoked credential is never served stale beyond the TTL.
-	// 0 = disabled: every request resolves against the store.
+	// 0 = disabled: every request resolves against the store. It also bounds
+	// how long a project's own web CAPTCHA verifier, which holds its
+	// decrypted secret, is kept in memory.
 	ProjectResolutionCacheTTLSeconds int
 
 	// ProjectResolutionCacheMaxEntries bounds the number of distinct
 	// resolution keys (credential ids + hostnames) held in the cache,
 	// evicting the least-recently-used entry past the bound so the cache
-	// cannot grow unbounded under hostile or high-cardinality traffic.
+	// cannot grow unbounded under hostile or high-cardinality traffic. It
+	// also bounds the number of projects' own web CAPTCHA verifiers kept.
 	ProjectResolutionCacheMaxEntries int
 
 	// OAuth providers. Identity does the code exchange itself (see pkg/oauth);
