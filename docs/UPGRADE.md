@@ -35,6 +35,85 @@ The following changed in how a failed OAuth sign-in, link or upgrade is reported
 - **A cancelled request says nothing about the provider.** A caller that goes
   away mid-request is no longer reported as an unreachable provider.
 
+## Next — v6.2.0: the identity-verification requirement is per project (migration `0089_exempt_idv_from_delegation_revocation`, schema 89; SQLite `0043`; `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; an `idv` section in `config_json`; **behaviour changes for a deployment with `GATEWAY_IDV_REQUIRED=true` that creates projects after the upgrade**)
+
+The requirement that people pass identity verification before they get a
+session is now each project's own setting, through the `source` mechanism of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). One project's
+requirement never reaches another project's users.
+
+### What changes
+
+- `config_json` gains an `idv` section: `required` (the project's own
+  requirement, default `false`) and `required_source`: `project` (the
+  default; `required` decides), `host_default` (the server's
+  `GATEWAY_IDV_REQUIRED`) or `none` (no requirement). `required: true` with a
+  source other than `project` is refused as a setting that would not be in
+  force.
+- `GATEWAY_IDV_REQUIRED` is now only the host default. It applies to a
+  project whose `idv.required_source` is `host_default`, and to the host's
+  own projects (the default, developer and staff projects) unless their own
+  `idv` settings say otherwise, even with an empty stored config. On a
+  deployment without a control plane, where the default project is the only
+  one, nothing changes.
+- The host's own projects also send phone codes from the server's WhatsApp
+  sender when they list the `message` channel and have no
+  `phone.whatsapp.source`, the same rule (`sourceForProject`) every setting
+  with a source follows. A stored source, `none` included, always wins. In
+  those projects an owner who clears a chosen source is choosing the host's
+  default, which the matching `_OWNERS_MAY_CHOOSE_HOST_DEFAULT` setting
+  governs.
+- `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) decides
+  whether a project's owners may choose `host_default` in the console. The
+  `idv` section is not among the sections owners edit by default; the host
+  lists it in `console.owner_editable_settings` to let them set their
+  project's own requirement.
+- A change to a project's `idv` section no longer revokes every delegated
+  non-human identity grant of the project (migration `0089`, SQLite `0043`).
+  Each use of a grant checks its owner against the project's requirement and
+  revokes the grant when the owner no longer passes it. A delegated access
+  token already issued is not recalled: after a project newly requires
+  identity verification, it stays valid until it expires, at most
+  `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS` after it was
+  issued, and the next refresh or exchange is refused.
+
+### What happens to existing projects
+
+On a deployment with `GATEWAY_IDV_REQUIRED=true`, a one-time step at the
+first boot (`host_default_sources.idv_required` in `upgrade_steps`, with its
+own cutoff `host_default_sources.idv_required_cutoff`, so it reaches every
+project created before this release's first boot) sets
+`idv.required_source` to `host_default` on every existing project that has
+not chosen a source and does not require verification itself, and writes a
+`project_config_updated` audit event for each. Those projects stay held to
+the server's requirement. A deployment with `GATEWAY_IDV_REQUIRED` unset or
+`false` changes nothing at the upgrade.
+
+After the upgrade:
+
+- A new project, other than the host's own, starts with no requirement,
+  as with `required_source: none`, until its own settings or the operator say
+  otherwise.
+- Turning `GATEWAY_IDV_REQUIRED` on later, or off, changes only the host's own
+  projects (unless their own `idv` settings say otherwise) and the projects whose
+  `idv.required_source` is `host_default`. The adoption step does not run
+  again. With the flag on, the server logs `idv_required_is_a_host_default`
+  at boot to say so.
+- During a rolling deploy, a replica still on the old version creates
+  projects without an `idv` section. A project it creates after a new
+  replica's adoption step has run gets no requirement, even with
+  `GATEWAY_IDV_REQUIRED=true`. Once the rollout finishes, check the projects
+  created during it, and set `idv.required` or `idv.required_source` on
+  those that need it.
+
+To keep requiring verification on projects you create later, set
+`idv.required` on them, or assign them `idv.required_source: host_default`.
+
+### Go API
+
+`service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
+`ResolvedProject` and `AdminProject` gain `IDV`.
+
 ## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
 
 Each project can now bring its own delivery configuration, and **projects share

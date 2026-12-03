@@ -106,6 +106,9 @@ func (s *AuthService) CompleteRequiredPasswordChange(ctx context.Context, comple
 	// Up to passwordChangeTicketTTL may have passed since the sign-in that
 	// minted the ticket: every gate that sign-in passed after the password is
 	// checked again, so a change in that window wins over the ticket.
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	decision, err := s.postPasswordGates(ctx, user, postPasswordGateOpts{checkAccess: true}, ipAddr, userAgent)
 	if err != nil {
 		return nil, err

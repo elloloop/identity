@@ -120,6 +120,46 @@ func TestWhatsAppSource_NoneRefusesEvenWhereTheHostHasASender(t *testing.T) {
 	}
 }
 
+// TestWhatsAppSource_TheHostsOwnProjectTakesTheHostsSender: a project of the
+// host's own that lists the message channel and chose no sender sends from
+// the host's (sourceForProject), whatever its stored config holds; one that
+// chose none is refused like any other; and a customer's project with no
+// source is refused.
+func TestWhatsAppSource_TheHostsOwnProjectTakesTheHostsSender(t *testing.T) {
+	for _, tc := range []struct {
+		name, projectID, source string
+		sends                   bool
+	}{
+		{name: "the default project, no source", projectID: "host-default", sends: true},
+		{name: "the developer project, no source", projectID: "host-developers", sends: true},
+		{name: "the staff project, no source", projectID: "host-staff", sends: true},
+		{name: "the default project chose none", projectID: "host-default", source: IntegrationSourceNone},
+		{name: "a customer's project, no source", projectID: "project-a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWhatsAppFixture(t, ProjectPhoneWhatsAppConfig{Source: tc.source})
+			f.svc.cfg.DefaultProjectID = "host-default"
+			f.svc.cfg.DeveloperProjectID = "host-developers"
+			f.svc.cfg.StaffProjectID = "host-staff"
+			host := &fakeTemplateSender{}
+			f.svc.WithTemplateMessages(host)
+			scope := *ProjectScopeFromContext(f.ctx)
+			scope.ProjectID = tc.projectID
+			ctx := WithProjectScope(context.Background(), &scope)
+
+			err := f.request(ctx, t)
+			if !tc.sends {
+				require.ErrorIs(t, err, ErrPhoneVerificationUnavailable)
+				assert.Empty(t, host.sent())
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, host.sent(), 1)
+			assert.Empty(t, f.factory.built)
+		})
+	}
+}
+
 func TestWhatsAppSource_HostDefaultUsesTheHostsSenderOrFailsClosed(t *testing.T) {
 	f := newWhatsAppFixture(t, ProjectPhoneWhatsAppConfig{Source: IntegrationSourceHostDefault})
 

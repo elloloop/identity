@@ -96,6 +96,9 @@ func (s *AuthService) completeRecoveryEmailLogin(ctx context.Context, addr, meth
 	if err != nil {
 		return nil, true, err
 	}
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, true, err
+	}
 	if err := s.checkAccountStatus(ctx, user, ipAddr, userAgent, sessionGateSignIn); err != nil {
 		return nil, true, err
 	}

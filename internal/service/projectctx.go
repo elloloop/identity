@@ -19,6 +19,7 @@ type ProjectScope struct {
 	Guardian      ProjectGuardianConfig
 	AgeGate       ProjectAgeGateConfig
 	EmailDelivery ProjectEmailDeliveryConfig
+	IDV           ProjectIDVConfig
 
 	// ProjectID is the resolved control-plane project id.
 	ProjectID string
@@ -186,6 +187,7 @@ type ResolvedProject struct {
 	AgeGate       ProjectAgeGateConfig
 	Guardian      ProjectGuardianConfig
 	EmailDelivery ProjectEmailDeliveryConfig
+	IDV           ProjectIDVConfig
 
 	ID                 string
 	StorageScopeID     string
@@ -230,6 +232,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		Guardian:           rp.Guardian,
 		AgeGate:            rp.AgeGate,
 		EmailDelivery:      rp.EmailDelivery,
+		IDV:                rp.IDV,
 		RecoveryEmails:     rp.RecoveryEmails,
 		Phone:              rp.Phone,
 		NonHumanIdentities: rp.NonHumanIdentities,

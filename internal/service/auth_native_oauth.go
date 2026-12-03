@@ -160,6 +160,9 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 	if err != nil {
 		return nil, err
 	}
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkAccountStatus(ctx, user, params.IPAddr, params.UserAgent, sessionGateSignIn); err != nil {
 		return nil, err
 	}

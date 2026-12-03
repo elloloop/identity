@@ -347,6 +347,9 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 		return nil, s.refuse(ctx, refusal.OAuthCodeInvalid, ErrOAuthCodeInvalid)
 	}
 
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkAccountStatus(ctx, user, ipAddr, userAgent, sessionGateSignIn); err != nil {
 		return nil, s.refuseOAuthGate(ctx, user, "", err)
 	}
