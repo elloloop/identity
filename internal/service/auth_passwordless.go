@@ -432,6 +432,9 @@ func (s *AuthService) completePasswordlessLogin(ctx context.Context, emailAddr c
 		}
 	}
 
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkAccountStatus(ctx, user, ipAddr, userAgent, sessionGateSignIn); err != nil {
 		return nil, err
 	}

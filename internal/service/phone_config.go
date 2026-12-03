@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -216,13 +217,22 @@ func (c ProjectPhoneConfig) takeOverBefore(nowMs int64) int64 {
 	return nowMs - min(c.ReassignAfterSeconds, maxPhoneReassignAfterSeconds)*1000 + 1
 }
 
-// phoneConfig is the request's project's phone policy; the zero policy when
-// the request carries no project scope.
-func phoneConfig(scope *ProjectScope) ProjectPhoneConfig {
-	if scope == nil {
-		return ProjectPhoneConfig{}
+// phoneConfig is the request's project's phone policy, the zero policy when
+// the request carries no project scope, with the message channel's sender
+// resolved for the project (sourceForProject): a project of the host's own
+// that lists the channel and chose no sender uses the host's.
+func (s *AuthService) phoneConfig(ctx context.Context) ProjectPhoneConfig {
+	var policy ProjectPhoneConfig
+	if scope := ProjectScopeFromContext(ctx); scope != nil {
+		policy = scope.Phone
 	}
-	return scope.Phone
+	policy.WhatsApp.Source = sourceForProject(s.cfg, s.projectID(ctx), policy.WhatsApp.Source, policy.usesMessageChannel())
+	return policy
+}
+
+// usesMessageChannel reports whether the project lists the message channel.
+func (c ProjectPhoneConfig) usesMessageChannel() bool {
+	return slices.Contains(c.Channels, PhoneChannelMessage)
 }
 
 // phoneSatisfies reports whether user's verified phone meets a login

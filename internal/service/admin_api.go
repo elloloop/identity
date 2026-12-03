@@ -78,6 +78,7 @@ type AdminProject struct {
 	Guardian       ProjectGuardianConfig
 	AgeGate        ProjectAgeGateConfig
 	EmailDelivery  ProjectEmailDeliveryConfig
+	IDV            ProjectIDVConfig
 	ID             string
 	StorageScopeID string
 	Name           string

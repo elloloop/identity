@@ -311,13 +311,13 @@ func TestHostDefault_OnlyTheOperatorAssignsItUnlessTheHostLetsOwners(t *testing.
 	allowed := &config.Config{TemplateMessageOwnersMayChooseHostDefault: true}
 	denied := &config.Config{}
 
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, denied), ErrPermissionDenied)
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(project, hostDefault, denied), ErrPermissionDenied)
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(none, hostDefault, nil), ErrPermissionDenied)
-	require.NoError(t, refuseUnpermittedHostDefaults(none, hostDefault, allowed))
-	require.NoError(t, refuseUnpermittedHostDefaults(hostDefault, hostDefault, denied), "a project already on it keeps it through other edits")
-	require.NoError(t, refuseUnpermittedHostDefaults(hostDefault, project, denied))
-	require.NoError(t, refuseUnpermittedHostDefaults(none, project, denied))
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, denied), ErrPermissionDenied)
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, project, hostDefault, denied), ErrPermissionDenied)
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, nil), ErrPermissionDenied)
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, hostDefault, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, hostDefault, hostDefault, denied), "a project already on it keeps it through other edits")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, hostDefault, project, denied))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: "acme"}, none, project, denied))
 }
 
 // ── The console's calls ──────────────────────────────────────────────────
@@ -544,7 +544,7 @@ func TestAdoptHostDefaults(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			next, adopted, err := adoptHostDefaults(tc.config, tc.host)
+			next, adopted, err := adoptHostDefaults(tc.config, tc.host, integrationSourceSettings)
 			require.NoError(t, err)
 			if !tc.adopted {
 				assert.Empty(t, adopted)
@@ -602,7 +602,7 @@ func TestHostDefaultAdoption_RunsOnceAndAuditsEachProject(t *testing.T) {
 	require.Equal(t, []string{string(audit.EventProjectConfigUpdated)}, f.audit.events)
 	assert.Contains(t, f.audit.details[0], using)
 	assert.Contains(t, f.audit.details[0], "phone.whatsapp.source")
-	assert.Contains(t, steps.done, adoptionStepName)
+	assert.Contains(t, steps.done, "host_default_sources")
 
 	// A project made after the upgrade starts at none, and a later boot leaves
 	// it so.
@@ -649,7 +649,7 @@ func TestHostDefaultAdoption_ReachesOnlyProjectsThatExistedWhenItBegan(t *testin
 	f.projects.listErr = errors.New("store unavailable")
 	_, err = adoption.Run(ctx)
 	require.Error(t, err)
-	assert.Equal(t, began, steps.done[adoptionCutoffStepName], "the moment it began is kept")
+	assert.Equal(t, began, steps.done[adoptionCutoffStep(adoptionStepName)], "the moment it began is kept")
 	assert.NotContains(t, steps.done, adoptionStepName)
 
 	// A later boot, an hour on, does not move it: what a new replica made
@@ -664,7 +664,7 @@ func TestHostDefaultAdoption_ReachesOnlyProjectsThatExistedWhenItBegan(t *testin
 	assert.NotContains(t, f.projects.configs[during], "host_default", "created while the rollout ran")
 	require.Len(t, f.audit.events, 1)
 	assert.Contains(t, f.audit.details[0], older)
-	assert.Equal(t, began, steps.done[adoptionCutoffStepName])
+	assert.Equal(t, began, steps.done[adoptionCutoffStep(adoptionStepName)])
 }
 
 // A project whose config does not parse cannot be read, so it is skipped and

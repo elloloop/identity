@@ -625,6 +625,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Identity verification",
 	},
 	{
+		Name:        "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.IDVOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins, where they may edit its idv settings, choose the host's requirement for their project (idv.required_source \"host_default\").",
+		Category:    "Identity verification",
+	},
+	{
 		Name:        "GATEWAY_IDV_PROVIDER",
 		Value:       func(c *Config) any { return c.IDVProvider },
 		Type:        SettingTypeString,
@@ -636,7 +644,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.IDVRequired },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "When true, PasswordLogin / OAuthLogin reject users without an approved identity verification.",
+		Description: "is the host's default for whether a project's people need an approved identity verification before they get a session.",
 		Category:    "Identity verification",
 	},
 	{
@@ -2222,6 +2230,7 @@ const (
 	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
 	EnvIdvAzureKey                                       = "GATEWAY_IDV_AZURE_KEY"
 	EnvIdvAzureSessionTtlSeconds                         = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
+	EnvIdvOwnersMayChooseHostDefault                     = "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvIdvProvider                                       = "GATEWAY_IDV_PROVIDER"
 	EnvIdvRequired                                       = "GATEWAY_IDV_REQUIRED"
 	EnvJwtAudience                                       = "GATEWAY_JWT_AUDIENCE"

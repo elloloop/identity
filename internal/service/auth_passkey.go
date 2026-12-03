@@ -170,6 +170,9 @@ func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID st
 		if enrolmentUser == nil {
 			return nil, nil, fmt.Errorf("%w: user not found", ErrNotFound)
 		}
+		if ctx, statusErr = s.activeProjectPolicyContext(ctx); statusErr != nil {
+			return nil, nil, statusErr
+		}
 		if statusErr := s.checkAccountStatus(ctx, enrolmentUser, ipAddr, userAgent, sessionGateSignIn); statusErr != nil {
 			return nil, nil, statusErr
 		}
@@ -451,6 +454,9 @@ func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, cre
 	// Enforce account status + lockout before issuing tokens. Without
 	// this, an account locked by failed-password attempts would still
 	// be loginable via passkey, defeating the lockout entirely.
+	if ctx, err = s.activeProjectPolicyContext(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.checkAccountStatus(ctx, user, ipAddr, userAgent, sessionGateSignIn); err != nil {
 		return nil, err
 	}

@@ -1009,6 +1009,7 @@ func New(deps Deps) (*Built, error) {
 	if err := adoptHostDefaults(deps, senders, auditLog, logger); err != nil {
 		return nil, err
 	}
+	warnHostIDVRequirement(deps.Config, logger)
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)

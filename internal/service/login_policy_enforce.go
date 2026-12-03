@@ -117,7 +117,7 @@ func (s *AuthService) checkSelectedTenantPolicy(ctx context.Context, projectID s
 // verified phone can ever meet the rule, which only the operator can fix.
 func (s *AuthService) logPhoneRuleRefusal(ctx context.Context, projectID, tenantID string) {
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID)}
-	reason := s.phoneUnverifiableReason(phoneConfig(ProjectScopeFromContext(ctx)))
+	reason := s.phoneUnverifiableReason(s.phoneConfig(ctx))
 	if reason == "" {
 		s.logger.Info("tenant_selection_refused_phone_required", fields...)
 		return

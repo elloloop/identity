@@ -39,6 +39,7 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 	scope.Guardian = project.Guardian
 	scope.AgeGate = project.AgeGate
 	scope.EmailDelivery = project.EmailDelivery
+	scope.IDV = project.IDV
 	scope.Jurisdictions = project.Jurisdictions
 	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
 }
@@ -46,6 +47,26 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 func (s *AuthService) requiresDateOfBirth(ctx context.Context) bool {
 	scope := ProjectScopeFromContext(ctx)
 	return s.cfg.AgeGateRequireDOB || (scope != nil && scope.AgeGate.RequireDOB)
+}
+
+// requiresIdentityVerification reports whether the request's project makes
+// its people pass identity verification before a session. It reads the
+// project's stored policy (activeProjectPolicyContext), so the answer is the
+// project's own however the request was routed; the server's
+// GATEWAY_IDV_REQUIRED counts only where the project takes the host's
+// default, which the host's own projects do unless their settings say
+// otherwise (sourceForProject); a deployment with no control plane has the
+// default project alone.
+func (s *AuthService) requiresIdentityVerification(ctx context.Context) (bool, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return false, err
+	}
+	var policy ProjectIDVConfig
+	if scope := ProjectScopeFromContext(ctx); scope != nil {
+		policy = scope.IDV
+	}
+	return policy.requires(s.cfg, s.projectID(ctx)), nil
 }
 
 func (s *AuthService) requireAgeGateForDOB(ctx context.Context) error {

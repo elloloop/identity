@@ -7,33 +7,50 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
 // hostDefaultAdoptionTimeout bounds the one-time adoption of the host's
-// default senders (ADR-0027). It reads and rewrites one config per project
-// that uses a sender, so a deployment with many gets a generous bound; the
+// defaults (ADR-0027). It reads and rewrites one config per project that
+// uses one, so a deployment with many gets a generous bound; the
 // boot fails rather than serve past it, and the next boot picks up where the
 // recorded work stopped.
 const hostDefaultAdoptionTimeout = 5 * time.Minute
 
-// adoptHostDefaults runs, once per deployment, the upgrade that keeps the
-// projects already using the host's default senders working now that a
-// project's source for an integration starts at none. Without a control
-// plane there are no projects to adopt.
+// warnHostIDVRequirement tells an operator who sets GATEWAY_IDV_REQUIRED
+// that it no longer holds every project to identity verification: it reaches
+// the host's own projects and the projects whose idv.required_source is
+// host_default, and a project created later starts with no requirement.
+func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
+	if cfg == nil || !cfg.IDVRequired {
+		return
+	}
+	logger.Warn("idv_required_is_a_host_default",
+		zap.String("setting", config.EnvIdvRequired),
+		zap.String("applies_to", "the default, developer and staff projects, and projects whose idv.required_source is host_default"),
+		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
+}
+
+// adoptHostDefaults runs, once per deployment and setting, the upgrade that
+// keeps the projects already using a host default (its senders, its
+// identity-verification requirement) as they were, now that a project's
+// source starts unset. Without a control plane there are no projects to
+// adopt.
 func adoptHostDefaults(deps Deps, senders outboundSenders, auditLog *audit.Logger, logger *zap.Logger) error {
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
 		return nil
 	}
 	host := service.HostDefaults{
 		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
+		IDVRequired:      deps.Config.IDVRequired,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, host, auditLog, logger).Run(ctx)
 	if err != nil {
-		return fmt.Errorf("adopting the host's default senders: %w", err)
+		return fmt.Errorf("adopting the host's defaults: %w", err)
 	}
 	if result.Adopted > 0 {
 		logger.Info("host_defaults_adopted", zap.Int("projects", result.Adopted))

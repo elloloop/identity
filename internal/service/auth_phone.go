@@ -366,7 +366,7 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return err
 	}
-	phoneCfg := phoneConfig(ProjectScopeFromContext(ctx))
+	phoneCfg := s.phoneConfig(ctx)
 	if err := s.refusePhoneVerificationOff(ctx, phoneCfg); err != nil {
 		return err
 	}
@@ -475,7 +475,7 @@ func (s *AuthService) VerifyPhoneCode(ctx context.Context, userID string, signIn
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return nil, err
 	}
-	phoneCfg := phoneConfig(ProjectScopeFromContext(ctx))
+	phoneCfg := s.phoneConfig(ctx)
 	if err := s.refusePhoneVerificationOff(ctx, phoneCfg); err != nil {
 		return nil, err
 	}

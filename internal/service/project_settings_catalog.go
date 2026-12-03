@@ -384,6 +384,7 @@ var projectSectionDescriptions = map[string]string{
 	"guardian":             "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
 	"age_gate":             "Whether accounts must give a date of birth.",
 	"email_delivery":       "Whether the project sends email at all.",
+	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":                 "The browser origins that may call the project's API.",
 	"branding":             "How the project's emails are branded and where their links lead.",
 	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
@@ -436,6 +437,14 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 		"email_delivery.disabled": {
 			description: "Stops the project sending any email. Every flow that would send one is refused.",
+		},
+		"idv.required": {
+			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",
+		},
+		"idv.required_source": {
+			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. No other project is held to the server's requirement unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceProject + `"`,
 		},
 		"cors.allowed_origins": {
 			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
@@ -805,7 +814,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
 		"phone.whatsapp.source": {
-			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. A project never uses the server's sender unless this says host_default.",
+			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
 		},

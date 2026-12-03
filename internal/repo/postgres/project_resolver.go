@@ -76,6 +76,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Guardian:           cfg.Guardian,
 		AgeGate:            cfg.AgeGate,
 		EmailDelivery:      cfg.EmailDelivery,
+		IDV:                cfg.IDV,
 		ID:                 p.ID,
 		StorageScopeID:     p.StorageScopeID,
 		PrimaryAuthDomain:  primary,
