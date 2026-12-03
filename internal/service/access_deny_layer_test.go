@@ -415,7 +415,7 @@ func TestAccessDenyLayer_SuppressesPasswordResetMail(t *testing.T) {
 // the access check ran after the token was consumed, the retry an SDK makes on
 // a failed rotation would land on replay detection — deleting every refresh
 // token the user has and signing them out everywhere, while stamping a routine
-// config change into the audit log as refresh_token_replay_detected.
+// config change into the audit log as a refresh_token_replay refusal.
 func TestAccessDenyLayer_RefreshDenialDoesNotBurnTheToken(t *testing.T) {
 	t.Parallel()
 	repo := newFakeRepo()

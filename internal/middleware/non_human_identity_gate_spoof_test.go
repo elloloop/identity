@@ -47,7 +47,7 @@ func TestNonHumanIdentityGate_IgnoresIdentityHeaders(t *testing.T) {
 func gateLetsThrough(t *testing.T, path string, caller *VerifiedCaller, headers map[string]string) bool {
 	t.Helper()
 	reached := false
-	gate := NonHumanIdentityGate(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	gate := NonHumanIdentityGate(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
 	}))

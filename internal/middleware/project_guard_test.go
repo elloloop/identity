@@ -17,7 +17,7 @@ import (
 func serveGuard(t *testing.T, scope *service.ProjectScope, tokenProject string) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	reached := false
-	h := NewProjectScopeGuard()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := NewProjectScopeGuard(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
 	}))

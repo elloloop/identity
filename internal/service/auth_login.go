@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
@@ -859,10 +860,10 @@ func (s *AuthService) OAuthLogin(
 				audit.WithSuccess(false),
 				audit.WithDetails(map[string]any{
 					"provider": provider,
-					"reason":   "code_exchange_failed",
+					"reason":   string(refusal.CodeExchangeFailed),
 				}),
 			)
-			return s.mapOAuthError(ctx, provider, cause)
+			return nil, s.refuse(ctx, refusal.CodeExchangeFailed, s.mapOAuthErr(ctx, provider, cause), refusal.Provider(provider))
 		}
 		return nil, err
 	}
@@ -878,10 +879,10 @@ func (s *AuthService) OAuthLogin(
 	cemail, usable := canonicalMailbox(identity.Email)
 	email := string(cemail)
 	if email == "" {
-		return nil, fmt.Errorf("%w: provider returned no email", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthEmailUnusable, fmt.Errorf("%w: provider returned no email", ErrUnauthenticated), refusal.Provider(provider))
 	}
 	if !usable {
-		return nil, fmt.Errorf("%w: provider returned an email with no usable mailbox", ErrUnauthenticated)
+		return nil, s.refuse(ctx, refusal.OAuthEmailUnusable, fmt.Errorf("%w: provider returned an email with no usable mailbox", ErrUnauthenticated), refusal.Provider(provider))
 	}
 
 	user, isNew, err := s.upsertOAuthUser(ctx, identity, cemail, params.IPAddr, params.UserAgent)
@@ -890,7 +891,7 @@ func (s *AuthService) OAuthLogin(
 	}
 
 	if err := s.checkAccountStatus(ctx, user, params.IPAddr, params.UserAgent, sessionGateSignIn); err != nil {
-		return nil, err
+		return nil, s.refuseOAuthGate(ctx, user, provider, err)
 	}
 
 	// Project access mode (login context). upsertOAuthUser's (provider, sub) fast
@@ -903,7 +904,7 @@ func (s *AuthService) OAuthLogin(
 	// the DB-persisted (already canonical) account email; wrap once — idempotent,
 	// and it self-heals a legacy non-canonical row.
 	if err := s.enforceAccountAccessLogin(ctx, user); err != nil {
-		return nil, err
+		return nil, s.refuseOAuthGate(ctx, user, provider, err)
 	}
 
 	// The provider has proven control of the email; consult the tenant's
@@ -924,9 +925,9 @@ func (s *AuthService) OAuthLogin(
 		// Hosted OAuth carries only the authenticated subject to its opaque code.
 		// No session is issued until the required profile step completes.
 		if errors.Is(err, ErrDOBRequired) {
-			return &LoginResult{User: user}, err
+			return &LoginResult{User: user}, s.refuseOAuthGate(ctx, user, provider, err)
 		}
-		return nil, err
+		return nil, s.refuseOAuthGate(ctx, user, provider, err)
 	}
 	s.logger.Info(
 		"oauth_login_success",
@@ -1092,7 +1093,7 @@ func (s *AuthService) verifyOAuthExchange(
 				zap.String("provider", provider),
 				zap.Error(err),
 			)
-			return nil, fmt.Errorf("%w: invalid oauth state", ErrUnauthenticated)
+			return nil, s.refuse(ctx, refusal.OAuthStateInvalid, fmt.Errorf("%w: invalid oauth state", ErrUnauthenticated), refusal.Provider(provider))
 		}
 		codeVerifier = claims.CodeVerifier
 	}
@@ -1142,7 +1143,7 @@ func (s *AuthService) upsertOAuthUser(ctx context.Context, identity *oauth.Ident
 		return nil, false, err
 	}
 	if held != nil {
-		return nil, false, s.refuseProviderSignIn(ctx, held.UserID, identity.Provider, "provider_address_is_a_recovery_email")
+		return nil, false, s.refuseProviderSignIn(ctx, held.UserID, identity.Provider, refusal.ProviderAddressIsRecoveryEmail)
 	}
 
 	// The provider proved the address it asserted, which is the account's only
@@ -1157,7 +1158,7 @@ func (s *AuthService) upsertOAuthUser(ctx context.Context, identity *oauth.Ident
 		provider:      identity.Provider,
 	})
 	if errors.Is(err, ErrAlreadyExists) {
-		return nil, false, s.refuseProviderSignIn(ctx, "", identity.Provider, "provider_address_is_a_recovery_email")
+		return nil, false, s.refuseProviderSignIn(ctx, "", identity.Provider, refusal.ProviderAddressIsRecoveryEmail)
 	}
 	if err != nil {
 		return nil, false, err
@@ -1173,7 +1174,7 @@ func (s *AuthService) upsertOAuthUser(ctx context.Context, identity *oauth.Ident
 		if linked, err := s.findLinkedOAuthUser(ctx, identity, emailStr, now); err != nil || linked != nil {
 			return linked, false, err
 		}
-		return nil, false, s.refuseProviderSignIn(ctx, user.ID, identity.Provider, "provider_address_does_not_prove_account")
+		return nil, false, s.refuseProviderSignIn(ctx, user.ID, identity.Provider, refusal.ProviderAddressDoesNotProveAccount)
 	}
 	// Only a provider that proved the account's own address learns that a
 	// tenant manages it; any other is refused above as for every account.
@@ -1202,16 +1203,15 @@ func (s *AuthService) upsertOAuthUser(ctx context.Context, identity *oauth.Ident
 // refuseProviderSignIn answers a provider sign-in on an address an account
 // holds that the provider may not sign in to: the account signs in another
 // way and links the provider. reason says why in the log and the audit.
-func (s *AuthService) refuseProviderSignIn(ctx context.Context, userID, provider, reason string) error {
-	s.logger.Info("oauth_login_refused",
-		zap.String("reason", reason), zap.String("user_id", userID), zap.String("provider", provider))
+func (s *AuthService) refuseProviderSignIn(ctx context.Context, userID, provider string, reason refusal.Reason) error {
 	s.audit.Log(
 		ctx, audit.EventLoginFailure,
 		audit.WithActor(userID),
 		audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"reason": reason, "provider": provider}),
+		audit.WithDetails(map[string]any{"reason": string(reason), "provider": provider}),
 	)
-	return fmt.Errorf("%w: sign in and link this provider to use it", ErrUnauthenticated)
+	return s.refuse(ctx, reason, fmt.Errorf("%w: sign in and link this provider to use it", ErrUnauthenticated),
+		refusal.UserID(userID), refusal.Provider(provider))
 }
 
 // findLinkedOAuthUser returns the account the provider identity is linked to,
@@ -1739,13 +1739,13 @@ func (s *AuthService) linkOAuthIdentity(ctx context.Context, userID string, iden
 // when refusalAuditDue.
 func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate) error {
 	if user.LockedUntil > 0 && user.LockedUntil > s.nowMs() {
-		if s.refusalAuditDue(user, gate, "account_locked") {
+		if s.refusalAuditDue(user, gate, refusal.AccountLocked) {
 			s.audit.Log(
 				ctx, audit.EventLoginLocked,
 				audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 				audit.WithSuccess(false),
 				audit.WithDetails(map[string]any{
-					"reason":       "account_locked",
+					"reason":       string(refusal.AccountLocked),
 					"gate":         string(gate),
 					"locked_until": user.LockedUntil,
 				}),

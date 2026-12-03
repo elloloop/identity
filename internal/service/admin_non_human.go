@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -14,16 +15,6 @@ import (
 // validation and its audit trail; the generic ones would bypass them. Mapped
 // to CodeFailedPrecondition.
 var ErrUseNonHumanIdentityControls = errors.New("a non-human identity is managed through the non-human identity RPCs, not the generic admin ones")
-
-// Why an admin call is refused for what its caller is, as recorded in
-// EventTenantAdminRefused's `reason`.
-const (
-	// refusalNonHumanTarget: a non-human identity acting on another one.
-	refusalNonHumanTarget = "non_human_target"
-	// refusalNonHumanCredential: a non-human identity asking for a password,
-	// a reset token or a link another account could sign in with.
-	refusalNonHumanCredential = "non_human_credential" //nolint:gosec // G101: an audit reason that names a refusal, not a credential.
-)
 
 // humanAdminOnIdentity is what a human admin may do to a non-human identity
 // through a generic admin call.
@@ -48,7 +39,7 @@ func refuseNonHumanTarget(ctx context.Context, log *audit.Logger, by accountActo
 		return nil
 	}
 	if by.nonHuman {
-		return refuseNonHumanAdminCall(ctx, log, by.id, target.ID, action, refusalNonHumanTarget)
+		return refuseNonHumanAdminCall(ctx, log, by.id, target.ID, action, refusal.NonHumanTarget)
 	}
 	if humans == humansUseIdentityControls {
 		return fmt.Errorf("%w: %s", ErrUseNonHumanIdentityControls, action)
@@ -64,15 +55,15 @@ func refuseNonHumanCredentialCall(ctx context.Context, log *audit.Logger, admin 
 	if !admin.IsNonHumanIdentity() {
 		return nil
 	}
-	return refuseNonHumanAdminCall(ctx, log, admin.ID, "", action, refusalNonHumanCredential)
+	return refuseNonHumanAdminCall(ctx, log, admin.ID, "", action, refusal.NonHumanCredential)
 }
 
 // refuseNonHumanAdminCall audits and returns ErrPermissionDenied for an admin
 // call refused for what its caller is.
-func refuseNonHumanAdminCall(ctx context.Context, log *audit.Logger, actorID, targetID, action, reason string) error {
+func refuseNonHumanAdminCall(ctx context.Context, log *audit.Logger, actorID, targetID, action string, reason refusal.Reason) error {
 	opts := []audit.Option{
 		audit.WithActor(actorID), audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"reason": reason, "action": action}),
+		audit.WithDetails(map[string]any{"reason": string(reason), "action": action}),
 	}
 	if targetID != "" {
 		opts = append(opts, audit.WithTarget(targetID))

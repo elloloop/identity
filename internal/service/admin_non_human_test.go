@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -112,7 +113,7 @@ func TestNonHumanAdmin_NeverActsOnAnotherNonHumanIdentity(t *testing.T) {
 	for name, call := range calls {
 		assert.ErrorIs(t, call(), ErrPermissionDenied, name)
 	}
-	all, matching := f.refusals(nhAdminBot, nhAdminIdent, refusalNonHumanTarget)
+	all, matching := f.refusals(nhAdminBot, nhAdminIdent, string(refusal.NonHumanTarget))
 	assert.Equal(t, len(calls), all, "one audited refusal per call")
 	assert.Equal(t, all, matching, "each names the identity as actor and its target")
 	assert.Equal(t, StatusActive, f.db.nodes[nhAdminIdent].Payload[ufStatus])
@@ -176,7 +177,7 @@ func TestNonHumanAdmin_NeverMakesCredentialsForAnotherAccount(t *testing.T) {
 	_, err = f.admin.CreateUsernameUser(f.project, nhAdminBot, SessionSignIn{}, "newbie", "New", RoleMember)
 	assert.ErrorIs(t, err, ErrPermissionDenied, "username account")
 
-	all, matching := f.refusals(nhAdminBot, nhAdminBot, refusalNonHumanCredential)
+	all, matching := f.refusals(nhAdminBot, nhAdminBot, string(refusal.NonHumanCredential))
 	assert.Equal(t, 5, all)
 	assert.Equal(t, all, matching)
 	assert.Len(t, f.db.nodes, before, "no account, reset token or invitation was written")

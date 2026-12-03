@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -458,4 +459,26 @@ func reportViolations(t *testing.T, kind string, violations []string) {
 	sort.Strings(violations)
 	t.Errorf("docs drift: %d %s reference(s) that do not exist in the implementation:\n  - %s",
 		len(violations), kind, strings.Join(violations, "\n  - "))
+}
+
+// conflictMarker matches a merge-conflict marker at the start of a line, in
+// any of the styles git writes (the middle "|||||||" line is diff3's).
+var conflictMarker = regexp.MustCompile(`(?m)^(<{7}|\|{7}|={7}|>{7})(\s|$)`)
+
+// TestDocsHaveNoConflictMarkers fails when a merge was committed half
+// resolved: a marker left in a doc is published as prose.
+func TestDocsHaveNoConflictMarkers(t *testing.T) {
+	root := repoRoot(t)
+	var violations []string
+	for _, f := range collectDocs(t, root) {
+		for _, loc := range conflictMarker.FindAllStringIndex(f.text, -1) {
+			line := strings.Count(f.text[:loc[0]], "\n") + 1
+			violations = append(violations, f.relPath+":"+strconv.Itoa(line))
+		}
+	}
+	if len(violations) == 0 {
+		return
+	}
+	sort.Strings(violations)
+	t.Errorf("docs contain %d merge-conflict marker(s):\n  - %s", len(violations), strings.Join(violations, "\n  - "))
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -348,7 +349,7 @@ func (s *AuthService) RecordRefusedNonHumanIdentityCall(ctx context.Context, ide
 	s.audit.Log(ctx, audit.EventNonHumanIdentityCallRefused,
 		audit.WithActor(identityID), audit.WithTarget(identityID),
 		audit.WithIP(ip), audit.WithUserAgent(userAgent), audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"procedure": procedure, "reason": "call_not_allowed"}))
+		audit.WithDetails(map[string]any{"procedure": procedure, "reason": string(refusal.CallNotAllowed)}))
 }
 
 // DescribeUsers sets each account's EffectiveRole for a response: the role
