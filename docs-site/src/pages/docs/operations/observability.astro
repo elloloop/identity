@@ -108,7 +108,7 @@ import { Code } from "astro-expressive-code/components";
 
   <h3>Refusals</h3>
   <p>
-    Every call the server refuses is logged as one structured
+    The refusals listed below are each logged as one structured
     <code>warn</code> line carrying a stable <code>reason</code> code. The
     code says why the call was refused and never changes meaning; the error a
     client is sent may say less, and the log never says more than the
@@ -154,6 +154,31 @@ import { Code } from "astro-expressive-code/components";
     that could not answer is not a refusal: a request refused because a tenant
     or session could not be read (<code>token_tenant_unavailable</code>,
     <code>session_unavailable</code>) says so and answers 503.
+  </p>
+  <p>
+    Not every refusal has a code yet. These are logged and audited as they
+    were, under their own messages and without a <code>reason</code> field of
+    this list: a refused password, passkey, second-factor, email-code or
+    magic-link sign-in, an account merge, a SCIM request, and what the admin
+    API refuses a non-human identity (the audit trail records those with
+    reasons).
+  </p>
+  <p>
+    Sampling. The process samples its log by message, so a flood of one
+    message could hide another, and the two refusal messages are therefore
+    left out of that sampling. Instead the refusals that a caller holding no
+    credential can cause at will are sampled by message and reason:
+    <code>missing_bearer</code>, <code>token_invalid</code>,
+    <code>token_expired</code>, <code>token_audience</code>,
+    <code>token_purpose</code>, <code>refresh_token_missing</code>,
+    <code>refresh_token_invalid</code>, <code>oauth_state_invalid</code>,
+    <code>oauth_code_invalid</code>, <code>code_exchange_failed</code>,
+    <code>malformed</code>, <code>assertion_invalid</code>,
+    <code>key_unknown</code> and <code>rate_limited</code>. Each is written in
+    full for its first 100 lines in a second, then one in 100, and a flood of
+    one never uses another's budget. Every other reason is always written, so
+    a replayed refresh token, a hosted sign-in's CSRF mismatch or a token
+    issued for another project is never dropped.
   </p>
   <table>
     <tr><th>Reason</th><th>Message</th><th>Meaning</th></tr>

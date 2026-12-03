@@ -19,6 +19,22 @@ verification is not read for who it claims to be. Every reason, with what
 it means, is on the docs site under *Operations > Observability >
 Refusals*; a code never changes meaning.
 
+Not every refusal has a code yet: password, passkey, second-factor,
+email-code and magic-link sign-ins, account merges, SCIM, and the admin
+API's refusals of a non-human identity keep the logs and audit events they
+had.
+
+The process samples its log by message, which would let a flood of one
+refusal drop another's line, so the two refusal messages are left out of that
+sampling. The refusals a caller with no credential can cause at will
+(`missing_bearer`, `token_invalid`, `token_expired`, `token_audience`,
+`token_purpose`, `refresh_token_missing`, `refresh_token_invalid`,
+`oauth_state_invalid`, `oauth_code_invalid`, `code_exchange_failed`,
+`malformed`, `assertion_invalid`, `key_unknown`, `rate_limited`) are sampled
+instead by message and reason, 100 a second and then one in 100; every other
+reason, a replayed refresh token or a token for another project among them,
+is always written. The logged `path` is cut at 256 bytes.
+
 Nothing a client sees changes: the same errors, codes and messages answer
 the same calls. The reasons the audit trail already records for these
 refusals (`refresh_token_replay`, `call_not_allowed`, the non-human identity

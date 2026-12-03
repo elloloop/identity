@@ -3026,7 +3026,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 	// out everywhere. That matters most for the deny layer, the one access rule
 	// an operator is told to switch on for an existing population: without this
 	// pass, flipping it would spend a burst of writes and stamp a routine config
-	// change into the audit log as refresh_token_replay_detected. The
+	// change into the audit log as a refresh_token_replay refusal. The
 	// authoritative check still runs after rotation below; this one exists only
 	// so a denial does not destroy the credential on its way out. Anonymous
 	// accounts carry no email to judge, and their own refusals run above.

@@ -15,6 +15,8 @@ package refusal
 
 import (
 	"context"
+	"strings"
+	"unicode/utf8"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -72,16 +74,35 @@ func Gate(gate string) zap.Field { return zap.String(fieldGate, gate) }
 // Provider is the identity provider a refused sign-in came through.
 func Provider(name string) zap.Field { return zap.String(fieldProvider, name) }
 
+// pathMaxBytes bounds the path a refusal line carries. The path is the
+// caller's, and an unauthenticated caller can make it as long as the server
+// reads a request line, once per refused request.
+const pathMaxBytes = 256
+
 // Path is the URL path of a refused request: the RPC it named, for a call.
-func Path(path string) zap.Field { return zap.String(fieldPath, path) }
+// A path longer than pathMaxBytes is cut there, at a character boundary.
+func Path(path string) zap.Field {
+	path = strings.ToValidUTF8(path, "\ufffd")
+	if len(path) > pathMaxBytes {
+		cut := pathMaxBytes
+		for cut > 0 && !utf8.ValidString(path[:cut]) {
+			cut--
+		}
+		path = path[:cut]
+	}
+	return zap.String(fieldPath, path)
+}
 
 // Log writes one refusal: a Warn line under msg (MsgAuth or MsgRPC) carrying
-// reason, the active trace id and fields. A field with an empty string value
+// reason, the active trace id and fields. A reason an unauthenticated caller
+// can trigger at will (Sampled) is sampled per message and reason, so a flood
+// of one cannot fill the disk or crowd out a line of another; every other
+// reason is always written. A field with an empty string value
 // is left out, so a caller passes what it has. It never carries a secret on
 // its own account: callers pass identifiers, never a token, code, password or
 // the text of a request. A nil logger records nothing.
 func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fields ...zap.Field) {
-	if logger == nil {
+	if logger == nil || !admit(msg, reason) {
 		return
 	}
 	line := make([]zap.Field, 0, len(fields)+2)

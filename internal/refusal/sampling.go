@@ -1,0 +1,98 @@
+package refusal
+
+import (
+	"sync"
+	"time"
+)
+
+// A refusal line is the only record of some refusals (a token issued for
+// another project, a hosted sign-in's CSRF mismatch) and is the trail of a
+// stolen refresh token, so the process-wide log sampler, which counts per
+// message and would let a flood of one refusal drop another, never sees
+// these lines (IsRefusalMessage). Refusals that a caller with no credential
+// can cause at will are sampled here instead, per message and reason, so a
+// flood of one fills neither the disk nor the budget of any other reason.
+// Every other reason is always written.
+
+// Sampling of a high-volume reason: the first sampleInitial lines in each
+// sampleWindow are written, then every sampleThereafter-th. These are the
+// production logger's own numbers.
+const (
+	sampleWindow     = time.Second
+	sampleInitial    = 100
+	sampleThereafter = 100
+)
+
+// highVolume are the reasons a caller holding no credential can cause as
+// often as it can send a request: a missing, malformed, expired or misdirected
+// token, a refresh token or one-time code that is not one, a sign-in state
+// that is not ours, an assertion that is garbage or names no key of the
+// project, and an identity past its rate limit.
+var highVolume = map[Reason]bool{
+	MissingBearer:       true,
+	TokenInvalid:        true,
+	TokenExpired:        true,
+	TokenAudience:       true,
+	TokenPurpose:        true,
+	RefreshTokenMissing: true,
+	RefreshTokenInvalid: true,
+	OAuthStateInvalid:   true,
+	OAuthCodeInvalid:    true,
+	CodeExchangeFailed:  true,
+	Malformed:           true,
+	AssertionInvalid:    true,
+	KeyUnknown:          true,
+	RateLimited:         true,
+}
+
+// Sampled reports whether reason is sampled when it comes in a flood.
+func Sampled(reason Reason) bool { return highVolume[reason] }
+
+// IsRefusalMessage reports whether msg is one a refusal is logged under, for
+// a logger that samples by message to leave these lines to Log's own
+// sampling.
+func IsRefusalMessage(msg string) bool { return msg == MsgAuth || msg == MsgRPC }
+
+type sampleKey struct {
+	msg    string
+	reason Reason
+}
+
+type sampleWindowCount struct {
+	start time.Time
+	n     int
+}
+
+// sampler counts the lines of each (message, reason) in a fixed window.
+type sampler struct {
+	now    func() time.Time
+	mu     sync.Mutex
+	counts map[sampleKey]*sampleWindowCount
+}
+
+func newSampler(now func() time.Time) *sampler {
+	return &sampler{now: now, counts: map[sampleKey]*sampleWindowCount{}}
+}
+
+// admit reports whether the next line of reason under msg is to be written.
+func (s *sampler) admit(msg string, reason Reason) bool {
+	if !Sampled(reason) {
+		return true
+	}
+	now := s.now()
+	key := sampleKey{msg: msg, reason: reason}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w := s.counts[key]
+	if w == nil || now.Sub(w.start) >= sampleWindow {
+		w = &sampleWindowCount{start: now}
+		s.counts[key] = w
+	}
+	w.n++
+	return w.n <= sampleInitial || (w.n-sampleInitial)%sampleThereafter == 0
+}
+
+// lines is the sampler Log writes through.
+var lines = newSampler(time.Now)
+
+func admit(msg string, reason Reason) bool { return lines.admit(msg, reason) }

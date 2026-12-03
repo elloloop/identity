@@ -315,13 +315,18 @@ func (t TokenTenants) accept(ctx context.Context, claims *jwtpkg.Claims) error {
 }
 
 // verifyRequestToken verifies an access token and applies the tenant rule.
+//
+// It returns the claims with an error in one case: the token verified and the
+// tenant rule then refused it (errTokenTenantRejected, errTokenTenantLookup).
+// The claims are then trustworthy, and are returned only so the refusal can
+// be logged with whose token it was; the request is refused and they are not
+// to be acted on. Any other error returns nil claims: a token that did not
+// verify names nobody.
 func verifyRequestToken(ctx context.Context, token string, kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudience string, requireAudience bool) (*jwtpkg.Claims, error) {
 	claims, err := jwtpkg.VerifyAccessToken(token, kp, "", expectedAudience, requireAudience)
 	if err != nil {
 		return nil, err
 	}
-	// The verified claims come back with a refusal of the tenant they name,
-	// so the refusal can say whose token it was.
 	if err := tenants.accept(ctx, claims); err != nil {
 		return claims, err
 	}
