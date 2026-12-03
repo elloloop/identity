@@ -21,7 +21,9 @@ create a subscription afterwards. The SCIM token needs no key.
 **Postgres** (the driver with a control plane):
 
 - A project's subscriptions and SCIM token are stored in the new tables
-  `project_webhook_subscriptions` and `project_scim_tokens`. They are
+  `project_webhook_subscriptions` and `project_scim_tokens`, under forced
+  row-level security on `app.current_project_id` like the project data
+  tables. They are
   managed with the operator RPCs `AdminCreateWebhookSubscription`,
   `AdminListWebhookSubscriptions`, `AdminDeleteWebhookSubscription`,
   `AdminRotateWebhookSubscriptionSecret`, `AdminRotateProjectSCIMToken`,
@@ -121,10 +123,9 @@ carries a secret, a token or a digest.
 
 ### Rolling back
 
-The down migration drops both tables. Clear the
-`webhook_subscriptions_from_environment` and `scim_token_from_environment`
-rows from `upgrade_steps` before upgrading again, so the import runs again
-from the environment.
+The down migration drops both tables and the imports' records
+(`webhook_subscriptions_from_environment` and `scim_token_from_environment`
+in `upgrade_steps`), so upgrading again imports the environment afresh.
 
 ### Go API
 

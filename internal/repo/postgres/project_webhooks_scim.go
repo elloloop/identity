@@ -54,7 +54,7 @@ func insertWebhookSubscription(ctx context.Context, tx pgx.Tx, op string, rec *s
 // CreateWebhookSubscription implements service.WebhookSubscriptionStore.
 func (s *ProjectStore) CreateWebhookSubscription(ctx context.Context, rec *service.WebhookSubscriptionRecord, limit int) error {
 	const op = "CreateWebhookSubscription"
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.pool.forProject(rec.ProjectID).Begin(ctx)
 	if err != nil {
 		return wrapPgErr(op, err)
 	}
@@ -77,7 +77,7 @@ func (s *ProjectStore) CreateWebhookSubscription(ctx context.Context, rec *servi
 
 // ListWebhookSubscriptions implements service.WebhookSubscriptionStore.
 func (s *ProjectStore) ListWebhookSubscriptions(ctx context.Context, projectID string) ([]*service.WebhookSubscriptionRecord, error) {
-	rows, err := s.pool.Query(ctx, `
+	rows, err := s.pool.forProject(projectID).Query(ctx, `
 		SELECT `+webhookSubscriptionColumns+` FROM project_webhook_subscriptions
 		WHERE project_id = $1 ORDER BY id`, projectID)
 	if err != nil {
@@ -97,7 +97,7 @@ func (s *ProjectStore) ListWebhookSubscriptions(ctx context.Context, projectID s
 
 // GetWebhookSubscription implements service.WebhookSubscriptionStore.
 func (s *ProjectStore) GetWebhookSubscription(ctx context.Context, projectID, id string) (*service.WebhookSubscriptionRecord, error) {
-	rec, err := scanWebhookSubscription(s.pool.QueryRow(ctx, `
+	rec, err := scanWebhookSubscription(s.pool.forProject(projectID).QueryRow(ctx, `
 		SELECT `+webhookSubscriptionColumns+` FROM project_webhook_subscriptions
 		WHERE project_id = $1 AND id = $2`, projectID, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -111,7 +111,7 @@ func (s *ProjectStore) GetWebhookSubscription(ctx context.Context, projectID, id
 
 // DeleteWebhookSubscription implements service.WebhookSubscriptionStore.
 func (s *ProjectStore) DeleteWebhookSubscription(ctx context.Context, projectID, id string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM project_webhook_subscriptions WHERE project_id = $1 AND id = $2`, projectID, id)
+	tag, err := s.pool.forProject(projectID).Exec(ctx, `DELETE FROM project_webhook_subscriptions WHERE project_id = $1 AND id = $2`, projectID, id)
 	if err != nil {
 		return false, wrapPgErr("DeleteWebhookSubscription", err)
 	}
@@ -120,7 +120,7 @@ func (s *ProjectStore) DeleteWebhookSubscription(ctx context.Context, projectID,
 
 // SetWebhookSubscriptionSecret implements service.WebhookSubscriptionStore.
 func (s *ProjectStore) SetWebhookSubscriptionSecret(ctx context.Context, projectID, id, secretEnc string, setAtMs int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `
+	tag, err := s.pool.forProject(projectID).Exec(ctx, `
 		UPDATE project_webhook_subscriptions SET secret_enc = $3, secret_set_at_ms = $4
 		WHERE project_id = $1 AND id = $2`, projectID, id, secretEnc, setAtMs)
 	if err != nil {
@@ -134,6 +134,9 @@ func (s *ProjectStore) ImportWebhookSubscriptions(ctx context.Context, step stri
 	const op = "ImportWebhookSubscriptions"
 	return s.runUpgradeStep(ctx, op, step, doneAtMs, func(tx pgx.Tx) error {
 		for _, rec := range recs {
+			if err := setTxProject(ctx, tx, op, rec.ProjectID); err != nil {
+				return err
+			}
 			if err := insertWebhookSubscription(ctx, tx, op, rec); err != nil {
 				return err
 			}
@@ -148,7 +151,7 @@ func (s *ProjectStore) SCIMTokenDigest(ctx context.Context, projectID string) ([
 		digest  []byte
 		setAtMs int64
 	)
-	err := s.pool.QueryRow(ctx, `SELECT token_sha256, set_at_ms FROM project_scim_tokens WHERE project_id = $1`, projectID).Scan(&digest, &setAtMs)
+	err := s.pool.forProject(projectID).QueryRow(ctx, `SELECT token_sha256, set_at_ms FROM project_scim_tokens WHERE project_id = $1`, projectID).Scan(&digest, &setAtMs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, nil
 	}
@@ -176,12 +179,12 @@ func upsertSCIMToken(ctx context.Context, q pgxExecer, op, projectID string, dig
 
 // SetSCIMToken implements service.SCIMTokenStore.
 func (s *ProjectStore) SetSCIMToken(ctx context.Context, projectID string, digest []byte, setAtMs int64) error {
-	return upsertSCIMToken(ctx, s.pool, "SetSCIMToken", projectID, digest, setAtMs)
+	return upsertSCIMToken(ctx, s.pool.forProject(projectID), "SetSCIMToken", projectID, digest, setAtMs)
 }
 
 // DeleteSCIMToken implements service.SCIMTokenStore.
 func (s *ProjectStore) DeleteSCIMToken(ctx context.Context, projectID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM project_scim_tokens WHERE project_id = $1`, projectID)
+	tag, err := s.pool.forProject(projectID).Exec(ctx, `DELETE FROM project_scim_tokens WHERE project_id = $1`, projectID)
 	if err != nil {
 		return false, wrapPgErr("DeleteSCIMToken", err)
 	}
@@ -194,6 +197,9 @@ func (s *ProjectStore) ImportSCIMToken(ctx context.Context, step, projectID stri
 	return s.runUpgradeStep(ctx, op, step, doneAtMs, func(tx pgx.Tx) error {
 		if digest == nil {
 			return nil
+		}
+		if err := setTxProject(ctx, tx, op, projectID); err != nil {
+			return err
 		}
 		return upsertSCIMToken(ctx, tx, op, projectID, digest, doneAtMs)
 	})

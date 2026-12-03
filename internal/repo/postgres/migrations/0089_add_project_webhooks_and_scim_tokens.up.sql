@@ -10,8 +10,10 @@
 --   - project_scim_tokens: at most one per project, holding only the SHA-256
 --     digest of the token its identity provider presents.
 --
--- Like the other control-plane tables they have no row-level security: every
--- query names its project. Deleting a project deletes its rows.
+-- Like the project data tables they have row-level security, forced, on
+-- app.current_project_id (migration 0016): a query sees and writes only the
+-- rows of the project its connection is bound to, on top of every query
+-- naming its project. Deleting a project deletes its rows.
 --
 -- What GATEWAY_WEBHOOK_SUBSCRIPTIONS and GATEWAY_SCIM_BEARER_TOKEN held is
 -- moved into these tables by a boot step recorded in upgrade_steps (0088),
@@ -37,3 +39,13 @@ CREATE TABLE IF NOT EXISTS project_scim_tokens (
     token_sha256  BYTEA  NOT NULL CONSTRAINT project_scim_tokens_digest_check CHECK (octet_length(token_sha256) = 32),
     set_at_ms     BIGINT NOT NULL
 );
+
+ALTER TABLE project_webhook_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_webhook_subscriptions FORCE ROW LEVEL SECURITY;
+CREATE POLICY project_webhook_subscriptions_project_isolation ON project_webhook_subscriptions
+    USING (project_id = current_setting('app.current_project_id', true));
+
+ALTER TABLE project_scim_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_scim_tokens FORCE ROW LEVEL SECURITY;
+CREATE POLICY project_scim_tokens_project_isolation ON project_scim_tokens
+    USING (project_id = current_setting('app.current_project_id', true));

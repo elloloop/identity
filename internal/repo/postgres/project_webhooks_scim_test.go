@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -299,4 +301,115 @@ func TestRegistrationsImport_UnknownProjectRefusesAndRecordsNothing(t *testing.T
 	_, done, err := f.store.UpgradeStepDoneAt(ctx, registrationsImportStepSCIM)
 	require.NoError(t, err)
 	assert.False(t, done)
+}
+
+// project_webhook_subscriptions and project_scim_tokens have row-level
+// security, forced, as the project data tables do: under the application's
+// role, a connection bound to one project sees, changes and writes only that
+// project's rows, and the store's calls, the imports' included, bind each to
+// the project it names.
+func TestProjectWebhooksAndSCIMRowLevelSecurity(t *testing.T) {
+	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	const projectA, projectB = "reg-rls-a", "reg-rls-b"
+	require.NoError(t, truncateAll(ctx, dsn))
+	admin, err := New(ctx, Config{DSN: dsn, MaxConns: 2, ConnTimeout: 5 * time.Second, ProjectID: projectA})
+	require.NoError(t, err)
+	defer admin.Close()
+	seedProject(ctx, t, admin, projectA)
+	seedProject(ctx, t, admin, projectB)
+	_, err = admin.pool.Exec(ctx, `DELETE FROM upgrade_steps WHERE name = ANY($1)`, []string{registrationsImportStepWebhooks, registrationsImportStepSCIM})
+	require.NoError(t, err)
+	appDSN := provisionRLSAppRole(ctx, t, dsn)
+	app, err := New(ctx, Config{DSN: appDSN, MaxConns: 2, ConnTimeout: 5 * time.Second, ProjectID: projectA})
+	require.NoError(t, err)
+	defer app.Close()
+	store := NewProjectStore(app, true, nil)
+
+	imported, err := store.ImportWebhookSubscriptions(ctx, registrationsImportStepWebhooks,
+		[]*service.WebhookSubscriptionRecord{registrationRecord(projectA, "whsub_a"), registrationRecord(projectB, "whsub_b")}, 1)
+	require.NoError(t, err)
+	require.True(t, imported, "the import writes each project's rows under forced row-level security")
+	imported, err = store.ImportSCIMToken(ctx, registrationsImportStepSCIM, projectB, make([]byte, 32), 1)
+	require.NoError(t, err)
+	require.True(t, imported)
+	require.NoError(t, store.CreateWebhookSubscription(ctx, registrationRecord(projectB, "whs_b2"), service.MaxWebhookSubscriptionsPerProject))
+	require.NoError(t, store.SetSCIMToken(ctx, projectA, make([]byte, 32), 2))
+	listed, err := store.ListWebhookSubscriptions(ctx, projectB)
+	require.NoError(t, err)
+	require.Len(t, listed, 2, "the store reads a project's rows on a connection bound to it")
+	digest, _, err := store.SCIMTokenDigest(ctx, projectB)
+	require.NoError(t, err)
+	require.NotNil(t, digest)
+
+	raw, err := pgx.Connect(ctx, appDSN)
+	require.NoError(t, err)
+	defer func() { _ = raw.Close(ctx) }()
+	tables := []string{"project_webhook_subscriptions", "project_scim_tokens"}
+	var secured int
+	require.NoError(t, raw.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname = ANY($1) AND relrowsecurity AND relforcerowsecurity`, tables).Scan(&secured))
+	require.Equal(t, len(tables), secured, "row security is enabled and forced on both tables")
+	want := map[string]map[string]int{
+		"":           {"project_webhook_subscriptions": 0, "project_scim_tokens": 0},
+		"reg-rls-xx": {"project_webhook_subscriptions": 0, "project_scim_tokens": 0},
+		projectA:     {"project_webhook_subscriptions": 1, "project_scim_tokens": 1},
+		projectB:     {"project_webhook_subscriptions": 2, "project_scim_tokens": 1},
+	}
+	for project, counts := range want {
+		_, err := raw.Exec(ctx, `SELECT set_config('app.current_project_id',$1,false)`, project)
+		require.NoError(t, err)
+		for _, table := range tables {
+			var count int
+			require.NoError(t, raw.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&count))
+			require.Equal(t, counts[table], count, "%s rows seen bound to %q", table, project)
+			tag, err := raw.Exec(ctx, `UPDATE `+table+` SET project_id = project_id WHERE project_id <> $1`, project)
+			require.NoError(t, err)
+			require.Zero(t, tag.RowsAffected(), "no other project's %s row is changed bound to %q", table, project)
+		}
+		_, err = raw.Exec(ctx, `INSERT INTO project_webhook_subscriptions (project_id, id, url, secret_enc, created_at_ms, secret_set_at_ms) VALUES ($1, 'injected', 'https://hooks.example.com/x', 'sealed', 1, 1)`, projectA)
+		if project == projectA {
+			require.NoError(t, err)
+			_, err = raw.Exec(ctx, `DELETE FROM project_webhook_subscriptions WHERE id = 'injected'`)
+			require.NoError(t, err)
+			continue
+		}
+		require.Error(t, err, "a write into project A is refused bound to %q", project)
+	}
+}
+
+// Rolled back, migration 0089 takes the records of the imports with the
+// tables, so upgrading again imports the environment afresh.
+func TestMigration0089_DownClearsTheImportRecords(t *testing.T) {
+	adminDSN := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
+	if adminDSN == "" {
+		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset")
+	}
+	const version, previous = 89, 88
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	dsn := ownedScratchDatabase(ctx, t, adminDSN)
+	migrateToVersion(t, dsn, version)
+	conn, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	_, err = conn.Exec(ctx, `INSERT INTO upgrade_steps (name, done_at_ms) VALUES ($1, 1), ($2, 1), ('host_default_sources', 1)`,
+		registrationsImportStepWebhooks, registrationsImportStepSCIM)
+	require.NoError(t, err)
+
+	migrateToVersion(t, dsn, previous)
+	var steps []string
+	rows, err := conn.Query(ctx, `SELECT name FROM upgrade_steps ORDER BY name`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		steps = append(steps, name)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{"host_default_sources"}, steps, "only the imports' records go")
+	migrateToVersion(t, dsn, version)
 }

@@ -144,6 +144,37 @@ func TestAdminRegistrations_Authority(t *testing.T) {
 	require.NoError(t, f.svc.AdminRevokeProjectSCIMToken(ctx, admin))
 }
 
+// A call acts on the project its admission resolved, not the id as the
+// request spelled it: a padded id reaches the project it names, and nothing
+// is stored or looked up under the padded spelling.
+func TestRegistrations_ActOnTheProjectTheAdmissionResolved(t *testing.T) {
+	ctx := context.Background()
+	f, store, tokens := registrationsOperator(t)
+	padded := OperatorCall{Credentials: asAdmin(testAdminSecret), ProjectID: "  proj "}
+	_, _, err := f.svc.AdminCreateWebhookSubscription(ctx, padded, webhookEndpoint, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, store.count("proj"))
+	assert.Zero(t, store.count("  proj "))
+	_, _, err = f.svc.AdminRotateProjectSCIMToken(ctx, padded)
+	require.NoError(t, err)
+	assert.Contains(t, tokens.digests, "proj")
+	assert.NotContains(t, tokens.digests, "  proj ")
+	listed, err := f.svc.AdminListWebhookSubscriptions(ctx, padded)
+	require.NoError(t, err)
+	assert.Len(t, listed, 1)
+
+	c, call := newRegistrationsConsole(t)
+	consoleStore, consoleTokens := wireRegistrations(c)
+	call.ProjectID = " " + testUsersProject + " "
+	_, _, err = c.svc.CreateProjectWebhookSubscription(consoleCtx(), call, webhookEndpoint, nil)
+	if err == nil {
+		assert.Equal(t, 1, consoleStore.count(testUsersProject))
+	}
+	_, _, _ = c.svc.RotateProjectSCIMToken(consoleCtx(), call)
+	assert.Zero(t, consoleStore.count(call.ProjectID), "nothing is stored under the padded spelling")
+	assert.NotContains(t, consoleTokens.digests, call.ProjectID)
+}
+
 func TestAdminRegistrations_UnwiredAreDisabled(t *testing.T) {
 	f := newTenantOperatorFixture(t, testAdminSecret)
 	ctx := context.Background()

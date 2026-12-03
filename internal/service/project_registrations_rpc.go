@@ -2,6 +2,13 @@ package service
 
 import "context"
 
+// admittedProjectID is the project an admitted call acts on: the one its
+// admission resolved and scoped the context to (operatorProjectCall,
+// admitProjectCall), never the id the request spelled.
+func admittedProjectID(ctx context.Context) string {
+	return ProjectScopeFromContext(ctx).ProjectID
+}
+
 // registrationOperator is what the operator's calls on a project's webhook
 // subscriptions and SCIM token need: the managers, nil where the server does
 // not serve the surface, and the reader that scopes a call to the project it
@@ -45,7 +52,7 @@ func (s *ControlPlaneAdminService) AdminCreateWebhookSubscription(ctx context.Co
 	if err != nil {
 		return nil, "", err
 	}
-	return s.registrations.webhooks.Create(ctx, call.ProjectID, url, eventTypes)
+	return s.registrations.webhooks.Create(ctx, admittedProjectID(ctx), url, eventTypes)
 }
 
 // AdminListWebhookSubscriptions lists the call's project's subscriptions.
@@ -54,7 +61,7 @@ func (s *ControlPlaneAdminService) AdminListWebhookSubscriptions(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return s.registrations.webhooks.List(ctx, call.ProjectID)
+	return s.registrations.webhooks.List(ctx, admittedProjectID(ctx))
 }
 
 // AdminDeleteWebhookSubscription removes a subscription of the call's
@@ -64,7 +71,7 @@ func (s *ControlPlaneAdminService) AdminDeleteWebhookSubscription(ctx context.Co
 	if err != nil {
 		return err
 	}
-	return s.registrations.webhooks.Delete(ctx, call.ProjectID, id)
+	return s.registrations.webhooks.Delete(ctx, admittedProjectID(ctx), id)
 }
 
 // AdminRotateWebhookSubscriptionSecret gives a subscription of the call's
@@ -74,7 +81,7 @@ func (s *ControlPlaneAdminService) AdminRotateWebhookSubscriptionSecret(ctx cont
 	if err != nil {
 		return nil, "", err
 	}
-	return s.registrations.webhooks.RotateSecret(ctx, call.ProjectID, id)
+	return s.registrations.webhooks.RotateSecret(ctx, admittedProjectID(ctx), id)
 }
 
 // AdminRotateProjectSCIMToken gives the call's project a new SCIM token,
@@ -84,7 +91,7 @@ func (s *ControlPlaneAdminService) AdminRotateProjectSCIMToken(ctx context.Conte
 	if err != nil {
 		return "", SCIMTokenStatus{}, err
 	}
-	return s.registrations.scim.Rotate(ctx, call.ProjectID)
+	return s.registrations.scim.Rotate(ctx, admittedProjectID(ctx))
 }
 
 // AdminRevokeProjectSCIMToken removes the call's project's SCIM token.
@@ -93,7 +100,7 @@ func (s *ControlPlaneAdminService) AdminRevokeProjectSCIMToken(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	return s.registrations.scim.Revoke(ctx, call.ProjectID)
+	return s.registrations.scim.Revoke(ctx, admittedProjectID(ctx))
 }
 
 // AdminGetProjectSCIMToken reports whether the call's project has a SCIM
@@ -103,7 +110,7 @@ func (s *ControlPlaneAdminService) AdminGetProjectSCIMToken(ctx context.Context,
 	if err != nil {
 		return SCIMTokenStatus{}, err
 	}
-	return s.registrations.scim.Status(ctx, call.ProjectID)
+	return s.registrations.scim.Status(ctx, admittedProjectID(ctx))
 }
 
 // WithProjectRegistrations wires the console's calls on a project's webhook
@@ -157,7 +164,7 @@ func (s *ProjectConsoleService) CreateProjectWebhookSubscription(ctx context.Con
 	if err != nil {
 		return nil, "", err
 	}
-	return s.webhooks.Create(ctx, call.ProjectID, url, eventTypes)
+	return s.webhooks.Create(ctx, admittedProjectID(ctx), url, eventTypes)
 }
 
 // ListProjectWebhookSubscriptions lists the call's project's subscriptions.
@@ -166,7 +173,7 @@ func (s *ProjectConsoleService) ListProjectWebhookSubscriptions(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return s.webhooks.List(ctx, call.ProjectID)
+	return s.webhooks.List(ctx, admittedProjectID(ctx))
 }
 
 // DeleteProjectWebhookSubscription removes a subscription of the call's
@@ -176,7 +183,7 @@ func (s *ProjectConsoleService) DeleteProjectWebhookSubscription(ctx context.Con
 	if err != nil {
 		return err
 	}
-	return s.webhooks.Delete(ctx, call.ProjectID, id)
+	return s.webhooks.Delete(ctx, admittedProjectID(ctx), id)
 }
 
 // RotateProjectWebhookSubscriptionSecret gives a subscription of the call's
@@ -186,7 +193,7 @@ func (s *ProjectConsoleService) RotateProjectWebhookSubscriptionSecret(ctx conte
 	if err != nil {
 		return nil, "", err
 	}
-	return s.webhooks.RotateSecret(ctx, call.ProjectID, id)
+	return s.webhooks.RotateSecret(ctx, admittedProjectID(ctx), id)
 }
 
 // RotateProjectSCIMToken gives the call's project a new SCIM token, returned
@@ -196,7 +203,7 @@ func (s *ProjectConsoleService) RotateProjectSCIMToken(ctx context.Context, call
 	if err != nil {
 		return "", SCIMTokenStatus{}, err
 	}
-	return s.scim.Rotate(ctx, call.ProjectID)
+	return s.scim.Rotate(ctx, admittedProjectID(ctx))
 }
 
 // RevokeProjectSCIMToken removes the call's project's SCIM token.
@@ -205,7 +212,7 @@ func (s *ProjectConsoleService) RevokeProjectSCIMToken(ctx context.Context, call
 	if err != nil {
 		return err
 	}
-	return s.scim.Revoke(ctx, call.ProjectID)
+	return s.scim.Revoke(ctx, admittedProjectID(ctx))
 }
 
 // GetProjectSCIMToken reports whether the call's project has a SCIM token
@@ -215,5 +222,5 @@ func (s *ProjectConsoleService) GetProjectSCIMToken(ctx context.Context, call Co
 	if err != nil {
 		return SCIMTokenStatus{}, err
 	}
-	return s.scim.Status(ctx, call.ProjectID)
+	return s.scim.Status(ctx, admittedProjectID(ctx))
 }
