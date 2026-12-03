@@ -1,5 +1,20 @@
 # Upgrade guide
 
+## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
+
+`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and
+`GATEWAY_EMAIL_SERVICE_PORT` are ignored and removed. The server never opened
+a gRPC listener and never called an email service (mail goes out over SMTP),
+so no value of these variables ever had an effect. A deployment that still
+sets them boots as before; delete them from your environment or manifests at
+your convenience.
+
+### Go API
+
+`config.Config` no longer has the `GRPCPort`, `EmailServiceHost` and
+`EmailServicePort` fields or the `EmailServiceAddress` method. Nothing in this
+module used them.
+
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 
 A tenant owner or admin who invites someone can now add a line of their own
@@ -126,7 +141,6 @@ total only.
   gains `Browser`.
 - `jwt.OIDCLogoutTicket` gains `Browser`, the secret's digest, and
   `jwt.VerifyOIDCLogoutTicket` takes the digest to match.
-||||||| parent of 5523afde (feat(invitations): let an invitation carry a note from its inviter)
 
 ## Next — v6.1.0: OpenID Connect provider (migration `0085_add_oidc_provider`, schema 85; SQLite `0041`; additive and off by default; `GATEWAY_OIDC_PROVIDER_ENABLED`, `GATEWAY_OIDC_PROVIDER_PER_IP`, `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`; an `oidc_provider` section in `config_json`; additive RPCs; nine audit events)
 

@@ -366,8 +366,6 @@ const DefaultProductFallback = "default"
 type Config struct {
 	// Server & ports.
 
-	// GRPCPort is the native gRPC listener port (reserved; currently unused).
-	GRPCPort int
 	// ConnectPort is the Connect-RPC HTTP listener port — the main public RPC surface.
 	ConnectPort int
 	// MetricsPort is the port serving the Prometheus /metrics endpoint.
@@ -580,13 +578,6 @@ type Config struct {
 	// host is the deployer's policy: set this false to opt in. Driven by
 	// GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN, default true.
 	RequireVerifiedAuthDomain bool
-
-	// Email service (internal gRPC).
-
-	// EmailServiceHost is the host of the internal email-sending gRPC service.
-	EmailServiceHost string
-	// EmailServicePort is the port of the internal email-sending gRPC service.
-	EmailServicePort int
 
 	// JWT (RS256). Two signer backends ship in-tree (file, kms_aws); adding a
 	// new one (GCP KMS, HashiCorp Vault, hardware HSM, …) is a matter of
@@ -1885,7 +1876,6 @@ func Load() *Config {
 
 func loadFromEnv() *Config {
 	return &Config{
-		GRPCPort:    envInt("GATEWAY_GRPC_PORT", 50051),
 		ConnectPort: envInt("GATEWAY_CONNECT_PORT", 80),
 		MetricsPort: envInt("GATEWAY_METRICS_PORT", 9090),
 
@@ -1919,9 +1909,6 @@ func loadFromEnv() *Config {
 		DefaultProjectBlockedEmailDomains:             envStr("GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS", ""),
 		DefaultProjectExemptEmails:                    envStr("GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS", ""),
 		RequireVerifiedAuthDomain:                     envBool("GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN", true),
-
-		EmailServiceHost: envStr("GATEWAY_EMAIL_SERVICE_HOST", "email-service"),
-		EmailServicePort: envInt("GATEWAY_EMAIL_SERVICE_PORT", 50053),
 
 		JWTSigner:          envStr("GATEWAY_JWT_SIGNER", "file"),
 		JWTKeysFile:        envStr("GATEWAY_JWT_KEYS_FILE", ""),
@@ -2610,11 +2597,6 @@ func (c *Config) RefreshExpiry() time.Duration {
 // value, or the default when unset.
 func (c *Config) PasswordResetExpiry() time.Duration {
 	return secondsOrDefault(c.PasswordResetExpirySeconds, DefaultPasswordResetExpirySeconds)
-}
-
-// EmailServiceAddress returns the host:port for the email service.
-func (c *Config) EmailServiceAddress() string {
-	return c.EmailServiceHost + ":" + strconv.Itoa(c.EmailServicePort)
 }
 
 // envStr reads a string environment variable, returning def if unset or empty.
