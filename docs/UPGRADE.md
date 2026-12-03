@@ -87,6 +87,65 @@ that adopted projects logs `host_defaults_adopted` (named
 `identityserver` deps gain `UpgradeSteps` through the repository driver. No
 existing function changes shape.
 
+## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
+
+The server now refuses to connect to a non-global address on behalf of a
+project. Every call to a URL a project supplied (today: the token, JWKS,
+userinfo and discovery URLs of a project's own Google, GitHub and OpenID
+Connect providers, including their host clients) resolves the name and checks
+the address that answered as the connection is made, so a name that later
+resolves somewhere private (DNS rebinding) is refused too. Refused are
+loopback, private (RFC 1918, unique-local), link-local (including the
+`169.254.169.254` metadata address), carrier-grade NAT, multicast,
+unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
+(IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
+environment's proxy settings. Endpoints set in the server's own environment
+(`GATEWAY_OAUTH_*`, SMTP, webhooks) are the operator's and are not guarded.
+
+**If a project's provider is on a private network** (a self-hosted identity
+provider, a test double on loopback), its sign-in now fails, and the server's
+log names the address. Set `GATEWAY_OUTBOUND_ALLOW_CIDRS` to the narrowest
+ranges that cover it, for example `10.20.0.0/16`. The list is separated by
+commas or whitespace, each entry a CIDR with no host bits set; `/0` and a
+malformed entry stop the server at boot.
+
+**If your network translates IPv6 to IPv4 with its own NAT64 prefix**, list it
+in `GATEWAY_OUTBOUND_NAT64_PREFIXES` (separated by commas or whitespace; each an
+IPv6 CIDR of length /32, /40, /48, /56, /64 or /96, no host bits set). The guard
+judges an address in a NAT64 prefix by the IPv4 address inside it, and knows
+only the well-known `64:ff9b::/96` unless told; without the setting an address
+in your own prefix that wraps a private IPv4 address looks public.
+
+**A refusal no longer shows the address to the caller.** The sign-in is
+answered `unavailable` with a generic message; the address and the reason are
+in the server's log (`oauth_provider_endpoint_refused`).
+
+**The Play Integrity client now uses the guarded client and a pinned token
+endpoint.** Its OAuth token URL must be `https://oauth2.googleapis.com/token`:
+a service-account key whose `token_uri` names anything else is refused when the
+verifier is built, for the default project and for a project's own key alike.
+Its HTTP client (token exchange and verdict decoding) is the guarded one, so it
+no longer follows redirects or uses the environment's proxy settings; an
+operator who reached Google through an HTTP proxy for Play Integrity must give
+the server direct egress to `googleapis.com`.
+
+**A provider that answers with a redirect** (for example a JWKS URL that
+redirects to a CDN) now fails where the redirect was followed before. Point the
+project at the final URL.
+
+Saving a project's config now also refuses a URL that embeds credentials
+(`https://user:pass@host/`) or carries a port outside 1-65535, and no longer
+repeats the rejected URL in its error.
+
+### Go API
+
+`pkg/netguard` is new: `Policy` (`NewPolicy`, `Check`), the `Dialer` it builds
+(`DialContext`), `NewHTTPClient`, and the validators `ParseCIDRs`,
+`ParseNAT64Prefixes` and `ValidateHTTPSURL`. `config.Config` gains
+`OutboundAllowCIDRs`, `OutboundNAT64Prefixes` and `OutboundPolicy`.
+`playintegrity.New` refuses a service-account key whose `token_uri` is not
+Google's token endpoint, and its default HTTP client is the guarded one.
+
 ## Next — every refused call is logged with a stable reason code (no schema, wire or configuration change; **five log messages are replaced: `refresh_token_replay_detected`, `oauth_login_refused`, `hosted_oauth_csrf_mismatch`, `hosted_oauth_provider_mismatch` and `hosted_oauth_project_mismatch`**; Go API: `middleware.NewProjectScopeGuard` and `middleware.NonHumanIdentityGate` take a logger, and `pkg/jwt` exports `ErrTokenExpired`, `ErrTokenAudience` and `ErrTokenPurpose`)
 
 A refused token refresh, tenant selection, provider sign-in, non-human

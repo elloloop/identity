@@ -366,6 +366,30 @@ func TestParseProjectConfig_OAuth_GitHub_BadURLRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "oauth.github.user_url")
 }
 
+// A URL that embeds credentials is refused, and the refusal does not echo the
+// URL, which would put the password into logs and error responses.
+func TestParseProjectConfig_URLWithCredentialsRefusedWithoutEchoingIt(t *testing.T) {
+	t.Parallel()
+
+	const credentialed = "https://user:hunter2@idp.example.com/jwks"
+	for name, configJSON := range map[string]string{
+		"github user_url": `{"oauth":{"github":{"client_id":"gh","client_secret_enc":"enc","user_url":"` + credentialed + `"}}}`,
+		"google jwks_url": `{"oauth":{"google":{"client_id":"g","client_secret_enc":"enc","jwks_url":"` + credentialed + `"}}}`,
+		"oidc issuer":     `{"oauth":{"oidc":{"client_id":"o","client_secret_enc":"enc","issuer":"` + credentialed + `"}}}`,
+		"oidc discovery":  `{"oauth":{"oidc":{"client_id":"o","client_secret_enc":"enc","discovery_url":"` + credentialed + `"}}}`,
+		"branding logo":   `{"branding":{"logo_url":"` + credentialed + `"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ParseProjectConfig(configJSON)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "must not embed credentials")
+			assert.NotContains(t, err.Error(), "hunter2")
+			assert.NotContains(t, err.Error(), credentialed)
+		})
+	}
+}
+
 func TestParseProjectConfig_OAuth_Absent(t *testing.T) {
 	t.Parallel()
 

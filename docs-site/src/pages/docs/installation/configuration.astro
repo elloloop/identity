@@ -647,6 +647,71 @@ https://app.example.com/invitations/accept/?token=…`}</code></pre>
     <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code>.
   </p>
 
+  <h2 id="project-supplied-hosts">Outbound connections to project-supplied hosts</h2>
+  <p>
+    A project owner can point the server at a host or URL of their choosing, for
+    example a project's own OpenID Connect provider. Left unchecked, that would
+    let an owner make the server call its own loopback, other machines on the
+    private network, or a cloud metadata service. Every connection the server
+    makes to a project-supplied host or URL is therefore guarded:
+  </p>
+  <ul>
+    <li>
+      <strong>Checked at connect time.</strong> The name is resolved and the
+      address that answered is checked as the connection is made, so a name that
+      was public when it was saved and resolves to a private address later (DNS
+      rebinding) is refused. A name that answers with any refused address is
+      refused whole.
+    </li>
+    <li>
+      <strong>Only global addresses.</strong> Refused: loopback, private
+      (RFC 1918 and unique-local) networks, link-local (including
+      <code>169.254.169.254</code>), carrier-grade NAT, multicast, the
+      unspecified address, documentation and reserved ranges, and the IPv6
+      forms that wrap an IPv4 address (IPv4-mapped, NAT64, 6to4), which are
+      judged by the IPv4 address inside.
+    </li>
+    <li>
+      <strong>No redirects, no proxy.</strong> A redirect is returned to the
+      caller as the failure it is rather than followed, and the environment's
+      proxy settings are ignored.
+    </li>
+    <li>
+      <strong>Shape checked when the setting is saved.</strong> URLs must be
+      absolute <code>https://</code> with no embedded credentials and a valid
+      port.
+    </li>
+  </ul>
+  <p>
+    Endpoints you configure yourself in the environment, such as
+    <code>GATEWAY_OAUTH_OIDC_ISSUER</code> or the SMTP and webhook settings, are
+    the operator's own and are not subject to this guard.
+  </p>
+  <p>
+    <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> (default empty) is for a
+    self-hosted setup whose projects legitimately use an internal provider: a
+    list of CIDRs, separated by commas or whitespace, that the guard permits
+    despite being private, such as <code>10.20.0.0/16</code>. Name the
+    narrowest ranges that cover the service. Each entry must be a network with
+    no host bits set and narrower than <code>/0</code>; a malformed list stops
+    the server at boot.
+  </p>
+  <p>
+    <code>GATEWAY_OUTBOUND_NAT64_PREFIXES</code> (default empty) is for a
+    network that translates IPv6 to IPv4 with its own NAT64 prefix. A NAT64
+    gateway turns a connection to an address in its prefix into a connection to
+    the IPv4 address inside it, so the guard must judge such an address by the
+    IPv4 address it carries. The well-known <code>64:ff9b::/96</code> is always
+    unwrapped; list any other prefix your network runs, separated by commas or
+    whitespace, each an IPv6 CIDR of length /32, /40, /48, /56, /64 or /96.
+    Without it, an address in your prefix that wraps a private IPv4 address looks
+    like an ordinary public one.
+  </p>
+  <p>
+    A refused connection is reported to the caller only as a generic failure;
+    the address and the reason are written to the server's log.
+  </p>
+
   <h2>Boolean parsing</h2>
   <p>
     <code>GATEWAY_*</code> boolean variables accept (case-insensitive)

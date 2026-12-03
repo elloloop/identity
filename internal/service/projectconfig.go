@@ -14,6 +14,7 @@ import (
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/pkg/emailaddr"
+	"github.com/elloloop/identity/pkg/netguard"
 )
 
 // ProjectConfig is the typed view of a project's config_json blob. It is the
@@ -544,7 +545,7 @@ func (g *ProjectOAuthGoogle) validate() error {
 		"oauth.google.jwks_url":          g.JWKSURL,
 	} {
 		if raw != "" {
-			if err := validateHTTPSURL(raw, field); err != nil {
+			if err := netguard.ValidateHTTPSURL(raw, field); err != nil {
 				return err
 			}
 		}
@@ -612,7 +613,7 @@ func (g *ProjectOAuthGitHub) validate() error {
 		"oauth.github.user_mail_url":     g.UserMailURL,
 	} {
 		if raw != "" {
-			if err := validateHTTPSURL(raw, field); err != nil {
+			if err := netguard.ValidateHTTPSURL(raw, field); err != nil {
 				return err
 			}
 		}
@@ -628,12 +629,12 @@ func (o *ProjectOAuthOIDC) validate() error {
 		return errors.New("oauth.oidc requires issuer or discovery_url")
 	}
 	if o.Issuer != "" {
-		if err := validateHTTPSURL(o.Issuer, "oauth.oidc.issuer"); err != nil {
+		if err := netguard.ValidateHTTPSURL(o.Issuer, "oauth.oidc.issuer"); err != nil {
 			return err
 		}
 	}
 	if o.DiscoveryURL != "" {
-		if err := validateHTTPSURL(o.DiscoveryURL, "oauth.oidc.discovery_url"); err != nil {
+		if err := netguard.ValidateHTTPSURL(o.DiscoveryURL, "oauth.oidc.discovery_url"); err != nil {
 			return err
 		}
 	}
@@ -652,7 +653,7 @@ func (b ProjectBrandingConfig) validate() error {
 		}
 	}
 	if b.LogoURL != "" {
-		if err := validateHTTPSURL(b.LogoURL, "branding.logo_url"); err != nil {
+		if err := netguard.ValidateHTTPSURL(b.LogoURL, "branding.logo_url"); err != nil {
 			return err
 		}
 	}
@@ -683,17 +684,6 @@ func validateSingleStringVerb(format, field string) error {
 	stripped := strings.ReplaceAll(format, "%%", "")
 	if strings.Count(stripped, "%s") != 1 || strings.Count(stripped, "%") != 1 {
 		return fmt.Errorf("%s %q must contain exactly one %%s verb", field, format)
-	}
-	return nil
-}
-
-func validateHTTPSURL(raw, field string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("%s %q is not a valid URL: %w", field, raw, err)
-	}
-	if u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("%s %q must be an absolute https:// URL", field, raw)
 	}
 	return nil
 }

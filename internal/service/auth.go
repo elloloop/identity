@@ -2008,6 +2008,12 @@ func NewAuthServiceWithOAuth(
 		))
 	}
 	ageGate := BuildAgeGate(cfg, logger)
+	outboundPolicy, err := cfg.OutboundPolicy()
+	if err != nil {
+		// cfg.Validate refuses this at boot; only a Config built by hand
+		// reaches here, and it must not silently fall back to another policy.
+		panic(err)
+	}
 	return &AuthService{
 		defaultRepo:            repo,
 		defaultTenantID:        cfg.DefaultTenantID,
@@ -2024,7 +2030,7 @@ func NewAuthServiceWithOAuth(
 		mailer:                 mailer,
 		smsSender:              smsSender,
 		logger:                 logger,
-		oauthResolver:          newOAuthResolver(cfg.DefaultProjectID, oauthRegistry, cfg.OAuthHubSharing, logger),
+		oauthResolver:          newOAuthResolver(cfg.DefaultProjectID, oauthRegistry, cfg.OAuthHubSharing, logger).withOutboundPolicy(outboundPolicy),
 		emailThrottle:          newKeyCooldown(int64(cfg.EmailSendCooldownSeconds)*1000, 0),
 		replayedRefusalAudits:  newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
 		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),
