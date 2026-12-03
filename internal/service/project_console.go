@@ -567,8 +567,10 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err != nil {
 		return "", 0, err
 	}
-	if len(movedBases) > 0 && !signedInWithin(s.nowFunc(), signIn.AuthTimeSec, caller.settings.reauthenticationMaxAge()) {
-		return "", 0, ErrConsoleReauthenticationRequired
+	if len(movedBases) > 0 {
+		if err := s.requireLinkBaseAuthority(ctx, ConsoleCall{CallerID: callerID, SignIn: signIn, ProjectID: project.ID}, project, caller); err != nil {
+			return "", 0, err
+		}
 	}
 	if len(changed) == 0 {
 		// Nothing to store. Writing anyway would advance the version, and

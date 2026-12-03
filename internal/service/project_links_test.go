@@ -324,6 +324,65 @@ func TestConsoleSettings_MovingALinkBaseNeedsARecentSignIn(t *testing.T) {
 	}
 }
 
+// Where emailed reset and verification links point decides who receives the
+// tokens that take an account over, so a move is held to what setting a
+// project secret is held to: a session that proved a second factor, and an
+// owner.
+func TestConsoleSettings_MovingALinkBaseNeedsASecondFactorSession(t *testing.T) {
+	const move = `{"links":{"app_base_url":"https://app.acme.example"}}`
+	for name, tc := range map[string]struct {
+		session func(f *consoleFixture)
+		want    error
+	}{
+		"a password-only session": {func(f *consoleFixture) {
+			f.repos.of(testConsoleProject).sessions["node-session"].SecondFactor = false
+		}, ErrProjectSecretSecondFactorRequired},
+		"a session the server no longer holds": {func(f *consoleFixture) {
+			f.repos.of(testConsoleProject).sessions["node-session"].RevokedAtMs = 1
+		}, ErrConsoleReauthenticationRequired},
+		"a session that is another account's": {func(f *consoleFixture) {
+			f.repos.of(testConsoleProject).sessions["node-session"].UserID = "user-someone-else"
+		}, ErrConsoleReauthenticationRequired},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, notifier := newLinksConsole(t)
+			tc.session(f)
+
+			require.ErrorIs(t, updateLinks(f, f.recentSignIn(), move), tc.want)
+			assert.Equal(t, "{}", f.settings.config[testUsersProject], "a refused change stores nothing")
+			assert.Empty(t, notifier.users)
+			assert.NotContains(t, f.audit.events, string(audit.EventProjectLinkBaseChanged))
+		})
+	}
+
+	t.Run("an edit that moves no base needs no second factor", func(t *testing.T) {
+		f, _ := newLinksConsole(t)
+		f.repos.of(testConsoleProject).sessions["node-session"].SecondFactor = false
+		require.NoError(t, updateLinks(f, f.recentSignIn(), `{"branding":{"product_name":"Acme"}}`))
+	})
+}
+
+func TestConsoleSettings_OnlyAnOwnerMovesALinkBase(t *testing.T) {
+	const admin = "user-an-admin"
+	f, notifier := newLinksConsole(t)
+	f.users.put(testConsoleProject, admin, "admin@example.com")
+	f.repos.of(testConsoleProject).sessions["node-admin-session"] = &SessionRecord{
+		NodeID: "node-admin-session", SID: "session-admin", UserID: admin, SecondFactor: true,
+	}
+	signIn := SessionSignIn{AMR: []string{"pwd", "otp"}, SessionID: "session-admin", AuthTimeSec: f.now.Unix() - 10}
+	_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
+
+	_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), admin, signIn, testUsersProject, `{"links":{"app_base_url":"https://app.acme.example"}}`, version, "", "")
+
+	require.ErrorIs(t, err, ErrPermissionDenied, "an admin with a second-factor session still cannot")
+	assert.Equal(t, "{}", f.settings.config[testUsersProject])
+	assert.Empty(t, notifier.users)
+
+	// The same admin still edits what is not a link base.
+	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), admin, signIn, testUsersProject, `{"branding":{"product_name":"Acme"}}`, version, "", "")
+	require.NoError(t, err)
+}
+
 func TestConsoleSettings_OtherEditsDoNotNeedARecentSignIn(t *testing.T) {
 	f, notifier := newLinksConsole(t)
 	stale := f.recentSignIn()

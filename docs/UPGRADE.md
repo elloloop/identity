@@ -256,8 +256,13 @@ product, is the base of the password-reset and email-verification pages.
   `https` URL (`http` for a loopback host only), no userinfo, query or
   fragment, at most 2048 bytes. Another value is refused at write time.
 - Moving a link base (setting, changing or clearing one of the four addresses,
-  or a product's page base) takes a recent sign-in in the console
-  (`FAILED_PRECONDITION`, `reauthentication_required`), is audited as the new
+  or a product's page base) is held, in the console, to what setting a
+  project secret is: **only a project's owner** can do it (an admin gets
+  `PERMISSION_DENIED`), with a recent sign-in (`FAILED_PRECONDITION`,
+  `reauthentication_required`) from a live session that proved a second factor
+  (`FAILED_PRECONDITION`, `second_factor_required`), because where reset and
+  verification links point decides who receives the tokens that take an
+  account over. An edit that moves no base needs none of this. A move is audited as the new
   `project_link_base_changed` event (the path, the old and the new address,
   who changed it; the event's target is the project) and sends a notice that
   names the path, not the address, to every owner of the project and to the
@@ -265,7 +270,10 @@ product, is the base of the password-reset and email-verification pages.
   Changing `source` alone is not a move.
 - The default project, the developer project and the staff project are the
   host's own: they take the host's values unless they chose another source,
-  even with no stored config. Branding follows the same rule now. A deployment
+  even with no stored config. This is for **every** host default, not only
+  links: the developer and staff projects now take the WhatsApp sender and the
+  branding defaults too, as the default project already did. That is intended,
+  since they are the host's own projects and not another party's. A deployment
   with no project resolved keeps the server values as before.
 
 Migration `0090` (SQLite `0044`) adds `links` to the settings sections whose

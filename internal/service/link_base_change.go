@@ -67,6 +67,23 @@ func linkBaseChangeDetails(projectID string, changes []LinkBaseChange) map[strin
 	return map[string]any{"project_id": projectID, "link_bases": moved}
 }
 
+// requireLinkBaseAuthority holds a move of a link base to the project's
+// owners, on a recent sign-in and a live session that proved a second factor,
+// as setting a project secret is. Where emailed reset and verification links
+// point decides who receives the tokens that take an account over, so a
+// password alone, or an admin's say, is not enough.
+func (s *ProjectConsoleService) requireLinkBaseAuthority(ctx context.Context, call ConsoleCall, project *MemberProject, caller consoleCaller) error {
+	if project.Role != ProjectRoleOwner {
+		return fmt.Errorf("%w: only a project's owners can change where its emailed links point", ErrPermissionDenied)
+	}
+	// The session check reads the console session through the auth service,
+	// so without it no session can be told to have a second factor.
+	if s.nonHumanIdentities == nil {
+		return ErrUnimplemented
+	}
+	return s.requireSecretSession(ctx, call, caller)
+}
+
 // auditLinkBaseChange records that a write moved link bases of projectID. The
 // event's target is the project, not whoever made the change; the actor and
 // request context come from opts.

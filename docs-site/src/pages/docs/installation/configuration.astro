@@ -666,8 +666,9 @@ https://signin.example.com/reset-password?token=…&product=kids&redirect=https%
     <code>GATEWAY_EMAIL_LINK_BASE_URL</code> and is checked when it is
     written. A project with no address to build a link on sends no email that
     needs one, and a call that must send answers
-    <code>failed_precondition</code>. Moving an address takes a recent sign-in
-    in the console, is audited as <code>project_link_base_changed</code> and is
+    <code>failed_precondition</code>. In the console only an owner can
+    move an address, with a recent sign-in from a session that proved a second
+    factor; the move is audited as <code>project_link_base_changed</code> and
     told to the project's owners and to whoever made it.
     <code>GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> (default
     <code>false</code>) lets owners choose <code>host_default</code>

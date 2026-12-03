@@ -872,6 +872,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function saveProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'The server did not accept these settings.', detail: said(err) };
     if (err.code === Code.permissionDenied) return { text: "You are not allowed to change this project's settings.", detail: said(err) };
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: "Changing where a project's emailed links point needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then save again. Your changes are still here." };
+    }
     if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
       return { title: 'Sign in again first', text: "Changing where a project's emailed links point needs a recent sign-in. Sign out, sign in again, then save again. Your changes are still here." };
     }
@@ -1208,13 +1211,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
         {
           key: 'email_link_base_url', kind: KIND.text, max: 2048, label: 'Reset and verification pages', placeholder: 'https://signin.example.com', refuse: refuseHTTPSURL,
-          help: 'Where the password-reset and email-verification links go, when your pages for them are not on the app address. Changing it needs a recent sign-in and tells the other owners.',
+          help: 'Where the password-reset and email-verification links go, when your pages for them are not on the app address. Only an owner can change it, with a sign-in that used a second factor, and the other owners are told.',
         },
       ],
     },
     links: {
       title: 'Links',
-      summary: 'The addresses this project\'s emails and cross-device sign-in QR code point at. Changing one needs a recent sign-in and tells the other owners.',
+      summary: 'The addresses this project\'s emails and cross-device sign-in QR code point at. Only an owner can change one, with a sign-in that used a second factor, and the other owners are told.',
       fields: [
         {
           key: 'source', kind: KIND.choice, label: 'Where empty addresses come from', unset: 'none',

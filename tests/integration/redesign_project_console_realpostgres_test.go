@@ -327,10 +327,17 @@ func TestRedesign_ProjectConsole_OwnerManagesUsers(t *testing.T) {
 	}
 	projectID, projectKey := created.Msg.GetProject().GetProjectId(), created.Msg.GetProject().GetPublishableKey()
 	if _, err := owner.UpdateProjectSettings(ctx, connect.NewRequest(&identitypb.UpdateProjectSettingsRequest{
-		// A project has no address to mail links on until it names one.
-		ProjectId: projectID, SettingsJson: `{"access":{"mode":"open"},"links":{"app_base_url":"https://app.acme.example.test"}}`,
+		ProjectId: projectID, SettingsJson: `{"access":{"mode":"open"}}`,
 	})); err != nil {
 		t.Fatalf("opening the project: %v", err)
+	}
+	// A project has no address to mail links on until it names one. Moving
+	// one takes an owner's second-factor session, so the operator sets it.
+	if _, err := h.operator.UpsertProjectConfig(ctx, connect.NewRequest(&identitypb.UpsertProjectConfigRequest{
+		ProjectId:  projectID,
+		ConfigJson: `{"access":{"mode":"open"},"links":{"app_base_url":"https://app.acme.example.test"}}`,
+	})); err != nil {
+		t.Fatalf("naming the project's app address: %v", err)
 	}
 	app := h.ClientWithHost("", map[string]string{middleware.ProjectKeyHeader: projectKey})
 	customerAddr := consoleAddress("customer")
