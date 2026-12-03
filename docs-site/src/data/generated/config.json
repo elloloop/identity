@@ -1102,7 +1102,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is the comma-separated allowlist of app URLs (exact origins, path prefixes, or one-label wildcard origins such as https://*.previews.example.app) the hosted OAuth flow may redirect back to (the `return_to` param of GET /oauth/start/{provider}).",
+    "description": "is the host's default return-URL allowlist: the app URLs (exact origins, path prefixes, or one-label wildcard origins such as https://*.previews.example.app) the hosted OAuth flow, magic links and emailed links may send a browser back to (the return_to of GET /oauth/start/{provider} and of the link requests).",
     "category": "OAuth",
     "anchor": "oauth"
   },
@@ -1337,6 +1337,15 @@
     "default": "select_account",
     "required": false,
     "description": "is the host's default OAuth `prompt` parameter, forwarded to providers that support it (Google, Microsoft) on the hosted authorization request made through the server's own clients: those of the default project and of projects whose source is host_default.",
+    "category": "OAuth",
+    "anchor": "oauth"
+  },
+  {
+    "name": "GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's return URLs above for their project in the console (return_urls.source \"host_default\").",
     "category": "OAuth",
     "anchor": "oauth"
   },
@@ -2289,7 +2298,7 @@
     "name": "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
     "type": "boolean",
     "default": "false",
-    "required": true,
+    "required": false,
     "description": "lets a project's owners and admins choose the host default sender for their project in the console (phone.whatsapp.source \"host_default\").",
     "category": "Phone / SMS verification",
     "anchor": "phone-sms-verification"

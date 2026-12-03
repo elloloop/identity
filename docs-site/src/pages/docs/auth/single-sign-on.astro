@@ -55,8 +55,9 @@ import { Code } from "astro-expressive-code/components";
       <code>https://id.example.com/oidc/.well-known/openid-configuration</code>.
     </li>
     <li>
-      For social sign-in on the hosted page, let
-      <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> admit
+      For social sign-in on the hosted page, let the project's return URLs
+      (<code>return_urls</code>, or <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>
+      where it takes the host's default) admit
       <code>https://&lt;origin&gt;/auth/oidc</code>.
     </li>
   </ol>

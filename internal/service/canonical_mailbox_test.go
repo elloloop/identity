@@ -148,7 +148,7 @@ func TestTagOnlyAddressIsRefusedOnEveryAccountPath(t *testing.T) {
 
 	t.Run("passwordless", func(t *testing.T) {
 		svc, _, rec := newAuthSvcWithMailer(t)
-		svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
+		svc.hostReturnAllow = mustReturnAllowlist(t, "https://app.test/")
 		// Anti-enumeration: the requests still answer nil, but nothing is sent.
 		require.NoError(t, svc.RequestEmailLoginCode(ctx, tagOnlyAddress))
 		require.NoError(t, svc.RequestMagicLink(ctx, tagOnlyAddress, "https://app.test/cb"))

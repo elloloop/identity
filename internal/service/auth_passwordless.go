@@ -231,13 +231,18 @@ func (s *AuthService) verifyAndConsumeEmailLoginCode(ctx context.Context, emailA
 // and the allowlist-validated return_to, then emails the link. Anti-
 // enumeration: identical response regardless of account existence.
 //
-// return_to is validated against GATEWAY_OAUTH_ALLOWED_RETURN_URLS (shared
-// with hosted OAuth). A disallowed return_to is the one hard error the
-// caller sees — it is a client misconfiguration, not an account probe, and
-// failing closed here prevents an open redirect. An empty allowlist (the
-// feature is unconfigured) rejects every return_to the same way.
+// return_to is validated against the project's return-URL allowlist
+// (ReturnAllowlist, shared with hosted OAuth). A disallowed return_to is the
+// one hard error the caller sees — it is a client misconfiguration, not an
+// account probe, and failing closed here prevents an open redirect. An empty
+// allowlist (the feature is unconfigured) rejects every return_to the same
+// way.
 func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo string) error {
-	if !s.returnAllow.Allows(returnTo) {
+	allow, err := s.ReturnAllowlist(ctx)
+	if err != nil {
+		return err
+	}
+	if !allow.Allows(returnTo) {
 		s.logger.Info("magic_link_return_to_rejected")
 		return fmt.Errorf("%w: return_to is not allowed", ErrInvalidArgument)
 	}

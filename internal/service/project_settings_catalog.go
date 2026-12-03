@@ -386,6 +386,7 @@ var projectSectionDescriptions = map[string]string{
 	"email_delivery":       "Whether the project sends email at all.",
 	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":                 "The browser origins that may call the project's API.",
+	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
 	"branding":             "How the project's emails are branded and where their links lead.",
 	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
@@ -472,6 +473,15 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. No other project is held to the server's requirement unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
+		},
+		"return_urls.source": {
+			description:   "Where the project's return URLs come from. project: return_urls.allowed, which it requires. host_default: the server's " + config.EnvOauthAllowedReturnUrls + ", if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvOauthReturnUrlsOwnersMayChooseHostDefault + ". none: no return URL is allowed, so the hosted OAuth flow, magic links and emailed links with a return_to are refused. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project returns to the server's URLs unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"return_urls.allowed": {
+			description: "The app URLs the project's sign-ins may return to. Each is an exact https origin, an https path prefix such as https://app.example.com/auth (which admits that path and the paths under it), or a one-label wildcard origin such as https://*.previews.example.com, optionally with a path prefix. http is taken for a loopback host only, and no entry carries userinfo, a query or a fragment. Read with source project. Another project's return URLs are never accepted in this project's flows.",
+			format:      SettingFormatHTTPSURL,
 		},
 		"cors.allowed_origins": {
 			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
@@ -960,7 +970,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
 		"phone.whatsapp.source": {
-			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
+			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvTemplatemsgOwnersMayChooseHostDefault + ". none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
 		},

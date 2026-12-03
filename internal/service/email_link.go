@@ -61,19 +61,26 @@ type emailLink struct {
 }
 
 // checkEmailLinkParams admits the caller's link parameters or fails with
-// ErrInvalidArgument. A return_to must match GATEWAY_OAUTH_ALLOWED_RETURN_URLS
-// — the allowlist hosted OAuth and magic links share — so an email can never
-// carry an attacker's redirect. The check reads only the request and the
-// deployment's allowlist, so its answer is the same for every email address
-// and cannot be used to probe for an account.
-func (s *AuthService) checkEmailLinkParams(p EmailLinkParams) (emailLink, error) {
+// ErrInvalidArgument. A return_to must match the project's return-URL
+// allowlist (ReturnAllowlist) — the one hosted OAuth and magic links check —
+// so an email can never carry an attacker's redirect. The check reads only the
+// request and the project's allowlist, so its answer is the same for every
+// email address and cannot be used to probe for an account.
+func (s *AuthService) checkEmailLinkParams(ctx context.Context, p EmailLinkParams) (emailLink, error) {
 	product := normalizeProductSlug(p.Product)
 	if product != "" && !productSlugPattern.MatchString(product) {
 		s.logger.Info("email_link_product_rejected")
 		return emailLink{}, fmt.Errorf("%w: product is not a valid product slug", ErrInvalidArgument)
 	}
 	returnTo := strings.TrimSpace(p.ReturnTo)
-	if returnTo != "" && !s.returnAllow.Allows(returnTo) {
+	if returnTo == "" {
+		return emailLink{product: product}, nil
+	}
+	allow, err := s.ReturnAllowlist(ctx)
+	if err != nil {
+		return emailLink{}, err
+	}
+	if !allow.Allows(returnTo) {
 		s.logger.Info("email_link_return_to_rejected")
 		return emailLink{}, fmt.Errorf("%w: return_to is not allowed", ErrInvalidArgument)
 	}

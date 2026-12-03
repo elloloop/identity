@@ -94,8 +94,8 @@ func TestRedesign_ManagedAccounts_RefusedSelfServicePaths(t *testing.T) {
 // waiting for its set-up gets neither a sign-in code nor a magic link, and
 // the request answers as for any address.
 func TestRedesign_ManagedAccounts_WaitingAccountGetsNoSignInCode(t *testing.T) {
-	h := startRedesignHarnessWith(t, enableManagedSignIn)
-	setProjectConfig(t, h, managedAccountsConfig)
+	h := startRedesignHarnessWith(t, enableManagedAccounts)
+	setProjectConfig(t, h, managedSignInConfig)
 	ctx := context.Background()
 	mt := newManagedTenant(t, h, "managed-waiting")
 	if _, err := createManaged(mt.owner, "oli", mt.domain, "Oli", "oli@example.net", service.RoleMember); err != nil {
