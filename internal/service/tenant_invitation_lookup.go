@@ -39,6 +39,9 @@ type TenantInvitationView struct {
 	// self-service CreateTenant, as TenantName is.
 	AccountAddress string
 	DisplayName    string
+	// Note is the inviter's note, "" when there is none. It is plain text
+	// for the page to show escaped.
+	Note string
 }
 
 // GetTenantInvitation describes the invitation rawToken names, to anyone who
@@ -78,7 +81,7 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 	if err != nil {
 		return nil, err
 	}
-	vetted := t != nil && t.CreatedBy == ""
+	vetted := tenantVetted(t)
 	tenantName := ""
 	if vetted {
 		tenantName = tenantNameOf(t)
@@ -90,6 +93,7 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 		Role:        inv.Role,
 		ExpiresAtMs: inv.ExpiresAtMs,
 		Status:      invitationStatusAt(inv, s.nowFunc().UnixMilli()),
+		Note:        inv.Note,
 	}
 	if inv.InvitedBy != "" {
 		inviter, err := s.users.GetUserInProject(ctx, projectID, inv.InvitedBy)

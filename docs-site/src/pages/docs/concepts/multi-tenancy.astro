@@ -491,6 +491,19 @@ RestoreTenantMember(tenant_id, user_id)
     HTTP surface only, it gets HTTP 429 with a <code>Retry-After</code>
     header, which Connect clients surface as <code>UNAVAILABLE</code>. The email names an operator's or a domain
     tenant, but never a self-service tenant, whose name its creator typed.
+    An invitation can carry a <code>note</code>: one line of plain text, at
+    most 280 characters, with no control, line-break or invisible formatting
+    characters (<code>INVALID_ARGUMENT</code> otherwise; a blank note is none).
+    The email shows it labelled as the inviter's own words, escaped, and
+    <code>GetTenantInvitation</code> returns it for the invitation page to
+    escape. It gives no authority: an invitation never gives ownership or
+    more than the inviter's role, and accepting one asks whether the inviter
+    may still give it. A caller who may not invite learns nothing from a
+    refusal of the note. A tenant made through self-service takes no note
+    (<code>FAILED_PRECONDITION</code>, for the reason its name stays out of
+    the email), nor does a non-human identity (<code>PERMISSION_DENIED</code>)
+    or a managed account's set-up link (<code>INVALID_ARGUMENT</code>). A
+    resend carries the note its own call passes.
     The invitation is stored first and the email sent after, once and
     synchronously, in the same call; a failed send does not fail the call.
     The response's <code>email_send_status</code> says what became of that

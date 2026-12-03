@@ -1,5 +1,50 @@
 # Upgrade guide
 
+## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
+
+A tenant owner or admin who invites someone can now add a line of their own
+to the invitation, such as "Your account will be jane@example.com". The
+invitation email shows it under "A note from the inviter, in their own
+words", and the invitation page reads it from `GetTenantInvitation`.
+
+**Nothing changes for a caller that sends no note.** The email is the one it
+was, the new `tenant_invitations.note` column holds `''` for every
+invitation that exists, and the migration is a catalog-only change (a
+constant default, a `lock_timeout` of ten seconds). It is Postgres only: no
+other driver stores invitations. Roll back with the down migration, which
+drops the column and the notes in it.
+
+What a note is:
+
+- **Untrusted text.** It is one line of plain text, at most 280 characters,
+  held to the same rules as every name a human types: no control character,
+  line break or invisible formatting character (the bidirectional
+  overrides, the zero-width space and the line and paragraph separators
+  included; the zero-width joiner and non-joiner stay, for emoji and
+  scripts). A blank note is none. A refusal is `INVALID_ARGUMENT` and never
+  repeats the note. The HTML email escapes it, the text email quotes it, and
+  `note` on the page is for the page to escape: it is never markup.
+- **No more authority than before.** A note changes nothing about who may
+  invite or what an invitation gives: it never gives ownership, never more
+  than the inviter's own role, and accepting it still asks whether the
+  inviter may still give that role.
+- **Judged after the caller's authority.** A caller who may not invite
+  learns nothing from a refusal of the note, not whether it is valid and not
+  how the tenant was made.
+- **Not for every tenant or caller.** A tenant made through self-service
+  `CreateTenant` takes no note (`FAILED_PRECONDITION`): its creator was not
+  vetted, and its name stays out of the email for the same reason. A
+  non-human identity writes none (`PERMISSION_DENIED`, audited as
+  `tenant_admin_refused` with the reason `non_human_note`). A managed
+  account's set-up link takes none (`INVALID_ARGUMENT`).
+
+A resend is a new `CreateTenantInvitation` and carries the note its own call
+passes: a note is never copied from the invitation it revokes.
+
+Go API: `MembershipService.CreateTenantInvitation` takes `note` after
+`role`; `TenantInvitation.Note` and `TenantInvitationView.Note` hold it.
+Pass `""` for none.
+
 ## Next — v6.1.1: OpenID Connect provider hardening (migration `0086_add_oidc_authorization_requester`, schema 86; SQLite `0042`; additive; no API or configuration change; **behaviour changes for a deployment with `GATEWAY_OIDC_PROVIDER_ENABLED`**; `OIDCProviderRepository.CreateOIDCAuthorization`, `OIDCProviderService.ConfirmEndSession` and `jwt.VerifyOIDCLogoutTicket` change shape (Go API))
 
 Four fixes to the provider of v6.1.0
@@ -81,6 +126,7 @@ total only.
   gains `Browser`.
 - `jwt.OIDCLogoutTicket` gains `Browser`, the secret's digest, and
   `jwt.VerifyOIDCLogoutTicket` takes the digest to match.
+||||||| parent of 5523afde (feat(invitations): let an invitation carry a note from its inviter)
 
 ## Next — v6.1.0: OpenID Connect provider (migration `0085_add_oidc_provider`, schema 85; SQLite `0041`; additive and off by default; `GATEWAY_OIDC_PROVIDER_ENABLED`, `GATEWAY_OIDC_PROVIDER_PER_IP`, `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`; an `oidc_provider` section in `config_json`; additive RPCs; nine audit events)
 

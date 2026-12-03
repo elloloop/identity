@@ -48,7 +48,7 @@ func newInvitationRoleFixture(t *testing.T) *invitationRoleFixture {
 // invite invites a fresh address, since one invited recently is refused.
 func (f *invitationRoleFixture) invite(caller, role string) (*CreatedInvitation, error) {
 	f.invited++
-	return f.svc.CreateTenantInvitation(f.ctx, caller, SessionSignIn{}, mTestTenant, fmt.Sprintf("invitee-%d@acme.com", f.invited), role)
+	return f.svc.CreateTenantInvitation(f.ctx, caller, SessionSignIn{}, mTestTenant, fmt.Sprintf("invitee-%d@acme.com", f.invited), role, "")
 }
 
 // An invitation gives at most the role its inviter holds in the tenant: an

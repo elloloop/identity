@@ -41,7 +41,7 @@ func TestAcceptTenantInvitation_RefusedAfterTheInviterIsDeactivated(t *testing.T
 			f.seedAdmin(mTestProject, mTestTenant, mAdminID)
 			f.seedMember(mTestProject, mTestTenant, inviterID, RoleAdmin)
 			ctx := withProject(mTestProject)
-			out, err := f.svc.CreateTenantInvitation(ctx, inviterID, SessionSignIn{}, mTestTenant, mInvitee, role)
+			out, err := f.svc.CreateTenantInvitation(ctx, inviterID, SessionSignIn{}, mTestTenant, mInvitee, role, "")
 			require.NoError(t, err)
 			f.users.put(mTestProject, mInviteeID, mInvitee)
 
@@ -131,7 +131,7 @@ func TestAcceptTenantInvitation_NeedsAnInviterAccountThatMayAct(t *testing.T) {
 			sentAs := *c.standing
 			sentAs.Status, sentAs.IsAnonymous, sentAs.MergedIntoUserID = StatusActive, false, ""
 			f.users.set(mTestProject, &sentAs)
-			out, err := f.svc.CreateTenantInvitation(c.sent(withProject(mTestProject)), inviterID, SessionSignIn{}, mTestTenant, mInvitee, c.invited)
+			out, err := f.svc.CreateTenantInvitation(c.sent(withProject(mTestProject)), inviterID, SessionSignIn{}, mTestTenant, mInvitee, c.invited, "")
 			require.NoError(t, err)
 			f.users.put(mTestProject, mInviteeID, mInvitee)
 			f.users.set(mTestProject, c.standing)
