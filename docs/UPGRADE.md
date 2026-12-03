@@ -79,6 +79,89 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
+## Next — v6.2.0: each project's SAML identity is its own, and native product routing is the operator's (migration `0089_add_native_product_claims`, schema 89; additive; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; a `saml_idp` section in `config_json`; three additive RPCs; two audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
+
+Two settings that were one value for the whole server become per project, and
+**one project never serves another's**.
+
+### SAML: the entityID and URLs come from the project's own origin
+
+`GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` and `GATEWAY_SAML_SLO_URL`
+are removed. A server that still sets one refuses to boot, naming the
+replacement, because a removed setting that was ignored would silently change
+the identity a service provider trusts.
+
+- A project's identity is derived from its **primary auth domain**:
+  `https://<domain>/saml/metadata` is its entityID, and `https://<domain>/saml/sso`
+  and `https://<domain>/saml/slo` are its endpoints. The default project, which
+  has no auth domain of its own, uses `GATEWAY_JWT_ISSUER`. The metadata, the
+  assertion's issuer and its destination are all that project's, so a service
+  provider registered against one project never receives an assertion issued
+  as another.
+- `GATEWAY_SAML_IDP_ENABLED` stays the host's switch, and now also needs an
+  HTTPS `GATEWAY_JWT_ISSUER` (without one the boot is refused, naming the
+  setting), since the default project's identity comes from it. It is the whole
+  switch for the default project. Every other project also sets
+  `saml_idp.enabled` to `true`; until it does, its metadata and sign-in answer
+  `404`, and it no longer answers with the default project's identity.
+  By default only the operator sets `saml_idp.enabled`; owners may when the
+  developer project's `console.owner_editable_settings` names `saml_idp`.
+- The signing key and certificate (`GATEWAY_SAML_SIGNING_KEY`,
+  `GATEWAY_SAML_SIGNING_CERT`) are unchanged and stay the host's, one for the
+  server. A project whose service providers must trust its own certificate
+  needs a separate deployment.
+
+#### What to do
+
+1. Remove `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` and
+   `GATEWAY_SAML_SLO_URL`.
+2. Make sure `GATEWAY_JWT_ISSUER` is the HTTPS origin the default project's
+   service providers already use. If your entityID was a different value,
+   re-register it with each service provider as the new
+   `<origin>/saml/metadata`.
+3. For every other project that serves SAML, set `saml_idp.enabled` to `true`
+   and give it a primary auth domain.
+
+### Native sign-in: a product selector is a claim only the operator makes
+
+A native client names the `product` it signs in for, and a selector routes the
+sign-in to a project. The routing was `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS`,
+one server-wide map. It is now a claim in the control plane (migration
+`0089_add_native_product_claims`; Postgres only, since only Postgres has a
+control plane), and no project setting can claim one: a project that could
+would receive another product's sign-ins.
+
+- `AdminClaimNativeProduct`, `AdminReleaseNativeProduct` and
+  `AdminListNativeProducts` are the operator's (the admin secret or a platform
+  admin; never a `tenant_operator` credential). A selector is lower-cased
+  and held by one project at a time; a claim of one another project holds
+  answers `ALREADY_EXISTS`. A claim of another project's id is refused, as a
+  native client may send a project's id as its product.
+- An unclaimed selector is still read as a project id, as before. Without a
+  control plane a native login names its project by id.
+- New audit events: `native_product_claimed` and `native_product_released`,
+  with the project, the selector and the `source` (`operator` or `upgrade`).
+
+#### What happens to an existing deployment
+
+At the first boot of this version, a step recorded in `upgrade_steps` claims
+every pair of `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` for its project, so the
+deployment routes as it did, and writes a `native_product_claimed` audit event
+(source `upgrade`) for each. A pair that cannot be a claim (a selector of
+the wrong shape, a project that does not exist, one another pair already
+gave to a different project) is logged as `native_product_import_skipped` and
+left out. **The setting is not read again**: remove it once the claims are
+there, and any change after that is an operator call. A server with the
+setting set and `GATEWAY_REPO_DRIVER` other than `postgres` refuses to boot.
+
+### Go API
+
+`AuthService.WithNativeOAuth` no longer reads the product map; wire it with
+`AuthService.WithNativeProductRoutes`. `config.Config` loses `SAMLEntityID`,
+`SAMLSSOURL` and `SAMLSLOURL`. `samlidp.MetadataProvider.Metadata` and
+`samlidp.AssertionIssuer.Issue` take the per-call `samlidp.Identity`, and
+`samlidp.Options` carries the key and certificate only.
+
 ## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
 
 Each project can now bring its own delivery configuration, and **projects share

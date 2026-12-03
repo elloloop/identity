@@ -192,12 +192,19 @@ func newNativeTestAuthServiceWith(t *testing.T, repo Repository, verifier Native
 	kr := testKeyRing(t)
 	pkSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin})
 
+	// The product selectors are claims; seed them the way a deployment gets its
+	// first ones, through the upgrade import of the server's product map.
+	claims := newFakeNativeProductStore()
+	_, err := NewNativeProductImport(claims, &fakeUpgradeSteps{done: map[string]int64{}}, cfg.NativeOAuthProductProjectMap(),
+		audit.NewLogger(nil, "test", nil), zap.NewNop()).Run(context.Background())
+	require.NoError(t, err)
+
 	return NewAuthServiceWithOAuth(
 		repo, cfg, kr, pkSvc,
 		audit.NewLogger(nil, "test", nil),
 		testTotpKey(), testTotpRecoveryPepper(), email.NewLogOnly(zap.NewNop()), nil, zap.NewNop(),
 		nil,
-	).WithActiveProjects(projects).WithNativeOAuth(verifier)
+	).WithActiveProjects(projects).WithNativeOAuth(verifier).WithNativeProductRoutes(claims)
 }
 
 // fakeNativeVerifier is a stub NativeIDTokenVerifier: it returns a fixed

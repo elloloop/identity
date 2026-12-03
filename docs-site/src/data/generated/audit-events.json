@@ -42,6 +42,8 @@
   "managed_account_setup_resent",
   "managed_child_account_created",
   "managed_child_authorization",
+  "native_product_claimed",
+  "native_product_released",
   "non_human_identities_listed",
   "non_human_identities_suspended",
   "non_human_identity_allowed_networks_set",

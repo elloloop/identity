@@ -235,6 +235,14 @@ const (
 	// the integration and the reason, never a secret or a recipient.
 	EventProjectDeliveryRefused EventType = "project_delivery_refused"
 
+	// EventNativeProductClaimed / EventNativeProductReleased record an
+	// operator, or the upgrade that imported the server's product map,
+	// giving a project a native product selector or taking it back. The
+	// details carry the project id, the selector and the source (operator or
+	// upgrade).
+	EventNativeProductClaimed  EventType = "native_product_claimed"
+	EventNativeProductReleased EventType = "native_product_released"
+
 	// EventProjectCredentialCreated / EventProjectCredentialRevoked record an
 	// operator minting or revoking a project credential. The details carry
 	// the project id, credential id and (on creation) kind; the raw key and its
@@ -719,6 +727,8 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectSecretSet:                         {},
 	EventProjectSecretCleared:                     {},
 	EventProjectDeliveryRefused:                   {},
+	EventNativeProductClaimed:                     {},
+	EventNativeProductReleased:                    {},
 	EventProjectCredentialCreated:                 {},
 	EventProjectCredentialRevoked:                 {},
 	EventProjectCreated:                           {},

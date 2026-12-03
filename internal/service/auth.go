@@ -1679,12 +1679,11 @@ type AuthService struct {
 	// control plane (memory), where NativeOAuthLogin accepts only the product
 	// that resolves to cfg.DefaultProjectID. Set independently of nativeVerifier.
 	activeProjects ActiveProjectStore
-	// nativeProductProjects is the parsed GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS
-	// map (lower-cased product → verbatim project id), precomputed once at
-	// wiring so a native login does not re-split the CSV and allocate a map per
-	// request (mirrors the verifier's precomputed audience sets). Set in
-	// WithNativeOAuth.
-	nativeProductProjects map[string]string
+	// nativeProducts holds the product selectors the operator claimed for
+	// projects, which a native login resolves its product through. nil on
+	// drivers without a control plane, where a native login names its project
+	// by id.
+	nativeProducts NativeProductRoutes
 	// assuranceResolver resolves per-project attestation verifiers and
 	// webAssurance is the deployment-global captcha verifier; both are set
 	// via WithAssurance when GATEWAY_ASSURANCE_ENABLED. nil resolver/web
@@ -1928,11 +1927,18 @@ func (s *AuthService) WithActiveProjects(projects ActiveProjectStore) *AuthServi
 	return s
 }
 
-// WithNativeOAuth wires the native ID-token verifier and product mapping.
+// WithNativeOAuth wires the native ID-token verifier.
 // A nil verifier leaves native sign-in disabled without changing project policy.
 func (s *AuthService) WithNativeOAuth(v NativeIDTokenVerifier) *AuthService {
 	s.nativeVerifier = v
-	s.nativeProductProjects = s.cfg.NativeOAuthProductProjectMap()
+	return s
+}
+
+// WithNativeProductRoutes wires the product selectors a native login resolves
+// its project through. app.New always calls it; nil denotes a driver without a
+// control plane.
+func (s *AuthService) WithNativeProductRoutes(routes NativeProductRoutes) *AuthService {
+	s.nativeProducts = routes
 	return s
 }
 

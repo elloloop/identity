@@ -123,6 +123,12 @@ type Deps struct {
 	// none to run.
 	UpgradeSteps service.UpgradeStepStore
 
+	// NativeProducts holds which project claimed each native product
+	// selector, which a native sign-in routes by. Non-nil ONLY for the
+	// postgres driver, with the control plane; when nil a native sign-in names
+	// its project by id.
+	NativeProducts service.NativeProductStore
+
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
 	// Non-nil ONLY for the postgres driver; when nil no DirectoryService is
@@ -928,6 +934,7 @@ func New(deps Deps) (*Built, error) {
 		WithProjectSecretVault(service.NewProjectSecretVault(deps.ProjectSecretsKey)).
 		WithEventPublisher(eventPublisher).
 		WithActiveProjects(deps.ActiveProjects).
+		WithNativeProductRoutes(deps.NativeProducts).
 		WithNativeOAuth(nativeVerifier).
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
@@ -1010,6 +1017,9 @@ func New(deps Deps) (*Built, error) {
 		return nil, err
 	}
 	warnHostIDVRequirement(deps.Config, logger)
+	if err := importNativeProducts(deps, auditLog, logger); err != nil {
+		return nil, err
+	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
@@ -1651,7 +1661,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog))
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets

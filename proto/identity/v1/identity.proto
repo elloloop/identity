@@ -401,8 +401,9 @@ message NativeOAuthLoginRequest {
 
   // Product/project selector (e.g. "acme" | "kids"), with the same
   // semantics as the hosted hub's ?product= query. The server maps it to an
-  // identity Project (see GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS) and scopes
-  // token issuance to that project. An unknown/unresolvable product is
+  // identity Project, by the product selector the operator claimed for it
+  // (AdminClaimNativeProduct) or else by treating it as the project's id, and
+  // scopes token issuance to that project. An unknown/unresolvable product is
   // InvalidArgument.
   string product = 3;
 
@@ -2840,6 +2841,38 @@ message AdminAddProjectAuthDomainRequest {
 }
 
 message AdminAddProjectAuthDomainResponse {}
+
+// AdminClaimNativeProductRequest claims a product selector for a project, so
+// that a native client sending product (the selector NativeOAuthLogin takes)
+// signs in to that project. A selector belongs to at most one project: it is
+// the operator's to assign, never a project's own setting, since a project
+// holding another's selector would receive that product's sign-ins.
+message AdminClaimNativeProductRequest {
+  string project_id = 1;
+  // product is the selector, case-insensitive and stored lower-cased:
+  // letters, digits, "-" and "_", at most 64 characters, starting with a
+  // letter or digit. It must not be another project's id, which a native
+  // client may send in its place.
+  string product = 2;
+}
+
+message AdminClaimNativeProductResponse {}
+
+message AdminReleaseNativeProductRequest {
+  string project_id = 1;
+  string product = 2;
+}
+
+message AdminReleaseNativeProductResponse {}
+
+message AdminListNativeProductsRequest {
+  string project_id = 1;
+}
+
+message AdminListNativeProductsResponse {
+  // products are the project's claimed selectors, lower-cased, sorted.
+  repeated string products = 1;
+}
 
 // ProjectAuthDomain is a project's serving hostname as returned by the
 // customer-facing custom-domain RPCs. verified_at_ms is 0 until ownership is
@@ -5420,6 +5453,19 @@ service IdentityService {
   // AdminRevokeProjectCredentialRequest describes.
   rpc AdminRevokeProjectCredential(AdminRevokeProjectCredentialRequest) returns (AdminRevokeProjectCredentialResponse);
   rpc AdminAddProjectAuthDomain(AdminAddProjectAuthDomainRequest) returns (AdminAddProjectAuthDomainResponse);
+  // Claims a product selector for a project: a native client that sends the
+  // selector as the product of NativeOAuthLogin then signs in to that project.
+  // Operator-only; no project setting claims a selector. Idempotent for the
+  // project that already holds it; ALREADY_EXISTS when another project does;
+  // INVALID_ARGUMENT for a selector of the wrong shape or one that is another
+  // project's id; NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+  // tenant_operator credential, whose authority is a tenant's.
+  rpc AdminClaimNativeProduct(AdminClaimNativeProductRequest) returns (AdminClaimNativeProductResponse);
+  // Releases a product selector the project holds, so native clients sending
+  // it route by project id again. NOT_FOUND when the project does not hold it.
+  rpc AdminReleaseNativeProduct(AdminReleaseNativeProductRequest) returns (AdminReleaseNativeProductResponse);
+  // Lists the product selectors a project holds.
+  rpc AdminListNativeProducts(AdminListNativeProductsRequest) returns (AdminListNativeProductsResponse);
   // Customer-owned custom auth-domains: a project registers a serving
   // hostname, proves ownership via a DNS TXT challenge, then it resolves.
   // An unverified custom domain does NOT resolve requests.

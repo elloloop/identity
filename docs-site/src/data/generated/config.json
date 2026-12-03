@@ -958,7 +958,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "maps a native client's product selector to an identity project id, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
+    "description": "is the product selectors an upgrade claims for projects, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
     "category": "OAuth",
     "anchor": "oauth"
   },

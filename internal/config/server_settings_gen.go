@@ -828,7 +828,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS",
 		Value:       func(c *Config) any { return c.NativeOAuthProductProjects },
 		Type:        SettingTypeString,
-		Description: "maps a native client's product selector to an identity project id, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
+		Description: "is the product selectors an upgrade claims for projects, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
 		Category:    "OAuth",
 	},
 	{

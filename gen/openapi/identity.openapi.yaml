@@ -594,6 +594,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminAppointProjectOwnerResponse'
+  /identity.v1.IdentityService/AdminClaimNativeProduct:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminClaimNativeProduct
+      description: |-
+        Claims a product selector for a project: a native client that sends the
+         selector as the product of NativeOAuthLogin then signs in to that project.
+         Operator-only; no project setting claims a selector. Idempotent for the
+         project that already holds it; ALREADY_EXISTS when another project does;
+         INVALID_ARGUMENT for a selector of the wrong shape or one that is another
+         project's id; NOT_FOUND for an unknown project; PERMISSION_DENIED for a
+         tenant_operator credential, whose authority is a tenant's.
+      operationId: identity.v1.IdentityService.AdminClaimNativeProduct
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminClaimNativeProductRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminClaimNativeProductResponse'
   /identity.v1.IdentityService/AdminCreateNonHumanIdentity:
     post:
       tags:
@@ -1277,6 +1320,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminGrantPlatformAdminResponse'
+  /identity.v1.IdentityService/AdminListNativeProducts:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListNativeProducts
+      description: Lists the product selectors a project holds.
+      operationId: identity.v1.IdentityService.AdminListNativeProducts
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListNativeProductsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListNativeProductsResponse'
   /identity.v1.IdentityService/AdminListNonHumanIdentities:
     post:
       tags:
@@ -1747,6 +1826,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRecoverTenantOwnershipResponse'
+  /identity.v1.IdentityService/AdminReleaseNativeProduct:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminReleaseNativeProduct
+      description: |-
+        Releases a product selector the project holds, so native clients sending
+         it route by project id again. NOT_FOUND when the project does not hold it.
+      operationId: identity.v1.IdentityService.AdminReleaseNativeProduct
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminReleaseNativeProductRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminReleaseNativeProductResponse'
   /identity.v1.IdentityService/AdminRemoveProjectMember:
     post:
       tags:
@@ -10934,6 +11051,32 @@ components:
              mailer. When false the link reached nobody: appoint the address again.
       title: AdminAppointProjectOwnerResponse
       additionalProperties: false
+    identity.v1.AdminClaimNativeProductRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        product:
+          type: string
+          title: product
+          description: |-
+            product is the selector, case-insensitive and stored lower-cased:
+             letters, digits, "-" and "_", at most 64 characters, starting with a
+             letter or digit. It must not be another project's id, which a native
+             client may send in its place.
+      title: AdminClaimNativeProductRequest
+      additionalProperties: false
+      description: |-
+        AdminClaimNativeProductRequest claims a product selector for a project, so
+         that a native client sending product (the selector NativeOAuthLogin takes)
+         signs in to that project. A selector belongs to at most one project: it is
+         the operator's to assign, never a project's own setting, since a project
+         holding another's selector would receive that product's sign-ins.
+    identity.v1.AdminClaimNativeProductResponse:
+      type: object
+      title: AdminClaimNativeProductResponse
+      additionalProperties: false
     identity.v1.AdminCreateNonHumanIdentityRequest:
       type: object
       properties:
@@ -11318,6 +11461,25 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: AdminHelpRequest
       additionalProperties: false
+    identity.v1.AdminListNativeProductsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: AdminListNativeProductsRequest
+      additionalProperties: false
+    identity.v1.AdminListNativeProductsResponse:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            type: string
+          title: products
+          description: products are the project's claimed selectors, lower-cased, sorted.
+      title: AdminListNativeProductsResponse
+      additionalProperties: false
     identity.v1.AdminListNonHumanIdentitiesRequest:
       type: object
       properties:
@@ -11674,6 +11836,21 @@ components:
           description: membership is the appointed owner's membership.
           $ref: '#/components/schemas/identity.v1.TenantMembership'
       title: AdminRecoverTenantOwnershipResponse
+      additionalProperties: false
+    identity.v1.AdminReleaseNativeProductRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        product:
+          type: string
+          title: product
+      title: AdminReleaseNativeProductRequest
+      additionalProperties: false
+    identity.v1.AdminReleaseNativeProductResponse:
+      type: object
+      title: AdminReleaseNativeProductResponse
       additionalProperties: false
     identity.v1.AdminRemoveProjectMemberRequest:
       type: object
@@ -16022,8 +16199,9 @@ components:
           description: |-
             Product/project selector (e.g. "acme" | "kids"), with the same
              semantics as the hosted hub's ?product= query. The server maps it to an
-             identity Project (see GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS) and scopes
-             token issuance to that project. An unknown/unresolvable product is
+             identity Project, by the product selector the operator claimed for it
+             (AdminClaimNativeProduct) or else by treating it as the project's id, and
+             scopes token issuance to that project. An unknown/unresolvable product is
              InvalidArgument.
         nonce:
           type: string

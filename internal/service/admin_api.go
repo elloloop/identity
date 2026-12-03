@@ -272,6 +272,9 @@ type ControlPlaneAdminService struct {
 	// secrets writes and reports a project's integration secrets
 	// (WithProjectSecrets); nil leaves those RPCs ErrUnimplemented.
 	secrets *ProjectSecrets
+	// nativeProducts holds which project claimed each native product
+	// selector (WithNativeProducts); nil leaves those RPCs ErrUnimplemented.
+	nativeProducts NativeProductStore
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

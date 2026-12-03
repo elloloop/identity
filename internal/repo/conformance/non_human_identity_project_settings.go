@@ -49,7 +49,10 @@ var projectSettingChanges = map[string]struct {
 	"oauth":                {`{"google":{"client_id":"acme"}}`, true},
 	// oidc_provider governs the project's relying parties signing humans in;
 	// delegation admission never reads it.
-	"oidc_provider":   {`{"enabled":true}`, false},
+	"oidc_provider": {`{"enabled":true}`, false},
+	// saml_idp governs whether the project serves SAML to service providers;
+	// delegation admission never reads it.
+	"saml_idp":        {`{"enabled":true}`, false},
 	"passkey":         {`{"rp_id":"example.test"}`, true},
 	"phone":           {`{"allowed_calling_codes":["+1"]}`, false},
 	"products":        {`{"files":{"minimum_age_band":"adult"}}`, true},

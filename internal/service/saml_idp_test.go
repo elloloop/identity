@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/samlidp"
 )
@@ -91,4 +93,13 @@ func TestProjectSAMLIDPConfig_ParsesAndDefaultsOff(t *testing.T) {
 	if err != nil || !on.SAMLIDP.Enabled {
 		t.Fatalf("saml_idp.enabled not read: %+v, %v", on.SAMLIDP, err)
 	}
+}
+
+// Serving SAML as a project hands service providers an identity under the
+// project's name, so owners do not switch it on unless the developer project
+// says they may: it is not among the settings owners edit by default.
+func TestSAMLIDPIsNotOwnerEditableByDefault(t *testing.T) {
+	t.Parallel()
+	assert.NotContains(t, defaultOwnerEditableSettings, "saml_idp")
+	assert.Contains(t, ownerEditableChoices(), "saml_idp", "it is a section a developer project may grant")
 }

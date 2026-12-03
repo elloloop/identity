@@ -806,11 +806,13 @@ type Config struct {
 	// oauth.microsoft.native_audiences. Empty disables Microsoft native login for
 	// the default project.
 	NativeOAuthMicrosoftAudiences string
-	// NativeOAuthProductProjects maps a native client's product selector to an
-	// identity project id, as comma-separated product=projectID pairs (e.g.
-	// "acme=proj_abc,kids=proj_def"). A product not listed falls back
-	// to being treated as a project id directly. Token issuance is scoped to
-	// the resolved project.
+	// NativeOAuthProductProjects is the product selectors an upgrade claims
+	// for projects, as comma-separated product=projectID pairs (e.g.
+	// "acme=proj_abc,kids=proj_def"). Native product selectors are claims in
+	// the control plane that only the operator makes (AdminClaimNativeProduct);
+	// this setting is read once, at the first boot that has the claims, to
+	// record the map a deployment used to route by, and never again. Remove it
+	// afterwards. Needs GATEWAY_REPO_DRIVER=postgres.
 	NativeOAuthProductProjects string
 
 	// Identity verification (document + selfie); the provider selects the
@@ -3033,6 +3035,10 @@ func (c *Config) validateProjectSecrets() error {
 // GATEWAY_NATIVE_OAUTH_ENABLED=true with no env audiences is valid). It also
 // rejects a malformed product=projectID map.
 func (c *Config) validateNativeOAuth() error {
+	if c.NativeOAuthProductProjects != "" && c.RepoDriver != "" && c.RepoDriver != "postgres" {
+		return fmt.Errorf("config: %s needs %s=postgres: native product selectors are claims in the control plane (got %q)",
+			EnvNativeOauthProductProjects, EnvRepoDriver, c.RepoDriver)
+	}
 	if !c.NativeOAuthEnabled {
 		return nil
 	}
