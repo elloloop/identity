@@ -36,6 +36,7 @@ func (h *IdentityHandler) GetTenantInvitation(
 		IsManagedSetup: view.IsManagedSetup,
 		AccountAddress: view.AccountAddress,
 		DisplayName:    view.DisplayName,
+		Note:           view.Note,
 	})
 	resp.Header().Set("Cache-Control", "no-store")
 	return resp, nil

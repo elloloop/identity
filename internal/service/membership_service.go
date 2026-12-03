@@ -37,7 +37,18 @@ const defaultInvitationTTL = 7 * 24 * time.Hour
 // (256 bits) matches the password-reset / email-verification tokens.
 const invitationTokenBytes = 32
 
+// invitationNoteMaxRunes bounds the note an inviter writes for the invitee. A
+// note is a line, not a message: the email carries it under the service's own
+// name.
+const invitationNoteMaxRunes = 280
+
 var (
+	// ErrInvitationNoteNotAllowed refuses a note on an invitation to a
+	// tenant made through self-service CreateTenant, whose creator the
+	// operator did not vet: the note would be text of theirs in an email the
+	// service sends, as the tenant's name would be, and that name stays out
+	// of the email for the same reason. Mapped to CodeFailedPrecondition.
+	ErrInvitationNoteNotAllowed = errors.New("a note cannot be added to an invitation to this tenant")
 	// ErrInvitationLimited is returned when the tenant has already sent the
 	// configured number of invitations in the current window
 	// (GATEWAY_TENANT_INVITATION_MAX_PER_TENANT per
@@ -221,7 +232,14 @@ const (
 // ErrInvitationRecipientLimited past the tenant's cap for the address,
 // and ErrInvitationResendTooSoon inside the per-recipient cooldown. Each
 // refusal is logged.
-func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, emailAddr, role string) (*CreatedInvitation, error) {
+//
+// note is an optional line for the invitee. It is judged after the caller's
+// authority, so a caller who may not invite, or a non-human identity, learns
+// nothing from a refusal of it: normalizeInvitationNote holds it to
+// plain text, and a tenant whose creator was not vetted
+// (ErrInvitationNoteNotAllowed) takes none. The invitation stores the note
+// it passes validation with; a resend is a new call and carries its own.
+func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, emailAddr, role, note string) (*CreatedInvitation, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
@@ -245,7 +263,11 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		return nil, err
 	}
 
-	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role}); err != nil {
+	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role, note: strings.TrimSpace(note) != ""}); err != nil {
+		return nil, err
+	}
+	note, err = s.normalizeInvitationNote(ctx, projectID, tenantID, note)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.refuseManagedAddress(ctx, projectID, tenantID, normEmail); err != nil {
@@ -276,6 +298,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		ExpiresAtMs:      expiresAtMs,
 		CreatedAtMs:      now.UnixMilli(),
 		TokenOnlyInEmail: s.mailerDelivers,
+		Note:             note,
 	}
 	id, err := s.invitations.CreateInvitation(ctx, inv, s.invitationLimits(now))
 	if err != nil {
@@ -816,6 +839,7 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 		"InviterName": "A tenant administrator",
 		"TenantName":  tenantName,
 		"Role":        inv.Role,
+		"Note":        inv.Note,
 		"ExpiresIn":   formatExpiresIn(s.invitationTTL()),
 		"Link":        link,
 	}))
@@ -860,10 +884,36 @@ func invitationLogFields(ctx context.Context, invitationID string) []zap.Field {
 // invitations.
 func (s *MembershipService) tenantDisplayName(ctx context.Context, projectID, tenantID string) (string, error) {
 	t, err := s.tenants.GetTenant(ctx, projectID, tenantID)
-	if err != nil || t == nil || t.CreatedBy != "" {
+	if err != nil || !tenantVetted(t) {
 		return "", err
 	}
 	return tenantNameOf(t), nil
+}
+
+// tenantVetted reports whether t was made by an operator or formed from a
+// verified domain, not through self-service CreateTenant: its name is not
+// text an unvetted creator typed.
+func tenantVetted(t *Tenant) bool {
+	return t != nil && t.CreatedBy == ""
+}
+
+// normalizeInvitationNote is the note an invitation to tenantID may carry:
+// "" for a blank one, else the note held to normalizeText's rules (one line
+// of plain text, no control, line-break or invisible formatting characters)
+// and invitationNoteMaxRunes. A tenant that is not vetted takes none.
+func (s *MembershipService) normalizeInvitationNote(ctx context.Context, projectID, tenantID, note string) (string, error) {
+	note, err := normalizeOptionalText("note", note, invitationNoteMaxRunes)
+	if err != nil || note == "" {
+		return "", err
+	}
+	t, err := s.tenants.GetTenant(ctx, projectID, tenantID)
+	if err != nil {
+		return "", err
+	}
+	if !tenantVetted(t) {
+		return "", ErrInvitationNoteNotAllowed
+	}
+	return note, nil
 }
 
 // tenantNameOf is the name an operator-made or auto-formed tenant t shows:
@@ -975,6 +1025,10 @@ type tenantAct struct {
 	// managed account's set-up or reset link). A non-human identity issues
 	// none: whoever runs it would hold a human's sign-in.
 	credential bool
+	// note reports that the call attaches the inviter's own text to an
+	// email the service sends in its own name. A non-human identity writes
+	// none: the invitee would read it as a human's.
+	note bool
 	// domain reports that the call registers, verifies or sets the joining of
 	// a tenant's email domain, which decides who may belong to the tenant and,
 	// for a first verifier, who owns it. A non-human identity does none.
@@ -1127,6 +1181,8 @@ func (c tenantAdminCheck) refuseNonHumanAuthority(ctx context.Context, projectID
 		return refuse("non_human_credential")
 	case c.act.domain:
 		return refuse("non_human_domain")
+	case c.act.note:
+		return refuse("non_human_note")
 	case c.act.ownership:
 		return refuse("non_human_ownership")
 	case roleRank(c.act.grant) > roleRank(RoleMember):

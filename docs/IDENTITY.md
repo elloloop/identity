@@ -134,7 +134,14 @@ suite (email, productivity tools).
      tenant auto-forms; once a domain owner verifies the domain, other
      domain users are members by derivation.
   2. **Invitation** — a tenant admin invites someone by email
-     (`InviteUser` / `AcceptInvitation`, backed by `tenant_invitations`).
+     (`InviteUser` / `AcceptInvitation`, backed by `tenant_invitations`),
+     optionally with a note: one line of plain text, at most 280
+     characters, that the email and the invitation page show as the
+     inviter's own words, escaped. A note gives no authority (an invitation
+     never gives ownership or more than the inviter's role, and acceptance
+     asks whether the inviter may still give it), and a tenant made through
+     self-service, a non-human identity and a managed account's set-up link
+     take none.
   3. **Joining by domain** — once a tenant admin turns it on for a verified
      domain (`SetDomainJoin`), a human on that domain who is in no tenant
      of it finds the tenant (`ListJoinableTenants`) and joins it as a

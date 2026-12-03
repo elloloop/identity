@@ -2356,6 +2356,9 @@ message TenantInvitation {
   // user_id is the managed account the set-up link is for. Empty unless
   // is_managed_setup.
   string user_id = 12;
+  // note is the line the inviter wrote for the invitee, as the invitation
+  // email and GetTenantInvitation show it. Empty when none was given.
+  string note = 13;
 }
 
 message CreateTenantInvitationRequest {
@@ -2385,6 +2388,17 @@ message CreateTenantInvitationRequest {
   // account_username, plain text, at most 100 characters, with no control or
   // invisible formatting characters.
   string display_name = 6;
+  // note is an optional line of plain text, at most 280 characters, for the
+  // invitee to read: the invitation email and GetTenantInvitation show it,
+  // labelled as the inviter's own words. It carries no control, line-break
+  // or invisible formatting characters, so it is one line; a blank note is
+  // none. It is for an ordinary invitation only (INVALID_ARGUMENT with
+  // account_username, account_domain or display_name) and only on a tenant
+  // an operator or a verified domain made: a tenant made through self-service
+  // CreateTenant is FAILED_PRECONDITION, as its name stays out of the email
+  // for the same reason. It is judged after the caller's authority, so a
+  // caller who may not invite learns nothing from it.
+  string note = 7;
 }
 
 // ManagedAccountRefusedDetails is the error detail on a refused request for
@@ -2543,6 +2557,9 @@ message GetTenantInvitationResponse {
   // tenant made through self-service CreateTenant, as tenant_name is.
   string account_address = 11;
   string display_name = 12;
+  // note is the inviter's note, as written; plain text to show escaped, never
+  // as markup. Empty when the invitation carries none.
+  string note = 13;
 }
 
 // SignUpWithTenantInvitationRequest creates the account a tenant invitation

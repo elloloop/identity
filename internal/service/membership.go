@@ -103,6 +103,11 @@ type TenantInvitation struct {
 	// SetupEpoch is the account's setup_epoch the link was issued for; only
 	// a link whose epoch is the account's current one sets it up.
 	SetupEpoch int64
+	// Note is the plain-text line the inviter wrote for the invitee, as
+	// normalizeInvitationNote left it: "" when none was given, and always ""
+	// on a managed account's set-up link. It is untrusted text, shown only
+	// escaped and labelled as the inviter's own words.
+	Note string
 }
 
 // IsManagedSetup reports whether inv is a managed account's set-up link.

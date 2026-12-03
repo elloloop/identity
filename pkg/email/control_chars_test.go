@@ -51,7 +51,7 @@ func TestRender_TextPartInterpolationsAreOneLine(t *testing.T) {
 	for _, template := range []string{TemplateInvitation, TemplateTenantInvitation, TemplateAccountNotice, TemplatePasswordReset} {
 		_, text, err := Render(template, map[string]any{
 			"UserName": injected, "InviterName": injected, "OrgName": injected, "TenantName": injected,
-			"Detail": injected, "Advice": injected, "ProductName": injected,
+			"Detail": injected, "Advice": injected, "ProductName": injected, "Note": injected,
 			"Link": "https://example.com/x", "ExpiresIn": "1 hour", "Role": "member",
 		})
 		if err != nil {
