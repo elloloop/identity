@@ -93,7 +93,7 @@ func delegationConfig(t *testing.T) *config.Config {
 		JWTExpirySeconds: 900, RefreshExpirySeconds: 604800,
 		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900, LoginChallengeExpirySeconds: 300,
 		PasskeyRPID: "localhost", PasskeyRPName: "Test", PasskeyOrigin: "http://localhost:9002", PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
+		AppBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
 		NonHumanIdentitiesEnabled: true, JWTIssuer: delegationIssuer, RevocationMode: config.RevocationModeSession,
 		AgeGateEnabled: true, AgeGateChildMaxAge: 12, AgeGateAdultAge: 18,
 		NonHumanIdentityDelegationEnabled:                 true,

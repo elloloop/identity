@@ -102,6 +102,7 @@
   "project_credential_created",
   "project_credential_revoked",
   "project_delivery_refused",
+  "project_link_base_changed",
   "project_member_removed",
   "project_oauth_provider_removed",
   "project_oauth_provider_set",

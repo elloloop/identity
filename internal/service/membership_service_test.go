@@ -407,6 +407,7 @@ func TestCreateTenantInvitation_EmailLinkLandsOnTheConfiguredPage(t *testing.T) 
 				ProjectID:         mTestProject,
 				PrimaryAuthDomain: tc.primaryAuthDomain,
 				Access:            ProjectAccessConfig{Mode: AccessModeOpen},
+				Links:             hostLinksChoice,
 			})
 
 			out, err := f.svc.CreateTenantInvitation(ctx, mAdminID, SessionSignIn{}, mTestTenant, mInvitee, RoleMember, "")

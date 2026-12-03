@@ -17,7 +17,7 @@ func signupScope(t *testing.T, configJSON string) context.Context {
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts,
+		ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts, Links: hostLinksChoice,
 	})
 }
 

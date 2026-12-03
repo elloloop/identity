@@ -34,6 +34,7 @@ func withProject(projectID string) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
 		ProjectID: projectID,
 		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
+		Links:     hostLinksChoice,
 	})
 }
 

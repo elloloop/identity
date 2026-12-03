@@ -84,7 +84,7 @@ func managedScope(access ProjectAccessConfig) context.Context {
 	if access.Mode == "" {
 		access.Mode = AccessModeOpen
 	}
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: mTestProject, Access: access})
+	return WithProjectScope(context.Background(), &ProjectScope{Links: hostLinksChoice, ProjectID: mTestProject, Access: access})
 }
 
 func admitted() ProjectAccessConfig { return ProjectAccessConfig{AdmitManagedAccounts: true} }

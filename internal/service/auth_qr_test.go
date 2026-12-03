@@ -47,7 +47,7 @@ func refreshTokenCount(repo *fakeRepo, userID string) int {
 // QR hand-off either, and the refusal leaves the hand-off approved: once the
 // account is eligible again, the device's next poll in the window completes.
 func TestPollQrLogin_IneligibleAccountRefusedBeforeConsuming(t *testing.T) {
-	open := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "p", Access: ProjectAccessConfig{Mode: AccessModeOpen}})
+	open := WithProjectScope(context.Background(), &ProjectScope{Links: hostLinksChoice, ProjectID: "p", Access: ProjectAccessConfig{Mode: AccessModeOpen}})
 	cases := []struct {
 		name    string
 		refuse  map[string]any
@@ -93,7 +93,7 @@ func TestPollQrLogin_IneligibleAccountRefusedBeforeConsuming(t *testing.T) {
 			}
 
 			for range 2 {
-				res, err := svc.PollQrLogin(WithProjectScope(open, &ProjectScope{ProjectID: "p", Access: ProjectAccessConfig{Mode: tc.access}}), sessionID, secret, "10.0.0.1", "agent")
+				res, err := svc.PollQrLogin(WithProjectScope(open, &ProjectScope{Links: hostLinksChoice, ProjectID: "p", Access: ProjectAccessConfig{Mode: tc.access}}), sessionID, secret, "10.0.0.1", "agent")
 				require.ErrorIs(t, err, tc.wantErr, "a retry is refused the same way")
 				assert.Nil(t, res)
 			}

@@ -386,7 +386,10 @@ func (s *AuthService) sendExistingSignupNotice(ctx context.Context, user *User) 
 	if err := s.requireEmailDelivery(ctx); err != nil {
 		return err
 	}
-	loginURL := appBaseURL(ctx, s.cfg)
+	loginURL, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		return err
+	}
 	text := strings.Join([]string{
 		fmt.Sprintf("Hi %s,", displayNameOrEmail(user)),
 		"",

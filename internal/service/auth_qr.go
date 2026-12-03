@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -27,13 +26,17 @@ type InitiateQrLoginResult struct {
 // The returned PollSecret is shown only to the initiating device and must be
 // presented on every PollQrLogin call; it is NEVER embedded in the QR URL.
 func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent, ipAddr string) (*InitiateQrLoginResult, error) {
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		return nil, err
+	}
 	sessionID := generateSessionID()
 	pollSecret := randomToken(32)
 	now := s.nowMs()
 	expiresIn := secondsToInt32(int(s.cfg.QRLoginExpiry() / time.Second))
 	expiresAt := now + int64(expiresIn)*1000
 
-	_, err := s.repo(ctx).CreateQrLoginSession(ctx, &QrLoginSessionRecord{
+	_, err = s.repo(ctx).CreateQrLoginSession(ctx, &QrLoginSessionRecord{
 		SessionID:          sessionID,
 		Status:             "pending",
 		NewDeviceInfo:      deviceInfo,
@@ -48,7 +51,7 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 		return nil, fmt.Errorf("creating QR login session: %w", err)
 	}
 
-	qrURL := strings.TrimRight(s.cfg.QRLoginBaseURL, "/") + "/qr-login/" + sessionID
+	qrURL := base + "/qr-login/" + sessionID
 	s.logger.Info(
 		"qr_login_initiated",
 		zap.String("device_info", deviceInfo),

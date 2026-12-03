@@ -327,7 +327,8 @@ func TestRedesign_ProjectConsole_OwnerManagesUsers(t *testing.T) {
 	}
 	projectID, projectKey := created.Msg.GetProject().GetProjectId(), created.Msg.GetProject().GetPublishableKey()
 	if _, err := owner.UpdateProjectSettings(ctx, connect.NewRequest(&identitypb.UpdateProjectSettingsRequest{
-		ProjectId: projectID, SettingsJson: `{"access":{"mode":"open"}}`,
+		// A project has no address to mail links on until it names one.
+		ProjectId: projectID, SettingsJson: `{"access":{"mode":"open"},"links":{"app_base_url":"https://app.acme.example.test"}}`,
 	})); err != nil {
 		t.Fatalf("opening the project: %v", err)
 	}

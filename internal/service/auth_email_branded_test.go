@@ -2,44 +2,57 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/elloloop/identity/internal/config"
 )
 
-// TestAppBaseURL_BrandedFromProjectScope covers appBaseURL's branched
-// resolution: a request resolved to a project with a primary auth-domain
-// builds links on that branded https host; otherwise it falls back to the
-// configured GATEWAY_APP_BASE_URL, then to the localhost dev default.
-func TestAppBaseURL_BrandedFromProjectScope(t *testing.T) {
+// TestAppBaseURL covers appBaseURL's resolution: a project's own
+// links.app_base_url, then its primary auth domain, then the server's
+// GATEWAY_APP_BASE_URL only where the project chose the host's link defaults.
+// A project with none has no base: it is refused, never pointed at the host's.
+func TestAppBaseURL(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{AppBaseURL: "https://fallback.example/"}
-
-	// No project scope → configured fallback (trailing slash trimmed).
-	if got := appBaseURL(context.Background(), cfg); got != "https://fallback.example" {
-		t.Errorf("no scope: got %q, want https://fallback.example", got)
-	}
-
-	// Scope with a primary auth-domain → branded https host.
-	branded := WithProjectScope(context.Background(),
-		&ProjectScope{ProjectID: "p", PrimaryAuthDomain: "auth.acme.com"})
-	if got := appBaseURL(branded, cfg); got != "https://auth.acme.com" {
-		t.Errorf("branded: got %q, want https://auth.acme.com", got)
-	}
-
-	// Scope without a primary auth-domain → fallback.
-	noDomain := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "p"})
-	if got := appBaseURL(noDomain, cfg); got != "https://fallback.example" {
-		t.Errorf("scope without domain: got %q, want https://fallback.example", got)
-	}
-
-	// Empty or absent config → localhost dev default.
-	for _, c := range []*config.Config{{}, nil} {
-		if got := appBaseURL(context.Background(), c); got != "http://localhost:9002" {
-			t.Errorf("cfg %v: got %q, want http://localhost:9002", c, got)
-		}
+	cfg := &config.Config{AppBaseURL: "https://fallback.example/", DefaultProjectID: "host-project"}
+	scoped := func(scope ProjectScope) context.Context { return WithProjectScope(context.Background(), &scope) }
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		cfg  *config.Config
+		want string
+		err  error
+	}{
+		{"no project: the deployment's own base, trailing slash trimmed", context.Background(), cfg, "https://fallback.example", nil},
+		{"no project, empty config: the development default", context.Background(), &config.Config{}, config.DefaultAppBaseURL, nil},
+		{"no project, no config: no base", context.Background(), nil, "", ErrLinkBaseUnavailable},
+		{"a primary auth domain", scoped(ProjectScope{ProjectID: "p", PrimaryAuthDomain: "auth.acme.com"}), cfg, "https://auth.acme.com", nil},
+		{"the project's own base beats its auth domain", scoped(ProjectScope{
+			ProjectID: "p", PrimaryAuthDomain: "auth.acme.com", Links: ProjectLinksConfig{AppBaseURL: "https://app.acme.com/"},
+		}), cfg, "https://app.acme.com", nil},
+		{"no base and no choice: refused", scoped(ProjectScope{ProjectID: "p"}), cfg, "", ErrLinkBaseUnavailable},
+		{"chose none: refused", scoped(ProjectScope{ProjectID: "p", Links: ProjectLinksConfig{Source: IntegrationSourceNone}}), cfg, "", ErrLinkBaseUnavailable},
+		{"chose the host's", scoped(ProjectScope{ProjectID: "p", Links: ProjectLinksConfig{Source: IntegrationSourceHostDefault}}), cfg, "https://fallback.example", nil},
+		{"the host's own project, nothing stored", scoped(ProjectScope{ProjectID: "host-project"}), cfg, "https://fallback.example", nil},
+		{"the auth domain still beats the host's", scoped(ProjectScope{
+			ProjectID: "p", PrimaryAuthDomain: "auth.acme.com", Links: ProjectLinksConfig{Source: IntegrationSourceHostDefault},
+		}), cfg, "https://auth.acme.com", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := appBaseURL(tc.ctx, tc.cfg)
+			if tc.err != nil {
+				if !errors.Is(err, tc.err) {
+					t.Fatalf("err = %v, want %v", err, tc.err)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("appBaseURL = %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -52,6 +65,7 @@ func TestRequestPasswordReset_EmailLinkBaseBeatsBrandedDomain(t *testing.T) {
 	branded := WithProjectScope(context.Background(), &ProjectScope{
 		ProjectID: "hub", PrimaryAuthDomain: "auth.acme.example",
 		Access: ProjectAccessConfig{Mode: AccessModeOpen},
+		Links:  ProjectLinksConfig{Source: IntegrationSourceHostDefault},
 	})
 	for _, tc := range []struct {
 		name, base, wantPrefix string
@@ -86,6 +100,7 @@ func TestEmails_BrandedByNamedProduct(t *testing.T) {
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
 		ProjectID: "hub",
 		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
+		Links:     hostLinksChoice,
 		Branding:  ProjectBrandingConfig{ProductName: "Acme", EmailFromName: "Acme"},
 		Products: ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{
 			ProductName: "Acme Kids", EmailFrom: "no-reply@kids.acme.example", EmailFromName: "Acme Kids",

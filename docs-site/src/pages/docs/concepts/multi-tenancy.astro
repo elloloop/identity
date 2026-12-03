@@ -545,8 +545,9 @@ RestoreTenantMember(tenant_id, user_id)
     <code>ListTenantMembers</code> where that matters.
   </p>
   <p>
-    The email links to the page set in
-    <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code> when one is set, otherwise
+    The email links to the project's <code>links.tenant_invitation_page_url</code>,
+    or to <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code> where the project chose
+    the server's link defaults, otherwise
     to <code>/auth/accept-invitation?token=…</code> on the project's primary
     auth domain, else on <code>GATEWAY_APP_BASE_URL</code> (see
     <a href="/identity/docs/installation/configuration#tenant-invitation-links">tenant

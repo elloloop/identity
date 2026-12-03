@@ -100,6 +100,17 @@ var integrationSourceSettings = []integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.Branding },
 		AdoptionStep:   adoptionStepBranding,
 	},
+	{
+		Path:                       "links.source",
+		Source:                     func(c ProjectConfig) string { return c.Links.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.LinksOwnersMayChooseHostDefault },
+		Setting:                    config.EnvLinksOwnersMayChooseHostDefault,
+		// Every project's emails and QR codes were built on the host's
+		// addresses before they were the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.Links },
+		AdoptionStep:   adoptionStepLinks,
+	},
 }
 
 // sourceForProject is the source a project's setting resolves to, and the one

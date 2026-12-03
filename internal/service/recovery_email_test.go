@@ -37,7 +37,7 @@ func newRecoveryEmailFixture(t *testing.T, cfg ProjectRecoveryEmailsConfig) *rec
 	f.svc.nowFunc = func() time.Time { return f.now }
 	f.profile = NewProfileService(f.repo, f.db, "project-a", audit.NewLogger(nil, "project-a", zap.NewNop()), zap.NewNop())
 	f.profile.nowFunc = func() time.Time { return f.now }
-	f.ctx = WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", RecoveryEmails: cfg})
+	f.ctx = WithProjectScope(context.Background(), &ProjectScope{Links: hostLinksChoice, ProjectID: "project-a", RecoveryEmails: cfg})
 	return f
 }
 
@@ -407,7 +407,7 @@ func TestRecoveryEmail_RemoveTellsEveryAddress(t *testing.T) {
 	}
 
 	// A project that turned the feature off still lets an owner remove.
-	off := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a"})
+	off := WithProjectScope(context.Background(), &ProjectScope{Links: hostLinksChoice, ProjectID: "project-a"})
 	if _, err := f.svc.RemoveRecoveryEmail(off, user.ID, f.signedInNow(), "keep@example.net"); err != nil {
 		t.Fatalf("Remove with the feature off: %v", err)
 	}

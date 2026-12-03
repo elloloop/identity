@@ -51,7 +51,11 @@ func (s *ProjectConsoleService) consoleLink(devCtx context.Context, rawToken, pa
 	if err != nil {
 		return "", err
 	}
-	link := buildEmailLink(appBaseURL(devCtx, s.accounts.cfg)+ConsolePagePath, rawToken, emailLink{})
+	base, err := appBaseURL(devCtx, s.accounts.cfg)
+	if err != nil {
+		return "", err
+	}
+	link := buildEmailLink(base+ConsolePagePath, rawToken, emailLink{})
 	if page != "" {
 		link += "&" + ConsoleLinkPageParam + "=" + url.QueryEscape(page)
 	}

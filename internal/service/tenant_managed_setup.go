@@ -265,13 +265,18 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 		t = nil
 	}
 	greeting, tenantName := managedAccountGreeting(t, issued.User)
+	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
+	if err != nil {
+		logger.Warn("managed_account_setup_link_base_unavailable", zap.Error(err))
+		return err
+	}
 	html, text, err := email.Render(email.TemplateManagedAccountSetup, brand.templateData(map[string]any{
 		"UserName":       greeting,
 		"TenantName":     tenantName,
 		"AccountAddress": issued.User.Email,
 		"Role":           inv.Role,
 		"ExpiresIn":      formatLinkLifetime(s.invitationTTL()),
-		"Link":           tenantInvitationLink(ctx, s.cfg, rawToken),
+		"Link":           link,
 	}))
 	if err != nil {
 		logger.Warn("managed_account_setup_render_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))

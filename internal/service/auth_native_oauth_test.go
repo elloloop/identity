@@ -711,7 +711,7 @@ func TestResolveNativeProject_CarriesProjectBranding(t *testing.T) {
 
 	brand := resolveBranding(WithProjectScope(context.Background(), scope), svc.cfg, "")
 	assert.Equal(t, "no-reply@acme.example", brand.from)
-	assert.Equal(t, "https://signin.acme.example", brand.linkBaseURL)
+	assert.Equal(t, "https://signin.acme.example", resolveLinks(WithProjectScope(context.Background(), scope), svc.cfg, "").emailLinkBase)
 }
 
 func TestNativeOAuthLogin_TotpRequired_ReturnsSecondFactorChallenge(t *testing.T) {

@@ -42,6 +42,9 @@ const adoptionStepName = "host_default_sources"
 // finished.
 const adoptionStepBranding = "host_default_sources.branding"
 
+// adoptionStepLinks is the record that the adoption of the links finished.
+const adoptionStepLinks = "host_default_sources.links"
+
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
 const adoptionCutoffSuffix = "_cutoff"
@@ -71,6 +74,12 @@ type HostDefaults struct {
 	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
 	// project's email carried before branding became the project's own.
 	Branding bool
+	// Links: the host has an address for its projects' emailed links and QR
+	// codes to point at (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL,
+	// GATEWAY_TENANT_INVITATION_PAGE_URL, GATEWAY_TENANT_MEMBERS_PAGE_URL),
+	// which every project's links were built on before they became the
+	// project's own.
+	Links bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

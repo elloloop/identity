@@ -1379,7 +1379,7 @@ func testConfig() *config.Config {
 		PasskeyOrigin:                   "http://localhost:9002",
 		PasskeyChallengeExpirySeconds:   300,
 		PasskeySignupEnabled:            true,
-		QRLoginBaseURL:                  "http://localhost:9002",
+		AppBaseURL:                      "http://localhost:9002",
 		QRLoginExpirySeconds:            300,
 		TOTPIssuer:                      "Acme Test",
 	}

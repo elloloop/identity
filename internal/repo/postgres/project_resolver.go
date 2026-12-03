@@ -82,6 +82,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		PrimaryAuthDomain:  primary,
 		CORSAllowedOrigins: s.projectCORSOrigins(p.ID, cfg.CORS),
 		Branding:           cfg.Branding,
+		Links:              cfg.Links,
 		Passkey:            cfg.Passkey,
 		LoginDefaults:      cfg.Login,
 		OAuth:              cfg.OAuth,

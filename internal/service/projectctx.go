@@ -50,6 +50,10 @@ type ProjectScope struct {
 	// with today's.
 	Branding ProjectBrandingConfig
 
+	// Links is the project's links section: the addresses its emails and
+	// QR login point at. See ProjectLinksConfig.
+	Links ProjectLinksConfig
+
 	// Passkey is the project's WebAuthn relying-party identity, parsed from
 	// its config_json. Empty fields fall back to the global GATEWAY_PASSKEY_*
 	// values.
@@ -194,6 +198,7 @@ type ResolvedProject struct {
 	PrimaryAuthDomain  string
 	CORSAllowedOrigins origin.Allowlist
 	Branding           ProjectBrandingConfig
+	Links              ProjectLinksConfig
 	Passkey            ProjectPasskeyConfig
 	LoginDefaults      ProjectLoginConfig
 	OAuth              ProjectOAuthConfig
@@ -219,6 +224,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
 		CORSAllowedOrigins: rp.CORSAllowedOrigins,
 		Branding:           rp.Branding,
+		Links:              rp.Links,
 		Passkey:            rp.Passkey,
 		LoginDefaults:      rp.LoginDefaults,
 		OAuth:              rp.OAuth,

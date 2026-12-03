@@ -30,7 +30,7 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 	scope := ProjectScope{
 		ProjectID: projectID, StorageScopeID: project.StorageScopeID,
 		OAuth: project.OAuth, Access: project.Access, Products: project.Products,
-		Accounts: project.Accounts, Branding: project.Branding,
+		Accounts: project.Accounts, Branding: project.Branding, Links: project.Links,
 	}
 	if existing := ProjectScopeFromContext(ctx); existing != nil {
 		scope = *existing

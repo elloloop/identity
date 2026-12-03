@@ -376,6 +376,7 @@ func TestAdminService_InviteUser_DeniedByDenyLayer(t *testing.T) {
 	cfg, err := ParseProjectConfig(workEmailOnlyJSON)
 	require.NoError(t, err)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		Links:     hostLinksChoice,
 		ProjectID: "test-tenant",
 		Access:    cfg.Access,
 	})

@@ -72,8 +72,9 @@ func TestBuildEmailLink(t *testing.T) {
 
 // TestEmailLinkPageURL covers where a link points: the project's
 // branding.email_link_base_url, then GATEWAY_EMAIL_LINK_BASE_URL (trailing
-// slash trimmed, path prefix kept), either ahead of a project's primary auth
-// domain; otherwise /auth/ on the request's app base.
+// slash trimmed, path prefix kept) where the project chose the host's link
+// defaults, either ahead of a project's primary auth domain; otherwise /auth/
+// on the request's app base.
 func TestEmailLinkPageURL(t *testing.T) {
 	t.Parallel()
 
@@ -81,8 +82,11 @@ func TestEmailLinkPageURL(t *testing.T) {
 		return WithProjectScope(context.Background(), &ProjectScope{
 			ProjectID: "p", PrimaryAuthDomain: "auth.acme.example",
 			Branding: ProjectBrandingConfig{EmailLinkBaseURL: linkBase},
+			Links:    ProjectLinksConfig{Source: IntegrationSourceHostDefault},
 		})
 	}
+	// optedOut is a project that chose none of the host's link defaults.
+	optedOut := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "p", PrimaryAuthDomain: "auth.acme.example"})
 	cases := []struct {
 		name string
 		base string
@@ -99,14 +103,15 @@ func TestEmailLinkPageURL(t *testing.T) {
 		{"project base beats branded project", "", project("https://signin.acme.example"), "https://signin.acme.example/verify-email"},
 		{"project base beats base", "https://signin.example", project("https://signin.acme.example/"), "https://signin.acme.example/verify-email"},
 		{"project base with path prefix", "", project("https://acme.example/account"), "https://acme.example/account/verify-email"},
+		{"the host's base is not used without the project's choice", "https://signin.example", optedOut, "https://auth.acme.example/auth/verify-email"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			cfg := &config.Config{AppBaseURL: "https://app.example", EmailLinkBaseURL: tc.base}
-			s := &AuthService{cfg: cfg}
-			if got := s.emailLinkPageURL(tc.ctx, resolveBranding(tc.ctx, cfg, ""), emailLinkPageVerifyEmail); got != tc.want {
-				t.Fatalf("emailLinkPageURL = %q, want %q", got, tc.want)
+			got, err := resolveLinks(tc.ctx, cfg, "").emailPageURL(emailLinkPageVerifyEmail)
+			if err != nil || got != tc.want {
+				t.Fatalf("emailPageURL = %q, %v; want %q", got, err, tc.want)
 			}
 		})
 	}

@@ -14,7 +14,7 @@ import (
 // to them. Together they are the contract with whatever serves those pages: the
 // app at the app base URL (under appAuthPathPrefix); for a password reset or an
 // email verification, the page emailLinkURL locates; for a tenant invitation,
-// the page at GATEWAY_TENANT_INVITATION_PAGE_URL when set.
+// the project's tenant-invitation page when it has one.
 const (
 	emailLinkPageResetPassword = "reset-password"
 	emailLinkPageVerifyEmail   = "verify-email"
@@ -22,7 +22,7 @@ const (
 	// emailLinkPageAcceptInvitation is the page, under appAuthPathPrefix on
 	// the app base URL, that both kinds of invitation land on by default: an
 	// InviteUser account-setup link always, and a tenant invitation's link
-	// when no GATEWAY_TENANT_INVITATION_PAGE_URL is configured. The two tokens
+	// when the project has no tenant-invitation page. The two tokens
 	// look alike, so a page there that serves both must try both redemptions.
 	emailLinkPageAcceptInvitation = "accept-invitation"
 
@@ -99,10 +99,13 @@ type ConsoleEmailLinks interface {
 //  2. the console, for an account of the developer project: the console is
 //     that project's app, and a page elsewhere could not name the project to
 //     redeem the token in;
-//  3. the deployment's base (GATEWAY_EMAIL_LINK_BASE_URL);
-//  4. /auth/ on the request's app base URL.
-func (s *AuthService) emailLinkURL(ctx context.Context, brand resolvedBranding, page, token string, link emailLink) (string, error) {
-	if brand.linkBaseURL == "" && s.consoleLinks != nil {
+//  3. the host's base (GATEWAY_EMAIL_LINK_BASE_URL), where the project chose
+//     the host's link defaults;
+//  4. /auth/ on the request's app base URL, which a project without one
+//     cannot send to (ErrLinkBaseUnavailable).
+func (s *AuthService) emailLinkURL(ctx context.Context, page, token string, link emailLink) (string, error) {
+	links := resolveLinks(ctx, s.cfg, link.product)
+	if links.emailLinkBase == "" && s.consoleLinks != nil {
 		consoleLink, ok, err := s.consoleLinks.ConsoleEmailLink(ctx, page, token)
 		if err != nil {
 			return "", fmt.Errorf("locating the console's %s page: %w", page, err)
@@ -111,42 +114,52 @@ func (s *AuthService) emailLinkURL(ctx context.Context, brand resolvedBranding, 
 			return consoleLink, nil
 		}
 	}
-	return buildEmailLink(s.emailLinkPageURL(ctx, brand, page), token, link), nil
-}
-
-// emailLinkPageURL locates page outside the console. A link base, when one is
-// set, wins over a project's primary auth domain, because whoever set it
-// serves these pages there; otherwise the page is under /auth/ on the
-// request's app base URL.
-func (s *AuthService) emailLinkPageURL(ctx context.Context, brand resolvedBranding, page string) string {
-	for _, base := range []string{brand.linkBaseURL, brand.deploymentLinkBaseURL} {
-		if base = strings.TrimRight(base, "/"); base != "" {
-			return base + "/" + page
-		}
+	pageURL, err := links.emailPageURL(page)
+	if err != nil {
+		return "", err
 	}
-	return appBaseURL(ctx, s.cfg) + appAuthPathPrefix + page
+	return buildEmailLink(pageURL, token, link), nil
 }
 
-// tenantMembersLink is the link to the members page of tenantID at
-// GATEWAY_TENANT_MEMBERS_PAGE_URL, or "" when none is configured.
-func tenantMembersLink(cfg *config.Config, tenantID string) string {
-	if cfg == nil || cfg.TenantMembersPageURL == "" {
+// emailPageURL locates page outside the console. A link base, when one is
+// set, wins over the app base, because whoever set it serves these pages
+// there; otherwise the page is under /auth/ on the app base.
+func (l resolvedLinks) emailPageURL(page string) (string, error) {
+	if base := firstNonEmpty(l.emailLinkBase, l.hostEmailLinkBase); base != "" {
+		return base + "/" + page, nil
+	}
+	if l.appBase == "" {
+		return "", ErrLinkBaseUnavailable
+	}
+	return l.appBase + appAuthPathPrefix + page, nil
+}
+
+// tenantMembersLink is the link to the members page of tenantID, or "" when
+// the project has no such page.
+func tenantMembersLink(ctx context.Context, cfg *config.Config, tenantID string) string {
+	page := resolveLinks(ctx, cfg, "").tenantMembersPage
+	if page == "" {
 		return ""
 	}
-	return cfg.TenantMembersPageURL + "?tenant_id=" + url.QueryEscape(tenantID)
+	return page + "?tenant_id=" + url.QueryEscape(tenantID)
 }
 
-// tenantInvitationLink is the link a tenant-invitation email carries. The page
-// at GATEWAY_TENANT_INVITATION_PAGE_URL, when set, wins over everything,
-// including a project's primary auth domain, because the deployment accepts
-// every project's tenant invitations in that one place; otherwise the page is
-// /auth/accept-invitation on the request's app base URL.
-func tenantInvitationLink(ctx context.Context, cfg *config.Config, token string) string {
-	page := appBaseURL(ctx, cfg) + appAuthPathPrefix + emailLinkPageAcceptInvitation
-	if cfg != nil && cfg.TenantInvitationPageURL != "" {
-		page = cfg.TenantInvitationPageURL
+// tenantInvitationLink is the link a tenant-invitation email carries. The
+// project's tenant-invitation page (or the host's, where the project chose
+// the host's link defaults), when set, wins over its app base, because the
+// project accepts its tenant invitations in that one place; otherwise the
+// page is /auth/accept-invitation on the app base, which a project without
+// one cannot send to (ErrLinkBaseUnavailable).
+func tenantInvitationLink(ctx context.Context, cfg *config.Config, token string) (string, error) {
+	links := resolveLinks(ctx, cfg, "")
+	page := links.tenantInvitationPage
+	if page == "" {
+		if links.appBase == "" {
+			return "", ErrLinkBaseUnavailable
+		}
+		page = links.appBase + appAuthPathPrefix + emailLinkPageAcceptInvitation
 	}
-	return buildEmailLink(page, token, emailLink{})
+	return buildEmailLink(page, token, emailLink{}), nil
 }
 
 // buildEmailLink appends the token, then the product and the return_to (as

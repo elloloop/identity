@@ -112,7 +112,7 @@
     "type": "string",
     "default": "http://localhost:9002",
     "required": false,
-    "description": "Public app URLs used in email links.",
+    "description": "( , e.g. \"https://app.example.com\") is the host default for the public app address emailed links, and the cross-device login QR code, are built on.",
     "category": "Email \u0026 branding",
     "anchor": "email-and-branding"
   },
@@ -835,6 +835,15 @@
     "description": "selects the JWT signing backend: \"file\" or \"kms_aws\" (AWS KMS).",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
+  },
+  {
+    "name": "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's link defaults (AppBaseURL, EmailLinkBaseURL, TenantInvitationPageURL, TenantMembersPageURL) for their project in the console (links.source \"host_default\").",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS",
@@ -1618,15 +1627,6 @@
     "description": "extends the built-in set of consumer/public email providers (gmail, outlook, yahoo, …) used by IsPublicEmailDomain.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
-  },
-  {
-    "name": "GATEWAY_QR_LOGIN_BASE_URL",
-    "type": "string",
-    "default": "http://localhost:9002",
-    "required": false,
-    "description": "is the base URL embedded in the cross-device login QR code.",
-    "category": "QR cross-device login",
-    "anchor": "qr-cross-device-login"
   },
   {
     "name": "GATEWAY_QR_LOGIN_EXPIRY_SECONDS",

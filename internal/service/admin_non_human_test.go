@@ -45,6 +45,7 @@ func newNonHumanAdminFixture(t *testing.T) *nonHumanAdminFixture {
 		admin:  NewAdminService(repo, db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), config.Load(), mailer, zap.NewNop()),
 		groups: NewGroupService(db, "test-tenant", audit.NewLogger(writer, "test-tenant", zap.NewNop()), zap.NewNop()),
 		project: WithProjectScope(context.Background(), &ProjectScope{
+			Links:              hostLinksChoice,
 			ProjectID:          "test-tenant",
 			Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 			NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},

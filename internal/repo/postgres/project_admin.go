@@ -64,6 +64,7 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 		Jurisdictions:  cfg.Jurisdictions,
 		Accounts:       cfg.Accounts,
 		Branding:       cfg.Branding,
+		Links:          cfg.Links,
 	}, nil
 }
 

@@ -252,6 +252,15 @@ const (
 	EventProjectCreated         EventType = "project_created"
 	EventProjectSettingsUpdated EventType = "project_settings_updated"
 
+	// EventProjectLinkBaseChanged records a change to where a project's
+	// emailed links and pages point (links.* and branding.email_link_base_url,
+	// product blocks included), made by the operator or by a console account.
+	// It is in addition to the event for the write itself. The details carry
+	// the project id and, for each address that moved, its path and its old
+	// and new value: an address is public, and what moved is what an
+	// investigation needs.
+	EventProjectLinkBaseChanged EventType = "project_link_base_changed"
+
 	// EventProjectOwnerAdmissionPending / EventProjectOwnerAppointed /
 	// EventProjectMemberRemoved record how a project comes to have, and to
 	// lose, an owner it did not start with (ADR-0023). An operator's
@@ -723,6 +732,7 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectCredentialRevoked:                 {},
 	EventProjectCreated:                           {},
 	EventProjectSettingsUpdated:                   {},
+	EventProjectLinkBaseChanged:                   {},
 	EventProjectOwnerAdmissionPending:             {},
 	EventProjectOwnerAppointed:                    {},
 	EventProjectMemberRemoved:                     {},

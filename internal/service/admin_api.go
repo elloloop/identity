@@ -116,6 +116,7 @@ type AdminProject struct {
 	// verification email a native sign-in sends comes from the project's
 	// sender and links to its link base, as on the middleware-resolved paths.
 	Branding ProjectBrandingConfig
+	Links    ProjectLinksConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the

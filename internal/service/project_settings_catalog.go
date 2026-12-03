@@ -387,7 +387,8 @@ var projectSectionDescriptions = map[string]string{
 	"email_delivery":       "Whether the project sends email at all.",
 	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":                 "The browser origins that may call the project's API.",
-	"branding":             "How the project's emails are branded and where their links lead.",
+	"branding":             "How the project's emails are branded, and the base of the pages that redeem their links.",
+	"links":                "The addresses the project's emails and cross-device login QR code point at.",
 	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
 	"oauth":                "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
@@ -846,7 +847,37 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		defaultJSON:   `"` + IntegrationSourceNone + `"`,
 	}
 	meta["products.*.branding.source"] = projectSettingMeta{description: sourceNotAProduct}
+	addLinksSettings(meta)
 	return meta
+}
+
+// addLinksSettings describes the links section.
+func addLinksSettings(meta map[string]projectSettingMeta) {
+	const (
+		reauth = " Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's other owners."
+		unset  = " Empty takes the server's default when links.source is host_default, else it is unset."
+	)
+	meta["links.source"] = projectSettingMeta{
+		description: "Whether the server's link defaults (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL, GATEWAY_TENANT_INVITATION_PAGE_URL and GATEWAY_TENANT_MEMBERS_PAGE_URL) fill in the addresses the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " +
+			config.EnvLinksOwnersMayChooseHostDefault + ". none or project (the default): the project's links use only its own addresses and its primary auth domain, and a send that has none is refused rather than pointed at the server's app.",
+		allowedValues: integrationSources,
+		defaultJSON:   `"` + IntegrationSourceNone + `"`,
+	}
+	meta["links.app_base_url"] = projectSettingMeta{
+		description: "The public address of the project's app. Emailed links to the app (magic link, email change, account setup, tenant invitation) and the cross-device login QR code are built on it. Empty uses the project's primary auth domain, then the server's default when links.source is host_default." + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
+	meta["links.tenant_invitation_page_url"] = projectSettingMeta{
+		description: "The page a tenant-invitation email links to, for an app that accepts invitations somewhere other than /auth/accept-invitation. Empty uses the app address." + unset + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
+	meta["links.tenant_members_page_url"] = projectSettingMeta{
+		description: "The page where a tenant's owners and admins manage its members, for the Open Members button of a help notice. Without one the notice has no button." + unset + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
 }
 
 // addConsoleSettings describes the console section. Its lists take their
@@ -947,9 +978,9 @@ func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallbac
 			maxLength:   config.MaxTOTPIssuerLen,
 		},
 		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." +
-				unset + " For the developer project's accounts the project console, which redeems their links itself, comes before the primary auth domain.",
-			format: SettingFormatHTTPSURL,
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment. Empty falls back to the project's own base, then to the server's (GATEWAY_EMAIL_LINK_BASE_URL) when links.source is host_default, then to the app address. For the developer project's accounts the project console, which redeems their links itself, comes before the app address. Changing it needs a recent sign-in, is audited as project_link_base_changed, and is told to the project's other owners.",
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxLinkAddressLen,
 		},
 	}
 	for field, m := range fields {

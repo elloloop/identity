@@ -137,39 +137,6 @@ func TestResolveBranding_ProductWithoutBrandingIsProjectBranding(t *testing.T) {
 	}
 }
 
-// TestResolveBranding_LinkBase: the link base a product or project names
-// resolves like every other field, product over project, and the
-// deployment's GATEWAY_EMAIL_LINK_BASE_URL stays apart, for emailLinkURL to
-// place after the console's pages.
-func TestResolveBranding_LinkBase(t *testing.T) {
-	t.Parallel()
-
-	scope := func(project, kids string) context.Context {
-		return WithProjectScope(context.Background(), &ProjectScope{
-			ProjectID: "p",
-			Branding:  ProjectBrandingConfig{EmailLinkBaseURL: project},
-			Products:  ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{EmailLinkBaseURL: kids}}},
-		})
-	}
-	for _, tc := range []struct {
-		name, global, project, kids, product, want string
-	}{
-		{"none", "", "", "", "kids", ""},
-		{"global alone", "https://signin.example", "", "", "kids", ""},
-		{"project", "https://signin.example", "https://signin.acme.example", "", "kids", "https://signin.acme.example"},
-		{"product over project", "https://signin.example", "https://signin.acme.example", "https://signin.kids.acme.example", "kids", "https://signin.kids.acme.example"},
-		{"unnamed product gets the project's", "https://signin.example", "https://signin.acme.example", "https://signin.kids.acme.example", "", "https://signin.acme.example"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			cfg := &config.Config{EmailLinkBaseURL: tc.global}
-			brand := resolveBranding(scope(tc.project, tc.kids), cfg, tc.product)
-			assert.Equal(t, tc.want, brand.linkBaseURL)
-			assert.Equal(t, tc.global, brand.deploymentLinkBaseURL)
-		})
-	}
-}
-
 func TestBranding_ApplyTo_SetsHeadersOnlyWhenConfigured(t *testing.T) {
 	t.Parallel()
 

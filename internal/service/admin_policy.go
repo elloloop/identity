@@ -315,6 +315,7 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	}
 	// The written config is the caller's with the stored secrets it left out
 	// kept (replacementConfig), so the checks run on what will be stored.
+	var movedBases []LinkBaseChange
 	replace := func(current string) (string, error) {
 		next, err := replacementConfig(current, configJSON)
 		if err != nil {
@@ -335,6 +336,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		if err := checkNewEmailFromDomains(ctx, s.projects, projectID, current, next); err != nil {
 			return "", err
 		}
+		if movedBases, err = changedLinkBases(current, next); err != nil {
+			return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+		}
 		return next, nil
 	}
 	// A whole-blob replace still routes through the optimistic-concurrency helper
@@ -351,6 +355,7 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	s.audit.Log(ctx, audit.EventProjectConfigUpdated, audit.WithSuccess(true), audit.WithDetails(map[string]any{
 		"project_id": projectID,
 	}))
+	auditLinkBaseChange(ctx, s.audit, projectID, movedBases)
 	stored, err = redactConfigSecrets(stored)
 	if err != nil {
 		return "", 0, err

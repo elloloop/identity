@@ -297,7 +297,12 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 		return
 	}
 
-	link := fmt.Sprintf("%s/auth/magic-link?token=%s", appBaseURL(ctx, s.cfg), rawToken)
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		s.logger.Warn("magic_link_link_base_unavailable", zap.Error(err))
+		return
+	}
+	link := fmt.Sprintf("%s/auth/magic-link?token=%s", base, rawToken)
 	brand := resolveBranding(ctx, s.cfg, "")
 	html, text, err := email.Render(email.TemplateMagicLink, brand.templateData(map[string]any{
 		"Link":      link,

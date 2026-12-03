@@ -824,7 +824,11 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 	fields := invitationLogFields(ctx, inv.ID)
 	ctx = email.ContextWithLogFields(ctx, fields...)
 	logger := s.logger.With(fields...)
-	link := tenantInvitationLink(ctx, s.cfg, rawToken)
+	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
+	if err != nil {
+		logger.Warn("tenant_invitation_link_base_unavailable", zap.Error(err))
+		return err
+	}
 	var brand resolvedBranding
 	if s.cfg != nil {
 		brand = resolveBranding(ctx, s.cfg, "")

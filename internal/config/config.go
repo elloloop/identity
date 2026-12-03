@@ -1229,8 +1229,6 @@ type Config struct {
 
 	// QR login (cross-device authorization).
 
-	// QRLoginBaseURL is the base URL embedded in the cross-device login QR code.
-	QRLoginBaseURL string
 	// QRLoginExpirySeconds is the QR login-session lifetime in seconds, where
 	// zero selects the default and a negative value is refused at boot. Read
 	// it through QRLoginExpiry.
@@ -1356,17 +1354,31 @@ type Config struct {
 	// choice to the operator.
 	BrandingOwnersMayChooseHostDefault bool
 
-	// Public app URLs used in email links.
-	AppBaseURL string // GATEWAY_APP_BASE_URL — e.g. "https://app.example.com"
+	// AppBaseURL (GATEWAY_APP_BASE_URL, e.g. "https://app.example.com") is
+	// the host default for the public app address emailed links, and the
+	// cross-device login QR code, are built on. It is also the address of
+	// the host's own projects (the default, developer and staff projects). A
+	// project uses it only when it chose the host's defaults
+	// (links.source "host_default").
+	AppBaseURL string
+	// LinksOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's link defaults (AppBaseURL, EmailLinkBaseURL,
+	// TenantInvitationPageURL, TenantMembersPageURL) for their project in the
+	// console (links.source "host_default"). False, the default, leaves that
+	// choice to the operator.
+	LinksOwnersMayChooseHostDefault bool
 
 	// EmailLinkBaseURL is the base URL of the pages that redeem password-reset
 	// and email-verification links, for deployments that serve those pages
 	// outside identity (e.g. a sign-in hub). When set, the links are
 	// <base>/reset-password?token=… and <base>/verify-email?token=… for every
-	// project that sets no branding.email_link_base_url of its own, ahead of
-	// the project's primary auth domain; the developer project's go to the
-	// project console instead while it is on. When empty they stay on <primary
-	// auth domain or GATEWAY_APP_BASE_URL>/auth/…. Magic-link, email-change
+	// project that chose the host's link defaults (links.source
+	// "host_default") and sets no branding.email_link_base_url of its own,
+	// ahead of the project's primary auth domain; the developer project's go
+	// to the project console instead while it is on. When empty, or for a
+	// project that did not choose it, they stay on <app base>/auth/…, where
+	// the app base is the project's own (links.app_base_url, else its primary
+	// auth domain). Magic-link, email-change
 	// and invitation links are unaffected (a tenant invitation's page is
 	// TenantInvitationPageURL). Must be an absolute https URL (http only for
 	// a loopback host) without userinfo, query, fragment, space or other
@@ -1377,8 +1389,9 @@ type Config struct {
 	// TenantInvitationPageURL is the page a tenant-invitation email links to,
 	// for deployments whose app accepts invitations somewhere other than
 	// /auth/accept-invitation. When set, the link is <page>?token=… for every
-	// project, ahead of a project's primary auth domain; when empty it stays
-	// <primary auth domain or GATEWAY_APP_BASE_URL>/auth/accept-invitation?token=….
+	// project that chose the host's link defaults (links.source
+	// "host_default") and sets no links.tenant_invitation_page_url of its
+	// own; otherwise it is <app base>/auth/accept-invitation?token=….
 	// The page redeems the token with AcceptTenantInvitation; the link does
 	// not name the project, so one page takes every project's invitations.
 	// InviteUser's account-setup link is not moved. Must be an absolute https
@@ -1391,7 +1404,9 @@ type Config struct {
 	// TenantMembersPageURL is the page where a tenant's owners and admins
 	// manage its members. A help request about an account the tenant manages
 	// mails them a notice whose Open Members button links to
-	// <page>?tenant_id=…; with it empty the notice has no button. Must be an
+	// <page>?tenant_id=…; with it empty, or for a project that did not
+	// choose the host's link defaults (links.source "host_default") and sets
+	// no links.tenant_members_page_url, the notice has no button. Must be an
 	// absolute https URL (http only for a loopback host) without userinfo,
 	// query, fragment, space or other character a URL must percent-encode;
 	// the path is kept exactly. Driven by GATEWAY_TENANT_MEMBERS_PAGE_URL.
@@ -2127,7 +2142,6 @@ func loadFromEnv() *Config {
 		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
-		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
 		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
 		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
@@ -2162,8 +2176,9 @@ func loadFromEnv() *Config {
 		EmailListUnsubscribe:   envStr("GATEWAY_EMAIL_LIST_UNSUBSCRIBE", ""),
 
 		BrandingOwnersMayChooseHostDefault: envBool("GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		LinksOwnersMayChooseHostDefault:    envBool("GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", "http://localhost:9002"),
+		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", DefaultAppBaseURL),
 		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
 		TenantInvitationPageURL: envStr("GATEWAY_TENANT_INVITATION_PAGE_URL", ""),
 		TenantMembersPageURL:    envStr("GATEWAY_TENANT_MEMBERS_PAGE_URL", ""),
@@ -2316,6 +2331,18 @@ func (c *Config) HasBrandingHostDefault() bool {
 	return c.EmailBrandProductName != "" || c.EmailBrandFrom != "" || c.EmailBrandFromName != "" ||
 		c.EmailBrandLogoURL != "" || c.EmailBrandPrimaryColor != "" || c.EmailBrandSupportEmail != "" ||
 		c.EmailListUnsubscribe != "" || c.TOTPIssuer != DefaultTOTPIssuer
+}
+
+// DefaultAppBaseURL is the app address when GATEWAY_APP_BASE_URL is not set: a
+// local development address, not a deployment's own.
+const DefaultAppBaseURL = "http://localhost:9002"
+
+// HasLinksHostDefault reports whether the host configured an address for its
+// projects' emailed links: an app base other than the local development
+// default, or any of the link or page bases.
+func (c *Config) HasLinksHostDefault() bool {
+	return (c.AppBaseURL != "" && c.AppBaseURL != DefaultAppBaseURL) || c.EmailLinkBaseURL != "" ||
+		c.TenantInvitationPageURL != "" || c.TenantMembersPageURL != ""
 }
 
 // CapturesTemplateMessages reports whether template-message verification

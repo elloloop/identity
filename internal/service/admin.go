@@ -256,12 +256,18 @@ func (s *AdminService) InviteUser(
 // audits user_invited. An address an account already holds is refused,
 // unless req asks for a waiting account's invitation to be issued again.
 func (s *AdminService) inviteAccount(ctx context.Context, by accountActor, req accountInvite) (*InviteResult, error) {
+	// The address is checked first: a project with none cannot be sent a
+	// link, and nothing should be stored for an invitation it cannot make.
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		return nil, err
+	}
 	user, invitation, tempPassword, err := s.prepareInvitation(ctx, by, req)
 	if err != nil {
 		return nil, err
 	}
 
-	setupURL := buildEmailLink(appBaseURL(ctx, s.cfg)+appAuthPathPrefix+emailLinkPageAcceptInvitation, invitation.RawToken, emailLink{})
+	setupURL := buildEmailLink(base+appAuthPathPrefix+emailLinkPageAcceptInvitation, invitation.RawToken, emailLink{})
 
 	// A failed send does not fail the call: an admin still gets the token in
 	// the response and can hand it off out-of-band, and a caller who does not

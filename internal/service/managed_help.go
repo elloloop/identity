@@ -241,7 +241,7 @@ func normalizeHelpSource(sourceIP string) string {
 // sendManagedHelpNotices tells each recipient that someone asked for help
 // signing in to rec.Account, and returns how many notices went out.
 func (s *AuthService) sendManagedHelpNotices(ctx context.Context, rec *ManagedHelpRecorded) int {
-	notice := managedHelpNotice(s.cfg, rec)
+	notice := managedHelpNotice(ctx, s.cfg, rec)
 	brand := resolveBranding(ctx, s.cfg, "")
 	sent := 0
 	for _, to := range rec.Recipients {
@@ -265,7 +265,7 @@ func (s *AuthService) sendManagedHelpNotices(ctx context.Context, rec *ManagedHe
 // rec's account: named by its stored display name and address, never by
 // anything the caller wrote, with a button to the tenant's members page
 // when GATEWAY_TENANT_MEMBERS_PAGE_URL is set.
-func managedHelpNotice(cfg *config.Config, rec *ManagedHelpRecorded) accountNotice {
+func managedHelpNotice(ctx context.Context, cfg *config.Config, rec *ManagedHelpRecorded) accountNotice {
 	name, who := rec.Account.Email, rec.Account.Email
 	if n := strings.TrimSpace(rec.Account.Name); n != "" {
 		name, who = n, fmt.Sprintf("%s (%s)", n, rec.Account.Email)
@@ -275,7 +275,7 @@ func managedHelpNotice(cfg *config.Config, rec *ManagedHelpRecorded) accountNoti
 		detail:      who + " asked for help signing in.",
 		advice:      "If you know it was them, reset their sign-in from Members: it signs them out, clears their password and two-step verification, and sends a new set-up link to an address you choose. If it was not them, do nothing; no other request about this account is sent for 24 hours. You get this because you are an owner or admin of the organization that manages the account.",
 		buttonLabel: "Open Members",
-		buttonURL:   tenantMembersLink(cfg, rec.TenantID),
+		buttonURL:   tenantMembersLink(ctx, cfg, rec.TenantID),
 	}
 }
 

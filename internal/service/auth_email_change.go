@@ -110,6 +110,10 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 		return fmt.Errorf("%w: email already in use", ErrAlreadyExists)
 	}
 
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		return err
+	}
 	rawToken := randomToken(32)
 	tokenHash := sha256Hex(rawToken)
 	now := s.nowMs()
@@ -126,7 +130,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 		return fmt.Errorf("creating email change token: %w", err)
 	}
 
-	link := fmt.Sprintf("%s/auth/confirm-email-change?token=%s", appBaseURL(ctx, s.cfg), rawToken)
+	link := fmt.Sprintf("%s/auth/confirm-email-change?token=%s", base, rawToken)
 	expiresStr := formatExpiresIn(expiry)
 	brand := resolveBranding(ctx, s.cfg, "")
 

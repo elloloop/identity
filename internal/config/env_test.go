@@ -56,7 +56,7 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 		{"PasskeyRPName", cfg.PasskeyRPName, "Identity"},
 		{"PasskeyOrigin", cfg.PasskeyOrigin, "http://localhost:9002"},
 		{"PasskeyChallengeExpirySeconds", cfg.PasskeyChallengeExpirySeconds, 300},
-		{"QRLoginBaseURL", cfg.QRLoginBaseURL, "http://localhost:9002"},
+		{"AppBaseURL", cfg.AppBaseURL, DefaultAppBaseURL},
 		{"QRLoginExpirySeconds", cfg.QRLoginExpirySeconds, 300},
 		{"LoginMaxFailedAttempts", cfg.LoginMaxFailedAttempts, 5},
 		{"LoginLockoutSeconds", cfg.LoginLockoutSeconds, 900},

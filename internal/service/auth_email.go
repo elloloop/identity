@@ -8,7 +8,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/emailaddr"
@@ -23,29 +22,6 @@ func (s *AuthService) emailTokenExpiry() time.Duration {
 		secs = 86400
 	}
 	return time.Duration(secs) * time.Second
-}
-
-// appBaseURL returns the public app base URL for the request's project,
-// with any trailing slash trimmed, so callers can simply concatenate
-// "/auth/foo". When the request resolved to a project with a primary
-// auth-domain, links are built on that branded hostname
-// (https://<primary-auth-domain>) so a user sees a URL on the product's
-// own domain. Otherwise it falls back to the configured GATEWAY_APP_BASE_URL
-// (or a localhost dev default). Every emailed link is built on it unless
-// that kind of link has a page of its own: a reset or verification link that
-// goes to a link base or to the console (see emailLinkURL), a tenant
-// invitation when
-// GATEWAY_TENANT_INVITATION_PAGE_URL is set (see tenantInvitationLink).
-func appBaseURL(ctx context.Context, cfg *config.Config) string {
-	if scope := ProjectScopeFromContext(ctx); scope != nil && scope.PrimaryAuthDomain != "" {
-		return "https://" + scope.PrimaryAuthDomain
-	}
-	if cfg != nil {
-		if u := strings.TrimRight(cfg.AppBaseURL, "/"); u != "" {
-			return u
-		}
-	}
-	return "http://localhost:9002"
 }
 
 // formatExpiresIn renders a human-friendly "X hours" / "X minutes"
@@ -177,6 +153,15 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	now := s.nowMs()
 	expiry := s.emailTokenExpiry()
 
+	// The link is built before the token is stored, so a project with no
+	// address to link to leaves no token behind. The answer stays the same
+	// either way: a different one would tell a caller which accounts exist.
+	brand := resolveBranding(ctx, s.cfg, link.product)
+	resetLink, err := s.emailLinkURL(ctx, emailLinkPageResetPassword, rawToken, link)
+	if err != nil {
+		s.logger.Warn("password_reset_link_failed", zap.String("user_id", user.ID), zap.Error(err))
+		return
+	}
 	if err := s.repo(ctx).CreatePasswordResetToken(ctx, &PasswordResetToken{
 		TokenHash: tokenHash,
 		UserID:    user.ID,
@@ -186,13 +171,6 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	}); err != nil {
 		s.logger.Warn("password_reset_token_create_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
-		return
-	}
-
-	brand := resolveBranding(ctx, s.cfg, link.product)
-	resetLink, err := s.emailLinkURL(ctx, brand, emailLinkPageResetPassword, rawToken, link)
-	if err != nil {
-		s.logger.Warn("password_reset_link_failed", zap.String("user_id", user.ID), zap.Error(err))
 		return
 	}
 	html, text, err := email.Render(email.TemplatePasswordReset, brand.templateData(map[string]any{
@@ -416,6 +394,13 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 	now := s.nowMs()
 	expiry := s.emailTokenExpiry()
 
+	// The link is built before the token is stored, so a project with no
+	// address to link to leaves no token behind.
+	brand := resolveBranding(ctx, s.cfg, link.product)
+	verifyLink, err := s.emailLinkURL(ctx, emailLinkPageVerifyEmail, rawToken, link)
+	if err != nil {
+		return err
+	}
 	if err := s.repo(ctx).CreateEmailVerificationToken(ctx, &EmailVerificationToken{
 		TokenHash: tokenHash,
 		UserID:    user.ID,
@@ -424,12 +409,6 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 		CreatedAt: now,
 	}); err != nil {
 		return fmt.Errorf("creating verification token: %w", err)
-	}
-
-	brand := resolveBranding(ctx, s.cfg, link.product)
-	verifyLink, err := s.emailLinkURL(ctx, brand, emailLinkPageVerifyEmail, rawToken, link)
-	if err != nil {
-		return err
 	}
 	html, text, err := email.Render(email.TemplateEmailVerification, brand.templateData(map[string]any{
 		"UserName":  displayNameOrEmail(user),
