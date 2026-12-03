@@ -1,4 +1,4 @@
--- 0091_add_saml_idp_settings_authority.up.sql
+-- 0096_add_saml_idp_settings_authority.up.sql
 --
 -- The project's saml_idp settings section (whether it serves SAML, where its
 -- signing key comes from, the sealed signing key and the retiring

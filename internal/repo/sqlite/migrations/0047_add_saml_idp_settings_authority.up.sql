@@ -1,6 +1,6 @@
--- 0044_add_saml_idp_settings_authority.up.sql
+-- 0047_add_saml_idp_settings_authority.up.sql
 --
--- SQLite mirror of postgres 0091: the project's saml_idp settings section
+-- SQLite mirror of postgres 0096: the project's saml_idp settings section
 -- joins the sections whose change does not revoke delegated non-human
 -- identity grants (ADR-0016). Rotating a project's SAML signing key rewrites
 -- the section, and delegation admission never reads it. The project-policy

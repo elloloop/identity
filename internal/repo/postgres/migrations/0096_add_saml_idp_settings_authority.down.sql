@@ -1,4 +1,4 @@
--- 0091_add_saml_idp_settings_authority.down.sql
+-- 0096_add_saml_idp_settings_authority.down.sql
 --
 -- The delegation settings list goes back to 0089's, without saml_idp: a
 -- change to a project's saml_idp section revokes its delegated grants again.

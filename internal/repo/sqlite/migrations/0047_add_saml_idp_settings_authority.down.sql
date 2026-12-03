@@ -1,4 +1,4 @@
--- 0044_add_saml_idp_settings_authority.down.sql
+-- 0047_add_saml_idp_settings_authority.down.sql
 --
 -- The project-policy trigger goes back to 0041's, without '$.saml_idp'.
 DROP TRIGGER non_human_identity_delegation_project_policy;
