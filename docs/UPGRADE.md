@@ -158,35 +158,39 @@ default**.
   *Bot protection* page for the web CAPTCHA and the enforced endpoints. Each
   keeps its secret in a write-only card, and each reads and writes the section
   the developer project's `console.owner_editable_settings` lists.
-- The default project (`GATEWAY_DEFAULT_PROJECT_ID`, the server's own) takes
-  `host_default` for SMS, WhatsApp and the web CAPTCHA wherever its stored
-  config has chosen no source, however it is reached (the pin of a server with
-  no control plane, or its row in the control plane): it is the host's own, so
-  it needs no opt-in. A source its config does set, `none` included, is kept.
+- The host's own projects (the default, developer and staff projects) take
+  `host_default` for SMS and the web CAPTCHA wherever their stored config has
+  chosen no source, an empty config included, by the same rule
+  (`sourceForProject`) as WhatsApp and the identity-verification requirement:
+  they are the host's own, so they need no opt-in. A source their config does
+  set, `none` included, is kept. A request that carries no project is the
+  default project's.
 
 ### What happens to existing projects
 
-A one-time boot step, `host_default_sources_sms_captcha` in `upgrade_steps`
-(its own record, so a database that already ran the entry below's
-`host_default_sources` still runs it), sets `phone.sms.source` to `host_default` for a project that **uses the server's SMS
-sender today** (`GATEWAY_SMS_ENABLED`, the one answer the send, its refusal
-and this step share: an embedder's sender sends only where it is on; the
-project has not switched
-phone verification off or left `sms` out of its `channels`, and has chosen no
-source), and `assurance.web.source` to `host_default` for every project where
-the server has a web CAPTCHA configured, whether or not assurance is on at
-this boot. One
-`project_config_updated` audit event is written for each project the step
+Two one-time boot steps, `host_default_sources.sms` and
+`host_default_sources.web_captcha` in `upgrade_steps` (each its own record, so
+a database that already ran another setting's step still runs them), run in
+the same adoption pass as every other setting's. The first sets
+`phone.sms.source` to `host_default` for a project that **uses the server's
+SMS sender today** (`GATEWAY_SMS_ENABLED`, the one answer the send, its
+refusal and this step share: an embedder's sender sends only where it is on;
+the project has not switched phone verification off or left `sms` out of its
+`channels`, and has chosen no source). The second sets
+`assurance.web.source` to `host_default` for every project where the server
+has a web CAPTCHA configured, whether or not assurance is on at this boot. One
+`project_config_updated` audit event is written for each project the adoption
 changes, naming the settings. A host with no SMS sender or no CAPTCHA changes
 nothing, and projects created after the upgrade start at `none`. On a first
-upgrade both steps run in one pass, and a project gets one event. Each step
-runs once. A project's `assurance.enforce` starts empty and the server's floor holds
-as before.
+upgrade the steps run in one pass, and a project gets one event. Each step
+runs once. A project's `assurance.enforce` starts empty and the server's floor
+holds as before.
 
-The step has the same shape as the entry below's: it reaches only projects
-created before it first began (its own `host_default_sources_sms_captcha_cutoff`
-record), and a project whose config does not parse is skipped, audited and
-logged, and keeps every pending step pending until its config is repaired.
+Each step has the same shape as the other settings': it reaches only projects
+created before it first began (its own `..._cutoff` record, for example
+`host_default_sources.sms_cutoff`), and a project whose config does not parse
+is skipped, audited and logged, and keeps every pending step pending until its
+config is repaired.
 
 Where a host's SMS account or CAPTCHA is shared by projects that should not
 share it, move each project to its own: set `source` to `project`, its plain
@@ -199,9 +203,6 @@ every value and the secret are present is refused.
 `config.Config.HasDefaultSMS` is the one answer to whether the host has an SMS
 sender. `config.ValidWebSiteKey` is the rule a CAPTCHA site key is held to. `ProjectPhoneConfig` gains
 `SMS`; `ProjectAssuranceConfig` gains `Web` and `Enforce`.
-`middleware.DefaultProject` gains `Phone` and `Assurance`. `app.New` wraps `Deps.ProjectResolver`
-and `Deps.ProjectScopes` with the new `service.NewHostOwnProjectResolver` and
-`NewHostOwnProjectScopes`, so an embedder passes them as before.
 `service.HostedUIOptions` gains `Captcha`, and
 `AuthService.AssuranceEnforced` replaces reading the server's enforce flags.
 `ui.ConsoleSignUp` and `ui.ConsolePasswordReset` take the project's
