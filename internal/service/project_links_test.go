@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -486,7 +487,7 @@ func TestAdoptHostDefaults_Links(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			next, adopted, err := adoptHostDefaults(tc.config, tc.host, integrationSourceSettings)
+			next, adopted, err := adoptHostDefaults(tc.config, tc.host, linksSettingOnly(t))
 			require.NoError(t, err)
 			if !tc.adopted {
 				assert.Empty(t, adopted)
@@ -565,3 +566,14 @@ func TestUpsertProjectConfig_MovingALinkBaseIsAudited(t *testing.T) {
 // tests of mail that need some address to build a link on and are not about
 // which.
 var hostLinksChoice = ProjectLinksConfig{Source: IntegrationSourceHostDefault}
+
+// linksSettingOnly is the source settings with only the links', so a case
+// about the links adoption is not about the others'.
+func linksSettingOnly(t *testing.T) []integrationSourceSetting {
+	t.Helper()
+	only := slices.DeleteFunc(slices.Clone(integrationSourceSettings), func(s integrationSourceSetting) bool {
+		return s.Path != "links.source"
+	})
+	require.Len(t, only, 1)
+	return only
+}
