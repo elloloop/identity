@@ -291,7 +291,8 @@ func TestConsoleSettings_AnOwnerCannotBringTheirOwnCaptchaWithoutTheHostsOptIn(t
 	f, call := newSecretsConsole(t)
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["assurance"]}}`
 	f.settings.config[testUsersProject] = smsCaptchaDestinations[ProjectSecretWebCaptchaSecret]
-	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretWebCaptchaSecret, smsCaptchaSecrets[ProjectSecretWebCaptchaSecret])
+	// The operator set the secret: an owner may not.
+	_, err := f.svc.secrets.Set(context.Background(), testUsersProject, ProjectSecretWebCaptchaSecret, smsCaptchaSecrets[ProjectSecretWebCaptchaSecret])
 	require.NoError(t, err)
 	_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
 	settings := `{"assurance":{"web":{"source":"project","provider":"turnstile","site_key":"` + testWebSiteKey + `"},"enforce":{"password_login":true}}}`
@@ -336,6 +337,7 @@ func TestConsoleSettings_AnOwnerSetsTheirOwnCaptchaAndSMSAccountAndTheEndpointsT
 	f, call := newSecretsConsole(t)
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["phone", "assurance"]}}`
 	f.settings.config[testUsersProject] = bothDestinations
+	f.svc.serverConfig = &config.Config{AssuranceWebOwnersMayChooseOwn: true}
 	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretWebCaptchaSecret, smsCaptchaSecrets[ProjectSecretWebCaptchaSecret])
 	require.NoError(t, err)
 	_, err = f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretSMSTwilioAuthToken, smsCaptchaSecrets[ProjectSecretSMSTwilioAuthToken])
@@ -349,7 +351,6 @@ func TestConsoleSettings_AnOwnerSetsTheirOwnCaptchaAndSMSAccountAndTheEndpointsT
 			"enforce": {"password_login": true, "password_signup": true}
 		}
 	}`
-	f.svc.serverConfig = &config.Config{AssuranceWebOwnersMayChooseOwn: true}
 	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
 	require.NoError(t, err, "the secrets an owner set complete their own account and CAPTCHA")
 

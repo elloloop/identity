@@ -87,7 +87,11 @@ import { Code } from "astro-expressive-code/components";
       <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN=true</code>. Bringing a
       CAPTCHA of their own is the operator's by default because the endpoints the
       server enforces are its floor, and a site its owner controls can pass any
-      token.
+      token. Without the opt-in an owner cannot change
+      <code>assurance.web</code> in any other way either: not the site key, the
+      provider, the threshold or the secret key, even on a project the operator
+      put on <code>project</code>. The one change left is moving the
+      <code>source</code> to <code>none</code> or <code>host_default</code>.
     </li>
     <li>
       <strong>A project with <code>none</code> cannot meet an enforced

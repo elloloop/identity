@@ -872,11 +872,12 @@ type Config struct {
 	// quota unless the host says it may.
 	AssuranceWebOwnersMayChooseHostDefault bool
 	// AssuranceWebOwnersMayChooseOwn lets a project's owners and admins bring
-	// their own captcha site (assurance.web.source "project") in the console.
-	// False, the default, leaves that choice to the operator: the enforced
-	// endpoints are the host's floor, and a captcha an owner controls can
-	// pass any token, so owners could otherwise meet the floor with one that
-	// checks nothing.
+	// their own captcha site (assurance.web.source "project") in the console,
+	// and set its site key, provider, threshold and secret key. False, the
+	// default, leaves all of that to the operator, and owners can only move
+	// the source to "none" or "host_default": the enforced endpoints are the
+	// host's floor, and a captcha an owner controls can pass any token, so
+	// owners could otherwise meet the floor with one that checks nothing.
 	AssuranceWebOwnersMayChooseOwn bool
 	// AssuranceTurnstileSecret is the Cloudflare Turnstile secret key (provider "turnstile").
 	AssuranceTurnstileSecret string

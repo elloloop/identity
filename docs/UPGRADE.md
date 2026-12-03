@@ -134,8 +134,12 @@ default**.
   `GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN` (default `false`) decides
   whether they may choose `source: project` for the web CAPTCHA: the enforced
   endpoints are the host's floor, and a CAPTCHA the owner controls can pass any
-  token, so bringing one is the operator's unless the host opts in. A project
-  the operator already put on its own CAPTCHA keeps it through edits. The developer project's
+  token, so bringing one is the operator's unless the host opts in. Without
+  the opt-in, an owner cannot change `assurance.web` at all (the site key, the
+  provider, the threshold, or the secret key through `SetProjectSecret`) except
+  to move its `source` to `none` or `host_default`, with the rest left as it
+  was. A project the operator already put on its own CAPTCHA keeps it through
+  unrelated edits. The developer project's
   `console.owner_editable_settings` may now name `assurance`, which gives
   owners `assurance.web` and `assurance.enforce` and nothing else: the iOS and
   Android app identities and the Play service-account key stay the operator's

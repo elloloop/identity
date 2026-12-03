@@ -331,7 +331,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeBoolean,
 		Default:     "false",
 		Required:    true,
-		Description: "lets a project's owners and admins bring their own captcha site (assurance.web.source \"project\") in the console.",
+		Description: "lets a project's owners and admins bring their own captcha site (assurance.web.source \"project\") in the console, and set its site key, provider, threshold and secret key.",
 		Category:    "Client assurance",
 	},
 	{

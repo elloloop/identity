@@ -419,8 +419,10 @@ curl -s https://auth.example.com/identity.v1.IdentityService/AdminRemoveProjectM
     write-only secret. <code>host_default</code> is the operator's unless the
     server sets <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>,
     and so is a CAPTCHA of the project's own (<code>project</code>) unless the
-    server sets <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN=true</code>.
-    A member never reaches the app identities or the Play key. See
+    server sets <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN=true</code>:
+    without it a member can change nothing else in <code>assurance.web</code>,
+    its secret key included, except to move its source to <code>none</code> or
+    <code>host_default</code>. A member never reaches the app identities or the Play key. See
     <a href="/identity/docs/auth/assurance#project">client assurance</a>.
   </p>
   <p>
