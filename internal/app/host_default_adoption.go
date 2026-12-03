@@ -46,6 +46,7 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, auditLog *audit.Logge
 		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
 		IDVRequired:      deps.Config.IDVRequired,
 		Email:            senders.mailDelivers,
+		Branding:         deps.Config.HasBrandingHostDefault(),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()

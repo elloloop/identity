@@ -155,6 +155,10 @@ func (s *consoleStore) GetMemberProject(_ context.Context, projectID, userID str
 	return nil, nil
 }
 
+func (s *consoleStore) ListAuthDomains(context.Context, string) ([]*service.AdminProjectAuthDomain, error) {
+	return nil, nil
+}
+
 func (s *consoleStore) GetProjectConfig(_ context.Context, projectID string) (string, int64, error) {
 	return s.config[projectID], s.version[projectID], nil
 }

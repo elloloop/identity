@@ -477,24 +477,42 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     reset, invitations) carry optional branding. Every field is optional:
     when unset, mail is byte-compatible with the default unbranded look and
     the From address falls back to <code>GATEWAY_SMTP_FROM</code>. The
-    <code>GATEWAY_EMAIL_BRAND_*</code> variables above are the
-    <strong>global defaults</strong> — a single server serving two products
-    overrides them per project (see below).
+    <code>GATEWAY_EMAIL_BRAND_*</code> variables above, with
+    <code>GATEWAY_EMAIL_LIST_UNSUBSCRIBE</code> and
+    <code>GATEWAY_TOTP_ISSUER</code>, are the <strong>host defaults</strong>.
+    A project never shows them unless it chose them: a project's own
+    <code>branding</code> is what its emails carry (see below).
   </p>
   <h3>Per-project branding (one server, two products)</h3>
   <p>
     A project's <code>config_json</code> may carry a <code>branding</code> and a
-    <code>passkey</code> block that override the global defaults for requests
-    resolved to that project (by credential key or Host header, or for a
-    native sign-in by its product). Per-field
-    precedence is <em>per-project value → global default → unbranded/legacy</em>.
-    This lets one deployment brand, say, a kids product and a B2B product
-    distinctly, and bind passkeys to each product's own relying-party ID so a
-    passkey registered on <code>kids.example.com</code> validates under that
+    <code>passkey</code> block for requests resolved to that project (by
+    credential key or Host header, or for a native sign-in by its product).
+    Per-field precedence is <em>per-project value → host default, only if the
+    project set <code>branding.source</code> to <code>host_default</code> →
+    unbranded</em>. A project that left <code>source</code> at
+    <code>none</code> has no host default filled in, and a project's values
+    never reach another project. Project owners may choose
+    <code>host_default</code> only when
+    <code>GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> is true;
+    the operator always may. This lets one deployment brand, say, a kids
+    product and a B2B product distinctly, and bind passkeys to each product's
+    own relying-party ID so a passkey registered on
+    <code>kids.example.com</code> validates under that
     product's RP-ID rather than the other's. When
     <code>GATEWAY_PASSKEY_RELYING_PARTIES</code> is set, a host's entry there wins
     over the block, and a block must name both <code>rp_id</code> and
     <code>origin</code> (see <a href="/identity/docs/auth/passkey">Passkeys</a>).
+  </p>
+  <p>
+    <code>email_from</code> must be a bare address on a domain the project has
+    verified as an auth domain (or a subdomain of one); any other is refused
+    when the setting is written. <code>list_unsubscribe</code> sets the
+    <code>List-Unsubscribe</code> header (up to three <code>&lt;mailto:...&gt;</code>
+    or <code>&lt;https://...&gt;</code> entries), <code>terms_url</code> and
+    <code>privacy_url</code> add links to the foot of every email, and
+    <code>totp_issuer</code> names the project in authenticator apps (falling
+    back to the product name).
   </p>
   <pre><code>{`{
   "branding": {
@@ -521,7 +539,7 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     names that product in its <code>product</code> field (see
     <a href="#reset-and-verification-links">reset and verification links</a>).
     Per-field precedence becomes <em>product value → per-project value →
-    global default → unbranded/legacy</em>. A request that names no product,
+    host default if the project chose it → unbranded</em>. A request that names no product,
     or a product without a <code>branding</code> block, gets the project's
     branding. Other emails do not use it.
   </p>

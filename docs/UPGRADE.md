@@ -79,7 +79,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, and new `branding` fields in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding and the TOTP issuer**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -210,6 +210,54 @@ that adopted projects logs `host_defaults_adopted` (named
 `service.ProjectConsoleDeps` gains `Secrets` and `ServerConfig`;
 `identityserver` deps gain `UpgradeSteps` through the repository driver. No
 existing function changes shape.
+
+### Branding is per project
+
+Email branding and the authenticator issuer no longer reach a project from the
+server unless the project chose them. `branding.source` is `none` (the
+default), `project` or `host_default`, the same switch as above.
+
+- With `none` or `project`, a project shows only its own `branding`
+  fields. The `GATEWAY_EMAIL_BRAND_*` values, `GATEWAY_EMAIL_LIST_UNSUBSCRIBE`
+  and `GATEWAY_TOTP_ISSUER` are not used for it. An unset From is the mail
+  transport's own address (`GATEWAY_SMTP_FROM`).
+- With `host_default`, the server values fill only the fields the project
+  leaves empty. A product's `branding` block follows its project's source and
+  cannot set one. The default project (`GATEWAY_DEFAULT_PROJECT_ID`) is the
+  host's own: it takes the server values unless it chose another source, even
+  with no stored config. A deployment with no project resolved keeps the
+  server values as before.
+- `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
+  project owners choose `host_default` themselves in the console.
+- New `branding` fields, also available per product: `list_unsubscribe`
+  (the `List-Unsubscribe` header; up to three `<mailto:...>` or `<https://...>`
+  entries), `terms_url` and `privacy_url` (https; every email links to them
+  when set) and `totp_issuer`. There is no server value for the two legal
+  pages. The issuer is, in order, the product's issuer, the project's issuer,
+  the product name, the project name, the server's issuer under `host_default`,
+  then the neutral default `Identity`. It no longer falls back to the server's
+  `GATEWAY_TOTP_ISSUER` for a project that did not choose it, so the
+  authenticator label of such a project changes the next time someone enrols.
+  Accounts already enrolled keep the label they have.
+- `branding.email_from` must be a bare address whose domain is one the project
+  has verified as an auth domain, or a subdomain of one. A new or changed value
+  on another domain is refused at write time, by the operator as by an owner. A
+  value stored before the upgrade is kept until it is changed.
+- `GATEWAY_EMAIL_LIST_UNSUBSCRIBE` and `GATEWAY_TOTP_ISSUER` are checked at
+  boot against the same rules; an invalid value stops the server.
+- The `branding` section is now editable by project owners in the console, like
+  the other sections an operator allows them. `branding.email_link_base_url`
+  stays operator-only: where emailed tokens go is not an owner's setting.
+
+For an existing deployment: a one-time step of its own, recorded as
+`host_default_sources_branding` (so a database that already ran the WhatsApp
+step still runs it), sets `branding.source` to
+`host_default` on every existing project **only if** the host has any of the
+values above configured, so those projects look as they did. It writes a
+`project_config_updated` audit event for each project it changes. Projects
+created later start at `none`. A host with no branding configured changes
+nothing. To give a project its own look, set its fields and `source` to
+`project` or `none`.
 
 ## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
 
@@ -342,7 +390,6 @@ for its tenant lookups (a nil logger records nothing). `pkg/jwt`'s
 `VerifyAccessToken` now returns errors matching `ErrTokenExpired`,
 `ErrTokenAudience` or `ErrTokenPurpose` for those refusals.
 
-
 ## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
 
 `GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and
@@ -357,7 +404,6 @@ your convenience.
 `config.Config` no longer has the `GRPCPort`, `EmailServiceHost` and
 `EmailServicePort` fields or the `EmailServiceAddress` method. Nothing in this
 module used them.
-
 
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 

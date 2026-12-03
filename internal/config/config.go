@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
 
@@ -1201,8 +1202,10 @@ type Config struct {
 	// TOTP secrets at rest. Throwaway dev key if unset; required in prod (a
 	// deterministic dev fallback must never be used in production).
 	TOTPEncryptionKey string
-	// TOTPIssuer is the issuer name shown in users' authenticator apps. The
-	// default is the neutral "Identity"; set it to your product's name.
+	// TOTPIssuer is the issuer name shown in users' authenticator apps, for a
+	// project whose branding.source is "host_default" and that names none of
+	// its own. The default is the neutral DefaultTOTPIssuer; set it to your
+	// product's name.
 	TOTPIssuer string
 
 	// Pepper used as the HMAC-SHA-256 key for recovery-code hashing.
@@ -1342,10 +1345,11 @@ type Config struct {
 	// a failover chain in order; overrides the single-provider SMTP_* vars.
 	SMTPProviders string
 
-	// Email branding defaults — the global fallback for the per-project branding
-	// block (config_json branding.*); when both are empty, mail falls back to
-	// the byte-compatible unbranded output. One server serving two products
-	// overrides these per project.
+	// Email branding defaults — the host default of the per-project branding
+	// block (config_json branding.*). A project uses them, field by field
+	// where it sets none of its own, only when its branding.source is
+	// "host_default"; every other project gets no branding it did not write
+	// itself.
 
 	// EmailBrandProductName is the product name shown in email bodies.
 	EmailBrandProductName string
@@ -1363,6 +1367,12 @@ type Config struct {
 	// configured mail (e.g. "<mailto:unsubscribe@example.com>"). Empty omits the
 	// header; auth/transactional mail stays deliverable either way.
 	EmailListUnsubscribe string
+	// BrandingOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's branding defaults above, and the server's
+	// GATEWAY_TOTP_ISSUER, for their project in the console
+	// (branding.source "host_default"). False, the default, leaves that
+	// choice to the operator.
+	BrandingOwnersMayChooseHostDefault bool
 
 	// Public app URLs used in email links.
 	AppBaseURL string // GATEWAY_APP_BASE_URL — e.g. "https://app.example.com"
@@ -2153,7 +2163,7 @@ func loadFromEnv() *Config {
 		SAMLSigningCert: envStr("GATEWAY_SAML_SIGNING_CERT", ""),
 
 		TOTPEncryptionKey:  envStr("GATEWAY_TOTP_ENCRYPTION_KEY", ""),
-		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", "Identity"),
+		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", DefaultTOTPIssuer),
 		TOTPRecoveryPepper: envStr("GATEWAY_TOTP_RECOVERY_PEPPER", ""),
 
 		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
@@ -2198,6 +2208,8 @@ func loadFromEnv() *Config {
 		EmailBrandPrimaryColor: envStr("GATEWAY_EMAIL_BRAND_PRIMARY_COLOR", ""),
 		EmailBrandSupportEmail: envStr("GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL", ""),
 		EmailListUnsubscribe:   envStr("GATEWAY_EMAIL_LIST_UNSUBSCRIBE", ""),
+
+		BrandingOwnersMayChooseHostDefault: envBool("GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", "http://localhost:9002"),
 		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
@@ -2344,6 +2356,19 @@ const DefaultWhatsAppCloudAPIVersion = "v26.0"
 // account's own email address instead of texted.
 func (c *Config) CapturesSMS() bool {
 	return c.SMSEnabled && c.SMSProvider == SMSProviderLocalCapture
+}
+
+// DefaultTOTPIssuer is the issuer authenticator apps show when neither the
+// project nor the host names one.
+const DefaultTOTPIssuer = "Identity"
+
+// HasBrandingHostDefault reports whether the host configured any branding for
+// its projects to use: a brand, a List-Unsubscribe value or an authenticator
+// issuer other than the neutral default.
+func (c *Config) HasBrandingHostDefault() bool {
+	return c.EmailBrandProductName != "" || c.EmailBrandFrom != "" || c.EmailBrandFromName != "" ||
+		c.EmailBrandLogoURL != "" || c.EmailBrandPrimaryColor != "" || c.EmailBrandSupportEmail != "" ||
+		c.EmailListUnsubscribe != "" || c.TOTPIssuer != DefaultTOTPIssuer
 }
 
 // CapturesTemplateMessages reports whether template-message verification
@@ -2993,6 +3018,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if err := c.validateBrandingHostDefaults(); err != nil {
+		return err
+	}
+
 	if err := c.validateEmailLinkBaseURL(); err != nil {
 		return err
 	}
@@ -3041,6 +3070,20 @@ func (c *Config) validateLifetimes() error {
 
 func defaultNote(def int) string {
 	return fmt.Sprintf("0 selects the default, %d", def)
+}
+
+// validateBrandingHostDefaults fails boot on a host branding default a
+// project that chose it would put into a header or an authenticator label as
+// it is: GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER, held to the
+// rules a project's own values are.
+func (c *Config) validateBrandingHostDefaults() error {
+	if err := email.ValidateListUnsubscribe(c.EmailListUnsubscribe); err != nil {
+		return fmt.Errorf("GATEWAY_EMAIL_LIST_UNSUBSCRIBE: %w", err)
+	}
+	if err := ValidateTOTPIssuer(c.TOTPIssuer); err != nil {
+		return fmt.Errorf("GATEWAY_TOTP_ISSUER: %w", err)
+	}
+	return nil
 }
 
 // validateEmailLinkBaseURL fails boot on a GATEWAY_EMAIL_LINK_BASE_URL that

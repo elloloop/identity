@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/elloloop/identity/internal/origin"
 )
@@ -98,4 +99,28 @@ func isLoopbackHost(host string) bool {
 		return ip.IsLoopback()
 	}
 	return false
+}
+
+// MaxTOTPIssuerLen bounds an authenticator issuer: authenticator apps
+// truncate a longer label.
+const MaxTOTPIssuerLen = 64
+
+// ValidateTOTPIssuer holds an issuer to what an otpauth label can carry. A
+// colon separates the issuer from the account in the label, so one inside the
+// issuer would make an authenticator app split it in the wrong place. Empty is
+// valid.
+func ValidateTOTPIssuer(issuer string) error {
+	switch {
+	case issuer == "":
+		return nil
+	case strings.TrimSpace(issuer) != issuer:
+		return errors.New("must not start or end with a space")
+	case len(issuer) > MaxTOTPIssuerLen:
+		return fmt.Errorf("must be at most %d bytes", MaxTOTPIssuerLen)
+	case strings.Contains(issuer, ":"):
+		return errors.New("must not contain a colon")
+	case strings.ContainsFunc(issuer, unicode.IsControl):
+		return errors.New("must not contain a control character")
+	}
+	return nil
 }

@@ -38,6 +38,10 @@ import (
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
 
+// adoptionStepBranding is the record that the adoption of the email branding
+// finished.
+const adoptionStepBranding = "host_default_sources.branding"
+
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
 const adoptionCutoffSuffix = "_cutoff"
@@ -66,6 +70,11 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// Branding: the host has branding for its projects' emails, or an
+	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
+	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
+	// project's email carried before branding became the project's own.
+	Branding bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.
