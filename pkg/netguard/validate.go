@@ -5,14 +5,50 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 const (
-	maxPort         = 65535
-	allowSeparators = ", \t\r\n"
+	maxPort        = 65535
+	listSeparators = ", \t\r\n"
 )
+
+// nat64PrefixLengths are the prefix lengths RFC 6052 defines for embedding an
+// IPv4 address in an IPv6 one.
+var nat64PrefixLengths = []int{32, 40, 48, 56, 64, 96}
+
+// splitList splits an operator's list of networks, separated by commas or
+// whitespace.
+func splitList(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool { return strings.ContainsRune(listSeparators, r) })
+}
+
+// ParseNAT64Prefixes parses the operator's list of network-specific NAT64
+// prefixes, separated by commas or whitespace. An empty list is valid. Each
+// entry must be an IPv6 network written in full, of a length RFC 6052 defines
+// (32, 40, 48, 56, 64 or 96).
+func ParseNAT64Prefixes(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, entry := range splitList(raw) {
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, fmt.Errorf("NAT64 prefix %q is not a CIDR such as 2001:db8:64::/96: %w", entry, err)
+		}
+		if !prefix.Addr().Is6() || prefix.Addr().Is4In6() || prefix.Addr().Zone() != "" {
+			return nil, fmt.Errorf("NAT64 prefix %q is not an IPv6 network", entry)
+		}
+		if !slices.Contains(nat64PrefixLengths, prefix.Bits()) {
+			return nil, fmt.Errorf("NAT64 prefix %q has length /%d; RFC 6052 allows /32, /40, /48, /56, /64 and /96", entry, prefix.Bits())
+		}
+		if prefix != prefix.Masked() {
+			return nil, fmt.Errorf("NAT64 prefix %q has host bits set; write %s", entry, prefix.Masked())
+		}
+		out = append(out, prefix)
+	}
+	return out, nil
+}
 
 // ParseCIDRs parses the operator's list of ranges that may be reached despite
 // being non-global, separated by commas or whitespace. An empty list is valid
@@ -21,7 +57,7 @@ const (
 // guard off.
 func ParseCIDRs(raw string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
-	for _, entry := range strings.FieldsFunc(raw, func(r rune) bool { return strings.ContainsRune(allowSeparators, r) }) {
+	for _, entry := range splitList(raw) {
 		prefix, err := netip.ParsePrefix(entry)
 		if err != nil {
 			return nil, fmt.Errorf("outbound allow range %q is not a CIDR such as 10.1.0.0/16: %w", entry, err)
@@ -46,9 +82,10 @@ func ParseCIDRs(raw string) ([]netip.Prefix, error) {
 
 // ValidateHTTPSURL checks the shape of a URL a project supplies for a server
 // call: absolute, https, a host, no embedded credentials and a well-formed
-// port. The error never repeats the URL, which may carry a secret. It does not look at the address behind the host; that belongs to the
-// dial, which sees what the name resolves to and the operator's allow ranges.
-// field names the setting in the error.
+// port. The error never repeats the URL, which may carry a secret. It does not
+// look at the address behind the host; that belongs to the dial, which sees
+// what the name resolves to and the operator's allow ranges. field names the
+// setting in the error.
 func ValidateHTTPSURL(raw, field string) error {
 	u, err := url.Parse(raw)
 	if err != nil {

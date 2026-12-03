@@ -15,6 +15,7 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/events"
+	"github.com/elloloop/identity/pkg/netguard"
 	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/passwords"
 )
@@ -961,8 +962,16 @@ func (s *AuthService) mapOAuthError(err error) (*LoginResult, error) {
 // mapOAuthErr is the error-only form of mapOAuthError, shared by the OAuth
 // login path and the self-service LinkIdentity path. Both run the same code
 // exchange and want the same RPC-code mapping for a verification failure.
+//
+// A refusal by the outbound address guard names the address the project's
+// provider endpoint resolved to, which is internal detail an unauthenticated
+// caller must not read; it goes to the log and the caller gets a generic
+// answer.
 func (s *AuthService) mapOAuthErr(err error) error {
 	switch {
+	case errors.Is(err, netguard.ErrBlocked):
+		s.logger.Warn("oauth_provider_endpoint_refused", zap.Error(err))
+		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	case errors.Is(err, oauth.ErrEmailNotVerified):
 		return fmt.Errorf("%w: provider email is not verified", ErrUnauthenticated)
 	default:

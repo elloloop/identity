@@ -199,7 +199,7 @@ func TestDialContextAllowRangeForSelfHosted(t *testing.T) {
 		"mail.internal.example.test":  {{"10.20.1.5"}},
 		"other.internal.example.test": {{"10.30.1.5"}},
 	}}
-	d := newTestDialer(NewPolicy(allow), r, rec.dial)
+	d := newTestDialer(NewPolicy(allow, nil), r, rec.dial)
 
 	conn, err := d.DialContext(context.Background(), "tcp", "mail.internal.example.test:587")
 	if err != nil {
@@ -222,7 +222,7 @@ func loopbackPolicy(t *testing.T) *Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewPolicy(allow)
+	return NewPolicy(allow, nil)
 }
 
 func TestHTTPClientRefusesNonGlobalByDefault(t *testing.T) {

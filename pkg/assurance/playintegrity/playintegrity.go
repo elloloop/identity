@@ -28,10 +28,15 @@ import (
 	"time"
 
 	"github.com/elloloop/identity/pkg/assurance"
+	"github.com/elloloop/identity/pkg/netguard"
 )
 
 // defaultBaseURL is the Play Integrity API endpoint.
 const defaultBaseURL = "https://playintegrity.googleapis.com"
+
+// defaultHTTPTimeout bounds each call to Google when the caller supplies no
+// client.
+const defaultHTTPTimeout = 10 * time.Second
 
 // scope is the OAuth scope decodeIntegrityToken requires.
 const scope = "https://www.googleapis.com/auth/playintegrity"
@@ -77,8 +82,10 @@ type Config struct {
 
 	// BaseURL and HTTPClient override the API endpoint and transport
 	// (tests point these at a fake server). Zero values use the Google
-	// endpoint and a 10s-timeout client. TokenURL overrides the OAuth
-	// token endpoint from the service-account file.
+	// endpoint and a 10s-timeout netguard client, which refuses non-global
+	// addresses and follows no redirects. TokenURL overrides the OAuth token
+	// endpoint; without it the service-account file's token_uri must be
+	// Google's, since a key can come from a project.
 	BaseURL    string
 	HTTPClient *http.Client
 	TokenURL   string
@@ -116,7 +123,7 @@ func New(cfg Config) (*Verifier, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = (*netguard.Policy)(nil).NewHTTPClient(defaultHTTPTimeout)
 	}
 	now := cfg.Now
 	if now == nil {

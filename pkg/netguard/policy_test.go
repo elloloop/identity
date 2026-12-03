@@ -128,7 +128,7 @@ func TestPolicyAllowRanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := NewPolicy(allow)
+	p := NewPolicy(allow, nil)
 	tests := []struct {
 		addr    string
 		allowed bool
@@ -163,7 +163,7 @@ func TestPolicyAllowRanges(t *testing.T) {
 
 func TestNewPolicyCopiesRanges(t *testing.T) {
 	allow := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
-	p := NewPolicy(allow)
+	p := NewPolicy(allow, nil)
 	allow[0] = netip.MustParsePrefix("11.0.0.0/8")
 	if err := p.Check(netip.MustParseAddr("10.1.1.1")); err != nil {
 		t.Fatalf("a later change to the caller's slice altered the policy: %v", err)

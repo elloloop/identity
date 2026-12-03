@@ -78,6 +78,10 @@ var blockedRanges = []blockedRange{
 	{netip.MustParsePrefix("ff00::/8"), "multicast"},
 }
 
+// nat64ReservedOctet is the octet RFC 6052 leaves out of an embedded IPv4
+// address (bits 64 to 71).
+const nat64ReservedOctet = 8
+
 var (
 	globalUnicastV6 = netip.MustParsePrefix("2000::/3")
 	nat64WellKnown  = netip.MustParsePrefix("64:ff9b::/96")
@@ -87,15 +91,21 @@ var (
 // Policy decides which resolved addresses an outbound connection may reach.
 // Every address that is not global unicast is refused, except those inside a
 // range the operator allowed for a self-hosted setup. A nil *Policy is the
-// default policy: nothing is allowed back in.
+// default policy: nothing is allowed back in and only the well-known NAT64
+// prefix is unwrapped.
 type Policy struct {
 	allow []netip.Prefix
+	nat64 []netip.Prefix
 }
 
-// NewPolicy returns a policy that also permits the operator's allow ranges,
-// as ParseCIDRs returns them.
-func NewPolicy(allow []netip.Prefix) *Policy {
-	return &Policy{allow: append([]netip.Prefix(nil), allow...)}
+// NewPolicy returns a policy that also permits the operator's allow ranges, as
+// ParseCIDRs returns them, and unwraps the operator's network-specific NAT64
+// prefixes, as ParseNAT64Prefixes returns them, besides the well-known one.
+func NewPolicy(allow, nat64 []netip.Prefix) *Policy {
+	return &Policy{
+		allow: append([]netip.Prefix(nil), allow...),
+		nat64: append([]netip.Prefix(nil), nat64...),
+	}
 }
 
 // Check returns nil when a connection to addr is permitted, and a
@@ -109,7 +119,7 @@ func (p *Policy) Check(addr netip.Addr) error {
 	if p.allows(addr) {
 		return nil
 	}
-	if inner, ok := embeddedIPv4(addr); ok {
+	if inner, ok := p.embeddedIPv4(addr); ok {
 		if err := p.Check(inner); err != nil {
 			return &BlockedError{Addr: addr, Reason: fmt.Sprintf("wraps %s: %s", inner, reasonOf(err))}
 		}
@@ -140,19 +150,43 @@ func (p *Policy) allows(addr netip.Addr) bool {
 
 // embeddedIPv4 returns the IPv4 address carried by a NAT64 (RFC 6052) or
 // 6to4 (RFC 3056) address, which a gateway turns into a connection to that
-// IPv4 address.
-func embeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
+// IPv4 address. The well-known NAT64 prefix is always unwrapped; a network that
+// runs its own prefix names it in the policy.
+func (p *Policy) embeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
 	if !addr.Is6() {
 		return netip.Addr{}, false
 	}
 	b := addr.As16()
-	switch {
-	case nat64WellKnown.Contains(addr):
-		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
-	case sixToFour.Contains(addr):
+	if sixToFour.Contains(addr) {
 		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
 	}
+	if nat64WellKnown.Contains(addr) {
+		return nat64Embedded(b, nat64WellKnown.Bits()), true
+	}
+	if p != nil {
+		for _, prefix := range p.nat64 {
+			if prefix.Contains(addr) {
+				return nat64Embedded(b, prefix.Bits()), true
+			}
+		}
+	}
 	return netip.Addr{}, false
+}
+
+// nat64Embedded reads the IPv4 address out of addr, which sits in a NAT64
+// prefix of the given length. RFC 6052 section 2.2 places the four octets
+// right after the prefix and skips bits 64 to 71, which must stay zero.
+func nat64Embedded(addr [16]byte, prefixBits int) netip.Addr {
+	var v4 [4]byte
+	idx := prefixBits / 8
+	for i := range v4 {
+		if idx == nat64ReservedOctet {
+			idx++
+		}
+		v4[i] = addr[idx]
+		idx++
+	}
+	return netip.AddrFrom4(v4)
 }
 
 func reasonOf(err error) string {

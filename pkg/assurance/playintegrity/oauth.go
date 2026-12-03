@@ -75,9 +75,16 @@ type tokenSource struct {
 // window rather than one per request.
 const failureCacheTTL = 5 * time.Second
 
+// googleTokenURI is the only token endpoint a service-account key may name.
+// The key file can come from a project, and the server posts a signed
+// assertion to whatever URL it names, so anything else is refused rather than
+// called.
+const googleTokenURI = "https://oauth2.googleapis.com/token" //nolint:gosec // a public endpoint URL, not a credential
+
 // newTokenSource parses the service-account key file and prepares the
 // bearer-assertion signer. tokenURLOverride replaces the key file's
-// token_uri (tests point it at a fake endpoint).
+// token_uri; it comes from code (tests point it at a fake endpoint), never
+// from the key file.
 func newTokenSource(saJSON []byte, tokenURLOverride string, client *http.Client, now func() time.Time) (*tokenSource, error) {
 	if len(saJSON) == 0 {
 		return nil, errors.New("playintegrity: service-account key is required")
@@ -103,10 +110,10 @@ func newTokenSource(saJSON []byte, tokenURLOverride string, client *http.Client,
 	}
 	tokenURL := tokenURLOverride
 	if tokenURL == "" {
-		tokenURL = sa.TokenURI
-	}
-	if tokenURL == "" {
-		return nil, errors.New("playintegrity: service-account key has no token_uri")
+		if sa.TokenURI != googleTokenURI {
+			return nil, fmt.Errorf("playintegrity: service-account key token_uri must be %s", googleTokenURI)
+		}
+		tokenURL = googleTokenURI
 	}
 	return &tokenSource{
 		email:    sa.ClientEmail,

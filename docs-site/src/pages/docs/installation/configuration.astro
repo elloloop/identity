@@ -655,11 +655,27 @@ https://app.example.com/invitations/accept/?token=…`}</code></pre>
   </p>
   <p>
     <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> (default empty) is for a
-    self-hosted setup whose projects legitimately use an internal provider: a comma-separated list of CIDRs the guard permits despite
-    being private, such as <code>10.20.0.0/16</code>. Name the narrowest ranges
-    that cover the service. Each entry must be a network with no host bits set
-    and narrower than <code>/0</code>; a malformed list stops the server at
-    boot.
+    self-hosted setup whose projects legitimately use an internal provider: a
+    list of CIDRs, separated by commas or whitespace, that the guard permits
+    despite being private, such as <code>10.20.0.0/16</code>. Name the
+    narrowest ranges that cover the service. Each entry must be a network with
+    no host bits set and narrower than <code>/0</code>; a malformed list stops
+    the server at boot.
+  </p>
+  <p>
+    <code>GATEWAY_OUTBOUND_NAT64_PREFIXES</code> (default empty) is for a
+    network that translates IPv6 to IPv4 with its own NAT64 prefix. A NAT64
+    gateway turns a connection to an address in its prefix into a connection to
+    the IPv4 address inside it, so the guard must judge such an address by the
+    IPv4 address it carries. The well-known <code>64:ff9b::/96</code> is always
+    unwrapped; list any other prefix your network runs, separated by commas or
+    whitespace, each an IPv6 CIDR of length /32, /40, /48, /56, /64 or /96.
+    Without it, an address in your prefix that wraps a private IPv4 address looks
+    like an ordinary public one.
+  </p>
+  <p>
+    A refused connection is reported to the caller only as a generic failure;
+    the address and the reason are written to the server's log.
   </p>
 
   <h2>Boolean parsing</h2>

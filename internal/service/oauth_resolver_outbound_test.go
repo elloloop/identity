@@ -67,7 +67,7 @@ func TestOAuthResolver_ProjectProviderReachesOperatorAllowedRange(t *testing.T) 
 	require.NoError(t, err)
 	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
 		withSecrets(resolverSecretsKey(), nil).
-		withOutboundPolicy(netguard.NewPolicy(allow))
+		withOutboundPolicy(netguard.NewPolicy(allow, nil))
 
 	e, ok := r.exchangerFor(projectGitHubScopeAt(t, srv.URL+"/login/oauth/access_token"), "github", "")
 	require.True(t, ok)
