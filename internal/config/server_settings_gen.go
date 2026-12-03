@@ -883,7 +883,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
 		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationResourceCredentialsJSON },
 		Type:        SettingTypeString,
-		Description: "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
+		Description: "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings: the resource servers that authenticate to the introspection endpoint.",
 		Category:    "Other",
 	},
 	{

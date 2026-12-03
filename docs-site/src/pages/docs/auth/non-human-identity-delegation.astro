@@ -20,12 +20,36 @@ identity's own token carries nothing of its owner's standing, and the owner's
 sign-in, password or mailbox do not reach it.</p>
 <h2>Enable deliberately</h2>
 <p>Enable non-human identities and session revocation, set the issuer to an HTTPS origin
-without a path, query, fragment or trailing slash, and configure
-<code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON</code> as a bounded JSON array of
-<code>id</code>, <code>project_id</code>, <code>resource</code> and
-<code>secret_sha256</code>. Generate a high-entropy resource secret outside source
-control; Identity stores its SHA-256 digest while the resource keeps the secret.
-No public client ID or directory credential substitutes for that secret.</p>
+without a path, query, fragment or trailing slash, and register each resource
+server with the project whose tokens it accepts.</p>
+<h3 id="resource-servers">Resource servers are each project's own</h3>
+<p>A resource server is registered with one project, under a <code>resource</code>
+(the audience its tokens name: an <code>https</code> URL with a host and no user
+info or fragment, or a <code>urn</code>) that is unique in that project, and at
+most 64 per project. Identity generates its credential ID and a high-entropy
+secret, returns the secret once and keeps only its SHA-256 digest; the
+resource server presents both to the introspection endpoint. A credential of
+one project never authenticates for another, and one project's resource is
+not another's. No public client ID or directory credential substitutes for
+that secret.</p>
+<ul>
+<li><strong>Postgres</strong>: the operator registers them with
+<code>AdminRegisterResourceServer</code>, <code>AdminListResourceServers</code>,
+<code>AdminRotateResourceServerSecret</code> and
+<code>AdminDeleteResourceServer</code> (never a <code>tenant_operator</code> key), and
+a project's owners and admins from the console's non-human identities page
+(<code>RegisterProjectResourceServer</code> and the rest), with a recent sign-in in
+a session that used a second factor, while the developer project's
+<code>console.owner_non_human_identity_actions</code> lists
+<code>manage_resource_servers</code>. Every change is audited without the secret.
+<code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON</code> is read
+only once, by the upgrade that imports it into its projects.</li>
+<li><strong>SQLite and memory</strong> serve one project, the default one:
+<code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON</code> is its
+resource servers, a bounded JSON array of <code>id</code>, <code>project_id</code>
+(the default project), <code>resource</code> and <code>secret_sha256</code>. Generate
+the secret outside source control and keep only its digest here.</li>
+</ul>
 <p>Register a native client with exact redirects, one or more resource/scope
 bounds and a <code>product</code> policy slug. A registration grants no permission.
 Then enable <code>GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED</code> only after completing the

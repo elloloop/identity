@@ -1,5 +1,89 @@
 # Upgrade guide
 
+## Next — v6.2.0: per-project resource servers for delegated non-human identity OAuth (migration `0089_add_project_resource_servers`, schema 89; additive; `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` becomes an import source on postgres; eight additive RPCs; four audit events; a new value `manage_resource_servers` in `console.owner_non_human_identity_actions`)
+
+The resource servers that accept delegated non-human identity access tokens
+and authenticate to the introspection endpoint now belong to one project
+each, under the integration model of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). A resource server
+is registered under a `resource` (its tokens' audience) unique in its
+project, with a credential id and a secret the server generates and returns
+once; only the secret's SHA-256 digest is kept. A credential of one project
+never authenticates for another. A project may register at most 64.
+
+### What changes, by driver
+
+**Postgres** (the driver with a control plane):
+
+- A project's resource servers are rows in the new table
+  `project_resource_servers`. The operator manages them with
+  `AdminRegisterResourceServer`, `AdminListResourceServers`,
+  `AdminRotateResourceServerSecret` and `AdminDeleteResourceServer` (the admin
+  secret or a platform admin; a `tenant_operator` key is refused), and a
+  project's owners and admins with `RegisterProjectResourceServer`,
+  `ListProjectResourceServers`, `RotateProjectResourceServerSecret` and
+  `DeleteProjectResourceServer`, from a card on the console's non-human
+  identities page. A console change needs a recent sign-in in a live session
+  that proved a second factor, as `SetProjectSecret` does.
+- `manage_resource_servers` is a new value of the developer project's
+  `console.owner_non_human_identity_actions`. **Unset, owners get it, as they
+  get every action but `delete`**. A deployment that lists the actions
+  explicitly does not get it until it is added; one that wants owners kept
+  out of it and leaves the list unset should set the list without it.
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` is read
+  **only** by the one-time import below, and may now be empty with delegation
+  on. After the import it is never read; the server logs
+  `resource_servers_environment_ignored` at every boot while it is still set.
+  Remove it once the import has run.
+
+**SQLite and memory** (one project, the default):
+
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` stays the
+  configuration, read once at boot as the default project's resource servers.
+  **An entry whose `project_id` is not the default project, or a `resource`
+  declared twice, now refuses the boot**; before, such an entry was accepted
+  and served the project it named. The RPCs above answer
+  `FAILED_PRECONDITION`.
+- It may be empty with delegation on, in which case no resource is delegated.
+
+### What happens to existing deployments (postgres)
+
+At the first boot of v6.2.0 a one-time step, recorded in `upgrade_steps` as
+`resource_servers_from_environment`, imports the variable:
+
+- Each entry goes to the project its `project_id` names, keeping its `id` and
+  `secret_sha256`, so each resource server keeps authenticating with the
+  secret it holds. Nothing needs rotating.
+- An entry that cannot be placed refuses the boot with a message naming it: a
+  project that is not active, a `resource` declared twice for one project, or
+  one entry more than the 64 a project may have. Fix the variable and
+  restart; nothing has been imported.
+- The import is one transaction with its record written last: a crash
+  imports everything or nothing, and a boot after a success imports nothing
+  again, even if the variable has changed since.
+
+### New audit events
+
+`resource_server_registered`, `resource_server_deleted`,
+`resource_server_secret_rotated` and `resource_servers_imported`. None
+carries a secret or a digest.
+
+### Rolling back
+
+The down migration drops the table. The secrets were only ever kept as
+digests, so put the registrations back in
+`GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` for the
+release rolled back to, and clear the `resource_servers_from_environment`
+row of `upgrade_steps` before upgrading again.
+
+### Go API
+
+`service.NewNonHumanIdentityDelegationService` takes a third argument, the
+`service.ResourceServers` it authenticates resource servers against
+(`service.NewSingleProjectResourceServers` on a server without a control
+plane). `identityserver` deps gain `ResourceServers` through the repository
+driver.
+
 ## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
 
 Each project can now bring its own delivery configuration, and **projects share

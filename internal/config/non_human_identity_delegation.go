@@ -28,6 +28,15 @@ const (
 	maxNonHumanIdentityDelegationCredentialJSONBytes    = 65536
 )
 
+// MaxNonHumanIdentityDelegationResources is how many resource servers one
+// project may register for delegated non-human identity OAuth.
+const MaxNonHumanIdentityDelegationResources = maxNonHumanIdentityDelegationResources
+
+// NonHumanIdentityDelegationResourceCredential is one resource server
+// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON declares:
+// the credential (ID, SecretSHA256) it authenticates to the introspection
+// endpoint with, the project it belongs to, and the resource (audience) its
+// tokens name.
 type NonHumanIdentityDelegationResourceCredential struct {
 	ID           string `json:"id"`
 	ProjectID    string `json:"project_id"`
@@ -35,7 +44,14 @@ type NonHumanIdentityDelegationResourceCredential struct {
 	SecretSHA256 string `json:"secret_sha256"`
 }
 
+// NonHumanIdentityDelegationCredentials parses
+// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON. Unset is
+// none. A server with a control plane only imports them, once, into their
+// projects' registrations; one without uses them as the default project's.
 func (c *Config) NonHumanIdentityDelegationCredentials() ([]NonHumanIdentityDelegationResourceCredential, error) {
+	if strings.TrimSpace(c.NonHumanIdentityDelegationResourceCredentialsJSON) == "" {
+		return nil, nil
+	}
 	if len(c.NonHumanIdentityDelegationResourceCredentialsJSON) > maxNonHumanIdentityDelegationCredentialJSONBytes {
 		return nil, errors.New("config: delegated resource credentials exceed size limit")
 	}
@@ -45,8 +61,8 @@ func (c *Config) NonHumanIdentityDelegationCredentials() ([]NonHumanIdentityDele
 	if err := decoder.Decode(&credentials); err != nil {
 		return nil, errors.New("config: invalid delegated resource credential JSON")
 	}
-	if len(credentials) == 0 || len(credentials) > maxNonHumanIdentityDelegationResources {
-		return nil, errors.New("config: configure between 1 and 64 delegated resource credentials")
+	if len(credentials) > maxNonHumanIdentityDelegationResources {
+		return nil, errors.New("config: configure at most 64 delegated resource credentials")
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
@@ -56,13 +72,39 @@ func (c *Config) NonHumanIdentityDelegationCredentials() ([]NonHumanIdentityDele
 	for _, credential := range credentials {
 		key := credential.ProjectID + "\x00" + credential.ID
 		secret, err := hex.DecodeString(credential.SecretSHA256)
-		resource, uriErr := url.Parse(credential.Resource)
-		if credential.ID == "" || len(credential.ID) > maxNonHumanIdentityDelegationCredentialIDBytes || strings.ContainsAny(credential.ID, " :\t\n\r") || strings.ContainsFunc(credential.ID, unicode.IsControl) || credential.ProjectID == "" || len(credential.ProjectID) > maxNonHumanIdentityDelegationCredentialIDBytes || seen[key] || err != nil || len(secret) != sha256.Size || credential.SecretSHA256 != strings.ToLower(credential.SecretSHA256) || uriErr != nil || resource.Fragment != "" || (resource.Scheme != "https" && resource.Scheme != "urn") || resource.User != nil || (resource.Scheme == "https" && resource.Hostname() == "") || (resource.Scheme == "urn" && resource.Opaque == "") {
+		if !ValidNonHumanIdentityDelegationCredentialID(credential.ID) || credential.ProjectID == "" || len(credential.ProjectID) > maxNonHumanIdentityDelegationCredentialIDBytes || seen[key] || err != nil || len(secret) != sha256.Size || credential.SecretSHA256 != strings.ToLower(credential.SecretSHA256) || !ValidNonHumanIdentityDelegationResource(credential.Resource) {
 			return nil, errors.New("config: invalid or duplicate delegated resource credential")
 		}
 		seen[key] = true
 	}
 	return credentials, nil
+}
+
+// ValidNonHumanIdentityDelegationCredentialID reports whether id can name a
+// resource server's credential: 1 to 128 bytes, with no space, colon or
+// control character, since it is sent as the user name of HTTP Basic
+// authentication.
+func ValidNonHumanIdentityDelegationCredentialID(id string) bool {
+	return id != "" && len(id) <= maxNonHumanIdentityDelegationCredentialIDBytes &&
+		!strings.ContainsAny(id, " :\t\n\r") && !strings.ContainsFunc(id, unicode.IsControl)
+}
+
+// ValidNonHumanIdentityDelegationResource reports whether resource can be
+// the resource (audience) of a resource server: an https URL with a host and
+// no user info or fragment, or a urn.
+func ValidNonHumanIdentityDelegationResource(resource string) bool {
+	parsed, err := url.Parse(resource)
+	if err != nil || parsed.Fragment != "" || parsed.User != nil {
+		return false
+	}
+	switch parsed.Scheme {
+	case "https":
+		return parsed.Hostname() != ""
+	case "urn":
+		return parsed.Opaque != ""
+	default:
+		return false
+	}
 }
 
 func (c *Config) ValidateNonHumanIdentityDelegation() error {

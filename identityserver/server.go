@@ -136,6 +136,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	var managedHelp service.ManagedHelpStore
 	var controlPlaneStore service.ControlPlaneProjectStore
 	var upgradeSteps service.UpgradeStepStore
+	var resourceServers service.ResourceServerStore
 	var activeProjects service.ActiveProjectStore
 	var projectLister service.ProjectLister
 	var directoryCredentials service.DirectoryCredentialStore
@@ -178,6 +179,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		managedHelp = built.ManagedHelpStore()
 		controlPlaneStore = built.ControlPlaneStore()
 		upgradeSteps = built.UpgradeSteps()
+		resourceServers = built.ResourceServerStore()
 		activeProjects = built.ActiveProjects()
 		projectLister = built.ProjectLister()
 		directoryCredentials = built.DirectoryCredentialStore()
@@ -260,6 +262,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		ManagedHelp:           managedHelp,
 		ControlPlaneStore:     controlPlaneStore,
 		UpgradeSteps:          upgradeSteps,
+		ResourceServers:       resourceServers,
 		ActiveProjects:        activeProjects,
 		Projects:              projectLister,
 		DirectoryCredentials:  directoryCredentials,

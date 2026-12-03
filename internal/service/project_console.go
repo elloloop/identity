@@ -257,14 +257,18 @@ type ProjectConsoleService struct {
 	nonHumanIdentities *AuthService
 	// oidc runs the console's calls on a project's OpenID Connect clients
 	// (WithOIDCProvider); nil makes them ErrOIDCProviderDisabled.
-	oidc         *OIDCProviderService
-	secrets      *ProjectSecrets
-	serverConfig *config.Config
-	repo         Repository
-	mailDelivers bool
-	audit        *audit.Logger
-	logger       *zap.Logger
-	nowFunc      func() time.Time
+	oidc    *OIDCProviderService
+	secrets *ProjectSecrets
+	// resourceServers runs the console's calls on a project's resource
+	// servers (WithResourceServers); nil makes them
+	// ErrResourceServersUnmanaged.
+	resourceServers *ProjectResourceServers
+	serverConfig    *config.Config
+	repo            Repository
+	mailDelivers    bool
+	audit           *audit.Logger
+	logger          *zap.Logger
+	nowFunc         func() time.Time
 }
 
 // NewProjectConsoleService wires the console service. A nil logger or audit

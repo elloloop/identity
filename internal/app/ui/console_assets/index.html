@@ -2445,12 +2445,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     create: 'create', update: 'update', deactivate: 'deactivate', reactivate: 'reactivate', remove: 'delete',
     transfer: 'transfer', addKey: 'add_key', revokeKey: 'revoke_key', revokeSessions: 'revoke_sessions',
     role: 'set_role', networks: 'set_allowed_networks', suspendAll: 'suspend_all',
+    resourceServers: 'manage_resource_servers',
   });
   // What each action lets someone do, in the words the list closes with.
   const IDENTITY_ACTION_WORDS = Object.freeze({
     create: 'create', update: 'rename', deactivate: 'suspend', reactivate: 'reactivate', delete: 'delete',
     transfer: 'transfer', add_key: 'add keys', revoke_key: 'revoke keys', revoke_sessions: 'end sessions',
     set_role: 'set the role', set_allowed_networks: 'confine networks', suspend_all: 'suspend all',
+    manage_resource_servers: 'manage resource servers',
   });
   const IDENTITY_KIND = Object.freeze({ USER_KIND_NON_HUMAN: 'Agent' });
   const IDENTITY_KIND_OTHER = 'Non-human';
@@ -2527,6 +2529,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       identities = {
         status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false,
         openId: '', detail: { status: LOAD.idle, keys: [], sessions: [], failure: null },
+        servers: { status: LOAD.idle, items: [], failure: null },
       };
       state.identities.set(projectId, identities);
     }
@@ -2951,6 +2954,155 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       button(SHOW.people, 'People'), button(SHOW.identities, 'Non-human identities'));
   }
 
+  // ── Resource servers ────────────────────────────────────────────────
+  //
+  // The APIs that accept the access tokens a project's non-human identities
+  // are delegated. Each checks a token at the introspection endpoint with a
+  // credential ID and a secret, which the server shows once and keeps only a
+  // fingerprint of.
+
+  const RESOURCE_SERVER_LIMIT = 64;
+  const RESOURCE_SERVERS_OFF_MARK = 'does not register resource servers per project';
+  const RESOURCE_EXAMPLE = 'https://api.example.com';
+  // The server keeps no resource servers per project: the card is not shown.
+  const RESOURCE_SERVERS_OFF = 'off';
+
+  function resourceServersOff(err) {
+    return err.code === Code.failedPrecondition && mentions(err, RESOURCE_SERVERS_OFF_MARK);
+  }
+
+  function resourceServerProblem(err) {
+    if (err.code === Code.alreadyExists) return { text: 'This project already has a resource server for that resource.' };
+    if (err.code === Code.resourceExhausted) return { text: 'This project already has the most resource servers it may have (' + RESOURCE_SERVER_LIMIT + ').' };
+    if (err.code === Code.notFound) return { text: 'That resource server is no longer in this project.' };
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: 'A resource server\'s secret is a credential: changing one needs a sign-in that used a second factor. Sign out, sign in again with one, then repeat this.' };
+    }
+    return identityProblem(err);
+  }
+
+  async function loadResourceServers(projectId) {
+    const session = state.session;
+    const servers = identitiesFor(projectId).servers;
+    servers.status = LOAD.loading;
+    servers.failure = null;
+    try {
+      const answer = await authed('ListProjectResourceServers', { projectId });
+      servers.items = Array.isArray(answer.resourceServers) ? answer.resourceServers.filter((item) => isRecord(item) && item.resourceServerId) : [];
+      servers.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      servers.status = resourceServersOff(err) ? RESOURCE_SERVERS_OFF : LOAD.failed;
+      servers.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
+  }
+
+  function showResourceServerSecret(server, secret) {
+    secretDialog.title.textContent = 'Copy the resource server\'s secret now';
+    secretDialog.text.textContent = SECRET_TEXT;
+    secretDialog.values.replaceChildren(
+      h('p', { class: 'field-label', text: 'Credential ID' }), copyable(server.resourceServerId, 'Copy credential ID'),
+      h('p', { class: 'field-label', text: 'Secret' }), copyable(secret, 'Copy secret'),
+      alertBox('warn', { text: 'Close this dialog only once the secret is stored where the resource server reads it.' }));
+    secretDialog.root.showModal();
+    secretDialog.done.focus();
+  }
+
+  // Registers, re-keys or deletes one of the project's resource servers, then
+  // reads them again. A new secret is shown once, in the dialog.
+  async function actOnResourceServers(projectId, method, message, done) {
+    const session = state.session;
+    const identities = identitiesFor(projectId);
+    if (identities.busy) return;
+    identities.busy = true;
+    identities.notice = null;
+    renderMain();
+    let secret = null;
+    try {
+      const answer = await authed(method, Object.assign({ projectId }, message));
+      if (typeof answer.secret === 'string' && answer.secret && isRecord(answer.resourceServer)) {
+        secret = { server: answer.resourceServer, value: answer.secret };
+      }
+      identities.notice = { kind: 'ok', problem: { text: done(answer) } };
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      identities.notice = { kind: 'error', problem: resourceServerProblem(err) };
+    } finally {
+      identities.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(identities.notice.problem.text);
+    if (secret) showResourceServerSecret(secret.server, secret.value);
+    await loadResourceServers(projectId);
+  }
+
+  function resourceServerRow(project, identities, server, manage) {
+    const rotate = manage && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Rotate the secret of ' + server.resource + '?',
+          text: 'A new secret is made and shown to you once. The current one stops working at once, so the resource server cannot check tokens until it has the new one.',
+          accept: 'Rotate secret',
+        });
+        if (sure) {
+          actOnResourceServers(project.projectId, 'RotateProjectResourceServerSecret', { resourceServerId: server.resourceServerId },
+            () => 'The secret of ' + server.resource + ' was rotated.');
+        }
+      },
+    }, 'Rotate secret');
+    const remove = manage && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Delete the resource server ' + server.resource + '?',
+          text: 'Its credential stops working at once, and no identity of this project can be delegated tokens for this resource until it is registered again.',
+          accept: 'Delete',
+        });
+        if (sure) {
+          actOnResourceServers(project.projectId, 'DeleteProjectResourceServer', { resourceServerId: server.resourceServerId },
+            () => server.resource + ' was deleted.');
+        }
+      },
+    }, 'Delete');
+    return h('li', null, h('div', { class: 'user-row' },
+      h('span', { class: 'project-main' },
+        h('span', { class: 'project-name', text: server.resource }),
+        h('span', { class: 'project-id', text: server.resourceServerId })),
+      h('span', { class: 'actions' }, rotate, remove)));
+  }
+
+  function resourceServersCard(project, identities, manage) {
+    const servers = identities.servers;
+    if (servers.status === LOAD.idle) loadResourceServers(project.projectId);
+    if (servers.status === RESOURCE_SERVERS_OFF) return null;
+    if (servers.status === LOAD.failed) {
+      return h('section', { class: 'card' }, h('h2', { text: 'Resource servers' }),
+        alertBox('error', resourceServerProblem(servers.failure)));
+    }
+    const resource = h('input', { class: 'input', id: 'resource-server-resource', type: 'url', placeholder: RESOURCE_EXAMPLE, autocomplete: 'off', required: true });
+    const form = manage && h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        const value = resource.value.trim();
+        if (!value) return;
+        actOnResourceServers(project.projectId, 'RegisterProjectResourceServer', { resource: value },
+          () => value + ' was registered.');
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'resource-server-resource', text: 'Resource (an https URL or a urn)' }), resource),
+    h('button', { class: 'btn', type: 'submit', disabled: identities.busy }, 'Register'));
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Resource servers' }),
+        h('p', { text: 'The APIs that accept the access tokens this project\'s non-human identities are delegated. Each one checks a token at the introspection endpoint with its credential ID and secret.' }))),
+      servers.items.length
+        ? h('ul', { class: 'project-list' }, servers.items.map((server) => resourceServerRow(project, identities, server, manage)))
+        : h('p', { text: servers.status === LOAD.ready ? 'No resource server is registered yet.' : 'Loading resource servers.' }),
+      form);
+  }
+
   function identitiesPage(project, head, switcher) {
     const identities = identitiesFor(project.projectId);
     if (identities.status === LOAD.failed) {
@@ -2996,6 +3148,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('section', { class: 'card' }, search),
       list,
       h('p', { class: 'footnote', role: 'status', text: 'Showing ' + identities.items.length + ' of ' + identities.total + '.' }),
+      resourceServersCard(project, identities, can(IDENTITY_ACTION.resourceServers)),
       identities.next && h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', disabled: identities.status === LOAD.loading, click: () => { loadIdentities(project.projectId, true); } }, 'Show more')),
       can(IDENTITY_ACTION.suspendAll) && h('div', { class: 'actions' }, h('button', {
@@ -3044,9 +3197,15 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const OIDC_LOGOUT_EXAMPLE = 'https://grafana.example.com/login';
   const OIDC_CHANGE_NOTE = 'Saving any change asks people to agree to the application again the next time it signs them in, and ends the access tokens it holds now.';
 
-  const secretDialog = { root: byId('secret-dialog'), values: byId('secret-values'), done: byId('secret-done') };
+  const secretDialog = {
+    root: byId('secret-dialog'), title: byId('secret-title'), text: byId('secret-text'),
+    values: byId('secret-values'), done: byId('secret-done'),
+  };
+  const SECRET_TEXT = 'This is the only time the secret is shown. The server keeps only a fingerprint of it, so nobody can show it to you again. If it is lost, rotate it to get a new one.';
 
   function showSecret(client, secret) {
+    secretDialog.title.textContent = 'Copy the client secret now';
+    secretDialog.text.textContent = SECRET_TEXT;
     secretDialog.values.replaceChildren(
       h('p', { class: 'field-label', text: 'Client ID' }), copyable(client.clientId, 'Copy client ID'),
       h('p', { class: 'field-label', text: 'Client secret' }), copyable(secret, 'Copy secret'),

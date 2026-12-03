@@ -1680,7 +1680,11 @@ type Config struct {
 	NonHumanIdentityDelegationRefreshIdleSeconds int
 	// NonHumanIdentityDelegationResourceCredentialsJSON is a bounded JSON
 	// array of project, resource audience, credential ID and SHA-256 secret
-	// digest bindings.
+	// digest bindings: the resource servers that authenticate to the
+	// introspection endpoint. With postgres each project registers its own
+	// and this is only imported into them, once, at the first boot of
+	// v6.2.0; with sqlite or memory it is the default project's, and an entry
+	// naming another project refuses the boot.
 	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON contains
 	// no plaintext secret.
 	NonHumanIdentityDelegationResourceCredentialsJSON string

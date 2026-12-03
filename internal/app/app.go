@@ -123,6 +123,12 @@ type Deps struct {
 	// none to run.
 	UpgradeSteps service.UpgradeStepStore
 
+	// ResourceServers stores each project's resource servers for delegated
+	// non-human identity OAuth. Non-nil ONLY for the postgres driver, with
+	// the control plane; without it the default project's are the
+	// environment's (buildResourceServers).
+	ResourceServers service.ResourceServerStore
+
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
 	// Non-nil ONLY for the postgres driver; when nil no DirectoryService is
@@ -1043,8 +1049,19 @@ func New(deps Deps) (*Built, error) {
 	}
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
 
+	resourceServers, err := buildResourceServers(deps, auditLog, logger)
+	if err != nil {
+		return nil, err
+	}
+	if controlAdminSvc != nil {
+		controlAdminSvc.WithResourceServers(resourceServers.manager, deps.ProjectScopes)
+	}
+	if consoleSvc != nil {
+		consoleSvc.WithResourceServers(resourceServers.manager)
+	}
+
 	mux := http.NewServeMux()
-	if err := mountIdentityService(mux, deps, authSvc, handler, returnAllow); err != nil {
+	if err := mountIdentityService(mux, deps, authSvc, handler, returnAllow, resourceServers.resolver); err != nil {
 		return nil, err
 	}
 

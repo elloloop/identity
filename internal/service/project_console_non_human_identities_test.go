@@ -183,6 +183,12 @@ func identityActions(f *nhiConsoleFixture) map[string]func(ConsoleCall) error {
 			})
 			return err
 		},
+		NonHumanIdentityActionManageResourceServers: func(c ConsoleCall) error {
+			f.openConsoleSession(true)
+			f.svc.WithResourceServers(NewProjectResourceServers(newFakeResourceServerStore(testUsersProject), f.auth.audit))
+			_, _, err := f.svc.RegisterProjectResourceServer(consoleCtx(), c, rsResource)
+			return err
+		},
 		NonHumanIdentityActionRevokeKey: func(c ConsoleCall) error {
 			// The key is stored beside the console, which is only to stop
 			// when an action's own setting is off, not to enroll one.

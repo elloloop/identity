@@ -48,6 +48,10 @@ const (
 	NonHumanIdentityActionSetRole           = "set_role"
 	NonHumanIdentityActionSetAllowedNetwork = "set_allowed_networks"
 	NonHumanIdentityActionSuspendAll        = "suspend_all"
+	// NonHumanIdentityActionManageResourceServers registers, deletes and
+	// re-keys the resource servers a project's non-human identities are
+	// delegated tokens for (RegisterProjectResourceServer and the rest).
+	NonHumanIdentityActionManageResourceServers = "manage_resource_servers"
 )
 
 // The console section's numeric settings: the value an unset one takes and
@@ -88,6 +92,7 @@ var (
 		NonHumanIdentityActionReactivate, NonHumanIdentityActionDelete, NonHumanIdentityActionTransfer,
 		NonHumanIdentityActionAddKey, NonHumanIdentityActionRevokeKey, NonHumanIdentityActionRevokeSessions,
 		NonHumanIdentityActionSetRole, NonHumanIdentityActionSetAllowedNetwork, NonHumanIdentityActionSuspendAll,
+		NonHumanIdentityActionManageResourceServers,
 	}
 
 	// defaultNonHumanIdentityActions leaves delete out, as
