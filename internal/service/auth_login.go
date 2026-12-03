@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -846,7 +848,7 @@ func (s *AuthService) OAuthLogin(
 	provider := strings.ToLower(strings.TrimSpace(params.Provider))
 	identity, err := s.verifyOAuthExchange(ctx, params)
 	if err != nil {
-		if errors.Is(err, errOAuthExchangeFailed) {
+		if cause := exchangeCause(err); cause != nil {
 			s.logger.Info(
 				"oauth_login_failed",
 				zap.String("provider", provider), zap.Error(err),
@@ -860,7 +862,7 @@ func (s *AuthService) OAuthLogin(
 					"reason":   "code_exchange_failed",
 				}),
 			)
-			return s.mapOAuthError(errors.Unwrap(err))
+			return s.mapOAuthError(cause)
 		}
 		return nil, err
 	}
@@ -961,20 +963,54 @@ func (s *AuthService) mapOAuthError(err error) (*LoginResult, error) {
 // mapOAuthErr is the error-only form of mapOAuthError, shared by the OAuth
 // login path and the self-service LinkIdentity path. Both run the same code
 // exchange and want the same RPC-code mapping for a verification failure.
+//
+// A transport failure (DNS, dial, TLS, timeout, a refused address) names the
+// host, address and port of a project's provider endpoint, which the caller,
+// who may be unauthenticated, must not read. It goes to the log and the caller
+// gets a generic answer.
 func (s *AuthService) mapOAuthErr(err error) error {
 	switch {
 	case errors.Is(err, oauth.ErrEmailNotVerified):
 		return fmt.Errorf("%w: provider email is not verified", ErrUnauthenticated)
+	case isTransportError(err):
+		s.logger.Warn("oauth_provider_unreachable", zap.Error(err))
+		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	default:
 		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 }
 
-// errOAuthExchangeFailed wraps a provider code-exchange failure returned by
-// verifyOAuthExchange so callers can distinguish "the provider rejected the
+// isTransportError reports whether err, anywhere in its chain, is a failure to
+// reach a host rather than an answer from it: a *url.Error, or a net.Error
+// (a DNS error, a dial error, a timeout).
+func isTransportError(err error) bool {
+	var urlErr *url.Error
+	var netErr net.Error
+	return errors.As(err, &urlErr) || errors.As(err, &netErr)
+}
+
+// oauthExchangeError is a provider code-exchange failure returned by
+// verifyOAuthExchange, so callers can distinguish "the provider rejected the
 // code" (which they audit and map via mapOAuthErr) from an input-validation
 // or state-verification failure (already a typed sentinel).
-var errOAuthExchangeFailed = errors.New("oauth code exchange failed")
+type oauthExchangeError struct{ cause error }
+
+func (e *oauthExchangeError) Error() string { return "oauth code exchange failed: " + e.cause.Error() }
+
+// Unwrap exposes the provider's own error, so errors.Is sees sentinels such as
+// oauth.ErrEmailNotVerified through it.
+func (e *oauthExchangeError) Unwrap() error { return e.cause }
+
+// exchangeCause returns the provider's error when err is a code-exchange
+// failure from verifyOAuthExchange, and nil for any other error. Callers map
+// that cause, not err: err carries only the "code exchange failed" prefix.
+func exchangeCause(err error) error {
+	var exchangeErr *oauthExchangeError
+	if !errors.As(err, &exchangeErr) {
+		return nil
+	}
+	return exchangeErr.cause
+}
 
 // verifyOAuthExchange runs the trusted server-side OAuth code exchange:
 // it validates inputs, verifies the signed state token (binding provider,
@@ -983,7 +1019,7 @@ var errOAuthExchangeFailed = errors.New("oauth code exchange failed")
 // assert the identity — identity performs the exchange itself.
 //
 // provider must already be lower-cased/trimmed by the caller. On a provider
-// exchange failure it returns an error wrapping errOAuthExchangeFailed.
+// exchange failure it returns an *oauthExchangeError.
 func (s *AuthService) verifyOAuthExchange(
 	ctx context.Context,
 	params OAuthLoginParams,
@@ -1037,7 +1073,7 @@ func (s *AuthService) verifyOAuthExchange(
 		AppleUserPayload: params.AppleUserPayload,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errOAuthExchangeFailed, err)
+		return nil, &oauthExchangeError{cause: err}
 	}
 	return identity, nil
 }

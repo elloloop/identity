@@ -1,5 +1,24 @@
 # Upgrade guide
 
+## Next — OAuth sign-in failures keep their cause, and an unreachable provider is `UNAVAILABLE` with no host in the message (no schema change; no wire change)
+
+Two things changed in how a failed OAuth sign-in, link or upgrade is reported.
+
+- **The cause is no longer lost.** A failed provider code exchange in
+  `OAuthLogin` and `LinkIdentity` was mapped from a value that was always
+  empty, so the caller read the literal text `unauthenticated: %!w(<nil>)`
+  and an unverified provider email never got its own message. It is now
+  `UNAUTHENTICATED` with the provider's own error, and an unverified email is
+  `UNAUTHENTICATED` with "provider email is not verified".
+- **A transport failure is generic.** When the provider endpoint cannot be
+  reached (a DNS, dial, TLS or timeout failure, including `BeginOAuthLogin`
+  and `BeginHostedOAuth`, which answer callers that are not signed in), the
+  caller gets `UNAVAILABLE` with "the sign-in provider could not be reached".
+  The host, address and port stay in the server log
+  (`oauth_provider_unreachable`) and are never sent to the caller. A client
+  that matched on the old text of such a message must match the code
+  instead.
+
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 
 A tenant owner or admin who invites someone can now add a line of their own

@@ -190,11 +190,8 @@ func (s *AuthService) UpgradeAnonymousWithOAuth(
 		StateToken:   cred.StateToken,
 	})
 	if err != nil {
-		if errors.Is(err, errOAuthExchangeFailed) {
-			// NOT errors.Unwrap: the error wraps two verbs, and Unwrap
-			// returns nil for a multi-%w error — which reached the client as
-			// the literal "unauthenticated: %!w(<nil>)".
-			return nil, s.mapOAuthErr(err)
+		if cause := exchangeCause(err); cause != nil {
+			return nil, s.mapOAuthErr(cause)
 		}
 		return nil, err
 	}
