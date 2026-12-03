@@ -106,6 +106,13 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS (docs/UPGRADE.md)",
 	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON (docs/UPGRADE.md)",
 
+	// Removed without replacement: the server never opened a gRPC listener or
+	// called an email service. The upgrade guide names them so operators know
+	// they can delete them.
+	"GATEWAY_GRPC_PORT":          "removed, unused; named in docs/UPGRADE.md so operators can delete it",
+	"GATEWAY_EMAIL_SERVICE_HOST": "removed, unused; named in docs/UPGRADE.md so operators can delete it",
+	"GATEWAY_EMAIL_SERVICE_PORT": "removed, unused; named in docs/UPGRADE.md so operators can delete it",
+
 	// Never released: ADR-0022 records the console's creation settings as
 	// first decided, before ADR-0023 moved them into the developer project's
 	// config_json (the console section).
