@@ -33,6 +33,20 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
 }
 
+// wireHostIntegrations attaches the host's web CAPTCHA to the auth service,
+// gives the projects already using the host's defaults a source for them, and
+// warns of a requirement that is now only a default.
+func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []string, authSvc *service.AuthService, auditLog *audit.Logger, logger *zap.Logger) error {
+	if err := wireAssurance(deps, authSvc, logger); err != nil {
+		return err
+	}
+	if err := adoptHostDefaults(deps, senders, oauthProviders, auditLog, logger); err != nil {
+		return err
+	}
+	warnHostIDVRequirement(deps.Config, logger)
+	return nil
+}
+
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
 // identity-verification requirement) as they were, now that a project's

@@ -1004,7 +1004,7 @@ func New(deps Deps) (*Built, error) {
 		).WithMinorDataMinimizer(minorData)
 	}
 
-	if err := wireAssurance(deps, authSvc, logger); err != nil {
+	if err := wireHostIntegrations(deps, senders, oauthRegistry.Providers(), authSvc, auditLog, logger); err != nil {
 		return nil, err
 	}
 
@@ -1015,42 +1015,20 @@ func New(deps Deps) (*Built, error) {
 	if membershipSvc != nil {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
 	}
-	if err := adoptHostDefaults(deps, senders, oauthRegistry.Providers(), auditLog, logger); err != nil {
-		return nil, err
-	}
-	warnHostIDVRequirement(deps.Config, logger)
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
-	var oidcProvider *service.OIDCProviderService
-	if deps.Config.OIDCProviderEnabled {
-		if oidcProvider, err = buildOIDCProvider(deps, authSvc, groupsSvc, membershipSvc); err != nil {
-			return nil, err
-		}
-	}
-	if controlAdminSvc != nil && oidcProvider != nil {
-		controlAdminSvc.WithOIDCProvider(oidcProvider, deps.ProjectScopes)
+	oidcProvider, err := buildOIDCProvider(deps, authSvc, groupsSvc, membershipSvc, controlAdminSvc)
+	if err != nil {
+		return nil, err
 	}
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
 	handler.WithOIDCProvider(oidcProvider)
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
-	if consoleSvc != nil && oidcProvider != nil {
-		consoleSvc.WithOIDCProvider(oidcProvider)
-	}
 	handler.WithProjectConsole(consoleSvc)
-	if consoleSvc != nil {
-		// An invitation that appoints a project's owner is accepted like any
-		// account invitation, and the console decides what it grants.
-		authSvc.WithOwnerInvitations(consoleSvc)
-		// The console is the developer project's app, so the reset and
-		// verification links that project mails go to it.
-		authSvc.WithConsoleLinks(consoleSvc)
-		if controlAdminSvc != nil {
-			controlAdminSvc.WithProjectConsole(consoleSvc)
-		}
-	}
+	linkProjectConsole(consoleSvc, oidcProvider, authSvc, controlAdminSvc)
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
 
 	mux := http.NewServeMux()
@@ -1121,50 +1099,12 @@ func New(deps Deps) (*Built, error) {
 	chain = middleware.ClientIPMiddleware(trustedProxies)(chain)
 	chain = middleware.NewProductResolver(deps.Config.DefaultProduct)(chain)
 	chain = middleware.CORSMiddleware(allowedOrigins)(chain)
-	// Build the env-configured default project's access policy once, failing the
-	// boot loudly if the operator supplied an invalid mode/allowlist. The
-	// resolver stamps it onto the default-project pin so the access guard is
-	// deny-by-default until GATEWAY_DEFAULT_PROJECT_ACCESS_MODE opens it.
-	defaultAccess, err := service.NewDefaultProjectAccess(deps.Config)
-	if err != nil {
-		// Name the knobs the operator actually set: the shared validator speaks
-		// config_json ("access.blocked_domains"), which is the right wording for
-		// a project's stored config and the wrong one for a container that just
-		// died holding only GATEWAY_* variables.
-		return nil, fmt.Errorf(
-			"default project access config (check GATEWAY_DEFAULT_PROJECT_ACCESS_MODE, "+
-				"GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS, GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN, "+
-				"GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS, GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE, "+
-				"GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS, GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS, "+
-				"GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS, "+
-				"GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS, "+
-				"GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS): %w", err,
-		)
-	}
-	defaultAccounts, err := buildDefaultProjectAccounts(deps.Config, defaultAccess, logger)
+	defaultProject, err := buildDefaultProject(deps, logger)
 	if err != nil {
 		return nil, err
 	}
-	logBootNotices(deps.Config, defaultAccess, logger)
 	projectResolver := service.NewCachingProjectResolver(deps.ProjectResolver, deps.Config.ProjectResolutionCacheTTL(), deps.Config.ProjectResolutionCacheMaxEntries)
-	chain = middleware.NewProjectResolver(
-		middleware.DefaultProject{
-			ProjectID:         deps.Config.DefaultProjectID,
-			StorageScopeID:    deps.Config.DefaultTenantID,
-			PrimaryAuthDomain: deps.Config.DefaultPrimaryAuthDomain(),
-			Access:            defaultAccess,
-			// The default project has no config_json, so its anonymous
-			// policy comes from GATEWAY_ANONYMOUS_* — in the same shape a
-			// control-plane project parses out of its own config, so the
-			// resolver stamps one type either way. Deliberately NOT derived
-			// from the access mode: the two gate different things.
-			Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
-			Accounts:  defaultAccounts,
-			Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
-		},
-		projectResolver,
-		logger,
-	)(chain)
+	chain = middleware.NewProjectResolver(defaultProject, projectResolver, logger)(chain)
 	chain = nonHumanIdentityDelegationRequestBounds(deps.Config, chain)
 	chain = oidcProviderRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
@@ -1184,6 +1124,71 @@ func New(deps Deps) (*Built, error) {
 		repairEmails:     emailRepair(deps, adminSvc),
 		drainEvents:      drainEvents,
 	}, nil
+}
+
+// buildDefaultProject is the pin the project resolver stamps on a request that
+// resolves to the default project, which has no config_json: what the
+// operator's GATEWAY_* settings say about it.
+func buildDefaultProject(deps Deps, logger *zap.Logger) (middleware.DefaultProject, error) {
+	// Build the env-configured default project's access policy once, failing the
+	// boot loudly if the operator supplied an invalid mode/allowlist. The
+	// resolver stamps it onto the default-project pin so the access guard is
+	// deny-by-default until GATEWAY_DEFAULT_PROJECT_ACCESS_MODE opens it.
+	defaultAccess, err := service.NewDefaultProjectAccess(deps.Config)
+	if err != nil {
+		// Name the knobs the operator actually set: the shared validator speaks
+		// config_json ("access.blocked_domains"), which is the right wording for
+		// a project's stored config and the wrong one for a container that just
+		// died holding only GATEWAY_* variables.
+		return middleware.DefaultProject{}, fmt.Errorf(
+			"default project access config (check GATEWAY_DEFAULT_PROJECT_ACCESS_MODE, "+
+				"GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS, GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN, "+
+				"GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS, GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE, "+
+				"GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS, GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS, "+
+				"GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS, "+
+				"GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS, "+
+				"GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS): %w", err,
+		)
+	}
+	defaultAccounts, err := buildDefaultProjectAccounts(deps.Config, defaultAccess, logger)
+	if err != nil {
+		return middleware.DefaultProject{}, err
+	}
+	logBootNotices(deps.Config, defaultAccess, logger)
+	return middleware.DefaultProject{
+		ProjectID:         deps.Config.DefaultProjectID,
+		StorageScopeID:    deps.Config.DefaultTenantID,
+		PrimaryAuthDomain: deps.Config.DefaultPrimaryAuthDomain(),
+		Access:            defaultAccess,
+		// The default project has no config_json, so its anonymous
+		// policy comes from GATEWAY_ANONYMOUS_* — in the same shape a
+		// control-plane project parses out of its own config, so the
+		// resolver stamps one type either way. Deliberately NOT derived
+		// from the access mode: the two gate different things.
+		Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
+		Accounts:  defaultAccounts,
+		Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
+	}, nil
+}
+
+// linkProjectConsole connects the project console, when there is one, to the
+// services that hand its links and invitations to it.
+func linkProjectConsole(consoleSvc *service.ProjectConsoleService, oidcProvider *service.OIDCProviderService, authSvc *service.AuthService, controlAdminSvc *service.ControlPlaneAdminService) {
+	if consoleSvc == nil {
+		return
+	}
+	if oidcProvider != nil {
+		consoleSvc.WithOIDCProvider(oidcProvider)
+	}
+	// An invitation that appoints a project's owner is accepted like any
+	// account invitation, and the console decides what it grants.
+	authSvc.WithOwnerInvitations(consoleSvc)
+	// The console is the developer project's app, so the reset and
+	// verification links that project mails go to it.
+	authSvc.WithConsoleLinks(consoleSvc)
+	if controlAdminSvc != nil {
+		controlAdminSvc.WithProjectConsole(consoleSvc)
+	}
 }
 
 // outboundSenders are the transports New hands the services: mail, with
