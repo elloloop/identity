@@ -147,6 +147,7 @@ func TestResolveBranding_TOTPIssuerPrecedence(t *testing.T) {
 	products := ProjectProductsConfig{
 		"kids":  {Branding: ProjectBrandingConfig{TOTPIssuer: "Acme Kids Auth"}},
 		"teens": {Branding: ProjectBrandingConfig{ProductName: "Acme Teens"}},
+		"colon": {Branding: ProjectBrandingConfig{ProductName: "Acme: Kids"}},
 	}
 	for _, tc := range []struct {
 		name    string
@@ -156,9 +157,16 @@ func TestResolveBranding_TOTPIssuerPrecedence(t *testing.T) {
 	}{
 		{"the product's issuer wins", ProjectBrandingConfig{TOTPIssuer: "Acme Auth", ProductName: "Acme"}, "kids", "Acme Kids Auth"},
 		{"then the project's issuer", ProjectBrandingConfig{TOTPIssuer: "Acme Auth", ProductName: "Acme"}, "", "Acme Auth"},
+		{"then the host's issuer, if chosen", ProjectBrandingConfig{Source: IntegrationSourceHostDefault}, "", "Host Issuer"},
+		{"the host's issuer wins over the product name, so enrolled accounts keep their label", ProjectBrandingConfig{Source: IntegrationSourceHostDefault, ProductName: "Acme"}, "teens", "Host Issuer"},
+		{"the project's issuer wins over the host's", ProjectBrandingConfig{Source: IntegrationSourceHostDefault, TOTPIssuer: "Acme Auth"}, "", "Acme Auth"},
 		{"then the product's name", ProjectBrandingConfig{ProductName: "Acme"}, "teens", "Acme Teens"},
 		{"then the project's name", ProjectBrandingConfig{ProductName: "Acme"}, "", "Acme"},
-		{"then the host's issuer, if chosen", ProjectBrandingConfig{Source: IntegrationSourceHostDefault}, "", "Host Issuer"},
+		{"a name with a colon is no issuer", ProjectBrandingConfig{ProductName: "Acme: Files"}, "", config.DefaultTOTPIssuer},
+		{"a name with a colon does not reach the host's issuer without the choice", ProjectBrandingConfig{Source: IntegrationSourceNone, ProductName: "Acme: Files"}, "", config.DefaultTOTPIssuer},
+		{"a name too long is no issuer", ProjectBrandingConfig{ProductName: strings.Repeat("a", config.MaxTOTPIssuerLen+1)}, "", config.DefaultTOTPIssuer},
+		{"a name with a space at the end is no issuer", ProjectBrandingConfig{ProductName: "Acme "}, "", config.DefaultTOTPIssuer},
+		{"a valid project name is used when the product's is not", ProjectBrandingConfig{ProductName: "Acme"}, "colon", "Acme"},
 		{"else the neutral default", ProjectBrandingConfig{}, "", config.DefaultTOTPIssuer},
 		{"the host's brand is not an issuer", ProjectBrandingConfig{Source: IntegrationSourceNone}, "", config.DefaultTOTPIssuer},
 	} {

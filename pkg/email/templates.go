@@ -61,7 +61,7 @@ const (
 
 // The partial every template ends with, which links the terms of service and
 // the privacy policy a project sets (TermsURL, PrivacyURL) and renders
-// nothing when it sets neither.
+// nothing when it sets neither, or when the data has no such field.
 const (
 	legalHTMLPath = "templates/partials/legal.html"
 	legalTextPath = "templates/partials/legal.txt"
@@ -94,14 +94,14 @@ func Render(name string, data any) (html, text string, err error) {
 		return "", "", fmt.Errorf("email: read legal links partial: %w", err)
 	}
 
-	htmlT, err := htmltpl.New(name + ".html").Parse(string(htmlSrc))
+	htmlT, err := htmltpl.New(name + ".html").Funcs(htmltpl.FuncMap{legalURLFunc: legalURL}).Parse(string(htmlSrc))
 	if err != nil {
 		return "", "", fmt.Errorf("email: parse html template %q: %w", name, err)
 	}
 	if _, err := htmlT.Parse(string(legalHTML)); err != nil {
 		return "", "", fmt.Errorf("email: parse legal links partial: %w", err)
 	}
-	textT, err := texttpl.New(name + ".txt").Funcs(texttpl.FuncMap{singleLineFunc: singleLine}).Parse(string(textSrc))
+	textT, err := texttpl.New(name + ".txt").Funcs(texttpl.FuncMap{singleLineFunc: singleLine, legalURLFunc: legalURL}).Parse(string(textSrc))
 	if err != nil {
 		return "", "", fmt.Errorf("email: parse text template %q: %w", name, err)
 	}

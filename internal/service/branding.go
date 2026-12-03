@@ -75,13 +75,7 @@ func resolveBranding(ctx context.Context, cfg *config.Config, product string) re
 		from = cfg.SMTPFrom
 	}
 	productName := pick(prod.ProductName, p.ProductName, host.ProductName)
-	// The issuer falls back to the project's own product name, not the
-	// host's, which is a brand of its own and not the authenticator label
-	// GATEWAY_TOTP_ISSUER names.
-	totpIssuer := pick(prod.TOTPIssuer, p.TOTPIssuer, pick(prod.ProductName, p.ProductName, host.TOTPIssuer))
-	if strings.TrimSpace(totpIssuer) == "" {
-		totpIssuer = config.DefaultTOTPIssuer
-	}
+	totpIssuer := resolveTOTPIssuer(prod, p, host)
 	return resolvedBranding{
 		productName:     productName,
 		from:            from,
@@ -97,6 +91,29 @@ func resolveBranding(ctx context.Context, cfg *config.Config, product string) re
 		// The deployment's base reaches a link only where neither names one.
 		deploymentLinkBaseURL: cfg.EmailLinkBaseURL,
 	}
+}
+
+// resolveTOTPIssuer is the issuer authenticator apps show: the product's or the
+// project's own issuer, then the host's where the project chose its defaults,
+// then the project's own product name, then the neutral default. The host's
+// comes before the name so a project that adopted the host's defaults keeps
+// the label its accounts are already enrolled with: before there were
+// per-project names, the host's was the only issuer. The name is never the
+// host's, which is a brand of its own and not the label GATEWAY_TOTP_ISSUER
+// names, and is used only when it is a valid issuer: a colon in a product name
+// would split the label in the authenticator.
+func resolveTOTPIssuer(prod, project, host ProjectBrandingConfig) string {
+	for _, issuer := range []string{prod.TOTPIssuer, project.TOTPIssuer, host.TOTPIssuer} {
+		if strings.TrimSpace(issuer) != "" {
+			return issuer
+		}
+	}
+	for _, name := range []string{prod.ProductName, project.ProductName} {
+		if strings.TrimSpace(name) != "" && config.ValidateTOTPIssuer(name) == nil {
+			return name
+		}
+	}
+	return config.DefaultTOTPIssuer
 }
 
 // hostBranding is the host's defaults as a branding block.

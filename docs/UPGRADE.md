@@ -189,8 +189,12 @@ default), `project` or `host_default`, the same switch as above.
   entries), `terms_url` and `privacy_url` (https; every email links to them
   when set) and `totp_issuer`. There is no server value for the two legal
   pages. The issuer is, in order, the product's issuer, the project's issuer,
-  the product name, the project name, the server's issuer under `host_default`,
-  then the neutral default `Identity`. It no longer falls back to the server's
+  the server's issuer under `host_default` (so a project that adopted the
+  server's defaults keeps the label its accounts are enrolled with, whatever
+  its product name), the product name, the project name, then the neutral
+  default `Identity`. A name is used only when it is a valid issuer: one with a
+  colon, a space at either end, a control character or more than 64 bytes is
+  skipped. It no longer falls back to the server's
   `GATEWAY_TOTP_ISSUER` for a project that did not choose it, so the
   authenticator label of such a project changes the next time someone enrols.
   Accounts already enrolled keep the label they have.
