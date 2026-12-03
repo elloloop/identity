@@ -2,10 +2,12 @@ package netguard
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"time"
 )
 
@@ -100,6 +102,32 @@ func (d *Dialer) lookup(ctx context.Context, network, host string) ([]netip.Addr
 		return nil, fmt.Errorf("netguard: resolve %s: no addresses", host)
 	}
 	return addrs, nil
+}
+
+// DialSMTP connects to a project-supplied SMTP server, refusing a port
+// outside SMTPPorts first. With a non-nil tlsConfig the connection is wrapped
+// in TLS before it is returned (implicit TLS, port 465); with nil it is plain,
+// for the caller to upgrade with STARTTLS. The caller hands the connection to
+// smtp.NewClient.
+func (d *Dialer) DialSMTP(ctx context.Context, host string, port int, tlsConfig *tls.Config) (net.Conn, error) {
+	if err := ValidatePort(port, SMTPPorts, "smtp port"); err != nil {
+		return nil, fmt.Errorf("netguard: %w", err)
+	}
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	if tlsConfig == nil {
+		return conn, nil
+	}
+	tlsConn := tls.Client(conn, tlsConfig)
+	handshakeCtx, cancel := context.WithTimeout(ctx, tlsHandshakeTimeout)
+	defer cancel()
+	if err := tlsConn.HandshakeContext(handshakeCtx); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("netguard: tls handshake with %s: %w", host, err)
+	}
+	return tlsConn, nil
 }
 
 // NewHTTPClient returns an HTTP client whose every connection goes through a

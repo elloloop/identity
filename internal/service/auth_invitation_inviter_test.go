@@ -88,6 +88,7 @@ func TestAcceptInvitation_NeedsTheInviterToStillMayInvite(t *testing.T) {
 // not active or is merged away holds nothing.
 func TestInviterAuthority_FollowsTheRoleTheInviterActsWith(t *testing.T) {
 	allowing := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:      testHostMail,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
 	})
 	for name, c := range map[string]struct {

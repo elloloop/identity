@@ -563,6 +563,15 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
+		Name:        "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.EmailOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host's mail relay for their project in the console (email_delivery.source \"host_default\").",
+		Category:    "Email & branding",
+	},
+	{
 		Name:        "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
 		Value:       func(c *Config) any { return c.EmailSendCooldownSeconds },
 		Type:        SettingTypeInteger,
@@ -2222,6 +2231,7 @@ const (
 	EnvEmailBrandSupportEmail                            = "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"
 	EnvEmailLinkBaseUrl                                  = "GATEWAY_EMAIL_LINK_BASE_URL"
 	EnvEmailListUnsubscribe                              = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
+	EnvEmailOwnersMayChooseHostDefault                   = "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
 	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
 	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"

@@ -83,7 +83,7 @@ func (f *staffFixture) addStaffAccount(t *testing.T, email, sid string, secondFa
 
 // staffCtx is a request that resolved to the staff project.
 func staffCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testStaffProject})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testStaffProject})
 }
 
 // asStaff is a platform admin's verified token: signed in a minute ago, in
@@ -147,7 +147,7 @@ func TestPlatformAdmin_Refusals(t *testing.T) {
 		{
 			name: "request resolved to another project", reason: "",
 			prepare: func(_ *testing.T, f *staffFixture) (context.Context, OperatorCredentials) {
-				return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testStaffOtherProject}), asStaff(f.adminID, testStaffSession)
+				return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testStaffOtherProject}), asStaff(f.adminID, testStaffSession)
 			},
 		},
 		{

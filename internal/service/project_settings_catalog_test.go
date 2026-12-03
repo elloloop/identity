@@ -297,6 +297,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.reassign_after_seconds", `{"phone":{"unique":true}}`},
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
+	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -306,6 +307,10 @@ func settingContext(path string, value any) string {
 	// allowlist is the one mode that wants entries; every other refuses them.
 	if path == "access.mode" && value == AccessModeAllowlist {
 		return `{"access":{"allowed_domains":["example.com"]}}`
+	}
+	// Implicit TLS is for the one port it is spoken on.
+	if path == "email_delivery.smtp.tls_mode" && value == SMTPTLSModeImplicit {
+		return `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":465,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`
 	}
 	for _, c := range settingContexts {
 		if strings.HasPrefix(path, c.prefix) {
@@ -625,6 +630,8 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
 		"phone.enabled":                          jsonNull,
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
+		"email_delivery.source":                  strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
+		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 

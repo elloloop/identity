@@ -436,7 +436,30 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
 		},
 		"email_delivery.disabled": {
-			description: "Stops the project sending any email. Every flow that would send one is refused.",
+			description: "Stops the project sending any email, whatever its source. Every flow that would send one is refused.",
+		},
+		"email_delivery.source": {
+			description:   "Where the project's email is sent through. project: the project's own SMTP server (email_delivery.smtp), whose host, port and from address are required, and whose password is a write-only secret. host_default: the server's own mail relay, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: every send is refused. A project never uses the server's relay unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"email_delivery.smtp.host": {
+			description: "The DNS name or IP address of the project's own SMTP server, with no scheme, port, path or credentials. The server resolves it when it connects and refuses an address on a private network (loopback, link-local, metadata) unless the operator allows the range with GATEWAY_OUTBOUND_ALLOW_CIDRS. Read with source project, which needs it.",
+		},
+		"email_delivery.smtp.port": {
+			description: "The port of the project's own SMTP server: 25, 465 (implicit TLS), 587 or 2525. Read with source project, which needs it.",
+		},
+		"email_delivery.smtp.username": {
+			description: "The login name of the project's own SMTP server. Empty sends without logging in. A login name needs its password, a write-only secret. Read with source project.",
+			maxLength:   maxSMTPUsernameLen,
+		},
+		"email_delivery.smtp.tls_mode": {
+			description:   "How the connection to the project's own SMTP server is secured: starttls upgrades it (the default), implicit wraps it in TLS from the start and is for port 465. There is no unencrypted mode. Read with source project.",
+			allowedValues: smtpTLSModes,
+			defaultJSON:   `"` + SMTPTLSModeStartTLS + `"`,
+		},
+		"email_delivery.smtp.from": {
+			description: "The address the project's email is sent from, such as no-reply@example.com. Read with source project, which needs it.",
 		},
 		"idv.required": {
 			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",

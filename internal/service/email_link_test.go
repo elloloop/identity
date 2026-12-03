@@ -79,7 +79,8 @@ func TestEmailLinkPageURL(t *testing.T) {
 
 	project := func(linkBase string) context.Context {
 		return WithProjectScope(context.Background(), &ProjectScope{
-			ProjectID: "p", PrimaryAuthDomain: "auth.acme.example",
+			EmailDelivery: testHostMail,
+			ProjectID:     "p", PrimaryAuthDomain: "auth.acme.example",
 			Branding: ProjectBrandingConfig{EmailLinkBaseURL: linkBase},
 		})
 	}

@@ -227,7 +227,7 @@ func TestDirectoryLookup_ScopedToTheCredentialsProject(t *testing.T) {
 
 	// The request arrived resolved to project B (its Host / X-Project-Key),
 	// yet credential A still reads only project A.
-	ctxB := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectB})
+	ctxB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
 	got, err := f.svc.LookupUsers(ctxB, keyA, []string{"shared@corp.test", "only-b@corp.test"})
 	if err != nil {
 		t.Fatalf("LookupUsers A: %v", err)
@@ -508,7 +508,7 @@ func TestDirectoryLookup_RequireVerifiedEmail(t *testing.T) {
 // lookups are recorded, whatever project the admin call's Host resolved to.
 func TestDirectoryCredentialAdminAudit_LoggedInTheCredentialsProject(t *testing.T) {
 	f := newDirectoryFixture(t)
-	hostCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectB})
+	hostCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
 
 	minted, err := f.admin.AdminCreateProjectCredential(hostCtx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, CredentialKindDirectoryReader)
 	if err != nil {

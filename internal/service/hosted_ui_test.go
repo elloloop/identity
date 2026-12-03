@@ -64,6 +64,7 @@ func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 
 	oauthOnly := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
 		LoginDefaults: ProjectLoginConfig{AllowedMethods: "oauth"},
 	})
@@ -73,6 +74,7 @@ func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 	assert.NotEmpty(t, opts.OAuthProviders)
 
 	passwordOnly := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
 		LoginDefaults: ProjectLoginConfig{AllowedMethods: "password, email_otp"},
 	})
@@ -109,6 +111,7 @@ func TestHostedUIOptions_ProjectOwnProviderWinsOverBorrowed(t *testing.T) {
 	svc := hubSharingService(t, newFakeRepo(), true)
 
 	scope := &ProjectScope{
+		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: "auth.own.test",
 		OAuth:             ProjectOAuthConfig{Google: &ProjectOAuthGoogle{ClientID: "own-google"}},
@@ -138,7 +141,7 @@ func hostedScope(t *testing.T, configJSON string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: "proj-1", Access: cfg.Access, Accounts: cfg.Accounts})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-1", Access: cfg.Access, Accounts: cfg.Accounts})
 }
 
 // The page offers exactly the sign-ups the project's account settings allow.

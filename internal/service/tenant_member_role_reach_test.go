@@ -12,6 +12,7 @@ import (
 // identity hold an admin role.
 func adminRolesOn() context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:      testHostMail,
 		ProjectID:          ssProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},

@@ -44,6 +44,39 @@ type SMTPConfig struct {
 
 	// DialTimeout caps how long Dial may block. Defaults to 10s.
 	DialTimeout time.Duration
+
+	// Dialer opens the connection. Nil dials the host directly. A transport
+	// built for a host a project supplied gets a Dialer that refuses
+	// addresses the server must not reach, so no project can aim the
+	// server's connections at its own network.
+	Dialer Dialer
+}
+
+// Dialer opens the connection to an SMTP server. With a non-nil tlsConfig it
+// returns the connection already wrapped in TLS (implicit TLS); with nil it
+// returns a plain one, for the caller to upgrade with STARTTLS.
+type Dialer interface {
+	DialSMTP(ctx context.Context, host string, port int, tlsConfig *tls.Config) (net.Conn, error)
+}
+
+// netDialer is the Dialer for a host the operator named: a direct dial.
+type netDialer struct{ timeout time.Duration }
+
+func (d netDialer) DialSMTP(ctx context.Context, host string, port int, tlsConfig *tls.Config) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: d.timeout}
+	if dl, ok := ctx.Deadline(); ok {
+		dialer.Deadline = dl
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil || tlsConfig == nil {
+		return conn, err
+	}
+	tlsConn := tls.Client(conn, tlsConfig)
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return tlsConn, nil
 }
 
 type smtpTransport struct {
@@ -92,23 +125,21 @@ func (s *smtpTransport) Send(ctx context.Context, m Message) error {
 func (s *smtpTransport) send(ctx context.Context, m Message) error {
 	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
 
-	dialer := &net.Dialer{Timeout: s.cfg.DialTimeout}
-	if dl, ok := ctx.Deadline(); ok {
-		dialer.Deadline = dl
-	}
-
-	var conn net.Conn
-	var err error
 	tlsCfg := &tls.Config{
 		ServerName:         s.cfg.Host,
 		InsecureSkipVerify: s.cfg.InsecureSkipVerify, //nolint:gosec // honored only when explicitly opted in
 		MinVersion:         tls.VersionTLS12,
 	}
+	// Implicit TLS is wrapped by the dialer; STARTTLS is upgraded below.
+	var dialTLS *tls.Config
 	if s.cfg.TLS {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsCfg)
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
+		dialTLS = tlsCfg
 	}
+	dialer := s.cfg.Dialer
+	if dialer == nil {
+		dialer = netDialer{timeout: s.cfg.DialTimeout}
+	}
+	conn, err := dialer.DialSMTP(ctx, s.cfg.Host, s.cfg.Port, dialTLS)
 	if err != nil {
 		return fmt.Errorf("%w: dial %s: %w", ErrTransport, addr, err)
 	}

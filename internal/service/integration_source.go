@@ -89,6 +89,17 @@ var integrationSourceSettings = []integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.IDVRequired },
 		AdoptionStep:   "host_default_sources.idv_required",
 	},
+	{
+		Path:                       "email_delivery.source",
+		Source:                     func(c ProjectConfig) string { return c.EmailDelivery.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.EmailOwnersMayChooseHostDefault },
+		Setting:                    config.EnvEmailOwnersMayChooseHostDefault,
+		// Every project sent through the host's relay before sources
+		// existed, unless it switched email off.
+		InUse:          func(c ProjectConfig) bool { return !c.EmailDelivery.Disabled },
+		HostHasDefault: func(h HostDefaults) bool { return h.Email },
+		AdoptionStep:   "host_default_sources.email",
+	},
 }
 
 // sourceForProject is the source a project's setting resolves to, and the one

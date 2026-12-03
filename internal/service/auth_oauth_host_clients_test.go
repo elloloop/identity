@@ -57,8 +57,9 @@ func TestHostedOAuth_HostClient_StartAndCallbackUseTheSameClient(t *testing.T) {
 	svc := perProjectOAuthService(t, newFakeRepo(), "env-google")
 	srv, tokenRequests := startRecordingGitHubMock(t)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "gh-proj",
-		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
+		EmailDelivery: testHostMail,
+		ProjectID:     "gh-proj",
+		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
 		OAuth: ProjectOAuthConfig{
 			GitHub: &ProjectOAuthGitHub{
 				ClientID:        "base-github",
@@ -115,6 +116,7 @@ func TestHostedUIOptions_HostClientStartsOnThePageHost(t *testing.T) {
 	svc := hubSharingService(t, newFakeRepo(), true)
 	svc.cfg.DefaultProjectAuthDomains = "auth.hub.test"
 	scope := &ProjectScope{
+		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: hostA,
 		OAuth: ProjectOAuthConfig{

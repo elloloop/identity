@@ -404,6 +404,7 @@ func TestCreateTenantInvitation_EmailLinkLandsOnTheConfiguredPage(t *testing.T) 
 			f := newMembershipFixtureWith(true, &config.Config{AppBaseURL: tc.appBase, TenantInvitationPageURL: tc.page})
 			f.seedAdmin(mTestProject, mTestTenant, mAdminID)
 			ctx := WithProjectScope(context.Background(), &ProjectScope{
+				EmailDelivery:     testHostMail,
 				ProjectID:         mTestProject,
 				PrimaryAuthDomain: tc.primaryAuthDomain,
 				Access:            ProjectAccessConfig{Mode: AccessModeOpen},

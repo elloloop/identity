@@ -41,7 +41,7 @@ func TestBeginOAuthLogin_PerProjectIsolation(t *testing.T) {
 
 	// Default project → env provider.
 	defRes, err := svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{ProjectID: "default"}),
+		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}),
 		"google", "https://app/cb",
 	)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestBeginOAuthLogin_PerProjectIsolation(t *testing.T) {
 
 	// A non-default project without a google config cannot use google.
 	_, err = svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{ProjectID: "proj-3"}),
+		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-3"}),
 		"google", "https://app/cb",
 	)
 	if !errors.Is(err, ErrOAuthDisabled) {
@@ -104,7 +104,8 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 	srv := startGitHubMock(t)
 
 	scope := &ProjectScope{
-		ProjectID: "gh-proj",
+		EmailDelivery: testHostMail,
+		ProjectID:     "gh-proj",
 		// Open access: this test exercises per-project GitHub OAuth, not the
 		// access gate, which under default-DENY must be opened explicitly.
 		Access: ProjectAccessConfig{Mode: AccessModeOpen},
@@ -148,7 +149,7 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 
 	// A non-default project without a github block cannot begin github login.
 	if _, err := svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{ProjectID: "no-gh"}),
+		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "no-gh"}),
 		"github", "https://app/cb",
 	); !errors.Is(err, ErrOAuthDisabled) {
 		t.Errorf("non-default project without github must be disabled, got %v", err)

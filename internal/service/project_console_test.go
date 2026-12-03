@@ -356,17 +356,20 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, config.Load(), f.mail, zap.NewNop())
 	f.svc = NewProjectConsoleService(ProjectConsoleDeps{
 		DeveloperProjectID: testConsoleProject,
-		Members:            f.members,
-		Settings:           f.settings,
-		Projects:           f.projects,
-		Scopes:             f.projects,
-		Users:              f.users,
-		Accounts:           accounts,
-		Resets:             f.resets,
-		Repo:               f.repos,
-		MailDelivers:       true,
-		Audit:              auditLog,
-		Logger:             zap.NewNop(),
+		// The developer project is the host's own, so it sends through the
+		// host's relay without saying so.
+		ServerConfig: &config.Config{DeveloperProjectID: testConsoleProject},
+		Members:      f.members,
+		Settings:     f.settings,
+		Projects:     f.projects,
+		Scopes:       f.projects,
+		Users:        f.users,
+		Accounts:     accounts,
+		Resets:       f.resets,
+		Repo:         f.repos,
+		MailDelivers: true,
+		Audit:        auditLog,
+		Logger:       zap.NewNop(),
 	})
 	f.svc.nowFunc = func() time.Time { return f.now }
 	return f

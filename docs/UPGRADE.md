@@ -79,13 +79,13 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` in `config_json`; four additive RPCs; three audit events)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
 [ADR-0027](adr/0027-project-integrations-and-secrets.md). This release moves
-the WhatsApp phone-code sender; every other integration follows the same
-mechanism.
+the WhatsApp phone-code sender and email; every other integration follows the
+same mechanism.
 
 ### What changes
 
@@ -115,6 +115,48 @@ mechanism.
 - `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`)
   decides whether project owners may choose `host_default` themselves. By
   default only the operator can assign a project to the host's sender.
+- Email has the same switch. `email_delivery.source` is `none` (the
+  default), `project` or `host_default`. With `project`, the project's own
+  SMTP server is `email_delivery.smtp`: `host`, `port` (25, 465, 587 or 2525),
+  `tls_mode` (`starttls`, the default, or `implicit` for port 465; there is no
+  unencrypted mode), `username` and `from`. Its password is the write-only
+  secret `email_delivery.smtp.password`, set the same way as the WhatsApp
+  token. The host must be a bare host name or IP address and the port one the
+  guard lists; what the host resolves to is judged when the server connects.
+  `email_delivery.disabled` still switches email off whatever the source.
+  `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
+  project owners choose `host_default` themselves.
+- **A project that has not chosen an email source sends no email**, and every
+  flow that needs one answers as it does for `email_delivery.disabled`. The
+  host's own projects are the exception, by the one rule every source setting
+  follows (`sourceForProject`): the default project (`GATEWAY_DEFAULT_PROJECT_ID`,
+  which has no stored config), the developer project (`GATEWAY_DEVELOPER_PROJECT_ID`,
+  whose accounts are the console's, so its invitations and resets) and the staff
+  project (`GATEWAY_STAFF_PROJECT_ID`) send through the host's relay where they
+  chose no source. A source they chose, or `email_delivery.disabled`, wins.
+- The connection to a project's own SMTP server goes through the outbound
+  address guard (below): the name is resolved as the connection is made and an
+  address on a private network is refused unless
+  `GATEWAY_OUTBOUND_ALLOW_CIDRS` allows it. The server's own relay is not
+  guarded. A self-hosted setup whose projects use an internal mail relay lists
+  its range there. The transport takes an `email.Dialer`, `app.Deps.SMTPDialer`
+  when set, else the guard; a transport built with none refuses every project's
+  own server (`project_delivery_refused`, `smtp_unguarded`) and never dials
+  directly.
+- **A secret is kept for the destination it was entered for.** The SMTP
+  password is bound to `email_delivery.smtp.host`, `port`, `tls_mode` and
+  `username`: it opens only while they are as they were, a write that changes
+  one while the password is stored and `source` is `project` is refused
+  (`INVALID_ARGUMENT`), and setting the password is refused until all four are
+  set, so it is entered after the server. To move to another server, clear the
+  password (or set `source` to `none`), change the settings, and set the
+  password again; setting it needs the console's second factor. A login with no
+  password yet is saved and sends nothing (`project_secret_unavailable`) until
+  the password is set. Other secrets declare `BoundTo` the same way
+  (ADR-0027); the WhatsApp token declares none.
+- Sends to a project's own SMTP server are limited to four in flight per
+  server and ten seconds each; one over its share is refused at once and
+  audited as `project_delivery_refused` (`smtp_busy`).
 - New audit events: `project_secret_set`, `project_secret_cleared` and
   `project_delivery_refused`.
 
@@ -125,7 +167,10 @@ A one-time step at boot, recorded in the new `upgrade_steps` table (migration
 `phone.whatsapp.source` to `host_default` for a project **only if** the host
 has a server-wide WhatsApp sender configured
 (`GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID` and `GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN`) and the project
-already lists `message` in `phone.channels` with no source chosen. It writes a
+already lists `message` in `phone.channels` with no source chosen. It sets
+`email_delivery.source` to `host_default` for a project **only if** the host
+has a mail relay (`GATEWAY_SMTP_*`, or a transport an embedder supplied), the
+project has not switched email off and it has not chosen a source. It writes a
 `project_config_updated` audit event for each project it changes. Projects
 created after the upgrade start at `none`. A host with no server-wide sender
 changes nothing.
@@ -179,7 +224,8 @@ loopback, private (RFC 1918, unique-local), link-local (including the
 unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
 (IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
 environment's proxy settings. Endpoints set in the server's own environment
-(`GATEWAY_OAUTH_*`, SMTP, webhooks) are the operator's and are not guarded.
+(`GATEWAY_OAUTH_*`, the server's own SMTP relay, webhooks) are the operator's
+and are not guarded.
 
 **If a project's provider is on a private network** (a self-hosted identity
 provider, a test double on loopback), its sign-in now fails, and the server's
@@ -219,8 +265,9 @@ repeats the rejected URL in its error.
 ### Go API
 
 `pkg/netguard` is new: `Policy` (`NewPolicy`, `Check`), the `Dialer` it builds
-(`DialContext`), `NewHTTPClient`, and the validators `ParseCIDRs`,
-`ParseNAT64Prefixes` and `ValidateHTTPSURL`. `config.Config` gains
+(`DialContext`, `DialSMTP`), `NewHTTPClient`, `SMTPPorts`, and the validators
+`ParseCIDRs`, `ParseNAT64Prefixes`, `ValidateHTTPSURL`, `ValidateHost` and
+`ValidatePort`. `config.Config` gains
 `OutboundAllowCIDRs`, `OutboundNAT64Prefixes` and `OutboundPolicy`.
 `playintegrity.New` refuses a service-account key whose `token_uri` is not
 Google's token endpoint, and its default HTTP client is the guarded one.

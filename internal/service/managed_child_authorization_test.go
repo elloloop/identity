@@ -22,7 +22,7 @@ func TestManagedChildAuthorization_LivePairAndProject(t *testing.T) {
 	child.DateOfBirthMs = new(dobAgeMs(8))
 	guardian := seedHuman(repo, "guardian@example.test")
 	guardian.DateOfBirthMs = new(dobAgeMs(35))
-	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectA})
 	if err := repo.UpsertGuardianEdge(ctx, &GuardianEdge{ChildUserID: child.ID, GuardianUserID: guardian.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +40,11 @@ func TestManagedChildAuthorization_LivePairAndProject(t *testing.T) {
 	}
 	auth.WithActiveProjects(nil)
 	siblingKey := f.mint(t, dirTestProjectB, CredentialKindManagedChildReader)
-	siblingCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectB})
+	siblingCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
 	if allowed, err := svc.GetManagedChildAuthorization(siblingCtx, siblingKey.RawKey, child.ID, guardian.ID); allowed || err != nil {
 		t.Fatalf("cross-project rows leaked: %v %v", allowed, err)
 	}
-	strictMarket := WithProjectScope(ctx, &ProjectScope{ProjectID: dirTestProjectA, Jurisdictions: ProjectJurisdictionsConfig{Default: "EX", Thresholds: map[string]JurisdictionThresholds{"EX": {ChildMaxAge: 12, AdultAge: 21}}}})
+	strictMarket := WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectA, Jurisdictions: ProjectJurisdictionsConfig{Default: "EX", Thresholds: map[string]JurisdictionThresholds{"EX": {ChildMaxAge: 12, AdultAge: 21}}}})
 	guardian.DateOfBirthMs = new(dobAgeMs(19))
 	if allowed, err := svc.GetManagedChildAuthorization(strictMarket, key.RawKey, child.ID, guardian.ID); allowed || err != nil {
 		t.Fatalf("ignored project adult threshold: %v %v", allowed, err)
@@ -117,7 +117,7 @@ func TestManagedChildAuthorization_CredentialFailures(t *testing.T) {
 	auth := newTestAuthService(t, f.repos.project(dirTestProjectA))
 	auth.defaultRepo = f.repos
 	svc := NewManagedChildAuthorizationService(f.store, auth)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectA})
 	valid := f.mint(t, dirTestProjectA, CredentialKindManagedChildReader)
 	wrongKind := f.mint(t, dirTestProjectA, CredentialKindDirectoryReader)
 	for _, key := range []string{"", "bad", "unknown.secret", valid.PublicID + ".wrong", wrongKind.RawKey} {
@@ -174,7 +174,7 @@ func TestManagedChildAuthorization_AuditScopeAndDecision(t *testing.T) {
 			child.DateOfBirthMs = new(dobAgeMs(8))
 			parent := seedHuman(repo, "parent@example.test")
 			parent.DateOfBirthMs = new(dobAgeMs(35))
-			ctx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: dirTestProjectA})
+			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectA})
 			key := minted.RawKey
 			if scenario != "no_edge" {
 				seedGuardianEdge(ctx, t, repo, parent.ID, child.ID)
@@ -187,7 +187,7 @@ func TestManagedChildAuthorization_AuditScopeAndDecision(t *testing.T) {
 					t.Fatal(err)
 				}
 			case credentialRefusedOtherProject:
-				ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: dirTestProjectB})
+				ctx = WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
 			}
 			allowed, err := svc.GetManagedChildAuthorization(ctx, key, child.ID, parent.ID)
 			refusal := scenario != "allowed" && scenario != "no_edge"

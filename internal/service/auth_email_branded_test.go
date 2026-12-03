@@ -24,13 +24,13 @@ func TestAppBaseURL_BrandedFromProjectScope(t *testing.T) {
 
 	// Scope with a primary auth-domain → branded https host.
 	branded := WithProjectScope(context.Background(),
-		&ProjectScope{ProjectID: "p", PrimaryAuthDomain: "auth.acme.com"})
+		&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", PrimaryAuthDomain: "auth.acme.com"})
 	if got := appBaseURL(branded, cfg); got != "https://auth.acme.com" {
 		t.Errorf("branded: got %q, want https://auth.acme.com", got)
 	}
 
 	// Scope without a primary auth-domain → fallback.
-	noDomain := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "p"})
+	noDomain := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p"})
 	if got := appBaseURL(noDomain, cfg); got != "https://fallback.example" {
 		t.Errorf("scope without domain: got %q, want https://fallback.example", got)
 	}
@@ -50,7 +50,8 @@ func TestAppBaseURL_BrandedFromProjectScope(t *testing.T) {
 // without it, to the branded domain.
 func TestRequestPasswordReset_EmailLinkBaseBeatsBrandedDomain(t *testing.T) {
 	branded := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "hub", PrimaryAuthDomain: "auth.acme.example",
+		EmailDelivery: testHostMail,
+		ProjectID:     "hub", PrimaryAuthDomain: "auth.acme.example",
 		Access: ProjectAccessConfig{Mode: AccessModeOpen},
 	})
 	for _, tc := range []struct {
@@ -84,9 +85,10 @@ func TestRequestPasswordReset_EmailLinkBaseBeatsBrandedDomain(t *testing.T) {
 // the same request without a product carries the project's.
 func TestEmails_BrandedByNamedProduct(t *testing.T) {
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "hub",
-		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
-		Branding:  ProjectBrandingConfig{ProductName: "Acme", EmailFromName: "Acme"},
+		EmailDelivery: testHostMail,
+		ProjectID:     "hub",
+		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
+		Branding:      ProjectBrandingConfig{ProductName: "Acme", EmailFromName: "Acme"},
 		Products: ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{
 			ProductName: "Acme Kids", EmailFrom: "no-reply@kids.acme.example", EmailFromName: "Acme Kids",
 		}}},
@@ -125,7 +127,8 @@ func TestEmails_BrandedByNamedProduct(t *testing.T) {
 // the From address follows the same branding.
 func TestEmails_LinkOnTheProjectsOwnBase(t *testing.T) {
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "acme", PrimaryAuthDomain: "auth.acme.example",
+		EmailDelivery: testHostMail,
+		ProjectID:     "acme", PrimaryAuthDomain: "auth.acme.example",
 		Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		Branding: ProjectBrandingConfig{
 			EmailFrom: "no-reply@acme.example", EmailLinkBaseURL: "https://signin.acme.example/",

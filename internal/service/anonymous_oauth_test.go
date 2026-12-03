@@ -655,9 +655,10 @@ func TestUpgradeAnonymousUser_AutoFormsTenant(t *testing.T) {
 	// Anonymous enabled on an open project, so both the sign-in and the
 	// upgrade are admitted.
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "proj-1",
-		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
-		Anonymous: ProjectAnonymousConfig{Enabled: true},
+		EmailDelivery: testHostMail,
+		ProjectID:     "proj-1",
+		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
+		Anonymous:     ProjectAnonymousConfig{Enabled: true},
 	})
 
 	res, err := svc.SignInAnonymously(ctx, "1.2.3.4", "ua")

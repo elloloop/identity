@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,16 +69,13 @@ func newWhatsAppFixture(t *testing.T, whatsApp ProjectPhoneWhatsAppConfig) *what
 
 // inProject is the request of projectID with the phone policy phone.
 func inProject(projectID string, phone ProjectPhoneConfig) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: projectID, Phone: phone})
+	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: projectID, Phone: phone})
 }
 
 // ownSender is a project's own sender, its token sealed for projectID.
 func ownSender(t *testing.T, vault *ProjectSecretVault, projectID, numberID, token string) ProjectPhoneWhatsAppConfig {
 	t.Helper()
-	def, err := projectSecretDef(ProjectSecretWhatsAppAccessToken)
-	require.NoError(t, err)
-	sealed, err := vault.seal(projectID, def, token, time.Unix(secretsTestSetAtSec, 0))
-	require.NoError(t, err)
+	sealed := sealForTest(t, vault, projectID, ProjectSecretWhatsAppAccessToken, token, ProjectPhoneConfig{})
 	return ProjectPhoneWhatsAppConfig{Source: IntegrationSourceProject, PhoneNumberID: numberID, AccessTokenEnc: sealed}
 }
 

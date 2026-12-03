@@ -83,6 +83,34 @@ whole-section writes.
   The sealed payload carries the project id, the secret's name, the value and
   the time it was set, so a ciphertext copied to another project or another
   setting does not open, and the set-at time cannot be forged.
+- **A secret is bound to where it is sent.** A secret that authenticates to a
+  destination the project names beside it (an SMTP host and login, a webhook
+  URL, an endpoint) declares that destination as `BoundTo`, a list of config
+  paths, each with the default its unset value means. The rule has three
+  parts, and a new integration only declares the paths:
+  1. *Sealed.* The sealed payload carries a digest of the canonical values of
+     those paths when the secret was entered. `ProjectSecretVault.Open` takes
+     the project's current section, recomputes the digest, and answers
+     `ErrProjectSecretUnavailable` on any difference, so a destination changed
+     by any route, a write that slipped past the next check or an edit of the
+     stored config, never receives the old secret. A value, a default written
+     out, an absent and a zero value are the same destination.
+  2. *Entered after the destination.* Setting the secret is refused while a
+     bound setting is unset, so it is never sealed for a destination that has
+     not been named yet and would go to whoever names it next. Clearing needs
+     none.
+  3. *Refused when written.* A config write, through `UpdateProjectSettings`
+     or `UpsertProjectConfig`, that changes a bound setting while the secret
+     is stored and the integration uses it (`usedBy`) is refused with
+     `INVALID_ARGUMENT`. The owner clears the secret, or switches the
+     integration off, moves the destination, and enters the secret again,
+     which needs the second factor. A write carries no secret of its own, so
+     moving a destination and clearing the secret are two steps, and the
+     second is audited.
+  This closes the way a member with no second factor could repoint a stored
+  secret at a server they control and receive it on the next send. The WhatsApp
+  token declares none: it goes to one fixed host, and the number it sends from
+  is not where it authenticates to.
 - A read shows only whether the secret is set and when it was last set
   (`AdminListProjectSecrets`, `ListProjectSecrets`). No RPC, log line or
   audit event carries the value or the ciphertext.
@@ -153,6 +181,23 @@ settings before it, and reaches every project created before that boot.
   server-wide.
 - Rotating `GATEWAY_PROJECT_SECRETS_KEY` makes every sealed secret unreadable.
   Sends that need one refuse, audited, until the owner sets it again.
-- Per-project outbound hosts (an SMTP server a project names) must dial
-  through the shared outbound address guard; that wiring is a separate
-  change.
+- Email is the second integration. A project's own SMTP server is stored in
+  `email_delivery.smtp`, its password is the write-only secret
+  `email_delivery.smtp.password`, and every message goes out through one
+  transport that resolves the project's source at the last handoff, so no
+  flow can skip it. There is no unencrypted mode, and the ports are limited
+  to 25, 465, 587 and 2525. The host's own projects (default, developer, staff) take the
+  host's relay where they chose no source, by the one rule every source
+  setting follows (`sourceForProject`); a source they chose wins.
+- A host a project names is untrusted. The connection to it goes through
+  `email.Dialer`, which the app fills with the shared outbound address guard
+  (`pkg/netguard`, `DialSMTP`): it resolves the name as it connects and
+  refuses a private address unless the operator allowed the range. The config
+  check holds the host and port to the shapes the guard dials and never
+  resolves a name, since only the dial sees the address that answers. A
+  transport built with no dialer refuses a project's own server at send time
+  and never dials directly. Every send to a project's own server also runs
+  within that server's own share of in-flight sends (four) and its own ten
+  second deadline, and one with its share taken is refused at once, so a
+  server that stalls cannot take the shared pool of background send slots from
+  other projects.

@@ -648,6 +648,15 @@
     "anchor": "email-and-branding"
   },
   {
+    "name": "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins choose the host's mail relay for their project in the console (email_delivery.source \"host_default\").",
+    "category": "Email \u0026 branding",
+    "anchor": "email-and-branding"
+  },
+  {
     "name": "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
     "type": "integer",
     "default": "60",

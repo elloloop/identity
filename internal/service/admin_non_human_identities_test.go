@@ -169,7 +169,7 @@ func TestAdminNonHumanIdentities_EffectiveRoleIsTheNamedProjects(t *testing.T) {
 				f.target.users[f.identity.ID].Role = RoleAdmin
 				f.target.mu.Unlock()
 				f.projects.byID[testUsersProject].NonHumanIdentities = tc.named
-				requestCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject, NonHumanIdentities: tc.others})
+				requestCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testOtherProject, NonHumanIdentities: tc.others})
 
 				got, err := describe(f, requestCtx)
 
@@ -186,7 +186,7 @@ func TestAdminNonHumanIdentities_EffectiveRoleIsTheNamedProjects(t *testing.T) {
 func TestAdminNonHumanIdentities_SetRoleReportsTheNamedProjectsEffectiveRole(t *testing.T) {
 	f := newOperatorIdentityFixture(t)
 	f.projects.byID[testUsersProject].NonHumanIdentities = ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}
-	requestCtx := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject})
+	requestCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testOtherProject})
 
 	got, err := f.admin.AdminSetNonHumanIdentityRole(requestCtx, f.call(), f.identity.ID, RoleAdmin)
 

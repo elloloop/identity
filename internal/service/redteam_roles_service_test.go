@@ -44,6 +44,7 @@ func TestRedTeamRoles_DomainServiceMakesANonHumanTenantAdminAnOwner(t *testing.T
 	repo.users[bot] = &User{ID: bot, Kind: UserKindNonHuman, OwnerUserID: "user-owner", Role: RoleMember, Status: StatusActive}
 	svc := NewDomainService(domains, tenants, members, resolver, &config.Config{}, nil).WithAccounts(repo)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery:      testHostMail,
 		ProjectID:          testProject,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
 	})

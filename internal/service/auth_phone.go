@@ -124,7 +124,7 @@ func (s *AuthService) messageSender(ctx context.Context, cfg ProjectPhoneConfig)
 		}
 		return s.templateSender, nil
 	case IntegrationSourceProject:
-		token, err := s.secretVault.Open(s.projectID(ctx), ProjectSecretWhatsAppAccessToken, cfg.WhatsApp.AccessTokenEnc)
+		token, err := s.secretVault.Open(s.projectID(ctx), ProjectSecretWhatsAppAccessToken, cfg.WhatsApp.AccessTokenEnc, cfg)
 		if err != nil {
 			s.auditDeliveryRefused(ctx, messageIntegration, messageRefusedProjectSecretNotSet)
 			return nil, err

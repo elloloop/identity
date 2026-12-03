@@ -40,6 +40,7 @@ func (recoverySignInProject) ResolveByHostname(context.Context, string) (*servic
 	return &service.ResolvedProject{
 		ID:             "project-recovery",
 		StorageScopeID: "tenant",
+		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	}, nil
@@ -147,6 +148,7 @@ func TestGRPCBridge_ARemovedRecoveryEmailsSessionMakesNoSecurityChange(t *testin
 		"x-authenticated-recovery-email-id", claims.RecoveryEmailID,
 	)), &service.ProjectScope{
 		ProjectID: "project-recovery", StorageScopeID: "tenant",
+		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 	})
