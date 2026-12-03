@@ -99,7 +99,12 @@ requirement: `idv.required_source` chooses between the project's own
 `idv.required` (`project`), the host's `GATEWAY_IDV_REQUIRED`
 (`host_default`) and no requirement (`none`), and
 `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` decides whether owners may choose
-`host_default`. A policy, unlike an integration, has a value of its own, so
+`host_default`. A change to a project's `idv` settings does not revoke its
+delegated non-human identity grants wholesale: every use of a grant checks
+its owner against the requirement and revokes the grant of an owner who no
+longer passes, so a delegated access token already issued stays valid until
+its lifetime (`GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS`) ends.
+A policy, unlike an integration, has a value of its own, so
 an empty source reads it: `project`, which with `idv.required` unset requires
 nothing. Either way a project shares nothing with the host unless its source
 says `host_default`.

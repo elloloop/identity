@@ -246,13 +246,14 @@ func TestRefuseUnpermittedHostDefaults_ComparesTheResolvedSource(t *testing.T) {
 	allowed := &config.Config{DefaultProjectID: hostProject, IDVOwnersMayChooseHostDefault: true}
 
 	for _, hosts := range []string{hostProject, hostDeveloperProject, hostStaffProject} {
-		require.ErrorIs(t, refuseUnpermittedHostDefaults(hosts, chose, unset, denied), ErrPermissionDenied, "clearing to the host's default in %s", hosts)
+		require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hosts}, chose, unset, denied), ErrPermissionDenied, "clearing to the host's default in %s", hosts)
 	}
-	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, chose, unset, allowed))
-	require.NoError(t, refuseUnpermittedHostDefaults(idvPolicyProject, chose, unset, denied), "elsewhere unset is the project's own value")
-	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, unset, unset, denied), "already on the host's default")
-	require.NoError(t, refuseUnpermittedHostDefaults(hostProject, chose, own, denied), "its own requirement is not the host's")
-	require.ErrorIs(t, refuseUnpermittedHostDefaults(hostProject, own, unset, denied), ErrPermissionDenied, "dropping its own requirement for the host's")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, chose, unset, allowed))
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: idvPolicyProject}, chose, unset, denied), "elsewhere unset is the project's own value")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, unset, unset, denied), "already on the host's default")
+	require.NoError(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, chose, own, denied), "its own requirement is not the host's")
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(nil, chose, own, allowed), ErrPermissionDenied, "no resolved project permits nothing")
+	require.ErrorIs(t, refuseUnpermittedHostDefaults(&MemberProject{ID: hostProject}, own, unset, denied), ErrPermissionDenied, "dropping its own requirement for the host's")
 }
 
 func TestAdoptHostDefaults_IDVRequirement(t *testing.T) {

@@ -65,8 +65,10 @@ func (s *ControlPlaneAdminService) AdminListProjectSecrets(ctx context.Context, 
 // session that proved a second factor, as enrolling a non-human identity's key
 // does: a secret is a credential, and one planted by a stolen session would
 // outlive it. It returns the request scoped to the project, recording the
-// console account as the actor, and the caller with the console's settings.
-func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall, change bool) (context.Context, consoleCaller, error) {
+// console account as the actor, the caller with the console's settings, and
+// the project's canonical id, which every later step uses in place of the id
+// as the caller sent it.
+func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall, change bool) (context.Context, consoleCaller, string, error) {
 	var (
 		caller consoleCaller
 		err    error
@@ -77,18 +79,18 @@ func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call Conso
 		caller, err = s.requireConsoleAccount(ctx, call.CallerID)
 	}
 	if err != nil {
-		return nil, consoleCaller{}, err
+		return nil, consoleCaller{}, "", err
 	}
-	projectCtx, _, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
+	projectCtx, admitted, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
 	if err != nil {
-		return nil, consoleCaller{}, err
+		return nil, consoleCaller{}, "", err
 	}
 	if change {
 		if err := s.requireSecretSession(ctx, call, caller); err != nil {
-			return nil, consoleCaller{}, err
+			return nil, consoleCaller{}, "", err
 		}
 	}
-	return audit.ContextWithActor(projectCtx, call.CallerID), caller, nil
+	return audit.ContextWithActor(projectCtx, call.CallerID), caller, admitted.project.ID, nil
 }
 
 // requireSecretSession holds a change to a project's secrets to a recent
@@ -119,7 +121,7 @@ func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call Conso
 	if s.secrets == nil || s.nonHumanIdentities == nil {
 		return ProjectSecretStatus{}, ErrUnimplemented
 	}
-	ctx, caller, err := s.admitProjectCall(ctx, call, true)
+	ctx, caller, projectID, err := s.admitProjectCall(ctx, call, true)
 	if err != nil {
 		return ProjectSecretStatus{}, err
 	}
@@ -133,7 +135,7 @@ func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call Conso
 		return ProjectSecretStatus{}, fmt.Errorf("%w: %q is a section a project's owners cannot change, so neither can they set %q",
 			ErrPermissionDenied, def.Section(), def.Name)
 	}
-	return s.secrets.Set(ctx, call.ProjectID, name, value)
+	return s.secrets.Set(ctx, projectID, name, value)
 }
 
 // ListProjectSecrets reports whether the call's project has set each secret
@@ -142,17 +144,17 @@ func (s *ProjectConsoleService) ListProjectSecrets(ctx context.Context, call Con
 	if s.secrets == nil {
 		return nil, ErrUnimplemented
 	}
-	ctx, _, err := s.admitProjectCall(ctx, call, false)
+	ctx, _, projectID, err := s.admitProjectCall(ctx, call, false)
 	if err != nil {
 		return nil, err
 	}
-	return s.secrets.List(ctx, call.ProjectID)
+	return s.secrets.List(ctx, projectID)
 }
 
 // refuseUnpermittedHostDefaults refuses a member's write that moves an
-// integration of project projectID to the host's default where the host has
-// not let owners choose it (refuseUnpermittedHostDefaults).
-func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(projectID, current, next string) error {
+// integration of project, as requireMember resolved it, to the host's default
+// where the host has not let owners choose it (refuseUnpermittedHostDefaults).
+func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(project *MemberProject, current, next string) error {
 	before, err := parseStoredConfig(current)
 	if err != nil {
 		return err
@@ -161,5 +163,5 @@ func (s *ProjectConsoleService) refuseUnpermittedHostDefaults(projectID, current
 	if err != nil {
 		return err
 	}
-	return refuseUnpermittedHostDefaults(projectID, before, after, s.serverConfig)
+	return refuseUnpermittedHostDefaults(project, before, after, s.serverConfig)
 }

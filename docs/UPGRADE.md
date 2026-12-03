@@ -36,7 +36,11 @@ requirement never reaches another project's users.
 - A change to a project's `idv` section no longer revokes every delegated
   non-human identity grant of the project (migration `0089`, SQLite `0043`).
   Each use of a grant checks its owner against the project's requirement and
-  revokes the grant when the owner no longer passes it.
+  revokes the grant when the owner no longer passes it. A delegated access
+  token already issued is not recalled: after a project newly requires
+  identity verification, it stays valid until it expires, at most
+  `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS` after it was
+  issued, and the next refresh or exchange is refused.
 
 ### What happens to existing projects
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elloloop/identity/internal/config"
@@ -90,13 +91,20 @@ func TestProjectConsole_ClearingTheDefaultProjectsSourceIsChoosingTheHostDefault
 		f.settings.version[projectID] = 2
 	}
 	update := func(projectID string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[projectID], "", "")
+		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[strings.TrimSpace(projectID)], "", "")
 		return err
 	}
 
 	f.svc.serverConfig = &config.Config{DefaultProjectID: defaultProject}
 	if err := update(defaultProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("clearing the default project's source unlet: err = %v, want ErrPermissionDenied", err)
+	}
+	// The id as the caller sent it reaches the membership lookup trimmed,
+	// so a padded one must not slip past the host's own projects either.
+	for _, padded := range []string{" " + defaultProject, defaultProject + " ", "\t" + defaultProject + "\n"} {
+		if err := update(padded); !errors.Is(err, ErrPermissionDenied) {
+			t.Fatalf("clearing the default project's source as %q: err = %v, want ErrPermissionDenied", padded, err)
+		}
 	}
 	if got := f.settings.config[defaultProject]; !reflect.DeepEqual(decodeForTest(t, got), decodeForTest(t, chose)) {
 		t.Fatalf("stored config = %s, want %s", got, chose)

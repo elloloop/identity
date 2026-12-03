@@ -133,14 +133,22 @@ func (s integrationSourceSetting) resolvedSource(c ProjectConfig, cfg *config.Co
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to
 // host_default for an integration whose host has not let owners choose it. A
 // project already on the host default keeps it through unrelated edits. It
-// compares the sources project projectID resolves to (sourceForProject), so in
-// a project of the host's own, where an unset source is the host's default,
+// compares the sources the project resolves to (sourceForProject), so in a
+// project of the host's own, where an unset source is the host's default,
 // clearing a source the project chose is moving it to host_default too.
-// cfg is the server's configuration; nil permits nothing.
-func refuseUnpermittedHostDefaults(projectID string, current, next ProjectConfig, cfg *config.Config) error {
+// project is the member's project as its membership was resolved
+// (requireMember), so its id is the canonical one: an id as the caller sent
+// it, padded or otherwise spelled differently, would miss the host's own
+// projects and let their owners clear their way to the host default. A nil
+// project permits nothing. cfg is the server's configuration; nil permits
+// nothing.
+func refuseUnpermittedHostDefaults(project *MemberProject, current, next ProjectConfig, cfg *config.Config) error {
+	if project == nil {
+		return fmt.Errorf("%w: no resolved project", ErrPermissionDenied)
+	}
 	for _, setting := range integrationSourceSettings {
-		if setting.resolvedSource(next, cfg, projectID) != IntegrationSourceHostDefault ||
-			setting.resolvedSource(current, cfg, projectID) == IntegrationSourceHostDefault {
+		if setting.resolvedSource(next, cfg, project.ID) != IntegrationSourceHostDefault ||
+			setting.resolvedSource(current, cfg, project.ID) == IntegrationSourceHostDefault {
 			continue
 		}
 		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {
