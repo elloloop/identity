@@ -298,6 +298,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
 	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
+	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -634,6 +635,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
+		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
 
 		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
 		"non_human_identities.max_per_owner":                     strconv.Itoa(ProjectNonHumanIdentitiesConfig{}.maxPerOwner()),

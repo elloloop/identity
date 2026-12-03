@@ -795,8 +795,17 @@
     "name": "GATEWAY_IDV_PROVIDER",
     "type": "string",
     "default": "",
+    "required": true,
+    "description": "selects the host's IDV backend — \"azure\", \"stub\", or \"\" (none).",
+    "category": "Identity verification",
+    "anchor": "identity-verification"
+  },
+  {
+    "name": "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
     "required": false,
-    "description": "selects the IDV backend — \"azure\", \"stub\", or \"\" (disabled; the IDV RPCs return CodeUnimplemented).",
+    "description": "lets a project's owners and admins, where they may edit its idv settings, choose the host's provider for their project (idv.source \"host_default\"), whose calls the host pays for.",
     "category": "Identity verification",
     "anchor": "identity-verification"
   },

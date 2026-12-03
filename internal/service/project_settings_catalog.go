@@ -473,6 +473,18 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
 		},
+		"idv.source": {
+			description:   "Whose provider verifies the project's people. project: the project's own (idv.provider, its endpoint and key, all required). host_default: the server's GATEWAY_IDV_PROVIDER, which the server pays for; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvProviderOwnersMayChooseHostDefault + ". none: identity verification is refused, and idv.required cannot be set. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project uses the server's provider unless this says host_default. Changing it expires the verifications pending at the provider left.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"idv.provider": {
+			description:   "The project's own provider, read with idv.source project, which needs it. azure: Azure AI Face liveness, with idv.azure.endpoint and the key " + ProjectSecretIDVAzureKey + ".",
+			allowedValues: idvProjectProviders,
+		},
+		"idv.azure.endpoint": {
+			description: "The endpoint of the project's own Azure AI Face resource: the https origin of an Azure AI services resource, such as https://NAME" + idvAzureEndpointSuffix + ", with no path, port or query, at most 512 bytes. People's selfies are sent here, so only Azure's hosts are taken, and every connection goes through the server's outbound address guard.",
+		},
 		"cors.allowed_origins": {
 			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
 			format:      SettingFormatOrigin,

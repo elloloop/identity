@@ -817,8 +817,10 @@ type Config struct {
 	// Identity verification (document + selfie); the provider selects the
 	// implementation in pkg/idv.
 
-	// IDVProvider selects the IDV backend — "azure", "stub", or "" (disabled;
-	// the IDV RPCs return CodeUnimplemented).
+	// IDVProvider selects the host's IDV backend — "azure", "stub", or ""
+	// (none). It is the host default: it serves the default project, and a
+	// project whose idv.source is host_default; every other project uses
+	// its own provider (idv.source project) or none.
 	IDVProvider string
 	// IDVAzureEndpoint is the Azure Cognitive Services Face endpoint URL for
 	// the azure provider (e.g. https://NAME.cognitiveservices.azure.com).
@@ -840,6 +842,12 @@ type Config struct {
 	// project (idv.required_source "host_default"). False, the default,
 	// leaves that choice to the operator.
 	IDVOwnersMayChooseHostDefault bool
+	// IDVProviderOwnersMayChooseHostDefault lets a project's owners and
+	// admins, where they may edit its idv settings, choose the host's
+	// provider for their project (idv.source "host_default"), whose calls
+	// the host pays for. False, the default, leaves that choice to the
+	// operator.
+	IDVProviderOwnersMayChooseHostDefault bool
 
 	// Web-assurance (captcha) verification, the browser arm of the client-
 	// assurance layer. When assurance is disabled the per-endpoint enforce
@@ -2064,7 +2072,8 @@ func loadFromEnv() *Config {
 		IDVAzureSessionTTLSec: envInt("GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS", 600),
 		IDVRequired:           envBool("GATEWAY_IDV_REQUIRED", false),
 
-		IDVOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		IDVOwnersMayChooseHostDefault:         envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		IDVProviderOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		AssuranceWebProvider:             envStr("GATEWAY_ASSURANCE_WEB_PROVIDER", ""),
 		AssuranceTurnstileSecret:         envStr("GATEWAY_ASSURANCE_TURNSTILE_SECRET", ""),

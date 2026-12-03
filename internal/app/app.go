@@ -997,11 +997,9 @@ func New(deps Deps) (*Built, error) {
 		WithHostBounds(service.NewHostBounds(deps.Config)).
 		WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps))
 
-	var idvSvc *service.IdentityVerificationService
-	if deps.IDVProvider != nil {
-		idvSvc = service.NewIdentityVerificationService(
-			repo, observability.WrapIDVProvider(deps.IDVProvider), deps.Config.DefaultProjectID, logger,
-		).WithMinorDataMinimizer(minorData)
+	idvSvc, err := buildIdentityVerification(deps, repo, minorData, logger)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := wireAssurance(deps, authSvc, logger); err != nil {
