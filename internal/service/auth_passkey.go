@@ -552,61 +552,87 @@ func (s *AuthService) withdrawPasskeyIfAddressProven(ctx context.Context, userID
 }
 
 // passkeysFor returns the WebAuthn relying-party instance for the request in
-// ctx. The first that applies decides:
+// ctx. Every project belongs to a different party, so which relying party its
+// passkeys are registered under is the project's own to say:
 //
-//  1. the GATEWAY_PASSKEY_RELYING_PARTIES entry for the request's host, since
-//     one project may serve several products, each on its own domain;
-//  2. the passkey block of the resolved project's config_json, which inherits
-//     a field it leaves out from the global GATEWAY_PASSKEY_* values;
-//  3. the global s.passkeys.
-//
-// An operator who sets GATEWAY_PASSKEY_RELYING_PARTIES has said the global RP-ID
-// is some other host's, so 3 no longer applies and a block must name its own
-// rp_id and origin (rp_name, a display name, is still inherited). Anything else
-// gets ErrPasskeysUnavailable: an unconfigured host never receives another
-// product's RP-ID.
-//
-// With neither setting in play s.passkeys is returned unchanged.
+//  1. a project that chose the host default (passkey.source host_default), and
+//     a request that resolved to no project, use the host's: the
+//     GATEWAY_PASSKEY_RELYING_PARTIES entry for the request's host, since one
+//     server may serve several products each on its own domain, else
+//     GATEWAY_PASSKEY_* when GATEWAY_PASSKEY_RELYING_PARTIES is unset. A host
+//     with no entry gets ErrPasskeysUnavailable: it never receives another
+//     product's RP-ID. The project's rp_name, a display name, still applies.
+//  2. a project with passkey.source none has no passkeys, whatever else its
+//     passkey block holds.
+//  3. any other project uses its own passkey block, whose rp_id must be a
+//     registrable parent of one of its verified auth domains and no
+//     relying party the host or another project stands on
+//     (checkOwnRelyingParty, ProjectScope.PasskeyRPIDShared), or has no
+//     passkeys at all. It never inherits a value from the host or another
+//     project.
 func (s *AuthService) passkeysFor(ctx context.Context) (*passkeys.WebAuthnService, error) {
-	perHost := s.cfg.PasskeyRelyingPartiesConfigured()
-	if perHost {
-		if party, ok := s.cfg.PasskeyRelyingPartyForHost(RequestHostFromContext(ctx)); ok {
-			return s.relyingParty(passkeys.Config{
-				RPID:              party.RPID,
-				RPName:            coalesce(party.RPName, s.cfg.PasskeyRPName),
-				Origin:            party.Origins[0],
-				AdditionalOrigins: party.Origins[1:],
-			})
-		}
-	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope != nil && scope.Passkey != (ProjectPasskeyConfig{}) {
-		block := scope.Passkey
-		if !perHost || (block.RPID != "" && block.Origin != "") {
-			built, err := s.relyingParty(passkeys.Config{
-				RPID:   coalesce(block.RPID, s.cfg.PasskeyRPID),
-				RPName: coalesce(block.RPName, s.cfg.PasskeyRPName),
-				Origin: coalesce(block.Origin, s.cfg.PasskeyOrigin),
-			})
-			if err == nil {
-				return built, nil
-			}
-			// A block can pass the write path's checks and still not build: an
-			// rp_id alone, with no global origin to inherit.
-			s.logger.Warn("passkey_rp_override_invalid",
-				zap.String("project_id", scope.ProjectID), zap.Error(err))
-		}
+	if scope == nil || scope.Passkey.usesHostRelyingParty() {
+		return s.hostPasskeys(ctx, scope)
 	}
-	if perHost {
-		s.logPasskeysUnavailable(ctx, scope)
+	block := scope.Passkey
+	if block.hasNoPasskeys() {
+		s.logPasskeysUnavailable(ctx, scope, errors.New("passkey.source is none"))
 		return nil, ErrPasskeysUnavailable
 	}
-	return s.passkeys, nil
+	if err := block.checkOwnRelyingParty(scope.AuthDomains, s.cfg.PasskeyHostRPIDs()); err != nil {
+		s.logPasskeysUnavailable(ctx, scope, err)
+		return nil, ErrPasskeysUnavailable
+	}
+	if scope.PasskeyRPIDShared {
+		s.logPasskeysUnavailable(ctx, scope, errPasskeyRPIDSharedWithProject)
+		return nil, ErrPasskeysUnavailable
+	}
+	built, err := s.relyingParty(passkeys.Config{
+		RPID:   block.RPID,
+		RPName: coalesce(block.RPName, block.RPID),
+		Origin: block.Origin,
+	})
+	if err != nil {
+		s.logPasskeysUnavailable(ctx, scope, err)
+		return nil, ErrPasskeysUnavailable
+	}
+	return built, nil
 }
 
-// logPasskeysUnavailable tells the operator which host lost passkeys, since only
-// the client sees the refusal. The host is client-supplied, so it is bounded.
-func (s *AuthService) logPasskeysUnavailable(ctx context.Context, scope *ProjectScope) {
+// hostPasskeys is the host's relying party for a request, with the project's
+// display name when it set one.
+func (s *AuthService) hostPasskeys(ctx context.Context, scope *ProjectScope) (*passkeys.WebAuthnService, error) {
+	rpName := s.cfg.PasskeyRPName
+	if scope != nil && scope.Passkey.RPName != "" {
+		rpName = scope.Passkey.RPName
+	}
+	if s.cfg.PasskeyRelyingPartiesConfigured() {
+		party, ok := s.cfg.PasskeyRelyingPartyForHost(RequestHostFromContext(ctx))
+		if !ok {
+			s.logPasskeysUnavailable(ctx, scope, errors.New("the host has no relying party for this request's host"))
+			return nil, ErrPasskeysUnavailable
+		}
+		return s.relyingParty(passkeys.Config{
+			RPID:              party.RPID,
+			RPName:            coalesce(party.RPName, rpName),
+			Origin:            party.Origins[0],
+			AdditionalOrigins: party.Origins[1:],
+		})
+	}
+	if rpName == s.cfg.PasskeyRPName {
+		return s.passkeys, nil
+	}
+	return s.relyingParty(passkeys.Config{RPID: s.cfg.PasskeyRPID, RPName: rpName, Origin: s.cfg.PasskeyOrigin})
+}
+
+// logPasskeysUnavailable records why a request's project has no passkeys,
+// since only the client sees the refusal. A project that never set a relying
+// party is in a normal state, and any caller can repeat the call, so that one
+// is logged at debug; a block or table entry the operator or owner wrote and
+// that does not hold is a fault worth a warning. The host is client-supplied,
+// so it is bounded.
+func (s *AuthService) logPasskeysUnavailable(ctx context.Context, scope *ProjectScope, reason error) {
 	projectID := ""
 	if scope != nil {
 		projectID = scope.ProjectID
@@ -615,10 +641,17 @@ func (s *AuthService) logPasskeysUnavailable(ctx context.Context, scope *Project
 	if len(host) > origin.MaxDNSNameLen {
 		host = host[:origin.MaxDNSNameLen]
 	}
-	s.logger.Warn("passkey_relying_party_unavailable",
-		zap.String("host", host),
-		zap.String("project_id", projectID),
-		zap.String("hint", "add the host to GATEWAY_PASSKEY_RELYING_PARTIES, or give its project a passkey block with rp_id and origin"))
+	level := zap.WarnLevel
+	if scope != nil && !scope.Passkey.usesHostRelyingParty() && (scope.Passkey.hasNoPasskeys() || !scope.Passkey.hasOwnRelyingParty()) {
+		level = zap.DebugLevel
+	}
+	if entry := s.logger.Check(level, "passkey_relying_party_unavailable"); entry != nil {
+		entry.Write(
+			zap.String("host", host),
+			zap.String("project_id", projectID),
+			zap.Error(reason),
+			zap.String("hint", "give the project a passkey block with an rp_id on one of its verified auth domains and an origin, or set passkey.source to host_default and add its host to GATEWAY_PASSKEY_RELYING_PARTIES"))
+	}
 }
 
 // relyingParty returns the memoised WebAuthn instance for cfg.

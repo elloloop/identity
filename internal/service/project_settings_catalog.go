@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/pkg/email"
 )
 
 // SettingKind is the JSON type of a project setting's value.
@@ -375,20 +376,24 @@ type projectSettingKeyMeta struct {
 	allowedValues []string
 }
 
+// sourceTail ends the description of a source setting for a value the server
+// configures.
+const sourceTail = " A project never uses the server's value unless this says host_default."
+
 // projectSectionDescriptions says what each top-level key of config_json
 // governs.
 //
 // #nosec G101 -- config section names ("passkey" among them) and prose about
 // them, not credentials.
 var projectSectionDescriptions = map[string]string{
-	"guardian":             "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
-	"age_gate":             "Whether accounts must give a date of birth.",
+	"guardian":             "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
+	"age_gate":             "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
 	"email_delivery":       "Whether the project sends email at all.",
 	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
-	"cors":                 "The browser origins that may call the project's API.",
+	"cors":                 "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
 	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
 	"branding":             "How the project's emails are branded and where their links lead.",
-	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
+	"passkey":              "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
@@ -431,14 +436,25 @@ var projectSettingKeyMetadata = map[string]projectSettingKeyMeta{
 // projectSettingMetadata describes every leaf of ProjectConfig, by its path.
 func projectSettingMetadata() map[string]projectSettingMeta {
 	meta := map[string]projectSettingMeta{
+		"guardian.source": {
+			description:   "Whether the project takes the server's GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD, which lets a guardian who has no password act on a child account without proof. host_default takes it: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: a guardian with no password must prove a passkey." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"guardian.require_step_up": {
-			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the server lets such guardians through (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).",
+			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the project has taken the server's rule that lets such guardians through.",
 		},
 		"guardian.require_adult_profile": {
 			description: "Lets only an active human whose date of birth shows an adult act as a guardian.",
 		},
+		"age_gate.source": {
+			description:   "Whether the project also takes the server's GATEWAY_AGEGATE_REQUIRE_DOB and GATEWAY_MINOR_DATA_MINIMIZATION. host_default takes them: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: only the two settings below apply." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"age_gate.require_dob": {
-			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
+			description: "Makes every account give a date of birth before it gets a session. It needs the server's age gate on (GATEWAY_AGEGATE_ENABLED).",
+		},
+		"age_gate.minor_data_minimization": {
+			description: "Stops the project collecting optional personal data, such as a phone number, recovery email or avatar, from accounts the age gate classifies as children. It needs the server's age gate on (GATEWAY_AGEGATE_ENABLED).",
 		},
 		"email_delivery.disabled": {
 			description: "Stops the project sending any email, whatever its source. Every flow that would send one is refused.",
@@ -486,6 +502,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		"idv.azure.endpoint": {
 			description: "The endpoint of the project's own Azure AI Face resource: the https origin of an Azure AI services resource, such as https://NAME" + idvAzureEndpointSuffix + ", with no path, port or query, at most 512 bytes. People's selfies are sent here, so only Azure's hosts are taken, and every connection goes through the server's outbound address guard.",
 		},
+		"cors.source": {
+			description:   "Whether the server's GATEWAY_ALLOWED_ORIGINS may call the project's API as well. host_default allows them: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: only allowed_origins may." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"return_urls.source": {
 			description:   "Where the project's return URLs come from. project: return_urls.allowed, which it requires. host_default: the server's " + config.EnvOauthAllowedReturnUrls + ", if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvOauthReturnUrlsOwnersMayChooseHostDefault + ". none: no return URL is allowed, so the hosted OAuth flow, magic links and emailed links with a return_to are refused. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project returns to the server's URLs unless this says host_default.",
 			allowedValues: integrationSources,
@@ -496,18 +516,22 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			format:      SettingFormatHTTPSURL,
 		},
 		"cors.allowed_origins": {
-			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
+			description: "Browser origins that may call the project's API with credentials. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
 			format:      SettingFormatOrigin,
 		},
 
+		"passkey.source": {
+			description:   "Whose relying party the project's passkeys are registered under. host_default: the server's (GATEWAY_PASSKEY_RP_ID and GATEWAY_PASSKEY_ORIGIN, or GATEWAY_PASSKEY_RELYING_PARTIES); the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: the project's own rp_id and origin, and a project with neither has no passkeys." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"passkey.rp_id": {
-			description: "The WebAuthn relying-party id passkeys are registered under: a domain with no scheme, port or path, such as example.com. Empty falls back to GATEWAY_PASSKEY_RP_ID, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+			description: "The project's own WebAuthn relying-party id: a domain with no scheme, port or path, such as example.com. It is the host of one of the project's verified auth domains or a registrable parent of one, so the project registers passkeys only under a domain it has proven it controls. It goes with origin, and not with source host_default.",
 		},
 		"passkey.rp_name": {
-			description: "The relying-party name a browser shows when a passkey is made. Empty falls back to GATEWAY_PASSKEY_RP_NAME.",
+			description: "The relying-party name a browser shows when a passkey is made. Empty uses rp_id; under source host_default, the server's GATEWAY_PASSKEY_RP_NAME.",
 		},
 		"passkey.origin": {
-			description: "The origin passkey ceremonies must come from, such as https://app.example.com. Empty falls back to GATEWAY_PASSKEY_ORIGIN, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+			description: "The origin passkey ceremonies must come from, such as https://app.example.com: https, on rp_id or a subdomain of it, and on one of the project's verified auth domains or a subdomain of one. It goes with rp_id, and not with source host_default.",
 			format:      SettingFormatURL,
 		},
 
@@ -708,6 +732,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Lets clients sign in anonymously, with an account that has no credential.",
 		},
 
+		"jurisdictions.source": {
+			description:   "Where an account's age bands come from when the project sets no thresholds. host_default: the server's GATEWAY_AGEGATE_CHILD_MAX_AGE and GATEWAY_AGEGATE_ADULT_AGE; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: a child is 12 or under and an adult 18 or over. Thresholds the project sets always apply instead." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"jurisdictions.default": {
 			description: "The market whose thresholds apply to an account with no market of its own. It names a key of jurisdictions.thresholds.",
 		},
@@ -999,8 +1027,21 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 
 	addOAuthSourceSettings(meta)
 	addConsoleSettings(meta)
-	addBrandingSettings(meta, "branding", "the server's")
-	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")
+	const (
+		emptyUnset        = "Empty leaves it unset."
+		emptyHostDefault  = "Empty leaves it unset, or takes the server's default when branding.source is host_default."
+		emptyProjectBrand = "Empty falls back to the project's branding."
+		sourceNotAProduct = "A project setting: a product's block refuses it."
+		sourceDescription = "Whether the server's branding defaults (the GATEWAY_EMAIL_BRAND_* values, GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER) fill in the fields the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvBrandingOwnersMayChooseHostDefault + ". none or project (the default): the project shows only the branding it wrote itself, and nothing of the server's."
+	)
+	addBrandingSettings(meta, "branding", emptyHostDefault, emptyUnset)
+	addBrandingSettings(meta, "products.*.branding", emptyProjectBrand, emptyProjectBrand)
+	meta["branding.source"] = projectSettingMeta{
+		description:   sourceDescription,
+		allowedValues: integrationSources,
+		defaultJSON:   `"` + IntegrationSourceNone + `"`,
+	}
+	meta["products.*.branding.source"] = projectSettingMeta{description: sourceNotAProduct}
 	return meta
 }
 
@@ -1054,39 +1095,56 @@ func jsonList(values []string) string {
 	return string(encoded)
 }
 
-// addBrandingSettings describes a branding block's fields under prefix. The
-// project's block and each product's hold the same fields under the same
-// rules (ProjectBrandingConfig.validate) and differ only in what an empty
-// field falls back to, which fallback names.
-func addBrandingSettings(meta map[string]projectSettingMeta, prefix, fallback string) {
-	fallsBack := func(serverSetting string) string {
-		return " Empty falls back to " + fallback + " " + serverSetting + "."
-	}
+// addBrandingSettings describes the fields a product's branding block and the
+// project's share under prefix. Both are held to the same rules
+// (ProjectBrandingConfig.validate) and differ only in what an empty field
+// falls back to: hostFallback says it for the fields the server has a default
+// for, and unsetFallback for the others.
+func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallback, unsetFallback string) {
+	fallsBack := " " + hostFallback
+	unset := " " + unsetFallback
 	fields := map[string]projectSettingMeta{
 		"product_name": {
-			description: "The product name shown in the bodies of the emails sent." + fallsBack(config.EnvEmailBrandProductName),
+			description: "The product name shown in the bodies of the emails sent." + fallsBack,
 		},
 		"email_from": {
-			description: "The From address of the emails sent." + fallsBack(config.EnvEmailBrandFrom+", then "+config.EnvSmtpFrom),
+			description: "The From address of the emails sent. It must be a bare address on a domain the project has verified (an auth domain, or a subdomain of one); a write naming any other domain is refused." + fallsBack,
 			format:      SettingFormatEmail,
 		},
 		"email_from_name": {
-			description: "The display name shown beside the From address." + fallsBack(config.EnvEmailBrandFromName),
+			description: "The display name shown beside the From address." + fallsBack,
 		},
 		"logo_url": {
-			description: "The logo shown in HTML email." + fallsBack(config.EnvEmailBrandLogoUrl),
+			description: "The logo shown in HTML email." + fallsBack,
 			format:      SettingFormatHTTPSURL,
 		},
 		"primary_color": {
-			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack(config.EnvEmailBrandPrimaryColor),
+			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack,
 		},
 		"support_email": {
-			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack(config.EnvEmailBrandSupportEmail),
+			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack,
 			format:      SettingFormatEmail,
+		},
+		"list_unsubscribe": {
+			description: "The List-Unsubscribe header of the emails sent: up to three <mailto:address> or <https://...> entries, comma separated, in at most " + strconv.Itoa(email.MaxListUnsubscribeLen) + " bytes." + fallsBack,
+		},
+		"terms_url": {
+			description: "The terms of service the emails link to." + unset,
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxPageURLLen,
+		},
+		"privacy_url": {
+			description: "The privacy policy the emails link to." + unset,
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxPageURLLen,
+		},
+		"totp_issuer": {
+			description: "The issuer authenticator apps show beside the account, for the product a request names or else the project. Empty uses the product name, else Identity." + fallsBack,
+			maxLength:   config.MaxTOTPIssuerLen,
 		},
 		"email_link_base_url": {
 			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." +
-				fallsBack(config.EnvEmailLinkBaseUrl) + " For the developer project's accounts the project console, which redeems their links itself, comes before the server's base.",
+				unset + " For the developer project's accounts the project console, which redeems their links itself, comes before the primary auth domain.",
 			format: SettingFormatHTTPSURL,
 		},
 	}

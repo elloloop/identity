@@ -1,0 +1,4 @@
+{{define "legal"}}{{$terms := legalURL . "TermsURL"}}{{$privacy := legalURL . "PrivacyURL"}}{{if or $terms $privacy}}
+{{if $terms}}Terms of service: {{$terms}}
+{{end}}{{if $privacy}}Privacy policy: {{$privacy}}
+{{end}}{{end}}{{end}}

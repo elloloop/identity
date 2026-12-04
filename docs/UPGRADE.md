@@ -233,7 +233,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, and new `branding` fields in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding and the TOTP issuer**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -413,11 +413,160 @@ the host's OIDC provider is registered as `oidc`, or give the project its own.
 2. Or, to keep the host's number, leave `host_default`. To stop a project
    sending, set it to `none`.
 
+### Passkey relying party, CORS origins and age rules
+
+Four more server-wide settings used to reach every project and now reach only
+the projects that take them. Each has a per-project `source` in `config_json`
+(`none`, `project` or `host_default`, as above), and the server's value is only
+the host default:
+
+| Setting in `config_json` | The server's value it takes with `host_default` |
+| --- | --- |
+| `passkey.source` | `GATEWAY_PASSKEY_RP_ID`, `GATEWAY_PASSKEY_ORIGIN`, `GATEWAY_PASSKEY_RELYING_PARTIES` |
+| `cors.source` | `GATEWAY_ALLOWED_ORIGINS` |
+| `age_gate.source` | `GATEWAY_AGEGATE_REQUIRE_DOB`, `GATEWAY_MINOR_DATA_MINIMIZATION` |
+| `jurisdictions.source` | `GATEWAY_AGEGATE_CHILD_MAX_AGE`, `GATEWAY_AGEGATE_ADULT_AGE` |
+| `guardian.source` | `GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD` |
+
+What changes for a project that does **not** take the host default:
+
+- **Passkeys.** The project has no passkeys until it names its own relying
+  party in `passkey` (`rp_id`, `origin`, and optionally `rp_name`, which
+  defaults to `rp_id`). The `rp_id` must be a registrable parent of one of the
+  project's **verified auth domains**, and `origin` an `https` origin on that
+  `rp_id` whose host is itself a verified auth domain or a subdomain of one.
+  A passkey works wherever its `rp_id` does, so an `rp_id` is also refused when
+  it is the host's relying party (`GATEWAY_PASSKEY_RP_ID`, or the `rp_id` of an
+  entry in `GATEWAY_PASSKEY_RELYING_PARTIES`) or a parent of it, or when it is,
+  or is a parent of, a verified auth domain of **another project**: projects
+  share no passkeys. `GATEWAY_PASSKEY_RP_ID` must be a lower-case DNS name,
+  as the `rp_id` of a `GATEWAY_PASSKEY_RELYING_PARTIES` entry already had to
+  be, and **the server refuses to boot with any other spelling** (for example
+  `Example.com`); the comparison with a project's `rp_id` ignores case in any
+  event. `passkey.source: none` means the project has no passkeys: an `rp_id`
+  or `origin` beside it is refused when written, and a stored one is not
+  served. (An empty source beside an own `rp_id` is still the project's own
+  relying party, as before.) A write that breaks any of this is refused,
+  whether it comes from the operator or from the console. A stored block that no longer
+  holds (for example after a domain is removed, or after another project
+  verifies a domain under the `rp_id`) gives the project no passkeys at the
+  next ceremony. That is logged as `passkey_relying_party_unavailable` at warn
+  level; a project that never set a relying party is logged at debug level. A
+  `host_default` project cannot also set `rp_id` or `origin`. Each replica
+  caches a project for `GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS` (default
+  30) and nothing invalidates the cache sooner, so a domain that is unverified
+  or removed stops bounding the relying party, and a domain another project
+  verifies stops its passkeys, on a replica up to that long afterwards.
+- **CORS.** The project's `cors.allowed_origins` are matched against its own
+  requests only, and the server's `GATEWAY_ALLOWED_ORIGINS` is added only with
+  `cors.source` set to `host_default`. A request, including a preflight, from
+  an origin that is not allowed for the project now gets **no**
+  `Access-Control-*` headers at all; a preflight from a non-admitted origin
+  used to receive the allow-method and allow-header lists.
+- **Age gate.** The server's date-of-birth requirement and data minimization
+  apply only with `age_gate.source: host_default`. A project asks for them
+  itself with `age_gate.require_dob` and `age_gate.minor_data_minimization`.
+  A project with no `jurisdictions` thresholds of its own classifies with the
+  compiled-in 12 and 18; the server's tuned thresholds apply only with
+  `jurisdictions.source: host_default`.
+- **Guardians.** A guardian with no password must prove a passkey unless the
+  project takes `guardian.source: host_default` and the server allows it.
+
+New settings, each `false` by default: `GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT`,
+`GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`,
+`GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (age gate and jurisdictions)
+and `GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT`. Without them only the
+operator can assign `host_default`; a project's owners can still choose
+`none` or `project`.
+
+Each of these settings has its own boot step, like the WhatsApp sender's, so
+a deployment keeps behaving as it did, and a database that already ran the
+earlier steps (`host_default_sources`, `host_default_sources.idv_required`)
+still runs these: `host_default_sources.cors`, `.passkey`, `.age_gate`,
+`.jurisdictions` and `.guardian` in `upgrade_steps`, each with its own cutoff
+(`<step>_cutoff`). For each setting the host has configured (allowed origins
+set; a relying party other than the development one; a date-of-birth rule or
+data minimization on; age thresholds other than 12 and 18 with the gate on; the
+passwordless guardian exception on) a step sets `host_default` on every project
+**created before it first began** that has no source chosen, **except** a
+project with its own `passkey.rp_id` or `origin`, its own `jurisdictions`
+thresholds, or `guardian.require_step_up`, which already did not use the host's
+value. Each project changed gets a `project_config_updated` audit event naming
+the settings. A project whose stored config does not parse is skipped, audited
+and logged by id, and keeps the steps pending until its config is repaired.
+
+The host's own projects, the default (`GATEWAY_DEFAULT_PROJECT_ID`), developer
+and staff projects, take the host default for every one of these settings
+whose stored source is empty, however a request reaches them: by the
+unclaimed-host pin, their key or their auth domain. One rule decides it for
+every setting (`sourceForProject`). A source an admin of such a project set
+(`none`, `project` or `host_default`) is their choice and stays, so the host
+default never overrides it; a passkey relying party it names itself is kept. A
+deployment with no control plane takes every host default too. A project
+created afterwards starts at `none`.
+
+**Check before upgrading.** A project that already has its own passkey
+relying party and no verified auth domain under the `rp_id` will have no
+passkeys after the upgrade. Verify the domain, or move the `rp_id` under one
+that is verified, first.
+
 ### Go API
 
 `service.ProjectConsoleDeps` gains `Secrets` and `ServerConfig`;
 `identityserver` deps gain `UpgradeSteps` through the repository driver. No
 existing function changes shape.
+
+### Branding is per project
+
+Email branding and the authenticator issuer no longer reach a project from the
+server unless the project chose them. `branding.source` is `none` (the
+default), `project` or `host_default`, the same switch as above.
+
+- With `none` or `project`, a project shows only its own `branding`
+  fields. The `GATEWAY_EMAIL_BRAND_*` values, `GATEWAY_EMAIL_LIST_UNSUBSCRIBE`
+  and `GATEWAY_TOTP_ISSUER` are not used for it. An unset From is the mail
+  transport's own address (`GATEWAY_SMTP_FROM`).
+- With `host_default`, the server values fill only the fields the project
+  leaves empty. A product's `branding` block follows its project's source and
+  cannot set one. The default project (`GATEWAY_DEFAULT_PROJECT_ID`), the
+  developer project and the staff project are the host's own: they take the
+  server values unless they chose another source, even with no stored config. A deployment with no project resolved keeps the
+  server values as before.
+- `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets
+  project owners choose `host_default` themselves in the console.
+- New `branding` fields, also available per product: `list_unsubscribe`
+  (the `List-Unsubscribe` header; up to three `<mailto:...>` or `<https://...>`
+  entries), `terms_url` and `privacy_url` (https; every email links to them
+  when set) and `totp_issuer`. There is no server value for the two legal
+  pages. The issuer is, in order, the product's issuer, the project's issuer,
+  the server's issuer under `host_default` (so a project that adopted the
+  server's defaults keeps the label its accounts are enrolled with, whatever
+  its product name), the product name, the project name, then the neutral
+  default `Identity`. A name is used only when it is a valid issuer: one with a
+  colon, a space at either end, a control character or more than 64 bytes is
+  skipped. It no longer falls back to the server's
+  `GATEWAY_TOTP_ISSUER` for a project that did not choose it, so the
+  authenticator label of such a project changes the next time someone enrols.
+  Accounts already enrolled keep the label they have.
+- `branding.email_from` must be a bare address whose domain is one the project
+  has verified as an auth domain, or a subdomain of one. A new or changed value
+  on another domain is refused at write time, by the operator as by an owner. A
+  value stored before the upgrade is kept until it is changed.
+- `GATEWAY_EMAIL_LIST_UNSUBSCRIBE` and `GATEWAY_TOTP_ISSUER` are checked at
+  boot against the same rules; an invalid value stops the server.
+- The `branding` section is now editable by project owners in the console, like
+  the other sections an operator allows them. `branding.email_link_base_url`
+  stays operator-only: where emailed tokens go is not an owner's setting.
+
+For an existing deployment: a one-time step of its own, recorded as
+`host_default_sources.branding` (so a database that already ran the steps
+before it still runs it, with a cutoff of its own), sets `branding.source` to
+`host_default` on every existing project **only if** the host has any of the
+values above configured, so those projects look as they did. It writes a
+`project_config_updated` audit event for each project it changes. Projects
+created later start at `none`. A host with no branding configured changes
+nothing. To give a project its own look, set its fields and `source` to
+`project` or `none`.
 
 ## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
 
@@ -550,7 +699,6 @@ for its tenant lookups (a nil logger records nothing). `pkg/jwt`'s
 `VerifyAccessToken` now returns errors matching `ErrTokenExpired`,
 `ErrTokenAudience` or `ErrTokenPurpose` for those refusals.
 
-
 ## Next — three unused settings removed (`GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST`, `GATEWAY_EMAIL_SERVICE_PORT`; no behaviour change; `config.Config` loses three fields and a method (Go API))
 
 `GATEWAY_GRPC_PORT`, `GATEWAY_EMAIL_SERVICE_HOST` and
@@ -565,7 +713,6 @@ your convenience.
 `config.Config` no longer has the `GRPCPort`, `EmailServiceHost` and
 `EmailServicePort` fields or the `EmailServiceAddress` method. Nothing in this
 module used them.
-
 
 ## Next — an invitation can carry a note from its inviter (migration `0087_add_tenant_invitation_note`, schema 87; additive; additive field `note` on `CreateTenantInvitationRequest`, `TenantInvitation` and `GetTenantInvitationResponse`; `MembershipService.CreateTenantInvitation` takes a `note` (Go API))
 

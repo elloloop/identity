@@ -155,6 +155,14 @@ func (s *consoleStore) GetMemberProject(_ context.Context, projectID, userID str
 	return nil, nil
 }
 
+func (s *consoleStore) VerifiedAuthHostnames(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
+func (s *consoleStore) AnotherProjectVerifiedUnder(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
 func (s *consoleStore) GetProjectConfig(_ context.Context, projectID string) (string, int64, error) {
 	return s.config[projectID], s.version[projectID], nil
 }

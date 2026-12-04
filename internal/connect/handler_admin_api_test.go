@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,6 +185,27 @@ func (s *adminControlStore) GetAuthDomain(_ context.Context, _, hostname string)
 	}
 	cp := *d
 	return &cp, nil
+}
+
+func (s *adminControlStore) VerifiedAuthHostnames(ctx context.Context, projectID string) ([]string, error) {
+	domains, err := s.ListAuthDomains(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	hostnames := []string{}
+	for _, d := range domains {
+		if d.VerifiedAtMs > 0 {
+			hostnames = append(hostnames, strings.ToLower(d.Hostname))
+		}
+	}
+	slices.Sort(hostnames)
+	return hostnames, nil
+}
+
+// AnotherProjectVerifiedUnder reports no other project: the store holds one
+// project's domains.
+func (s *adminControlStore) AnotherProjectVerifiedUnder(context.Context, string, string) (bool, error) {
+	return false, nil
 }
 
 func (s *adminControlStore) ListAuthDomains(_ context.Context, _ string) ([]*service.AdminProjectAuthDomain, error) {

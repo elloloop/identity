@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/secretcrypto"
 	"github.com/elloloop/identity/pkg/totp"
@@ -173,6 +174,63 @@ func TestDOBRequired_NativeOAuthLogin(t *testing.T) {
 		Provider: "google", IDToken: tok, Product: "acme",
 	})
 	requireDOBRefusal(t, svc, err)
+}
+
+// The default project is the host's own, so the server's date-of-birth
+// requirement reaches it with no source in its stored config, which has none
+// to give: the policy read that replaces a scope's policy with the stored one
+// must not take it away. Another project with an empty stored config is not
+// the host's own and is not asked.
+func TestDOBRequired_TheDefaultProjectKeepsTheHostsRuleWithAnEmptyStoredConfig(t *testing.T) {
+	repo := newFakeRepo()
+	signer := newNativeTokenSigner(t)
+	bare := nativeProjWithAuds("proj-bare", "scope-bare")
+	bare.AgeGate = ProjectAgeGateConfig{}
+	projects := &fakeActiveProjects{active: map[string]*AdminProject{
+		"proj-default": {ID: "proj-default", StorageScopeID: "scope-default", Name: "proj-default"},
+		"proj-bare":    bare,
+	}}
+	svc := newNativeTestAuthService(t, repo, signer, projects, func(c *config.Config) {
+		c.NativeOAuthProductProjects = "home=proj-default,bare=proj-bare"
+	})
+	enableAgeGate(t, svc, true)
+
+	tok := signer.googleToken(t, "g-sub-home", "native-home@example.com", nativeGoogleAud)
+	_, err := svc.NativeOAuthLogin(context.Background(), NativeOAuthLoginParams{
+		Provider: "google", IDToken: tok, Product: "home",
+	})
+	requireDOBRefusal(t, svc, err)
+
+	tok = signer.googleToken(t, "g-sub-bare", "native-bare@example.com", nativeGoogleAud)
+	res, err := svc.NativeOAuthLogin(context.Background(), NativeOAuthLoginParams{
+		Provider: "google", IDToken: tok, Product: "bare",
+	})
+	require.NoError(t, err, "a project that did not take the host's rule is not asked for a date of birth")
+	assert.NotEmpty(t, res.AccessToken)
+}
+
+// An admin of the default project who set its age gate source to none has
+// chosen: the host's date-of-birth requirement does not override that.
+func TestDOBRequired_TheDefaultProjectsExplicitSourceWinsOverTheHosts(t *testing.T) {
+	repo := newFakeRepo()
+	signer := newNativeTokenSigner(t)
+	projects := &fakeActiveProjects{active: map[string]*AdminProject{
+		"proj-default": {
+			ID: "proj-default", StorageScopeID: "scope-default", Name: "proj-default",
+			AgeGate: ProjectAgeGateConfig{Source: IntegrationSourceNone},
+		},
+	}}
+	svc := newNativeTestAuthService(t, repo, signer, projects, func(c *config.Config) {
+		c.NativeOAuthProductProjects = "home=proj-default"
+	})
+	enableAgeGate(t, svc, true)
+
+	tok := signer.googleToken(t, "g-sub-chose", "native-chose@example.com", nativeGoogleAud)
+	res, err := svc.NativeOAuthLogin(context.Background(), NativeOAuthLoginParams{
+		Provider: "google", IDToken: tok, Product: "home",
+	})
+	require.NoError(t, err, "the default project set its age gate source to none, so the host rule does not apply")
+	assert.NotEmpty(t, res.AccessToken)
 }
 
 func TestDOBRequired_CompleteHostedOAuth(t *testing.T) {

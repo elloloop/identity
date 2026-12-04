@@ -894,7 +894,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   const KIND = Object.freeze({
     heading: 'heading', choice: 'choice', toggle: 'toggle', list: 'list',
-    number: 'number', methods: 'methods', json: 'json', select: 'select',
+    number: 'number', methods: 'methods', json: 'json', select: 'select', text: 'text',
   });
   const MODE = Object.freeze({ open: 'open', allowlist: 'allowlist', invite: 'invite', closed: 'closed' });
   const SIGNUP = Object.freeze({ self: 'self', admin: 'admin', off: 'off' });
@@ -923,6 +923,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function refuseOrigin(origin) {
     if (origin === '*' || origin === 'null') return 'List each origin by name: this entry would let every website in.';
     return ORIGIN_SHAPE.test(origin) ? '' : 'Enter a scheme and host with nothing after it, such as https://app.example.com.';
+  }
+
+  function refuseHTTPSURL(value) {
+    return /^https:\/\/[^\s\/?#]+\S*$/.test(value) ? '' : 'Enter a whole secure web address, such as https://example.com/terms.';
+  }
+
+  function refuseEmailAddress(value) {
+    return EMAIL_SHAPE.test(value) ? '' : 'Enter a whole email address, such as name@example.com.';
   }
 
   function refuseReturnURL(url) {
@@ -1290,6 +1298,41 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
       ],
     },
+    branding: {
+      title: 'Branding and legal pages',
+      summary: 'How the emails this project sends look and who they come from, the legal pages they link to, and the name authenticator apps show.',
+      fields: [
+        {
+          key: 'source', kind: KIND.choice, label: 'Where empty fields come from', unset: 'none',
+          options: [
+            { value: 'none', title: 'This project only', text: 'Fields you leave empty stay empty.' },
+            { value: 'host_default', title: "The server's defaults", text: "Fields you leave empty take the server's own branding. The server operator decides whether you may choose this." },
+          ],
+        },
+        { key: 'product_name', kind: KIND.text, max: 100, label: 'Product name', placeholder: 'Acme', help: 'Shown in the bodies of the emails.' },
+        {
+          key: 'email_from', kind: KIND.text, max: 254, label: 'From address', placeholder: 'no-reply@mail.example.com', refuse: refuseEmailAddress,
+          help: 'The bare address emails come from. Its domain must be one this project has verified as an auth domain, or a subdomain of one; the server refuses any other.',
+        },
+        { key: 'email_from_name', kind: KIND.text, max: 100, label: 'From name', placeholder: 'Acme', help: 'The display name shown beside the From address.' },
+        { key: 'logo_url', kind: KIND.text, max: 2048, label: 'Logo address', placeholder: 'https://example.com/logo.png', refuse: refuseHTTPSURL, help: 'Shown in HTML email.' },
+        { key: 'primary_color', kind: KIND.text, max: 32, label: 'Colour', placeholder: '#1a73e8', help: 'A CSS colour that tints HTML email.' },
+        {
+          key: 'support_email', kind: KIND.text, max: 254, label: 'Support address', placeholder: 'help@example.com', refuse: refuseEmailAddress,
+          help: 'Where replies go, and shown in email footers.',
+        },
+        {
+          key: 'list_unsubscribe', kind: KIND.text, max: 1024, label: 'List-Unsubscribe header', placeholder: '<mailto:unsubscribe@example.com>',
+          help: 'Up to three entries separated by commas, each a mailto address or a secure web address in angle brackets. The server checks the rest.',
+        },
+        { key: 'terms_url', kind: KIND.text, max: 2048, label: 'Terms of service', placeholder: 'https://example.com/terms', refuse: refuseHTTPSURL, help: 'Emails link to it.' },
+        { key: 'privacy_url', kind: KIND.text, max: 2048, label: 'Privacy policy', placeholder: 'https://example.com/privacy', refuse: refuseHTTPSURL, help: 'Emails link to it.' },
+        {
+          key: 'totp_issuer', kind: KIND.text, max: 64, label: 'Authenticator name', placeholder: 'Acme',
+          help: 'The issuer authenticator apps show beside the account. Empty uses the product name. It cannot contain a colon.',
+        },
+      ],
+    },
     cors: {
       title: 'Allowed web origins',
       summary: "A browser lets a web page call this server only from an origin listed here, or from one the server's operator allows for every project.",
@@ -1338,6 +1381,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
+    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding'] },
     { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser, and the apps its sign-ins may return to.', sections: ['cors', 'return_urls'] },
   ]);
 
@@ -1720,6 +1764,37 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return { node, sync: draw };
   }
 
+  function buildText(field, access) {
+    const id = uid('field');
+    const problem = problemLine(id);
+    const input = h('input', {
+      class: 'input', id, type: 'text', maxlength: String(field.max), placeholder: field.placeholder || '',
+      autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      'aria-describedby': describedBy(field.help && id + '-help', id + '-problem'),
+      input: () => {
+        const text = input.value.trim();
+        const message = text && field.refuse ? field.refuse(text) : '';
+        showProblem(problem, input, message);
+        access.setProblem(message);
+        if (!message) access.set(text);
+      },
+    });
+    const node = h('div', null,
+      h('label', { class: 'field-label', for: id, text: field.label }),
+      helpLine(field, id),
+      input,
+      problem);
+    return {
+      node,
+      sync: (reset) => {
+        if (reset || !access.problem()) {
+          input.value = access.value();
+          showProblem(problem, input, '');
+        }
+      },
+    };
+  }
+
   function buildJSON(field, access) {
     const id = uid('field');
     const problem = problemLine(id);
@@ -1803,6 +1878,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     [KIND.methods]: { build: buildMethods, plain: (value) => (typeof value === 'string' ? value.split(',').map(token).filter(Boolean).join(',') : '') },
     [KIND.json]: { build: buildJSON, plain: (value) => (isRecord(value) ? value : {}) },
     [KIND.select]: { build: buildSelect, plain: (value, field) => field.clean(value) },
+    [KIND.text]: { build: buildText, plain: (value) => (typeof value === 'string' ? value : '') },
   });
 
   // ── A section's card ─────────────────────────────────────────────────
