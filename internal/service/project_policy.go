@@ -38,15 +38,26 @@ func projectPolicyContext(ctx context.Context, cfg *config.Config, store ActiveP
 	if project == nil || project.ID != projectID {
 		return nil, fmt.Errorf("%w: project is not active", ErrPermissionDenied)
 	}
+	scope := projectPolicyScope(ProjectScopeFromContext(ctx), project)
+	scope.TakeHostDefaults(cfg)
+	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
+}
+
+// projectPolicyScope is the scope a request runs under for project with the
+// project's stored policy in force. A scope the request already carries for the
+// same project is kept, since its resolution holds what the stored row does not
+// (auth domains, CORS, passkey, the credential that chose it, the env default
+// project's policy); a scope for any other project, or for none, contributes
+// nothing, so one project's settings never ride along under another's id.
+func projectPolicyScope(existing *ProjectScope, project *AdminProject) ProjectScope {
 	scope := ProjectScope{
-		ProjectID: projectID, StorageScopeID: project.StorageScopeID,
+		ProjectID: project.ID, StorageScopeID: project.StorageScopeID,
 		OAuth: project.OAuth, Access: project.Access, Products: project.Products,
 		Accounts: project.Accounts, Branding: project.Branding,
 	}
-	if existing := ProjectScopeFromContext(ctx); existing != nil {
+	if existing != nil && existing.ProjectID == project.ID {
 		scope = *existing
 	}
-	scope.ProjectID = projectID
 	scope.ReturnURLs = project.ReturnURLs
 	scope.Guardian = project.Guardian
 	scope.AgeGate = project.AgeGate
@@ -57,8 +68,7 @@ func projectPolicyContext(ctx context.Context, cfg *config.Config, store ActiveP
 	scope.Lifetimes = project.Lifetimes
 	scope.Cooldowns = project.Cooldowns
 	scope.Jurisdictions = project.Jurisdictions
-	scope.TakeHostDefaults(cfg)
-	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
+	return scope
 }
 
 // requiresDateOfBirth is whether the request's project makes every account give
