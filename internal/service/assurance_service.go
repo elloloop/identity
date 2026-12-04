@@ -232,9 +232,9 @@ func (s *AuthService) issueForPlayIntegrity(ctx context.Context, ev AssuranceEvi
 }
 
 func (s *AuthService) issueForWeb(ctx context.Context, ev AssuranceEvidence) (*AssuranceToken, error) {
-	verifier := s.webAssurance
-	if verifier == nil {
-		return nil, ErrAssuranceDisabled
+	verifier, err := s.webVerifier(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if err := verifier.Verify(ctx, ev.WebToken, ev.ClientIP); err != nil {
 		if errors.Is(err, assurance.ErrProviderUnavailable) {

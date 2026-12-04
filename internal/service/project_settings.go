@@ -16,10 +16,14 @@ import (
 // (ProjectConsoleConfig.OwnerEditableSettings), and the section's other
 // fields stay the operator's whatever that setting reads. accounts.domain
 // makes the server issue, and mail, addresses on a domain nobody has proven
-// the project controls. branding.email_link_base_url decides where the
-// reset and verification tokens of the project's users are sent.
+// the project controls. assurance.ios and assurance.android bind the project
+// to app identities, and the Play key, that an operator vouches for; its web
+// captcha and the endpoints that demand a token are the project's own.
+// branding.email_link_base_url decides where the reset and verification
+// tokens of the project's users are sent.
 var memberRestrictedFields = map[string][]string{
-	"accounts": {"email_signup", "username_signup"},
+	"accounts":  {"email_signup", "username_signup"},
+	"assurance": {"web", "enforce"},
 	"branding": {
 		"source", "product_name", "email_from", "email_from_name", "logo_url", "primary_color",
 		"support_email", "list_unsubscribe", "terms_url", "privacy_url", "totp_issuer",

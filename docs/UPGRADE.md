@@ -268,6 +268,151 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
+## Next — v6.2.0: per-project SMS accounts, web CAPTCHA and assurance enforcement (no migration; `GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `sms` block in `phone` and a `web` and an `enforce` block in `assurance` in `config_json`; four additive project secrets; **behaviour change: a project uses the server's SMS account or CAPTCHA only if its source says `host_default`**)
+
+Three more integrations follow the per-project mechanism of the entry below
+([ADR-0027](adr/0027-project-integrations-and-secrets.md)): the SMS
+channel of phone verification, the web CAPTCHA, and which endpoints demand an
+assurance token. A `GATEWAY_*` value for the first two is now only a **host
+default**.
+
+### What changes
+
+- **SMS.** `phone.sms.source` is `none` (the default), `project` or
+  `host_default`. With `project` the project sends from its own Twilio, SNS or
+  Azure account: `phone.sms.provider` and that provider's plain settings
+  (`twilio.account_sid`, `twilio.from`; `sns.region`, `sns.access_key_id`,
+  `sns.sender_id`; `azure.from`). Its credential is a **write-only secret**, set
+  through `AdminSetProjectSecret` or `SetProjectSecret` as
+  `phone.sms.twilio.auth_token`, `phone.sms.sns.secret_access_key` or
+  `phone.sms.azure.connection_string`. With `none`, or `host_default` on a
+  server with no SMS sender, a code that would go by SMS is refused and
+  audited as `project_delivery_refused`; it never falls back to another
+  source. `GATEWAY_SMS_*` is used only by a project on `host_default`, and
+  `local_capture` is the host's and applies to such a project alone.
+- **Web CAPTCHA.** `assurance.web.source` is `none` (the default), `project` or
+  `host_default`. With `project`: `provider` (`turnstile` or `recaptcha_v3`),
+  `site_key` (plain), `score_threshold_percent` (reCAPTCHA v3 only; 0 selects
+  the default), and the secret key as the write-only secret
+  `assurance.web.secret`. A project with `none` cannot obtain a web assurance
+  token. The hosted sign-in pages render the request's project's own Turnstile
+  widget.
+- **Which endpoints demand a token.** `assurance.enforce.*`
+  (`password_login`, `password_signup`, `password_reset`, `magic_link`,
+  `email_login_code`, `passkey_signup`, `anonymous`) are set per project. The
+  server's `GATEWAY_ASSURANCE_ENFORCE_*` and
+  `GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE` settings are the **floor**: an endpoint
+  the server enforces is enforced for every project, and a project can add
+  endpoints but not take one off. `GATEWAY_ASSURANCE_ENABLED` is still the
+  switch for the whole layer. The server's enforce settings default on, so on a
+  server that keeps them on a project's own flags change nothing; they matter
+  where the host turned one off.
+- **A new project cannot use a browser for an enforced endpoint.** The
+  server's `GATEWAY_ASSURANCE_ENFORCE_*` settings default on and are the floor,
+  and a new project's `assurance.web.source` is `none`, so it has no CAPTCHA a
+  browser could get a token from: browser password sign-in, sign-up and reset
+  are refused until the project has a source (apps that attest with iOS or
+  Android are not affected). Each refusal is logged and audited as
+  `project_delivery_refused` for `assurance.web` with the reason
+  `enforced_without_web_captcha`, paced like the other refusals. Existing
+  projects keep working through the adoption below.
+- **Who may set what.** `GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` and
+  `GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (both default `false`)
+  decide whether a project's owners may choose `host_default` themselves; by
+  default only the operator can. The new
+  `GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN` (default `false`) decides
+  whether they may choose `source: project` for the web CAPTCHA: the enforced
+  endpoints are the host's floor, and a CAPTCHA the owner controls can pass any
+  token, so bringing one is the operator's unless the host opts in. Without
+  the opt-in, an owner cannot change `assurance.web` at all (the site key, the
+  provider, the threshold, or the secret key through `SetProjectSecret`) except
+  to move its `source` to `none` or `host_default`, with the rest left as it
+  was. A project the operator already put on its own CAPTCHA keeps it through
+  unrelated edits. The developer project's
+  `console.owner_editable_settings` may now name `assurance`, which gives
+  owners `assurance.web` and `assurance.enforce` and nothing else: the iOS and
+  Android app identities and the Play service-account key stay the operator's
+  (`assurance` used to be refused there).
+- **A secret is kept for the destination it was entered for.** Like the SMTP
+  password of the email entry, the Twilio auth token is bound to the account
+  SID, the SNS secret access key to the access key id and the region, and the
+  CAPTCHA secret key to the provider and the site key. The destination is
+  sealed with the secret and checked when it is opened, so a secret never
+  opens for another account, region or site; while the secret is stored and in
+  use, a config write that changes one of them is refused (the secret is
+  cleared first, or the source set to `none`, the destination changed, and the
+  secret entered again). Enter the secret after the settings it is for: a
+  secret set while they are empty is refused. The Azure connection string
+  carries its endpoint inside itself, so there is no setting beside it to
+  repoint: a different endpoint is a different connection string.
+- `assurance.web.site_key` is written into the hosted sign-in page, so it is
+  held to 1 to 128 letters, digits, hyphens and underscores when it is saved
+  and again when the page is rendered; `GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY`
+  is held to the same rule at boot. A key outside it is refused, and never
+  rendered.
+- Every value that ends up in a URL or a signed request is checked when the
+  setting is saved: the Twilio account SID, the AWS region, the sender ids and
+  the Azure endpoint, which must be a host under `.communication.azure.com`
+  with no port or path. A project's own SMS provider and CAPTCHA site are
+  called through the outbound address guard.
+- The console gains the SMS account on its *Message delivery* page and a new
+  *Bot protection* page for the web CAPTCHA and the enforced endpoints. Each
+  keeps its secret in a write-only card, and each reads and writes the section
+  the developer project's `console.owner_editable_settings` lists.
+- The host's own projects (the default, developer and staff projects) take
+  `host_default` for SMS and the web CAPTCHA wherever their stored config has
+  chosen no source, an empty config included, by the same rule
+  (`sourceForProject`) as WhatsApp and the identity-verification requirement:
+  they are the host's own, so they need no opt-in. A source their config does
+  set, `none` included, is kept. A request that carries no project is the
+  default project's.
+
+### What happens to existing projects
+
+Two one-time boot steps, `host_default_sources.sms` and
+`host_default_sources.web_captcha` in `upgrade_steps` (each its own record, so
+a database that already ran another setting's step still runs them), run in
+the same adoption pass as every other setting's. The first sets
+`phone.sms.source` to `host_default` for a project that **uses the server's
+SMS sender today** (`GATEWAY_SMS_ENABLED`, the one answer the send, its
+refusal and this step share: an embedder's sender sends only where it is on;
+the project has not switched phone verification off or left `sms` out of its
+`channels`, and has chosen no source). The second sets
+`assurance.web.source` to `host_default` for every project where the server
+has a web CAPTCHA configured, whether or not assurance is on at this boot. One
+`project_config_updated` audit event is written for each project the adoption
+changes, naming the settings. A host with no SMS sender or no CAPTCHA changes
+nothing, and projects created after the upgrade start at `none`. On a first
+upgrade the steps run in one pass, and a project gets one event. Each step
+runs once. A project's `assurance.enforce` starts empty and the server's floor
+holds as before.
+
+Each step has the same shape as the other settings': it reaches only projects
+created before it first began (its own `..._cutoff` record, for example
+`host_default_sources.sms_cutoff`), and a project whose config does not parse
+is skipped, audited and logged, and keeps every pending step pending until its
+config is repaired.
+
+Where a host's SMS account or CAPTCHA is shared by projects that should not
+share it, move each project to its own: set `source` to `project`, its plain
+settings, and its secret with `SetProjectSecret`; `source` `project` before
+every value and the secret are present is refused.
+
+### Go API
+
+`service.HostDefaults` gains `SMS` and `WebCaptcha`, and
+`config.Config.HasDefaultSMS` is the one answer to whether the host has an SMS
+sender. `config.ValidWebSiteKey` is the rule a CAPTCHA site key is held to. `ProjectPhoneConfig` gains
+`SMS`; `ProjectAssuranceConfig` gains `Web` and `Enforce`.
+`service.HostedUIOptions` gains `Captcha`, and
+`AuthService.AssuranceEnforced` replaces reading the server's enforce flags.
+`ui.ConsoleSignUp` and `ui.ConsolePasswordReset` take the project's
+`service.HostedUICaptcha` instead of the server's configuration.
+`AssuranceResolver.WithOutboundPolicy` sets the policy of its CAPTCHA calls.
+New package `pkg/sms` functions: `ValidateTwilioAccountSID`,
+`ValidateAWSRegion`, `ValidateAWSAccessKeyID`, `ValidateSNSSenderID`,
+`ValidateSender` and `ValidateAzureConnectionString`.
+
 ## Next — v6.2.0: per-project sign-up rules, password policy, session lengths, lockout and code lifetimes (migration `0092_exempt_policy_settings_from_delegation_revocation`, schema 92; SQLite `0046`; additive; `GATEWAY_PROJECT_POLICY_BOUNDS`, `GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_PASSWORD_MIN_LENGTH`, `GATEWAY_CODE_GUESS_BUDGET`; new `sessions`, `lifetimes` and `cooldowns` sections and new `login` settings in `config_json`; **a cooldown below 5 seconds is no longer reachable by a project**; the throttle keys are per project; `NewDirectoryService` changes shape (Go API))
 
 Each project now sets its own sign-up rules, password rule, lockout, session

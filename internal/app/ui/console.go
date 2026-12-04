@@ -104,12 +104,13 @@ const (
 )
 
 // ConsoleSignUp is where the console offers sign-up; open reports whether the
-// developer project lets people create their own email accounts.
-func ConsoleSignUp(cfg *config.Config, open bool) string {
+// developer project lets people create their own email accounts, and captcha
+// is what that project asks of a page at sign-up.
+func ConsoleSignUp(captcha service.HostedUICaptcha, open bool) string {
 	switch {
 	case !open:
 		return ConsoleSignUpNone
-	case humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordSignup):
+	case captcha.EnforceSignup:
 		return ConsoleSignUpHosted
 	default:
 		return ConsoleSignUpHere
@@ -118,16 +119,10 @@ func ConsoleSignUp(cfg *config.Config, open bool) string {
 
 // ConsolePasswordReset reports whether the console offers a reset link for a
 // forgotten password: the developer project lets people reset their own, and
-// the server asks first for no check that a human is human, which the page
+// the project asks first for no check that a human is human, which the page
 // could not show.
-func ConsolePasswordReset(cfg *config.Config, open bool) bool {
-	return open && !humanCheckDemanded(cfg, cfg.AssuranceEnforcePasswordReset)
-}
-
-// humanCheckDemanded reports whether the server asks for a check that a
-// human is human on an endpoint whose enforcement flag is enforced.
-func humanCheckDemanded(cfg *config.Config, enforced bool) bool {
-	return cfg.AssuranceEnabled && enforced
+func ConsolePasswordReset(open bool, captcha service.HostedUICaptcha) bool {
+	return open && !captcha.EnforceReset
 }
 
 // consolePage is what the page template renders.

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -38,7 +37,7 @@ func serveIndex(t *testing.T, h http.Handler, mutate func(*http.Request)) *httpt
 // only reachable path — the fs.Sub error branch cannot trigger because the
 // static tree is embedded at build time.
 func TestHandler_ServesEmbeddedIndex(t *testing.T) {
-	rec := serveIndex(t, Handler(&config.Config{}, allEnabled()), nil)
+	rec := serveIndex(t, Handler(allEnabled()), nil)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /auth/: status = %d, want 200", rec.Code)
@@ -51,7 +50,7 @@ func TestHandler_ServesEmbeddedIndex(t *testing.T) {
 // The dynamic page carries per-project options that can change at runtime,
 // so it must never be cached.
 func TestHandler_IndexIsUncacheable(t *testing.T) {
-	rec := serveIndex(t, Handler(&config.Config{}, allEnabled()), nil)
+	rec := serveIndex(t, Handler(allEnabled()), nil)
 
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)
@@ -103,7 +102,7 @@ func TestHandler_InjectsServerConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := Handler(&config.Config{}, stubOptions{opts: tc.opts})
+			h := Handler(stubOptions{opts: tc.opts})
 			body := serveIndex(t, h, nil).Body.String()
 			for _, want := range tc.want {
 				if !strings.Contains(body, want) {
@@ -126,7 +125,7 @@ func (scopeOptions) HostedUIOptions(ctx context.Context, _ string) service.Hoste
 }
 
 func TestHandler_RendersPerRequestProjectOptions(t *testing.T) {
-	h := Handler(&config.Config{}, scopeOptions{})
+	h := Handler(scopeOptions{})
 
 	withScope := serveIndex(t, h, func(r *http.Request) {
 		ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: "proj-google"})
@@ -148,96 +147,105 @@ func TestHandler_RendersPerRequestProjectOptions(t *testing.T) {
 	}
 }
 
+// captchaOptions is a project whose page renders a Turnstile widget with
+// siteKey and demands a token at sign-in.
+func captchaOptions(siteKey string) OptionsSource {
+	return stubOptions{opts: service.HostedUIOptions{
+		PasswordLoginEnabled: true,
+		Captcha:              service.HostedUICaptcha{Provider: "turnstile", SiteKey: siteKey, EnforceLogin: true},
+	}}
+}
+
 // TestHandler_InjectsCaptchaConfig confirms the public CAPTCHA provider + site
-// key reach the SPA only when CAPTCHA is enabled with a Turnstile site key —
-// so the sign-up widget renders exactly when it should and never leaks a key
-// while CAPTCHA is off.
+// key reach the SPA from the request's project, only where a widget can render,
+// and that the enforce flags follow the project: the sign-up widget renders
+// exactly where the server will ask for a token, and no key leaks while the
+// project has no CAPTCHA.
 func TestHandler_InjectsCaptchaConfig(t *testing.T) {
-	t.Run("enabled with turnstile site key", func(t *testing.T) {
-		h := Handler(&config.Config{
-			AssuranceEnabled:               true,
-			AssuranceWebProvider:           config.AssuranceWebProviderTurnstile,
-			AssuranceTurnstileSiteKey:      "0xSITEKEY",
-			AssuranceEnforcePasswordLogin:  true,
-			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled())
-		body := serveIndex(t, h, nil).Body.String()
-
-		for _, want := range []string{
-			`"captchaProvider":"turnstile"`,
-			`"captchaSiteKey":"0xSITEKEY"`,
-			`"captchaEnforceLogin":true`,
-			`"captchaEnforceSignup":true`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Errorf("rendered page missing injected %q", want)
+	tests := []struct {
+		name    string
+		captcha service.HostedUICaptcha
+		want    []string
+		absent  string
+	}{
+		{
+			name:    "a project with a widget that asks at login and sign-up",
+			captcha: service.HostedUICaptcha{Provider: "turnstile", SiteKey: "0xSITEKEY", EnforceLogin: true, EnforceSignup: true},
+			want: []string{
+				`"captchaProvider":"turnstile"`, `"captchaSiteKey":"0xSITEKEY"`,
+				`"captchaEnforceLogin":true`, `"captchaEnforceSignup":true`,
+			},
+		},
+		{
+			name:    "the enforce flags follow each flow",
+			captcha: service.HostedUICaptcha{Provider: "turnstile", SiteKey: "0xSITEKEY", EnforceSignup: true},
+			want:    []string{`"captchaEnforceLogin":false`, `"captchaEnforceSignup":true`},
+		},
+		{
+			name:    "a project with no captcha injects none, whatever the server enforces",
+			captcha: service.HostedUICaptcha{EnforceLogin: true, EnforceSignup: true},
+			want:    []string{`"captchaProvider":""`, `"captchaSiteKey":""`, `"captchaEnforceLogin":false`, `"captchaEnforceSignup":false`},
+			absent:  "0xSITEKEY",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := Handler(stubOptions{opts: service.HostedUIOptions{PasswordLoginEnabled: true, Captcha: tc.captcha}})
+			body := serveIndex(t, h, nil).Body.String()
+			for _, want := range tc.want {
+				if !strings.Contains(body, want) {
+					t.Errorf("rendered page missing injected %q", want)
+				}
 			}
-		}
-	})
-
-	t.Run("enforce flags mirror per-flow config", func(t *testing.T) {
-		h := Handler(&config.Config{
-			AssuranceEnabled:               true,
-			AssuranceWebProvider:           config.AssuranceWebProviderTurnstile,
-			AssuranceTurnstileSiteKey:      "0xSITEKEY",
-			AssuranceEnforcePasswordLogin:  false,
-			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled())
-		body := serveIndex(t, h, nil).Body.String()
-
-		for _, want := range []string{`"captchaEnforceLogin":false`, `"captchaEnforceSignup":true`} {
-			if !strings.Contains(body, want) {
-				t.Errorf("rendered page missing injected %q", want)
+			if tc.absent != "" && strings.Contains(body, tc.absent) {
+				t.Errorf("rendered page leaked %q", tc.absent)
 			}
-		}
-	})
+		})
+	}
+}
 
-	t.Run("disabled injects empty captcha config", func(t *testing.T) {
-		h := Handler(&config.Config{
-			AssuranceEnabled:               false,
-			AssuranceWebProvider:           config.AssuranceWebProviderTurnstile,
-			AssuranceTurnstileSiteKey:      "0xSITEKEY",
-			AssuranceEnforcePasswordLogin:  true,
-			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled())
-		body := serveIndex(t, h, nil).Body.String()
+// Two projects on one server get their own widgets: the page renders what the
+// request's project resolves, never another project's key.
+func TestHandler_CaptchaFollowsTheRequestsProject(t *testing.T) {
+	h := Handler(scopeCaptcha{})
+	a := serveIndex(t, h, inProjectScope("acme")).Body.String()
+	b := serveIndex(t, h, inProjectScope("globex")).Body.String()
+	none := serveIndex(t, h, nil).Body.String()
+	if !strings.Contains(a, `"captchaSiteKey":"0xACME"`) || strings.Contains(a, "0xGLOBEX") {
+		t.Errorf("acme's page: %s", a)
+	}
+	if !strings.Contains(b, `"captchaSiteKey":"0xGLOBEX"`) || strings.Contains(b, "0xACME") {
+		t.Errorf("globex's page: %s", b)
+	}
+	if strings.Contains(none, "0xACME") || strings.Contains(none, "0xGLOBEX") {
+		t.Errorf("a request of no project got a project's key: %s", none)
+	}
+}
 
-		if strings.Contains(body, "0xSITEKEY") {
-			t.Error("site key leaked into the page while CAPTCHA is disabled")
-		}
-		if !strings.Contains(body, `"captchaProvider":""`) {
-			t.Error("expected empty captchaProvider while CAPTCHA is disabled")
-		}
-		for _, want := range []string{`"captchaEnforceLogin":false`, `"captchaEnforceSignup":false`} {
-			if !strings.Contains(body, want) {
-				t.Errorf("enforce flag should be off with no renderable widget: missing %q", want)
-			}
-		}
-	})
+// inProjectScope puts a request in projectID, as the project middleware does.
+func inProjectScope(projectID string) func(*http.Request) {
+	return func(r *http.Request) {
+		*r = *r.WithContext(service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID}))
+	}
+}
 
-	t.Run("non-turnstile provider injects empty captcha config", func(t *testing.T) {
-		// recaptcha_v3 has no hosted-UI widget support; the page must not
-		// advertise a provider (or enforcement) it cannot render.
-		h := Handler(&config.Config{
-			AssuranceEnabled:               true,
-			AssuranceWebProvider:           config.AssuranceWebProviderRecaptchaV3,
-			AssuranceTurnstileSiteKey:      "0xSITEKEY",
-			AssuranceEnforcePasswordLogin:  true,
-			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled())
-		body := serveIndex(t, h, nil).Body.String()
+// scopeCaptcha resolves a CAPTCHA by the request's project.
+type scopeCaptcha struct{}
 
-		for _, want := range []string{
-			`"captchaProvider":""`,
-			`"captchaSiteKey":""`,
-			`"captchaEnforceLogin":false`,
-			`"captchaEnforceSignup":false`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Errorf("rendered page missing %q for a non-turnstile provider", want)
-			}
-		}
-	})
+func (scopeCaptcha) HostedUIOptions(ctx context.Context, _ string) service.HostedUIOptions {
+	return service.HostedUIOptions{PasswordLoginEnabled: true, Captcha: captchaByProject[projectIDOf(ctx)]}
+}
+
+func projectIDOf(ctx context.Context) string {
+	if sc := service.ProjectScopeFromContext(ctx); sc != nil {
+		return sc.ProjectID
+	}
+	return ""
+}
+
+var captchaByProject = map[string]service.HostedUICaptcha{
+	"acme":   {Provider: "turnstile", SiteKey: "0xACME"},
+	"globex": {Provider: "turnstile", SiteKey: "0xGLOBEX"},
 }
 
 // originRecorder records the page origin each render asks the options for.
@@ -256,8 +264,8 @@ func TestHandlers_PassThePageOrigin(t *testing.T) {
 	var origins []string
 	rec := originRecorder{origins: &origins}
 	pages := map[string]http.Handler{
-		"/auth/":                           Handler(&config.Config{}, rec),
-		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(&config.Config{}, rec),
+		"/auth/":                           Handler(rec),
+		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(rec),
 	}
 	for path, h := range pages {
 		origins = origins[:0]
@@ -274,5 +282,23 @@ func TestHandlers_PassThePageOrigin(t *testing.T) {
 		if want := []string{"http://auth.b.example", "https://auth.a.example"}; strings.Join(origins, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: page origins = %v, want %v", path, origins, want)
 		}
+	}
+}
+
+// A site key that tries to close the script element and run its own cannot:
+// the page escapes it, so the only closing script tag is the page's own.
+func TestHandler_ASiteKeyCannotCloseTheConfigScript(t *testing.T) {
+	const breakout = `</script><script>window.pwned=1</script>`
+	h := Handler(stubOptions{opts: service.HostedUIOptions{
+		PasswordLoginEnabled: true,
+		Captcha:              service.HostedUICaptcha{Provider: "turnstile", SiteKey: breakout},
+	}})
+	body := serveIndex(t, h, nil).Body.String()
+
+	if strings.Contains(body, breakout) || strings.Contains(body, "<script>window.pwned") {
+		t.Fatal("the site key reached the page unescaped")
+	}
+	if !strings.Contains(body, `\u003c/script\u003e\u003cscript\u003ewindow.pwned=1`) {
+		t.Error("the site key is not carried as an escaped string")
 	}
 }

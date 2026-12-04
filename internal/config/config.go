@@ -61,6 +61,10 @@ const (
 	AssuranceWebProviderTurnstile   = "turnstile"
 	AssuranceWebProviderRecaptchaV3 = "recaptcha_v3"
 
+	// MaxWebSiteKeyLen bounds a CAPTCHA site key. Providers' are about forty
+	// characters; the cap keeps the sign-in page small.
+	MaxWebSiteKeyLen = 128
+
 	// DefaultAssuranceRecaptchaScoreThreshold is the reCAPTCHA v3 score below
 	// which a response is rejected when no threshold is configured.
 	DefaultAssuranceRecaptchaScoreThreshold = 0.5
@@ -668,13 +672,16 @@ type Config struct {
 	// removed (which bounds a project's own passkey relying party), or a
 	// changed project setting is never served stale beyond the TTL. Each
 	// replica keeps its own cache and nothing invalidates it earlier.
-	// 0 = disabled: every request resolves against the store.
+	// 0 = disabled: every request resolves against the store. It also bounds
+	// how long a project's own web CAPTCHA verifier, which holds its
+	// decrypted secret, is kept in memory.
 	ProjectResolutionCacheTTLSeconds int
 
 	// ProjectResolutionCacheMaxEntries bounds the number of distinct
 	// resolution keys (credential ids + hostnames) held in the cache,
 	// evicting the least-recently-used entry past the bound so the cache
-	// cannot grow unbounded under hostile or high-cardinality traffic.
+	// cannot grow unbounded under hostile or high-cardinality traffic. It
+	// also bounds the number of projects' own web CAPTCHA verifiers kept.
 	ProjectResolutionCacheMaxEntries int
 
 	// OAuth providers. Identity does the code exchange itself (see pkg/oauth);
@@ -883,12 +890,32 @@ type Config struct {
 	// Web-assurance (captcha) verification, the browser arm of the client-
 	// assurance layer. When assurance is disabled the per-endpoint enforce
 	// toggles are ignored; the toggles default true, so enabling assurance
-	// gates every listed endpoint unless one is flipped off.
+	// gates every listed endpoint unless one is flipped off. The host's
+	// captcha below is the host default: only a project whose
+	// assurance.web.source is "host_default" uses it, while a project can
+	// bring its own captcha site (assurance.web.source "project") or none.
+	// The enforce toggles are the floor every project is held to: a project's
+	// own assurance.enforce settings can add endpoints to them, never take
+	// one off.
 
 	// AssuranceWebProvider selects the pkg/assurance web implementation —
 	// "turnstile" or "recaptcha_v3"; the matching secret must be set. Empty
 	// disables web assurance (mobile-attestation-only deployment).
 	AssuranceWebProvider string
+	// AssuranceWebOwnersMayChooseHostDefault lets a project's owners and
+	// admins choose the host default captcha for their project in the console
+	// (assurance.web.source "host_default"). False, the default, leaves that
+	// choice to the operator, so a project never spends the host's captcha
+	// quota unless the host says it may.
+	AssuranceWebOwnersMayChooseHostDefault bool
+	// AssuranceWebOwnersMayChooseOwn lets a project's owners and admins bring
+	// their own captcha site (assurance.web.source "project") in the console,
+	// and set its site key, provider, threshold and secret key. False, the
+	// default, leaves all of that to the operator, and owners can only move
+	// the source to "none" or "host_default": the enforced endpoints are the
+	// host's floor, and a captcha an owner controls can pass any token, so
+	// owners could otherwise meet the floor with one that checks nothing.
+	AssuranceWebOwnersMayChooseOwn bool
 	// AssuranceTurnstileSecret is the Cloudflare Turnstile secret key (provider "turnstile").
 	AssuranceTurnstileSecret string
 	// AssuranceTurnstileSiteKey is the Cloudflare Turnstile PUBLIC site key
@@ -1148,11 +1175,20 @@ type Config struct {
 	// already-authenticated user, not yet a login factor. When SMSEnabled, a
 	// provider and its credentials must be set (enforced by Validate).
 
-	// SMSEnabled turns on the SMS channel of phone verification. A project
-	// whose phone.channels lists "message" verifies phones without it, by the
-	// template-message sender (GATEWAY_TEMPLATEMSG_PROVIDER, or one an
-	// embedder wires).
+	// SMSEnabled turns on the host default SMS sender, which only a project
+	// whose phone.sms.source is "host_default" uses: a project sends from its
+	// own Twilio, SNS or Azure account (phone.sms.source "project") or not at
+	// all. A project whose phone.channels lists "message" verifies phones
+	// without it, by the template-message sender (GATEWAY_TEMPLATEMSG_PROVIDER,
+	// or one an embedder wires).
 	SMSEnabled bool
+	// SMSOwnersMayChooseHostDefault lets a project's owners and admins choose
+	// the host default SMS sender for their project in the console
+	// (phone.sms.source "host_default"). False, the default, leaves that
+	// choice to the operator: a project's owners may set its source to
+	// "project" or "none" and no more, so a project never spends the host's
+	// SMS account unless the host says it may.
+	SMSOwnersMayChooseHostDefault bool
 	// SMSProvider selects the SMS backend: "twilio", "sns", "azure", or
 	// "local_capture", which mails each code to the account's own email
 	// address instead of texting it and is refused at boot unless every
@@ -2182,34 +2218,36 @@ func loadFromEnv() *Config {
 		IDVOwnersMayChooseHostDefault:         envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 		IDVProviderOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		AssuranceWebProvider:             envStr("GATEWAY_ASSURANCE_WEB_PROVIDER", ""),
-		AssuranceTurnstileSecret:         envStr("GATEWAY_ASSURANCE_TURNSTILE_SECRET", ""),
-		AssuranceTurnstileSiteKey:        envStr("GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", ""),
-		AssuranceRecaptchaSecret:         envStr("GATEWAY_ASSURANCE_RECAPTCHA_SECRET", ""),
-		AssuranceRecaptchaScoreThreshold: envFloat("GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", DefaultAssuranceRecaptchaScoreThreshold),
-		AssuranceEnforcePasswordSignup:   envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", true),
-		AssuranceEnforcePasswordLogin:    envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", true),
-		AssuranceEnforcePasswordReset:    envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", true),
-		AssuranceEnforceEmailLoginCode:   envBool("GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", true),
-		AssuranceEnforceMagicLink:        envBool("GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", true),
-		AssuranceEnforcePasskeySignup:    envBool("GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", true),
-		AssuranceEnabled:                 envBool("GATEWAY_ASSURANCE_ENABLED", false),
-		AssuranceChallengeTTLSeconds:     envInt("GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS", 300),
-		AssuranceTokenTTLSeconds:         envInt("GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS", 3600),
-		AssuranceIOSTeamID:               envStr("GATEWAY_ASSURANCE_IOS_TEAM_ID", ""),
-		AssuranceIOSBundleID:             envStr("GATEWAY_ASSURANCE_IOS_BUNDLE_ID", ""),
-		AssuranceIOSEnv:                  envStr("GATEWAY_ASSURANCE_IOS_ENV", "production"),
-		AssuranceAndroidPackageName:      envStr("GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME", ""),
-		AssuranceAndroidCertDigests:      envStr("GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS", ""),
-		AssuranceAndroidSAKeyJSON:        envStr("GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON", ""),
-		AssuranceWebTokenTTLSeconds:      envInt("GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS", DefaultAssuranceWebTokenTTLSeconds),
-		AssuranceDeviceRetentionDays:     envInt("GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS", DefaultAssuranceDeviceRetentionDays),
-		AnonymousEnabled:                 envBool("GATEWAY_ANONYMOUS_ENABLED", false),
-		AnonymousRetentionDays:           envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS", DefaultAnonymousRetentionDays),
-		AnonymousRetentionDaysMin:        envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN", MinProjectRetentionValue),
-		AnonymousRetentionDaysMax:        envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX", 0),
-		AnonymousRequireAssurance:        envBool("GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE", false),
-		AssuranceAllowProjectOnly:        envBool("GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY", false),
+		AssuranceWebProvider:                   envStr("GATEWAY_ASSURANCE_WEB_PROVIDER", ""),
+		AssuranceTurnstileSecret:               envStr("GATEWAY_ASSURANCE_TURNSTILE_SECRET", ""),
+		AssuranceTurnstileSiteKey:              envStr("GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", ""),
+		AssuranceRecaptchaSecret:               envStr("GATEWAY_ASSURANCE_RECAPTCHA_SECRET", ""),
+		AssuranceRecaptchaScoreThreshold:       envFloat("GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", DefaultAssuranceRecaptchaScoreThreshold),
+		AssuranceWebOwnersMayChooseHostDefault: envBool("GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		AssuranceWebOwnersMayChooseOwn:         envBool("GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN", false),
+		AssuranceEnforcePasswordSignup:         envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", true),
+		AssuranceEnforcePasswordLogin:          envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", true),
+		AssuranceEnforcePasswordReset:          envBool("GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", true),
+		AssuranceEnforceEmailLoginCode:         envBool("GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", true),
+		AssuranceEnforceMagicLink:              envBool("GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", true),
+		AssuranceEnforcePasskeySignup:          envBool("GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", true),
+		AssuranceEnabled:                       envBool("GATEWAY_ASSURANCE_ENABLED", false),
+		AssuranceChallengeTTLSeconds:           envInt("GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS", 300),
+		AssuranceTokenTTLSeconds:               envInt("GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS", 3600),
+		AssuranceIOSTeamID:                     envStr("GATEWAY_ASSURANCE_IOS_TEAM_ID", ""),
+		AssuranceIOSBundleID:                   envStr("GATEWAY_ASSURANCE_IOS_BUNDLE_ID", ""),
+		AssuranceIOSEnv:                        envStr("GATEWAY_ASSURANCE_IOS_ENV", "production"),
+		AssuranceAndroidPackageName:            envStr("GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME", ""),
+		AssuranceAndroidCertDigests:            envStr("GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS", ""),
+		AssuranceAndroidSAKeyJSON:              envStr("GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON", ""),
+		AssuranceWebTokenTTLSeconds:            envInt("GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS", DefaultAssuranceWebTokenTTLSeconds),
+		AssuranceDeviceRetentionDays:           envInt("GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS", DefaultAssuranceDeviceRetentionDays),
+		AnonymousEnabled:                       envBool("GATEWAY_ANONYMOUS_ENABLED", false),
+		AnonymousRetentionDays:                 envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS", DefaultAnonymousRetentionDays),
+		AnonymousRetentionDaysMin:              envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN", MinProjectRetentionValue),
+		AnonymousRetentionDaysMax:              envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX", 0),
+		AnonymousRequireAssurance:              envBool("GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE", false),
+		AssuranceAllowProjectOnly:              envBool("GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY", false),
 
 		AgeGateEnabled:     envBool("GATEWAY_AGEGATE_ENABLED", false),
 		AgeGateChildMaxAge: envInt("GATEWAY_AGEGATE_CHILD_MAX_AGE", DefaultAgeGateChildMaxAge),
@@ -2235,17 +2273,18 @@ func loadFromEnv() *Config {
 		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
 		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", DefaultMagicLinkTTLSeconds),
 
-		SMSEnabled:               envBool("GATEWAY_SMS_ENABLED", false),
-		SMSProvider:              strings.ToLower(envStr("GATEWAY_SMS_PROVIDER", "")),
-		SMSTwilioAccountSID:      envStr("GATEWAY_SMS_TWILIO_ACCOUNT_SID", ""),
-		SMSTwilioAuthToken:       envStr("GATEWAY_SMS_TWILIO_AUTH_TOKEN", ""),
-		SMSTwilioFrom:            envStr("GATEWAY_SMS_TWILIO_FROM", ""),
-		SMSAWSRegion:             envStr("GATEWAY_SMS_AWS_REGION", ""),
-		SMSAWSAccessKeyID:        envStr("GATEWAY_SMS_AWS_ACCESS_KEY_ID", ""),
-		SMSAWSSecretAccessKey:    envStr("GATEWAY_SMS_AWS_SECRET_ACCESS_KEY", ""),
-		SMSAWSSenderID:           envStr("GATEWAY_SMS_AWS_SENDER_ID", ""),
-		SMSAzureConnectionString: envStr("GATEWAY_SMS_AZURE_CONNECTION_STRING", ""),
-		SMSAzureFrom:             envStr("GATEWAY_SMS_AZURE_FROM", ""),
+		SMSEnabled:                    envBool("GATEWAY_SMS_ENABLED", false),
+		SMSOwnersMayChooseHostDefault: envBool("GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		SMSProvider:                   strings.ToLower(envStr("GATEWAY_SMS_PROVIDER", "")),
+		SMSTwilioAccountSID:           envStr("GATEWAY_SMS_TWILIO_ACCOUNT_SID", ""),
+		SMSTwilioAuthToken:            envStr("GATEWAY_SMS_TWILIO_AUTH_TOKEN", ""),
+		SMSTwilioFrom:                 envStr("GATEWAY_SMS_TWILIO_FROM", ""),
+		SMSAWSRegion:                  envStr("GATEWAY_SMS_AWS_REGION", ""),
+		SMSAWSAccessKeyID:             envStr("GATEWAY_SMS_AWS_ACCESS_KEY_ID", ""),
+		SMSAWSSecretAccessKey:         envStr("GATEWAY_SMS_AWS_SECRET_ACCESS_KEY", ""),
+		SMSAWSSenderID:                envStr("GATEWAY_SMS_AWS_SENDER_ID", ""),
+		SMSAzureConnectionString:      envStr("GATEWAY_SMS_AZURE_CONNECTION_STRING", ""),
+		SMSAzureFrom:                  envStr("GATEWAY_SMS_AZURE_FROM", ""),
 
 		TemplateMessageProvider:              strings.ToLower(envStr("GATEWAY_TEMPLATEMSG_PROVIDER", "")),
 		TemplateMessageWhatsAppAccessToken:   envStr("GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN", ""),
@@ -2465,6 +2504,12 @@ const (
 // Cloud sender calls unless GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION names
 // another. Pinned (AGENTS.md §10); bump it in a deliberate change.
 const DefaultWhatsAppCloudAPIVersion = "v26.0"
+
+// HasDefaultSMS reports whether the host has an SMS sender for a project that
+// chooses the host default (GATEWAY_SMS_ENABLED). It is the one answer the
+// send, the refusal and the upgrade that adopts the host default give, so
+// they cannot disagree about whether the host has one.
+func (c *Config) HasDefaultSMS() bool { return c.SMSEnabled }
 
 // CapturesSMS reports whether SMS verification codes are mailed to the
 // account's own email address instead of texted.
@@ -3854,6 +3899,17 @@ func (c *Config) validateAssuranceArms() error {
 // invariants. An empty provider is valid: a mobile-attestation-only
 // deployment, which validateAssuranceArms has already confirmed has some
 // other arm (or the explicit project-only acknowledgement).
+// webSiteKeyShape is what a CAPTCHA site key is made of. Turnstile and
+// reCAPTCHA keys are letters, digits, hyphens and underscores; nothing wider
+// is allowed because the key is written into the hosted sign-in page.
+var webSiteKeyShape = regexp.MustCompile(`^[A-Za-z0-9_-]{1,` + strconv.Itoa(MaxWebSiteKeyLen) + `}$`)
+
+// ValidWebSiteKey reports whether key is a CAPTCHA site key the hosted
+// sign-in page may carry. A project's owner chooses its own, and the operator's
+// is checked at boot with the same rule, so one cannot reach the page that the
+// other could not.
+func ValidWebSiteKey(key string) bool { return webSiteKeyShape.MatchString(key) }
+
 func (c *Config) validateAssuranceWebProvider() error {
 	switch c.AssuranceWebProvider {
 	case "":
@@ -3866,6 +3922,9 @@ func (c *Config) validateAssuranceWebProvider() error {
 		// without it, enforcement would reject every browser sign-up.
 		if c.AssuranceTurnstileSiteKey == "" {
 			return fmt.Errorf("config: GATEWAY_ASSURANCE_ENABLED=true with provider %q requires GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", AssuranceWebProviderTurnstile)
+		}
+		if !ValidWebSiteKey(c.AssuranceTurnstileSiteKey) {
+			return fmt.Errorf("config: GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY must be 1 to %d letters, digits, hyphens or underscores", MaxWebSiteKeyLen)
 		}
 	case AssuranceWebProviderRecaptchaV3:
 		if c.AssuranceRecaptchaSecret == "" {

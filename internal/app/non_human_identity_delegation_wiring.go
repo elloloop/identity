@@ -39,7 +39,7 @@ func mountIdentityService(
 	handler.WithNonHumanIdentityDelegation(nonHumanIdentityDelegation)
 	if nonHumanIdentityDelegation != nil {
 		(&nonHumanIdentityDelegationProtocol{service: nonHumanIdentityDelegation, auth: authSvc, issuer: deps.Config.JWTIssuer}).register(mux)
-		mux.Handle(nonHumanIdentityDelegationConsentPath, ui.NonHumanIdentityConsentHandler(deps.Config, authSvc))
+		mux.Handle(nonHumanIdentityDelegationConsentPath, ui.NonHumanIdentityConsentHandler(authSvc))
 	}
 	path, svcHandler := identityconnectgen.NewIdentityServiceHandler(handler, connectOpts...)
 	mux.Handle(path, svcHandler)

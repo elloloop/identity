@@ -105,10 +105,11 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
       <code>self</code>, its default, and <code>GATEWAY_PASSWORD_SIGNUP_ENABLED</code>
       is on), <em>Create an account</em> opens a form on the page. The new
       account is mailed a verification link and opens the console once its
-      address is verified. Where the server asks for a check that a human is
-      human at sign-up (<code>GATEWAY_ASSURANCE_ENABLED</code> with
-      <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code>), the page cannot
-      show that check and links to the server's sign-in page,
+      address is verified. Where the developer project asks for a check that a
+      human is human at sign-up (<code>assurance.enforce.password_signup</code>,
+      or the server's <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code>,
+      with <code>GATEWAY_ASSURANCE_ENABLED</code>), the page cannot show that
+      check and links to the server's sign-in page,
       <code>/auth/?project_key=…</code>, instead. Otherwise it offers no
       sign-up.
     </li>
@@ -116,7 +117,8 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
       <strong>Forgotten password.</strong> The sign-in form offers a reset link
       where the server mails them (<code>GATEWAY_PASSWORD_RESET_ENABLED</code>)
       without first asking for a check that a human is human
-      (<code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET</code> with assurance
+      (<code>assurance.enforce.password_reset</code> or
+      <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET</code>, with assurance
       on). The page says the same thing whether or not the address has an
       account.
     </li>
@@ -197,8 +199,9 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
         <td>the list under <a href="#settings">What a member can change</a></td>
         <td>
           Which sections of their projects' config owners may edit. It can
-          never name <code>oauth</code>, <code>assurance</code> or
-          <code>console</code>.
+          never name <code>oauth</code> or <code>console</code>, and of
+          <code>assurance</code> owners edit only <code>web</code> and
+          <code>enforce</code>.
         </td>
       </tr>
       <tr>
@@ -382,11 +385,14 @@ curl -s https://auth.example.com/identity.v1.IdentityService/AdminRemoveProjectM
   </table>
   </div>
   <p>
-    Two rules hold whatever the list says. In <code>accounts</code>, members
-    edit only <code>email_signup</code> and <code>username_signup</code>.
-    And <code>oauth</code>, <code>assurance</code> and <code>console</code>
-    are never theirs: the first two carry secrets, and the third decides
-    what owners may do.
+    Three rules hold whatever the list says. In <code>accounts</code>, members
+    edit only <code>email_signup</code> and <code>username_signup</code>. In
+    <code>assurance</code>, only <code>web</code> (the project's CAPTCHA, whose
+    secret key is a write-only project secret) and <code>enforce</code> (which
+    endpoints demand a token): the app identities and the Play key are the
+    operator's. And <code>oauth</code> and <code>console</code> are never
+    theirs: the first carries secrets, and the second decides what owners
+    may do.
   </p>
   <p>
     An operator can list <code>phone</code> to let members set where the
@@ -400,7 +406,24 @@ curl -s https://auth.example.com/identity.v1.IdentityService/AdminRemoveProjectM
     section among the editable ones, and a member can neither read it,
     write it through a section nor wipe it by saving one. See
     <a href="/identity/docs/auth/phone-verification#whatsapp-source">phone
-    verification</a>.
+    verification</a>. The same page holds the project's text message account
+    (<code>phone.sms</code>, with the Twilio, Amazon SNS or Azure credential as
+    a write-only secret, and <code>host_default</code> only where the server
+    sets <code>GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>).
+  </p>
+  <p>
+    An operator can list <code>assurance</code> to let members set the
+    project's web CAPTCHA and which requests must prove they are not a bot; the
+    <em>Bot protection</em> page then edits <code>assurance.web</code> and
+    <code>assurance.enforce</code>, with the CAPTCHA site's secret key as a
+    write-only secret. <code>host_default</code> is the operator's unless the
+    server sets <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>,
+    and so is a CAPTCHA of the project's own (<code>project</code>) unless the
+    server sets <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN=true</code>:
+    without it a member can change nothing else in <code>assurance.web</code>,
+    its secret key included, except to move its source to <code>none</code> or
+    <code>host_default</code>. A member never reaches the app identities or the Play key. See
+    <a href="/identity/docs/auth/assurance#project">client assurance</a>.
   </p>
   <p>
     While any product of the project sets a <code>minimum_age_band</code>,

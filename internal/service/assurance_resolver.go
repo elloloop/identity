@@ -3,12 +3,17 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"sync"
+	"time"
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/assurance/appattest"
 	"github.com/elloloop/identity/pkg/assurance/playintegrity"
+	"github.com/elloloop/identity/pkg/netguard"
 	"github.com/elloloop/identity/pkg/secretcrypto"
 )
 
@@ -31,12 +36,33 @@ type AssuranceResolver struct {
 	defaultProjectID string
 	defaults         AssuranceProviders
 	secretsKey       []byte
-	logger           *zap.Logger
+	vault            *ProjectSecretVault
+	// outbound is the client every project-built web verifier calls its
+	// CAPTCHA provider with: dialled through the outbound address guard.
+	outbound *http.Client
+	logger   *zap.Logger
 
 	mu sync.RWMutex
 	// cache holds at most ONE entry per project id; a config change (new
 	// hash) overwrites the superseded entry.
 	cache map[string]assuranceCacheEntry
+	// webCache holds at most one built web verifier per project id, pinned to
+	// the hash of the config it was built from. A verifier holds the project's
+	// decrypted CAPTCHA secret, so the cache is bounded in size and in age
+	// (WithWebVerifierCache), and an entry goes as soon as the project stops
+	// using its own CAPTCHA (ForgetWeb) or its config changes (WebFor).
+	webCache *expiringCache[webCacheEntry]
+}
+
+// defaultWebVerifierCacheTTL is how long a project's built web verifier is
+// kept when the resolver is not given the server's project-resolution cache
+// TTL (GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS, whose default it matches).
+const defaultWebVerifierCacheTTL = 30 * time.Second
+
+// webCacheEntry is one web verifier built from a project's own CAPTCHA site.
+type webCacheEntry struct {
+	hash     string
+	verifier assurance.Verifier
 }
 
 // assuranceCacheEntry is one resolver cache slot; providers may hold nil
@@ -58,8 +84,83 @@ func NewAssuranceResolver(defaultProjectID string, defaults AssuranceProviders, 
 		defaultProjectID: defaultProjectID,
 		defaults:         defaults,
 		secretsKey:       secretsKey,
+		vault:            NewProjectSecretVault(secretsKey),
+		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
 		logger:           logger,
 		cache:            make(map[string]assuranceCacheEntry),
+		webCache:         newExpiringCache[webCacheEntry](defaultWebVerifierCacheTTL, defaultProjectResolutionCacheMaxEntries),
+	}
+}
+
+// WithWebVerifierCache bounds the project-built web verifiers the resolver
+// keeps: each for ttl, and at most maxEntries of them, which the server sets
+// from the project-resolution cache's own settings. A ttl of zero or less keeps
+// none. Called once at construction before any request; not concurrency-safe.
+func (r *AssuranceResolver) WithWebVerifierCache(ttl time.Duration, maxEntries int) *AssuranceResolver {
+	r.webCache = newExpiringCache[webCacheEntry](ttl, maxEntries)
+	return r
+}
+
+// WithOutboundPolicy makes policy the outbound address policy of the CAPTCHA
+// calls the resolver's project-built verifiers make, in place of public
+// addresses only. Called once at construction before any request; not
+// concurrency-safe.
+func (r *AssuranceResolver) WithOutboundPolicy(policy *netguard.Policy) *AssuranceResolver {
+	r.outbound = policy.NewHTTPClient(projectProviderTimeout)
+	return r
+}
+
+// ErrWebAssuranceUnavailable is returned by WebFor when a project's own
+// CAPTCHA cannot be built: its secret is not set or cannot be opened, or what
+// is stored does not make a verifier. It says nothing of the secret.
+var ErrWebAssuranceUnavailable = errors.New("the project's web CAPTCHA is not available")
+
+// WebFor returns the verifier of the project's own CAPTCHA site
+// (assurance.web.source "project"), built on first use and cached until its
+// config changes. It fails closed: a secret that cannot be opened is
+// ErrWebAssuranceUnavailable, never a fallback to the host's CAPTCHA.
+func (r *AssuranceResolver) WebFor(projectID string, assuranceCfg ProjectAssuranceConfig) (assurance.Verifier, error) {
+	hash := assuranceCfg.webHash()
+	if entry, ok := r.webCache.get(projectID); ok {
+		if entry.hash == hash {
+			return entry.verifier, nil
+		}
+		// A superseded verifier is dropped before the new one is built, so a
+		// config whose build fails (a secret cleared, say) does not leave the
+		// old secret in use.
+		r.webCache.drop(projectID)
+	}
+	verifier, err := r.buildWeb(projectID, assuranceCfg)
+	if err != nil {
+		r.logger.Error("assurance_web_build_failed", zap.String("project_id", projectID), zap.Error(err))
+		return nil, ErrWebAssuranceUnavailable
+	}
+	r.webCache.put(projectID, webCacheEntry{hash: hash, verifier: verifier})
+	return verifier, nil
+}
+
+// ForgetWeb drops the project's cached web verifier, and with it the CAPTCHA
+// secret it holds. It is called for a project whose web source is no longer
+// its own CAPTCHA.
+func (r *AssuranceResolver) ForgetWeb(projectID string) { r.webCache.drop(projectID) }
+
+// buildWeb makes the verifier of a project's own CAPTCHA site. Its errors are
+// logged and never reach a caller, and never carry the secret.
+func (r *AssuranceResolver) buildWeb(projectID string, assuranceCfg ProjectAssuranceConfig) (assurance.Verifier, error) {
+	web := assuranceCfg.Web
+	secret, err := r.vault.Open(projectID, ProjectSecretWebCaptchaSecret, web.SecretEnc, assuranceCfg)
+	if err != nil {
+		return nil, err
+	}
+	switch web.Provider {
+	case assurance.ProviderTurnstile:
+		return assurance.NewTurnstileVerifier(assurance.TurnstileConfig{Secret: secret, HTTPClient: r.outbound})
+	case assurance.ProviderRecaptchaV3:
+		return assurance.NewRecaptchaV3Verifier(assurance.RecaptchaConfig{
+			Secret: secret, ScoreThreshold: web.scoreThreshold(), HTTPClient: r.outbound,
+		})
+	default:
+		return nil, fmt.Errorf("unknown web assurance provider %q", web.Provider)
 	}
 }
 
@@ -82,13 +183,13 @@ func (r *AssuranceResolver) For(ctx context.Context) AssuranceProviders {
 	if scope == nil || scope.ProjectID == "" {
 		return r.defaults
 	}
-	if scope.Assurance.isZero() {
+	if !scope.Assurance.hasApps() {
 		if scope.ProjectID == r.defaultProjectID {
 			return r.defaults
 		}
 		return AssuranceProviders{}
 	}
-	hash := scope.Assurance.hash()
+	hash := scope.Assurance.appsHash()
 
 	r.mu.RLock()
 	entry, ok := r.cache[scope.ProjectID]

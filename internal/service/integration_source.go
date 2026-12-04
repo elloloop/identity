@@ -2,7 +2,9 @@ package service
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/elloloop/identity/internal/config"
 )
@@ -54,6 +56,22 @@ type integrationSourceSetting struct {
 	// Setting is the server setting behind OwnersMayChooseHostDefault, named
 	// in the refusal. Empty where owners can never choose the host default.
 	Setting string
+	// OwnersMayChooseProject reports whether the host lets a project's owners
+	// bring their own account, for an integration where that is the host's
+	// decision: one a project's owners could use to pass a check the host
+	// enforces. Nil where owners may always bring their own. Where it is set
+	// and the host has not let them, the integration's own settings
+	// (OwnedSettings) and secrets (Secrets) are the operator's to change.
+	OwnersMayChooseProject func(*config.Config) bool
+	// ProjectSetting is the server setting behind OwnersMayChooseProject.
+	ProjectSetting string
+	// OwnedSettings returns the integration's own settings other than its
+	// source: everything a project on source project supplies, so that any
+	// change to it can be told. Set with OwnersMayChooseProject.
+	OwnedSettings func(ProjectConfig) any
+	// Secrets names the project secrets that belong to the integration
+	// (projectSecretDefs). Set with OwnersMayChooseProject.
+	Secrets []string
 	// InUse reports whether a project already uses the integration, so that
 	// the upgrade that introduced sources leaves it working (AdoptHostDefaults).
 	InUse func(ProjectConfig) bool
@@ -76,6 +94,35 @@ var integrationSourceSettings = append(append([]integrationSourceSetting{
 		InUse:                      func(c ProjectConfig) bool { return c.Phone.usesMessageChannel() },
 		HostHasDefault:             func(h HostDefaults) bool { return h.TemplateMessages },
 		AdoptionStep:               adoptionStepName,
+	},
+	{
+		Path:                       "phone.sms.source",
+		Source:                     func(c ProjectConfig) string { return c.Phone.SMS.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.SMSOwnersMayChooseHostDefault },
+		Setting:                    config.EnvSmsOwnersMayChooseHostDefault,
+		// Every project sent codes by SMS through the host's account, unless
+		// it switched phone verification off or listed only other channels.
+		InUse:          func(c ProjectConfig) bool { return c.Phone.usesSMS() },
+		HostHasDefault: func(h HostDefaults) bool { return h.SMS },
+		AdoptionStep:   adoptionStepSMS,
+	},
+	{
+		Path:                       "assurance.web.source",
+		Source:                     func(c ProjectConfig) string { return c.Assurance.Web.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.AssuranceWebOwnersMayChooseHostDefault },
+		Setting:                    config.EnvAssuranceWebOwnersMayChooseHostDefault,
+		OwnersMayChooseProject:     func(c *config.Config) bool { return c.AssuranceWebOwnersMayChooseOwn },
+		ProjectSetting:             config.EnvAssuranceWebOwnersMayChooseOwn,
+		OwnedSettings: func(c ProjectConfig) any {
+			web := c.Assurance.Web
+			web.Source = ""
+			return web
+		},
+		Secrets: []string{ProjectSecretWebCaptchaSecret},
+		// Every project's browsers were checked against the host's captcha.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.WebCaptcha },
+		AdoptionStep:   adoptionStepWebCaptcha,
 	},
 	{
 		Path:                       "idv.required_source",
@@ -207,6 +254,13 @@ func oauthSourceSettings() []integrationSourceSetting {
 	return settings
 }
 
+// The upgrade steps that adopt the host default of the SMS account and of the
+// web CAPTCHA, each its own (see AdoptionStep).
+const (
+	adoptionStepSMS        = "host_default_sources.sms"
+	adoptionStepWebCaptcha = "host_default_sources.web_captcha"
+)
+
 // sourceForProject is the source a project's setting resolves to, and the one
 // place that decides it. A source the project stored, none, project or
 // host_default, always wins. A project of the host's own (hostsOwnProject)
@@ -246,12 +300,29 @@ func (s integrationSourceSetting) resolvedSource(c ProjectConfig, cfg *config.Co
 	return sourceForProject(cfg, projectID, s.Source(c), s.InUse(c))
 }
 
+// ownersMayBringTheirOwn reports whether the host lets a project's owners
+// supply the integration's own account and settings. Where the integration
+// does not reserve that to the host, they always may. cfg is the server's
+// configuration; nil permits nothing.
+func (s integrationSourceSetting) ownersMayBringTheirOwn(cfg *config.Config) bool {
+	if s.OwnersMayChooseProject == nil {
+		return true
+	}
+	return cfg != nil && s.OwnersMayChooseProject(cfg)
+}
+
 // usesHostDefault reports whether a source setting chooses the host's default.
 func usesHostDefault(source string) bool { return source == IntegrationSourceHostDefault }
 
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to
-// host_default for an integration whose host has not let owners choose it. A
-// project already on the host default keeps it through unrelated edits. It
+// what the host reserves. A source of host_default is refused for an
+// integration whose host has not let owners choose it. For one whose host has
+// not let owners bring their own (OwnersMayChooseProject), everything the
+// integration holds is refused too, not only the choice of source: moving to
+// project, and any change to its settings, which a project already on its own
+// source, or about to be, could use to pass the check the host enforces.
+// Moving to none or to the host default, with the settings as they were, is
+// the one change left. A project keeps its source through unrelated edits. It
 // compares the sources the project resolves to (sourceForProject), so in a
 // project of the host's own, where an unset source is the host's default,
 // clearing a source the project chose is moving it to host_default too.
@@ -266,18 +337,53 @@ func refuseUnpermittedHostDefaults(project *MemberProject, current, next Project
 		return fmt.Errorf("%w: no resolved project", ErrPermissionDenied)
 	}
 	for _, setting := range integrationSourceSettings {
-		if setting.resolvedSource(next, cfg, project.ID) != IntegrationSourceHostDefault ||
-			setting.resolvedSource(current, cfg, project.ID) == IntegrationSourceHostDefault {
-			continue
+		if movesToHostDefault(setting, project.ID, current, next, cfg) && (cfg == nil || !setting.OwnersMayChooseHostDefault(cfg)) {
+			if setting.Setting == "" {
+				return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault)
+			}
+			return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
+				ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault, setting.Setting)
 		}
-		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {
-			continue
+		if !setting.ownersMayBringTheirOwn(cfg) && (movesToProject(setting, current, next) || changesOwnSettings(setting, current, next)) {
+			return fmt.Errorf("%w: %s is the operator's to change, other than to move it to %q or %q, unless the server sets %s",
+				ErrPermissionDenied, strings.TrimSuffix(setting.Path, ".source"), IntegrationSourceNone, IntegrationSourceHostDefault, setting.ProjectSetting)
 		}
-		if setting.Setting == "" {
-			return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault)
-		}
-		return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
-			ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault, setting.Setting)
 	}
 	return nil
+}
+
+// refuseUnpermittedSecret refuses a project member's write to a secret of an
+// integration whose own account the host has not let owners bring
+// (OwnersMayChooseProject). The secret is part of the account: one the owner
+// controls is as good as a setting they do, whatever the source is now. cfg is
+// the server's configuration; nil permits nothing.
+func refuseUnpermittedSecret(name string, cfg *config.Config) error {
+	for _, setting := range integrationSourceSettings {
+		if slices.Contains(setting.Secrets, name) && !setting.ownersMayBringTheirOwn(cfg) {
+			return fmt.Errorf("%w: %q is the operator's to set unless the server sets %s",
+				ErrPermissionDenied, name, setting.ProjectSetting)
+		}
+	}
+	return nil
+}
+
+// changesOwnSettings reports whether next changes the integration's own
+// settings, the ones a project on its own account supplies (OwnedSettings).
+func changesOwnSettings(setting integrationSourceSetting, current, next ProjectConfig) bool {
+	return setting.OwnedSettings != nil && !reflect.DeepEqual(setting.OwnedSettings(current), setting.OwnedSettings(next))
+}
+
+// movesToHostDefault reports whether next gives the setting the host default
+// where current did not.
+func movesToHostDefault(setting integrationSourceSetting, projectID string, current, next ProjectConfig, cfg *config.Config) bool {
+	return setting.resolvedSource(next, cfg, projectID) == IntegrationSourceHostDefault &&
+		setting.resolvedSource(current, cfg, projectID) != IntegrationSourceHostDefault
+}
+
+// movesToProject reports whether next puts the setting on the project's own
+// account, where current did not, for a setting the host reserves that choice
+// of (OwnersMayChooseProject).
+func movesToProject(setting integrationSourceSetting, current, next ProjectConfig) bool {
+	return setting.OwnersMayChooseProject != nil &&
+		setting.Source(next) == IntegrationSourceProject && setting.Source(current) != IntegrationSourceProject
 }

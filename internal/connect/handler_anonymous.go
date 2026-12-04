@@ -21,7 +21,7 @@ func (h *IdentityHandler) SignInAnonymously(
 	ctx context.Context,
 	req *connect.Request[identitypb.SignInAnonymouslyRequest],
 ) (*connect.Response[identitypb.SignInAnonymouslyResponse], error) {
-	if err := h.requireAssurance(ctx, h.anonymousRequireAssurance(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointAnonymous); err != nil {
 		// requireAssurance returns the bare service sentinel; every caller
 		// maps it, or the Connect layer would surface CodeUnknown.
 		return nil, toConnectError(err)
@@ -57,7 +57,7 @@ func (h *IdentityHandler) UpgradeAnonymousAccount(
 	// gates signup on App Attest / Play Integrity / Turnstile still had an
 	// assurance-free route to a normal email+password account:
 	// SignInAnonymously (no header) → upgrade (no header).
-	if err := h.requireAssurance(ctx, h.anonymousUpgradeRequiresAssurance(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointAnonymous, service.AssuranceEndpointPasswordSignup); err != nil {
 		return nil, toConnectError(err)
 	}
 
@@ -105,19 +105,4 @@ func (h *IdentityHandler) UpgradeAnonymousAccount(
 		RefreshToken: res.RefreshToken,
 		ExpiresIn:    res.ExpiresIn,
 	}), nil
-}
-
-// anonymousUpgradeRequiresAssurance gates the upgrade on either toggle: the
-// anonymous switch (it is an anonymous-flow endpoint) or the password-signup
-// switch (it creates a password account). Either being on is enough, because
-// either operator intent is violated by an ungated upgrade.
-func (h *IdentityHandler) anonymousUpgradeRequiresAssurance() bool {
-	return h.cfg != nil && (h.cfg.AnonymousRequireAssurance || h.cfg.AssuranceEnforcePasswordSignup)
-}
-
-// anonymousRequireAssurance nil-checks cfg so requireAssurance's
-// short-circuit stays reachable when a test builds a handler without one,
-// matching the six per-endpoint enforce accessors.
-func (h *IdentityHandler) anonymousRequireAssurance() bool {
-	return h.cfg != nil && h.cfg.AnonymousRequireAssurance
 }

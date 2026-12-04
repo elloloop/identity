@@ -33,11 +33,26 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
 }
 
+// wireHostIntegrations attaches the host's web CAPTCHA to the auth service,
+// gives the projects already using the host's defaults a source for them, and
+// warns of a requirement that is now only a default.
+func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []string, hostReturnAllow service.ReturnAllowlist, authSvc *service.AuthService, auditLog *audit.Logger, logger *zap.Logger) error {
+	if err := wireAssurance(deps, authSvc, logger); err != nil {
+		return err
+	}
+	if err := adoptHostDefaults(deps, senders, oauthProviders, hostReturnAllow, auditLog, logger); err != nil {
+		return err
+	}
+	warnHostIDVRequirement(deps.Config, logger)
+	return nil
+}
+
 // hostDefaultsOf says which integrations the host has a default for: the ones
 // its operator configured, not the compiled-in values every server has.
 func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
 	return service.HostDefaults{
 		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
+		SMS:                      cfg.HasDefaultSMS(),
 		IDVRequired:              cfg.IDVRequired,
 		Email:                    senders.mailDelivers,
 		Branding:                 cfg.HasBrandingHostDefault(),
@@ -74,6 +89,7 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		return nil
 	}
 	host := hostDefaultsOf(deps.Config, senders)
+	host.WebCaptcha = webCaptchaIsHostDefault(deps)
 	host.ReturnURLs = hostReturnAllow.Enabled()
 	// The host's identity-verification provider is the one the composition
 	// root built (GATEWAY_IDV_PROVIDER) or an embedder supplied.
@@ -108,4 +124,14 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 				"repair each config and restart: the adoption runs again until none is skipped"))
 	}
 	return nil
+}
+
+// webCaptchaIsHostDefault reports whether the host has a web captcha for
+// projects that choose it: a verifier an embedder supplied, or a provider the
+// server's environment configures. Whether the assurance layer is on at this
+// boot is not asked: a host that has configured a captcha and has the layer
+// off today still has the captcha its projects used, and a project that
+// misses the adoption would find it off when the layer comes on.
+func webCaptchaIsHostDefault(deps Deps) bool {
+	return deps.AssuranceWebVerifier != nil || deps.Config.AssuranceWebProvider != ""
 }

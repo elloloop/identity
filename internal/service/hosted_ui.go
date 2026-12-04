@@ -57,6 +57,10 @@ type HostedUIOptions struct {
 	// config, then the default registry for the default project or under
 	// hub sharing). Empty when the project disallows the oauth method.
 	OAuthProviders []HostedUIProvider
+	// Captcha is the CAPTCHA widget the page renders for the project, and the
+	// endpoints it must present an assurance token on.
+	Captcha HostedUICaptcha
+
 	// ReturnAllowlist is the project's return-URL allowlist
 	// (AuthService.ReturnAllowlist): a page offers hosted social sign-in only
 	// where hosted OAuth may return to it.
@@ -85,6 +89,7 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 	policy := s.authPolicy(ctx)
 	opts := HostedUIOptions{
 		PasswordLoginEnabled: s.cfg.AuthAllowLocal && methodAllowed(LoginMethodPassword),
+		Captcha:              s.HostedUICaptcha(ctx),
 		PasswordResetEnabled: policy.PasswordResetEnabled(),
 	}
 	// A project whose return URLs cannot be read offers no return: the page

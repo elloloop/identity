@@ -59,6 +59,15 @@ func TestValidate_Assurance(t *testing.T) {
 			},
 		},
 		{
+			// The site key is written into the hosted sign-in page.
+			name: "a turnstile site key outside a provider's alphabet",
+			mutate: func(c *Config) {
+				*c = *assuranceConfig(AssuranceWebProviderTurnstile)
+				c.AssuranceTurnstileSiteKey = `</script><script>x</script>`
+			},
+			wantErr: true,
+		},
+		{
 			name:    "enabled with no arm at all",
 			mutate:  func(c *Config) { *c = *assuranceConfig("") },
 			wantErr: true,

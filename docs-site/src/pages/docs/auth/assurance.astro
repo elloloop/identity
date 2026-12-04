@@ -66,6 +66,79 @@ import { Code } from "astro-expressive-code/components";
     check, no provider round-trip per request.
   </p>
 
+  <h2 id="project">Per project</h2>
+  <p>
+    A project sets two things of its own in the <code>assurance</code> section
+    of its settings, beside the apps it attests: the web CAPTCHA that vouches
+    for its browsers, and which endpoints demand a token. The server's
+    <code>GATEWAY_ASSURANCE_WEB_*</code> CAPTCHA is only a <strong>host
+    default</strong>, and the server's switch
+    (<code>GATEWAY_ASSURANCE_ENABLED</code>) still turns the whole layer on.
+  </p>
+  <ul>
+    <li>
+      <code>assurance.web.source</code> is <code>none</code> (the default: the
+      project has no web CAPTCHA, so a browser cannot obtain a token however the
+      host is configured), <code>project</code> (the project's own site), or
+      <code>host_default</code> (the server's CAPTCHA, if it has one). The
+      operator assigns <code>host_default</code> and <code>project</code>; a
+      project's owners can choose them only where the server sets
+      <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code> and
+      <code>GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN=true</code>. Bringing a
+      CAPTCHA of their own is the operator's by default because the endpoints the
+      server enforces are its floor, and a site its owner controls can pass any
+      token. Without the opt-in an owner cannot change
+      <code>assurance.web</code> in any other way either: not the site key, the
+      provider, the threshold or the secret key, even on a project the operator
+      put on <code>project</code>. The one change left is moving the
+      <code>source</code> to <code>none</code> or <code>host_default</code>.
+    </li>
+    <li>
+      <strong>A project with <code>none</code> cannot meet an enforced
+      endpoint from a browser.</strong> Where the server enforces a token on an
+      endpoint (<code>GATEWAY_ASSURANCE_ENFORCE_*</code> defaults on), a
+      project whose web source is <code>none</code> (every new project) has no
+      CAPTCHA to get one from, so browser password sign-in, sign-up and reset
+      are refused until it has a source. Apps that attest with iOS or Android
+      are not affected. The refusal is logged and audited as
+      <code>project_delivery_refused</code> for the integration
+      <code>assurance.web</code> with the reason
+      <code>enforced_without_web_captcha</code>.
+    </li>
+    <li>
+      With <code>project</code>, set <code>assurance.web.provider</code>
+      (<code>turnstile</code> or <code>recaptcha_v3</code>) and
+      <code>assurance.web.site_key</code>, the public key the sign-in page
+      renders the widget with (1 to 128 letters, digits, hyphens or
+      underscores), and the site's secret key. The secret key is
+      <strong>write-only</strong>: set it with <code>AdminSetProjectSecret</code>
+      or <code>SetProjectSecret</code> as <code>assurance.web.secret</code>, and
+      no read, log line or audit event returns it.
+      <code>assurance.web.score_threshold_percent</code> (0 to 100, 0 for the
+      default) is the lowest reCAPTCHA v3 score that passes, in hundredths.
+    </li>
+    <li>
+      <code>assurance.enforce.*</code> names the endpoints that demand a token
+      for the project: <code>password_login</code>, <code>password_signup</code>,
+      <code>password_reset</code>, <code>magic_link</code>,
+      <code>email_login_code</code>, <code>passkey_signup</code> and
+      <code>anonymous</code>. The server's
+      <code>GATEWAY_ASSURANCE_ENFORCE_*</code> (and
+      <code>GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE</code>) settings are the
+      <strong>floor</strong>: an endpoint the server enforces is enforced for
+      every project, and a project can add endpoints but never take one off.
+    </li>
+  </ul>
+  <p>
+    A project's CAPTCHA site is called through the server's outbound address
+    guard. The hosted sign-in pages render the project's own Turnstile widget
+    and demand a token where the project does. A project's owners reach
+    <code>assurance.web</code> and <code>assurance.enforce</code> only, never
+    the app identities or the Play service-account key, and only where the
+    developer project lets them edit <code>assurance</code>
+    (<code>console.owner_editable_settings</code>).
+  </p>
+
   <h2>Configuration</h2>
   <ul>
     <li>
@@ -82,8 +155,10 @@ import { Code } from "astro-expressive-code/components";
       <code>GATEWAY_ASSURANCE_TURNSTILE_SECRET</code> /
       <code>GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY</code> or
       <code>GATEWAY_ASSURANCE_RECAPTCHA_SECRET</code> /
-      <code>GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD</code>. Empty
-      disables web assurance — a mobile-attestation-only deployment. Note the
+      <code>GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD</code>. This is the
+      host default CAPTCHA: a project uses it only with
+      <code>assurance.web.source</code> <code>host_default</code>. Empty
+      disables the host's web assurance — a mobile-attestation-only deployment. Note the
       enforce toggles are per-endpoint, not per-platform: with no web arm
       every browser client (including the hosted <code>/auth/</code> UI, which
       renders no widget and never attempts the exchange) is denied on each

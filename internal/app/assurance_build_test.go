@@ -117,6 +117,15 @@ func TestBuildAssuranceResolver(t *testing.T) {
 			t.Fatal("expected error for unknown ios env")
 		}
 	})
+	t.Run("a malformed outbound allow list fails closed", func(t *testing.T) {
+		_, err := buildAssuranceResolver(&config.Config{
+			AssuranceEnabled:   true,
+			OutboundAllowCIDRs: "not-a-cidr",
+		}, nil, zap.NewNop())
+		if err == nil {
+			t.Fatal("expected an error: a project's CAPTCHA must never be called under a policy the operator did not write")
+		}
+	})
 	t.Run("android without valid SA key errors", func(t *testing.T) {
 		_, err := buildAssuranceResolver(&config.Config{
 			AssuranceEnabled:            true,

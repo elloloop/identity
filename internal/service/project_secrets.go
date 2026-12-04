@@ -15,8 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/secretcrypto"
+	"github.com/elloloop/identity/pkg/sms"
 )
 
 // Per-project integration secrets (ADR-0027). A project that brings its own
@@ -56,6 +58,8 @@ const projectSecretConfigSuffix = "_enc"
 const maxProjectSecretLen = 4096
 
 // The names of the secrets a project can hold.
+//
+// #nosec G101 -- the names of settings that hold a secret, not credentials.
 const (
 	// ProjectSecretWhatsAppAccessToken is the WhatsApp Business Cloud API
 	// token of the project's own sender (phone.whatsapp.phone_number_id).
@@ -63,6 +67,18 @@ const (
 	// ProjectSecretSMTPPassword is the login password of the project's own
 	// SMTP server (email_delivery.smtp.username).
 	ProjectSecretSMTPPassword = "email_delivery.smtp.password"
+	// ProjectSecretSMSTwilioAuthToken is the auth token of the project's own
+	// Twilio account (phone.sms.twilio.account_sid).
+	ProjectSecretSMSTwilioAuthToken = "phone.sms.twilio.auth_token"
+	// ProjectSecretSMSSNSSecretAccessKey is the IAM secret access key of the
+	// project's own AWS account (phone.sms.sns.access_key_id).
+	ProjectSecretSMSSNSSecretAccessKey = "phone.sms.sns.secret_access_key"
+	// ProjectSecretSMSAzureConnectionString is the connection string of the
+	// project's own Azure Communication Services resource.
+	ProjectSecretSMSAzureConnectionString = "phone.sms.azure.connection_string"
+	// ProjectSecretWebCaptchaSecret is the secret key of the project's own
+	// CAPTCHA site (assurance.web.site_key), the one that checks a token.
+	ProjectSecretWebCaptchaSecret = "assurance.web.secret"
 	// ProjectSecretIDVAzureKey is the key of the project's own Azure AI Face
 	// resource (idv.azure.endpoint).
 	ProjectSecretIDVAzureKey = "idv.azure.key" // #nosec G101 -- the name of a secret, not a credential.
@@ -140,6 +156,55 @@ var projectSecretDefs = []ProjectSecretDef{
 			{Path: "email_delivery.smtp.username"},
 		},
 		usedBy: func(c ProjectConfig) bool { return c.EmailDelivery.source() == IntegrationSourceProject },
+	},
+	{
+		Name: ProjectSecretSMSTwilioAuthToken,
+		Description: "The auth token of the project's own Twilio account, which its phone codes are texted with. Write-only, set with " +
+			"AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " + ProjectSecretSMSTwilioAuthToken +
+			". Needed with phone.sms.source project and phone.sms.provider twilio. It is entered after the account it is for and kept for that " +
+			"account SID: changing the SID while the token is stored is refused, and the old token never opens for another account, so clear it, " +
+			"change the SID, and enter it again.",
+		validate: validateNoWhitespace,
+		// The token authenticates as one account; another SID is another
+		// account, however it is reached.
+		BoundTo: []SecretBinding{{Path: "phone.sms.twilio.account_sid"}},
+		usedBy:  func(c ProjectConfig) bool { return c.Phone.SMS.usesProvider(config.SMSProviderTwilio) },
+	},
+	{
+		Name: ProjectSecretSMSSNSSecretAccessKey,
+		Description: "The IAM secret access key of the project's own AWS account, which its phone codes are published to SNS with. " +
+			"Write-only, set with AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " +
+			ProjectSecretSMSSNSSecretAccessKey + ". Needed with phone.sms.source project and phone.sms.provider sns. It is entered after " +
+			"the key and region it is for and kept for them: changing the access key id or the region while the secret is stored is refused, and " +
+			"the old secret never opens for another, so clear it, change them, and enter it again.",
+		validate: validateNoWhitespace,
+		// The secret signs requests as one IAM key to one region's endpoint.
+		BoundTo: []SecretBinding{{Path: "phone.sms.sns.access_key_id"}, {Path: "phone.sms.sns.region"}},
+		usedBy:  func(c ProjectConfig) bool { return c.Phone.SMS.usesProvider(config.SMSProviderSNS) },
+	},
+	{
+		Name: ProjectSecretSMSAzureConnectionString,
+		Description: "The connection string of the project's own Azure Communication Services resource, which its phone codes are sent with: " +
+			"endpoint=https://NAME" + sms.AzureEndpointHostSuffix + "/;accesskey=KEY. The endpoint must be a host under " +
+			sms.AzureEndpointHostSuffix + ". Write-only, set with AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, " +
+			"under the name " + ProjectSecretSMSAzureConnectionString + ". Needed with phone.sms.source project and phone.sms.provider azure. " +
+			"The endpoint and the key are one secret, so the endpoint cannot be moved apart from the key: there is no separate setting to repoint, " +
+			"and a different endpoint is a different connection string, entered whole.",
+		// Bound to nothing: the destination is inside the secret itself, which
+		// the project can only replace, not edit.
+		validate: sms.ValidateAzureConnectionString,
+	},
+	{
+		Name: ProjectSecretWebCaptchaSecret,
+		Description: "The secret key of the project's own CAPTCHA site (Turnstile or reCAPTCHA v3), which checks the token a browser presents. " +
+			"Write-only, set with AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " +
+			ProjectSecretWebCaptchaSecret + ". Needed with assurance.web.source project. It is entered after the site it is for and kept for " +
+			"that provider and site key: changing either while the secret is stored is refused, and the old secret never opens for another site, " +
+			"so clear it, change them, and enter it again.",
+		validate: validateNoWhitespace,
+		// The secret checks tokens for one site of one provider.
+		BoundTo: []SecretBinding{{Path: "assurance.web.provider"}, {Path: "assurance.web.site_key"}},
+		usedBy:  func(c ProjectConfig) bool { return c.Assurance.Web.source() == IntegrationSourceProject },
 	},
 	{
 		Name: ProjectSecretIDVAzureKey,

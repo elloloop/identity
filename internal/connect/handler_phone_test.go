@@ -80,7 +80,7 @@ func newPhoneHarness(t *testing.T, sender sms.Sender) *testHarness {
 
 	mux := http.NewServeMux()
 	path, handler := identityconnect.NewIdentityServiceHandler(h)
-	mux.Handle(path, handler)
+	mux.Handle(path, withHostDefaultSMS(handler))
 
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -97,6 +97,17 @@ func newPhoneHarness(t *testing.T, sender sms.Sender) *testHarness {
 		server: srv,
 		client: identityconnect.NewIdentityServiceClient(srv.Client(), srv.URL),
 	}
+}
+
+// withHostDefaultSMS serves next as a project whose SMS channel uses the
+// deployment's sender, the source a project has to choose to text from it.
+func withHostDefaultSMS(next http.Handler) http.Handler {
+	scope := &service.ProjectScope{Phone: service.ProjectPhoneConfig{
+		SMS: service.ProjectPhoneSMSConfig{Source: service.IntegrationSourceHostDefault},
+	}}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(service.WithProjectScope(r.Context(), scope)))
+	})
 }
 
 func seedHandlerUser(t *testing.T, h *testHarness, email string) string {

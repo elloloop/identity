@@ -20,6 +20,7 @@ package connect
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -113,46 +114,25 @@ func NewIdentityHandler(
 }
 
 // requireAssurance runs the client-assurance gate for an unauthenticated
-// endpoint. It returns nil (skip) when assurance is globally disabled or
-// the per-endpoint toggle is off. Otherwise the request must carry a
+// endpoint. It returns nil (skip) when assurance is globally disabled or the
+// request's project demands no token on any of endpoints: the host's
+// GATEWAY_ASSURANCE_ENFORCE_* settings are the floor, and the project's own
+// assurance.enforce settings add to it. Otherwise the request must carry a
 // valid assurance token (obtained via IssueAssuranceToken) in the
 // X-Assurance-Token header; a missing or invalid token surfaces to the
 // client as CodePermissionDenied.
-func (h *IdentityHandler) requireAssurance(ctx context.Context, enforce bool, hdr http.Header) error {
-	if h.cfg == nil || !h.cfg.AssuranceEnabled || !enforce {
+func (h *IdentityHandler) requireAssurance(ctx context.Context, hdr http.Header, endpoints ...service.AssuranceEndpoint) error {
+	if h.cfg == nil || !h.cfg.AssuranceEnabled {
+		return nil
+	}
+	if !slices.ContainsFunc(endpoints, func(e service.AssuranceEndpoint) bool { return h.auth.AssuranceEnforced(ctx, e) }) {
 		return nil
 	}
 	if _, err := h.auth.VerifyAssuranceToken(ctx, hdr.Get(assurance.HeaderName)); err != nil {
+		h.auth.NoteAssuranceRefused(ctx)
 		return err
 	}
 	return nil
-}
-
-// The per-endpoint enforce accessors nil-check cfg so requireAssurance's
-// short-circuit (cfg == nil) is reachable without a panic when a test
-// constructs a handler without a config.
-func (h *IdentityHandler) assuranceEnforcePasswordSignup() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforcePasswordSignup
-}
-
-func (h *IdentityHandler) assuranceEnforcePasswordLogin() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforcePasswordLogin
-}
-
-func (h *IdentityHandler) assuranceEnforcePasswordReset() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforcePasswordReset
-}
-
-func (h *IdentityHandler) assuranceEnforceEmailLoginCode() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforceEmailLoginCode
-}
-
-func (h *IdentityHandler) assuranceEnforceMagicLink() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforceMagicLink
-}
-
-func (h *IdentityHandler) assuranceEnforcePasskeySignup() bool {
-	return h.cfg != nil && h.cfg.AssuranceEnforcePasskeySignup
 }
 
 // headerReader is a minimal interface satisfied by connect.Request (which

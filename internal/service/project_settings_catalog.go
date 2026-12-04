@@ -12,6 +12,7 @@ import (
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/email"
+	"github.com/elloloop/identity/pkg/sms"
 )
 
 // SettingKind is the JSON type of a project setting's value.
@@ -402,7 +403,7 @@ var projectSectionDescriptions = map[string]string{
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
 	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
-	"assurance":            "The mobile apps whose hardware attestations the project accepts.",
+	"assurance":            "The mobile apps whose hardware attestations the project accepts, its web CAPTCHA, and the endpoints that demand an assurance token.",
 	"anonymous":            "Whether the project gives out anonymous sessions.",
 	"jurisdictions":        "The ages at which an account counts as a child, a teen or an adult, per market.",
 	"accounts":             "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
@@ -732,6 +733,47 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			setByRPC:    rpcSetProjectAssurance,
 		},
 
+		"assurance.web.source": {
+			description:   "Where the project's web CAPTCHA comes from. project: the project's own CAPTCHA site (provider, site_key and its secret, all required). host_default: the server's CAPTCHA, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Choosing project is likewise the operator's unless the server sets GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN, because the enforced endpoints are the host's floor and a CAPTCHA the owner controls can pass any token. none: the project has no web CAPTCHA. A project never uses the server's CAPTCHA unless this says host_default. Has effect only where the server turns assurance on (GATEWAY_ASSURANCE_ENABLED).",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"assurance.web.provider": {
+			description:   "The project's own CAPTCHA provider. Turnstile is the one the hosted sign-in pages show a widget for. Read only with source project, which needs it.",
+			allowedValues: webProviders,
+		},
+		"assurance.web.site_key": {
+			description: "The public site key of the project's own CAPTCHA site, which the sign-in page renders the widget with. It is not a secret. Read only with source project, which needs it.",
+			maxLength:   maxWebSiteKeyLen,
+		},
+		"assurance.web.score_threshold_percent": {
+			description: "The lowest reCAPTCHA v3 score, in hundredths, a response may have and still pass. 0 selects the default. Only valid with provider recaptcha_v3.",
+			minimum:     bound(0),
+			maximum:     bound(percentOfOne),
+			defaultJSON: strconv.Itoa(DefaultWebScoreThresholdPercent),
+		},
+		"assurance.enforce.password_login": {
+			description: "Requires an assurance token to sign in with a password. The server's own GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN is the floor: where the server requires it, every project does, whatever this says. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.password_signup": {
+			description: "Requires an assurance token to create a password account, by email or username, with a tenant invitation or by upgrading an anonymous account. The server's GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is the floor. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.password_reset": {
+			description: "Requires an assurance token to ask for a password reset. The server's GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET is the floor. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.magic_link": {
+			description: "Requires an assurance token to ask for a sign-in link by email. The server's GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK is the floor. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.email_login_code": {
+			description: "Requires an assurance token to ask for a sign-in code by email. The server's GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE is the floor. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.passkey_signup": {
+			description: "Requires an assurance token to start signing up with a passkey. The server's GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP is the floor. Has effect only where the server turns assurance on.",
+		},
+		"assurance.enforce.anonymous": {
+			description: "Requires an assurance token to sign in anonymously. The server's GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE is the floor. Has effect only where the server turns assurance on.",
+		},
+
 		"anonymous.enabled": {
 			description: "Lets clients sign in anonymously, with an account that has no credential.",
 		},
@@ -1021,6 +1063,35 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		"phone.whatsapp.phone_number_id": {
 			description: "The id of the project's own WhatsApp Business phone number, as WhatsApp Manager shows it (digits), not the number itself. Read with source project, which needs it.",
 		},
+		"phone.sms.source": {
+			description:   "Whose SMS provider account the sms channel sends from. project: the project's own Twilio, SNS or Azure account (provider, its values and its secret, all required). host_default: the server's own SMS sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the sms channel is refused. A project never uses the server's SMS account unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"phone.sms.provider": {
+			description:   "The project's own SMS provider. Read only with source project, which needs it, and only the block of the provider chosen is used.",
+			allowedValues: smsProviders,
+		},
+		"phone.sms.twilio.account_sid": {
+			description: "The SID of the project's own Twilio account: AC and 32 hexadecimal digits.",
+		},
+		"phone.sms.twilio.from": {
+			description: "The number or messaging service the project's Twilio texts come from.",
+			maxLength:   sms.MaxSenderLen,
+		},
+		"phone.sms.sns.region": {
+			description: "The AWS region the project's own SNS is called in, such as us-east-1.",
+		},
+		"phone.sms.sns.access_key_id": {
+			description: "The IAM access key id of the project's own AWS account. It names the key and is not a secret.",
+		},
+		"phone.sms.sns.sender_id": {
+			description: "The optional alphanumeric sender id of the project's SNS texts, 1 to 11 letters, digits or hyphens.",
+		},
+		"phone.sms.azure.from": {
+			description: "The number or sender id the project's Azure Communication Services texts come from.",
+			maxLength:   sms.MaxSenderLen,
+		},
 		"phone.whatsapp.code_button": {
 			description: "Says the project's template has a one-time-password (copy code) button, as authentication templates do, so each send gives the button the code too. Read with source project.",
 		},
@@ -1079,7 +1150,7 @@ func addConsoleSettings(meta map[string]projectSettingMeta) {
 		defaultJSON:   jsonList(defaultNonHumanIdentityActions),
 	}
 	meta["console.owner_editable_settings"] = projectSettingMeta{
-		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth, assurance or console, and of accounts owners edit only email_signup and username_signup." + unsetOrEmpty,
+		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth or console, and of accounts owners edit only email_signup and username_signup, and of assurance only web and enforce." + unsetOrEmpty,
 		allowedValues: ownerEditableChoices(),
 		defaultJSON:   jsonList(defaultOwnerEditableSettings),
 	}

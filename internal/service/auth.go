@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -1717,6 +1718,12 @@ type AuthService struct {
 	// newWhatsAppSender builds the sender of a project's own WhatsApp
 	// number, the one place a send leaves the process for the provider.
 	newWhatsAppSender func(templatemsg.WhatsAppCloudConfig) (templatemsg.Sender, error)
+	// newProjectSMSSender builds the sender of a project's own SMS provider
+	// account, over outboundClient.
+	newProjectSMSSender func(projectSMSAccount) (sms.Sender, error)
+	// outboundClient is the HTTP client every call made on behalf of a
+	// project goes through, dialled through the outbound address guard.
+	outboundClient *http.Client
 	// hostReturnAllow is the host's default return_to allowlist
 	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which only the projects that take
 	// the host default use (ReturnAllowlist). Injected with
@@ -2041,6 +2048,8 @@ func NewAuthServiceWithOAuth(
 		usernameProbes:         newProbeBudget(cfg.RateLimitWindow().Milliseconds(), cfg.RateLimitUsernameTakenPerIP),
 		phoneThrottle:          newKeyCooldown(0),
 		newWhatsAppSender:      templatemsg.NewWhatsAppCloud,
+		newProjectSMSSender:    newProjectSMSSender,
+		outboundClient:         outboundPolicy.NewHTTPClient(projectProviderTimeout),
 		nowFunc:                time.Now,
 	}
 }

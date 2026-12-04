@@ -53,8 +53,14 @@ type phoneFixture struct {
 	ctx    context.Context
 }
 
+// newPhoneFixture is a project with policy cfg on a deployment whose SMS
+// sender works. A policy that names no SMS source uses the host default, the
+// source a project has to choose to send from the deployment's account.
 func newPhoneFixture(t *testing.T, cfg ProjectPhoneConfig) *phoneFixture {
 	t.Helper()
+	if cfg.SMS.Source == "" {
+		cfg.SMS.Source = IntegrationSourceHostDefault
+	}
 	f := &phoneFixture{repo: newFakeRepo(), sms: &fakeSMSSender{}, mailer: &recordingMailer{}, now: time.Unix(1_800_000_000, 0)}
 	f.svc = newTestPhoneService(t, f.repo, f.sms)
 	f.svc.mailer = f.mailer
@@ -77,6 +83,15 @@ func (f *phoneFixture) verify(t *testing.T, userID, number string) (*User, error
 	return user, err
 }
 
+// withHostDefaultSMS returns ctx with its project's SMS channel on the host
+// default, the source a project has to choose to send from the deployment's
+// account.
+func withHostDefaultSMS(ctx context.Context) context.Context {
+	scope := *ProjectScopeFromContext(ctx)
+	scope.Phone.SMS.Source = IntegrationSourceHostDefault
+	return WithProjectScope(context.Background(), &scope)
+}
+
 func off() *bool { v := false; return &v }
 
 func TestPhone_AProjectCanSwitchVerificationOff(t *testing.T) {
@@ -88,10 +103,16 @@ func TestPhone_AProjectCanSwitchVerificationOff(t *testing.T) {
 	require.ErrorIs(t, err, ErrPhoneVerificationUnavailable)
 	assert.Zero(t, f.sms.count())
 
-	// Another project of the same deployment, with no phone block, is as on
-	// as the deployment is.
-	other := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-b"}))
+	// Another project of the same deployment that chose the host default is
+	// as on as the deployment is; one that chose nothing is off.
+	other := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		EmailDelivery: testHostMail, ProjectID: "project-b",
+		Phone: ProjectPhoneConfig{SMS: ProjectPhoneSMSConfig{Source: IntegrationSourceHostDefault}},
+	}))
 	require.NoError(t, f.svc.RequestPhoneVerification(other, id, SessionSignIn{}, "+14155550123"))
+	assert.Equal(t, 1, f.sms.count())
+	unset := WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-c"})
+	require.ErrorIs(t, f.svc.RequestPhoneVerification(unset, id, SessionSignIn{}, "+14155550123"), ErrPhoneVerificationUnavailable)
 	assert.Equal(t, 1, f.sms.count())
 }
 
@@ -421,12 +442,15 @@ func TestRefreshToken_PhoneRuleRefusalWarnsWhereNoPhoneCanBeVerified(t *testing.
 	for _, sms := range []bool{true, false} {
 		f := newSelectionFixture(t)
 		f.svc.cfg.SMSEnabled = sms
+		ctx := WithProjectScope(context.Background(), &ProjectScope{
+			ProjectID: f.project(), Access: ProjectAccessConfig{Mode: AccessModeOpen}, Phone: ProjectPhoneConfig{SMS: ProjectPhoneSMSConfig{Source: IntegrationSourceHostDefault}},
+		})
 		core, logs := observer.New(zapcore.InfoLevel)
 		f.svc.logger = zap.New(core)
 		f.seedTenant(t, "t-acme", TenantStatusClaimed, MembershipStatusActive)
 		f.governTenant("t-acme", "acme.example.test", &LoginPolicy{RequireVerifiedPhone: true})
 
-		_, _, _, err := f.svc.RefreshToken(context.Background(), f.refresh, "t-acme", "", "")
+		_, _, _, err := f.svc.RefreshToken(ctx, f.refresh, "t-acme", "", "")
 		require.ErrorIs(t, err, ErrPhoneVerificationRequired)
 		refusals := logs.FilterMessage("tenant_selection_refused_phone_required").All()
 		require.Len(t, refusals, 1)
