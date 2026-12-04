@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -814,7 +816,7 @@ func (s *AuthService) BeginOAuthLogin(
 		oauth.CodeChallengeS256(codeVerifier),
 	)
 	if err != nil {
-		_, mappedErr := s.mapOAuthError(err)
+		_, mappedErr := s.mapOAuthError(ctx, provider, err)
 		return nil, mappedErr
 	}
 
@@ -853,7 +855,7 @@ func (s *AuthService) OAuthLogin(
 	provider := strings.ToLower(strings.TrimSpace(params.Provider))
 	identity, err := s.verifyOAuthExchange(ctx, params)
 	if err != nil {
-		if errors.Is(err, errOAuthExchangeFailed) {
+		if cause := exchangeCause(err); cause != nil {
 			s.logger.Info(
 				"oauth_login_failed",
 				zap.String("provider", provider), zap.Error(err),
@@ -867,7 +869,7 @@ func (s *AuthService) OAuthLogin(
 					"reason":   string(refusal.CodeExchangeFailed),
 				}),
 			)
-			return nil, s.refuse(ctx, refusal.CodeExchangeFailed, s.mapOAuthErr(errors.Unwrap(err)), refusal.Provider(provider))
+			return nil, s.refuse(ctx, refusal.CodeExchangeFailed, s.mapOAuthErr(ctx, provider, cause), refusal.Provider(provider))
 		}
 		return nil, err
 	}
@@ -964,35 +966,97 @@ func (s *AuthService) OAuthLogin(
 
 // mapOAuthError translates pkg/oauth sentinel errors into AuthService
 // sentinels so the connect handler emits the right RPC code.
-func (s *AuthService) mapOAuthError(err error) (*LoginResult, error) {
-	return nil, s.mapOAuthErr(err)
+func (s *AuthService) mapOAuthError(ctx context.Context, provider string, err error) (*LoginResult, error) {
+	return nil, s.mapOAuthErr(ctx, provider, err)
 }
 
 // mapOAuthErr is the error-only form of mapOAuthError, shared by the OAuth
 // login path and the self-service LinkIdentity path. Both run the same code
 // exchange and want the same RPC-code mapping for a verification failure.
 //
-// A refusal by the outbound address guard names the address the project's
-// provider endpoint resolved to, which is internal detail an unauthenticated
-// caller must not read; it goes to the log and the caller gets a generic
-// answer.
-func (s *AuthService) mapOAuthErr(err error) error {
+// A failure to reach the provider's endpoint (DNS, dial, TLS, timeout, a
+// refused address) names the host, address and port of a project's own
+// endpoint, which the caller, who may be unauthenticated, must not read. That
+// includes a refusal by the outbound address guard. It goes to the log, with
+// the provider and project it belongs to, and the caller gets a generic answer.
+// A provider URL that does not parse is the project's configuration, not an
+// outage, and is reported as such. A cancelled request is the caller leaving;
+// nothing about the provider is said.
+func (s *AuthService) mapOAuthErr(ctx context.Context, provider string, err error) error {
 	switch {
 	case errors.Is(err, netguard.ErrBlocked):
-		s.logger.Warn("oauth_provider_endpoint_refused", zap.Error(err))
+		s.logger.Warn("oauth_provider_endpoint_refused",
+			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
 		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	case errors.Is(err, oauth.ErrEmailNotVerified):
 		return fmt.Errorf("%w: provider email is not verified", ErrUnauthenticated)
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("oauth provider request cancelled: %w", context.Canceled)
+	case isProviderMisconfigured(err):
+		s.logger.Error("oauth_provider_misconfigured",
+			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
+		return errOAuthProviderMisconfigured
+	case isTransportError(err):
+		s.logger.Warn("oauth_provider_unreachable",
+			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
+		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	default:
 		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 }
 
-// errOAuthExchangeFailed wraps a provider code-exchange failure returned by
-// verifyOAuthExchange so callers can distinguish "the provider rejected the
+// errOAuthProviderMisconfigured answers a provider endpoint URL that does not
+// parse. It carries no sentinel on purpose: the caller can do nothing about it
+// and a retry will not help, so it is an internal error, not UNAVAILABLE.
+var errOAuthProviderMisconfigured = errors.New("the sign-in provider is misconfigured")
+
+// urlParseOp is the Op net/url puts on the *url.Error it returns when a URL
+// does not parse.
+const urlParseOp = "parse"
+
+// isProviderMisconfigured reports whether err, anywhere in its chain, is a
+// provider URL that failed to parse: configuration, never the network.
+func isProviderMisconfigured(err error) bool {
+	var urlErr *url.Error
+	return errors.As(err, &urlErr) && urlErr.Op == urlParseOp
+}
+
+// isTransportError reports whether err, anywhere in its chain, is a failure to
+// reach a host rather than an answer from it: a *url.Error, or a net.Error
+// (a DNS error, a dial error, a timeout). A cancelled request and an
+// unparsable URL are not: the first is the caller leaving, the second the
+// project's configuration.
+func isTransportError(err error) bool {
+	if errors.Is(err, context.Canceled) || isProviderMisconfigured(err) {
+		return false
+	}
+	var urlErr *url.Error
+	var netErr net.Error
+	return errors.As(err, &urlErr) || errors.As(err, &netErr)
+}
+
+// oauthExchangeError is a provider code-exchange failure returned by
+// verifyOAuthExchange, so callers can distinguish "the provider rejected the
 // code" (which they audit and map via mapOAuthErr) from an input-validation
 // or state-verification failure (already a typed sentinel).
-var errOAuthExchangeFailed = errors.New("oauth code exchange failed")
+type oauthExchangeError struct{ cause error }
+
+func (e *oauthExchangeError) Error() string { return "oauth code exchange failed: " + e.cause.Error() }
+
+// Unwrap exposes the provider's own error, so errors.Is sees sentinels such as
+// oauth.ErrEmailNotVerified through it.
+func (e *oauthExchangeError) Unwrap() error { return e.cause }
+
+// exchangeCause returns the provider's error when err is a code-exchange
+// failure from verifyOAuthExchange, and nil for any other error. Callers map
+// that cause, not err: err carries only the "code exchange failed" prefix.
+func exchangeCause(err error) error {
+	var exchangeErr *oauthExchangeError
+	if !errors.As(err, &exchangeErr) {
+		return nil
+	}
+	return exchangeErr.cause
+}
 
 // verifyOAuthExchange runs the trusted server-side OAuth code exchange:
 // it validates inputs, verifies the signed state token (binding provider,
@@ -1001,7 +1065,7 @@ var errOAuthExchangeFailed = errors.New("oauth code exchange failed")
 // assert the identity — identity performs the exchange itself.
 //
 // provider must already be lower-cased/trimmed by the caller. On a provider
-// exchange failure it returns an error wrapping errOAuthExchangeFailed.
+// exchange failure it returns an *oauthExchangeError.
 func (s *AuthService) verifyOAuthExchange(
 	ctx context.Context,
 	params OAuthLoginParams,
@@ -1055,7 +1119,7 @@ func (s *AuthService) verifyOAuthExchange(
 		AppleUserPayload: params.AppleUserPayload,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errOAuthExchangeFailed, err)
+		return nil, &oauthExchangeError{cause: err}
 	}
 	return identity, nil
 }

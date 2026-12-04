@@ -81,7 +81,7 @@ func (s *AuthService) LinkIdentity(
 		StateToken:   stateToken,
 	})
 	if err != nil {
-		if errors.Is(err, errOAuthExchangeFailed) {
+		if cause := exchangeCause(err); cause != nil {
 			s.audit.Log(
 				ctx, audit.EventIdentityLinked,
 				audit.WithActor(userID),
@@ -91,7 +91,7 @@ func (s *AuthService) LinkIdentity(
 					"reason":   "code_exchange_failed",
 				}),
 			)
-			return nil, s.mapOAuthErr(errors.Unwrap(err))
+			return nil, s.mapOAuthErr(ctx, provider, cause)
 		}
 		return nil, err
 	}

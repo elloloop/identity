@@ -1,5 +1,40 @@
 # Upgrade guide
 
+## Next — OAuth sign-in failures keep their cause, and an unreachable provider is `UNAVAILABLE` with no host in the message (no schema change; the error codes below change)
+
+The following changed in how a failed OAuth sign-in, link or upgrade is reported.
+
+- **The cause is no longer lost.** A failed provider code exchange in
+  `OAuthLogin` and `LinkIdentity` was mapped from a value that was always
+  empty, so the caller read the literal text `unauthenticated: %!w(<nil>)`
+  and an unverified provider email never got its own message. It is now
+  `UNAUTHENTICATED` with the provider's own error, and an unverified email is
+  `UNAUTHENTICATED` with "provider email is not verified".
+- **A transport failure is generic.** When the provider endpoint cannot be
+  reached (a DNS, dial, TLS or timeout failure), the caller gets
+  `UNAVAILABLE` with "the sign-in provider could not be reached" instead of
+  the network error word for word. This covers every OAuth entry point:
+  `BeginOAuthLogin` and `BeginHostedOAuth` (which answer callers that are not
+  signed in), `OAuthLogin`, `LinkIdentity`, `UpgradeAnonymousWithOAuth`, and
+  native sign-in, where a failed fetch of the provider's signing keys used to
+  be `UNAUTHENTICATED` with the key endpoint's host in the message and is now
+  `UNAVAILABLE`. The host, address and port stay in the server log
+  (`oauth_provider_unreachable`, with the `provider` and `project`) and are
+  never sent to the caller. A client that matched on the old text of such a
+  message must match the code instead.
+- **The hosted callback's error code changes with it.** When the provider
+  cannot be reached during the hosted callback, the app is redirected with
+  `error=temporarily_unavailable` where it used to get `error=access_denied`.
+  A client that treats `access_denied` as "the person refused" no longer sees
+  an outage as a refusal, and can offer a retry.
+- **A provider URL that does not parse is a configuration error.** A
+  project whose provider endpoint is not a valid URL gets an internal error
+  (`INTERNAL`, and `error=server_error` on the hosted callback) rather than
+  `UNAVAILABLE`: a retry cannot fix it. The URL stays in the log
+  (`oauth_provider_misconfigured`).
+- **A cancelled request says nothing about the provider.** A caller that goes
+  away mid-request is no longer reported as an unreachable provider.
+
 ## Next — v6.2.0: each project's identity-verification provider (no migration; `GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; `idv.source`, `idv.provider` and `idv.azure.endpoint` in `config_json`, and the write-only secret `idv.azure.key`; **behaviour change for a project created after the upgrade, and for a project calling identity verification with a provider other than the host's**)
 
 Who verifies a project's people is now the project's own setting, through
