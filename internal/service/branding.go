@@ -30,11 +30,6 @@ type resolvedBranding struct {
 	privacyURL      string
 	// totpIssuer is the issuer authenticator apps show for the account.
 	totpIssuer string
-	// linkBaseURL is the base the product or the project names for the
-	// pages that redeem its emailed links; deploymentLinkBaseURL is
-	// GATEWAY_EMAIL_LINK_BASE_URL. Either may be empty.
-	linkBaseURL           string
-	deploymentLinkBaseURL string
 }
 
 // resolveBranding computes the effective branding for a send for product (a
@@ -46,8 +41,8 @@ type resolvedBranding struct {
 // at all (a single-project deployment with nothing to share with). A field
 // none of them sets is empty: never another project's, never the host's
 // without that choice. For the From address, an empty result is the
-// transport's own (GATEWAY_SMTP_FROM). The link base's host default stays
-// apart (see resolvedBranding).
+// transport's own (GATEWAY_SMTP_FROM). The addresses emails link to are not
+// branding: see resolveLinks.
 func resolveBranding(ctx context.Context, cfg *config.Config, product string) resolvedBranding {
 	var p, prod, host ProjectBrandingConfig
 	scope := ProjectScopeFromContext(ctx)
@@ -87,9 +82,6 @@ func resolveBranding(ctx context.Context, cfg *config.Config, product string) re
 		termsURL:        pick(prod.TermsURL, p.TermsURL, ""),
 		privacyURL:      pick(prod.PrivacyURL, p.PrivacyURL, ""),
 		totpIssuer:      totpIssuer,
-		linkBaseURL:     pick(prod.EmailLinkBaseURL, p.EmailLinkBaseURL, ""),
-		// The deployment's base reaches a link only where neither names one.
-		deploymentLinkBaseURL: cfg.EmailLinkBaseURL,
 	}
 }
 

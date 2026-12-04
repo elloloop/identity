@@ -129,7 +129,7 @@ var (
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
 		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
-		"invitations", "jurisdictions", "lifetimes", "login", "managed_help", "rate_limits",
+		"invitations", "jurisdictions", "lifetimes", "links", "login", "managed_help", "rate_limits",
 		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
 	}
 

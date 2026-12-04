@@ -41,6 +41,7 @@ func newInvitationRoleFixture(t *testing.T) *invitationRoleFixture {
 		EmailDelivery:      testHostMail,
 		ProjectID:          mTestProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
+		Links:              hostLinksChoice,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
 	}))
 	return &invitationRoleFixture{membershipFixture: f, audit: writer, ctx: ctx}

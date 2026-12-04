@@ -120,7 +120,7 @@ type membershipServer struct {
 
 func startMembershipServer(t *testing.T, svc *service.MembershipService) *membershipServer {
 	t.Helper()
-	return startMembershipServerInScope(t, svc, &service.ProjectScope{ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}})
+	return startMembershipServerInScope(t, svc, &service.ProjectScope{Links: service.ProjectLinksConfig{Source: service.IntegrationSourceHostDefault}, ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}})
 }
 
 // startMembershipServerInScope serves svc with scope as the resolved project.
@@ -412,7 +412,7 @@ func TestCreateTenantInvitation_Handler_ReportsEmailSendStatus(t *testing.T) {
 				Role: service.RoleOwner, Status: service.MembershipStatusActive,
 			}}
 			svc := service.NewMembershipService(newConnectInvitationStore(), members, claimedTenantStore(),
-				&connectUserDirectory{}, tc.mailer, tc.configured, &config.Config{}, zap.NewNop())
+				&connectUserDirectory{}, tc.mailer, tc.configured, &config.Config{AppBaseURL: "https://app.example.test"}, zap.NewNop())
 			srv := startMembershipServer(t, svc)
 
 			created, err := srv.client.CreateTenantInvitation(context.Background(),
@@ -711,7 +711,7 @@ func TestJoinTenantByDomain_Handler(t *testing.T) {
 // ── CreateTenant / ListMyTenants through the handler ────────────────────
 
 func selfServiceScope(on bool) *service.ProjectScope {
-	return &service.ProjectScope{ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}, Tenants: service.ProjectTenantsConfig{SelfService: on}}
+	return &service.ProjectScope{Links: service.ProjectLinksConfig{Source: service.IntegrationSourceHostDefault}, ProjectID: testProjectID, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}, Tenants: service.ProjectTenantsConfig{SelfService: on}}
 }
 
 func TestCreateTenant_Handler(t *testing.T) {

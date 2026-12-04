@@ -305,7 +305,7 @@ func TestManagedHelpNotice_NamesTheAccountAndLinksToMembers(t *testing.T) {
 
 	rec := managedHelpRecord(ManagedHelpNotify)
 	rec.Account.Name = "  "
-	notice := managedHelpNotice(f.svc.cfg, rec)
+	notice := managedHelpNotice(context.Background(), f.svc.cfg, rec)
 	assert.Equal(t, "ann@acme.example.com asked for help signing in", notice.headline)
 	assert.Equal(t, "ann@acme.example.com asked for help signing in.", notice.detail)
 }

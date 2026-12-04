@@ -658,6 +658,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
 		"saml_idp.key_source":                    strconv.Quote(IntegrationSourceNone),
+		"links.source":                           strconv.Quote(ProjectLinksConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),

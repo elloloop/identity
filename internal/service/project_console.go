@@ -234,8 +234,11 @@ type ProjectConsoleDeps struct {
 	// retention must lie within. Nil lets them choose none of the former and
 	// holds the latter to the compiled defaults.
 	ServerConfig *config.Config
-	Audit        *audit.Logger
-	Logger       *zap.Logger
+	// Notifier tells a project's owners, and whoever made the change, when it moves where its
+	// emailed links point (see link_base_change.go). Nil tells no one.
+	Notifier AccountNotifier
+	Audit    *audit.Logger
+	Logger   *zap.Logger
 }
 
 // ProjectConsoleService implements the project console (ADR-0022, ADR-0023):
@@ -278,6 +281,7 @@ type ProjectConsoleService struct {
 	// ErrResourceServersUnmanaged.
 	resourceServers *ProjectResourceServers
 	serverConfig    *config.Config
+	notifier        AccountNotifier
 	repo            Repository
 	mailDelivers    bool
 	audit           *audit.Logger
@@ -311,6 +315,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		nonHumanIdentities: deps.NonHumanIdentities,
 		secrets:            deps.Secrets,
 		serverConfig:       deps.ServerConfig,
+		notifier:           deps.Notifier,
 		repo:               deps.Repo,
 		mailDelivers:       deps.MailDelivers,
 		audit:              auditLog,
@@ -582,6 +587,15 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err := checkNewEmailFromDomains(ctx, s.authDomains, project.ID, current, next); err != nil {
 		return "", 0, err
 	}
+	movedBases, err := changedLinkBases(current, next)
+	if err != nil {
+		return "", 0, err
+	}
+	if len(movedBases) > 0 {
+		if err := s.requireLinkBaseAuthority(ctx, ConsoleCall{CallerID: callerID, SignIn: signIn, ProjectID: project.ID}, project, caller); err != nil {
+			return "", 0, err
+		}
+	}
 	if len(changed) == 0 {
 		// Nothing to store. Writing anyway would advance the version, and
 		// with it refuse whoever else is editing for a change nobody made.
@@ -597,6 +611,9 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 		"project_id": project.ID,
 		"sections":   changed,
 	})
+	auditLinkBaseChange(ctx, s.audit, project.ID, movedBases,
+		audit.WithActor(callerID), audit.WithIP(ip), audit.WithUserAgent(userAgent))
+	s.noticeOwners(ctx, project, callerID, caller.user, movedBases)
 	stored, err = MemberSettings(storedConfig, editable)
 	if err != nil {
 		return "", 0, err

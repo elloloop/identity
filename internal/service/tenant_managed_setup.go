@@ -119,6 +119,12 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	}
 
 	rawToken := randomToken(invitationTokenBytes)
+	// The link is built before the account and its set-up link are stored: a
+	// project with no address to link to refuses the call and leaves neither.
+	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
+	if err != nil {
+		return refuse("link_base_unavailable", err)
+	}
 	now := s.nowFunc()
 	limits := s.invitationLimits(ctx, now)
 	issued, err := s.managedSetups.CreateManagedSetup(ctx, ManagedSetup{
@@ -156,7 +162,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	}
 
 	out := &CreatedInvitation{Invitation: issued.Invitation, EmailStatus: EmailSent}
-	if err := s.sendManagedSetupEmail(ctx, issued, rawToken); err != nil {
+	if err := s.sendManagedSetupEmail(ctx, issued, link); err != nil {
 		out.EmailStatus = EmailSendFailed
 	}
 	return out, nil
@@ -253,9 +259,9 @@ func (s *MembershipService) markManagedMembers(ctx context.Context, projectID, t
 	return nil
 }
 
-// sendManagedSetupEmail mails issued's set-up link, carrying rawToken, to the
-// address it was issued to be delivered at, and returns why it was not sent.
-func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *ManagedSetupIssued, rawToken string) error {
+// sendManagedSetupEmail mails issued's set-up link to the address it was
+// issued to be delivered at, and returns why it was not sent.
+func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *ManagedSetupIssued, link string) error {
 	inv := issued.Invitation
 	fields := invitationLogFields(ctx, inv.ID)
 	ctx = email.ContextWithLogFields(ctx, fields...)
@@ -276,7 +282,7 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 		"AccountAddress": issued.User.Email,
 		"Role":           inv.Role,
 		"ExpiresIn":      formatLinkLifetime(s.invitationTTL(ctx)),
-		"Link":           tenantInvitationLink(ctx, s.cfg, rawToken),
+		"Link":           link,
 	}))
 	if err != nil {
 		logger.Warn("managed_account_setup_render_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))

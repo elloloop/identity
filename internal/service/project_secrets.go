@@ -244,9 +244,9 @@ func (d ProjectSecretDef) checkValue(value string) error {
 var ErrProjectSecretUnavailable = errors.New("the project's secret is not set or cannot be read")
 
 // ErrProjectSecretSecondFactorRequired refuses a console change to a project's
-// secrets from a session that was opened without a second factor. Mapped to
-// CodeFailedPrecondition.
-var ErrProjectSecretSecondFactorRequired = errors.New("second_factor_required: sign in with a second factor to change a project secret")
+// secrets, or to where its emailed links point, from a session that was
+// opened without a second factor. Mapped to CodeFailedPrecondition.
+var ErrProjectSecretSecondFactorRequired = errors.New("second_factor_required: sign in with a second factor to make this change")
 
 // sealedProjectSecret is what a secret's ciphertext holds. The project and
 // name bind it to the place it was written for; SetAtMs is the "last set"

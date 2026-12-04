@@ -43,6 +43,7 @@ func productScope(t *testing.T, configJSON, product string) context.Context {
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
 	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		Links:         hostLinksChoice,
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a",
 		Access:        cfg.Access,
@@ -629,7 +630,7 @@ func scopeFromJSON(t *testing.T, configJSON string) *ProjectScope {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	scope := hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products})
+	scope := hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products})
 	scope.TakeHostDefaults(&config.Config{DefaultProjectID: scope.ProjectID})
 	return scope
 }

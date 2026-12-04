@@ -128,6 +128,7 @@ type AdminProject struct {
 	Sessions  ProjectSessionsConfig
 	Lifetimes ProjectLifetimesConfig
 	Cooldowns ProjectCooldownsConfig
+	Links     ProjectLinksConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the

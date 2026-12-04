@@ -282,7 +282,7 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 		}
 		return &ProjectScope{
 			ProjectID: p.ID, StorageScopeID: p.StorageScopeID, OAuth: p.OAuth, Access: p.Access,
-			Products: p.Products, Jurisdictions: p.Jurisdictions, Accounts: p.Accounts, Branding: p.Branding,
+			Products: p.Products, Jurisdictions: p.Jurisdictions, Accounts: p.Accounts, Branding: p.Branding, Links: p.Links,
 			AgeGate: p.AgeGate, Guardian: p.Guardian, EmailDelivery: p.EmailDelivery,
 			LoginDefaults: p.Login, Sessions: p.Sessions, Lifetimes: p.Lifetimes, Cooldowns: p.Cooldowns,
 		}, nil

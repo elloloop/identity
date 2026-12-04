@@ -52,6 +52,10 @@ type ProjectConfig struct {
 	// kids app and a B2B app) distinctly.
 	Branding ProjectBrandingConfig `json:"branding"`
 
+	// Links holds the addresses the project's emails and cross-device login
+	// QR code point at. See ProjectLinksConfig.
+	Links ProjectLinksConfig `json:"links"`
+
 	// Passkey holds the project's WebAuthn relying-party identity: its own
 	// rp_id and origin, which must sit under one of its verified auth domains,
 	// or the server's GATEWAY_PASSKEY_* relying party where its source says
@@ -524,6 +528,9 @@ func (c ProjectConfig) Validate() error {
 	if err := c.Branding.validate(); err != nil {
 		return err
 	}
+	if err := c.Links.validate(); err != nil {
+		return err
+	}
 	if err := c.Passkey.validate(); err != nil {
 		return err
 	}
@@ -834,8 +841,8 @@ func (b ProjectBrandingConfig) validate() error {
 	if err := email.ValidateListUnsubscribe(b.ListUnsubscribe); err != nil {
 		return fmt.Errorf("branding.list_unsubscribe: %w", err)
 	}
-	if err := config.ValidateEmailedLinkURL(b.EmailLinkBaseURL); err != nil {
-		return fmt.Errorf("branding.email_link_base_url: %w", err)
+	if err := validateLinkAddress("branding.email_link_base_url", b.EmailLinkBaseURL); err != nil {
+		return err
 	}
 	if err := config.ValidateTOTPIssuer(b.TOTPIssuer); err != nil {
 		return fmt.Errorf("branding.totp_issuer: %w", err)

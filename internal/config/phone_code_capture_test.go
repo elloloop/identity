@@ -17,7 +17,6 @@ func localCaptureConfig() *Config {
 	c.AppBaseURL = "http://localhost"
 	c.EmailLinkBaseURL = "http://127.0.0.1:3010"
 	c.TenantInvitationPageURL = "http://localhost:3010/invite"
-	c.QRLoginBaseURL = "http://[::1]:9002"
 	c.PasskeyRPID = "localhost"
 	c.PasskeyOrigin = "http://localhost:3000"
 	c.PasskeyRelyingPartiesJSON = `[{"host":"localhost","rp_id":"localhost","origins":["http://localhost:3000"]}]`
@@ -61,7 +60,6 @@ func TestValidatePhoneCodeCapture_RefusesADeploymentThatIsNotLocal(t *testing.T)
 		{"GATEWAY_EMAIL_LINK_BASE_URL", func(c *Config) { c.EmailLinkBaseURL = "https://hub.example.com" }},
 		{"GATEWAY_TENANT_INVITATION_PAGE_URL", func(c *Config) { c.TenantInvitationPageURL = "https://app.example.com/join" }},
 		{"GATEWAY_TENANT_MEMBERS_PAGE_URL", func(c *Config) { c.TenantMembersPageURL = "https://app.example.com/members" }},
-		{"GATEWAY_QR_LOGIN_BASE_URL", func(c *Config) { c.QRLoginBaseURL = "https://qr.example.com" }},
 		{"GATEWAY_PASSKEY_RP_ID", func(c *Config) { c.PasskeyRPID = "example.com" }},
 		{"GATEWAY_PASSKEY_ORIGIN", func(c *Config) { c.PasskeyOrigin = "https://example.com" }},
 		{"GATEWAY_PASSKEY_RELYING_PARTIES", func(c *Config) {

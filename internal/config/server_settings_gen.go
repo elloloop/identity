@@ -145,7 +145,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AppBaseURL },
 		Type:        SettingTypeString,
 		Default:     "http://localhost:9002",
-		Description: "Public app URLs used in email links.",
+		Description: "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
 		Category:    "Email & branding",
 	},
 	{
@@ -821,6 +821,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "file",
 		Description: "selects the JWT signing backend: \"file\" or \"kms_aws\" (AWS KMS).",
 		Category:    "JWT & tokens",
+	},
+	{
+		Name:        "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.LinksOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's link defaults (AppBaseURL, EmailLinkBaseURL, TenantInvitationPageURL, TenantMembersPageURL) for their project in the console (links.source \"host_default\").",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS",
@@ -1525,14 +1533,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Description: "extends the built-in set of consumer/public email providers (gmail, outlook, yahoo, …) used by IsPublicEmailDomain.",
 		Category:    "Projects & tenancy",
-	},
-	{
-		Name:        "GATEWAY_QR_LOGIN_BASE_URL",
-		Value:       func(c *Config) any { return c.QRLoginBaseURL },
-		Type:        SettingTypeString,
-		Default:     "http://localhost:9002",
-		Description: "is the base URL embedded in the cross-device login QR code.",
-		Category:    "QR cross-device login",
 	},
 	{
 		Name:        "GATEWAY_QR_LOGIN_EXPIRY_SECONDS",
@@ -2390,6 +2390,7 @@ const (
 	EnvJwtProjectAudience                                = "GATEWAY_JWT_PROJECT_AUDIENCE"
 	EnvJwtRequireAud                                     = "GATEWAY_JWT_REQUIRE_AUD"
 	EnvJwtSigner                                         = "GATEWAY_JWT_SIGNER"
+	EnvLinksOwnersMayChooseHostDefault                   = "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvLoginChallengeExpirySeconds                       = "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS"
 	EnvLoginLockoutSeconds                               = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
 	EnvLoginMaxFailedAttempts                            = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
@@ -2482,7 +2483,6 @@ const (
 	EnvProjectResolutionCacheTtlSeconds                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
 	EnvProjectSecretsKey                                 = "GATEWAY_PROJECT_SECRETS_KEY"
 	EnvPublicEmailDomains                                = "GATEWAY_PUBLIC_EMAIL_DOMAINS"
-	EnvQrLoginBaseUrl                                    = "GATEWAY_QR_LOGIN_BASE_URL"
 	EnvQrLoginExpirySeconds                              = "GATEWAY_QR_LOGIN_EXPIRY_SECONDS"
 	EnvRateLimitAccountClassificationPerIp               = "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP"
 	EnvRateLimitAssurancePerIp                           = "GATEWAY_RATE_LIMIT_ASSURANCE_PER_IP"

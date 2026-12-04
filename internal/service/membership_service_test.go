@@ -408,6 +408,7 @@ func TestCreateTenantInvitation_EmailLinkLandsOnTheConfiguredPage(t *testing.T) 
 				ProjectID:         mTestProject,
 				PrimaryAuthDomain: tc.primaryAuthDomain,
 				Access:            ProjectAccessConfig{Mode: AccessModeOpen},
+				Links:             hostLinksChoice,
 			}))
 
 			out, err := f.svc.CreateTenantInvitation(ctx, mAdminID, SessionSignIn{}, mTestTenant, mInvitee, RoleMember, "")
@@ -672,7 +673,12 @@ func TestCreateTenantInvitation_PassesConfiguredLimits(t *testing.T) {
 	}, f.invitations.lastLimits)
 
 	f.svc.cfg = nil
-	_, err = f.svc.CreateTenantInvitation(withProject(mTestProject), mAdminID, SessionSignIn{}, mTestTenant, "second@acme.com", RoleMember, "")
+	// With no configuration there is no host address, so the project brings its own.
+	own := WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}, EmailDelivery: testHostMail,
+		Links: ProjectLinksConfig{AppBaseURL: "https://app.acme.example"},
+	})
+	_, err = f.svc.CreateTenantInvitation(own, mAdminID, SessionSignIn{}, mTestTenant, "second@acme.com", RoleMember, "")
 	require.NoError(t, err)
 	require.Equal(t, config.DefaultTenantInvitationMaxPerTenant, f.invitations.lastLimits.MaxPerTenant,
 		"no configuration falls back to the defaults")

@@ -877,6 +877,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function saveProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'The server did not accept these settings.', detail: said(err) };
     if (err.code === Code.permissionDenied) return { text: "You are not allowed to change this project's settings.", detail: said(err) };
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: "Changing where a project's emailed links point needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then save again. Your changes are still here." };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: "Changing where a project's emailed links point needs a recent sign-in. Sign out, sign in again, then save again. Your changes are still here." };
+    }
     if (err.code === Code.network) return { text: UNREACHABLE + ' Your changes are still here.' };
     const common = commonProblem(err);
     if (common) return common;
@@ -1455,6 +1461,35 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           key: 'totp_issuer', kind: KIND.text, max: 64, label: 'Authenticator name', placeholder: 'Acme',
           help: 'The issuer authenticator apps show beside the account. Empty uses the product name. It cannot contain a colon.',
         },
+        {
+          key: 'email_link_base_url', kind: KIND.text, max: 2048, label: 'Reset and verification pages', placeholder: 'https://signin.example.com', refuse: refuseHTTPSURL,
+          help: 'Where the password-reset and email-verification links go, when your pages for them are not on the app address. Only an owner can change it, with a sign-in that used a second factor, and the other owners are told.',
+        },
+      ],
+    },
+    links: {
+      title: 'Links',
+      summary: 'The addresses this project\'s emails and cross-device sign-in QR code point at. Only an owner can change one, with a sign-in that used a second factor, and the other owners are told.',
+      fields: [
+        {
+          key: 'source', kind: KIND.choice, label: 'Where empty addresses come from', unset: 'none',
+          options: [
+            { value: 'none', title: 'This project only', text: 'An address you leave empty falls back to this project\'s own domain, and emails that have none are not sent.' },
+            { value: 'host_default', title: "The server's defaults", text: "An address you leave empty takes the server's own. The server operator decides whether you may choose this." },
+          ],
+        },
+        {
+          key: 'app_base_url', kind: KIND.text, max: 2048, label: 'App address', placeholder: 'https://app.example.com', refuse: refuseHTTPSURL,
+          help: 'Where links into your app go: magic links, email changes, account set-up, and the sign-in QR code. Empty uses the project\'s own domain.',
+        },
+        {
+          key: 'tenant_invitation_page_url', kind: KIND.text, max: 2048, label: 'Organization invitation page', placeholder: 'https://app.example.com/join', refuse: refuseHTTPSURL,
+          help: 'Where an organization invitation link goes, if your app takes them somewhere other than the app address.',
+        },
+        {
+          key: 'tenant_members_page_url', kind: KIND.text, max: 2048, label: 'Organization members page', placeholder: 'https://app.example.com/members', refuse: refuseHTTPSURL,
+          help: 'The page the Open Members button of a help notice goes to. Without one the notice has no button.',
+        },
       ],
     },
     cors: {
@@ -1508,7 +1543,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
-    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding'] },
+    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding', 'links'] },
     { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser, and the apps its sign-ins may return to.', sections: ['cors', 'return_urls'] },
   ]);
 

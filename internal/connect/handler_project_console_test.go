@@ -58,7 +58,7 @@ func (s *consoleStore) ResolveByID(_ context.Context, projectID string) (*servic
 	if _, ok := s.config[projectID]; !ok {
 		return nil, nil
 	}
-	return &service.ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}}, nil
+	return &service.ResolvedProject{Links: service.ProjectLinksConfig{Source: service.IntegrationSourceHostDefault}, ID: projectID, StorageScopeID: projectID, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}, EmailDelivery: service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault}}, nil
 }
 
 func (s *consoleStore) ActiveProjectByID(_ context.Context, projectID string) (*service.AdminProject, error) {

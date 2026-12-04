@@ -27,6 +27,7 @@ var projectSettingChanges = map[string]struct {
 	"anonymous": {`{"enabled":true}`, false},
 	"assurance": {`{"ios":{"app_ids":["ACME000000.com.example.app"]}}`, true},
 	"branding":  {`{"product_name":"Acme","primary_color":"#123456"}`, false},
+	"links":     {`{"app_base_url":"https://app.example.test"}`, false},
 	// console is read by the project console alone, from the developer
 	// project's config: what a project's owners may do there. No non-human
 	// identity owner's admission, and no account's sign-in, reads it.

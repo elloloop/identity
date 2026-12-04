@@ -961,7 +961,7 @@ Check that nothing in your deployment relied on a project differing from them.
 `Lifetimes` and `Cooldowns` sections. `ProfileService` gains `WithServerConfig`
 and `WithActiveProjects`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, and new `branding` fields in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding and the TOTP issuer**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migrations `0088_add_upgrade_steps` and `0097_exempt_links_from_non_human_identity_revocation`, schema 97; SQLite `0048`; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; **`GATEWAY_QR_LOGIN_BASE_URL` removed**; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, new `branding` fields and a `links` section in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; four audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding, the TOTP issuer and the addresses in emails and QR codes**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -1283,8 +1283,8 @@ default), `project` or `host_default`, the same switch as above.
 - `GATEWAY_EMAIL_LIST_UNSUBSCRIBE` and `GATEWAY_TOTP_ISSUER` are checked at
   boot against the same rules; an invalid value stops the server.
 - The `branding` section is now editable by project owners in the console, like
-  the other sections an operator allows them. `branding.email_link_base_url`
-  stays operator-only: where emailed tokens go is not an owner's setting.
+  the other sections an operator allows them. That includes
+  `branding.email_link_base_url`, under the link-base rules below.
 
 For an existing deployment: a one-time step of its own, recorded as
 `host_default_sources.branding` (so a database that already ran the steps
@@ -1292,9 +1292,83 @@ before it still runs it, with a cutoff of its own), sets `branding.source` to
 `host_default` on every existing project **only if** the host has any of the
 values above configured, so those projects look as they did. It writes a
 `project_config_updated` audit event for each project it changes. Projects
-created later start at `none`. A host with no branding configured changes
-nothing. To give a project its own look, set its fields and `source` to
+created later start at `none`, and a project created after the first boot that
+ran any step is not adopted (the cutoff above). A host with no branding
+configured changes nothing. To give a project its own look, set its fields and `source` to
 `project` or `none`.
+
+### Links are per project
+
+The addresses the server puts in emails and QR codes no longer reach a project
+from the server unless the project chose them. A new `links` section holds
+`source` (`none`, the default, `project` or `host_default`, the same switch as
+above) and three addresses: `app_base_url`, `tenant_invitation_page_url` and
+`tenant_members_page_url`. `branding.email_link_base_url`, also settable per
+product, is the base of the password-reset and email-verification pages.
+
+- A link to the app (magic link, email change, account set-up, tenant
+  invitation) and the cross-device sign-in QR code are built on, in order, the
+  project's `links.app_base_url`, its primary auth domain, then
+  `GATEWAY_APP_BASE_URL` **only under `host_default`**. A project with none of
+  them has no address to link to: the send is refused (a console call answers
+  `FAILED_PRECONDITION` with `link_base_unavailable`; a password reset still
+  answers as for any account, so it reveals nothing, and sends nothing). No
+  token is stored for a link that is not sent.
+- `GATEWAY_EMAIL_LINK_BASE_URL`, `GATEWAY_TENANT_INVITATION_PAGE_URL` and
+  `GATEWAY_TENANT_MEMBERS_PAGE_URL` are host defaults, used only under
+  `host_default` and only for the fields the project leaves empty. Before, the
+  email link base applied to every project without one of its own. A
+  tenant-members notice has no Open Members button without a page.
+- **`GATEWAY_QR_LOGIN_BASE_URL` is removed** and no longer read. A QR code now
+  follows the app base above. Remove the variable from your environment;
+  a deployment that set it to something other than `GATEWAY_APP_BASE_URL`
+  should set `links.app_base_url` on the projects concerned instead.
+- `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets project
+  owners choose `host_default` themselves in the console. The `links` section
+  and `branding.email_link_base_url` are editable by owners in the console, like
+  the other sections an operator allows them. An operator who does not want
+  owners to move these addresses removes `links` and `branding` from
+  `console.owner_editable_settings` (`branding` also holds the look of the
+  emails; removing it takes that from owners too).
+- Every address takes the rules of `GATEWAY_EMAIL_LINK_BASE_URL`: an absolute
+  `https` URL (`http` for a loopback host only), no userinfo, query or
+  fragment, at most 2048 bytes. Another value is refused at write time.
+- Moving a link base (setting, changing or clearing one of the four addresses,
+  or a product's page base) is held, in the console, to what setting a
+  project secret is: **only a project's owner** can do it (an admin gets
+  `PERMISSION_DENIED`), with a recent sign-in (`FAILED_PRECONDITION`,
+  `reauthentication_required`) from a live session that proved a second factor
+  (`FAILED_PRECONDITION`, `second_factor_required`), because where reset and
+  verification links point decides who receives the tokens that take an
+  account over. An edit that moves no base needs none of this. A move is audited as the new
+  `project_link_base_changed` event (the path, the old and the new address,
+  who changed it; the event's target is the project) and sends a notice that
+  names the path, not the address, to every owner of the project and to the
+  account that made the change. The operator's write is audited the same way.
+  Changing `source` alone is not a move.
+- The default project, the developer project and the staff project are the
+  host's own: they take the host's values unless they chose another source,
+  even with no stored config. This is for **every** host default, not only
+  links: the developer and staff projects now take the WhatsApp sender and the
+  branding defaults too, as the default project already did. That is intended,
+  since they are the host's own projects and not another party's. A deployment
+  with no project resolved keeps the server values as before.
+
+Migration `0097` (SQLite `0048`) adds `links` to the settings sections whose
+change does not revoke delegated non-human identity grants, as `branding` is:
+delegation never reads an address an email points at. It replaces one function
+(a trigger on SQLite) and is reversible.
+
+For an existing deployment: a one-time step of its own, recorded as
+`host_default_sources.links`, sets `links.source` to `host_default` on every
+existing project **only if** the host has any of the values above configured
+(an app base other than the built-in `http://localhost:9002`, an email link
+base, an invitation page or a members page), so those projects keep their
+links. It writes a `project_config_updated` audit event for each project it
+changes. Like the other steps it has a cutoff of its own, recorded at the first
+boot that ran it: a project created after that boot is not adopted. Projects
+created later start at `none`; to give one its own links, set its addresses and
+`source` to `project` or `none`.
 
 ## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
 

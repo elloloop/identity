@@ -152,7 +152,7 @@ func TestConsoleSettings_EmailFromNeedsAVerifiedDomain(t *testing.T) {
 
 // Owners edit a project's own branding, but not where its emailed tokens go,
 // which stays the operator's.
-func TestConsoleSettings_OwnersEditBrandingButNotTheLinkBase(t *testing.T) {
+func TestConsoleSettings_OwnersEditBranding(t *testing.T) {
 	f, call := newSecretsConsole(t)
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}}`
 	update := func(settings string) error {
@@ -162,8 +162,6 @@ func TestConsoleSettings_OwnersEditBrandingButNotTheLinkBase(t *testing.T) {
 	}
 
 	require.NoError(t, update(`{"branding":{"product_name":"Acme","terms_url":"https://acme.example/terms","privacy_url":"https://acme.example/privacy","list_unsubscribe":"<mailto:stop@acme.example>","totp_issuer":"Acme"}}`))
-	require.ErrorIs(t, update(`{"branding":{"email_link_base_url":"https://signin.acme.example"}}`), ErrInvalidArgument)
-	assert.NotContains(t, f.settings.config[testUsersProject], "signin.acme.example")
 }
 
 func TestConsoleSettings_OwnersChooseTheHostsBrandingOnlyWhereTheHostLetsThem(t *testing.T) {

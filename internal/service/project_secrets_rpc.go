@@ -99,9 +99,10 @@ func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call Conso
 	return audit.ContextWithActor(projectCtx, call.CallerID), caller, admitted.project.ID, nil
 }
 
-// requireSecretSession holds a change to a project's secrets to a recent
-// sign-in and to a console session the server still holds that proved a
-// second factor (consoleSession reads it).
+// requireSecretSession holds a change to a project's secrets, or to where its
+// emailed links point (requireLinkBaseAuthority), to a recent sign-in and to
+// a console session the server still holds that proved a second factor
+// (consoleSession reads it).
 func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call ConsoleCall, caller consoleCaller) error {
 	if !signedInWithin(s.nowFunc(), call.SignIn.AuthTimeSec, caller.settings.reauthenticationMaxAge()) {
 		return ErrConsoleReauthenticationRequired

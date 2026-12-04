@@ -21,7 +21,7 @@ import (
 // policyProject is a project that has not opted in to the host's defaults,
 // built with the sections edit changes: what an ordinary project is.
 func policyProject(id string, edit func(*ProjectScope)) context.Context {
-	scope := &ProjectScope{ProjectID: id, EmailDelivery: testHostMail, Access: ProjectAccessConfig{Mode: AccessModeOpen}}
+	scope := &ProjectScope{ProjectID: id, EmailDelivery: testHostMail, Links: hostLinksChoice, Access: ProjectAccessConfig{Mode: AccessModeOpen}}
 	if edit != nil {
 		edit(scope)
 	}

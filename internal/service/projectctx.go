@@ -71,6 +71,10 @@ type ProjectScope struct {
 	// with today's.
 	Branding ProjectBrandingConfig
 
+	// Links is the project's links section: the addresses its emails and
+	// QR login point at. See ProjectLinksConfig.
+	Links ProjectLinksConfig
+
 	// Passkey is the project's WebAuthn relying-party identity, parsed from
 	// its config_json: its own, or the server's where its source is
 	// host_default.
@@ -292,6 +296,7 @@ type ResolvedProject struct {
 	PasskeyRPIDShared  bool
 	ReturnURLs         ProjectReturnURLs
 	Branding           ProjectBrandingConfig
+	Links              ProjectLinksConfig
 	Passkey            ProjectPasskeyConfig
 	LoginDefaults      ProjectLoginConfig
 	OAuth              ProjectOAuthConfig
@@ -329,6 +334,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		PasskeyRPIDShared:  rp.PasskeyRPIDShared,
 		ReturnURLs:         rp.ReturnURLs,
 		Branding:           rp.Branding,
+		Links:              rp.Links,
 		Passkey:            rp.Passkey,
 		LoginDefaults:      rp.LoginDefaults,
 		OAuth:              rp.OAuth,

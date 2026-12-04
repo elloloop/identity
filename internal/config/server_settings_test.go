@@ -245,7 +245,6 @@ func TestServerSettings_URLCredentialsAreWithheld(t *testing.T) {
 		// An address holds an "@" without being a URL with credentials.
 		SMTPFrom:             "no-reply@example.com",
 		EmailListUnsubscribe: "<mailto:unsubscribe@example.com>",
-		QRLoginBaseURL:       "https://app.example.com",
 	}
 	settings := cfg.ServerSettings()
 	for _, name := range []string{"GATEWAY_APP_BASE_URL", "GATEWAY_ALLOWED_ORIGINS"} {
@@ -256,7 +255,6 @@ func TestServerSettings_URLCredentialsAreWithheld(t *testing.T) {
 	for name, want := range map[string]string{
 		"GATEWAY_SMTP_FROM":              "no-reply@example.com",
 		"GATEWAY_EMAIL_LIST_UNSUBSCRIBE": "<mailto:unsubscribe@example.com>",
-		"GATEWAY_QR_LOGIN_BASE_URL":      "https://app.example.com",
 	} {
 		if got := settingNamed(t, settings, name); got.Redacted || got.Value != want {
 			t.Errorf("%s: got %+v, want %q shown", name, got, want)

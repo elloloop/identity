@@ -344,7 +344,7 @@ func (f *consoleFixture) setConsole(section string) {
 
 // addProject makes projectID a project the console can name.
 func (f *consoleFixture) addProject(projectID string, access ProjectAccessConfig) {
-	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access}
+	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access, Links: hostLinksChoice}
 	if _, ok := f.settings.config[projectID]; !ok {
 		f.settings.config[projectID] = "{}"
 	}
@@ -373,7 +373,11 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 		WithProjectScoper(func(ctx context.Context) (audit.NodeWriter, string) {
 			return f.audit, requestProjectID(ctx, testConsoleProject)
 		})
-	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, config.Load(), f.mail, zap.NewNop())
+	// The console project is the host's own, so it takes the host's link
+	// defaults without having chosen them.
+	cfg := config.Load()
+	cfg.DeveloperProjectID = testConsoleProject
+	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, cfg, f.mail, zap.NewNop())
 	f.svc = NewProjectConsoleService(ProjectConsoleDeps{
 		DeveloperProjectID: testConsoleProject,
 		// The developer project is the host's own, so it sends through the
@@ -398,7 +402,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testConsoleProject}))
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, ProjectID: testConsoleProject}))
 }
 
 // passwordSignIn is a session a password opened: one no recovery hold binds.

@@ -1820,6 +1820,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		MailDelivers:       mailDelivers,
 		Secrets:            buildProjectSecrets(deps, auditLog),
 		ServerConfig:       deps.Config,
+		Notifier:           accounts.auth,
 		Audit:              auditLog,
 		Logger:             logger,
 	})

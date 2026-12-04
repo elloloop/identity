@@ -180,6 +180,7 @@ func TestAdminService_InviteUser_DeniedByAccessMode(t *testing.T) {
 	// Allowlist project that does NOT list the invitee: the invite would
 	// dead-end at redemption, so it must be refused up front.
 	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		Links:         hostLinksChoice,
 		EmailDelivery: testHostMail,
 		ProjectID:     "test-tenant",
 		Access:        ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"allowed@test.com"}},
@@ -197,6 +198,7 @@ func TestAdminService_InviteUser_AllowedByAccessMode(t *testing.T) {
 
 	// Same allowlist project, invitee IS on the list → the invite proceeds.
 	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		Links:         hostLinksChoice,
 		EmailDelivery: testHostMail,
 		ProjectID:     "test-tenant",
 		Access:        ProjectAccessConfig{Mode: AccessModeAllowlist, AllowedEmails: []string{"allowed@test.com"}},

@@ -268,11 +268,17 @@ func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo 
 }
 
 // sendMagicLinkNow is the synchronous body of RequestMagicLink's dispatch: it
-// honours the per-email cooldown, mints and stores the single-use token, then
-// emails the link. Silent — throttle/create/render/send failures are logged,
-// never surfaced.
+// resolves where the link goes, honours the per-email cooldown, mints and
+// stores the single-use token, then emails the link. Silent — failures are
+// logged, never surfaced. The address comes first so a project with none
+// neither spends the cooldown nor leaves a token no link carries.
 func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo string) {
 	if s.managedAccountWaiting(ctx, emailAddr) {
+		return
+	}
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		s.logger.Warn("magic_link_link_base_unavailable", zap.Error(err))
 		return
 	}
 	if !s.admitEmail(ctx, emailAddr) {
@@ -295,7 +301,7 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 		return
 	}
 
-	link := fmt.Sprintf("%s/auth/magic-link?token=%s", appBaseURL(ctx, s.cfg), rawToken)
+	link := fmt.Sprintf("%s/auth/magic-link?token=%s", base, rawToken)
 	brand := resolveBranding(ctx, s.cfg, "")
 	html, text, err := email.Render(email.TemplateMagicLink, brand.templateData(map[string]any{
 		"Link":      link,

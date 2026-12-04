@@ -226,6 +226,13 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	}
 
 	rawToken := randomToken(invitationTokenBytes)
+	// The link is built before the account is reset: a reset signs the account
+	// out everywhere and strips its credentials, so one whose new set-up link
+	// cannot be sent is refused instead of leaving the account locked out.
+	link, err := tenantInvitationLink(ctx, s.cfg, rawToken)
+	if err != nil {
+		return refuse("link_base_unavailable", err)
+	}
 	now := s.nowFunc()
 	limits := s.invitationLimits(ctx, now)
 	done, err := s.managed.ResetManaged(ctx, ManagedReset{
@@ -274,7 +281,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 		})
 	}
 	out := &ManagedAccountReset{Invitation: done.Invitation, EmailStatus: EmailSent}
-	if err := s.sendManagedSetupEmail(ctx, &ManagedSetupIssued{User: done.User, Invitation: done.Invitation}, rawToken); err != nil {
+	if err := s.sendManagedSetupEmail(ctx, &ManagedSetupIssued{User: done.User, Invitation: done.Invitation}, link); err != nil {
 		out.EmailStatus = EmailSendFailed
 	}
 	return out, nil

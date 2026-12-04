@@ -405,8 +405,11 @@ func TestMemberEditableSettings_LeavesOperatorSectionsOut(t *testing.T) {
 		}
 	}
 	branding, ok := memberEditable(defaultOwnerEditableSettings, "branding")
-	if !ok || branding == nil || slices.Contains(branding, "email_link_base_url") {
-		t.Errorf("branding fields = %v (editable=%v): where the project's emailed tokens go is the operator's", branding, ok)
+	if !ok || branding == nil || !slices.Contains(branding, "email_link_base_url") {
+		t.Errorf("branding fields = %v (editable=%v): the page base is the owners', behind a recent sign-in", branding, ok)
+	}
+	if links, ok := memberEditable(defaultOwnerEditableSettings, "links"); !ok || links != nil {
+		t.Errorf("links fields = %v (editable=%v): the whole section is the owners', behind a recent sign-in", links, ok)
 	}
 	fields, ok := memberEditable(defaultOwnerEditableSettings, "accounts")
 	if !ok || fields == nil || strings.Contains(strings.Join(fields, ","), "domain") {

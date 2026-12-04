@@ -53,7 +53,7 @@ func projectPolicyScope(existing *ProjectScope, project *AdminProject) ProjectSc
 	scope := ProjectScope{
 		ProjectID: project.ID, StorageScopeID: project.StorageScopeID,
 		OAuth: project.OAuth, Access: project.Access, Products: project.Products,
-		Accounts: project.Accounts, Branding: project.Branding,
+		Accounts: project.Accounts, Branding: project.Branding, Links: project.Links,
 	}
 	if existing != nil && existing.ProjectID == project.ID {
 		scope = *existing
