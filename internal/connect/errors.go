@@ -29,9 +29,11 @@ func toConnectError(err error) *connect.Error {
 	case errors.Is(err, service.ErrNonHumanIdentityDelegationReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired),
 		errors.Is(err, service.ErrOIDCReauthenticationRequired), errors.Is(err, service.ErrOIDCProviderDisabled),
 		errors.Is(err, service.ErrOIDCClientChanged), errors.Is(err, service.ErrOIDCPublicClientHasNoSecret),
-		errors.Is(err, service.ErrWebhooksDisabled), errors.Is(err, service.ErrSCIMDisabled):
+		errors.Is(err, service.ErrWebhooksDisabled), errors.Is(err, service.ErrSCIMDisabled),
+		errors.Is(err, service.ErrResourceServersUnmanaged):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, service.ErrOIDCClientLimit), errors.Is(err, service.ErrWebhookSubscriptionLimit):
+	case errors.Is(err, service.ErrOIDCClientLimit), errors.Is(err, service.ErrWebhookSubscriptionLimit),
+		errors.Is(err, service.ErrResourceServerLimit):
 		return connect.NewError(connect.CodeResourceExhausted, err)
 	case errors.Is(err, service.ErrOIDCGrant):
 		// On the hosted page's calls: a request already decided or expired.

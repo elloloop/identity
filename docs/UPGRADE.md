@@ -145,6 +145,100 @@ takes the base path it is mounted under (`scim.DefaultBasePath`).
 `identityserver` deps gain `WebhookSubscriptions` and `SCIMTokens` through the
 repository driver.
 
+## Next — v6.2.0: per-project resource servers for delegated non-human identity OAuth (migration `0094_add_project_resource_servers`, schema 94; additive; `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` becomes an import source on postgres; eight additive RPCs; four audit events; a new value `manage_resource_servers` in `console.owner_non_human_identity_actions`)
+
+The resource servers that accept delegated non-human identity access tokens
+and authenticate to the introspection endpoint now belong to one project
+each, under the integration model of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). A resource server
+is registered under a `resource` (its tokens' audience) unique in its
+project, with a credential id and a secret the server generates and returns
+once; only the secret's SHA-256 digest is kept. A credential of one project
+never authenticates for another. A project may register at most 64. A
+`resource` is at most 2048 bytes of printable characters with no space.
+
+### What changes, by driver
+
+**Postgres** (the driver with a control plane):
+
+- A project's resource servers are rows in the new table
+  `project_resource_servers`, under forced row-level security on
+  `app.current_project_id` like the project data tables, so a connection
+  bound to one project reads and writes only its rows. The operator manages
+  them with
+  `AdminRegisterResourceServer`, `AdminListResourceServers`,
+  `AdminRotateResourceServerSecret` and `AdminDeleteResourceServer` (the admin
+  secret or a platform admin; a `tenant_operator` key is refused), and a
+  project's owners and admins with `RegisterProjectResourceServer`,
+  `ListProjectResourceServers`, `RotateProjectResourceServerSecret` and
+  `DeleteProjectResourceServer`, from a card on the console's non-human
+  identities page. A console change needs a recent sign-in in a live session
+  that proved a second factor, as `SetProjectSecret` does.
+- `manage_resource_servers` is a new value of the developer project's
+  `console.owner_non_human_identity_actions`. **Unset, owners get it, as they
+  get every action but `delete`**. A deployment that lists the actions
+  explicitly does not get it until it is added; one that wants owners kept
+  out of it and leaves the list unset should set the list without it.
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` is read
+  **only** by the one-time import below, and may now be empty with delegation
+  on. After the import it is never read, not even parsed, so a stale or
+  malformed value cannot stop the server; the server logs
+  `resource_servers_environment_ignored` at every boot while it is still set.
+  Remove it once the import has run.
+
+**SQLite and memory** (one project, the default):
+
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` stays the
+  configuration, read once at boot as the default project's resource servers.
+  **An entry whose `project_id` is not the default project, or a `resource`
+  declared twice, now refuses the boot**; before, such an entry was accepted
+  and served the project it named. The RPCs above answer
+  `FAILED_PRECONDITION`.
+- It may be empty with delegation on, in which case no resource is delegated.
+
+### What happens to existing deployments (postgres)
+
+At the first boot of v6.2.0 a one-time step, recorded in `upgrade_steps` as
+`resource_servers_from_environment`, imports the variable:
+
+- Each entry goes to the project its `project_id` names, keeping its `id` and
+  `secret_sha256`, so each resource server keeps authenticating with the
+  secret it holds. Nothing needs rotating.
+- A value that does not parse (it holds at most 64 entries) refuses the
+  boot, naming the variable, as does an entry that cannot be placed, named:
+  a project that is not active, or a `resource` declared twice for one
+  project. Fix the variable and restart; nothing has been imported.
+- The import is one transaction with its record written last: a crash
+  imports everything or nothing, and a boot after a success imports nothing
+  again, even if the variable has changed since.
+
+### New audit events
+
+`resource_server_registered`, `resource_server_deleted`,
+`resource_server_secret_rotated` and `resource_servers_imported`. None
+carries a secret or a digest.
+
+### Rolling back
+
+The down migration drops the table and the import's record
+(`resource_servers_from_environment` in `upgrade_steps`), so upgrading again
+imports the variable afresh. The secrets were only ever kept as digests, so
+put the registrations back in
+`GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` for the
+release rolled back to. **Before upgrading again, remove from the variable
+every resource server that was deleted or whose secret was rotated since the
+first upgrade**: the import brings back whatever the variable still holds,
+old secrets included. It logs the credential ids it brought back, per
+project (`resource_servers_imported`), and audits them.
+
+### Go API
+
+`service.NewNonHumanIdentityDelegationService` takes a third argument, the
+`service.ResourceServers` it authenticates resource servers against
+(`service.NewSingleProjectResourceServers` on a server without a control
+plane). `identityserver` deps gain `ResourceServers` through the repository
+driver.
+
 ## Next — v6.2.0: the identity-verification requirement is per project (migration `0089_exempt_idv_from_delegation_revocation`, schema 89; SQLite `0043`; `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; an `idv` section in `config_json`; **behaviour changes for a deployment with `GATEWAY_IDV_REQUIRED=true` that creates projects after the upgrade**)
 
 The requirement that people pass identity verification before they get a

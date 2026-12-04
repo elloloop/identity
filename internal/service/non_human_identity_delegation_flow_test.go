@@ -111,6 +111,17 @@ func resourceCredentials(secret string) string {
 	return `[{"id":"api","project_id":"` + delegationProject + `","resource":"` + delegationResource + `","secret_sha256":"` + hex.EncodeToString(digest[:]) + `"}]`
 }
 
+// delegationResources is the resource servers cfg declares, as a server
+// without a control plane serves them to its default project.
+func delegationResources(t *testing.T, cfg *config.Config) service.ResourceServers {
+	t.Helper()
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	require.NoError(t, err)
+	resources, err := service.NewSingleProjectResourceServers(delegationProject, credentials)
+	require.NoError(t, err)
+	return resources
+}
+
 func newDelegation(t *testing.T) *delegation {
 	t.Helper()
 	cfg := delegationConfig(t)
@@ -122,7 +133,7 @@ func newDelegation(t *testing.T) *delegation {
 		audit.NewLogger(events, delegationProject, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil)
-	svc, err := service.NewNonHumanIdentityDelegationService(auth, root)
+	svc, err := service.NewNonHumanIdentityDelegationService(auth, root, delegationResources(t, cfg))
 	require.NoError(t, err)
 	d := &delegation{
 		svc: svc, auth: auth, store: root.WithProject(delegationProject), events: events,
@@ -217,27 +228,25 @@ func TestNewNonHumanIdentityDelegationService_RefusesWhatItCannotServe(t *testin
 	d := newDelegation(t)
 	root := memory.New()
 
-	_, err := service.NewNonHumanIdentityDelegationService(nil, root)
+	resources := delegationResources(t, delegationConfig(t))
+	_, err := service.NewNonHumanIdentityDelegationService(nil, root, resources)
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationDisabled)
 
 	off := delegationConfig(t)
 	off.NonHumanIdentityDelegationEnabled = false
 	offAuth := service.NewAuthService(root, off, nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(offAuth, root)
+	_, err = service.NewNonHumanIdentityDelegationService(offAuth, root, resources)
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationDisabled)
 
-	_, err = service.NewNonHumanIdentityDelegationService(d.auth, service.StubRepository{})
+	_, err = service.NewNonHumanIdentityDelegationService(d.auth, service.StubRepository{}, resources)
 	assert.ErrorContains(t, err, "durable repository")
 
 	unsigned := service.NewAuthService(root, delegationConfig(t), nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(unsigned, root)
+	_, err = service.NewNonHumanIdentityDelegationService(unsigned, root, resources)
 	assert.ErrorContains(t, err, "signer")
 
-	broken := delegationConfig(t)
-	broken.NonHumanIdentityDelegationResourceCredentialsJSON = "[]"
-	brokenAuth := service.NewAuthService(root, broken, nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(brokenAuth, root)
-	assert.Error(t, err, "a resource credential set that does not validate")
+	_, err = service.NewNonHumanIdentityDelegationService(d.auth, root, nil)
+	assert.ErrorContains(t, err, "resource servers")
 }
 
 // A resource server proves itself with the secret the project configured for

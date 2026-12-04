@@ -862,6 +862,30 @@ const (
 	// IdentityServiceGetProjectSCIMTokenProcedure is the fully-qualified name of the IdentityService's
 	// GetProjectSCIMToken RPC.
 	IdentityServiceGetProjectSCIMTokenProcedure = "/identity.v1.IdentityService/GetProjectSCIMToken"
+	// IdentityServiceAdminRegisterResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's AdminRegisterResourceServer RPC.
+	IdentityServiceAdminRegisterResourceServerProcedure = "/identity.v1.IdentityService/AdminRegisterResourceServer"
+	// IdentityServiceAdminListResourceServersProcedure is the fully-qualified name of the
+	// IdentityService's AdminListResourceServers RPC.
+	IdentityServiceAdminListResourceServersProcedure = "/identity.v1.IdentityService/AdminListResourceServers"
+	// IdentityServiceAdminDeleteResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's AdminDeleteResourceServer RPC.
+	IdentityServiceAdminDeleteResourceServerProcedure = "/identity.v1.IdentityService/AdminDeleteResourceServer"
+	// IdentityServiceAdminRotateResourceServerSecretProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateResourceServerSecret RPC.
+	IdentityServiceAdminRotateResourceServerSecretProcedure = "/identity.v1.IdentityService/AdminRotateResourceServerSecret"
+	// IdentityServiceRegisterProjectResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's RegisterProjectResourceServer RPC.
+	IdentityServiceRegisterProjectResourceServerProcedure = "/identity.v1.IdentityService/RegisterProjectResourceServer"
+	// IdentityServiceListProjectResourceServersProcedure is the fully-qualified name of the
+	// IdentityService's ListProjectResourceServers RPC.
+	IdentityServiceListProjectResourceServersProcedure = "/identity.v1.IdentityService/ListProjectResourceServers"
+	// IdentityServiceDeleteProjectResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's DeleteProjectResourceServer RPC.
+	IdentityServiceDeleteProjectResourceServerProcedure = "/identity.v1.IdentityService/DeleteProjectResourceServer"
+	// IdentityServiceRotateProjectResourceServerSecretProcedure is the fully-qualified name of the
+	// IdentityService's RotateProjectResourceServerSecret RPC.
+	IdentityServiceRotateProjectResourceServerSecretProcedure = "/identity.v1.IdentityService/RotateProjectResourceServerSecret"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -2264,6 +2288,47 @@ type IdentityServiceClient interface {
 	RotateProjectSCIMToken(context.Context, *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error)
 	RevokeProjectSCIMToken(context.Context, *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error)
 	GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error)
+	AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error)
+	AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error)
+	AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error)
+	ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error)
+	DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error)
+	RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the identity.v1.IdentityService service. By
@@ -3954,6 +4019,56 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		adminRegisterResourceServer: connect.NewClient[v1.AdminRegisterResourceServerRequest, v1.AdminRegisterResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRegisterResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRegisterResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListResourceServers: connect.NewClient[v1.AdminListResourceServersRequest, v1.AdminListResourceServersResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListResourceServersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListResourceServers")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminDeleteResourceServer: connect.NewClient[v1.AdminDeleteResourceServerRequest, v1.AdminDeleteResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminDeleteResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminDeleteResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateResourceServerSecret: connect.NewClient[v1.AdminRotateResourceServerSecretRequest, v1.AdminRotateResourceServerSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateResourceServerSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateResourceServerSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		registerProjectResourceServer: connect.NewClient[v1.RegisterProjectResourceServerRequest, v1.RegisterProjectResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceRegisterProjectResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RegisterProjectResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectResourceServers: connect.NewClient[v1.ListProjectResourceServersRequest, v1.ListProjectResourceServersResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectResourceServersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectResourceServers")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProjectResourceServer: connect.NewClient[v1.DeleteProjectResourceServerRequest, v1.DeleteProjectResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceDeleteProjectResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeleteProjectResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProjectResourceServerSecret: connect.NewClient[v1.RotateProjectResourceServerSecretRequest, v1.RotateProjectResourceServerSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateProjectResourceServerSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateProjectResourceServerSecret")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -4236,6 +4351,14 @@ type identityServiceClient struct {
 	rotateProjectSCIMToken                    *connect.Client[v1.RotateProjectSCIMTokenRequest, v1.RotateProjectSCIMTokenResponse]
 	revokeProjectSCIMToken                    *connect.Client[v1.RevokeProjectSCIMTokenRequest, v1.RevokeProjectSCIMTokenResponse]
 	getProjectSCIMToken                       *connect.Client[v1.GetProjectSCIMTokenRequest, v1.GetProjectSCIMTokenResponse]
+	adminRegisterResourceServer               *connect.Client[v1.AdminRegisterResourceServerRequest, v1.AdminRegisterResourceServerResponse]
+	adminListResourceServers                  *connect.Client[v1.AdminListResourceServersRequest, v1.AdminListResourceServersResponse]
+	adminDeleteResourceServer                 *connect.Client[v1.AdminDeleteResourceServerRequest, v1.AdminDeleteResourceServerResponse]
+	adminRotateResourceServerSecret           *connect.Client[v1.AdminRotateResourceServerSecretRequest, v1.AdminRotateResourceServerSecretResponse]
+	registerProjectResourceServer             *connect.Client[v1.RegisterProjectResourceServerRequest, v1.RegisterProjectResourceServerResponse]
+	listProjectResourceServers                *connect.Client[v1.ListProjectResourceServersRequest, v1.ListProjectResourceServersResponse]
+	deleteProjectResourceServer               *connect.Client[v1.DeleteProjectResourceServerRequest, v1.DeleteProjectResourceServerResponse]
+	rotateProjectResourceServerSecret         *connect.Client[v1.RotateProjectResourceServerSecretRequest, v1.RotateProjectResourceServerSecretResponse]
 }
 
 // GetNonHumanIdentityAuthorization calls
@@ -5655,6 +5778,48 @@ func (c *identityServiceClient) GetProjectSCIMToken(ctx context.Context, req *co
 	return c.getProjectSCIMToken.CallUnary(ctx, req)
 }
 
+// AdminRegisterResourceServer calls identity.v1.IdentityService.AdminRegisterResourceServer.
+func (c *identityServiceClient) AdminRegisterResourceServer(ctx context.Context, req *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error) {
+	return c.adminRegisterResourceServer.CallUnary(ctx, req)
+}
+
+// AdminListResourceServers calls identity.v1.IdentityService.AdminListResourceServers.
+func (c *identityServiceClient) AdminListResourceServers(ctx context.Context, req *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error) {
+	return c.adminListResourceServers.CallUnary(ctx, req)
+}
+
+// AdminDeleteResourceServer calls identity.v1.IdentityService.AdminDeleteResourceServer.
+func (c *identityServiceClient) AdminDeleteResourceServer(ctx context.Context, req *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error) {
+	return c.adminDeleteResourceServer.CallUnary(ctx, req)
+}
+
+// AdminRotateResourceServerSecret calls
+// identity.v1.IdentityService.AdminRotateResourceServerSecret.
+func (c *identityServiceClient) AdminRotateResourceServerSecret(ctx context.Context, req *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error) {
+	return c.adminRotateResourceServerSecret.CallUnary(ctx, req)
+}
+
+// RegisterProjectResourceServer calls identity.v1.IdentityService.RegisterProjectResourceServer.
+func (c *identityServiceClient) RegisterProjectResourceServer(ctx context.Context, req *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error) {
+	return c.registerProjectResourceServer.CallUnary(ctx, req)
+}
+
+// ListProjectResourceServers calls identity.v1.IdentityService.ListProjectResourceServers.
+func (c *identityServiceClient) ListProjectResourceServers(ctx context.Context, req *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error) {
+	return c.listProjectResourceServers.CallUnary(ctx, req)
+}
+
+// DeleteProjectResourceServer calls identity.v1.IdentityService.DeleteProjectResourceServer.
+func (c *identityServiceClient) DeleteProjectResourceServer(ctx context.Context, req *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error) {
+	return c.deleteProjectResourceServer.CallUnary(ctx, req)
+}
+
+// RotateProjectResourceServerSecret calls
+// identity.v1.IdentityService.RotateProjectResourceServerSecret.
+func (c *identityServiceClient) RotateProjectResourceServerSecret(ctx context.Context, req *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error) {
+	return c.rotateProjectResourceServerSecret.CallUnary(ctx, req)
+}
+
 // IdentityServiceHandler is an implementation of the identity.v1.IdentityService service.
 type IdentityServiceHandler interface {
 	// OAuth-only human consent requires a live durable human SID and recent sign-in.
@@ -7055,6 +7220,47 @@ type IdentityServiceHandler interface {
 	RotateProjectSCIMToken(context.Context, *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error)
 	RevokeProjectSCIMToken(context.Context, *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error)
 	GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error)
+	AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error)
+	AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error)
+	AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error)
+	ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error)
+	DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error)
+	RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -8741,6 +8947,56 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminRegisterResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRegisterResourceServerProcedure,
+		svc.AdminRegisterResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRegisterResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListResourceServersHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListResourceServersProcedure,
+		svc.AdminListResourceServers,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListResourceServers")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminDeleteResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminDeleteResourceServerProcedure,
+		svc.AdminDeleteResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("AdminDeleteResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateResourceServerSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateResourceServerSecretProcedure,
+		svc.AdminRotateResourceServerSecret,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateResourceServerSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRegisterProjectResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceRegisterProjectResourceServerProcedure,
+		svc.RegisterProjectResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("RegisterProjectResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListProjectResourceServersHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectResourceServersProcedure,
+		svc.ListProjectResourceServers,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectResourceServers")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDeleteProjectResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceDeleteProjectResourceServerProcedure,
+		svc.DeleteProjectResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("DeleteProjectResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateProjectResourceServerSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateProjectResourceServerSecretProcedure,
+		svc.RotateProjectResourceServerSecret,
+		connect.WithSchema(identityServiceMethods.ByName("RotateProjectResourceServerSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetNonHumanIdentityAuthorizationProcedure:
@@ -9297,6 +9553,22 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceRevokeProjectSCIMTokenHandler.ServeHTTP(w, r)
 		case IdentityServiceGetProjectSCIMTokenProcedure:
 			identityServiceGetProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRegisterResourceServerProcedure:
+			identityServiceAdminRegisterResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListResourceServersProcedure:
+			identityServiceAdminListResourceServersHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminDeleteResourceServerProcedure:
+			identityServiceAdminDeleteResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateResourceServerSecretProcedure:
+			identityServiceAdminRotateResourceServerSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceRegisterProjectResourceServerProcedure:
+			identityServiceRegisterProjectResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectResourceServersProcedure:
+			identityServiceListProjectResourceServersHandler.ServeHTTP(w, r)
+		case IdentityServiceDeleteProjectResourceServerProcedure:
+			identityServiceDeleteProjectResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateProjectResourceServerSecretProcedure:
+			identityServiceRotateProjectResourceServerSecretHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -10412,4 +10684,36 @@ func (UnimplementedIdentityServiceHandler) RevokeProjectSCIMToken(context.Contex
 
 func (UnimplementedIdentityServiceHandler) GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRegisterResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListResourceServers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDeleteResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateResourceServerSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RegisterProjectResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectResourceServers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteProjectResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectResourceServerSecret is not implemented"))
 }

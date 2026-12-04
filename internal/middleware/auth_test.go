@@ -90,6 +90,10 @@ func TestAuthMiddleware_OperatorRPCs_Exempt(t *testing.T) {
 		"AdminGrantPlatformAdmin",
 		"AdminRevokePlatformAdmin",
 		"AdminListPlatformAdmins",
+		"AdminRegisterResourceServer",
+		"AdminListResourceServers",
+		"AdminDeleteResourceServer",
+		"AdminRotateResourceServerSecret",
 	}
 	for _, rpc := range operatorRPCs {
 		t.Run(rpc, func(t *testing.T) {

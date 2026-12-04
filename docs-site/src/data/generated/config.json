@@ -1147,7 +1147,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
+    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings: the resource servers that authenticate to the introspection endpoint.",
     "category": "Other",
     "anchor": "other"
   },

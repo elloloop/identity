@@ -25,9 +25,8 @@ func (s *ControlPlaneAdminService) WithOIDCProvider(provider *OIDCProviderServic
 }
 
 // operatorOIDCCall admits an operator call on a project's OpenID Connect
-// clients: the admin secret or a platform admin, never a tenant_operator
-// credential, whose authority is a tenant's and not the project's. It
-// returns the context scoped to the project named and the actor to record.
+// clients (operatorProjectCall). It returns the context scoped to the
+// project named and the actor to record.
 func (s *ControlPlaneAdminService) operatorOIDCCall(ctx context.Context, call OperatorCall, access operatorAccess) (context.Context, string, error) {
 	var disabled error
 	if s.oidc.provider == nil || s.oidc.scopes == nil {

@@ -138,6 +138,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	var upgradeSteps service.UpgradeStepStore
 	var webhookSubscriptions service.WebhookSubscriptionStore
 	var scimTokens service.SCIMTokenStore
+	var resourceServers service.ResourceServerStore
 	var activeProjects service.ActiveProjectStore
 	var projectLister service.ProjectLister
 	var directoryCredentials service.DirectoryCredentialStore
@@ -192,6 +193,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		upgradeSteps = built.UpgradeSteps()
 		webhookSubscriptions = built.WebhookSubscriptionStore()
 		scimTokens = built.SCIMTokenStore()
+		resourceServers = built.ResourceServerStore()
 		activeProjects = built.ActiveProjects()
 		projectLister = built.ProjectLister()
 		directoryCredentials = built.DirectoryCredentialStore()
@@ -276,6 +278,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		UpgradeSteps:          upgradeSteps,
 		WebhookSubscriptions:  webhookSubscriptions,
 		SCIMTokens:            scimTokens,
+		ResourceServers:       resourceServers,
 		ActiveProjects:        activeProjects,
 		Projects:              projectLister,
 		DirectoryCredentials:  directoryCredentials,

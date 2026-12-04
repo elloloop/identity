@@ -330,6 +330,20 @@ const (
 	EventWebhookSubscriptionSecretRotated EventType = "webhook_subscription_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
 	EventWebhookSubscriptionsImported     EventType = "webhook_subscriptions_imported"
 
+	// EventResourceServerRegistered / Deleted / SecretRotated record the
+	// operator or a project's owner or admin changing one of the resource
+	// servers registered with the project for delegated non-human identity
+	// OAuth; the target is the resource server's credential id and the
+	// details carry the project id and the resource, never the secret or its
+	// digest. EventResourceServersImported records the boot that moved
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON into the
+	// project's registrations (actor "system:upgrade"), one per project,
+	// naming the credential ids.
+	EventResourceServerRegistered    EventType = "resource_server_registered"
+	EventResourceServerDeleted       EventType = "resource_server_deleted"
+	EventResourceServerSecretRotated EventType = "resource_server_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
+	EventResourceServersImported     EventType = "resource_servers_imported"
+
 	// EventParentalConsentGranted records an adult granting verifiable
 	// parental consent for a child-band account, moving it out of
 	// PENDING_PARENTAL_CONSENT. The actor is the consenting adult and the
@@ -763,6 +777,10 @@ var validEventTypes = map[EventType]struct{}{
 	EventWebhookSubscriptionDeleted:               {},
 	EventWebhookSubscriptionSecretRotated:         {},
 	EventWebhookSubscriptionsImported:             {},
+	EventResourceServerRegistered:                 {},
+	EventResourceServerDeleted:                    {},
+	EventResourceServerSecretRotated:              {},
+	EventResourceServersImported:                  {},
 	EventParentalConsentGranted:                   {},
 	EventParentalConsentRevoked:                   {},
 	EventGuardianEdgeCreated:                      {},

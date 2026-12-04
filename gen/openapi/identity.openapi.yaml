@@ -1006,6 +1006,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminDeleteProjectOAuthProviderResponse'
+  /identity.v1.IdentityService/AdminDeleteResourceServer:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminDeleteResourceServer
+      operationId: identity.v1.IdentityService.AdminDeleteResourceServer
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminDeleteResourceServerRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminDeleteResourceServerResponse'
   /identity.v1.IdentityService/AdminDeleteWebhookSubscription:
     post:
       tags:
@@ -1745,6 +1780,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminListProjectsResponse'
+  /identity.v1.IdentityService/AdminListResourceServers:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListResourceServers
+      operationId: identity.v1.IdentityService.AdminListResourceServers
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListResourceServersRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListResourceServersResponse'
   /identity.v1.IdentityService/AdminListTenants:
     post:
       tags:
@@ -1919,6 +1989,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRecoverTenantOwnershipResponse'
+  /identity.v1.IdentityService/AdminRegisterResourceServer:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+      description: |-
+        A resource server is an API that accepts the access tokens a project's
+         non-human identities are delegated, and authenticates to the
+         introspection endpoint with a credential id and secret. Each one belongs
+         to one project, under a resource (the audience its tokens name) unique in
+         that project. The server generates the credential id and the secret and
+         returns the secret once, from the call that registers or rotates it; it
+         keeps only the secret's SHA-256 digest. A credential of one project never
+         authenticates for another. Every change is audited without the secret.
+
+         On a server without a control plane (SQLite, memory) these calls answer
+         FAILED_PRECONDITION and the default project's resource servers are
+         GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+         do on a server that does not serve delegated OAuth
+         (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+
+         The Admin* calls are the operator's: the admin secret or a platform
+         admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+         for an unknown project or resource server; INVALID_ARGUMENT for a
+         resource that is not an https URL with a host and no user info or
+         fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+         a resource server for; RESOURCE_EXHAUSTED for a project that already has
+         64.
+      operationId: identity.v1.IdentityService.AdminRegisterResourceServer
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRegisterResourceServerRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRegisterResourceServerResponse'
   /identity.v1.IdentityService/AdminRemoveProjectMember:
     post:
       tags:
@@ -2278,6 +2406,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRotateProjectSCIMTokenResponse'
+  /identity.v1.IdentityService/AdminRotateResourceServerSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRotateResourceServerSecret
+      operationId: identity.v1.IdentityService.AdminRotateResourceServerSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRotateResourceServerSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRotateResourceServerSecretResponse'
   /identity.v1.IdentityService/AdminRotateWebhookSubscriptionSecret:
     post:
       tags:
@@ -4717,6 +4880,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.DeleteProjectNonHumanIdentityResponse'
+  /identity.v1.IdentityService/DeleteProjectResourceServer:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: DeleteProjectResourceServer
+      operationId: identity.v1.IdentityService.DeleteProjectResourceServer
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.DeleteProjectResourceServerRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.DeleteProjectResourceServerResponse'
   /identity.v1.IdentityService/DeleteProjectUser:
     post:
       tags:
@@ -6735,6 +6933,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.ListProjectOIDCClientsResponse'
+  /identity.v1.IdentityService/ListProjectResourceServers:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: ListProjectResourceServers
+      operationId: identity.v1.IdentityService.ListProjectResourceServers
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.ListProjectResourceServersRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.ListProjectResourceServersResponse'
   /identity.v1.IdentityService/ListProjectSecrets:
     post:
       tags:
@@ -7787,6 +8020,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RegenerateRecoveryCodesResponse'
+  /identity.v1.IdentityService/RegisterProjectResourceServer:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RegisterProjectResourceServer
+      description: |-
+        The console's calls are an owner's or admin's of the project, refused as
+         GetProjectSettings is for a project the caller is not a member of.
+         Listing asks nothing more. A change also needs a sign-in within
+         console.reauthentication_max_age_seconds in the caller's own live
+         session, which proved a second factor (FAILED_PRECONDITION
+         `reauthentication_required` or `second_factor_required`, as
+         SetProjectSecret), and `manage_resource_servers` among the developer
+         project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+         `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+      operationId: identity.v1.IdentityService.RegisterProjectResourceServer
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RegisterProjectResourceServerRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RegisterProjectResourceServerResponse'
   /identity.v1.IdentityService/RemoveGroupMember:
     post:
       tags:
@@ -8921,6 +9199,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.RotateProjectOIDCClientSecretResponse'
+  /identity.v1.IdentityService/RotateProjectResourceServerSecret:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: RotateProjectResourceServerSecret
+      operationId: identity.v1.IdentityService.RotateProjectResourceServerSecret
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.RotateProjectResourceServerSecretRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.RotateProjectResourceServerSecretResponse'
   /identity.v1.IdentityService/RotateProjectSCIMToken:
     post:
       tags:
@@ -11707,6 +12020,21 @@ components:
       type: object
       title: AdminDeleteProjectOAuthProviderResponse
       additionalProperties: false
+    identity.v1.AdminDeleteResourceServerRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resourceServerId:
+          type: string
+          title: resource_server_id
+      title: AdminDeleteResourceServerRequest
+      additionalProperties: false
+    identity.v1.AdminDeleteResourceServerResponse:
+      type: object
+      title: AdminDeleteResourceServerResponse
+      additionalProperties: false
     identity.v1.AdminDeleteWebhookSubscriptionRequest:
       type: object
       properties:
@@ -12124,6 +12452,24 @@ components:
           description: next_cursor is empty on the last page.
       title: AdminListProjectsResponse
       additionalProperties: false
+    identity.v1.AdminListResourceServersRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: AdminListResourceServersRequest
+      additionalProperties: false
+    identity.v1.AdminListResourceServersResponse:
+      type: object
+      properties:
+        resourceServers:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ResourceServer'
+          title: resource_servers
+      title: AdminListResourceServersResponse
+      additionalProperties: false
     identity.v1.AdminListTenantsRequest:
       type: object
       properties:
@@ -12281,6 +12627,29 @@ components:
           description: membership is the appointed owner's membership.
           $ref: '#/components/schemas/identity.v1.TenantMembership'
       title: AdminRecoverTenantOwnershipResponse
+      additionalProperties: false
+    identity.v1.AdminRegisterResourceServerRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resource:
+          type: string
+          title: resource
+      title: AdminRegisterResourceServerRequest
+      additionalProperties: false
+    identity.v1.AdminRegisterResourceServerResponse:
+      type: object
+      properties:
+        resourceServer:
+          title: resource_server
+          $ref: '#/components/schemas/identity.v1.ResourceServer'
+        secret:
+          type: string
+          title: secret
+          description: secret is returned only here and by a rotation.
+      title: AdminRegisterResourceServerResponse
       additionalProperties: false
     identity.v1.AdminRemoveProjectMemberRequest:
       type: object
@@ -12476,6 +12845,28 @@ components:
           title: status
           $ref: '#/components/schemas/identity.v1.SCIMTokenStatus'
       title: AdminRotateProjectSCIMTokenResponse
+      additionalProperties: false
+    identity.v1.AdminRotateResourceServerSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resourceServerId:
+          type: string
+          title: resource_server_id
+      title: AdminRotateResourceServerSecretRequest
+      additionalProperties: false
+    identity.v1.AdminRotateResourceServerSecretResponse:
+      type: object
+      properties:
+        resourceServer:
+          title: resource_server
+          $ref: '#/components/schemas/identity.v1.ResourceServer'
+        secret:
+          type: string
+          title: secret
+      title: AdminRotateResourceServerSecretResponse
       additionalProperties: false
     identity.v1.AdminRotateWebhookSubscriptionSecretRequest:
       type: object
@@ -14373,6 +14764,21 @@ components:
       title: DeleteProjectNonHumanIdentityResponse
       additionalProperties: false
       description: 'DeleteProjectNonHumanIdentityResponse is DeleteProjectNonHumanIdentity''s answer: what DeleteNonHumanIdentityResponse carries.'
+    identity.v1.DeleteProjectResourceServerRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resourceServerId:
+          type: string
+          title: resource_server_id
+      title: DeleteProjectResourceServerRequest
+      additionalProperties: false
+    identity.v1.DeleteProjectResourceServerResponse:
+      type: object
+      title: DeleteProjectResourceServerResponse
+      additionalProperties: false
     identity.v1.DeleteProjectUserRequest:
       type: object
       properties:
@@ -16200,6 +16606,24 @@ components:
             $ref: '#/components/schemas/identity.v1.OIDCClient'
           title: clients
       title: ListProjectOIDCClientsResponse
+      additionalProperties: false
+    identity.v1.ListProjectResourceServersRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: ListProjectResourceServersRequest
+      additionalProperties: false
+    identity.v1.ListProjectResourceServersResponse:
+      type: object
+      properties:
+        resourceServers:
+          type: array
+          items:
+            $ref: '#/components/schemas/identity.v1.ResourceServer'
+          title: resource_servers
+      title: ListProjectResourceServersResponse
       additionalProperties: false
     identity.v1.ListProjectSecretsRequest:
       type: object
@@ -18577,6 +19001,28 @@ components:
           title: recovery_codes
       title: RegenerateRecoveryCodesResponse
       additionalProperties: false
+    identity.v1.RegisterProjectResourceServerRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resource:
+          type: string
+          title: resource
+      title: RegisterProjectResourceServerRequest
+      additionalProperties: false
+    identity.v1.RegisterProjectResourceServerResponse:
+      type: object
+      properties:
+        resourceServer:
+          title: resource_server
+          $ref: '#/components/schemas/identity.v1.ResourceServer'
+        secret:
+          type: string
+          title: secret
+      title: RegisterProjectResourceServerResponse
+      additionalProperties: false
     identity.v1.RemoveGroupMemberRequest:
       type: object
       properties:
@@ -18897,6 +19343,35 @@ components:
           $ref: '#/components/schemas/identity.v1.AdminHelpRequest'
       title: ResolveHelpRequestResponse
       additionalProperties: false
+    identity.v1.ResourceServer:
+      type: object
+      properties:
+        resourceServerId:
+          type: string
+          title: resource_server_id
+          description: resource_server_id is the credential id it authenticates with.
+        resource:
+          type: string
+          title: resource
+          description: resource is the audience its tokens name, unique in the project.
+        createdAtMs:
+          type:
+            - integer
+            - string
+          title: created_at_ms
+          format: int64
+        secretSetAtMs:
+          type:
+            - integer
+            - string
+          title: secret_set_at_ms
+          format: int64
+          description: secret_set_at_ms is when its secret was last issued.
+      title: ResourceServer
+      additionalProperties: false
+      description: |-
+        ResourceServer is a resource server registered with a project. It never
+         carries the secret or its digest.
     identity.v1.RestoreTenantMemberRequest:
       type: object
       properties:
@@ -19191,6 +19666,28 @@ components:
           title: client_secret
           description: client_secret is the new secret, shown this once.
       title: RotateProjectOIDCClientSecretResponse
+      additionalProperties: false
+    identity.v1.RotateProjectResourceServerSecretRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        resourceServerId:
+          type: string
+          title: resource_server_id
+      title: RotateProjectResourceServerSecretRequest
+      additionalProperties: false
+    identity.v1.RotateProjectResourceServerSecretResponse:
+      type: object
+      properties:
+        resourceServer:
+          title: resource_server
+          $ref: '#/components/schemas/identity.v1.ResourceServer'
+        secret:
+          type: string
+          title: secret
+      title: RotateProjectResourceServerSecretResponse
       additionalProperties: false
     identity.v1.RotateProjectSCIMTokenRequest:
       type: object

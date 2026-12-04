@@ -23,6 +23,7 @@ func configureNonHumanIdentityDelegationSweep(sweep *sweeper, deps Deps) {
 
 func mountIdentityService(
 	mux *http.ServeMux, deps Deps, authSvc *service.AuthService, handler *identityconnect.IdentityHandler,
+	resourceServers service.ResourceServers,
 ) error {
 	connectOpts, err := buildConnectHandlerOptions(deps.Config)
 	if err != nil {
@@ -31,7 +32,7 @@ func mountIdentityService(
 
 	var nonHumanIdentityDelegation *service.NonHumanIdentityDelegationService
 	if deps.Config.NonHumanIdentityDelegationEnabled {
-		nonHumanIdentityDelegation, err = service.NewNonHumanIdentityDelegationService(authSvc, deps.Repo)
+		nonHumanIdentityDelegation, err = service.NewNonHumanIdentityDelegationService(authSvc, deps.Repo, resourceServers)
 		if err != nil {
 			return fmt.Errorf("non-human identity OAuth: %w", err)
 		}

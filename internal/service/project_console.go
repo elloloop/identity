@@ -271,14 +271,18 @@ type ProjectConsoleService struct {
 	// webhooks and scim run the console's calls on a project's webhook
 	// subscriptions and SCIM token (WithProjectRegistrations); nil leaves
 	// them off.
-	webhooks     *ProjectWebhooks
-	scim         *ProjectSCIM
-	serverConfig *config.Config
-	repo         Repository
-	mailDelivers bool
-	audit        *audit.Logger
-	logger       *zap.Logger
-	nowFunc      func() time.Time
+	webhooks *ProjectWebhooks
+	scim     *ProjectSCIM
+	// resourceServers runs the console's calls on a project's resource
+	// servers (WithResourceServers); nil makes them
+	// ErrResourceServersUnmanaged.
+	resourceServers *ProjectResourceServers
+	serverConfig    *config.Config
+	repo            Repository
+	mailDelivers    bool
+	audit           *audit.Logger
+	logger          *zap.Logger
+	nowFunc         func() time.Time
 }
 
 // NewProjectConsoleService wires the console service. A nil logger or audit

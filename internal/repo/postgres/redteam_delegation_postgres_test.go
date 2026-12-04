@@ -76,7 +76,11 @@ func newRedTeamDelegation(t *testing.T, dsn string) *redTeamDelegation {
 		audit.NewLogger(nil, project, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil)
-	svc, err := service.NewNonHumanIdentityDelegationService(auth, repo)
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	require.NoError(t, err)
+	resources, err := service.NewSingleProjectResourceServers(project, credentials)
+	require.NoError(t, err)
+	svc, err := service.NewNonHumanIdentityDelegationService(auth, repo, resources)
 	require.NoError(t, err)
 
 	d := &redTeamDelegation{

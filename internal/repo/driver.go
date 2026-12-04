@@ -159,6 +159,15 @@ func (b *Built) SCIMTokenStore() service.SCIMTokenStore {
 	return b.ProjectStore
 }
 
+// ResourceServerStore returns the projects' registered resource servers, or
+// a true nil when this build has no control plane (memory, sqlite).
+func (b *Built) ResourceServerStore() service.ResourceServerStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
 // ProjectLister returns the control-plane project listing, or a true nil when
 // this build has no control plane (memory, sqlite).
 func (b *Built) ProjectLister() service.ProjectLister {

@@ -296,6 +296,14 @@ const (
 	IdentityService_RotateProjectSCIMToken_FullMethodName                    = "/identity.v1.IdentityService/RotateProjectSCIMToken"
 	IdentityService_RevokeProjectSCIMToken_FullMethodName                    = "/identity.v1.IdentityService/RevokeProjectSCIMToken"
 	IdentityService_GetProjectSCIMToken_FullMethodName                       = "/identity.v1.IdentityService/GetProjectSCIMToken"
+	IdentityService_AdminRegisterResourceServer_FullMethodName               = "/identity.v1.IdentityService/AdminRegisterResourceServer"
+	IdentityService_AdminListResourceServers_FullMethodName                  = "/identity.v1.IdentityService/AdminListResourceServers"
+	IdentityService_AdminDeleteResourceServer_FullMethodName                 = "/identity.v1.IdentityService/AdminDeleteResourceServer"
+	IdentityService_AdminRotateResourceServerSecret_FullMethodName           = "/identity.v1.IdentityService/AdminRotateResourceServerSecret"
+	IdentityService_RegisterProjectResourceServer_FullMethodName             = "/identity.v1.IdentityService/RegisterProjectResourceServer"
+	IdentityService_ListProjectResourceServers_FullMethodName                = "/identity.v1.IdentityService/ListProjectResourceServers"
+	IdentityService_DeleteProjectResourceServer_FullMethodName               = "/identity.v1.IdentityService/DeleteProjectResourceServer"
+	IdentityService_RotateProjectResourceServerSecret_FullMethodName         = "/identity.v1.IdentityService/RotateProjectResourceServerSecret"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -1700,6 +1708,47 @@ type IdentityServiceClient interface {
 	RotateProjectSCIMToken(ctx context.Context, in *RotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RotateProjectSCIMTokenResponse, error)
 	RevokeProjectSCIMToken(ctx context.Context, in *RevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RevokeProjectSCIMTokenResponse, error)
 	GetProjectSCIMToken(ctx context.Context, in *GetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*GetProjectSCIMTokenResponse, error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(ctx context.Context, in *AdminRegisterResourceServerRequest, opts ...grpc.CallOption) (*AdminRegisterResourceServerResponse, error)
+	AdminListResourceServers(ctx context.Context, in *AdminListResourceServersRequest, opts ...grpc.CallOption) (*AdminListResourceServersResponse, error)
+	AdminDeleteResourceServer(ctx context.Context, in *AdminDeleteResourceServerRequest, opts ...grpc.CallOption) (*AdminDeleteResourceServerResponse, error)
+	AdminRotateResourceServerSecret(ctx context.Context, in *AdminRotateResourceServerSecretRequest, opts ...grpc.CallOption) (*AdminRotateResourceServerSecretResponse, error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(ctx context.Context, in *RegisterProjectResourceServerRequest, opts ...grpc.CallOption) (*RegisterProjectResourceServerResponse, error)
+	ListProjectResourceServers(ctx context.Context, in *ListProjectResourceServersRequest, opts ...grpc.CallOption) (*ListProjectResourceServersResponse, error)
+	DeleteProjectResourceServer(ctx context.Context, in *DeleteProjectResourceServerRequest, opts ...grpc.CallOption) (*DeleteProjectResourceServerResponse, error)
+	RotateProjectResourceServerSecret(ctx context.Context, in *RotateProjectResourceServerSecretRequest, opts ...grpc.CallOption) (*RotateProjectResourceServerSecretResponse, error)
 }
 
 type identityServiceClient struct {
@@ -4480,6 +4529,86 @@ func (c *identityServiceClient) GetProjectSCIMToken(ctx context.Context, in *Get
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminRegisterResourceServer(ctx context.Context, in *AdminRegisterResourceServerRequest, opts ...grpc.CallOption) (*AdminRegisterResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRegisterResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRegisterResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListResourceServers(ctx context.Context, in *AdminListResourceServersRequest, opts ...grpc.CallOption) (*AdminListResourceServersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListResourceServersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListResourceServers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminDeleteResourceServer(ctx context.Context, in *AdminDeleteResourceServerRequest, opts ...grpc.CallOption) (*AdminDeleteResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminDeleteResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminDeleteResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateResourceServerSecret(ctx context.Context, in *AdminRotateResourceServerSecretRequest, opts ...grpc.CallOption) (*AdminRotateResourceServerSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateResourceServerSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateResourceServerSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RegisterProjectResourceServer(ctx context.Context, in *RegisterProjectResourceServerRequest, opts ...grpc.CallOption) (*RegisterProjectResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterProjectResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RegisterProjectResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectResourceServers(ctx context.Context, in *ListProjectResourceServersRequest, opts ...grpc.CallOption) (*ListProjectResourceServersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectResourceServersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectResourceServers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DeleteProjectResourceServer(ctx context.Context, in *DeleteProjectResourceServerRequest, opts ...grpc.CallOption) (*DeleteProjectResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteProjectResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateProjectResourceServerSecret(ctx context.Context, in *RotateProjectResourceServerSecretRequest, opts ...grpc.CallOption) (*RotateProjectResourceServerSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateProjectResourceServerSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateProjectResourceServerSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -5882,6 +6011,47 @@ type IdentityServiceServer interface {
 	RotateProjectSCIMToken(context.Context, *RotateProjectSCIMTokenRequest) (*RotateProjectSCIMTokenResponse, error)
 	RevokeProjectSCIMToken(context.Context, *RevokeProjectSCIMTokenRequest) (*RevokeProjectSCIMTokenResponse, error)
 	GetProjectSCIMToken(context.Context, *GetProjectSCIMTokenRequest) (*GetProjectSCIMTokenResponse, error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *AdminRegisterResourceServerRequest) (*AdminRegisterResourceServerResponse, error)
+	AdminListResourceServers(context.Context, *AdminListResourceServersRequest) (*AdminListResourceServersResponse, error)
+	AdminDeleteResourceServer(context.Context, *AdminDeleteResourceServerRequest) (*AdminDeleteResourceServerResponse, error)
+	AdminRotateResourceServerSecret(context.Context, *AdminRotateResourceServerSecretRequest) (*AdminRotateResourceServerSecretResponse, error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *RegisterProjectResourceServerRequest) (*RegisterProjectResourceServerResponse, error)
+	ListProjectResourceServers(context.Context, *ListProjectResourceServersRequest) (*ListProjectResourceServersResponse, error)
+	DeleteProjectResourceServer(context.Context, *DeleteProjectResourceServerRequest) (*DeleteProjectResourceServerResponse, error)
+	RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -6722,6 +6892,30 @@ func (UnimplementedIdentityServiceServer) RevokeProjectSCIMToken(context.Context
 }
 func (UnimplementedIdentityServiceServer) GetProjectSCIMToken(context.Context, *GetProjectSCIMTokenRequest) (*GetProjectSCIMTokenResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRegisterResourceServer(context.Context, *AdminRegisterResourceServerRequest) (*AdminRegisterResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRegisterResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListResourceServers(context.Context, *AdminListResourceServersRequest) (*AdminListResourceServersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListResourceServers not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminDeleteResourceServer(context.Context, *AdminDeleteResourceServerRequest) (*AdminDeleteResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateResourceServerSecret(context.Context, *AdminRotateResourceServerSecretRequest) (*AdminRotateResourceServerSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateResourceServerSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) RegisterProjectResourceServer(context.Context, *RegisterProjectResourceServerRequest) (*RegisterProjectResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterProjectResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectResourceServers(context.Context, *ListProjectResourceServersRequest) (*ListProjectResourceServersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectResourceServers not implemented")
+}
+func (UnimplementedIdentityServiceServer) DeleteProjectResourceServer(context.Context, *DeleteProjectResourceServerRequest) (*DeleteProjectResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectResourceServerSecret not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -11730,6 +11924,150 @@ func _IdentityService_GetProjectSCIMToken_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminRegisterResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRegisterResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRegisterResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRegisterResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRegisterResourceServer(ctx, req.(*AdminRegisterResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListResourceServers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListResourceServersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListResourceServers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListResourceServers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListResourceServers(ctx, req.(*AdminListResourceServersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminDeleteResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminDeleteResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminDeleteResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminDeleteResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminDeleteResourceServer(ctx, req.(*AdminDeleteResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateResourceServerSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateResourceServerSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateResourceServerSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateResourceServerSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateResourceServerSecret(ctx, req.(*AdminRotateResourceServerSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RegisterProjectResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterProjectResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RegisterProjectResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RegisterProjectResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RegisterProjectResourceServer(ctx, req.(*RegisterProjectResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectResourceServers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectResourceServersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectResourceServers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectResourceServers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectResourceServers(ctx, req.(*ListProjectResourceServersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DeleteProjectResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteProjectResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DeleteProjectResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DeleteProjectResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DeleteProjectResourceServer(ctx, req.(*DeleteProjectResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateProjectResourceServerSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateProjectResourceServerSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateProjectResourceServerSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateProjectResourceServerSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateProjectResourceServerSecret(ctx, req.(*RotateProjectResourceServerSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -12844,6 +13182,38 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetProjectSCIMToken",
 			Handler:    _IdentityService_GetProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "AdminRegisterResourceServer",
+			Handler:    _IdentityService_AdminRegisterResourceServer_Handler,
+		},
+		{
+			MethodName: "AdminListResourceServers",
+			Handler:    _IdentityService_AdminListResourceServers_Handler,
+		},
+		{
+			MethodName: "AdminDeleteResourceServer",
+			Handler:    _IdentityService_AdminDeleteResourceServer_Handler,
+		},
+		{
+			MethodName: "AdminRotateResourceServerSecret",
+			Handler:    _IdentityService_AdminRotateResourceServerSecret_Handler,
+		},
+		{
+			MethodName: "RegisterProjectResourceServer",
+			Handler:    _IdentityService_RegisterProjectResourceServer_Handler,
+		},
+		{
+			MethodName: "ListProjectResourceServers",
+			Handler:    _IdentityService_ListProjectResourceServers_Handler,
+		},
+		{
+			MethodName: "DeleteProjectResourceServer",
+			Handler:    _IdentityService_DeleteProjectResourceServer_Handler,
+		},
+		{
+			MethodName: "RotateProjectResourceServerSecret",
+			Handler:    _IdentityService_RotateProjectResourceServerSecret_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

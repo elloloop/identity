@@ -463,6 +463,7 @@ func TestConsoleScriptSpeaksTheNonHumanIdentityActions(t *testing.T) {
 		service.NonHumanIdentityActionReactivate, service.NonHumanIdentityActionDelete, service.NonHumanIdentityActionTransfer,
 		service.NonHumanIdentityActionAddKey, service.NonHumanIdentityActionRevokeKey, service.NonHumanIdentityActionRevokeSessions,
 		service.NonHumanIdentityActionSetRole, service.NonHumanIdentityActionSetAllowedNetwork, service.NonHumanIdentityActionSuspendAll,
+		service.NonHumanIdentityActionManageResourceServers,
 	} {
 		if !strings.Contains(script, "'"+action+"'") {
 			t.Errorf("the script does not offer the action %q", action)
@@ -478,6 +479,28 @@ func TestConsoleScriptSpeaksTheNonHumanIdentityActions(t *testing.T) {
 		if !strings.Contains(script, "'"+method+"'") {
 			t.Errorf("the script never calls %s", method)
 		}
+	}
+}
+
+// The page manages a project's resource servers through the console's
+// calls, knows the limit the server holds a project to, and recognises the
+// server that does not keep them per project, whose card it leaves out.
+func TestConsoleScriptSpeaksTheResourceServers(t *testing.T) {
+	script := servedConsole(t).script
+	for _, method := range []string{
+		"ListProjectResourceServers", "RegisterProjectResourceServer",
+		"RotateProjectResourceServerSecret", "DeleteProjectResourceServer",
+	} {
+		if !strings.Contains(script, "'"+method+"'") {
+			t.Errorf("the script never calls %s", method)
+		}
+	}
+	if want := "RESOURCE_SERVER_LIMIT = " + strconv.Itoa(service.MaxResourceServersPerProject) + ";"; !strings.Contains(script, want) {
+		t.Errorf("the script does not hold the limit %q", want)
+	}
+	found := regexp.MustCompile(`RESOURCE_SERVERS_OFF_MARK = '([^']+)'`).FindStringSubmatch(script)
+	if found == nil || !strings.Contains(service.ErrResourceServersUnmanaged.Error(), found[1]) {
+		t.Errorf("RESOURCE_SERVERS_OFF_MARK %v is not in the server's %q", found, service.ErrResourceServersUnmanaged.Error())
 	}
 }
 

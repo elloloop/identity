@@ -185,7 +185,8 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
           <code>delete</code>, <code>transfer</code>, <code>add_key</code>,
           <code>revoke_key</code>, <code>revoke_sessions</code>,
           <code>set_role</code>, <code>set_allowed_networks</code>,
-          <code>suspend_all</code>. It is a list of its own, so a host can
+          <code>suspend_all</code>, <code>manage_resource_servers</code> (register,
+          re-key and delete the project's resource servers). It is a list of its own, so a host can
           let owners manage users and keep their hands off credentials. Left
           unset, every owner gets all of them except <code>delete</code> once
           the server enables non-human identities; list the ones to allow to
