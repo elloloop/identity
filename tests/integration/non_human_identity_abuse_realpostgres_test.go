@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -118,9 +119,39 @@ func TestNonHumanIdentitySignIn_AllowedNetworksThroughATrustedProxy(t *testing.T
 
 // ── What is recorded ──────────────────────────────────────────────────
 
+// Bounds for waiting on the audit log: it writes through an async queue, so
+// a refusal the caller has already been told about may not be listed yet.
+const (
+	auditFlushDeadline = 10 * time.Second
+	auditFlushPoll     = 50 * time.Millisecond
+)
+
+// awaitRefusalEvents lists identity's audit events until at least n of them
+// are sign-in refusals, and returns the last listing. A deadline that passes
+// returns the listing as it stands, so the caller's assertions fail on what
+// is really missing.
+func awaitRefusalEvents(t *testing.T, admin *stackHuman, identity string, n int) []*identitypb.AuditEvent {
+	t.Helper()
+	deadline := time.Now().Add(auditFlushDeadline)
+	for {
+		resp, err := admin.client.ListAuditEvents(context.Background(), connect.NewRequest(&identitypb.ListAuditEventsRequest{TargetUserId: identity, Limit: 200}))
+		require.NoError(t, err)
+		events := resp.Msg.GetEvents()
+		refused := 0
+		for _, e := range events {
+			if e.GetEventType() == string(audit.EventNonHumanIdentitySignInRefused) {
+				refused++
+			}
+		}
+		if refused >= n || time.Now().After(deadline) {
+			return events
+		}
+		time.Sleep(auditFlushPoll)
+	}
+}
+
 func TestNonHumanIdentityAudit_RefusalsHaveReasonsAndNoSecrets(t *testing.T) {
 	s := startNonHumanIdentityStack(t)
-	ctx := context.Background()
 	owner := s.human(t, "owner", "member", false)
 	admin := s.human(t, "admin", "admin", false)
 	identity := s.identity(t, owner)
@@ -135,15 +166,14 @@ func TestNonHumanIdentityAudit_RefusalsHaveReasonsAndNoSecrets(t *testing.T) {
 	_, err = s.signIn(good)
 	requireRefusedAs(t, "replayed", err, connect.CodeUnauthenticated)
 
-	events, err := admin.client.ListAuditEvents(ctx, connect.NewRequest(&identitypb.ListAuditEventsRequest{TargetUserId: identity, Limit: 200}))
-	require.NoError(t, err)
+	events := awaitRefusalEvents(t, admin, identity, 2)
 	secrets := []string{good, forged, session.GetAccessToken(), base64.RawURLEncoding.EncodeToString(key.PublicKeyDER)}
 	for _, token := range []string{good, forged} {
 		parts := strings.Split(token, ".")
 		secrets = append(secrets, parts[1], parts[2])
 	}
 	refusals := map[string]bool{}
-	for _, e := range events.Msg.GetEvents() {
+	for _, e := range events {
 		for _, secret := range secrets {
 			require.NotContains(t, e.GetDetails(), secret, "an audit record of %s holds assertion or key material", e.GetEventType())
 			require.NotContains(t, e.GetUserAgent(), secret)
