@@ -351,7 +351,9 @@ type Repository interface {
 	// OAuth client registrations contain no secrets or delegated grants. Get
 	// returns nil when absent. Create returns ErrAlreadyExists on a duplicate
 	// id. Update changes exactly the expected revision and returns nil when
-	// absent/stale, preserving id, kind and created_at. List orders by id ASC
+	// absent/stale, preserving id, kind and created_at; it writes the record
+	// OAuthClient.Updated computes and revokes the client's delegated grants
+	// in the same write when ConsentRevision changes. List orders by id ASC
 	// after the exclusive cursor, with a required limit of 1..100. All methods
 	// are project-scoped; each driver validates writes and copies input/output.
 	CreateOAuthClient(context.Context, *OAuthClient) error

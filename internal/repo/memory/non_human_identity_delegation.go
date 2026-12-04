@@ -24,7 +24,7 @@ func (r *Repo) CreateNonHumanIdentityAuthorization(_ context.Context, request *s
 		return service.ErrAlreadyExists
 	}
 	client := r.oauthClients[request.ClientID]
-	if client == nil || client.Revision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, service.OAuthGrantAuthorizationCode) != nil {
+	if client == nil || client.ConsentRevision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, service.OAuthGrantAuthorizationCode) != nil {
 		return service.ErrPermissionDenied
 	}
 	r.nonHumanIdentityAuthorizations[request.ID] = request.Clone()

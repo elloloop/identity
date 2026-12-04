@@ -101,11 +101,15 @@ func TestAgentMachineRemovalMigration(t *testing.T) {
 	require.Zero(t, d.count(`SELECT count(*) FROM pragma_table_info('agent_authorizations') WHERE name='machine_id'`))
 	require.Zero(t, d.count(`SELECT count(*) FROM agent_authorizations WHERE id LIKE '%-delegation'`), "the delegations machines held")
 	require.Equal(t, 1, d.count(`SELECT count(*) FROM agent_authorizations WHERE id='kept' AND revoked_at_ms=0`), "the grant an owner approved")
-	client, err := repo.GetOAuthClient(context.Background(), "client")
-	require.NoError(t, err)
-	require.Equal(t, []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}, client.Registration.GrantTypes)
-	require.NoError(t, client.Registration.Validate())
-	require.EqualValues(t, 3, client.Revision, "the client's revision, and so the grants approved under it")
+	// Read in SQL: the store's own reads follow the latest schema, not 0039's.
+	var storedRegistration []byte
+	var revision int64
+	require.NoError(t, repo.db.QueryRow(context.Background(), `SELECT registration_json, revision FROM oauth_clients WHERE project_id='acme' AND id='client'`).Scan(&storedRegistration, &revision))
+	var stored service.OAuthClientRegistration
+	require.NoError(t, json.Unmarshal(storedRegistration, &stored))
+	require.Equal(t, []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}, stored.GrantTypes)
+	require.NoError(t, stored.Validate())
+	require.EqualValues(t, 3, revision, "the client's revision, and so the grants approved under it")
 
 	for i, change := range []struct{ name, query string }{
 		{"a user's password", `UPDATE users SET password_hash='changed' WHERE id='owner'`},

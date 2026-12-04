@@ -29,7 +29,7 @@ func TestNonHumanIdentityAuthorization_RefusesARecordItsKeysDoNotMatch(t *testin
 	require.NoError(t, err)
 	t.Cleanup(repo.Close)
 	seedProject(ctx, t, repo, project)
-	_, err = repo.pool.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,created_at_ms,updated_at_ms) VALUES($1,'client','native_public','{}',1,1,1)`, project)
+	_, err = repo.pool.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,consent_revision,created_at_ms,updated_at_ms) VALUES($1,'client','native_public','{}',1,1,1,1)`, project)
 	require.NoError(t, err)
 
 	for column, other := range map[string]string{

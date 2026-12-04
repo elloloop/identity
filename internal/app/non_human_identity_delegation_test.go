@@ -85,7 +85,7 @@ func newNonHumanIdentityDelegationHTTPFixtureWithDB(t *testing.T, db func(*memor
 	nonHumanIdentity, err := client.CreateNonHumanIdentity(ctx, req)
 	require.NoError(t, err)
 	scoped := repo.WithProject(cfg.DefaultProjectID)
-	registration := &service.OAuthClient{ID: "desktop-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: testNonHumanIdentityResource, Product: "files", Scopes: []string{"files:read"}}}, GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}}}
+	registration := &service.OAuthClient{ID: "desktop-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: testNonHumanIdentityResource, Product: "files", Scopes: []string{"files:read"}}}, GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}}}
 	require.NoError(t, scoped.CreateOAuthClient(ctx, registration))
 	return &nonHumanIdentityDelegationHTTPFixture{cfg: cfg, server: server, client: client, repo: scoped, signer: signer, owner: signed.Msg.User.Id, nonHumanIdentity: nonHumanIdentity.Msg.NonHumanIdentity.Id, token: signed.Msg.AccessToken, clientID: registration.ID}
 }

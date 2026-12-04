@@ -11,7 +11,7 @@ import (
 )
 
 func oauthClientRecord(id string) *service.OAuthClient {
-	return &service.OAuthClient{ID: id, Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 100, UpdatedAt: 100, Registration: service.OAuthClientRegistration{Name: "Acme desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: "urn:example:records", Scopes: []string{"read"}}}, GrantTypes: []string{"authorization_code", "refresh_token"}}}
+	return &service.OAuthClient{ID: id, Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 100, UpdatedAt: 100, Registration: service.OAuthClientRegistration{Name: "Acme desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: "urn:example:records", Scopes: []string{"read"}}}, GrantTypes: []string{"authorization_code", "refresh_token"}}}
 }
 
 func runOAuthClientsConformance(t *testing.T, driver Driver) {
@@ -36,6 +36,7 @@ func runOAuthClientsConformance(t *testing.T, driver Driver) {
 			updated, err := repo.UpdateOAuthClient(ctx, "a", 1, &reg, 200)
 			require.NoError(t, err)
 			require.EqualValues(t, 2, updated.Revision)
+			require.EqualValues(t, 2, updated.ConsentRevision, "disabling advances the consent revision")
 			require.EqualValues(t, 100, updated.CreatedAt)
 			require.EqualValues(t, 200, updated.UpdatedAt)
 			require.True(t, updated.Registration.Disabled)
@@ -59,6 +60,9 @@ func runOAuthClientsConformance(t *testing.T, driver Driver) {
 			require.NoError(t, err)
 			require.Nil(t, missing)
 			require.ErrorIs(t, repo.CreateOAuthClient(ctx, nil), service.ErrInvalidArgument)
+			unconsented := oauthClientRecord("c")
+			unconsented.ConsentRevision = 0
+			require.ErrorIs(t, repo.CreateOAuthClient(ctx, unconsented), service.ErrInvalidArgument)
 			_, err = repo.UpdateOAuthClient(ctx, "a", 2, nil, 300)
 			require.ErrorIs(t, err, service.ErrInvalidArgument)
 		})
@@ -121,6 +125,32 @@ func runOAuthClientsConformance(t *testing.T, driver Driver) {
 			got, err := repo.GetOAuthClient(ctx, "a")
 			require.NoError(t, err)
 			require.EqualValues(t, 2, got.Revision)
+		})
+		t.Run("ConsentRevisionAdvancesUnlessOnlyScopesAreAdded", func(t *testing.T) {
+			ctx := context.Background()
+			repo := driver.NewRepo(t)
+			require.NoError(t, repo.CreateOAuthClient(ctx, oauthClientRecord("a")))
+			reg := oauthClientRecord("a").Registration
+			reg.Resources = []service.OAuthResourceBounds{{Resource: reg.Resources[0].Resource, Scopes: []string{"read", "write"}}}
+			updated, err := repo.UpdateOAuthClient(ctx, "a", 1, &reg, 200)
+			require.NoError(t, err)
+			require.EqualValues(t, 2, updated.Revision)
+			require.EqualValues(t, 1, updated.ConsentRevision)
+			same, err := repo.UpdateOAuthClient(ctx, "a", 2, &reg, 300)
+			require.NoError(t, err)
+			require.EqualValues(t, 3, same.Revision)
+			require.EqualValues(t, 1, same.ConsentRevision, "an update that changes nothing keeps it")
+			stale, err := repo.UpdateOAuthClient(ctx, "a", 2, &reg, 400)
+			require.NoError(t, err)
+			require.Nil(t, stale, "the expected revision is the record's revision, not its consent revision")
+			reg.Resources = []service.OAuthResourceBounds{{Resource: reg.Resources[0].Resource, Scopes: []string{"write", "export"}}}
+			changed, err := repo.UpdateOAuthClient(ctx, "a", 3, &reg, 500)
+			require.NoError(t, err)
+			require.EqualValues(t, 4, changed.Revision)
+			require.EqualValues(t, 2, changed.ConsentRevision, "adding one scope and removing another advances it")
+			got, err := repo.GetOAuthClient(ctx, "a")
+			require.NoError(t, err)
+			require.Equal(t, changed, got)
 		})
 		t.Run("ProjectIsolation", func(t *testing.T) {
 			if driver.BindProject == nil {

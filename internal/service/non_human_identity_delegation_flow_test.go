@@ -375,6 +375,65 @@ func TestDelegationGetConsent_RefusesAChangedClient(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
 }
 
+// A scope added to the client's resource reaches an identity only through a
+// new consent. The grants approved before it stay signed in and keep exactly
+// their scopes: their tokens, refreshed or not, never carry the new one, and
+// a refresh that asks for it is refused. A request still pending is shown
+// for consent as it was asked. Removing the scope again revokes every grant.
+func TestDelegation_AddedScopeReachesTheIdentityOnlyThroughConsent(t *testing.T) {
+	const added = "files.write"
+	d := newDelegation(t)
+	_, tokens, human := d.redeemed(t)
+	pending := d.start(t)
+
+	wider := d.client.Clone().Registration
+	wider.Resources[0].Scopes = []string{delegationScope, added}
+	updated, err := d.auth.UpdateOAuthClient(d.ctx, d.admin.ID, service.SessionSignIn{}, d.client.ID, d.client.Revision, &wider)
+	require.NoError(t, err)
+	require.Equal(t, d.client.ConsentRevision, updated.ConsentRevision)
+
+	scopeOf := func(access string) string {
+		t.Helper()
+		active, err := d.svc.Introspect(d.ctx, delegationResource, access)
+		require.NoError(t, err)
+		require.True(t, active.Active)
+		return active.Scope
+	}
+	assert.Equal(t, delegationScope, scopeOf(tokens.AccessToken), "the token issued before the update is still live")
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, delegationScope+" "+added)
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant, "a refresh cannot widen the grant")
+	rotated, err := d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	require.NoError(t, err)
+	assert.Equal(t, delegationScope, scopeOf(rotated.AccessToken), "a refreshed token carries only the approved scope")
+
+	consent, err := d.svc.GetConsent(d.ctx, human, pending.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{delegationScope}, consent.Request.Scopes)
+
+	request, err := d.svc.Start(d.ctx, service.NonHumanIdentityDelegationStart{
+		ClientID: d.client.ID, RedirectURI: delegationRedirect, Resource: delegationResource,
+		Scopes: []string{delegationScope, added}, Challenge: challenge(pkceVerifier), State: delegationState,
+	})
+	require.NoError(t, err)
+	redirect, err := d.svc.Decide(d.ctx, human, request.ID, request.Revision, true, d.identity.ID)
+	require.NoError(t, err)
+	target, err := url.Parse(redirect)
+	require.NoError(t, err)
+	wide, err := d.svc.Redeem(d.ctx, d.client.ID, delegationRedirect, delegationResource, target.Query().Get("code"), pkceVerifier)
+	require.NoError(t, err)
+	assert.Equal(t, delegationScope+" "+added, scopeOf(wide.AccessToken), "the new scope comes with the consent that approved it")
+
+	narrower := updated.Clone().Registration
+	narrower.Resources[0].Scopes = []string{delegationScope}
+	_, err = d.auth.UpdateOAuthClient(d.ctx, d.admin.ID, service.SessionSignIn{}, d.client.ID, updated.Revision, &narrower)
+	require.NoError(t, err)
+	for _, access := range []string{rotated.AccessToken, wide.AccessToken} {
+		active, err := d.svc.Introspect(d.ctx, delegationResource, access)
+		require.NoError(t, err)
+		assert.False(t, active.Active, "removing a scope revokes every grant of the client")
+	}
+}
+
 // Approving sends the client back its code and state; denying sends it an
 // access_denied error and no code.
 func TestDelegationDecide_ApproveAndDeny(t *testing.T) {

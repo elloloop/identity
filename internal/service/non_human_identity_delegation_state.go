@@ -40,8 +40,10 @@ var (
 // owns. Only hashes of codes and refresh credentials are persisted. Revocation
 // is terminal.
 type NonHumanIdentityAuthorization struct {
-	ID                 string
-	ClientID           string
+	ID       string
+	ClientID string
+	// ClientRevision is the client's ConsentRevision the request was made
+	// under; the grant is valid only while the client still has it.
 	ClientRevision     int64
 	RedirectURI        string
 	State              string
@@ -113,7 +115,7 @@ func (a NonHumanIdentityDelegationAuthority) Valid(r *NonHumanIdentityAuthorizat
 		isActiveStatus(a.NonHumanIdentity.Status) && a.NonHumanIdentity.OwnerUserID == a.Owner.ID && a.Owner.ID == r.OwnerID &&
 		a.NonHumanIdentity.ID == r.NonHumanIdentityID && a.HumanSession != nil && a.HumanSession.SID == r.HumanSID &&
 		a.HumanSession.UserID == r.OwnerID && a.HumanSession.RevokedAtMs == 0 &&
-		a.Client != nil && a.Client.ID == r.ClientID && a.Client.Revision == r.ClientRevision &&
+		a.Client != nil && a.Client.ID == r.ClientID && a.Client.ConsentRevision == r.ClientRevision &&
 		a.Client.ValidateOAuthRequest(r.RedirectURI, r.Resource, r.Scopes, OAuthGrantAuthorizationCode) == nil
 }
 

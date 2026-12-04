@@ -97,7 +97,7 @@ func newRedTeamDelegation(t *testing.T, dsn string) *redTeamDelegation {
 	d.other = human("other@example.test", service.RoleMember)
 	d.identity, err = d.store.CreateUser(d.ctx, &service.User{Name: "Builder", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: d.owner, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
-	d.client = &service.OAuthClient{ID: "redteam-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{
+	d.client = &service.OAuthClient{ID: "redteam-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{
 		Name: "Acme CLI", RedirectURIs: []string{redTeamRedirect},
 		GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken},
 		Resources:  []service.OAuthResourceBounds{{Resource: redTeamResource, Product: "acme-files", Scopes: []string{redTeamScope}}},

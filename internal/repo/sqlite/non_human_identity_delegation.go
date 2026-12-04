@@ -52,7 +52,7 @@ func (r *sqliteRepository) CreateNonHumanIdentityAuthorization(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	if client.Revision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, service.OAuthGrantAuthorizationCode) != nil {
+	if client.ConsentRevision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, service.OAuthGrantAuthorizationCode) != nil {
 		return service.ErrPermissionDenied
 	}
 	data, err := json.Marshal(request)
