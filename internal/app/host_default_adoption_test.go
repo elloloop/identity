@@ -55,6 +55,7 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		AgeGateEnabled:     true,
 		AgeGateChildMaxAge: config.DefaultAgeGateChildMaxAge,
 		AgeGateAdultAge:    config.DefaultAgeGateAdultAge,
+		TOTPIssuer:         config.DefaultTOTPIssuer,
 	}
 	assert.Equal(t, service.HostDefaults{}, hostDefaultsOf(untouched, outboundSenders{}))
 
@@ -69,6 +70,8 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		"tuned thresholds":      {func(c *config.Config) { c.AgeGateChildMaxAge = 15 }, service.HostDefaults{AgeBands: true}},
 		"passwordless guardian": {func(c *config.Config) { c.GuardianStepUpAllowNoPassword = true }, service.HostDefaults{GuardianNoPasswordStepUp: true}},
 		"identity verification": {func(c *config.Config) { c.IDVRequired = true }, service.HostDefaults{IDVRequired: true}},
+		"a brand":               {func(c *config.Config) { c.EmailBrandProductName = "Acme" }, service.HostDefaults{Branding: true}},
+		"an authenticator name": {func(c *config.Config) { c.TOTPIssuer = "Acme" }, service.HostDefaults{Branding: true}},
 	} {
 		cfg := *untouched
 		tc.mutate(&cfg)
