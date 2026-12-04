@@ -47,12 +47,12 @@ func newSelfServiceFixture(cfg *config.Config) *selfServiceFixture {
 // withTenantsProject is a request in ssProject with self-service tenants set
 // as given.
 func withTenantsProject(selfService bool) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     ssProject,
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
 		Tenants:       ProjectTenantsConfig{SelfService: selfService},
-	})
+	}))
 }
 
 // ── CreateTenant ─────────────────────────────────────────────────────────
@@ -91,10 +91,10 @@ func TestCreateTenant_CreatesClaimedTenantOwnedByCaller(t *testing.T) {
 func TestCreateTenant_ResolvesCallerInRequestProject(t *testing.T) {
 	f := newSelfServiceFixture(&config.Config{})
 	f.users.set("proj-2", &User{ID: "user-p2", Email: "p2@example.test", Status: StatusActive, EmailVerified: true})
-	inProj2 := WithProjectScope(context.Background(), &ProjectScope{
+	inProj2 := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "proj-2", Tenants: ProjectTenantsConfig{SelfService: true},
-	})
+	}))
 
 	out, err := f.svc.CreateTenant(inProj2, "user-p2", "Acme", "", "")
 	require.NoError(t, err)
@@ -608,12 +608,12 @@ func TestListMyTenants_RecoverySessionListsNoDomainMembership(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	recoverySignIn := WithProjectScope(context.Background(), &ProjectScope{
+	recoverySignIn := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:  testHostMail,
 		ProjectID:      ssProject,
 		Access:         ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
+	}))
 	for name, ctx := range map[string]context.Context{"no recovery sign-in": withTenantsProject(false), "recovery sign-in": recoverySignIn} {
 		got, err := f.svc.ListMyTenants(ctx, ssOwnerID, SessionSignIn{})
 		require.NoError(t, err)

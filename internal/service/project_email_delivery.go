@@ -167,7 +167,7 @@ func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
 	}
 	return &projectMailTransport{
 		deps:     deps,
-		refusals: newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
+		refusals: newKeyCooldown(0),
 		nowMs:    func() int64 { return time.Now().UnixMilli() },
 		newSMTP:  email.NewSMTP,
 
@@ -272,7 +272,7 @@ func (m *projectMailTransport) refuse(ctx context.Context, reason string) {
 		return
 	}
 	projectID := requestProjectID(ctx, m.deps.DefaultProjectID)
-	if !m.refusals.allow(projectID+"\x00"+reason, m.nowMs()) {
+	if !m.refusals.allow(projectID, reason, replayedRefusalAuditWindow, m.nowMs()) {
 		return
 	}
 	m.deps.Audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{

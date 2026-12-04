@@ -21,10 +21,10 @@ const (
 // developerCtx is a request that resolved to the developer project, whose
 // access mode admits accounts that exist.
 func developerCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     testConsoleProject, Access: ProjectAccessConfig{Mode: AccessModeInvite},
-	})
+	}))
 }
 
 // newOwnersFixture is a console with one project an operator can appoint
@@ -401,7 +401,7 @@ func TestAcceptInvitation_OwnerInvitationRefusals(t *testing.T) {
 	})
 	t.Run("presented to another project", func(t *testing.T) {
 		s := prepare(t)
-		other := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testAppointedProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}})
+		other := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: testAppointedProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}))
 		refused(t, s, accept(s, other), ErrPermissionDenied)
 	})
 	t.Run("a server that does not serve the console", func(t *testing.T) {
@@ -411,7 +411,7 @@ func TestAcceptInvitation_OwnerInvitationRefusals(t *testing.T) {
 	})
 	t.Run("a developer project nobody may sign in to", func(t *testing.T) {
 		s := prepare(t)
-		closed := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject})
+		closed := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject}))
 		if err := accept(s, closed); err == nil {
 			t.Fatal("an invitation was accepted in a project with no access mode")
 		}

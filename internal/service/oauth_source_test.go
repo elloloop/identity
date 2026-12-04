@@ -200,7 +200,7 @@ func TestOAuthSource_ConfigWritesRefuseWhatTheyCannotUse(t *testing.T) {
 	}
 	for name, config := range refused {
 		t.Run("refused/"+name, func(t *testing.T) {
-			require.Error(t, validateProjectConfigJSON(config))
+			require.Error(t, validateProjectConfigJSON(nil, config))
 		})
 	}
 	accepted := map[string]string{
@@ -213,7 +213,7 @@ func TestOAuthSource_ConfigWritesRefuseWhatTheyCannotUse(t *testing.T) {
 	}
 	for name, config := range accepted {
 		t.Run("accepted/"+name, func(t *testing.T) {
-			require.NoError(t, validateProjectConfigJSON(config))
+			require.NoError(t, validateProjectConfigJSON(nil, config))
 		})
 	}
 }
@@ -493,11 +493,11 @@ func TestOAuthSource_ProjectSourceNeedsAClientOrNativeAudiences(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{oauthProviderGoogle, oauthProviderMicrosoft, oauthProviderApple} {
 		nativeOnly := `{"oauth":{"` + provider + `":{"source":"project","native_audiences":["app.example"]}}}`
-		require.NoError(t, validateProjectConfigJSON(nativeOnly), provider)
-		require.Error(t, validateProjectConfigJSON(`{"oauth":{"`+provider+`":{"source":"project"}}}`), provider)
+		require.NoError(t, validateProjectConfigJSON(nil, nativeOnly), provider)
+		require.Error(t, validateProjectConfigJSON(nil, `{"oauth":{"`+provider+`":{"source":"project"}}}`), provider)
 	}
 	for _, provider := range []string{oauthProviderGitHub, oauthProviderOIDC} {
-		require.Error(t, validateProjectConfigJSON(`{"oauth":{"`+provider+`":{"source":"project","native_audiences":["a"]}}}`), provider+" has no native flow")
+		require.Error(t, validateProjectConfigJSON(nil, `{"oauth":{"`+provider+`":{"source":"project","native_audiences":["a"]}}}`), provider+" has no native flow")
 	}
 
 	r := newOAuthResolver(hostConfig(defaultProjectID), envGoogleRegistry("env-google"), nil).withSecrets(resolverSecretsKey(), nil)

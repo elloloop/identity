@@ -19,7 +19,7 @@ func TestProjectMailTransportUsesCurrentPolicy(t *testing.T) {
 	}}
 	mail := &recordingTransport{}
 	transport := NewProjectMailTransport(ProjectMailTransportDeps{Host: mail, HostDelivers: true, DefaultProjectID: "ordinary", Projects: projects})
-	ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), &ProjectScope{ProjectID: project.ID}))
+	ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: project.ID})))
 	defer cancel()
 	message := email.Message{To: "recipient@example.test", Subject: "Test"}
 	require.NoError(t, transport.Send(ctx, message))
@@ -28,7 +28,7 @@ func TestProjectMailTransportUsesCurrentPolicy(t *testing.T) {
 	cancel()
 	// A queued send carries the project selector even if the request ended.
 	require.ErrorIs(t, transport.Send(context.WithoutCancel(ctx), message), ErrEmailDeliveryDisabled)
-	require.ErrorIs(t, transport.Send(WithProjectScope(context.Background(), &ProjectScope{ProjectID: "absent"}), message), ErrUnavailable)
+	require.ErrorIs(t, transport.Send(WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: "absent"})), message), ErrUnavailable)
 	require.NoError(t, transport.Send(context.Background(), message))
 	projects.err = ErrServiceUnavailable
 	require.ErrorIs(t, transport.Send(context.Background(), message), ErrUnavailable)
@@ -40,10 +40,10 @@ func TestDisabledProjectEmailDoesNotMintCredentials(t *testing.T) {
 	svc.cfg.AuthRequireVerifiedEmail = true
 	svc.cfg.PasswordResetEnabled = true
 	svc.cfg.PasskeySignupEnabled = true
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		ProjectID: "restricted", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
-	})
+	}))
 	// The stored project's return URLs are the ones its magic links check.
 	returnURLs, err := ProjectReturnURLsConfig{Source: IntegrationSourceProject, Allowed: []string{"https://app.test/"}}.Resolve()
 	require.NoError(t, err)
@@ -90,9 +90,9 @@ func TestProjectEmailAsyncDispatchPreservesIsolation(t *testing.T) {
 	svc.WithActiveProjects(projects)
 	svc.mailer = NewProjectMailTransport(ProjectMailTransportDeps{Host: mail, HostDelivers: true, DefaultProjectID: svc.cfg.DefaultProjectID, Projects: projects})
 	for _, id := range []string{"restricted", "ordinary"} {
-		ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), &ProjectScope{
+		ctx, cancel := context.WithCancel(WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			ProjectID: id, Access: ProjectAccessConfig{Mode: AccessModeOpen},
-		}))
+		})))
 		require.NoError(t, svc.RequestEmailLoginCode(ctx, id+"@example.test"))
 		cancel()
 	}

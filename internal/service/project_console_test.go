@@ -269,10 +269,30 @@ type fakeProjectSettings struct {
 	config  map[string]string
 	version map[string]int64
 	writes  int
+	// domains is each project's auth domains.
+	domains map[string][]*AdminProjectAuthDomain
+}
+
+// VerifiedAuthHostnames is the project's verified auth domains, lower-cased
+// (ProjectAuthDomainReader).
+func (f *fakeProjectSettings) VerifiedAuthHostnames(_ context.Context, projectID string) ([]string, error) {
+	var hostnames []string
+	for _, domain := range f.domains[projectID] {
+		if domain.VerifiedAtMs > 0 {
+			hostnames = append(hostnames, strings.ToLower(domain.Hostname))
+		}
+	}
+	return hostnames, nil
+}
+
+// AnotherProjectVerifiedUnder is false: no test here has a second project's
+// domains to collide with.
+func (f *fakeProjectSettings) AnotherProjectVerifiedUnder(context.Context, string, string) (bool, error) {
+	return false, nil
 }
 
 func newFakeProjectSettings() *fakeProjectSettings {
-	return &fakeProjectSettings{config: map[string]string{}, version: map[string]int64{}}
+	return &fakeProjectSettings{config: map[string]string{}, version: map[string]int64{}, domains: map[string][]*AdminProjectAuthDomain{}}
 }
 
 func (f *fakeProjectSettings) GetProjectConfig(_ context.Context, projectID string) (string, int64, error) {
@@ -361,6 +381,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 		ServerConfig: &config.Config{DeveloperProjectID: testConsoleProject},
 		Members:      f.members,
 		Settings:     f.settings,
+		AuthDomains:  f.settings,
 		Projects:     f.projects,
 		Scopes:       f.projects,
 		Users:        f.users,
@@ -377,7 +398,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: testConsoleProject})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testConsoleProject}))
 }
 
 // passwordSignIn is a session a password opened: one no recovery hold binds.
@@ -468,7 +489,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 		{name: "no project scope", ctx: context.Background(), caller: testConsoleOwner, want: ErrPermissionDenied},
 		{
 			name: "token of another project", caller: testConsoleOwner, want: ErrPermissionDenied,
-			ctx: WithProjectScope(context.Background(), &ProjectScope{ProjectID: testOtherProject}),
+			ctx: WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testOtherProject})),
 			prepare: func(f *consoleFixture) {
 				// The same id exists in the other project: it must not be read
 				// as the console account of that id.
@@ -641,7 +662,10 @@ func TestProjectConsole_SettingsFollowOwnerEditableSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}
-	if want := map[string]any{"access": map[string]any{"mode": "open"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+	if want := map[string]any{
+		"access":   map[string]any{"mode": "open"},
+		"branding": map[string]any{"product_name": "Acme"},
+	}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
 		t.Fatalf("default list: settings = %s, want %v", settings, want)
 	}
 	if !reflect.DeepEqual(editable, defaultOwnerEditableSettings) {

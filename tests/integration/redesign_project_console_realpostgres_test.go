@@ -202,8 +202,11 @@ func TestRedesign_ProjectConsole_EndToEnd(t *testing.T) {
 			Email: consoleAddress(label), Password: validPassword,
 		}))
 	}
+	// A new project holds to the compiled defaults, which require a verified
+	// email, and sends none until its source says so: sign-up is refused for that
+	// before its access mode is even read.
 	_, err = signupInProject("too-early")
-	requireConnectCode(t, "signing up to a project with no access mode", err, connect.CodePermissionDenied)
+	requireConnectCode(t, "signing up to a project that sends no email and requires a verified one", err, connect.CodeFailedPrecondition)
 
 	read, err := owner.GetProjectSettings(ctx, connect.NewRequest(&identitypb.GetProjectSettingsRequest{ProjectId: project.GetProjectId()}))
 	if err != nil {
@@ -238,7 +241,14 @@ func TestRedesign_ProjectConsole_EndToEnd(t *testing.T) {
 	_, err = update(owner, `{"access":{"mode":"closed"}}`, read.Msg.GetVersion())
 	requireConnectCode(t, "writing with the version read before the last write", err, connect.CodeAborted)
 
-	// The owner's choice now governs the project.
+	// The owner's access choice now governs the project. The server's mail relay
+	// and sign-in policy are the operator's to assign, so the operator does (the
+	// owner's settings above stay as they are).
+	if _, err := h.operator.UpsertProjectConfig(ctx, connect.NewRequest(&identitypb.UpsertProjectConfigRequest{
+		ProjectId: project.GetProjectId(), ConfigJson: `{"access":{"mode":"open"},"tenants":{"self_service":true},"email_delivery":{"source":"host_default"},` + hostPolicySources + `}`,
+	})); err != nil {
+		t.Fatalf("giving the project the server's mail relay and sign-in policy: %v", err)
+	}
 	joined, err := signupInProject("customer")
 	if err != nil {
 		t.Fatalf("signing up to the project after its owner opened it: %v", err)
@@ -335,7 +345,7 @@ func TestRedesign_ProjectConsole_OwnerManagesUsers(t *testing.T) {
 	// so, and which projects may is the operator's to assign, so the operator
 	// does (the owner's settings above stay as they are).
 	if _, err := h.operator.UpsertProjectConfig(ctx, connect.NewRequest(&identitypb.UpsertProjectConfigRequest{
-		ProjectId: projectID, ConfigJson: `{"access":{"mode":"open"},"email_delivery":{"source":"host_default"}}`,
+		ProjectId: projectID, ConfigJson: `{"access":{"mode":"open"},"email_delivery":{"source":"host_default"},` + hostPolicySources + `}`,
 	})); err != nil {
 		t.Fatalf("giving the project the host's mail relay: %v", err)
 	}

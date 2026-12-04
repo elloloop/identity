@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	hostconfig "github.com/elloloop/identity/internal/config"
 )
 
 func mustCatalog(t *testing.T) *ProjectSettingsCatalog {
@@ -298,6 +300,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
 	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
+	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
@@ -500,7 +503,7 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 			continue
 		}
 		checked++
-		atLimit := strings.Repeat("a", int(s.MaxLength))
+		atLimit := valueOfLength(s, int(s.MaxLength))
 		if _, err := ParseProjectConfig(inContext(t, s, atLimit)); err != nil {
 			t.Errorf("%s: %d bytes refused: %v", s.Path, s.MaxLength, err)
 		}
@@ -511,6 +514,16 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no setting has a length bound")
 	}
+}
+
+// valueOfLength is a value of exactly n bytes that has the shape setting s
+// requires: a URL is padded in its path, any other string is all "a".
+func valueOfLength(s ProjectSetting, n int) string {
+	if s.Format != SettingFormatHTTPSURL {
+		return strings.Repeat("a", n)
+	}
+	const prefix = "https://example.com/"
+	return prefix + strings.Repeat("a", n-len(prefix))
 }
 
 // formatSamples is, for each format, a value that has the shape and one that
@@ -633,9 +646,11 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
 		"email_delivery.source":                  strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
 		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
+		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
+		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
 
 		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
 		"non_human_identities.max_per_owner":                     strconv.Itoa(ProjectNonHumanIdentitiesConfig{}.maxPerOwner()),
@@ -658,6 +673,18 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
+	}
+	// A project that has opted in to nothing is the policy the code runs for
+	// it, read through the same resolver a sign-in uses.
+	ordinary := resolveAuthPolicy(&hostconfig.Config{}, &ProjectScope{ProjectID: "acme"})
+	for _, v := range hostconfig.PolicyValues() {
+		inForce[v.Path] = strconv.FormatInt(ordinary.value(v.Path), 10)
+		if v.Kind == hostconfig.PolicySwitch {
+			inForce[v.Path] = strconv.Quote(policySwitchName(ordinary.value(v.Path)))
+		}
+	}
+	for _, section := range []string{"login", "sessions", "lifetimes", "cooldowns"} {
+		inForce[section+".source"] = strconv.Quote(IntegrationSourceNone)
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]

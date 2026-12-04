@@ -10,3 +10,4 @@ For your security, this notice was sent to your current email address. The confi
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}
+{{template "legal" .}}

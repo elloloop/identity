@@ -697,8 +697,8 @@ func TestConsumeAssuranceChallengeGuards(t *testing.T) {
 // token valid on project-B requests.
 func TestAssuranceTokenIsProjectScoped(t *testing.T) {
 	svc := newAssuranceService(t, newFakeRepo(), nil, fakeWebVerifier{})
-	projA := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-a"})
-	projB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-b"})
+	projA := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-a"}))
+	projB := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-b"}))
 
 	tok, err := svc.IssueAssuranceToken(projA, AssuranceEvidence{
 		Platform: AssurancePlatformWeb, WebToken: "solution",

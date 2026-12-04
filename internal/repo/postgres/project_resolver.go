@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"go.uber.org/zap"
 
@@ -57,20 +58,24 @@ func (s *ProjectStore) ResolveByHostname(ctx context.Context, hostname string) (
 }
 
 // resolved maps an active project to a ResolvedProject, loading its primary
-// auth-domain (for branded link building) and its per-project CORS allow-list
+// auth-domains (for branded link building and the passkey relying party) and its per-project CORS allow-list
 // (for the CORS middleware, see projectCORSOrigins). It returns nil for a nil or suspended project —
 // a resolution miss; a suspended project must never resolve a request.
 func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.ResolvedProject, error) {
 	if p == nil || p.Status != projectStatusActive {
 		return nil, nil
 	}
-	primary, err := s.primaryAuthHostname(ctx, p.ID)
+	primary, authDomains, err := s.authHostnames(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := service.ParseProjectConfig(p.ConfigJSON)
 	if err != nil {
 		return nil, fmt.Errorf("project %q: %w", p.ID, err)
+	}
+	rpIDShared, err := s.passkeyRPIDShared(ctx, p.ID, cfg.Passkey)
+	if err != nil {
+		return nil, err
 	}
 	returnURLs, err := cfg.ReturnURLs.Resolve()
 	if err != nil {
@@ -85,6 +90,9 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		StorageScopeID:     p.StorageScopeID,
 		PrimaryAuthDomain:  primary,
 		CORSAllowedOrigins: s.projectCORSOrigins(p.ID, cfg.CORS),
+		CORSSource:         cfg.CORS.Source,
+		AuthDomains:        authDomains,
+		PasskeyRPIDShared:  rpIDShared,
 		ReturnURLs:         returnURLs,
 		Branding:           cfg.Branding,
 		Passkey:            cfg.Passkey,
@@ -105,7 +113,21 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Phone:              cfg.Phone,
 		NonHumanIdentities: cfg.NonHumanIdentities,
 		OIDCProvider:       cfg.OIDCProvider,
+		Sessions:           cfg.Sessions,
+		Lifetimes:          cfg.Lifetimes,
+		Cooldowns:          cfg.Cooldowns,
 	}, nil
+}
+
+// passkeyRPIDShared reports whether another project has a verified auth domain
+// at or under the project's own passkey rp_id (ResolvedProject.PasskeyRPIDShared).
+// It looks only when the project names an rp_id, so the lookup costs a project
+// with no relying party of its own nothing.
+func (s *ProjectStore) passkeyRPIDShared(ctx context.Context, projectID string, passkey service.ProjectPasskeyConfig) (bool, error) {
+	if passkey.RPID == "" {
+		return false, nil
+	}
+	return s.AnotherProjectVerifiedUnder(ctx, projectID, passkey.RPID)
 }
 
 // projectCORSOrigins returns a project's per-project CORS allow-list, or the
@@ -141,18 +163,39 @@ func (s *ProjectStore) primaryAuthDomainFilter() string {
 	return `is_primary`
 }
 
-// primaryAuthHostname returns the project's primary serving hostname
-// (primaryAuthDomainFilter), or "" when it has none.
-func (s *ProjectStore) primaryAuthHostname(ctx context.Context, projectID string) (string, error) {
-	q := `SELECT hostname FROM project_auth_domains
-		WHERE project_id = $1 AND ` + s.primaryAuthDomainFilter() + ` LIMIT 1`
-	var hostname string
-	err := s.pool.QueryRow(ctx, q, projectID).Scan(&hostname)
-	if noRows(err) {
-		return "", nil
-	}
+// authHostnames reads a project's auth domains in one query, for the two things
+// the resolver carries from them: the primary serving hostname
+// (primaryAuthDomainFilter), "" when it has none, and the lower-cased hostnames
+// of the verified domains, in a stable order. The verified list never honours
+// requireVerifiedAuthDomain=false: what a project may claim as its passkey
+// relying party rests on a domain it has proven. One query, because every
+// resolution runs ahead of the rate limiter and on each CORS preflight.
+func (s *ProjectStore) authHostnames(ctx context.Context, projectID string) (primary string, verified []string, err error) {
+	q := `SELECT hostname, verified_at_ms > 0, (` + s.primaryAuthDomainFilter() + `)
+		FROM project_auth_domains WHERE project_id = $1 ORDER BY lower(hostname)`
+	rows, err := s.pool.Query(ctx, q, projectID)
 	if err != nil {
-		return "", wrapPgErr("primaryAuthHostname", err)
+		return "", nil, wrapPgErr("authHostnames", err)
 	}
-	return hostname, nil
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			hostname   string
+			isVerified bool
+			isPrimary  bool
+		)
+		if err := rows.Scan(&hostname, &isVerified, &isPrimary); err != nil {
+			return "", nil, wrapPgErr("authHostnames", err)
+		}
+		if isVerified {
+			verified = append(verified, strings.ToLower(hostname))
+		}
+		if isPrimary {
+			primary = hostname
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", nil, wrapPgErr("authHostnames", err)
+	}
+	return primary, verified, nil
 }

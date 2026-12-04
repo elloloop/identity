@@ -27,11 +27,11 @@ func nonHumanAdminScope(project string, access ProjectAccessConfig) context.Cont
 	if access.Mode == "" {
 		access.Mode = AccessModeOpen
 	}
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     project, Access: access,
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-	})
+	}))
 }
 
 func nonHumanTenantAdmin(ownerID string) *User {

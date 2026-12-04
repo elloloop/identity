@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/origin"
+	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/emailaddr"
 	"github.com/elloloop/identity/pkg/netguard"
 )
@@ -42,18 +44,18 @@ type ProjectConfig struct {
 	// to. See ProjectReturnURLsConfig.
 	ReturnURLs ProjectReturnURLsConfig `json:"return_urls"`
 
-	// Branding holds the project's transactional-email branding. Every field
-	// is optional; an unset field falls back to the global default
-	// (GATEWAY_EMAIL_BRAND_*, and GATEWAY_EMAIL_LINK_BASE_URL for the link
-	// base) and, when that too is unset, to today's byte-compatible output.
-	// This lets one server brand two products (e.g. a kids app and a B2B app)
-	// distinctly.
+	// Branding holds the project's own branding: how its emails look, who
+	// they come from, the legal pages they name and the issuer its
+	// authenticator apps show. Every field is optional. A field the project
+	// leaves empty is empty: it is never filled in from another project's or
+	// the server's value. This lets one server brand two products (e.g. a
+	// kids app and a B2B app) distinctly.
 	Branding ProjectBrandingConfig `json:"branding"`
 
-	// Passkey holds the project's WebAuthn relying-party identity. When set,
-	// it overrides the global GATEWAY_PASSKEY_* values for this project so a
-	// passkey registered under one product's domain validates under that
-	// product's RP-ID. Empty fields fall back to the global value.
+	// Passkey holds the project's WebAuthn relying-party identity: its own
+	// rp_id and origin, which must sit under one of its verified auth domains,
+	// or the server's GATEWAY_PASSKEY_* relying party where its source says
+	// host_default. A project with neither has no passkeys.
 	Passkey ProjectPasskeyConfig `json:"passkey"`
 
 	// Login holds the project-wide login-method defaults applied to users
@@ -154,6 +156,13 @@ type ProjectConfig struct {
 	// are suspended. See ProjectNonHumanIdentitiesConfig.
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig `json:"non_human_identities"`
 
+	// Sessions, Lifetimes and Cooldowns hold how long the project's tokens,
+	// links and codes last and how long it waits between messages to one
+	// address, each within the server's bounds. See ProjectSessionsConfig.
+	Sessions  ProjectSessionsConfig  `json:"sessions"`
+	Lifetimes ProjectLifetimesConfig `json:"lifetimes"`
+	Cooldowns ProjectCooldownsConfig `json:"cooldowns"`
+
 	// OIDCProvider holds whether the project is an OpenID Connect provider
 	// for its registered relying parties and the bounds it holds them to.
 	// See ProjectOIDCProviderConfig.
@@ -166,13 +175,30 @@ type ProjectConfig struct {
 	Console ProjectConsoleConfig `json:"console"`
 }
 
-// ProjectAgeGateConfig may require DOB completion without changing sibling projects.
+// ProjectAgeGateConfig is what a project asks of its accounts' age. It changes
+// nothing for a sibling project: the server's own values reach a project only
+// where its Source says host_default.
 type ProjectAgeGateConfig struct {
+	// Source says whether the project also takes the server's
+	// GATEWAY_AGEGATE_REQUIRE_DOB and GATEWAY_MINOR_DATA_MINIMIZATION. Only
+	// host_default does; otherwise the two settings below are all there is.
+	Source string `json:"source"`
+	// RequireDOB makes every account give a date of birth.
 	RequireDOB bool `json:"require_dob"`
+	// MinorDataMinimization stops the project collecting optional personal
+	// data from accounts the age gate classifies as children.
+	MinorDataMinimization bool `json:"minor_data_minimization"`
 }
 
-// ProjectGuardianConfig may strengthen, but never weaken, the deployment policy.
+// ProjectGuardianConfig is what a guardian must prove before acting on a child
+// account. A project may strengthen the server's rule; only its host_default
+// source lets it share the server's looser one.
 type ProjectGuardianConfig struct {
+	// Source says whether the project takes the server's
+	// GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD, which lets a guardian with
+	// no password act on a child without proof. Only host_default does;
+	// otherwise a guardian with no password must prove a passkey.
+	Source string `json:"source"`
 	// RequireStepUp disallows the deployment-wide passwordless exception.
 	RequireStepUp bool `json:"require_step_up"`
 	// RequireAdultProfile requires an active human with a known adult age
@@ -387,31 +413,41 @@ func (c ProjectOAuthConfig) nativeAudiences(provider string) []string {
 	return nil
 }
 
-// ProjectBrandingConfig is the per-project transactional-email branding.
-// All fields are optional. ProductName/LogoURL/PrimaryColor/SupportEmail are
-// threaded into email template data; EmailFrom/EmailFromName build the SMTP
-// From header; SupportEmail also drives the Reply-To header; EmailLinkBaseURL
-// places the reset and verification links.
+// ProjectBrandingConfig is the branding of a project, or of one of its
+// products (products.<slug>.branding, which overrides the project's field by
+// field): what its emails look like, who they come from, where their links
+// lead, which legal pages they name and the issuer its authenticator apps
+// show. All fields are optional.
 type ProjectBrandingConfig struct {
+	// Source says where the fields below the project leaves empty come from:
+	// the project's own values only (IntegrationSourceProject, or none, the
+	// default) or, for each field the project leaves empty, the server's
+	// default for it (IntegrationSourceHostDefault, which the operator
+	// assigns, and owners may choose only where the host lets them). A
+	// project never shows the server's brand unless this says host_default.
+	// Read from the project's block only: a product's block refuses it.
+	Source string `json:"source"`
+
 	// ProductName is the human-facing product name shown in email bodies
-	// (e.g. "Acme Kids"). Empty falls back to the global default.
+	// (e.g. "Acme Kids").
 	ProductName string `json:"product_name"`
 
-	// EmailFrom is the bare From address for this project's mail
-	// (e.g. "no-reply@kids.example.com"). Empty falls back to the global
-	// default (GATEWAY_EMAIL_BRAND_FROM, else GATEWAY_SMTP_FROM).
+	// EmailFrom is the bare From address for the mail
+	// (e.g. "no-reply@kids.example.com"). Its domain must be one the project
+	// has verified (an auth domain, or a subdomain of one): a write that names
+	// any other is refused.
 	EmailFrom string `json:"email_from"`
 
 	// EmailFromName is the display name shown in the From header
-	// (e.g. "Acme Kids"). Empty falls back to the global default.
+	// (e.g. "Acme Kids").
 	EmailFromName string `json:"email_from_name"`
 
 	// LogoURL is an absolute https URL to the product logo, shown in HTML
-	// email. Empty omits the logo (today's behaviour).
+	// email. Empty omits the logo.
 	LogoURL string `json:"logo_url"`
 
 	// PrimaryColor is a CSS colour (e.g. "#1a73e8") used to tint branded
-	// HTML email. Empty falls back to the global default.
+	// HTML email.
 	PrimaryColor string `json:"primary_color"`
 
 	// SupportEmail is the address users can reply to / contact. When set it
@@ -419,34 +455,56 @@ type ProjectBrandingConfig struct {
 	// Reply-To.
 	SupportEmail string `json:"support_email"`
 
-	// EmailLinkBaseURL is the base URL of the pages that redeem this
-	// project's password-reset and email-verification links (e.g.
+	// ListUnsubscribe is the List-Unsubscribe header value of the mail: one or
+	// more <mailto:...> or <https://...> entries, comma separated. Empty omits
+	// the header.
+	ListUnsubscribe string `json:"list_unsubscribe"`
+
+	// TermsURL and PrivacyURL are the absolute https URLs of the terms of
+	// service and the privacy policy. Emails link to each that is set. Empty
+	// omits the link.
+	TermsURL   string `json:"terms_url"`
+	PrivacyURL string `json:"privacy_url"`
+
+	// EmailLinkBaseURL is the base URL of the pages that redeem
+	// password-reset and email-verification links (e.g.
 	// "https://signin.kids.example.com"): the links become
-	// <base>/reset-password?token=… and <base>/verify-email?token=…. Empty
+	// <base>/reset-password?token=... and <base>/verify-email?token=.... Empty
 	// falls back (in a product's block, to the project's base first) to the
 	// project console for the developer project, which redeems them there
-	// when the console is on; then to the global GATEWAY_EMAIL_LINK_BASE_URL,
-	// else /auth/… on the project's primary auth domain. It takes the same
-	// values as that variable.
+	// when the console is on, else /auth/... on the project's primary auth
+	// domain.
 	EmailLinkBaseURL string `json:"email_link_base_url"`
+
+	// TOTPIssuer is the issuer authenticator apps show beside the account
+	// (an otpauth issuer), for the product a request names (X-Product) or
+	// else the project. Empty uses the product name, else the neutral
+	// "Identity".
+	TOTPIssuer string `json:"totp_issuer"`
 }
 
-// ProjectPasskeyConfig is the per-project WebAuthn relying-party identity. Once
-// GATEWAY_PASSKEY_RELYING_PARTIES is set, RPID and Origin no longer fall back:
-// a block missing either is refused at ceremony time (ADR-0020).
+// ProjectPasskeyConfig is the per-project WebAuthn relying-party identity. A
+// project's passkeys are registered under its own relying party, or under the
+// host's where its Source says host_default; with neither it has none. The
+// host's GATEWAY_PASSKEY_RELYING_PARTIES, which picks a relying party by
+// request host, is part of what host_default means (ADR-0020).
 type ProjectPasskeyConfig struct {
+	// Source says whose relying party the project's passkeys use: its own
+	// (RPID and Origin) or the host's (host_default).
+	Source string `json:"source"`
+
 	// RPID is the WebAuthn relying-party id (an effective domain, no scheme
-	// or port, e.g. "kids.example.com"). Empty falls back to the global
-	// GATEWAY_PASSKEY_RP_ID, unless GATEWAY_PASSKEY_RELYING_PARTIES is set.
+	// or port, e.g. "kids.example.com"). It is the host of one of the
+	// project's verified auth domains, or a registrable parent of one.
 	RPID string `json:"rp_id"`
 
-	// RPName is the human-facing relying-party name. Empty falls back to the
-	// global GATEWAY_PASSKEY_RP_NAME.
+	// RPName is the human-facing relying-party name. Empty uses RPID.
 	RPName string `json:"rp_name"`
 
 	// Origin is the expected WebAuthn origin (scheme+host(+port), e.g.
-	// "https://kids.example.com"). Empty falls back to the global
-	// GATEWAY_PASSKEY_ORIGIN, unless GATEWAY_PASSKEY_RELYING_PARTIES is set.
+	// "https://kids.example.com"). Its host is RPID or a subdomain of it, and
+	// is itself one of the project's verified auth domains or a subdomain of
+	// one.
 	Origin string `json:"origin"`
 }
 
@@ -487,6 +545,15 @@ func (c ProjectConfig) Validate() error {
 	if err := c.Jurisdictions.validate(); err != nil {
 		return err
 	}
+	for _, check := range []struct{ field, source string }{
+		{"age_gate.source", c.AgeGate.Source},
+		{"guardian.source", c.Guardian.Source},
+		{"cors.source", c.CORS.Source},
+	} {
+		if err := validateIntegrationSource(check.field, check.source); err != nil {
+			return err
+		}
+	}
 	if err := c.Accounts.validate(); err != nil {
 		return err
 	}
@@ -506,6 +573,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.validateLimits(); err != nil {
+		return err
+	}
+	if err := c.validatePolicy(nil); err != nil {
 		return err
 	}
 	return c.Console.validate()
@@ -716,7 +786,19 @@ func (o *ProjectOAuthOIDC) validate() error {
 	return nil
 }
 
+// source is the project's source for the server's branding defaults: none
+// when it chose none.
+func (b ProjectBrandingConfig) source() string {
+	if b.Source == "" {
+		return IntegrationSourceNone
+	}
+	return b.Source
+}
+
 func (b ProjectBrandingConfig) validate() error {
+	if err := validateIntegrationSource("branding.source", b.Source); err != nil {
+		return err
+	}
 	if b.EmailFrom != "" {
 		if _, err := mail.ParseAddress(b.EmailFrom); err != nil {
 			return fmt.Errorf("branding.email_from %q is not a valid address: %w", b.EmailFrom, err)
@@ -732,13 +814,52 @@ func (b ProjectBrandingConfig) validate() error {
 			return err
 		}
 	}
+	for _, page := range []struct{ field, value string }{
+		{"branding.terms_url", b.TermsURL},
+		{"branding.privacy_url", b.PrivacyURL},
+	} {
+		if err := validatePageURL(page.value, page.field); err != nil {
+			return err
+		}
+	}
+	if err := email.ValidateListUnsubscribe(b.ListUnsubscribe); err != nil {
+		return fmt.Errorf("branding.list_unsubscribe: %w", err)
+	}
 	if err := config.ValidateEmailedLinkURL(b.EmailLinkBaseURL); err != nil {
 		return fmt.Errorf("branding.email_link_base_url: %w", err)
+	}
+	if err := config.ValidateTOTPIssuer(b.TOTPIssuer); err != nil {
+		return fmt.Errorf("branding.totp_issuer: %w", err)
+	}
+	return nil
+}
+
+// maxPageURLLen bounds a legal page's URL (branding.terms_url, privacy_url).
+const maxPageURLLen = 2048
+
+// validatePageURL holds an optional URL a user is sent to, such as a terms
+// page, to an absolute https URL with no userinfo, no spaces and no control
+// characters. Empty is valid.
+func validatePageURL(raw, field string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > maxPageURLLen {
+		return fmt.Errorf("%s must be at most %d bytes", field, maxPageURLLen)
+	}
+	if err := netguard.ValidateHTTPSURL(raw, field); err != nil {
+		return err
+	}
+	if u, err := url.Parse(raw); err != nil || u.User != nil || strings.ContainsFunc(raw, unicode.IsSpace) || strings.ContainsFunc(raw, unicode.IsControl) {
+		return fmt.Errorf("%s must not carry userinfo, spaces or control characters", field)
 	}
 	return nil
 }
 
 func (p ProjectPasskeyConfig) validate() error {
+	if err := validateIntegrationSource("passkey.source", p.Source); err != nil {
+		return err
+	}
 	if p.RPID != "" {
 		// An RP-ID is a bare effective domain: no scheme, no port, no path.
 		if strings.ContainsAny(p.RPID, "/:") {
@@ -790,6 +911,31 @@ type ProjectLoginConfig struct {
 	// Require2FA forces a second factor after the primary method for every
 	// user in the project who is not governed by a tenant policy.
 	Require2FA bool `json:"require_2fa"`
+	// Source is where a value of this section the project leaves unset
+	// comes from: none (or project) the compiled default, host_default the
+	// server's own value. It governs the switches, the password rule and the
+	// lockout below, not allowed_methods or require_2fa.
+	Source string `json:"source"`
+	// RequireVerifiedEmail is on or off: whether an account with an
+	// unproven address gets no session. Unset follows Source.
+	RequireVerifiedEmail string `json:"require_verified_email"`
+	// PasswordSignup, PasskeySignup, PasswordlessSignup and PasswordReset
+	// are on or off: whether people may create a password account, sign up
+	// with a passkey, be created by a verified code or link, or reset their
+	// own password. Unset follows Source.
+	PasswordSignup     string `json:"password_signup"`
+	PasskeySignup      string `json:"passkey_signup"`
+	PasswordlessSignup string `json:"passwordless_signup"`
+	PasswordReset      string `json:"password_reset"`
+	// PasswordMinLength is the shortest password the project accepts, from
+	// the compiled minimum to bcrypt's longest. 0 selects the default. A
+	// tenant's own policy can only raise it.
+	PasswordMinLength int `json:"password_min_length"`
+	// LockoutMaxFailedAttempts is the consecutive failed password sign-ins
+	// that lock an account, and LockoutSeconds how long it stays locked. 0
+	// selects the default.
+	LockoutMaxFailedAttempts int `json:"lockout_max_failed_attempts"`
+	LockoutSeconds           int `json:"lockout_seconds"`
 }
 
 // Access modes an operator selects per project via config_json `access.mode`
@@ -1277,10 +1423,8 @@ type ProjectProductConfig struct {
 	MinimumAgeBand string `json:"minimum_age_band"`
 
 	// Branding overrides the project's branding block, field by field, on the
-	// password-reset and email-verification emails a request names this
-	// product for (their `product` field). An empty field falls back to the
-	// project's branding, then the global defaults (GATEWAY_EMAIL_BRAND_*,
-	// and GATEWAY_EMAIL_LINK_BASE_URL for the link base).
+	// emails a request names this product for (their `product` field). An
+	// empty field falls back to the project's branding.
 	Branding ProjectBrandingConfig `json:"branding"`
 }
 
@@ -1341,6 +1485,9 @@ func (p ProjectProductsConfig) validate() error {
 	for slug, product := range p {
 		if strings.TrimSpace(slug) == "" {
 			return errors.New("products: product slugs must not be empty")
+		}
+		if product.Branding.Source != "" {
+			return fmt.Errorf("products.%s.branding.source is the project's setting, not a product's", slug)
 		}
 		if err := product.Branding.validate(); err != nil {
 			return fmt.Errorf("products.%s.%w", slug, err)
@@ -1419,6 +1566,13 @@ const minChildMaxAge = 0
 // configured threshold) falls to the STRICTEST configured ceiling, never to
 // the most permissive.
 type ProjectJurisdictionsConfig struct {
+	// Source says where an account's age bands come from when the project
+	// configures no thresholds of its own: the server's
+	// GATEWAY_AGEGATE_CHILD_MAX_AGE and GATEWAY_AGEGATE_ADULT_AGE
+	// (host_default), or the compiled-in pair, 12 and 18, which is what a
+	// project that chose nothing gets. Thresholds the project configures
+	// always apply in place of both.
+	Source string `json:"source"`
 	// Default names the threshold key applied to accounts with no stored
 	// market. When set it must be a key of Thresholds.
 	Default string `json:"default"`
@@ -1435,8 +1589,7 @@ func normalizeJurisdictionCode(raw string) string {
 }
 
 // configured reports whether the project declares any per-jurisdiction
-// thresholds at all. An unconfigured block means the deployment-wide env
-// thresholds apply, unchanged.
+// thresholds at all. An unconfigured block leaves the bands to Source.
 func (j ProjectJurisdictionsConfig) configured() bool {
 	return len(j.Thresholds) > 0
 }
@@ -1489,6 +1642,9 @@ func (j ProjectJurisdictionsConfig) strictest() (JurisdictionThresholds, bool) {
 // every entry satisfies the same invariant config.validateAgeGate enforces,
 // and a default must name a configured threshold.
 func (j ProjectJurisdictionsConfig) validate() error {
+	if err := validateIntegrationSource("jurisdictions.source", j.Source); err != nil {
+		return err
+	}
 	seen := make(map[string]struct{}, len(j.Thresholds))
 	for code, t := range j.Thresholds {
 		norm := normalizeJurisdictionCode(code)
@@ -1521,7 +1677,7 @@ func (j ProjectJurisdictionsConfig) validate() error {
 // normalized to the canonical code form, applied once at parse time so no
 // lookup has to re-normalize config on the auth path.
 func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
-	out := ProjectJurisdictionsConfig{Default: normalizeJurisdictionCode(j.Default)}
+	out := ProjectJurisdictionsConfig{Source: j.Source, Default: normalizeJurisdictionCode(j.Default)}
 	if len(j.Thresholds) > 0 {
 		out.Thresholds = make(map[string]JurisdictionThresholds, len(j.Thresholds))
 		for code, t := range j.Thresholds {
@@ -1531,9 +1687,10 @@ func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
 	return out
 }
 
-// ProjectCORSConfig is the per-project CORS policy. AllowedOrigins is layered
-// on top of the global GATEWAY_ALLOWED_ORIGINS floor: a browser origin is
-// accepted when either set admits it. Each entry must be a bare
+// ProjectCORSConfig is the per-project CORS policy. A browser origin is
+// admitted on a project's requests only if the project lists it in
+// AllowedOrigins, or if its Source says host_default and the server's
+// GATEWAY_ALLOWED_ORIGINS lists it. Each entry must be a bare
 // scheme+host(+port) origin (no path/query/fragment, lower-case http:// or
 // https:// scheme), an exact origin on an application's own scheme
 // (app://example-desktop) or a one-label wildcard pattern
@@ -1541,11 +1698,14 @@ func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
 // refusing a bad entry on the admin write path and failing the project's own
 // allow-list closed at resolution.
 type ProjectCORSConfig struct {
+	// Source says whether the server's GATEWAY_ALLOWED_ORIGINS is admitted
+	// on the project's requests as well. Only host_default does.
+	Source         string   `json:"source"`
 	AllowedOrigins []string `json:"allowed_origins"`
 }
 
 // Allowlist validates the project's origins under the same rule as the global
-// GATEWAY_ALLOWED_ORIGINS floor (origin.ValidateAllowedOrigins in credentials
+// GATEWAY_ALLOWED_ORIGINS list (origin.ValidateAllowedOrigins in credentials
 // mode, since the CORS middleware always allows credentials) and returns the
 // allow-list the middleware matches against; the zero allow-list when none is
 // configured. It is deliberately not part of ProjectConfig.Validate: CORS is a

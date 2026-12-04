@@ -30,7 +30,10 @@ var projectSettingChanges = map[string]struct {
 	// console is read by the project console alone, from the developer
 	// project's config: what a project's owners may do there. No non-human
 	// identity owner's admission, and no account's sign-in, reads it.
-	"console":        {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
+	"console": {`{"self_service_projects":true,"owner_user_actions":["invite"]}`, false},
+	// cooldowns and lifetimes govern the waits and lifetimes of messages sent
+	// to people; no delegation's admission reads them.
+	"cooldowns":      {`{"email_send_seconds":30}`, false},
 	"cors":           {`{"allowed_origins":["https://app.example.test"]}`, false},
 	"email_delivery": {`{"disabled":true}`, false},
 	"guardian":       {`{"require_step_up":true}`, false},
@@ -40,6 +43,7 @@ var projectSettingChanges = map[string]struct {
 	// every grant of the project.
 	"idv":           {`{"required":true}`, false},
 	"jurisdictions": {`{"default":"US"}`, true},
+	"lifetimes":     {`{"magic_link_seconds":600}`, false},
 	"login":         {`{"allowed_methods":"password"}`, true},
 	// non_human_identities governs a non-human identity's own keys, sign-in,
 	// sessions and lifecycle. A delegation is a human's consent for an
@@ -54,7 +58,13 @@ var projectSettingChanges = map[string]struct {
 	"phone":           {`{"allowed_calling_codes":["+1"]}`, false},
 	"products":        {`{"files":{"minimum_age_band":"adult"}}`, true},
 	"recovery_emails": {`{"enabled":true,"sign_in":true}`, true},
-	"tenants":         {`{"self_service":true}`, false},
+	// sessions sets the lifetimes of a human's tokens. A delegation's end is
+	// stored when the human approves it and the live session lifetime is only
+	// ever read against that end (sessionGrantEnd), so a shorter lifetime ends
+	// a grant sooner and a longer one never extends it: a change needs no
+	// revocation of what a human consented to.
+	"sessions": {`{"refresh_token_seconds":86400}`, false},
+	"tenants":  {`{"self_service":true}`, false},
 	// invitations, managed_help, rate_limits and retention only cap how much
 	// a project sends, accepts or keeps; delegation admission never reads
 	// them.
@@ -84,6 +94,18 @@ func projectSettingsCases() []projectSettingsCase {
 		{name: "authority-with-unrelated", before: `{"access":{"mode":"open"}}`, after: `{"access":{"mode":"closed"},"branding":{"product_name":"Acme"}}`, changed: []string{"access"}},
 		{name: "config-to-array", before: `{}`, after: `[]`, changed: []string{"config_json"}},
 		{name: "config-to-string", before: `{"access":{"mode":"open"}}`, after: `"acme"`, changed: []string{"config_json"}},
+		// The host-default adoption step writes a source into every existing
+		// project. A source names where an unset value comes from and nothing
+		// delegation admission reads, so it revokes no grant, however the
+		// login section looked before; any other login change still does.
+		{name: "login-source-adopted", before: `{}`, after: `{"login":{"source":"host_default"}}`},
+		{name: "login-source-adopted-beside-login-settings", before: `{"login":{"allowed_methods":"password"}}`, after: `{"login":{"allowed_methods":"password","source":"host_default"}}`},
+		{name: "login-source-adopted-over-empty-login", before: `{"login":{}}`, after: `{"login":{"source":"host_default"}}`},
+		{name: "login-source-changed", before: `{"login":{"source":"host_default"}}`, after: `{"login":{"source":"none"}}`},
+		{name: "login-source-removed", before: `{"login":{"source":"host_default"}}`, after: `{}`},
+		{name: "login-source-with-another-login-change", before: `{}`, after: `{"login":{"source":"host_default","allowed_methods":"password"}}`, changed: []string{"login"}},
+		{name: "login-setting-changed-beside-source", before: `{"login":{"source":"host_default","allowed_methods":"password"}}`, after: `{"login":{"source":"host_default","allowed_methods":"passkey"}}`, changed: []string{"login"}},
+		{name: "every-source-adopted-together", before: `{}`, after: `{"login":{"source":"host_default"},"sessions":{"source":"host_default"},"lifetimes":{"source":"host_default"},"cooldowns":{"source":"host_default"},"phone":{"whatsapp":{"source":"host_default"}}}`},
 		{name: "same-config", before: `{"access":{"mode":"open"},"branding":{"product_name":"Acme"},"products":{"files":{"minimum_age_band":"adult"}}}`, after: `{"access":{"mode":"open"},"branding":{"product_name":"Acme"},"products":{"files":{"minimum_age_band":"adult"}}}`},
 	}
 	for _, key := range slices.Sorted(maps.Keys(projectSettingChanges)) {

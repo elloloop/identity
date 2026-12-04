@@ -303,8 +303,8 @@ func (s *ProjectConsoleService) SendProjectUserPasswordReset(ctx context.Context
 	if target.Email == "" {
 		return fmt.Errorf("%w: it has no email address", ErrPasswordResetUnavailable)
 	}
-	if !s.accounts.cfg.PasswordResetEnabled {
-		return fmt.Errorf("%w: this server sends no password reset emails", ErrPasswordResetUnavailable)
+	if !resolveAuthPolicy(s.accounts.cfg, ProjectScopeFromContext(ctx)).PasswordResetEnabled() {
+		return fmt.Errorf("%w: this project sends no password reset emails", ErrPasswordResetUnavailable)
 	}
 	if err := s.requireMailDelivery(ctx); err != nil {
 		return err

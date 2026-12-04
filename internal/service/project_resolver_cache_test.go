@@ -229,3 +229,33 @@ func TestCachingResolver_LRUEviction(t *testing.T) {
 		t.Fatalf("1 should have been evicted, got %d calls", inner.credCalls)
 	}
 }
+
+// The cache is a per-replica TTL cache with no invalidation, so a verified
+// auth domain that is unverified or removed, and a passkey or CORS change, reach
+// a replica's requests at the latest one TTL later. That bound, and no longer,
+// is what the passkey relying party's check against AuthDomains rests on.
+func TestCachingResolver_AnUnverifiedDomainLeavesTheScopeAfterTheTTL(t *testing.T) {
+	inner := newCountingResolver()
+	inner.byHost["auth.acme.example"] = &ResolvedProject{ID: "acme", AuthDomains: []string{"auth.acme.example"}}
+	clock := time.Unix(0, 0)
+	const ttl = 30 * time.Second
+	c := newTestCache(inner, ttl, 10, func() time.Time { return clock })
+
+	rp, _ := c.ResolveByHostname(context.Background(), "auth.acme.example")
+	if rp == nil || len(rp.AuthDomains) != 1 {
+		t.Fatalf("initial resolve: got %+v", rp)
+	}
+
+	inner.mu.Lock()
+	inner.byHost["auth.acme.example"] = &ResolvedProject{ID: "acme"}
+	inner.mu.Unlock()
+
+	clock = clock.Add(ttl - time.Second)
+	if rp, _ = c.ResolveByHostname(context.Background(), "auth.acme.example"); len(rp.AuthDomains) != 1 {
+		t.Fatalf("within the TTL the earlier domains are served, got %+v", rp.AuthDomains)
+	}
+	clock = clock.Add(2 * time.Second)
+	if rp, _ = c.ResolveByHostname(context.Background(), "auth.acme.example"); len(rp.AuthDomains) != 0 {
+		t.Fatalf("past the TTL the project has no verified domains, got %+v", rp.AuthDomains)
+	}
+}

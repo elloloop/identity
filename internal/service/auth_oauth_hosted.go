@@ -181,6 +181,10 @@ func (s *AuthService) CompleteHostedOAuth(
 	providerFromPath, code, stateToken, appleUserPayload, ipAddr, userAgent string,
 	csrfTokens []string,
 ) (*HostedOAuthCallbackResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	claims, err := s.verifyHostedOAuthReturn(ctx, providerFromPath, stateToken, csrfTokens)
 	if err != nil {
 		return nil, err
@@ -317,6 +321,10 @@ func (s *AuthService) mintOAuthOneTimeCode(ctx context.Context, userID, codeChal
 // (a missing one, or one for a code bound to none, included) all return
 // ErrOAuthCodeInvalid; only the last leaves the code redeemable.
 func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if !s.oauthResolver.available(ctx) {
 		return nil, ErrOAuthDisabled
 	}
@@ -382,7 +390,7 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

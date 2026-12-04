@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -65,7 +66,7 @@ const (
 func serve(t *testing.T, resolver service.ProjectResolver, defaultID, defaultScope string, mutate func(*http.Request)) (*httptest.ResponseRecorder, *projectScopeCapture) {
 	t.Helper()
 	cap := &projectScopeCapture{}
-	h := NewProjectResolver(DefaultProject{ProjectID: defaultID, StorageScopeID: defaultScope, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}}, resolver, nil)(cap.handler())
+	h := NewProjectResolver(DefaultProject{ProjectID: defaultID, StorageScopeID: defaultScope, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen}, Host: &config.Config{DefaultProjectID: defaultID}}, resolver, nil)(cap.handler())
 	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/GetCurrentUser", nil)
 	if mutate != nil {
 		mutate(req)
@@ -114,6 +115,29 @@ func TestProjectResolver_DefaultPin_CarriesAccessMode(t *testing.T) {
 
 	require.NotNil(t, cap.scope)
 	assert.Equal(t, service.AccessModeClosed, cap.scope.Access.Mode)
+}
+
+// A project the control plane resolved carries the policy sections it chose,
+// as stored, and the default pin carries none: that the default project runs
+// on the server's values is read where the policy is, not decided here.
+func TestProjectResolver_CarriesThePolicySectionsAsStored(t *testing.T) {
+	pinned := &projectScopeCapture{}
+	NewProjectResolver(DefaultProject{ProjectID: defProjectID, StorageScopeID: defScopeID}, nil, nil)(pinned.handler()).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+	require.NotNil(t, pinned.scope)
+	assert.Equal(t, service.ProjectSessionsConfig{}, pinned.scope.Sessions)
+
+	resolver := &fakeProjectResolver{byKey: map[string]*service.ResolvedProject{"pk_acme": {
+		ID:        "acme",
+		Sessions:  service.ProjectSessionsConfig{AccessTokenSeconds: 120},
+		Cooldowns: service.ProjectCooldownsConfig{EmailSendSeconds: 30},
+	}}}
+	_, resolved := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Header.Set(ProjectKeyHeader, "pk_acme") })
+	require.NotNil(t, resolved.scope)
+	assert.Equal(t, "acme", resolved.scope.ProjectID)
+	assert.Empty(t, resolved.scope.Sessions.Source)
+	assert.Equal(t, 120, resolved.scope.Sessions.AccessTokenSeconds)
+	assert.Equal(t, 30, resolved.scope.Cooldowns.EmailSendSeconds)
 }
 
 // Both the default pin and a resolved project carry the account policy, so
@@ -539,4 +563,108 @@ func TestProjectResolver_OIDCSignInPage_TakesItsProjectFromTheHost(t *testing.T)
 	require.NotNil(t, cap.scope)
 	assert.Equal(t, "other", cap.scope.ProjectID)
 	assert.True(t, cap.scope.ResolvedByCredential, "a key chose it")
+}
+
+// The env-configured default project is the host's own, so its pin takes every
+// default the host configured. A project the control plane resolved takes one
+// only where its own config says so: the host's passkey relying party, age
+// rules and origins are not another project's.
+func TestProjectResolver_HostDefaultsReachOnlyTheDefaultPinAndProjectsThatChoseThem(t *testing.T) {
+	const (
+		hostedHost = "auth.hosted.example"
+		ownHost    = "auth.own.example"
+	)
+	resolver := &fakeProjectResolver{byHost: map[string]*service.ResolvedProject{
+		hostedHost: {
+			ID: "hosted", StorageScopeID: "hosted", CORSSource: service.IntegrationSourceHostDefault,
+			Passkey: service.ProjectPasskeyConfig{Source: service.IntegrationSourceHostDefault},
+			AgeGate: service.ProjectAgeGateConfig{Source: service.IntegrationSourceHostDefault},
+		},
+		ownHost: {ID: "own", StorageScopeID: "own"},
+	}}
+	hostScope := func(host string) *service.ProjectScope {
+		_, cap := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Host = host })
+		require.NotNil(t, cap.scope)
+		return cap.scope
+	}
+
+	pin := hostScope("unclaimed.example")
+	assert.Equal(t, defProjectID, pin.ProjectID)
+	assert.True(t, pin.CORSUsesHostDefault())
+	for name, source := range map[string]string{
+		"passkey": pin.Passkey.Source, "age_gate": pin.AgeGate.Source,
+		"guardian": pin.Guardian.Source, "jurisdictions": pin.Jurisdictions.Source,
+	} {
+		assert.Equal(t, service.IntegrationSourceHostDefault, source, name)
+	}
+
+	hosted := hostScope(hostedHost)
+	assert.True(t, hosted.CORSUsesHostDefault())
+	assert.Equal(t, service.IntegrationSourceHostDefault, hosted.Passkey.Source)
+
+	own := hostScope(ownHost)
+	assert.Equal(t, "own", own.ProjectID)
+	assert.False(t, own.CORSUsesHostDefault())
+	assert.Empty(t, own.Passkey.Source)
+	assert.Empty(t, own.AgeGate.Source)
+	assert.Empty(t, own.Guardian.Source)
+	assert.Empty(t, own.Jurisdictions.Source)
+}
+
+// The default project is the host's own however a request reaches it: by its
+// auth domain or by its key as by the pin, even though its stored config
+// names no source. A relying party it names itself is kept.
+func TestProjectResolver_TheDefaultProjectTakesHostDefaultsWhenResolvedByHostOrKey(t *testing.T) {
+	const host = "auth.default.example"
+	own := service.ProjectPasskeyConfig{RPID: "default.example", Origin: "https://default.example"}
+	resolver := &fakeProjectResolver{
+		byHost: map[string]*service.ResolvedProject{host: {ID: defProjectID, StorageScopeID: defScopeID}},
+		byKey: map[string]*service.ResolvedProject{
+			"pk_default": {ID: defProjectID, StorageScopeID: defScopeID, Passkey: own},
+			"pk_other":   {ID: "other", StorageScopeID: "other"},
+		},
+	}
+
+	_, byHost := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Host = host })
+	require.NotNil(t, byHost.scope)
+	assert.True(t, byHost.scope.CORSUsesHostDefault())
+	for name, source := range map[string]string{
+		"passkey": byHost.scope.Passkey.Source, "age_gate": byHost.scope.AgeGate.Source,
+		"guardian": byHost.scope.Guardian.Source, "jurisdictions": byHost.scope.Jurisdictions.Source,
+	} {
+		assert.Equal(t, service.IntegrationSourceHostDefault, source, name)
+	}
+
+	_, byKey := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Header.Set(ProjectKeyHeader, "pk_default") })
+	require.NotNil(t, byKey.scope)
+	assert.True(t, byKey.scope.CORSUsesHostDefault())
+	assert.Equal(t, own, byKey.scope.Passkey, "its own relying party is kept, not replaced by the host's")
+	assert.Equal(t, service.IntegrationSourceHostDefault, byKey.scope.AgeGate.Source)
+
+	_, other := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Header.Set(ProjectKeyHeader, "pk_other") })
+	require.NotNil(t, other.scope)
+	assert.False(t, other.scope.CORSUsesHostDefault())
+	assert.Empty(t, other.scope.AgeGate.Source)
+}
+
+// An admin of the default project who chose a source for a setting has chosen:
+// the host's default fills only a setting whose stored source is empty.
+func TestProjectResolver_TheDefaultProjectsExplicitSourcesWinOverTheHosts(t *testing.T) {
+	const host = "auth.default.example"
+	none := service.IntegrationSourceNone
+	resolver := &fakeProjectResolver{byHost: map[string]*service.ResolvedProject{host: {
+		ID: defProjectID, StorageScopeID: defScopeID, CORSSource: none,
+		Passkey:       service.ProjectPasskeyConfig{Source: none},
+		AgeGate:       service.ProjectAgeGateConfig{Source: none},
+		Guardian:      service.ProjectGuardianConfig{Source: service.IntegrationSourceProject},
+		Jurisdictions: service.ProjectJurisdictionsConfig{Source: none},
+	}}}
+
+	_, got := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) { r.Host = host })
+	require.NotNil(t, got.scope)
+	assert.False(t, got.scope.CORSUsesHostDefault())
+	assert.Equal(t, none, got.scope.Passkey.Source)
+	assert.Equal(t, none, got.scope.AgeGate.Source)
+	assert.Equal(t, service.IntegrationSourceProject, got.scope.Guardian.Source)
+	assert.Equal(t, none, got.scope.Jurisdictions.Source)
 }

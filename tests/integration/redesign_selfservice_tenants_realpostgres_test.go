@@ -183,7 +183,7 @@ func TestRedesign_SelfServiceTenants_CallerInAnotherProject(t *testing.T) {
 		t.Fatalf("GetProjectConfig: %v", err)
 	}
 	if _, _, err := h.Stores.controlPlane.UpdateProjectConfig(ctx, projectID, version,
-		`{"access":{"mode":"open"},"tenants":{"self_service":true},"email_delivery":{"source":"host_default"}}`); err != nil {
+		`{"access":{"mode":"open"},"tenants":{"self_service":true},"email_delivery":{"source":"host_default"},`+hostPolicySources+`}`); err != nil {
 		t.Fatalf("UpdateProjectConfig: %v", err)
 	}
 

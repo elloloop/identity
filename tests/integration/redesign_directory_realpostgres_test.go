@@ -90,6 +90,16 @@ func directoryLookupFlow(t *testing.T, h *RedesignHarness) {
 		t.Fatalf("AdminCreateProject: %v", err)
 	}
 	otherProject := other.Msg.GetProjectId()
+	// The project's accounts count as the server's sign-in policy says (a
+	// project that has not chosen it holds to the compiled default of requiring
+	// a verified email, which the seeded account lacks): the operator assigns it.
+	_, otherVersion, err := h.Stores.controlPlane.GetProjectConfig(ctx, otherProject)
+	if err != nil {
+		t.Fatalf("GetProjectConfig: %v", err)
+	}
+	if _, _, err := h.Stores.controlPlane.UpdateProjectConfig(ctx, otherProject, otherVersion, `{`+hostPolicySources+`}`); err != nil {
+		t.Fatalf("giving the project the server's sign-in policy: %v", err)
+	}
 	otherAlice, err := h.Stores.users.WithProject(otherProject).CreateUser(ctx, &service.User{
 		Email: addr("alice"), Name: otherAliceName, Status: service.StatusActive, Role: "member",
 	})

@@ -14,13 +14,13 @@ import (
 )
 
 // The boot log says whether LookupUsers is served, the way SCIM's does, and
-// when it is, with the throttle and verified-email rule it runs under — so an
-// operator can confirm the effective limit without reading the environment.
+// when it is, with the throttle it runs under — so an operator can confirm the
+// effective limit without reading the environment. The verified-email rule is
+// each project's own, so the boot log has none to state.
 func TestBuildDirectoryService_LogsBootState(t *testing.T) {
 	cfg := &config.Config{
 		RateLimitDirectoryPerIP:      250,
 		RateLimitWindowSeconds:       30,
-		AuthRequireVerifiedEmail:     true,
 		RateLimitPhoneMatchPerTenant: 7,
 	}
 
@@ -36,7 +36,7 @@ func TestBuildDirectoryService_LogsBootState(t *testing.T) {
 		}
 		fields := entries[0].ContextMap()
 		if fields["rate_limit_per_ip"] != int64(250) || fields["rate_limit_window"] != 30*time.Second ||
-			fields["require_verified_email"] != true || fields["tenant_member_phone_match"] != false ||
+			fields["tenant_member_phone_match"] != false ||
 			fields["phone_match_per_tenant"] != int64(7) {
 			t.Fatalf("directory_lookup_enabled fields = %v", fields)
 		}

@@ -128,6 +128,13 @@ func (f *fakeActiveProjects) ActiveProjectByID(_ context.Context, id string) (*A
 	if cp.Access.mode() == "" {
 		cp.Access = ProjectAccessConfig{Mode: AccessModeOpen}
 	}
+	// Likewise a fixture takes the server's policy values unless it names a
+	// source, so the configuration a test sets is what the policy reads.
+	for _, source := range []*string{&cp.Login.Source, &cp.Sessions.Source, &cp.Lifetimes.Source, &cp.Cooldowns.Source} {
+		if *source == "" {
+			*source = IntegrationSourceHostDefault
+		}
+	}
 	return &cp, nil
 }
 
@@ -142,6 +149,7 @@ const (
 func nativeProjWithAuds(id, scope string) *AdminProject {
 	return &AdminProject{
 		ID: id, StorageScopeID: scope, Name: id,
+		AgeGate: ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
 		OAuth: ProjectOAuthConfig{
 			Google: &ProjectOAuthGoogle{NativeAudiences: []string{nativeGoogleAud}},
 			Apple:  &ProjectOAuthApple{NativeAudiences: []string{nativeAppleAud}},

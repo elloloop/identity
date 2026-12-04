@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/passwords"
 )
@@ -231,13 +232,15 @@ func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, caller
 
 // validateProjectConfigJSON reports, as ErrInvalidArgument, a config blob a
 // project may not store: one that does not decode to the typed config, or
-// whose CORS allow-list is invalid. Every write of a whole config passes it
+// whose CORS allow-list is invalid, or whose policy values are outside the
+// bounds the server puts on every project (cfg; nil checks only the compiled
+// ones). Every write of a whole config passes it
 // before it is persisted, the operator's (UpsertProjectConfig) and a member's
 // (ProjectConsoleService.UpdateProjectSettings) alike, so a malformed config
 // is a caller error rather than a write the login/resolver path later trips
 // over.
-func validateProjectConfigJSON(configJSON string) error {
-	_, err := parseValidProjectConfig(configJSON)
+func validateProjectConfigJSON(host *config.Config, configJSON string) error {
+	_, err := parseValidProjectConfig(host, configJSON)
 	return err
 }
 
@@ -249,7 +252,7 @@ func validateProjectConfigJSON(configJSON string) error {
 // a host that narrows a bound later does not refuse every other write to a
 // project that chose within the old one.
 func validateProjectConfigWithin(current, configJSON string, bounds HostBounds) error {
-	cfg, err := parseValidProjectConfig(configJSON)
+	cfg, err := parseValidProjectConfig(bounds.cfg, configJSON)
 	if err != nil {
 		return err
 	}
@@ -260,7 +263,7 @@ func validateProjectConfigWithin(current, configJSON string, bounds HostBounds) 
 	return cfg.validateAgainst(bounds, stored)
 }
 
-func parseValidProjectConfig(configJSON string) (ProjectConfig, error) {
+func parseValidProjectConfig(host *config.Config, configJSON string) (ProjectConfig, error) {
 	if err := refuseAmbiguousKeys(configJSON); err != nil {
 		return ProjectConfig{}, err
 	}
@@ -270,6 +273,9 @@ func parseValidProjectConfig(configJSON string) (ProjectConfig, error) {
 	}
 	if _, err := cfg.CORS.Allowlist(); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
+	}
+	if err := cfg.validatePolicy(host); err != nil {
+		return ProjectConfig{}, err
 	}
 	return cfg, nil
 }
@@ -281,7 +287,7 @@ func parseValidProjectConfig(configJSON string) (ProjectConfig, error) {
 // (refuseAmbiguousKeys, refuseProjectSecretsIn). A secret whose object the
 // config removes is kept with it, and keepConfigSecrets and
 // restoreProjectSecrets leave the stored ciphertext as the only one.
-func replacementConfig(current, configJSON string) (string, error) {
+func replacementConfig(host *config.Config, current, configJSON string) (string, error) {
 	if err := refuseAmbiguousKeys(configJSON); err != nil {
 		return "", err
 	}
@@ -299,7 +305,7 @@ func replacementConfig(current, configJSON string) (string, error) {
 	if next, err = restoreProjectSecrets(current, next); err != nil {
 		return "", err
 	}
-	if err := validateProjectConfigJSON(next); err != nil {
+	if err := validateProjectConfigJSON(host, next); err != nil {
 		return "", err
 	}
 	if err := refuseBoundSecretChanges(current, next); err != nil {
@@ -343,8 +349,11 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	// The written config is the caller's with the stored secrets it left out
 	// kept (replacementConfig), so the checks run on what will be stored.
 	replace := func(current string) (string, error) {
-		next, err := replacementConfig(current, configJSON)
+		next, err := replacementConfig(s.serverConfig, current, configJSON)
 		if err != nil {
+			return "", err
+		}
+		if err := checkPasskeyWrite(ctx, s.projects, s.serverConfig, projectID, current, next); err != nil {
 			return "", err
 		}
 		if err := validateProjectConfigWithin(current, next, NewHostBounds(s.serverConfig)); err != nil {
@@ -360,6 +369,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 			}
 		}
 		if err := checkNewHostKeys(current, next); err != nil {
+			return "", err
+		}
+		if err := checkNewEmailFromDomains(ctx, s.projects, projectID, current, next); err != nil {
 			return "", err
 		}
 		return next, nil

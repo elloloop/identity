@@ -89,9 +89,10 @@ func (s *AuthService) auditGuardianAction(
 // stepUp is the one guardian step-up rule. admitted is whether the caller may
 // proceed; reauthenticated is whether they proved a password or bound passkey, which
 // the consent record persists as evidence and so must never be inferred from
-// admitted alone. The two differ when GuardianStepUpAllowNoPassword is enabled
-// and the project does not require step-up; then a passwordless account may
-// proceed without proof. Password proof still requires the matching stored hash.
+// admitted alone. The two differ when the project has taken the server's
+// GuardianStepUpAllowNoPassword (guardian.source host_default) and does not
+// require step-up; then a passwordless account may proceed without proof.
+// Password proof still requires the matching stored hash.
 func (s *AuthService) stepUp(ctx context.Context, user *User, stepUpPassword string, proof *PasskeyReauthentication, action, resourceID string) (admitted, reauthenticated bool) {
 	if proof != nil {
 		if stepUpPassword != "" {
@@ -101,12 +102,26 @@ func (s *AuthService) stepUp(ctx context.Context, user *User, stepUpPassword str
 		return ok, ok
 	}
 	if user.PasswordHash == "" {
-		scope := ProjectScopeFromContext(ctx)
-		strict := scope != nil && scope.Guardian.RequireStepUp
-		return s.cfg.GuardianStepUpAllowNoPassword && !strict, false
+		return s.guardianMayActWithoutPassword(ctx), false
 	}
 	ok := stepUpPassword != "" && passwords.Verify(stepUpPassword, user.PasswordHash)
 	return ok, ok
+}
+
+// guardianMayActWithoutPassword is whether a guardian with no password may act
+// without proof. The server's GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD is a
+// host default, so a project that has not taken it requires proof of a
+// passkey whatever the server says, and a project that requires step-up never
+// lets one through.
+func (s *AuthService) guardianMayActWithoutPassword(ctx context.Context) bool {
+	if !s.cfg.GuardianStepUpAllowNoPassword {
+		return false
+	}
+	scope := ProjectScopeFromContext(ctx)
+	if scope == nil {
+		return true
+	}
+	return usesHostDefault(scope.Guardian.Source) && !scope.Guardian.RequireStepUp
 }
 
 func (s *AuthService) guardianProfileAllowed(ctx context.Context, user *User) bool {
@@ -248,6 +263,10 @@ func (s *AuthService) GetManagedChildProfile(
 func (s *AuthService) SetManagedChildPassword(
 	ctx context.Context, guardianUserID string, signIn SessionSignIn, childUserID, newPassword, stepUpPassword string, stepUpPasskey *PasskeyReauthentication, ip, userAgent string,
 ) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	ctx, child, err := s.authorizeGuardianAction(ctx, guardianOpSetPassword, guardianUserID, signIn, childUserID, stepUpPassword, stepUpPasskey, ip, userAgent)
 	if err != nil {
 		return err

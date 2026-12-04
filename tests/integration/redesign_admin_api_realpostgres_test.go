@@ -124,15 +124,17 @@ func TestRedesign_ControlPlaneAdmin_ProvisioningFlow(t *testing.T) {
 	}
 
 	// 5. Bootstrap the first tenant admin as an owner (source=added). The
-	// account must be the new project's, so open the project to sign-up and
-	// sign one up on its host first (the realistic flow: an operator
+	// account must be the new project's, so open the project to sign-up (on the
+	// server's sign-in policy, which the operator assigns: a project runs on the
+	// compiled defaults, which require a verified email it cannot send, until it
+	// does) and sign one up on its host first (the realistic flow: an operator
 	// bootstraps an existing human as the first tenant admin so they can
 	// then self-serve).
 	_, version, err := h.Stores.controlPlane.GetProjectConfig(ctx, newProjectID)
 	if err != nil {
 		t.Fatalf("GetProjectConfig: %v", err)
 	}
-	if _, _, err := h.Stores.controlPlane.UpdateProjectConfig(ctx, newProjectID, version, `{"access":{"mode":"open"}}`); err != nil {
+	if _, _, err := h.Stores.controlPlane.UpdateProjectConfig(ctx, newProjectID, version, `{"access":{"mode":"open"},`+hostPolicySources+`}`); err != nil {
 		t.Fatalf("UpdateProjectConfig: %v", err)
 	}
 	signup, err := h.ClientWithHost(adminHost, nil).PasswordSignup(ctx, connect.NewRequest(&identitypb.PasswordSignupRequest{

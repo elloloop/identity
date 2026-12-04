@@ -151,7 +151,7 @@ realpostgres: ## Integration tests against a real postgres (expects GATEWAY_POST
 		$(GO) test -tags=realpostgres -race -timeout=300s ./tests/integration/...; \
 	fi
 	GATEWAY_TEST_POSTGRES_DSN=$$GATEWAY_POSTGRES_DSN \
-		$(GO) test -race -timeout=300s -skip='^TestConformance$$' ./internal/repo/postgres/...
+		$(GO) test -race -timeout=600s -skip='^TestConformance$$' ./internal/repo/postgres/...
 
 # PostgreSQL tests create and drop a UUID-named database per test process.
 # GATEWAY_TEST_POSTGRES_DSN must name a role with CREATEDB; its provided

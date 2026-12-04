@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/elloloop/identity/internal/config"
-
 	"go.uber.org/zap"
 )
 
@@ -78,30 +76,27 @@ func (s *AuthService) fenceManagedCaller(ctx context.Context, userID string, sig
 // tokens itself stops honouring one within a minute of a suspension, removal
 // or reset; every other account GATEWAY_JWT_EXPIRY_SECONDS. A non-human
 // identity's lifetime is its project's (accessTokenLifetime).
-func (s *AuthService) accessTokenExpiry(user *User) time.Duration {
+func (s *AuthService) accessTokenExpiry(ctx context.Context, user *User) time.Duration {
+	policy := s.authPolicy(ctx)
 	if user.ManagedByTenantID != "" {
-		return s.cfg.ManagedAccessTokenExpiry()
+		return policy.ManagedAccessTokenExpiry()
 	}
-	return s.cfg.JWTExpiry()
+	return policy.AccessTokenExpiry()
 }
 
 // accessTokenExpiresIn is how long, in whole seconds, the access token a
 // sign-in issues to user, a human, lasts.
-func (s *AuthService) accessTokenExpiresIn(user *User) int32 {
-	expiry := s.cfg.JWTExpiry()
-	if user.ManagedByTenantID != "" {
-		expiry = s.cfg.ManagedAccessTokenExpiry()
-	}
-	return secondsToInt32(int(expiry / time.Second))
+func (s *AuthService) accessTokenExpiresIn(ctx context.Context, user *User) int32 {
+	return secondsToInt32(int(s.accessTokenExpiry(ctx, user) / time.Second))
 }
 
 // managedTokenCapMs caps expiresAtMs, a delegated token's expiry
 // issued at nowMs for a non-human identity whose owner is owner, at
 // GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS when a tenant manages the
 // owner, or when there is no owner to judge.
-func managedTokenCapMs(cfg *config.Config, owner *User, nowMs, expiresAtMs int64) int64 {
+func managedTokenCapMs(policy AuthPolicy, owner *User, nowMs, expiresAtMs int64) int64 {
 	if owner != nil && owner.ManagedByTenantID == "" {
 		return expiresAtMs
 	}
-	return min(expiresAtMs, nowMs+cfg.ManagedAccessTokenExpiry().Milliseconds())
+	return min(expiresAtMs, nowMs+policy.ManagedAccessTokenExpiry().Milliseconds())
 }

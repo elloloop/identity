@@ -166,7 +166,7 @@ func TestIDV_GetStatus_TerminalCachesLocally(t *testing.T) {
 	// rejected, the cached terminal status must NOT change.
 	rejecting := idv.NewStubProvider()
 	rejecting.Verdict = idv.StatusRejected
-	svc.provider = rejecting
+	svc.hostProvider = rejecting
 
 	rec, err := svc.GetIdentityVerificationStatus(context.Background(), uid, begin.VerificationID)
 	if err != nil {
@@ -221,7 +221,7 @@ func TestIDV_GetStatus_ProviderSessionLostMarksExpired(t *testing.T) {
 		t.Fatalf("Begin: %v", err)
 	}
 
-	svc.provider = idv.NewStubProvider() // empty session map
+	svc.hostProvider = idv.NewStubProvider() // empty session map
 
 	rec, err := svc.GetIdentityVerificationStatus(context.Background(), uid, begin.VerificationID)
 	if err != nil {
@@ -365,7 +365,7 @@ func TestIDV_GetStatus_ProviderTransientErrorReturnsLocal(t *testing.T) {
 	svc, _, uid := makeIDVService(t, healthy)
 	begin, _ := svc.BeginIdentityVerification(context.Background(), uid)
 
-	svc.provider = &idvFailingProvider{failGet: true, delegate: healthy}
+	svc.hostProvider = &idvFailingProvider{failGet: true, delegate: healthy}
 
 	rec, err := svc.GetIdentityVerificationStatus(context.Background(), uid, begin.VerificationID)
 	if err != nil {

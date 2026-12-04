@@ -39,6 +39,10 @@ import (
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
 
+// adoptionStepBranding is the record that the adoption of the email branding
+// finished.
+const adoptionStepBranding = "host_default_sources.branding"
+
 // adoptionStepOAuth is the step of the OAuth providers' sources. The five
 // providers' settings share it: they are one area, adopted together.
 const adoptionStepOAuth = "host_default_sources_oauth"
@@ -71,6 +75,29 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// IDVProvider: the host has an identity-verification provider
+	// (GATEWAY_IDV_PROVIDER, or one an embedder supplied), which every
+	// project could verify its people with before providers became each
+	// project's own.
+	IDVProvider bool
+	// Branding: the host has branding for its projects' emails, or an
+	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
+	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
+	// project's email carried before branding became the project's own.
+	Branding bool
+	// CORSOrigins: the host lists allowed origins (GATEWAY_ALLOWED_ORIGINS).
+	CORSOrigins bool
+	// Passkeys: the host chose a relying party (GATEWAY_PASSKEY_*).
+	Passkeys bool
+	// AgeRules: the host asks for a date of birth or for data minimization
+	// (GATEWAY_AGEGATE_REQUIRE_DOB, GATEWAY_MINOR_DATA_MINIMIZATION).
+	AgeRules bool
+	// AgeBands: the host set age thresholds other than the compiled-in pair
+	// (GATEWAY_AGEGATE_CHILD_MAX_AGE, GATEWAY_AGEGATE_ADULT_AGE).
+	AgeBands bool
+	// GuardianNoPasswordStepUp: the host lets a guardian with no password act
+	// without proof (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).
+	GuardianNoPasswordStepUp bool
 	// OAuthHubProviders are the host's OAuth providers that every project
 	// without a provider of its own was using, because the host had hub
 	// sharing on (GATEWAY_OAUTH_HUB_SHARING). Empty when it did not, which is
@@ -80,6 +107,10 @@ type HostDefaults struct {
 	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which every project's sign-ins
 	// returned to before the list became each project's own.
 	ReturnURLs bool
+	// LoginPolicy, Sessions, Lifetimes and Cooldowns: the server runs with a
+	// value in that policy section other than the compiled default
+	// (HostConfiguresPolicy).
+	LoginPolicy, Sessions, Lifetimes, Cooldowns bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.
@@ -337,7 +368,7 @@ func adoptHostDefaults(configJSON string, host HostDefaults, settings []integrat
 		return "", nil, fmt.Errorf("project config: %w", err)
 	}
 	// What is written is what a config write would accept.
-	if err := validateProjectConfigJSON(string(encoded)); err != nil {
+	if err := validateProjectConfigJSON(nil, string(encoded)); err != nil {
 		return "", nil, fmt.Errorf("adopted project config: %w", err)
 	}
 	return string(encoded), adopted, nil

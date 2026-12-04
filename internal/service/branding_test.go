@@ -52,7 +52,7 @@ func TestResolveBranding_ProjectOverridesGlobal(t *testing.T) {
 		EmailBrandProductName: "Global Product",
 		EmailBrandFrom:        "brand@example.com",
 	}
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		Branding: ProjectBrandingConfig{
 			ProductName:   "Kids",
@@ -60,7 +60,7 @@ func TestResolveBranding_ProjectOverridesGlobal(t *testing.T) {
 			EmailFromName: "Acme Kids",
 			SupportEmail:  "help@kids.example.com",
 		},
-	})
+	}))
 	b := resolveBranding(ctx, cfg, "")
 
 	// Per-project beats global default.
@@ -77,13 +77,14 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 		SMTPFrom:              "legacy@example.com",
 		EmailBrandProductName: "Global Product",
 	}
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
-		Branding:      ProjectBrandingConfig{EmailFrom: "p@example.com"},
-	})
+		Branding:      ProjectBrandingConfig{Source: IntegrationSourceHostDefault, EmailFrom: "p@example.com"},
+	}))
 	b := resolveBranding(ctx, cfg, "")
 
-	// EmailFrom is per-project; ProductName falls back to the global default.
+	// EmailFrom is per-project; ProductName falls back to the host's default
+	// because the project chose it.
 	assert.Equal(t, "p@example.com", b.from)
 	assert.Equal(t, "Global Product", b.productName)
 }
@@ -91,9 +92,10 @@ func TestResolveBranding_PartialProject_FallsBackPerField(t *testing.T) {
 // kidsProductScope is a project with its own branding whose "kids" product
 // overrides part of it, so each tier of the precedence is observable.
 func kidsProductScope() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		Branding: ProjectBrandingConfig{
+			Source:        IntegrationSourceHostDefault,
 			ProductName:   "Acme",
 			EmailFrom:     "no-reply@acme.example.com",
 			EmailFromName: "Acme",
@@ -106,7 +108,7 @@ func kidsProductScope() context.Context {
 			}},
 			"teens": {MinimumAgeBand: MinimumAgeBandTeen},
 		},
-	})
+	}))
 }
 
 func TestResolveBranding_ProductOverridesProjectPerField(t *testing.T) {
@@ -146,12 +148,12 @@ func TestResolveBranding_LinkBase(t *testing.T) {
 	t.Parallel()
 
 	scope := func(project, kids string) context.Context {
-		return WithProjectScope(context.Background(), &ProjectScope{
+		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			EmailDelivery: testHostMail,
 			ProjectID:     "p",
 			Branding:      ProjectBrandingConfig{EmailLinkBaseURL: project},
 			Products:      ProjectProductsConfig{"kids": {Branding: ProjectBrandingConfig{EmailLinkBaseURL: kids}}},
-		})
+		}))
 	}
 	for _, tc := range []struct {
 		name, global, project, kids, product, want string

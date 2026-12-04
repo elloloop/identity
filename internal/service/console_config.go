@@ -102,8 +102,8 @@ var (
 	// members edit unless the developer project says otherwise (ADR-0022).
 	// What it leaves out, and why:
 	//
-	//   - branding, email_delivery and phone decide what the deployment's mail
-	//     and message senders put their name to.
+	//   - email_delivery and phone decide what the deployment's mail and
+	//     message senders put their name to.
 	//   - passkey and products bind the project to app and relying-party
 	//     identities an operator vouches for.
 	//   - idv sends every person of the project through the host's identity
@@ -111,9 +111,9 @@ var (
 	//   - oauth, assurance and console are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
-		"access", "accounts", "age_gate", "anonymous", "cors", "guardian",
-		"invitations", "jurisdictions", "login", "managed_help", "rate_limits",
-		"recovery_emails", "retention", "return_urls", "tenants",
+		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
+		"invitations", "jurisdictions", "lifetimes", "login", "managed_help", "rate_limits",
+		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may

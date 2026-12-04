@@ -10,3 +10,4 @@ This server is set up for local development: it emails phone verification codes 
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}
+{{template "legal" .}}

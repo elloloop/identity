@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
 
@@ -169,6 +170,14 @@ const (
 	// DefaultAgeGateAdultAge is the age at or above which a user is an adult;
 	// below it (and above child-max) they are a TEEN minor.
 	DefaultAgeGateAdultAge = 18
+
+	// DefaultPasskeyRPID and DefaultPasskeyOrigin are the development
+	// relying party a server uses when GATEWAY_PASSKEY_RP_ID and
+	// GATEWAY_PASSKEY_ORIGIN are unset; neither is a relying party an
+	// operator chose.
+	DefaultPasskeyRPID = "localhost"
+	// #nosec G101 -- a development origin, not a credential; the name says passkey.
+	DefaultPasskeyOrigin = "http://localhost:9002"
 )
 
 // DefaultPostgresConnTimeoutMs is the default per-acquire Postgres connection
@@ -655,7 +664,10 @@ type Config struct {
 	// control-plane store. Project resolution runs ahead of the rate
 	// limiter and on every CORS preflight, so caching it removes 2-3
 	// uncached DB queries from the hot path. Kept short so a suspended
-	// project or revoked credential is never served stale beyond the TTL.
+	// project, a revoked credential, an auth domain that was unverified or
+	// removed (which bounds a project's own passkey relying party), or a
+	// changed project setting is never served stale beyond the TTL. Each
+	// replica keeps its own cache and nothing invalidates it earlier.
 	// 0 = disabled: every request resolves against the store.
 	ProjectResolutionCacheTTLSeconds int
 
@@ -836,8 +848,10 @@ type Config struct {
 	// Identity verification (document + selfie); the provider selects the
 	// implementation in pkg/idv.
 
-	// IDVProvider selects the IDV backend — "azure", "stub", or "" (disabled;
-	// the IDV RPCs return CodeUnimplemented).
+	// IDVProvider selects the host's IDV backend — "azure", "stub", or ""
+	// (none). It is the host default: it serves the default project, and a
+	// project whose idv.source is host_default; every other project uses
+	// its own provider (idv.source project) or none.
 	IDVProvider string
 	// IDVAzureEndpoint is the Azure Cognitive Services Face endpoint URL for
 	// the azure provider (e.g. https://NAME.cognitiveservices.azure.com).
@@ -859,6 +873,12 @@ type Config struct {
 	// project (idv.required_source "host_default"). False, the default,
 	// leaves that choice to the operator.
 	IDVOwnersMayChooseHostDefault bool
+	// IDVProviderOwnersMayChooseHostDefault lets a project's owners and
+	// admins, where they may edit its idv settings, choose the host's
+	// provider for their project (idv.source "host_default"), whose calls
+	// the host pays for. False, the default, leaves that choice to the
+	// operator.
+	IDVProviderOwnersMayChooseHostDefault bool
 
 	// Web-assurance (captcha) verification, the browser arm of the client-
 	// assurance layer. When assurance is disabled the per-endpoint enforce
@@ -991,10 +1011,13 @@ type Config struct {
 	// AgeGateEnabled is the global on/off for age-gating.
 	AgeGateEnabled bool
 	// AgeGateChildMaxAge is the inclusive upper age of the protected CHILD band
-	// (default 12 → under-13).
+	// (default 12 → under-13). A host default: it classifies the accounts of a
+	// project only where that project's jurisdictions.source is host_default
+	// and it sets no thresholds of its own; any other project uses 12.
 	AgeGateChildMaxAge int
 	// AgeGateAdultAge is the age at or above which a user is an adult; between it
-	// and AgeGateChildMaxAge a user is a TEEN minor (default 18).
+	// and AgeGateChildMaxAge a user is a TEEN minor (default 18). A host default
+	// like AgeGateChildMaxAge: any other project uses 18.
 	AgeGateAdultAge int
 	// AgeGateRequireDOB requires every account to carry a date of birth
 	// before it can hold a session. PasswordSignup still rejects a dob-less
@@ -1003,7 +1026,9 @@ type Config struct {
 	// at token issuance with a `dob_required` error carrying a completion
 	// ticket, and the client submits the DOB via SubmitDateOfBirth. Accounts
 	// created before the flag was enabled hit the same step at their next
-	// login or refresh.
+	// login or refresh. A host default: it applies to a project only where
+	// that project's age_gate.source is host_default; any other project asks
+	// for a date of birth only if its own age_gate.require_dob says so.
 	AgeGateRequireDOB bool
 
 	// MinorDataMinimization gates COPPA-style data-minimization for accounts
@@ -1013,8 +1038,17 @@ type Config struct {
 	// BeginIdentityVerification are rejected with ErrMinorDataMinimized, and
 	// a recovery_email / avatar_url supplied for a child at signup or
 	// profile-update is dropped rather than stored. Off by default; adults,
-	// teens, and accounts with an unknown age band are never affected.
+	// teens, and accounts with an unknown age band are never affected. A host
+	// default: it applies to a project only where that project's
+	// age_gate.source is host_default; any other project minimizes only if
+	// its own age_gate.minor_data_minimization says so.
 	MinorDataMinimization bool // GATEWAY_MINOR_DATA_MINIMIZATION (default false)
+
+	// AgeGateOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's age rules for their project in the console
+	// (age_gate.source and jurisdictions.source "host_default"). False, the
+	// default, leaves that choice to the operator.
+	AgeGateOwnersMayChooseHostDefault bool
 
 	// SCIM 2.0 inbound provisioning (#260). When SCIMEnabled is false the
 	// /scim/v2/* routes are not registered and return 404, leaving the
@@ -1084,7 +1118,16 @@ type Config struct {
 	// belonging to a passwordless guardian clears step-up with no second
 	// factor, and the consent record it produces carries stepped_up=false.
 	// Default false. Remove once step-up accepts a passkey assertion.
+	//
+	// A host default: it applies to a project only where that project's
+	// guardian.source is host_default; any other project requires a
+	// passwordless guardian to prove a passkey.
 	GuardianStepUpAllowNoPassword bool
+	// GuardianOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's guardian step-up rule for their project in the console
+	// (guardian.source "host_default"). False, the default, leaves that choice
+	// to the operator, since the rule weakens a protection for children.
+	GuardianOwnersMayChooseHostDefault bool
 
 	// Passwordless email login (OTP code + magic link).
 
@@ -1191,6 +1234,12 @@ type Config struct {
 	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
 	PhoneCodeMaxAttempts int
+	// CodeGuessBudget is the most wrong guesses at emailed or texted codes one
+	// address takes in an hour in a project, across every code sent to it there,
+	// before the address is refused until the hour ends. Zero selects the
+	// default; it must lie within what GATEWAY_PROJECT_POLICY_BOUNDS lets a
+	// project choose. Read it through CodeGuessBudgetPerAddress.
+	CodeGuessBudget int
 	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between
 	// phone-verification sends. Zero turns the cooldown off; a negative value
 	// is refused at boot.
@@ -1220,8 +1269,10 @@ type Config struct {
 	// TOTP secrets at rest. Throwaway dev key if unset; required in prod (a
 	// deterministic dev fallback must never be used in production).
 	TOTPEncryptionKey string
-	// TOTPIssuer is the issuer name shown in users' authenticator apps. The
-	// default is the neutral "Identity"; set it to your product's name.
+	// TOTPIssuer is the issuer name shown in users' authenticator apps, for a
+	// project whose branding.source is "host_default" and that names none of
+	// its own. The default is the neutral DefaultTOTPIssuer; set it to your
+	// product's name.
 	TOTPIssuer string
 
 	// Pepper used as the HMAC-SHA-256 key for recovery-code hashing.
@@ -1240,17 +1291,42 @@ type Config struct {
 	// WebAuthn / Passkeys.
 
 	// PasskeyRPID is the WebAuthn relying-party ID — must match the registrable
-	// domain (e.g. example.com).
+	// domain (e.g. example.com), written as a lower-case DNS name: boot refuses
+	// any other spelling, since a project's own relying party is compared
+	// against it. With PasskeyRPName and PasskeyOrigin it is the
+	// host's relying party: a project's passkeys use it only where that
+	// project's passkey.source is host_default; any other project has its own
+	// relying party or no passkeys.
 	PasskeyRPID string
 	// PasskeyRPName is the human-readable WebAuthn relying-party name. The
 	// default is the neutral "Identity"; set it to your product's name.
 	PasskeyRPName string
 	// PasskeyOrigin is the allowed origin for passkey ceremonies (scheme + host + port).
 	PasskeyOrigin string
-	// PasskeyRelyingPartiesJSON chooses the relying party by the request's public auth host: a JSON array of {host, rp_id, rp_name, origins}. Unset, every host uses the GATEWAY_PASSKEY_* values above. Set, a host with no entry gets no relying party and its ceremonies are refused, unless its project configures its own.
+	// PasskeyRelyingPartiesJSON chooses the relying party by the request's public auth host: a JSON array of {host, rp_id, rp_name, origins}. Unset, every host uses the GATEWAY_PASSKEY_* values above. Set, a host with no entry gets no relying party and its ceremonies are refused. Like those values, it serves only projects whose passkey.source is host_default.
 	PasskeyRelyingPartiesJSON string
+	// PasskeyOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's relying party for their project in the console
+	// (passkey.source "host_default"). False, the default, leaves that choice
+	// to the operator.
+	PasskeyOwnersMayChooseHostDefault bool
 	// passkeyRelyingParties is PasskeyRelyingPartiesJSON parsed, by host.
 	passkeyRelyingParties map[string]PasskeyRelyingParty
+	// ProjectPolicyBoundsJSON limits what a project may choose for its own
+	// policy values: a JSON object of {"<setting path>": {"min": n, "max": n}},
+	// each side optional, such as {"login.password_min_length": {"min": 12},
+	// "sessions.refresh_token_seconds": {"max": 2592000}}. A project's write
+	// outside a bound is refused. A switch counts as 0 (off) and 1 (on). Unset,
+	// a project may hold anything the server allows any project.
+	ProjectPolicyBoundsJSON string
+	// policyBounds is ProjectPolicyBoundsJSON parsed, by setting path.
+	policyBounds map[string]PolicyBound
+	// ProjectPolicyOwnersMayChooseHostDefault lets a project's owners choose
+	// for themselves to use the server's values for the policy settings they
+	// leave unset (the sign-up switches, session lengths, lockout, code and
+	// link lifetimes and cooldowns). Off, only the operator assigns them. A
+	// project that has not been given them uses the compiled defaults.
+	ProjectPolicyOwnersMayChooseHostDefault bool
 	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
 	// and login challenges, where zero selects the default and a negative
 	// value is refused at boot. Read it through PasskeyChallengeExpiry.
@@ -1282,6 +1358,11 @@ type Config struct {
 	// value is refused at boot; the lockout cannot be turned off. Read it
 	// through LoginLockout.
 	LoginLockoutSeconds int
+	// PasswordMinLength is the shortest password a project on the host's
+	// defaults accepts, where zero selects the default of 8 (the least the
+	// service ever allows); it must lie within what GATEWAY_PROJECT_POLICY_BOUNDS
+	// lets a project choose. Read it through PasswordMinLen.
+	PasswordMinLength int
 
 	// DefaultEmailDomain is the DEFAULT project's account domain: when set,
 	// every permanent account in the default project is issued an account
@@ -1317,8 +1398,15 @@ type Config struct {
 	// javascript: or another scheme the URL standards give a meaning of
 	// their own, one a browser keeps for its own pages, and a scheme one
 	// edit from http or https fail startup, since credentials are always
-	// allowed.
+	// allowed. A host default: these origins are admitted on a project's
+	// requests only where that project's cors.source is host_default; any
+	// other project admits its own cors.allowed_origins alone.
 	AllowedOrigins string
+	// CORSOwnersMayChooseHostDefault lets a project's owners and admins choose
+	// the host's allowed origins for their project in the console
+	// (cors.source "host_default"). False, the default, leaves that choice to
+	// the operator.
+	CORSOwnersMayChooseHostDefault bool
 
 	// Cookie settings.
 
@@ -1361,10 +1449,11 @@ type Config struct {
 	// a failover chain in order; overrides the single-provider SMTP_* vars.
 	SMTPProviders string
 
-	// Email branding defaults — the global fallback for the per-project branding
-	// block (config_json branding.*); when both are empty, mail falls back to
-	// the byte-compatible unbranded output. One server serving two products
-	// overrides these per project.
+	// Email branding defaults — the host default of the per-project branding
+	// block (config_json branding.*). A project uses them, field by field
+	// where it sets none of its own, only when its branding.source is
+	// "host_default"; every other project gets no branding it did not write
+	// itself.
 
 	// EmailBrandProductName is the product name shown in email bodies.
 	EmailBrandProductName string
@@ -1382,6 +1471,12 @@ type Config struct {
 	// configured mail (e.g. "<mailto:unsubscribe@example.com>"). Empty omits the
 	// header; auth/transactional mail stays deliverable either way.
 	EmailListUnsubscribe string
+	// BrandingOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the server's branding defaults for their project in the console
+	// (branding.source "host_default"): the email branding, the unsubscribe
+	// header and the authenticator issuer. False, the default, leaves that
+	// choice to the operator.
+	BrandingOwnersMayChooseHostDefault bool
 
 	// Public app URLs used in email links.
 	AppBaseURL string // GATEWAY_APP_BASE_URL — e.g. "https://app.example.com"
@@ -2084,7 +2179,8 @@ func loadFromEnv() *Config {
 		IDVAzureSessionTTLSec: envInt("GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS", 600),
 		IDVRequired:           envBool("GATEWAY_IDV_REQUIRED", false),
 
-		IDVOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		IDVOwnersMayChooseHostDefault:         envBool("GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		IDVProviderOwnersMayChooseHostDefault: envBool("GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
 		AssuranceWebProvider:             envStr("GATEWAY_ASSURANCE_WEB_PROVIDER", ""),
 		AssuranceTurnstileSecret:         envStr("GATEWAY_ASSURANCE_TURNSTILE_SECRET", ""),
@@ -2135,9 +2231,9 @@ func loadFromEnv() *Config {
 		GuardianStepUpAllowNoPassword: envBool("GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD", false),
 
 		PasswordlessSignupEnabled:       envBool("GATEWAY_PASSWORDLESS_SIGNUP_ENABLED", true),
-		PasswordlessCodeTTLSeconds:      envInt("GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS", 300),
-		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", 5),
-		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", 900),
+		PasswordlessCodeTTLSeconds:      envInt("GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS", DefaultEmailCodeTTLSeconds),
+		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
+		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", DefaultMagicLinkTTLSeconds),
 
 		SMSEnabled:               envBool("GATEWAY_SMS_ENABLED", false),
 		SMSProvider:              strings.ToLower(envStr("GATEWAY_SMS_PROVIDER", "")),
@@ -2160,10 +2256,15 @@ func loadFromEnv() *Config {
 
 		TemplateMessageOwnersMayChooseHostDefault: envBool("GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 		EmailOwnersMayChooseHostDefault:           envBool("GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		AgeGateOwnersMayChooseHostDefault:         envBool("GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		GuardianOwnersMayChooseHostDefault:        envBool("GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		PasskeyOwnersMayChooseHostDefault:         envBool("GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		CORSOwnersMayChooseHostDefault:            envBool("GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
-		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
-		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
+		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", DefaultPhoneCodeTTLSeconds),
+		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
+		CodeGuessBudget:          envInt("GATEWAY_CODE_GUESS_BUDGET", DefaultCodeGuessBudget),
+		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", DefaultPhoneCodeCooldownSeconds),
 
 		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
 		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
@@ -2173,23 +2274,26 @@ func loadFromEnv() *Config {
 		SAMLSigningCert: envStr("GATEWAY_SAML_SIGNING_CERT", ""),
 
 		TOTPEncryptionKey:  envStr("GATEWAY_TOTP_ENCRYPTION_KEY", ""),
-		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", "Identity"),
+		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", DefaultTOTPIssuer),
 		TOTPRecoveryPepper: envStr("GATEWAY_TOTP_RECOVERY_PEPPER", ""),
 
 		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
-		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", "localhost"),
-		PasskeyRPName:                 envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
-		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", "http://localhost:9002"),
-		PasskeyRelyingPartiesJSON:     envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
-		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
-		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
+		PasskeyRPID:                             envStr("GATEWAY_PASSKEY_RP_ID", DefaultPasskeyRPID),
+		PasskeyRPName:                           envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
+		PasskeyOrigin:                           envStr("GATEWAY_PASSKEY_ORIGIN", DefaultPasskeyOrigin),
+		PasskeyRelyingPartiesJSON:               envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
+		ProjectPolicyBoundsJSON:                 envStr("GATEWAY_PROJECT_POLICY_BOUNDS", ""),
+		ProjectPolicyOwnersMayChooseHostDefault: envBool("GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		PasskeyChallengeExpirySeconds:           envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
+		PasskeySignupEnabled:                    envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
 		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
 		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
 		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
 		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", DefaultLoginLockoutSeconds),
+		PasswordMinLength:      envInt("GATEWAY_PASSWORD_MIN_LENGTH", DefaultPasswordMinLength),
 
 		DefaultEmailDomain: envStr("GATEWAY_DEFAULT_EMAIL_DOMAIN", ""),
 		PublicEmailDomains: envStr("GATEWAY_PUBLIC_EMAIL_DOMAINS", ""),
@@ -2219,16 +2323,18 @@ func loadFromEnv() *Config {
 		EmailBrandSupportEmail: envStr("GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL", ""),
 		EmailListUnsubscribe:   envStr("GATEWAY_EMAIL_LIST_UNSUBSCRIBE", ""),
 
+		BrandingOwnersMayChooseHostDefault: envBool("GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+
 		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", "http://localhost:9002"),
 		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
 		TenantInvitationPageURL: envStr("GATEWAY_TENANT_INVITATION_PAGE_URL", ""),
 		TenantMembersPageURL:    envStr("GATEWAY_TENANT_MEMBERS_PAGE_URL", ""),
-		EmailTokenExpirySeconds: envInt("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", 86400),
-		// 604800 = 7 days; team invitations are less time-sensitive than
-		// password resets.
-		TenantInvitationExpirySeconds: envInt("GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS", 604800),
-		EmailSendCooldownSeconds:      envInt("GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS", 60),
-		SignupEmailCooldownSeconds:    envInt("GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS", 60),
+		EmailTokenExpirySeconds: envInt("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", DefaultEmailTokenExpirySeconds),
+		// Seven days: team invitations are less time-sensitive than password
+		// resets.
+		TenantInvitationExpirySeconds: envInt("GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS", DefaultTenantInvitationExpirySeconds),
+		EmailSendCooldownSeconds:      envInt("GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS", DefaultEmailSendCooldownSeconds),
+		SignupEmailCooldownSeconds:    envInt("GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS", DefaultSignupEmailCooldownSeconds),
 		AuditQueueSize:                envInt("GATEWAY_AUDIT_QUEUE_SIZE", 4096),
 
 		TenantInvitationMaxPerTenant:          envInt("GATEWAY_TENANT_INVITATION_MAX_PER_TENANT", DefaultTenantInvitationMaxPerTenant),
@@ -2364,6 +2470,19 @@ const DefaultWhatsAppCloudAPIVersion = "v26.0"
 // account's own email address instead of texted.
 func (c *Config) CapturesSMS() bool {
 	return c.SMSEnabled && c.SMSProvider == SMSProviderLocalCapture
+}
+
+// DefaultTOTPIssuer is the issuer authenticator apps show when neither the
+// project nor the host names one.
+const DefaultTOTPIssuer = "Identity"
+
+// HasBrandingHostDefault reports whether the host configured any branding for
+// its projects to use: a brand, a List-Unsubscribe value or an authenticator
+// issuer other than the neutral default.
+func (c *Config) HasBrandingHostDefault() bool {
+	return c.EmailBrandProductName != "" || c.EmailBrandFrom != "" || c.EmailBrandFromName != "" ||
+		c.EmailBrandLogoURL != "" || c.EmailBrandPrimaryColor != "" || c.EmailBrandSupportEmail != "" ||
+		c.EmailListUnsubscribe != "" || c.TOTPIssuer != DefaultTOTPIssuer
 }
 
 // CapturesTemplateMessages reports whether template-message verification
@@ -2597,6 +2716,23 @@ func (c *Config) DefaultPrimaryAuthDomain() string {
 		return hosts[0]
 	}
 	return ""
+}
+
+// PasskeyRelyingPartyChosen reports whether the operator chose a relying party
+// for the host, rather than leaving the development one: the one a project
+// takes with passkey.source host_default.
+func (c *Config) PasskeyRelyingPartyChosen() bool {
+	return c.PasskeyRelyingPartiesConfigured() ||
+		c.PasskeyRPID != DefaultPasskeyRPID || c.PasskeyOrigin != DefaultPasskeyOrigin
+}
+
+// AgeBandsChosen reports whether the operator set age thresholds other than the
+// compiled-in pair, with the gate on: the pair a project takes with
+// jurisdictions.source host_default. When it holds the compiled-in values a
+// project gets the same classification either way.
+func (c *Config) AgeBandsChosen() bool {
+	return c.AgeGateEnabled &&
+		(c.AgeGateChildMaxAge != DefaultAgeGateChildMaxAge || c.AgeGateAdultAge != DefaultAgeGateAdultAge)
 }
 
 // secondsOrDefault is a configured number of seconds as a getter answers it:
@@ -2910,6 +3046,9 @@ func (c *Config) Validate() error {
 	if err := c.ValidateLogExport(); err != nil {
 		return err
 	}
+	if err := c.ValidatePasskeyRPID(); err != nil {
+		return err
+	}
 	if err := c.ValidatePasskeyRelyingParties(); err != nil {
 		return err
 	}
@@ -2943,6 +3082,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateLifetimes(); err != nil {
+		return err
+	}
+	if err := c.ValidateProjectPolicyBounds(); err != nil {
 		return err
 	}
 
@@ -3013,6 +3155,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if err := c.validateBrandingHostDefaults(); err != nil {
+		return err
+	}
+
 	if err := c.validateEmailLinkBaseURL(); err != nil {
 		return err
 	}
@@ -3047,6 +3193,8 @@ func (c *Config) validateLifetimes() error {
 		{EnvQrLoginExpirySeconds, int64(c.QRLoginExpirySeconds), defaultNote(DefaultQRLoginExpirySeconds)},
 		{EnvLoginMaxFailedAttempts, int64(c.LoginMaxFailedAttempts), defaultNote(DefaultLoginMaxFailedAttempts)},
 		{EnvLoginLockoutSeconds, int64(c.LoginLockoutSeconds), defaultNote(DefaultLoginLockoutSeconds)},
+		{EnvPasswordMinLength, int64(c.PasswordMinLength), defaultNote(DefaultPasswordMinLength)},
+		{EnvCodeGuessBudget, int64(c.CodeGuessBudget), defaultNote(DefaultCodeGuessBudget)},
 		{EnvHttpMaxBodyBytes, c.HTTPMaxBodyBytes, defaultNote(DefaultHTTPMaxBodyBytes)},
 		{EnvEmailSendCooldownSeconds, int64(c.EmailSendCooldownSeconds), "0 turns it off"},
 		{EnvSignupEmailCooldownSeconds, int64(c.SignupEmailCooldownSeconds), "0 turns it off"},
@@ -3061,6 +3209,20 @@ func (c *Config) validateLifetimes() error {
 
 func defaultNote(def int) string {
 	return fmt.Sprintf("0 selects the default, %d", def)
+}
+
+// validateBrandingHostDefaults fails boot on a host branding default a
+// project that chose it would put into a header or an authenticator label as
+// it is: GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER, held to the
+// rules a project's own values are.
+func (c *Config) validateBrandingHostDefaults() error {
+	if err := email.ValidateListUnsubscribe(c.EmailListUnsubscribe); err != nil {
+		return fmt.Errorf("GATEWAY_EMAIL_LIST_UNSUBSCRIBE: %w", err)
+	}
+	if err := ValidateTOTPIssuer(c.TOTPIssuer); err != nil {
+		return fmt.Errorf("GATEWAY_TOTP_ISSUER: %w", err)
+	}
+	return nil
 }
 
 // validateEmailLinkBaseURL fails boot on a GATEWAY_EMAIL_LINK_BASE_URL that

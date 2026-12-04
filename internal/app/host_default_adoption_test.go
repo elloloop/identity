@@ -45,6 +45,54 @@ func TestWarnHostIDVRequirement(t *testing.T) {
 	}
 }
 
+// A host has a default for an integration only where its operator configured
+// one: a server running on the compiled-in values has nothing to give a project.
+func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
+	t.Parallel()
+	untouched := &config.Config{
+		PasskeyRPID:        config.DefaultPasskeyRPID,
+		PasskeyOrigin:      config.DefaultPasskeyOrigin,
+		AgeGateEnabled:     true,
+		AgeGateChildMaxAge: config.DefaultAgeGateChildMaxAge,
+		AgeGateAdultAge:    config.DefaultAgeGateAdultAge,
+		TOTPIssuer:         config.DefaultTOTPIssuer,
+		// The sign-up rules and message cooldowns a server runs on when its
+		// operator set none.
+		AuthRequireVerifiedEmail:   true,
+		PasswordSignupEnabled:      true,
+		PasskeySignupEnabled:       true,
+		PasswordlessSignupEnabled:  true,
+		PasswordResetEnabled:       true,
+		EmailSendCooldownSeconds:   config.DefaultEmailSendCooldownSeconds,
+		SignupEmailCooldownSeconds: config.DefaultSignupEmailCooldownSeconds,
+		PhoneCodeCooldownSeconds:   config.DefaultPhoneCodeCooldownSeconds,
+	}
+	assert.Equal(t, service.HostDefaults{}, hostDefaultsOf(untouched, outboundSenders{}))
+
+	for name, tc := range map[string]struct {
+		mutate func(*config.Config)
+		want   service.HostDefaults
+	}{
+		"allowed origins":       {func(c *config.Config) { c.AllowedOrigins = "https://app.example.com" }, service.HostDefaults{CORSOrigins: true}},
+		"a relying party":       {func(c *config.Config) { c.PasskeyRPID = "example.com" }, service.HostDefaults{Passkeys: true}},
+		"a date of birth rule":  {func(c *config.Config) { c.AgeGateRequireDOB = true }, service.HostDefaults{AgeRules: true}},
+		"data minimization":     {func(c *config.Config) { c.MinorDataMinimization = true }, service.HostDefaults{AgeRules: true}},
+		"tuned thresholds":      {func(c *config.Config) { c.AgeGateChildMaxAge = 15 }, service.HostDefaults{AgeBands: true}},
+		"passwordless guardian": {func(c *config.Config) { c.GuardianStepUpAllowNoPassword = true }, service.HostDefaults{GuardianNoPasswordStepUp: true}},
+		"identity verification": {func(c *config.Config) { c.IDVRequired = true }, service.HostDefaults{IDVRequired: true}},
+		"a brand":               {func(c *config.Config) { c.EmailBrandProductName = "Acme" }, service.HostDefaults{Branding: true}},
+		"an authenticator name": {func(c *config.Config) { c.TOTPIssuer = "Acme" }, service.HostDefaults{Branding: true}},
+		"a sign-up switch":      {func(c *config.Config) { c.PasswordSignupEnabled = false }, service.HostDefaults{LoginPolicy: true}},
+		"a session length":      {func(c *config.Config) { c.RefreshExpirySeconds = 7200 }, service.HostDefaults{Sessions: true}},
+		"a code lifetime":       {func(c *config.Config) { c.PasswordlessCodeTTLSeconds = 120 }, service.HostDefaults{Lifetimes: true}},
+		"a cooldown":            {func(c *config.Config) { c.EmailSendCooldownSeconds = 0 }, service.HostDefaults{Cooldowns: true}},
+	} {
+		cfg := *untouched
+		tc.mutate(&cfg)
+		assert.Equal(t, tc.want, hostDefaultsOf(&cfg, outboundSenders{}), name)
+	}
+}
+
 // GATEWAY_OAUTH_HUB_SHARING was replaced by each project's own source for each
 // provider. With no control plane there are no projects to share with, so the
 // setting never meant anything there and the server refuses it.

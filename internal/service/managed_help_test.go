@@ -170,9 +170,9 @@ func TestRouteAdminHelp_FilesAtOnceWhenOff(t *testing.T) {
 
 func TestRouteAdminHelp_FilesAtOnceWhenTheProjectSendsNoEmail(t *testing.T) {
 	f := newManagedHelpFixture(t)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		ProjectID: "p", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true},
-	})
+	}))
 
 	f.svc.RouteAdminHelp(ctx, "ann@acme.example.com", "locked out", "203.0.113.7", "test-non-human-identity", func(context.Context) { f.filed++ })
 

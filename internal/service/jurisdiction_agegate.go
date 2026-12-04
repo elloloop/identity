@@ -6,8 +6,19 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/agegate"
 )
+
+// defaultAgeBands classifies the accounts of a project that took neither
+// thresholds of its own nor the host's: the compiled-in pair.
+var defaultAgeBands = func() agegate.Determiner {
+	d, err := agegate.NewThreshold(config.DefaultAgeGateChildMaxAge, config.DefaultAgeGateAdultAge)
+	if err != nil {
+		panic("service: the compiled-in age bands are invalid: " + err.Error())
+	}
+	return d
+}()
 
 // determinerForUser resolves the age-gate determiner that classifies u, in
 // this order (server-side signals only — never IP-derived):
@@ -19,9 +30,11 @@ import (
 //     lowest adult_age) when the project configures thresholds but neither of
 //     the above resolves — an unresolvable market must never drift an account
 //     toward a more permissive regime;
-//  4. the deployment-wide env thresholds (GATEWAY_AGEGATE_CHILD_MAX_AGE /
-//     GATEWAY_AGEGATE_ADULT_AGE) when the project configures no jurisdictions
-//     block at all — the pre-#462 behaviour, unchanged.
+//  4. when the project configures no thresholds at all, the server's
+//     GATEWAY_AGEGATE_CHILD_MAX_AGE / GATEWAY_AGEGATE_ADULT_AGE if the project
+//     took the host default (jurisdictions.source), else the compiled-in pair
+//     (defaultAgeBands). Another project's thresholds, and the host's tuned
+//     ones, never reach a project that did not choose them.
 //
 // When age-gating is disabled the deployment-wide no-op determiner is
 // returned, so a gate-off deployment behaves byte-identically to before.
@@ -43,15 +56,23 @@ func determinerForUserWith(
 		return base
 	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope == nil || !scope.Jurisdictions.configured() {
+	if scope == nil {
 		return base
+	}
+	unconfigured := base
+	if !usesHostDefault(scope.Jurisdictions.Source) {
+		unconfigured = defaultAgeBands
+	}
+	if !scope.Jurisdictions.configured() {
+		return unconfigured
 	}
 	t := resolveJurisdictionThresholds(scope.Jurisdictions, u)
 	d, err := agegate.NewThreshold(t.ChildMaxAge, t.AdultAge)
 	if err != nil {
 		// Unreachable for config parsed through ParseProjectConfig (it rejects
 		// a pair violating 0 <= child_max < adult), but never fail open: fall
-		// back to the strictest configured ceiling, then the env thresholds.
+		// back to the strictest configured ceiling, then the bands the project
+		// would have without thresholds.
 		if logger == nil {
 			logger = zap.NewNop()
 		}
@@ -62,7 +83,7 @@ func determinerForUserWith(
 				return sd
 			}
 		}
-		return base
+		return unconfigured
 	}
 	return d
 }

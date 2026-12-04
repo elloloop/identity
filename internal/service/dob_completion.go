@@ -266,6 +266,6 @@ func (s *AuthService) SubmitDateOfBirth(ctx context.Context, completionToken str
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }

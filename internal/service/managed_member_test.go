@@ -90,13 +90,13 @@ func newManagedFixture(t *testing.T) *managedFixture {
 // managedProject is a request in ssProject, which admits managed accounts as
 // given.
 func managedProject(admit, selfService bool) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     ssProject,
 		Access: ProjectAccessConfig{
 			Mode: AccessModeOpen, AdmitManagedAccounts: admit, AdmitManagedAccountsSelfService: selfService,
 		},
-	})
+	}))
 }
 
 func managedChange(status string) *ManagedMemberChange {
@@ -281,7 +281,7 @@ func TestResetManagedAccount_ResetsNotifiesAndSendsTheSetUpLink(t *testing.T) {
 	assert.Equal(t, cfg.TenantInvitationLimit(), asked.Limits.MaxPerTenant)
 	assert.Equal(t, cfg.TenantInvitationInviterLimit(), asked.Limits.MaxPerInviter)
 	assert.Equal(t, cfg.TenantInvitationRecipientLimit(), asked.MaxPerDeliveryEmail)
-	assert.InDelta(t, time.Now().Add(defaultInvitationTTL).UnixMilli(), asked.ExpiresAtMs, float64(time.Minute.Milliseconds()))
+	assert.InDelta(t, time.Now().Add(time.Duration(config.DefaultTenantInvitationExpirySeconds)*time.Second).UnixMilli(), asked.ExpiresAtMs, float64(time.Minute.Milliseconds()))
 
 	assert.Equal(t, EmailSent, out.EmailStatus)
 	assert.Equal(t, "inv-1", out.Invitation.ID)

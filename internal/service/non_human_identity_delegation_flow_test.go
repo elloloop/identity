@@ -602,6 +602,45 @@ func TestDelegationGrant_EndsWhenTheHumanIsNoLongerInStanding(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant, "a reactivated account does not bring the grant back")
 }
 
+// A grant ends when it was issued to end. A project that raises its session
+// lengths afterwards (a change that does not revoke delegated grants) cannot
+// extend a grant already issued: its end is stored with it, and a live
+// lifetime is only ever read against that end, so it can shorten the grant
+// but never lengthen it.
+func TestDelegationGrant_ARaisedSessionLifetimeDoesNotExtendAnIssuedGrant(t *testing.T) {
+	d := newDelegation(t)
+	projectWith := func(refreshSeconds int) context.Context {
+		return service.WithProjectScope(context.Background(), &service.ProjectScope{
+			ProjectID: delegationProject, Access: service.ProjectAccessConfig{Mode: service.AccessModeOpen},
+			Sessions: service.ProjectSessionsConfig{RefreshTokenSeconds: refreshSeconds},
+		})
+	}
+	const shortLifetime, longLifetime = time.Hour, 30 * 24 * time.Hour
+	now := time.Now()
+	d.auth.WithClock(func() time.Time { return now })
+
+	d.ctx = projectWith(int(shortLifetime.Seconds()))
+	request, tokens, _ := d.redeemed(t)
+	issued, err := d.store.(service.NonHumanIdentityDelegationRepository).GetNonHumanIdentityAuthorization(d.ctx, request.ID)
+	require.NoError(t, err)
+	require.NotNil(t, issued)
+	assert.LessOrEqual(t, issued.GrantExpiresAtMs, now.Add(shortLifetime+time.Minute).UnixMilli(),
+		"issued to end with the session's hour, not the day the consent could have lasted")
+
+	d.ctx = projectWith(int(longLifetime.Seconds()))
+	now = now.Add(30 * time.Minute)
+	rotated, err := d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	require.NoError(t, err, "the grant stands inside the hour it was issued for")
+	stored, err := d.store.(service.NonHumanIdentityDelegationRepository).GetNonHumanIdentityAuthorization(d.ctx, request.ID)
+	require.NoError(t, err)
+	assert.Equal(t, issued.GrantExpiresAtMs, stored.GrantExpiresAtMs, "a refresh under the raised lifetime does not move the end")
+
+	now = now.Add(2 * time.Hour)
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, rotated.RefreshToken, "")
+	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant,
+		"the project raised its refresh lifetime to thirty days, and the grant issued under one hour still ended at one hour")
+}
+
 // A human lists their grants a page at a time, newest cursor-first, within
 // the limits the service sets.
 func TestDelegationList(t *testing.T) {

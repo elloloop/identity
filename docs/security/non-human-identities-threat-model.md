@@ -275,6 +275,20 @@ that holds a human credential.
 | N2 | Booting with a removed variable and running without the setting it named | Boot refuses, naming the replacement | `TestRemovedEnvironmentVariables_RefuseBoot` | awaiting |
 | N3 | A relabel of `users.kind` revoking every delegated grant, or dropping the triggers that revoke them | The relabel leaves the triggers firing and the grants live | `TestDelegatedGrantsEndWithTheirHumansAuthority` | awaiting (step D) |
 
+### O. Per-project policy: cooldowns, guess budgets and trackers
+
+Projects share nothing, so the policy a project sets, and the counts that
+enforce it, belong to that project: whoever can make one project send to an
+address or take a guess at one of its codes must not be able to hold back,
+or use up the budget of, another project's. These rows cover the humans' paths
+the policy governs.
+
+| # | Attack | Defence | Tests | Status |
+|---|---|---|---|---|
+| O1 | Using one project to keep another project's mail from an address (a send to the address every few seconds, the shortest wait a project may choose, so that a shared per-address wait never opens) | There is no shared wait: each cooldown is keyed by project, so a project's sends hold back that project's own and nobody else's | `TestPolicy_OneProjectsSendsNeverHoldBackAnothers`, `TestPolicy_EmailCooldownIsEachProjectsOwnAndKeyedByProject` | holds |
+| O2 | Guessing at emailed and texted codes without end, by asking for a new code each time (the per-code cap resets with each code) | A budget of wrong guesses per address per hour in the project, across every code sent to the address there (`lifetimes.code_guess_budget`, default 20, held to the operator's bounds). The first wrong guess opens a fixed window; once spent, further verification for that address in that project is refused until the window ends, even the right code, and the first refusal of a window is audited. The count is keyed by project, because codes are: guesses in one project spend none of another's | `TestCodeGuessBudget_ResendingAnEmailedCodeDoesNotResetIt`, `TestCodeGuessBudget_ResendingAPhoneCodeDoesNotResetIt`, `TestCodeGuessBudget_ResendingARecoveryEmailCodeDoesNotResetIt`, `TestCodeGuessBudget_IsEachProjectsOwn`, `TestCodeGuessBudget_IsHeldToTheOperatorsBounds` | holds |
+| O3 | Filling a cooldown or budget tracker with throwaway keys so a live entry is forgotten and its limit lifts | Each project has a store of its own, so a project filling its store forgets only its own keys; the number of projects held is bounded and the least recently active project's store makes room. Within a store, entries past their own window go first and then the least recently used, in O(log n) with no scan under the lock. A guess handed back (a right guess, or one with no code pending) that empties an address's count deletes the entry, so probing addresses holds no slot | `TestKeyCooldown_OneProjectFillingItsStoreLeavesAnothersKeysInPlace`, `TestGuessBudget_OneProjectFillingItsStoreLeavesAnothersSpentBudgetInPlace`, `TestGuessBudget_TheLeastActiveProjectsStoreMakesRoom`, `TestKeyCooldown_AFullTrackerKeepsItsLiveKeys`, `TestKeyCooldown_AFullTrackerOfLiveKeysDropsTheLeastRecentlyUsed`, `TestBoundedStore_ExpiredGoBeforeLive`, `TestGuessBudget_ARefundThatEmptiesTheCountForgetsTheAddress` | holds inside a project; partial across them (see the residual risk) |
+
 ## Residual risks
 
 - **A stolen key can rotate once.** Its holder can add one key before the
@@ -288,3 +302,32 @@ that holds a human credential.
 - **Sessions survive a change of the session policy.** They keep the limits
   they opened under (ADR-0025 §7). The kill switch ends them when that
   matters.
+- **No shared floor on the mail to one address.** Each project's cooldown is
+  its own, so the mail one address receives is the sum of what every project
+  sends it, at up to one message per project per cooldown (5 seconds at the
+  least). A shared per-address floor would cap that sum, but any shared wait
+  can be kept closed by a caller who has one project send to the address every
+  few seconds, which silently stops every other project's password resets and
+  verifications to it. That is worse than the flood it prevents, so there is
+  none. The amount of mail is bounded by the number of projects (an operator
+  creates them, or lets owners with `console.self_service_projects`), the
+  request rate limits per client, and each project's own cooldown.
+- **The guess budget can be spent by someone else, in one project.** The budget
+  is per address in a project, so a caller who guesses wrong at an address's
+  codes there ends that address's code sign-in in that project for the rest of
+  the hour. It reaches no other project. This is the same trade the per-code
+  cap makes (a wrong guess can burn a code) at a wider scale, and it is
+  accepted because the alternative is unbounded guessing. Password and passkey
+  sign-in are not affected.
+- **Tracker capacity is bounded per project, and in projects.** Each project's
+  cooldown and guess keys live in a store of 10,000 keys, and the server holds
+  at most 200 projects' stores. A project that makes the server track more live
+  keys than its share within their windows frees its own oldest keys early, and
+  no one else's. Someone who owns, or can make active, more than 200 projects
+  can push out the store of the least recently active project and with it that
+  project's spent budgets; that needs the projects, and activity in each, and
+  is the limit of what a fixed amount of memory can promise. Probing an address
+  that has no pending code takes a slot only for the moment of the probe.
+- **The trackers are per replica.** The cooldowns and the guess budget live in
+  memory in each replica, so N replicas allow up to N times a limit. A shared
+  store is the way past that; it is not built.

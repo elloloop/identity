@@ -71,7 +71,7 @@ func (s *AuthService) BeginTotpSetup(ctx context.Context, userID string, signIn 
 	if email == "" {
 		email = userID
 	}
-	qrURI := totp.GenerateQRURI(secret, email, s.cfg.TOTPIssuer)
+	qrURI := totp.GenerateQRURI(secret, email, resolveBranding(ctx, s.cfg, ProductFromContext(ctx)).totpIssuer)
 
 	recoveryCodes := totp.GenerateRecoveryCodes(10)
 	if err := s.storeRecoveryCodes(ctx, userID, recoveryCodes); err != nil {
@@ -147,6 +147,10 @@ func (s *AuthService) VerifyTotpSetup(ctx context.Context, userID string, signIn
 // recovery email left opens that sign-in's session, and only now starts its
 // hold (startRecoveryEmailSession).
 func (s *AuthService) VerifyTotp(ctx context.Context, challengeID, code, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if challengeID == "" {
 		return nil, fmt.Errorf("%w: login_challenge_id is required", ErrInvalidArgument)
 	}
@@ -214,7 +218,7 @@ func (s *AuthService) VerifyTotp(ctx context.Context, challengeID, code, ipAddr,
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

@@ -81,6 +81,15 @@
     "anchor": "age-gating-coppa"
   },
   {
+    "name": "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's age rules for their project in the console (age_gate.source and jurisdictions.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
+  },
+  {
     "name": "GATEWAY_AGEGATE_REQUIRE_DOB",
     "type": "boolean",
     "default": "false",
@@ -396,6 +405,24 @@
     "anchor": "authentication"
   },
   {
+    "name": "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_CODE_GUESS_BUDGET",
+    "type": "integer",
+    "default": "20",
+    "required": false,
+    "description": "is the most wrong guesses at emailed or texted codes one address takes in an hour in a project, across every code sent to it there, before the address is refused until the hour ends.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_CONNECT_PORT",
     "type": "integer",
     "default": "80",
@@ -437,6 +464,15 @@
     "default": "false",
     "required": false,
     "description": "sets the Secure attribute on auth cookies; enable in prod (HTTPS-only).",
+    "category": "HTTP, CORS \u0026 cookies",
+    "anchor": "http-cors-and-cookies"
+  },
+  {
+    "name": "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's allowed origins for their project in the console (cors.source \"host_default\").",
     "category": "HTTP, CORS \u0026 cookies",
     "anchor": "http-cors-and-cookies"
   },
@@ -738,6 +774,15 @@
     "anchor": "other"
   },
   {
+    "name": "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's guardian step-up rule for their project in the console (guardian.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
+  },
+  {
     "name": "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",
     "type": "boolean",
     "default": "false",
@@ -795,8 +840,17 @@
     "name": "GATEWAY_IDV_PROVIDER",
     "type": "string",
     "default": "",
+    "required": true,
+    "description": "selects the host's IDV backend — \"azure\", \"stub\", or \"\" (none).",
+    "category": "Identity verification",
+    "anchor": "identity-verification"
+  },
+  {
+    "name": "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
     "required": false,
-    "description": "selects the IDV backend — \"azure\", \"stub\", or \"\" (disabled; the IDV RPCs return CodeUnimplemented).",
+    "description": "lets a project's owners and admins, where they may edit its idv settings, choose the host's provider for their project (idv.source \"host_default\"), whose calls the host pays for.",
     "category": "Identity verification",
     "anchor": "identity-verification"
   },
@@ -1485,6 +1539,15 @@
     "anchor": "passkeys-webauthn"
   },
   {
+    "name": "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's relying party for their project in the console (passkey.source \"host_default\").",
+    "category": "Passkeys / WebAuthn",
+    "anchor": "passkeys-webauthn"
+  },
+  {
     "name": "GATEWAY_PASSKEY_RELYING_PARTIES",
     "type": "string",
     "default": "",
@@ -1498,7 +1561,7 @@
     "type": "string",
     "default": "localhost",
     "required": false,
-    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com).",
+    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com), written as a lower-case DNS name: boot refuses any other spelling, since a project's own relying party is compared against it.",
     "category": "Passkeys / WebAuthn",
     "anchor": "passkeys-webauthn"
   },
@@ -1555,6 +1618,15 @@
     "description": "gates auto-create on a passwordless verify for an unknown email: when false the unknown email gets the same anti-enumeration decoy as a known one, so the endpoint never reveals which addresses exist.",
     "category": "Passwordless email login",
     "anchor": "passwordless-email-login"
+  },
+  {
+    "name": "GATEWAY_PASSWORD_MIN_LENGTH",
+    "type": "integer",
+    "default": "8",
+    "required": false,
+    "description": "is the shortest password a project on the host's defaults accepts, where zero selects the default of 8 (the least the service ever allows); it must lie within what lets a project choose.",
+    "category": "Password \u0026 lockout",
+    "anchor": "password-and-lockout"
   },
   {
     "name": "GATEWAY_PASSWORD_RESET_ENABLED",
@@ -1645,6 +1717,24 @@
     "description": "is the connection-pool size.",
     "category": "Datastore",
     "anchor": "datastore"
+  },
+  {
+    "name": "GATEWAY_PROJECT_POLICY_BOUNDS",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "limits what a project may choose for its own policy values: a JSON object of {\"\u003csetting path\u003e\": {\"min\": n, \"max\": n}}, each side optional, such as {\"login.password_min_length\": {\"min\": 12}, \"sessions.refresh_token_seconds\": {\"max\": 2592000}}.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners choose for themselves to use the server's values for the policy settings they leave unset (the sign-up switches, session lengths, lockout, code and link lifetimes and cooldowns).",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES",
@@ -2479,7 +2569,7 @@
     "type": "string",
     "default": "Identity",
     "required": false,
-    "description": "is the issuer name shown in users' authenticator apps.",
+    "description": "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
     "category": "TOTP / 2FA",
     "anchor": "totp-2fa"
   },

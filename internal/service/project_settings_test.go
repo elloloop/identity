@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -398,10 +399,14 @@ func TestMemberEditableSettings_NameRealConfigFields(t *testing.T) {
 // The sections that carry secrets, or bind the project to an identity the
 // operator vouches for, stay out of members' reach by default.
 func TestMemberEditableSettings_LeavesOperatorSectionsOut(t *testing.T) {
-	for _, section := range []string{"oauth", "branding", "email_delivery", "phone", "passkey", "assurance", "products", "console"} {
+	for _, section := range []string{"oauth", "email_delivery", "phone", "passkey", "assurance", "products", "console"} {
 		if _, ok := memberEditable(defaultOwnerEditableSettings, section); ok {
 			t.Errorf("section %q is member-editable; it is the operator's", section)
 		}
+	}
+	branding, ok := memberEditable(defaultOwnerEditableSettings, "branding")
+	if !ok || branding == nil || slices.Contains(branding, "email_link_base_url") {
+		t.Errorf("branding fields = %v (editable=%v): where the project's emailed tokens go is the operator's", branding, ok)
 	}
 	fields, ok := memberEditable(defaultOwnerEditableSettings, "accounts")
 	if !ok || fields == nil || strings.Contains(strings.Join(fields, ","), "domain") {
