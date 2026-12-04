@@ -2249,7 +2249,7 @@ func newHarnessWith(
 	if err != nil {
 		t.Fatalf("return allowlist: %v", err)
 	}
-	authSvc = authSvc.WithReturnAllowlist(returnAllow)
+	authSvc = authSvc.WithHostReturnAllowlist(returnAllow)
 	groupSvc := service.NewGroupService(db, cfg.DefaultTenantID, auditLog, zap.NewNop())
 	helpSvc := service.NewHelpService(db, cfg.DefaultTenantID, auditLog, zap.NewNop())
 	profSvc := service.NewProfileService(repo, db, cfg.DefaultTenantID, auditLog, zap.NewNop())

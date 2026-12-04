@@ -74,8 +74,13 @@ if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && { runs e2e || [[ "$part" == e
   profiles+=("$e2e_profile")
 fi
 
+# The real-Postgres suite is the files tagged both integration and realpostgres
+# (tests/integration/*_realpostgres_test.go) plus the realpostgres-only ones. A
+# run with -tags=realpostgres alone compiles none of the first group, which is
+# most of the suite, so both tags are named. The budget is the nightly's
+# order, not the short one of the suites that are quicker.
 if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && runs realpostgres; then
-  go test -count=1 -tags=realpostgres -race -timeout=300s \
+  go test -count=1 -tags="integration realpostgres" -race -timeout=900s \
     -coverprofile=cover.realpostgres.out \
     -coverpkg="$tagged_coverpkg" \
     ./tests/integration/...

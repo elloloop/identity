@@ -43,12 +43,12 @@ func buildOIDCProvider(deps Deps, auth *service.AuthService, groups *service.Gro
 
 // mountOIDCProvider serves the protocol and the hosted sign-in page. With no
 // provider it mounts nothing, so every route answers not found.
-func mountOIDCProvider(mux *http.ServeMux, cfg *config.Config, provider *service.OIDCProviderService, options ui.OptionsSource, returnAllow service.ReturnAllowlist) {
+func mountOIDCProvider(mux *http.ServeMux, cfg *config.Config, provider *service.OIDCProviderService, options ui.OptionsSource) {
 	if provider == nil {
 		return
 	}
 	(&oidcProviderProtocol{service: provider}).register(mux)
-	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(cfg, options, returnAllow))
+	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(cfg, options))
 	mux.Handle(service.OIDCSignedOutPagePath, ui.OIDCSignedOutHandler())
 }
 

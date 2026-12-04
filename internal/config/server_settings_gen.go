@@ -964,7 +964,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
 		Value:       func(c *Config) any { return c.OAuthAllowedReturnURLs },
 		Type:        SettingTypeString,
-		Description: "is the comma-separated allowlist of app URLs (exact origins, path prefixes, or one-label wildcard origins such as https://*.previews.example.app) the hosted OAuth flow may redirect back to (the `return_to` param of GET /oauth/start/{provider}).",
+		Description: "is the host's default return-URL allowlist: the app URLs (exact origins, path prefixes, or one-label wildcard origins such as https://*.previews.example.app) the hosted OAuth flow, magic links and emailed links may send a browser back to (the return_to of GET /oauth/start/{provider} and of the link requests).",
 		Category:    "OAuth",
 	},
 	{
@@ -1155,6 +1155,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Default:     "select_account",
 		Description: "is the host's default OAuth `prompt` parameter, forwarded to providers that support it (Google, Microsoft) on the hosted authorization request made through the server's own clients: those of the default project and of projects whose source is host_default.",
+		Category:    "OAuth",
+	},
+	{
+		Name:        "GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.OAuthReturnURLsOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins choose the host's return URLs above for their project in the console (return_urls.source \"host_default\").",
 		Category:    "OAuth",
 	},
 	{
@@ -1988,7 +1996,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TemplateMessageOwnersMayChooseHostDefault },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Required:    true,
 		Description: "lets a project's owners and admins choose the host default sender for their project in the console (phone.whatsapp.source \"host_default\").",
 		Category:    "Phone / SMS verification",
 	},
@@ -2374,6 +2381,7 @@ const (
 	EnvOauthOidcProviderKey                              = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
 	EnvOauthOidcScopes                                   = "GATEWAY_OAUTH_OIDC_SCOPES"
 	EnvOauthPrompt                                       = "GATEWAY_OAUTH_PROMPT"
+	EnvOauthReturnUrlsOwnersMayChooseHostDefault         = "GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvOidcProviderEnabled                               = "GATEWAY_OIDC_PROVIDER_ENABLED"
 	EnvOidcProviderPerIp                                 = "GATEWAY_OIDC_PROVIDER_PER_IP"
 	EnvOidcProviderTokenPerIp                            = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP"

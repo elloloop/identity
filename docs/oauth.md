@@ -67,7 +67,26 @@ provider. The key may not be `google`, `microsoft`, `github`, or `apple`.
 ### Configuration
 
 The hosted flow is **off by default**. Enable it by allowlisting the app
-URLs identity may redirect users back to:
+URLs identity may redirect users back to. Each project has its own list,
+`return_urls` in its config, and another project's URLs are never accepted
+in its flows:
+
+```json
+{"return_urls": {"source": "project", "allowed": ["https://app.example.com/", "https://admin.example.com/auth"]}}
+```
+
+`source` is `project` (the `allowed` list), `host_default` (the server's
+list below) or `none`, the default: no return URL, so the hosted flow and
+links that return to an app are refused for the project. An `allowed` entry
+follows the rules below and is refused when it is written if it could admit
+nothing, or uses `http` for anything but a loopback host.
+
+The server's list is the host's default. The host's own projects (the
+default, developer and staff projects) use it while their `source` is unset,
+and every other project only when its `source` is
+`host_default`; only the operator assigns that, unless
+`GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` lets owners
+choose it:
 
 ```
 GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/,https://admin.example.com/auth
@@ -90,8 +109,11 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/,https://admin.example
 - A malformed entry without `*` (not an absolute http(s) URL, or with a query
   or fragment) admits nothing and is logged at startup as
   `oauth_allowed_return_url_ignored`.
-- **Empty disables the hosted flow** — `GET /oauth/start/*` and
-  `GET/POST /oauth/callback/*` return `404`, and only the headless RPCs work.
+- **The routes are served only where a list can exist**: when the server's
+  list is set or the server has a control plane. Otherwise
+  `GET /oauth/start/*` and `GET/POST /oauth/callback/*` return `404`, and
+  only the headless RPCs work. A request whose project has no list is
+  refused with `400`.
 
 The active allowlist, patterns included, is logged at startup
 (`oauth_hosted_flow_enabled` / `oauth_hosted_flow_disabled`).
@@ -481,6 +503,12 @@ A sign-in that starts on one host this server serves and returns to the code
 page on another is not refused at `/oauth/start`. The page there still shows
 a code only if its own host's entry names it, the code is bound and the state
 is hex.
+
+The page is also its project's own: it reads the list of the project the
+host's verified auth domain resolves to, or the default project's where no
+project's domain does. A request whose project a `project_key` in the address
+chose is answered 404, so no project can turn the page on for a host it does
+not serve, the central hub's included.
 
 **What the page shows.** Where it is enabled, the page shows only a code
 minted for a sign-in that sent a `code_challenge`. A code it shows is useless

@@ -115,7 +115,7 @@ func TestEmailLinkPageURL(t *testing.T) {
 
 func newEmailLinkCheckService(t *testing.T, allowlist string) *AuthService {
 	t.Helper()
-	return &AuthService{logger: zap.NewNop(), returnAllow: mustReturnAllowlist(t, allowlist)}
+	return &AuthService{logger: zap.NewNop(), cfg: &config.Config{DefaultProjectID: config.DefaultProjectIDFallback}, hostReturnAllow: mustReturnAllowlist(t, allowlist)}
 }
 
 func TestCheckEmailLinkParams_Accepts(t *testing.T) {
@@ -168,7 +168,7 @@ func TestCheckEmailLinkParams_Accepts(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := s.checkEmailLinkParams(tc.in)
+			got, err := s.checkEmailLinkParams(context.Background(), tc.in)
 			if err != nil {
 				t.Fatalf("checkEmailLinkParams(%+v): %v", tc.in, err)
 			}
@@ -206,7 +206,7 @@ func TestCheckEmailLinkParams_Refuses(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := s.checkEmailLinkParams(tc.in); !errors.Is(err, ErrInvalidArgument) {
+			if _, err := s.checkEmailLinkParams(context.Background(), tc.in); !errors.Is(err, ErrInvalidArgument) {
 				t.Fatalf("checkEmailLinkParams(%+v) err = %v, want ErrInvalidArgument", tc.in, err)
 			}
 		})
@@ -220,10 +220,10 @@ func TestCheckEmailLinkParams_EmptyAllowlistRefusesEveryReturnTo(t *testing.T) {
 	t.Parallel()
 
 	s := newEmailLinkCheckService(t, "")
-	if _, err := s.checkEmailLinkParams(EmailLinkParams{ReturnTo: "https://acme.example/"}); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := s.checkEmailLinkParams(context.Background(), EmailLinkParams{ReturnTo: "https://acme.example/"}); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("return_to with an empty allowlist: err = %v, want ErrInvalidArgument", err)
 	}
-	if got, err := s.checkEmailLinkParams(EmailLinkParams{Product: "acme"}); err != nil || got.product != "acme" {
+	if got, err := s.checkEmailLinkParams(context.Background(), EmailLinkParams{Product: "acme"}); err != nil || got.product != "acme" {
 		t.Fatalf("product alone with an empty allowlist = %+v, %v", got, err)
 	}
 }

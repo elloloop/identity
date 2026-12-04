@@ -36,6 +36,7 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 		scope = *existing
 	}
 	scope.ProjectID = projectID
+	scope.ReturnURLs = project.ReturnURLs
 	scope.Guardian = project.Guardian
 	scope.AgeGate = project.AgeGate
 	scope.EmailDelivery = project.EmailDelivery

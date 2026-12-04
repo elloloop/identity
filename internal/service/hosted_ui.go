@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"strings"
+
+	"go.uber.org/zap"
 )
 
 // HostedUIProvider is one OAuth provider the hosted auth UI may offer.
@@ -52,6 +54,10 @@ type HostedUIOptions struct {
 	// config, then the default registry for the default project or under
 	// hub sharing). Empty when the project disallows the oauth method.
 	OAuthProviders []HostedUIProvider
+	// ReturnAllowlist is the project's return-URL allowlist
+	// (AuthService.ReturnAllowlist): a page offers hosted social sign-in only
+	// where hosted OAuth may return to it.
+	ReturnAllowlist ReturnAllowlist
 }
 
 // HostedUIOptions resolves what the hosted auth UI served on pageOrigin may
@@ -75,6 +81,13 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 
 	opts := HostedUIOptions{
 		PasswordLoginEnabled: s.cfg.AuthAllowLocal && methodAllowed(LoginMethodPassword),
+	}
+	// A project whose return URLs cannot be read offers no return: the page
+	// shows no hosted provider button rather than one that would be refused.
+	if allow, err := s.ReturnAllowlist(ctx); err == nil {
+		opts.ReturnAllowlist = allow
+	} else {
+		s.logger.Warn("hosted_ui_return_urls_unavailable", zap.Error(err))
 	}
 	signupOn := opts.PasswordLoginEnabled && s.cfg.PasswordSignupEnabled
 	accounts := accountsFor(scope)

@@ -14,8 +14,9 @@ import (
 )
 
 // Before ADR-0027 every project that listed a delivery channel used the
-// host's sender for it, and every project was held to the host's identity
-// verification requirement. Projects now start with no source, so an upgrade
+// host's sender for it, every project was held to the host's identity
+// verification requirement, and every project's sign-ins returned to the
+// host's return URLs. Projects now start with no source, so an upgrade
 // that did nothing would stop what projects already rely on. The adoption of
 // each source setting runs once, at the first boot of a server that has the
 // setting (its AdoptionStep), and gives each such project the host default it
@@ -80,6 +81,10 @@ type HostDefaults struct {
 	// sharing on (GATEWAY_OAUTH_HUB_SHARING). Empty when it did not, which is
 	// the default: then no project was using the host's providers.
 	OAuthHubProviders []string
+	// ReturnURLs: the host has a return-URL allowlist
+	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which every project's sign-ins
+	// returned to before the list became each project's own.
+	ReturnURLs bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

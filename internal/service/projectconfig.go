@@ -38,6 +38,10 @@ type ProjectConfig struct {
 	// CORS holds the project's browser cross-origin policy.
 	CORS ProjectCORSConfig `json:"cors"`
 
+	// ReturnURLs holds the app URLs the project's browser flows may return
+	// to. See ProjectReturnURLsConfig.
+	ReturnURLs ProjectReturnURLsConfig `json:"return_urls"`
+
 	// Branding holds the project's transactional-email branding. Every field
 	// is optional; an unset field falls back to the global default
 	// (GATEWAY_EMAIL_BRAND_*, and GATEWAY_EMAIL_LINK_BASE_URL for the link
@@ -460,6 +464,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.IDV.validate(); err != nil {
+		return err
+	}
+	if err := c.ReturnURLs.validate(); err != nil {
 		return err
 	}
 	if err := c.OAuth.validate(); err != nil {

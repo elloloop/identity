@@ -111,6 +111,17 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.IDVProvider },
 		AdoptionStep:   "host_default_sources.idv_provider",
 	},
+	{
+		Path:                       "return_urls.source",
+		Source:                     func(c ProjectConfig) string { return c.ReturnURLs.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.OAuthReturnURLsOwnersMayChooseHostDefault },
+		Setting:                    config.EnvOauthReturnUrlsOwnersMayChooseHostDefault,
+		// Every project's sign-ins returned to the host's list before the
+		// list became the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.ReturnURLs },
+		AdoptionStep:   "host_default_sources.return_urls",
+	},
 }, oauthSourceSettings()...)
 
 // oauthSourceSettings are the OAuth providers' source settings: one per

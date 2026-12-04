@@ -510,3 +510,22 @@ func TestScanRequired_SkipsGeneratedServerSettings(t *testing.T) {
 		t.Fatalf("required = %v, want only GATEWAY_FROM_SOURCE", required)
 	}
 }
+
+// The settings catalog's descriptions name the server variables a project's
+// source can fall back to beside words such as "requires". None of those
+// variables is required to boot, so none may be marked required.
+func TestScanRequired_HostDefaultVariablesAreOptional(t *testing.T) {
+	required, err := scanRequired(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
+		"GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		"GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+	} {
+		if required[name] {
+			t.Errorf("%s is marked required", name)
+		}
+	}
+}

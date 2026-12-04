@@ -733,11 +733,11 @@ func loadAllowedOrigins(cfg *config.Config, logger *zap.Logger) (origin.Allowlis
 	return allowed, nil
 }
 
-// loadReturnAllowlist parses GATEWAY_OAUTH_ALLOWED_RETURN_URLS. Browser-facing
-// hosted OAuth routes are registered only when it has a usable entry; the
-// headless BeginOAuthLogin / OAuthLogin RPCs work regardless. A malformed
-// wildcard entry fails startup, as a malformed CORS origin does; any other
-// unusable entry is logged and ignored.
+// loadReturnAllowlist parses GATEWAY_OAUTH_ALLOWED_RETURN_URLS, the host's
+// default return-URL allowlist: the default project's, and that of every
+// project whose return_urls.source is host_default. A malformed wildcard
+// entry fails startup, as a malformed CORS origin does; any other unusable
+// entry is logged and ignored.
 func loadReturnAllowlist(cfg *config.Config, logger *zap.Logger) (service.ReturnAllowlist, error) {
 	allow, err := service.ParseReturnAllowlist(cfg.OAuthAllowedReturnURLs)
 	if err != nil {
@@ -751,17 +751,28 @@ func loadReturnAllowlist(cfg *config.Config, logger *zap.Logger) (service.Return
 	return allow, nil
 }
 
+// hostedOAuthServed reports whether the browser-facing hosted OAuth routes
+// (GET /oauth/start, /oauth/callback and /auth/code) are mounted: when the
+// host's list has a usable entry, or when a control plane lets a project
+// keep a list of its own. A request whose project allows no return URL is
+// refused on the mounted routes; the headless BeginOAuthLogin / OAuthLogin
+// RPCs work regardless.
+func hostedOAuthServed(hostAllow service.ReturnAllowlist, projects service.ProjectResolver) bool {
+	return hostAllow.Enabled() || projects != nil
+}
+
 // logHostedOAuthFlow records at boot whether the hosted OAuth routes are
 // served and, when they are not, why.
-func logHostedOAuthFlow(logger *zap.Logger, allow service.ReturnAllowlist) {
-	if allow.Enabled() {
+func logHostedOAuthFlow(logger *zap.Logger, hostAllow service.ReturnAllowlist, served bool) {
+	if served {
 		logger.Info("oauth_hosted_flow_enabled",
-			zap.Strings("allowed_return_urls", allow.Entries()),
-			zap.Strings("allowed_return_url_patterns", allow.Patterns()))
+			zap.Strings("host_allowed_return_urls", hostAllow.Entries()),
+			zap.Strings("host_allowed_return_url_patterns", hostAllow.Patterns()),
+			zap.String("detail", "each project returns only to its own return_urls; the host's list applies to the host's own projects (default, developer, staff) while their return_urls.source is unset and to projects whose return_urls.source is host_default"))
 		return
 	}
 	hint := "set GATEWAY_OAUTH_ALLOWED_RETURN_URLS to enable GET /oauth/start, /oauth/callback and /auth/code"
-	if len(allow.Ignored()) > 0 {
+	if len(hostAllow.Ignored()) > 0 {
 		hint = "every GATEWAY_OAUTH_ALLOWED_RETURN_URLS entry was ignored (see oauth_allowed_return_url_ignored); fix them to enable GET /oauth/start, /oauth/callback and /auth/code"
 	}
 	logger.Info("oauth_hosted_flow_disabled", zap.String("hint", hint))
@@ -941,7 +952,7 @@ func New(deps Deps) (*Built, error) {
 		WithNativeOAuth(nativeVerifier).
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
-		WithReturnAllowlist(returnAllow).
+		WithHostReturnAllowlist(returnAllow).
 		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
 	// Dispatch credential emails asynchronously in the served deployment so SMTP
 	// latency cannot time the gated send/no-send decision. Tests that read the
@@ -1013,7 +1024,7 @@ func New(deps Deps) (*Built, error) {
 	if membershipSvc != nil {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
 	}
-	if err := adoptHostDefaults(deps, senders, oauthRegistry.Providers(), auditLog, logger); err != nil {
+	if err := adoptHostDefaults(deps, senders, oauthRegistry.Providers(), returnAllow, auditLog, logger); err != nil {
 		return nil, err
 	}
 	warnHostIDVRequirement(deps.Config, logger)
@@ -1052,17 +1063,20 @@ func New(deps Deps) (*Built, error) {
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
 
 	mux := http.NewServeMux()
-	if err := mountIdentityService(mux, deps, authSvc, handler, returnAllow); err != nil {
+	if err := mountIdentityService(mux, deps, authSvc, handler); err != nil {
 		return nil, err
 	}
 
 	// Default auth UI (login/signup). Rendered per request so it offers
 	// exactly the sign-in options the resolved project enables server-side.
-	mux.Handle("/auth/", ui.Handler(deps.Config, authSvc, returnAllow.Enabled()))
+	mux.Handle("/auth/", ui.Handler(deps.Config, authSvc))
 	mountProjectConsole(mux, deps.Config, consoleSvc, authSvc)
-	mountOIDCProvider(mux, deps.Config, oidcProvider, authSvc, returnAllow)
-	logHostedOAuthFlow(logger, returnAllow)
-	(&hostedOAuthHandler{auth: authSvc, allowlist: returnAllow, logger: logger}).register(mux)
+	mountOIDCProvider(mux, deps.Config, oidcProvider, authSvc)
+	hostedServed := hostedOAuthServed(returnAllow, deps.ProjectResolver)
+	logHostedOAuthFlow(logger, returnAllow, hostedServed)
+	if hostedServed {
+		(&hostedOAuthHandler{auth: authSvc, logger: logger}).register(mux)
+	}
 
 	warnMergeWithoutWebhooks(deps.Config, logger)
 	// Inbound SCIM 2.0 provisioning (#260); see mountSCIM.
