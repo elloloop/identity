@@ -38,7 +38,7 @@ func serveIndex(t *testing.T, h http.Handler, mutate func(*http.Request)) *httpt
 // only reachable path — the fs.Sub error branch cannot trigger because the
 // static tree is embedded at build time.
 func TestHandler_ServesEmbeddedIndex(t *testing.T) {
-	rec := serveIndex(t, Handler(&config.Config{}, allEnabled(), false), nil)
+	rec := serveIndex(t, Handler(&config.Config{}, allEnabled()), nil)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /auth/: status = %d, want 200", rec.Code)
@@ -51,7 +51,7 @@ func TestHandler_ServesEmbeddedIndex(t *testing.T) {
 // The dynamic page carries per-project options that can change at runtime,
 // so it must never be cached.
 func TestHandler_IndexIsUncacheable(t *testing.T) {
-	rec := serveIndex(t, Handler(&config.Config{}, allEnabled(), false), nil)
+	rec := serveIndex(t, Handler(&config.Config{}, allEnabled()), nil)
 
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)
@@ -63,10 +63,9 @@ func TestHandler_IndexIsUncacheable(t *testing.T) {
 // enables (hide signup, hide the password form, list providers).
 func TestHandler_InjectsServerConfig(t *testing.T) {
 	cases := []struct {
-		name   string
-		opts   service.HostedUIOptions
-		hosted bool
-		want   []string
+		name string
+		opts service.HostedUIOptions
+		want []string
 	}{
 		{
 			name: "password only",
@@ -93,8 +92,7 @@ func TestHandler_InjectsServerConfig(t *testing.T) {
 			opts: service.HostedUIOptions{OAuthProviders: []service.HostedUIProvider{
 				{Key: "github"},
 				{Key: "google", StartOrigin: "https://auth.hub.test", NeedsProjectKey: true},
-			}},
-			hosted: true,
+			}, ReturnAllowlist: mustAllowlist(t, "https://app.example.test")},
 			want: []string{
 				`"passwordLoginEnabled":false`,
 				`{"key":"github","startOrigin":"","needsProjectKey":false}`,
@@ -105,7 +103,7 @@ func TestHandler_InjectsServerConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := Handler(&config.Config{}, stubOptions{opts: tc.opts}, tc.hosted)
+			h := Handler(&config.Config{}, stubOptions{opts: tc.opts})
 			body := serveIndex(t, h, nil).Body.String()
 			for _, want := range tc.want {
 				if !strings.Contains(body, want) {
@@ -128,7 +126,7 @@ func (scopeOptions) HostedUIOptions(ctx context.Context, _ string) service.Hoste
 }
 
 func TestHandler_RendersPerRequestProjectOptions(t *testing.T) {
-	h := Handler(&config.Config{}, scopeOptions{}, true)
+	h := Handler(&config.Config{}, scopeOptions{})
 
 	withScope := serveIndex(t, h, func(r *http.Request) {
 		ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: "proj-google"})
@@ -162,7 +160,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 			AssuranceTurnstileSiteKey:      "0xSITEKEY",
 			AssuranceEnforcePasswordLogin:  true,
 			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled(), false)
+		}, allEnabled())
 		body := serveIndex(t, h, nil).Body.String()
 
 		for _, want := range []string{
@@ -184,7 +182,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 			AssuranceTurnstileSiteKey:      "0xSITEKEY",
 			AssuranceEnforcePasswordLogin:  false,
 			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled(), false)
+		}, allEnabled())
 		body := serveIndex(t, h, nil).Body.String()
 
 		for _, want := range []string{`"captchaEnforceLogin":false`, `"captchaEnforceSignup":true`} {
@@ -201,7 +199,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 			AssuranceTurnstileSiteKey:      "0xSITEKEY",
 			AssuranceEnforcePasswordLogin:  true,
 			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled(), false)
+		}, allEnabled())
 		body := serveIndex(t, h, nil).Body.String()
 
 		if strings.Contains(body, "0xSITEKEY") {
@@ -226,7 +224,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 			AssuranceTurnstileSiteKey:      "0xSITEKEY",
 			AssuranceEnforcePasswordLogin:  true,
 			AssuranceEnforcePasswordSignup: true,
-		}, allEnabled(), false)
+		}, allEnabled())
 		body := serveIndex(t, h, nil).Body.String()
 
 		for _, want := range []string{
@@ -258,8 +256,8 @@ func TestHandlers_PassThePageOrigin(t *testing.T) {
 	var origins []string
 	rec := originRecorder{origins: &origins}
 	pages := map[string]http.Handler{
-		"/auth/":                           Handler(&config.Config{}, rec, true),
-		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(&config.Config{}, rec, service.ReturnAllowlist{}),
+		"/auth/":                           Handler(&config.Config{}, rec),
+		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(&config.Config{}, rec),
 	}
 	for path, h := range pages {
 		origins = origins[:0]

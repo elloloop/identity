@@ -44,6 +44,12 @@ type ProjectScope struct {
 	// (it fails closed), in which case only the global floor applies.
 	CORSAllowedOrigins origin.Allowlist
 
+	// ReturnURLs is the project's return_urls section, parsed from its
+	// config_json. AuthService.ReturnAllowlist turns it into the allowlist
+	// the request's browser flows check. Zero for a project that configures
+	// none, which allows no return URL unless it is the default project.
+	ReturnURLs ProjectReturnURLs
+
 	// Branding is the project's transactional-email branding, parsed from
 	// its config_json. Empty fields fall back to the global defaults
 	// (resolveBranding) so a zero-config project's mail is byte-compatible
@@ -212,6 +218,7 @@ type ResolvedProject struct {
 	StorageScopeID     string
 	PrimaryAuthDomain  string
 	CORSAllowedOrigins origin.Allowlist
+	ReturnURLs         ProjectReturnURLs
 	Branding           ProjectBrandingConfig
 	Passkey            ProjectPasskeyConfig
 	LoginDefaults      ProjectLoginConfig
@@ -241,6 +248,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		StorageScopeID:     rp.StorageScopeID,
 		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
 		CORSAllowedOrigins: rp.CORSAllowedOrigins,
+		ReturnURLs:         rp.ReturnURLs,
 		Branding:           rp.Branding,
 		Passkey:            rp.Passkey,
 		LoginDefaults:      rp.LoginDefaults,
