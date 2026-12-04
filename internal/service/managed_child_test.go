@@ -398,11 +398,11 @@ func TestCreateManagedChildAccount_AccessModes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ParseProjectConfig: %v", err)
 			}
-			ctx := WithProjectScope(context.Background(), &ProjectScope{
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 				EmailDelivery: testHostMail,
 				ProjectID:     "project-a",
 				Access:        cfg.Access,
-			})
+			}))
 			res, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, f.req(), "", "")
 			if err != nil {
 				t.Fatalf("CreateManagedChildAccount under mode %q: %v", mode, err)
@@ -570,7 +570,7 @@ func TestPasskeyEnrolmentTicket_RoundTrip(t *testing.T) {
 
 	// Project mismatch: a ticket minted under one project never verifies
 	// under another.
-	otherProjectCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-b"})
+	otherProjectCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-b"}))
 	if _, err := f.svc.VerifyPasskeyEnrolmentTicket(otherProjectCtx, res.EnrolmentTicket); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("cross-project ticket: err = %v, want ErrUnauthenticated", err)
 	}

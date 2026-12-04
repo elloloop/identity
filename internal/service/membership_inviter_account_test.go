@@ -64,16 +64,16 @@ func TestAcceptTenantInvitation_RefusedAfterTheInviterIsDeactivated(t *testing.T
 // adminRolesAllowedBy and adminRolesNotAllowedBy are a request's project with
 // and without non_human_identities.allow_admin_roles.
 func adminRolesAllowedBy(ctx context.Context) context.Context {
-	return WithProjectScope(ctx, &ProjectScope{
+	return WithProjectScope(ctx, hostPolicyScope(&ProjectScope{
 		EmailDelivery:      testHostMail,
 		ProjectID:          mTestProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-	})
+	}))
 }
 
 func adminRolesNotAllowedBy(ctx context.Context) context.Context {
-	return WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}})
+	return WithProjectScope(ctx, hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}))
 }
 
 // A tenant invitation is held to the inviter's account as the sign-up path

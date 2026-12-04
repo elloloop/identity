@@ -387,15 +387,19 @@ const sourceTail = " A project never uses the server's value unless this says ho
 // #nosec G101 -- config section names ("passkey" among them) and prose about
 // them, not credentials.
 var projectSectionDescriptions = map[string]string{
-	"guardian":             "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
-	"age_gate":             "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
-	"email_delivery":       "Whether the project sends email at all.",
-	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
-	"cors":                 "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
-	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
-	"branding":             "How the project's emails are branded and where their links lead.",
-	"passkey":              "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
-	"login":                "The sign-in methods open to users no tenant's login policy governs.",
+	"guardian":       "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
+	"age_gate":       "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
+	"email_delivery": "Whether the project sends email at all.",
+	"idv":            "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
+	"cors":           "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
+	"return_urls":    "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
+	"branding":       "How the project's emails are branded and where their links lead.",
+	"passkey":        "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
+	"login":          "The sign-in methods open to users no tenant's login policy governs, who may sign up, the password rule and when an account is locked.",
+	"sessions":       "How long the project's access and refresh tokens last.",
+	"lifetimes":      "How long the links and codes the project sends last, and how many wrong guesses a code takes.",
+	"cooldowns":      "How long the project waits between messages to one address.",
+
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
 	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
@@ -490,6 +494,18 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. An owner of one of those projects who may edit idv can therefore lift the server's requirement for it by storing none or project here. No other project is held to the server's requirement unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
+		},
+		"idv.source": {
+			description:   "Whose provider verifies the project's people. project: the project's own (idv.provider, its endpoint and key, all required). host_default: the server's GATEWAY_IDV_PROVIDER, which the server pays for; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvProviderOwnersMayChooseHostDefault + ". none: identity verification is refused, and idv.required cannot be set. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project uses the server's provider unless this says host_default. Changing it expires the verifications pending at the provider left.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"idv.provider": {
+			description:   "The project's own provider, read with idv.source project, which needs it. azure: Azure AI Face liveness, with idv.azure.endpoint and the key " + ProjectSecretIDVAzureKey + ".",
+			allowedValues: idvProjectProviders,
+		},
+		"idv.azure.endpoint": {
+			description: "The endpoint of the project's own Azure AI Face resource: the https origin of an Azure AI services resource, such as https://NAME" + idvAzureEndpointSuffix + ", with no path, port or query, at most 512 bytes. People's selfies are sent here, so only Azure's hosts are taken, and every connection goes through the server's outbound address guard.",
 		},
 		"cors.source": {
 			description:   "Whether the server's GATEWAY_ALLOWED_ORIGINS may call the project's API as well. host_default allows them: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: only allowed_origins may." + sourceTail,
@@ -1085,6 +1101,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 	}
 
 	addOAuthSourceSettings(meta)
+	addPolicySettings(meta)
 	addConsoleSettings(meta)
 	const (
 		emptyUnset        = "Empty leaves it unset."

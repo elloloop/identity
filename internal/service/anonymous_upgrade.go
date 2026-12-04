@@ -41,11 +41,6 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 	if !s.cfg.AuthAllowLocal {
 		return nil, ErrLocalAuthDisabled
 	}
-	// The upgrade creates a password account, so it is bound by the same
-	// switch that governs creating one directly.
-	if !s.cfg.PasswordSignupEnabled {
-		return nil, ErrSignupDisabled
-	}
 	// Signup semantics include the age gate. PasswordSignup refuses a
 	// missing date of birth when the deployment demands one; this arm's
 	// request cannot carry a DOB at all, so on such a deployment it must
@@ -57,7 +52,13 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 	if policyErr != nil {
 		return nil, policyErr
 	}
-	if s.cfg.AuthRequireVerifiedEmail {
+	policy := s.authPolicy(ctx)
+	// The upgrade creates a password account, so it is bound by the same
+	// switch that governs creating one directly.
+	if !policy.PasswordSignupEnabled() {
+		return nil, ErrSignupDisabled
+	}
+	if policy.RequireVerifiedEmail() {
 		if err := s.requireEmailDelivery(ctx); err != nil {
 			return nil, err
 		}
@@ -164,6 +165,10 @@ func (s *AuthService) UpgradeAnonymousWithPassword(
 func (s *AuthService) UpgradeAnonymousWithOAuth(
 	ctx context.Context, userID string, cred AnonymousOAuthCredential,
 ) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// Every check that can refuse runs BEFORE anything is persisted, so a
 	// rejected upgrade leaves the account exactly as it was. Deciding after
 	// the link would also allow a PERMANENT account with an empty email —
@@ -338,7 +343,7 @@ func (s *AuthService) reissueAfterUpgrade(ctx context.Context, userID, ipAddr, u
 	// SignInAnonymously into a live session whose JWT asserts someone else's
 	// address. The promotion is already committed, so this is a result, not
 	// an error a retry could never get past.
-	if s.needsEmailVerification(u) {
+	if s.needsEmailVerification(ctx, u) {
 		// The anonymous session is deliberately revoked with the promotion:
 		// leaving it live would return exactly the session this gate exists
 		// to withhold, just under the previous credential.
@@ -361,7 +366,7 @@ func (s *AuthService) reissueAfterUpgrade(ctx context.Context, userID, ipAddr, u
 		User:         u,
 		AccessToken:  access,
 		RefreshToken: refresh,
-		ExpiresIn:    s.accessTokenExpiresIn(u),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, u),
 	}, nil
 }
 

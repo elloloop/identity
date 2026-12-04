@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	hostconfig "github.com/elloloop/identity/internal/config"
 )
 
 func mustCatalog(t *testing.T) *ProjectSettingsCatalog {
@@ -301,6 +303,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.sms.source", `{"phone":{"sms":{"provider":"twilio","twilio":{"account_sid":"` + testTwilioSID + `","from":"+14155550000","auth_token_enc":"enc"}}}}`},
 	{"assurance.web.source", `{"assurance":{"web":{"provider":"turnstile","site_key":"site-key","secret_enc":"enc"}}}`},
 	{"assurance.web.score_threshold_percent", `{"assurance":{"web":{"provider":"recaptcha_v3"}}}`},
+	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
@@ -653,6 +656,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
+		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
 
 		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
 		"non_human_identities.max_per_owner":                     strconv.Itoa(ProjectNonHumanIdentitiesConfig{}.maxPerOwner()),
@@ -675,6 +679,18 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
+	}
+	// A project that has opted in to nothing is the policy the code runs for
+	// it, read through the same resolver a sign-in uses.
+	ordinary := resolveAuthPolicy(&hostconfig.Config{}, &ProjectScope{ProjectID: "acme"})
+	for _, v := range hostconfig.PolicyValues() {
+		inForce[v.Path] = strconv.FormatInt(ordinary.value(v.Path), 10)
+		if v.Kind == hostconfig.PolicySwitch {
+			inForce[v.Path] = strconv.Quote(policySwitchName(ordinary.value(v.Path)))
+		}
+	}
+	for _, section := range []string{"login", "sessions", "lifetimes", "cooldowns"} {
+		inForce[section+".source"] = strconv.Quote(IntegrationSourceNone)
 	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]

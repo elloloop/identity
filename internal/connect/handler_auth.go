@@ -138,7 +138,7 @@ func (h *IdentityHandler) PasswordSignup(
 	ctx context.Context,
 	req *connect.Request[identitypb.PasswordSignupRequest],
 ) (*connect.Response[identitypb.PasswordSignupResponse], error) {
-	if h.cfg != nil && !h.cfg.PasswordSignupEnabled {
+	if !h.auth.PasswordSignupEnabled(ctx) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, service.ErrSignupDisabled)
 	}
 	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordSignup); err != nil {
@@ -178,7 +178,7 @@ func (h *IdentityHandler) UsernameSignup(
 	ctx context.Context,
 	req *connect.Request[identitypb.UsernameSignupRequest],
 ) (*connect.Response[identitypb.UsernameSignupResponse], error) {
-	if h.cfg != nil && !h.cfg.PasswordSignupEnabled {
+	if !h.auth.PasswordSignupEnabled(ctx) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, service.ErrSignupDisabled)
 	}
 	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordSignup); err != nil {

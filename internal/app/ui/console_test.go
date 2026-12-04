@@ -172,15 +172,15 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 		opts ConsoleOptions
 		want string
 	}{
-		{ConsoleOptions{}, `{"projectKey":"","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
-		{ConsoleOptions{ProjectKey: "pk_developers"}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
-		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"projectKey":"","settingsApplyWithinSeconds":30,"signUp":"","passwordReset":false}`},
+		{ConsoleOptions{}, `{"projectKey":"","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false,"policyRanges":null}`},
+		{ConsoleOptions{ProjectKey: "pk_developers"}, `{"projectKey":"pk_developers","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false,"policyRanges":null}`},
+		{ConsoleOptions{SettingsApplyWithinSeconds: 30}, `{"projectKey":"","settingsApplyWithinSeconds":30,"signUp":"","passwordReset":false,"policyRanges":null}`},
 		{
 			ConsoleOptions{ProjectKey: "pk_developers", SettingsApplyWithinSeconds: 300, SignUp: ConsoleSignUpHere, PasswordReset: true},
-			`{"projectKey":"pk_developers","settingsApplyWithinSeconds":300,"signUp":"console","passwordReset":true}`,
+			`{"projectKey":"pk_developers","settingsApplyWithinSeconds":300,"signUp":"console","passwordReset":true,"policyRanges":null}`,
 		},
 		// A key is data in the page's script whatever it holds.
-		{ConsoleOptions{ProjectKey: `</script><script>alert(1)`}, `{"projectKey":"\u003c/script\u003e\u003cscript\u003ealert(1)","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false}`},
+		{ConsoleOptions{ProjectKey: `</script><script>alert(1)`}, `{"projectKey":"\u003c/script\u003e\u003cscript\u003ealert(1)","settingsApplyWithinSeconds":0,"signUp":"","passwordReset":false,"policyRanges":null}`},
 	} {
 		script := parseConsole(t, serveConsole(t, tc.opts, http.MethodGet, ConsolePath).Body.String()).script
 		if got := strings.Count(script, "const serverOptions = "+tc.want+";"); got != 1 {
@@ -193,7 +193,7 @@ func TestConsoleTellsThePageTheServersOptions(t *testing.T) {
 // script decides what to offer and what to say from each of them.
 func TestConsoleScriptReadsEveryOption(t *testing.T) {
 	script := servedConsole(t).script
-	for _, option := range []string{"projectKey", "settingsApplyWithinSeconds", "signUp", "passwordReset"} {
+	for _, option := range []string{"projectKey", "settingsApplyWithinSeconds", "signUp", "passwordReset", "policyRanges"} {
 		if !strings.Contains(script, "serverOptions."+option) {
 			t.Errorf("the script never reads the %s option", option)
 		}
@@ -426,7 +426,7 @@ func TestConsolePasswordReset(t *testing.T) {
 		{"resets on, a check asked", config.Config{PasswordResetEnabled: true}, service.HostedUICaptcha{EnforceReset: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ConsolePasswordReset(&tc.cfg, tc.captcha); got != tc.want {
+			if got := ConsolePasswordReset(tc.cfg.PasswordResetEnabled, tc.captcha); got != tc.want {
 				t.Fatalf("ConsolePasswordReset = %v, want %v", got, tc.want)
 			}
 		})

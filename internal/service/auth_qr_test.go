@@ -47,7 +47,7 @@ func refreshTokenCount(repo *fakeRepo, userID string) int {
 // QR hand-off either, and the refusal leaves the hand-off approved: once the
 // account is eligible again, the device's next poll in the window completes.
 func TestPollQrLogin_IneligibleAccountRefusedBeforeConsuming(t *testing.T) {
-	open := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Access: ProjectAccessConfig{Mode: AccessModeOpen}})
+	open := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Access: ProjectAccessConfig{Mode: AccessModeOpen}}))
 	cases := []struct {
 		name    string
 		refuse  map[string]any
@@ -93,7 +93,7 @@ func TestPollQrLogin_IneligibleAccountRefusedBeforeConsuming(t *testing.T) {
 			}
 
 			for range 2 {
-				res, err := svc.PollQrLogin(WithProjectScope(open, &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Access: ProjectAccessConfig{Mode: tc.access}}), sessionID, secret, "10.0.0.1", "agent")
+				res, err := svc.PollQrLogin(WithProjectScope(open, hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p", Access: ProjectAccessConfig{Mode: tc.access}})), sessionID, secret, "10.0.0.1", "agent")
 				require.ErrorIs(t, err, tc.wantErr, "a retry is refused the same way")
 				assert.Nil(t, res)
 			}
@@ -151,7 +151,8 @@ func TestPollQrLogin_UnverifiedAddressRefusedBeforeConsuming(t *testing.T) {
 func TestPollQrLogin_ThrottledResendReadsNothing(t *testing.T) {
 	svc, repo, rec := newAuthSvcWithMailer(t)
 	svc.cfg.AuthRequireVerifiedEmail = true
-	svc.emailThrottle = newKeyCooldown(time.Minute.Milliseconds(), 0)
+	svc.emailThrottle = newKeyCooldown(0)
+	svc.cfg.EmailSendCooldownSeconds = 60
 	ctx := context.Background()
 	user := seedUser(repo, "qr-replayer@example.com", "", StatusActive)
 	require.NoError(t, repo.UpdateUser(ctx, user.ID, map[string]any{"email_verified": false, "email_verified_at": int64(0)}))

@@ -223,12 +223,12 @@ func TestAccessTokenExpiry_ManagedAccountsGetAMinute(t *testing.T) {
 	access, _, err := svc.issueTokensWithSessionStart(ctx, managed, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
 	require.NoError(t, err)
 	assert.Equal(t, time.Minute, tokenLifetime(t, access))
-	assert.Equal(t, int32(60), svc.accessTokenExpiresIn(managed))
+	assert.Equal(t, int32(60), svc.accessTokenExpiresIn(context.Background(), managed))
 
 	access, _, err = svc.issueTokensWithSessionStart(ctx, personal, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
 	require.NoError(t, err)
 	assert.Equal(t, 15*time.Minute, tokenLifetime(t, access), "a personal account is unchanged")
-	assert.Equal(t, int32(900), svc.accessTokenExpiresIn(personal))
+	assert.Equal(t, int32(900), svc.accessTokenExpiresIn(context.Background(), personal))
 
 	svc.cfg.ManagedAccessTokenExpirySeconds = 30
 	access, _, err = svc.issueTokensWithSessionStart(ctx, managed, "", "", sessionGateRefresh, 0, 0, 0, "", "", credentialEnrollment{})
@@ -328,18 +328,18 @@ func TestAccessTokenExpiry_DelegatedTokensOfManagedOwnersGetAMinute(t *testing.T
 		require.ErrorIs(t, err, ErrNonHumanIdentitySignIn, name)
 	}
 
-	assert.Equal(t, 15*time.Minute, f.svc.accessTokenExpiry(f.owner), "a personal account keeps the usual lifetime")
+	assert.Equal(t, 15*time.Minute, f.svc.accessTokenExpiry(context.Background(), f.owner), "a personal account keeps the usual lifetime")
 	f.svc.cfg.ManagedAccessTokenExpirySeconds = 3600
-	assert.Equal(t, time.Minute, f.svc.accessTokenExpiry(managed), "a managed account keeps the one-minute ceiling whatever is configured")
+	assert.Equal(t, time.Minute, f.svc.accessTokenExpiry(context.Background(), managed), "a managed account keeps the one-minute ceiling whatever is configured")
 	f.svc.cfg.ManagedAccessTokenExpirySeconds = 0
 
 	now := time.Now().UnixMilli()
 	far := now + (10 * time.Minute).Milliseconds()
-	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.cfg, managed, now, far), "a delegated token of a managed owner")
-	assert.Equal(t, far, managedTokenCapMs(f.svc.cfg, f.owner, now, far), "a personal owner's")
-	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.cfg, nil, now, far), "no owner to judge fails closed")
+	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.authPolicy(context.Background()), managed, now, far), "a delegated token of a managed owner")
+	assert.Equal(t, far, managedTokenCapMs(f.svc.authPolicy(context.Background()), f.owner, now, far), "a personal owner's")
+	assert.Equal(t, now+time.Minute.Milliseconds(), managedTokenCapMs(f.svc.authPolicy(context.Background()), nil, now, far), "no owner to judge fails closed")
 	soon := now + (10 * time.Second).Milliseconds()
-	assert.Equal(t, soon, managedTokenCapMs(f.svc.cfg, managed, now, soon), "a shorter expiry stands")
+	assert.Equal(t, soon, managedTokenCapMs(f.svc.authPolicy(context.Background()), managed, now, soon), "a shorter expiry stands")
 }
 
 // The credential calls hold a managed caller to its standing in its tenant

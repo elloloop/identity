@@ -181,7 +181,7 @@ func TestSMSConfig_AProjectOwnAccountMustBeCompleteAndWellFormed(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := validateProjectConfigJSON(tc.config)
+			err := validateProjectConfigJSON(nil, tc.config)
 			if tc.ok {
 				require.NoError(t, err)
 				return
@@ -221,7 +221,7 @@ func TestWebConfig_AProjectOwnCaptchaMustBeCompleteAndWellFormed(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := validateProjectConfigJSON(tc.config)
+			err := validateProjectConfigJSON(nil, tc.config)
 			if tc.ok {
 				require.NoError(t, err)
 				return

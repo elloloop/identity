@@ -285,7 +285,7 @@ func TestWhatsAppConfig_AProjectOwnSenderMustBeComplete(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := validateProjectConfigJSON(tc.config)
+			err := validateProjectConfigJSON(nil, tc.config)
 			if tc.ok {
 				require.NoError(t, err)
 				return
@@ -313,7 +313,7 @@ func TestMemberSettings_NeverCarryAProjectSecret(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, next, "CIPHERTEXT", "rewriting the section without ever reading the secret does not remove it")
 	assert.NotContains(t, next, "PLANTED")
-	require.NoError(t, validateProjectConfigJSON(strings.Replace(next, `"source":"project"`, `"source":"none"`, 1)))
+	require.NoError(t, validateProjectConfigJSON(nil, strings.Replace(next, `"source":"project"`, `"source":"none"`, 1)))
 }
 
 func TestHostDefault_OnlyTheOperatorAssignsItUnlessTheHostLetsOwners(t *testing.T) {

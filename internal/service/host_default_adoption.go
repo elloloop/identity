@@ -80,6 +80,11 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// IDVProvider: the host has an identity-verification provider
+	// (GATEWAY_IDV_PROVIDER, or one an embedder supplied), which every
+	// project could verify its people with before providers became each
+	// project's own.
+	IDVProvider bool
 	// Branding: the host has branding for its projects' emails, or an
 	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
 	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
@@ -107,6 +112,10 @@ type HostDefaults struct {
 	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which every project's sign-ins
 	// returned to before the list became each project's own.
 	ReturnURLs bool
+	// LoginPolicy, Sessions, Lifetimes and Cooldowns: the server runs with a
+	// value in that policy section other than the compiled default
+	// (HostConfiguresPolicy).
+	LoginPolicy, Sessions, Lifetimes, Cooldowns bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.
@@ -364,7 +373,7 @@ func adoptHostDefaults(configJSON string, host HostDefaults, settings []integrat
 		return "", nil, fmt.Errorf("project config: %w", err)
 	}
 	// What is written is what a config write would accept.
-	if err := validateProjectConfigJSON(string(encoded)); err != nil {
+	if err := validateProjectConfigJSON(nil, string(encoded)); err != nil {
 		return "", nil, fmt.Errorf("adopted project config: %w", err)
 	}
 	return string(encoded), adopted, nil

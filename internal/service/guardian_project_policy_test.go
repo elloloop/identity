@@ -24,7 +24,7 @@ func TestProjectGuardianPolicy_StrictBeforeChildAndConsentWrites(t *testing.T) {
 			f := newManagedChildFixture(t, true)
 			f.svc.cfg.GuardianStepUpAllowNoPassword = true
 			f.adult.PasswordHash = ""
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, Guardian: tc.guard})
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: tc.guard}))
 			req := f.req()
 			req.StepUpPassword = ""
 			result, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, req, "", "")
@@ -64,7 +64,7 @@ func TestProjectGuardianPolicy_StrictBeforeChildAndConsentWrites(t *testing.T) {
 func TestProjectGuardianPolicy_PasswordProofAndIsolation(t *testing.T) {
 	f := newManagedChildFixture(t, true)
 	f.svc.cfg.GuardianStepUpAllowNoPassword = true
-	strict := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-strict", Guardian: ProjectGuardianConfig{RequireStepUp: true}})
+	strict := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-strict", Guardian: ProjectGuardianConfig{RequireStepUp: true}}))
 	for _, password := range []string{"", "wrong", strongPW} {
 		admitted, proved := f.svc.stepUp(strict, f.adult, password, nil, "guardian.create_child", "")
 		if admitted != (password == strongPW) || proved != admitted {
@@ -95,7 +95,7 @@ func TestProjectGuardianPolicy_KnownAdultBeforeWrites(t *testing.T) {
 			if age > 0 {
 				f.adult.DateOfBirthMs = new(dobAgeMs(age))
 			}
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}})
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}}))
 			result, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, f.req(), "", "")
 			if age != 35 {
 				if !errors.Is(err, ErrPermissionDenied) {
@@ -133,7 +133,7 @@ func TestProjectGuardianPolicy_KnownAdultBeforeWrites(t *testing.T) {
 }
 
 func TestProjectGuardianPolicy_ManagementUsesBothGuards(t *testing.T) {
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}}))
 	f := newGuardianFixture(ctx, t)
 	if _, err := f.svc.GetManagedChildProfile(ctx, f.guardian.ID, SessionSignIn{}, f.child.ID, strongPW, nil, "", ""); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("unknown adult profile: %v", err)
@@ -213,7 +213,7 @@ func TestProjectGuardianPolicy_DoesNotObstructConsentWithdrawal(t *testing.T) {
 	}
 	f.adult.PasswordHash = ""
 	f.adult.DateOfBirthMs = nil
-	ctx = WithProjectScope(ctx, &ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}})
+	ctx = WithProjectScope(ctx, hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true}}))
 	_, childStatus, err := f.svc.RevokeParentalConsent(ctx, f.adult.ID, created.Child.ID, "withdrawal")
 	if err != nil || childStatus != StatusPendingParentalConsent {
 		t.Fatalf("withdrawal blocked: %s %v", childStatus, err)
@@ -249,11 +249,11 @@ func TestProjectGuardianPolicy_DefaultJurisdictionsRemainConsistent(t *testing.T
 func TestProjectGuardianPolicy_DoesNotBypassRecoverySessionRefusal(t *testing.T) {
 	f := newManagedChildFixture(t, true)
 	f.adult.DateOfBirthMs = new(dobAgeMs(35))
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:  testHostMail,
 		Guardian:       ProjectGuardianConfig{RequireStepUp: true, RequireAdultProfile: true},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
+	}))
 	signIn := SessionSignIn{AMR: []string{AMRRecoveryEmail}, RecoveryEmailID: "removed-recovery-address"}
 	if _, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, signIn, f.req(), "", ""); !errors.Is(err, errRecoveryEmailGone) {
 		t.Fatalf("create with removed recovery address: %v", err)

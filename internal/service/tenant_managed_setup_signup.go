@@ -170,7 +170,7 @@ func (s *AuthService) completeManagedSetup(ctx context.Context, scope *ProjectSc
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

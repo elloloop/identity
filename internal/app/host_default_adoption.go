@@ -47,6 +47,27 @@ func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []s
 	return nil
 }
 
+// hostDefaultsOf says which integrations the host has a default for: the ones
+// its operator configured, not the compiled-in values every server has.
+func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
+	return service.HostDefaults{
+		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
+		SMS:                      cfg.HasDefaultSMS(),
+		IDVRequired:              cfg.IDVRequired,
+		Email:                    senders.mailDelivers,
+		Branding:                 cfg.HasBrandingHostDefault(),
+		CORSOrigins:              cfg.AllowedOrigins != "",
+		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
+		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
+		AgeBands:                 cfg.AgeBandsChosen(),
+		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
+		LoginPolicy:              service.HostConfiguresPolicy(cfg, "login"),
+		Sessions:                 service.HostConfiguresPolicy(cfg, "sessions"),
+		Lifetimes:                service.HostConfiguresPolicy(cfg, "lifetimes"),
+		Cooldowns:                service.HostConfiguresPolicy(cfg, "cooldowns"),
+	}
+}
+
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
 // identity-verification requirement, its return URLs: hostReturnAllow) as
@@ -70,6 +91,9 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 	host := hostDefaultsOf(deps.Config, senders)
 	host.WebCaptcha = webCaptchaIsHostDefault(deps)
 	host.ReturnURLs = hostReturnAllow.Enabled()
+	// The host's identity-verification provider is the one the composition
+	// root built (GATEWAY_IDV_PROVIDER) or an embedder supplied.
+	host.IDVProvider = deps.IDVProvider != nil
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {
@@ -100,22 +124,6 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 				"repair each config and restart: the adoption runs again until none is skipped"))
 	}
 	return nil
-}
-
-// hostDefaultsOf says which integrations the host has a default for.
-func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
-	return service.HostDefaults{
-		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
-		SMS:                      cfg.HasDefaultSMS(),
-		IDVRequired:              cfg.IDVRequired,
-		Email:                    senders.mailDelivers,
-		Branding:                 cfg.HasBrandingHostDefault(),
-		CORSOrigins:              cfg.AllowedOrigins != "",
-		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
-		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
-		AgeBands:                 cfg.AgeBandsChosen(),
-		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
-	}
 }
 
 // webCaptchaIsHostDefault reports whether the host has a web captcha for

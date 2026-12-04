@@ -38,6 +38,69 @@ import { Code } from "astro-expressive-code/components";
 -e GATEWAY_IDV_AZURE_KEY=...subscription-key...
 -e GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS=600`} lang="bash" />
 
+  <p>
+    That is the host's provider, which the host pays for. It serves only the
+    projects whose <code>idv.source</code> says so (with a control plane;
+    without one the server has the default project alone, which it serves).
+  </p>
+
+  <h3 id="project-provider">Each project's provider</h3>
+  <p>
+    Each project chooses who verifies its people. One project's provider,
+    endpoint and key are never used for another project.
+  </p>
+  <Code code={`# The project's own Azure AI Face resource
+{"idv": {"source": "project", "provider": "azure",
+         "azure": {"endpoint": "https://acme-face.cognitiveservices.azure.com"}}}
+# and its key, write-only:
+#   AdminSetProjectSecret / SetProjectSecret  name: idv.azure.key
+
+# The host's provider (GATEWAY_IDV_PROVIDER)
+{"idv": {"source": "host_default"}}
+
+# No identity verification
+{"idv": {"source": "none"}}`} lang="json" />
+  <ul>
+    <li>
+      <code>idv.source</code> empty is <code>none</code>, except in the
+      host's own projects (the default, developer and staff projects), which
+      take <code>host_default</code>. The upgrade records
+      <code>host_default</code> on every project that existed before it, if
+      the host has a provider, so they keep verifying as before; a project
+      created afterwards starts at <code>none</code>.
+    </li>
+    <li>
+      <code>project</code> needs <code>idv.provider</code>
+      (<code>azure</code>), <code>idv.azure.endpoint</code> and the key, or
+      the config is refused. The endpoint must be the https origin of an
+      Azure AI services resource (<code>https://NAME.cognitiveservices.azure.com</code>,
+      no path, port or query), since people's selfies are sent there, and
+      every connection to it goes through the
+      <a href="/docs/installation/configuration#project-supplied-hosts">outbound address guard</a>.
+      The key is kept for the endpoint it was entered for: changing the
+      endpoint while it is stored and the source is <code>project</code> is
+      refused, and it never opens for another endpoint, so clear it, change
+      the endpoint, and enter it again.
+    </li>
+    <li>
+      The operator assigns <code>host_default</code>; a project's owners may
+      choose it themselves only when the server sets
+      <code>GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>.
+      Owners set their own provider and key where the host lists
+      <code>idv</code> in <code>console.owner_editable_settings</code>.
+    </li>
+    <li>
+      <code>idv.required</code> cannot be set with <code>idv.source</code>
+      <code>none</code>: nobody could pass it. A project with no provider
+      answers the begin and status RPCs with <code>FAILED_PRECONDITION</code>.
+    </li>
+    <li>
+      A status check asks the provider the project uses now, so changing
+      <code>idv.source</code> or the provider expires the verifications still
+      pending at the one it left.
+    </li>
+  </ul>
+
   <h3>Gate sign-in on verification</h3>
   <p>
     Each project decides whether its people need an approved verification

@@ -11,6 +11,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/graph"
 	"github.com/elloloop/identity/pkg/audit"
 )
@@ -107,6 +108,24 @@ const (
 	dirTestProjectB = "proj-b"
 )
 
+// directoryScopes is a ProjectScopeReader that answers from a table, so a
+// project's own verified-email setting is what a lookup reads.
+type directoryScopes map[string]*ResolvedProject
+
+func (d directoryScopes) ResolveByID(_ context.Context, projectID string) (*ResolvedProject, error) {
+	return d[projectID], nil
+}
+
+// requiringVerifiedEmail is a resolved project whose own setting for
+// login.require_verified_email is on or off.
+func requiringVerifiedEmail(projectID string, required bool) *ResolvedProject {
+	value := PolicySwitchOff
+	if required {
+		value = PolicySwitchOn
+	}
+	return &ResolvedProject{ID: projectID, LoginDefaults: ProjectLoginConfig{RequireVerifiedEmail: value}}
+}
+
 type directoryFixture struct {
 	admin *ControlPlaneAdminService
 	store *fakeControlPlaneStore
@@ -124,6 +143,14 @@ func newDirectoryFixture(t *testing.T) *directoryFixture {
 
 func newDirectoryFixtureWith(t *testing.T, requireVerifiedEmail bool) *directoryFixture {
 	t.Helper()
+	return newDirectoryFixtureScoped(t, directoryScopes{
+		dirTestProjectA: requiringVerifiedEmail(dirTestProjectA, requireVerifiedEmail),
+		dirTestProjectB: requiringVerifiedEmail(dirTestProjectB, requireVerifiedEmail),
+	})
+}
+
+func newDirectoryFixtureScoped(t *testing.T, scopes ProjectScopeReader) *directoryFixture {
+	t.Helper()
 	store := newFakeControlPlaneStore()
 	auditLog, writer := newProjectScopedAuditLog()
 	repos := newProjectFakeRepos()
@@ -133,7 +160,7 @@ func newDirectoryFixtureWith(t *testing.T, requireVerifiedEmail bool) *directory
 		store: store,
 		repos: repos,
 		audit: writer,
-		svc:   NewDirectoryService(store, repos, requireVerifiedEmail, auditLog),
+		svc:   NewDirectoryService(store, repos, &config.Config{}, scopes, auditLog),
 	}
 }
 
@@ -227,7 +254,7 @@ func TestDirectoryLookup_ScopedToTheCredentialsProject(t *testing.T) {
 
 	// The request arrived resolved to project B (its Host / X-Project-Key),
 	// yet credential A still reads only project A.
-	ctxB := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
+	ctxB := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB}))
 	got, err := f.svc.LookupUsers(ctxB, keyA, []string{"shared@corp.test", "only-b@corp.test"})
 	if err != nil {
 		t.Fatalf("LookupUsers A: %v", err)
@@ -508,7 +535,7 @@ func TestDirectoryLookup_RequireVerifiedEmail(t *testing.T) {
 // lookups are recorded, whatever project the admin call's Host resolved to.
 func TestDirectoryCredentialAdminAudit_LoggedInTheCredentialsProject(t *testing.T) {
 	f := newDirectoryFixture(t)
-	hostCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB})
+	hostCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: dirTestProjectB}))
 
 	minted, err := f.admin.AdminCreateProjectCredential(hostCtx, OperatorCredentials{AdminSecret: dirTestSecret}, dirTestProjectA, CredentialKindDirectoryReader)
 	if err != nil {
@@ -541,5 +568,39 @@ func TestIsActiveDirectoryAccount(t *testing.T) {
 		if got := isActiveDirectoryAccount(tc.u); got != tc.want {
 			t.Errorf("%s: isActiveDirectoryAccount = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+// Each project decides for itself whether an unproven address is returned as
+// its owner's: one project switching verification off never returns another's
+// unverified account.
+func TestDirectoryLookup_RequireVerifiedEmailIsEachProjectsOwn(t *testing.T) {
+	f := newDirectoryFixtureScoped(t, directoryScopes{
+		dirTestProjectA: requiringVerifiedEmail(dirTestProjectA, false),
+		dirTestProjectB: requiringVerifiedEmail(dirTestProjectB, true),
+	})
+	keyA := f.mint(t, dirTestProjectA, CredentialKindDirectoryReader).RawKey
+	keyB := f.mint(t, dirTestProjectB, CredentialKindDirectoryReader).RawKey
+	f.seed(t, dirTestProjectA, &User{Email: "claimed@corp.test", Name: "Claimed", Status: StatusActive})
+	f.seed(t, dirTestProjectB, &User{Email: "claimed@corp.test", Name: "Claimed", Status: StatusActive})
+
+	gotA, err := f.svc.LookupUsers(context.Background(), keyA, []string{"claimed@corp.test"})
+	if err != nil || len(gotA) != 1 {
+		t.Fatalf("project that does not require verified email: %+v, %v", gotA, err)
+	}
+	gotB, err := f.svc.LookupUsers(context.Background(), keyB, []string{"claimed@corp.test"})
+	if err != nil || len(gotB) != 0 {
+		t.Fatalf("project that requires it: %+v, %v", gotB, err)
+	}
+}
+
+// A project whose policy cannot be read is held to the stricter answer.
+func TestDirectoryLookup_UnreadablePolicyRequiresVerifiedEmail(t *testing.T) {
+	f := newDirectoryFixtureScoped(t, directoryScopes{})
+	key := f.mint(t, dirTestProjectA, CredentialKindDirectoryReader).RawKey
+	f.seed(t, dirTestProjectA, &User{Email: "claimed@corp.test", Name: "Claimed", Status: StatusActive})
+	got, err := f.svc.LookupUsers(context.Background(), key, []string{"claimed@corp.test"})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("LookupUsers = %+v, %v; want no unverified account", got, err)
 	}
 }

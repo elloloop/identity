@@ -358,7 +358,7 @@ func TestForgetNonHumanIdentityTenantSessions(t *testing.T) {
 // admin roles for identities and the identity is active; a human is judged as
 // ever.
 func TestEligibleTenantAdmin_NonHumanIdentities(t *testing.T) {
-	allowed := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}})
+	allowed := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true}}))
 	denied := withProject(mTestProject)
 	active := &User{ID: tnBotID, Kind: UserKindNonHuman, OwnerUserID: tnOwnerID, Status: StatusActive}
 	gone := &User{ID: tnBotGoneID, Kind: UserKindNonHuman, OwnerUserID: tnOwnerID, Status: StatusDeactivated}

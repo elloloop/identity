@@ -114,9 +114,9 @@ var (
 	//     service-account key stay the operator's.
 	//   - oauth and console are above the ceiling (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
-		"access", "accounts", "age_gate", "anonymous", "branding", "cors", "guardian",
-		"invitations", "jurisdictions", "login", "managed_help", "rate_limits",
-		"recovery_emails", "retention", "return_urls", "tenants",
+		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
+		"invitations", "jurisdictions", "lifetimes", "login", "managed_help", "rate_limits",
+		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may

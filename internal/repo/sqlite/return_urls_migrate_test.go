@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/golang-migrate/migrate/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,8 +40,8 @@ func TestReturnURLsDelegationExemptionMigrationRoundTrip(t *testing.T) {
 	require.False(t, revokes(`{"return_urls":{"source":"project","allowed":["https://app.example.test"]}}`))
 	require.True(t, revokes(`{"return_urls":{"source":"project","allowed":["https://app.example.test"]},"access":{"mode":"open"}}`), "an authority section still revokes")
 	require.False(t, revokes(`{"return_urls":{"source":"none"},"access":{"mode":"open"},"idv":{"required":true}}`), "idv stays exempt beside return_urls")
-	// One step down, to the migration before this one, whatever its number.
-	require.NoError(t, withMigrator(t, repo.db.db, func(m *migrate.Migrate) error { return m.Steps(-1) }))
+	// Down to the migration before this one, whatever migrations came after it.
+	migrateTo(t, repo.db.db, returnURLsExemptMigrationVersion-1)
 	require.True(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"},"idv":{"required":true}}`), "the trigger before 0045 does not exempt return_urls")
 	require.False(t, revokes(`{"return_urls":{"source":"host_default"},"access":{"mode":"open"}}`), "the trigger before 0045 still exempts idv")
 	migrateTo(t, repo.db.db, returnURLsExemptMigrationVersion)

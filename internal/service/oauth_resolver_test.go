@@ -16,7 +16,7 @@ import (
 // its provider config hashes differently (simulating a config edit).
 func rotatedGoogleScope(t *testing.T, projectID, clientID string) context.Context {
 	t.Helper()
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     projectID,
 		OAuth: ProjectOAuthConfig{Google: &ProjectOAuthGoogle{
@@ -24,7 +24,7 @@ func rotatedGoogleScope(t *testing.T, projectID, clientID string) context.Contex
 			ClientSecretEnc:  encForProject(t, "rotated-secret"),
 			AuthorizationURL: "https://accounts.example/authorize",
 		}},
-	})
+	}))
 }
 
 func resolverSecretsKey() []byte { return make([]byte, 32) }
@@ -53,7 +53,7 @@ func envGoogleRegistry(clientID string) *oauth.Registry {
 
 func projectGoogleScope(t *testing.T, projectID, clientID string) context.Context {
 	t.Helper()
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     projectID,
 		OAuth: ProjectOAuthConfig{
@@ -63,7 +63,7 @@ func projectGoogleScope(t *testing.T, projectID, clientID string) context.Contex
 				AuthorizationURL: "https://accounts.example/authorize",
 			},
 		},
-	})
+	}))
 }
 
 func authURL(t *testing.T, e oauth.Exchanger) string {
@@ -86,7 +86,7 @@ func TestOAuthResolver_DefaultProjectUsesEnv(t *testing.T) {
 	// Unscoped and default-project-scoped requests both use the env provider.
 	for name, ctx := range map[string]context.Context{
 		"unscoped": context.Background(),
-		"default":  WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}),
+		"default":  WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})),
 	} {
 		if !r.available(ctx) {
 			t.Fatalf("%s: expected available", name)
@@ -104,7 +104,7 @@ func TestOAuthResolver_DefaultProjectUsesEnv(t *testing.T) {
 func TestOAuthResolver_NonDefaultProjectWithoutConfig_Unavailable(t *testing.T) {
 	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"}))
 
 	if r.available(ctx) {
 		t.Fatal("non-default project without OAuth config must not be available")
@@ -119,11 +119,11 @@ func TestOAuthResolver_NonDefaultProjectWithoutConfig_Unavailable(t *testing.T) 
 func TestOAuthResolver_HostDefault_NonDefaultBorrowsDefault(t *testing.T) {
 	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "other",
 		OAuth:         ProjectOAuthConfig{Google: &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault}},
-	})
+	}))
 
 	if !r.available(ctx) {
 		t.Fatal("source host_default must make the host's providers available to a non-default project")
@@ -167,7 +167,7 @@ func TestOAuthResolver_ProjectConfigWinsAndIsolated(t *testing.T) {
 	}
 
 	// The default project still uses the env client_id — no cross-contamination.
-	defCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})
+	defCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}))
 	de, _ := r.exchangerFor(defCtx, "google", "")
 	if got := authURL(t, de); !strings.Contains(got, "client_id=env-google") {
 		t.Errorf("default project must keep env client_id, got %q", got)
@@ -204,7 +204,7 @@ func envGitHubRegistry(clientID string) *oauth.Registry {
 
 func projectGitHubScope(t *testing.T, projectID, clientID string) context.Context {
 	t.Helper()
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     projectID,
 		OAuth: ProjectOAuthConfig{
@@ -213,7 +213,7 @@ func projectGitHubScope(t *testing.T, projectID, clientID string) context.Contex
 				ClientSecretEnc: encForProject(t, "proj-gh-secret"),
 			},
 		},
-	})
+	}))
 }
 
 // TestOAuthResolver_GitHubPerProjectIsolation is the GitHub counterpart of the
@@ -235,7 +235,7 @@ func TestOAuthResolver_GitHubPerProjectIsolation(t *testing.T) {
 	}
 
 	// The default project still uses the env client_id — no cross-contamination.
-	defCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})
+	defCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}))
 	de, ok := r.exchangerFor(defCtx, "github", "")
 	if !ok {
 		t.Fatal("default project must resolve the env github provider")
@@ -245,7 +245,7 @@ func TestOAuthResolver_GitHubPerProjectIsolation(t *testing.T) {
 	}
 
 	// A non-default project WITHOUT a github block never inherits the env one.
-	bareCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "bare"})
+	bareCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "bare"}))
 	if _, ok := r.exchangerFor(bareCtx, "github", ""); ok {
 		t.Fatal("non-default project without github config must NOT inherit env github (isolation leak)")
 	}
@@ -266,7 +266,7 @@ func TestOAuthResolver_CacheReusesAndRebuilds(t *testing.T) {
 	}
 
 	// A changed secret (different ciphertext → different config hash) rebuilds.
-	changed := WithProjectScope(context.Background(), &ProjectScope{
+	changed := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "other",
 		OAuth: ProjectOAuthConfig{Google: &ProjectOAuthGoogle{
@@ -274,7 +274,7 @@ func TestOAuthResolver_CacheReusesAndRebuilds(t *testing.T) {
 			ClientSecretEnc:  encForProject(t, "rotated-secret"),
 			AuthorizationURL: "https://accounts.example/authorize",
 		}},
-	})
+	}))
 	e3, _ := r.exchangerFor(changed, "google", "")
 	if e1 == e3 {
 		t.Error("a changed config must rebuild the exchanger")
@@ -294,7 +294,7 @@ func TestOAuthResolver_MissingSecretsKey_ProviderUnavailable(t *testing.T) {
 		"oidc":      {OIDC: &ProjectOAuthOIDC{ClientID: "o", ClientSecretEnc: "enc", Issuer: "https://issuer.example"}},
 	}
 	for provider, cfg := range cases {
-		ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: cfg})
+		ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: cfg}))
 		// available is optimistic (the project DID configure a provider)...
 		if !r.available(ctx) {
 			t.Errorf("%s: a configured provider should report available", provider)
@@ -309,7 +309,7 @@ func TestOAuthResolver_MissingSecretsKey_ProviderUnavailable(t *testing.T) {
 func TestOAuthResolver_UnknownProviderMisses(t *testing.T) {
 	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}))
 	if _, ok := r.exchangerFor(ctx, "github", ""); ok {
 		t.Fatal("a provider not in the env registry must miss for the default project")
 	}
@@ -335,7 +335,7 @@ func TestOAuthResolver_BuildsAllProviders(t *testing.T) {
 		"oidc":      {OIDC: &ProjectOAuthOIDC{ClientID: "o", ClientSecretEnc: encForProject(t, "s"), Issuer: "https://issuer.example"}},
 	}
 	for provider, cfg := range cases {
-		ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: cfg})
+		ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: cfg}))
 		if _, ok := r.exchangerFor(ctx, provider, ""); !ok {
 			t.Errorf("provider %q must build from project config", provider)
 		}

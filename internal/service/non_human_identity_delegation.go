@@ -234,7 +234,7 @@ func (s *AuthService) admitHuman(ctx context.Context, owner *User, product strin
 	if err := s.delegatedOwnerStanding(ctx, owner); err != nil {
 		return err
 	}
-	if s.needsEmailVerification(owner) {
+	if s.needsEmailVerification(ctx, owner) {
 		return ErrEmailVerificationRequired
 	}
 	if !owner.IDVVerified {
@@ -282,7 +282,7 @@ func (s *NonHumanIdentityDelegationService) grantExpiry(ctx context.Context, use
 // session's start, and a refresh it never makes cannot let a policy's
 // timeouts lapse. A policy that cannot be read is an error, never no limit.
 func (s *AuthService) sessionGrantEnd(ctx context.Context, user *User, session *SessionRecord) (int64, error) {
-	end := session.CreatedAtMs + s.cfg.RefreshExpiry().Milliseconds()
+	end := session.CreatedAtMs + s.authPolicy(ctx).RefreshExpiry().Milliseconds()
 	_, policy, err := s.governance.resolvePolicy(ctx, s.projectID(ctx), s.logger, user.Email)
 	if err != nil {
 		return 0, err
@@ -514,7 +514,7 @@ func (s *NonHumanIdentityDelegationService) issue(ctx context.Context, request *
 		return nil, err
 	}
 	now := s.auth.nowMs()
-	expires := managedTokenCapMs(s.auth.cfg, authority.Owner, now, min(request.GrantExpiresAtMs, currentExpiry, now+int64(s.auth.cfg.NonHumanIdentityDelegationAccessSeconds)*time.Second.Milliseconds()))
+	expires := managedTokenCapMs(s.auth.authPolicy(ctx), authority.Owner, now, min(request.GrantExpiresAtMs, currentExpiry, now+int64(s.auth.cfg.NonHumanIdentityDelegationAccessSeconds)*time.Second.Milliseconds()))
 	if expires/time.Second.Milliseconds() <= now/time.Second.Milliseconds() {
 		return nil, ErrNonHumanIdentityDelegationGrant
 	}

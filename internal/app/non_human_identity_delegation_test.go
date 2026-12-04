@@ -204,18 +204,38 @@ func TestNonHumanIdentityDelegationServedJourneyAndCurrentResourceAdmission(t *t
 	require.Equal(t, http.StatusBadRequest, status)
 }
 
-func TestNonHumanIdentityDelegationIssuedTokenHonorsShortenedHumanSessionLifetime(t *testing.T) {
+// A session near the end of its refresh lifetime cannot back a delegated token
+// that outlives it: the token is capped by the session's remaining life, which
+// the project's session lifetime sets.
+func TestNonHumanIdentityDelegationIssuedTokenHonorsTheHumanSessionsRemainingLife(t *testing.T) {
+	const (
+		refreshSeconds   = 3600
+		remainingSeconds = 30
+	)
 	f := newNonHumanIdentityDelegationHTTPFixture(t)
+	f.cfg.RefreshExpirySeconds = refreshSeconds
+	ctx := context.Background()
+	now := time.Now()
+	sid := "aged-owner-session"
+	started := now.Add(-(refreshSeconds - remainingSeconds) * time.Second)
+	_, err := f.repo.CreateSession(ctx, &service.SessionRecord{SID: sid, UserID: f.owner, CreatedAtMs: started.UnixMilli()})
+	require.NoError(t, err)
+	aged, err := f.signer.SignAccessToken(ctx, jwt.Claims{
+		Sub: f.owner, Role: service.RoleMember, Tenant: f.cfg.DefaultTenantID, Project: f.cfg.DefaultProjectID,
+		SID: sid, AuthTime: now.Unix(), Issuer: f.cfg.JWTIssuer,
+	}, time.Minute)
+	require.NoError(t, err)
+	f.token = aged
+
 	id, verifier := f.start(t)
 	view := f.consent(t, id)
 	code := f.approve(t, id, view.GetRevision())
-	f.cfg.RefreshExpirySeconds = 30
 	status, response := f.post(t, nonHumanIdentityDelegationTokenPath, f.exchangeForm(code, verifier), false)
 	require.Equal(t, http.StatusOK, status)
 	claims, err := jwt.VerifyDelegatedAccessToken(response["access_token"].(string), f.signer, f.cfg.JWTIssuer, f.cfg.DefaultProjectID, testNonHumanIdentityResource)
 	require.NoError(t, err)
-	require.LessOrEqual(t, claims.ExpiresAt-claims.IssuedAt, int64(30))
-	require.LessOrEqual(t, response["expires_in"].(float64), float64(30))
+	require.LessOrEqual(t, claims.ExpiresAt-claims.IssuedAt, int64(remainingSeconds))
+	require.LessOrEqual(t, response["expires_in"].(float64), float64(remainingSeconds))
 }
 
 func TestNonHumanIdentityDelegationRotationReplayAndCodeConcurrency(t *testing.T) {

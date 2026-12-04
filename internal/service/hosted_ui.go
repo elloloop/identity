@@ -49,6 +49,9 @@ type HostedUIOptions struct {
 	// username: the project has username accounts (accounts.username_signup
 	// is not "off"). Managed children sign in on their own apps.
 	UsernameLoginEnabled bool
+	// PasswordResetEnabled reports whether the project lets people reset
+	// their own password (login.password_reset).
+	PasswordResetEnabled bool
 	// OAuthProviders are the providers the page may offer buttons for,
 	// resolved with the same precedence a login attempt uses (project
 	// config, then the default registry for the default project or under
@@ -83,9 +86,11 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 		return strings.TrimSpace(allowed) == "" || allowedMethodsContains(allowed, method)
 	}
 
+	policy := s.authPolicy(ctx)
 	opts := HostedUIOptions{
 		PasswordLoginEnabled: s.cfg.AuthAllowLocal && methodAllowed(LoginMethodPassword),
 		Captcha:              s.HostedUICaptcha(ctx),
+		PasswordResetEnabled: policy.PasswordResetEnabled(),
 	}
 	// A project whose return URLs cannot be read offers no return: the page
 	// shows no hosted provider button rather than one that would be refused.
@@ -94,10 +99,10 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 	} else {
 		s.logger.Warn("hosted_ui_return_urls_unavailable", zap.Error(err))
 	}
-	signupOn := opts.PasswordLoginEnabled && s.cfg.PasswordSignupEnabled
+	signupOn := opts.PasswordLoginEnabled && policy.PasswordSignupEnabled()
 	accounts := accountsFor(scope)
 	opts.PasswordSignupEnabled = signupOn && accounts.emailSignup() == SignupSelf
-	if opts.PasswordSignupEnabled && s.cfg.AuthRequireVerifiedEmail && s.requireEmailDelivery(ctx) != nil {
+	if opts.PasswordSignupEnabled && policy.RequireVerifiedEmail() && s.requireEmailDelivery(ctx) != nil {
 		opts.PasswordSignupEnabled = false
 	}
 	opts.UsernameSignupEnabled = signupOn && usernameSelfSignupRefusal(scope) == nil

@@ -43,17 +43,17 @@ func accessScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", Access: cfg.Access,
 		Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
-	})
+	}))
 }
 
 // unconfiguredScope is a resolved project with NO access block — mode "". Under
 // default-DENY this must deny every auth path (the core inversion).
 func unconfiguredScope() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "unconfigured"})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "unconfigured"}))
 }
 
 // seedInvitedUser seeds an invited (status "invited") user plus a matching
@@ -505,7 +505,7 @@ func TestProjectAccess_EnvDefaultProject_ModeGovernsDenyOrPermit(t *testing.T) {
 	build := func(mode string) context.Context {
 		access, err := NewProjectAccessConfig(ProjectAccessConfig{Mode: mode})
 		require.NoError(t, err)
-		return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default", Access: access})
+		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default", Access: access}))
 	}
 
 	// GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open → permit.

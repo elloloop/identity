@@ -164,7 +164,7 @@ func (s *OIDCProviderService) liveSession(ctx context.Context, userID, sid strin
 // short immediate logout window and both the session and policy lifetimes. A policy
 // that cannot be read counts as no hint being recent, so the human is asked.
 func (s *OIDCProviderService) hintIsRecent(ctx context.Context, user *User, issuedAtSec int64) bool {
-	limit := min(oidcImmediateLogoutLifetime, s.auth.cfg.RefreshExpiry())
+	limit := min(oidcImmediateLogoutLifetime, s.auth.authPolicy(ctx).RefreshExpiry())
 	_, policy, err := s.auth.governance.resolvePolicy(ctx, s.auth.projectID(ctx), s.auth.logger, user.Email)
 	if err != nil {
 		return false

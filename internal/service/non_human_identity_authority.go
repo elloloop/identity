@@ -139,8 +139,8 @@ func (c NonHumanIdentityCaller) creationStanding() func() error {
 // good, holds it to the life a session's grants are held to
 // (NonHumanIdentityDelegationService.grantExpiry). A session whose start is
 // unknown is not judged by it.
-func (s *AuthService) sessionPastLife(session *SessionRecord) bool {
-	return session.CreatedAtMs > 0 && s.nowMs() >= session.CreatedAtMs+s.cfg.RefreshExpiry().Milliseconds()
+func (s *AuthService) sessionPastLife(ctx context.Context, session *SessionRecord) bool {
+	return session.CreatedAtMs > 0 && s.nowMs() >= session.CreatedAtMs+s.authPolicy(ctx).RefreshExpiry().Milliseconds()
 }
 
 // EndConsoleCreations ends the replay of the creations a console account made

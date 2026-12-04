@@ -112,7 +112,7 @@ func (s *ProjectConsoleService) consoleSession(ctx context.Context, call Console
 	if err != nil {
 		return false, false, fmt.Errorf("read the console session: %w", err)
 	}
-	if session == nil || session.RevokedAtMs != 0 || session.UserID != call.CallerID || s.nonHumanIdentities.sessionPastLife(session) {
+	if session == nil || session.RevokedAtMs != 0 || session.UserID != call.CallerID || s.nonHumanIdentities.sessionPastLife(ctx, session) {
 		return false, false, nil
 	}
 	return true, session.SecondFactor, nil

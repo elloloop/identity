@@ -25,11 +25,11 @@ func probePlayVerifier(t *testing.T) *playintegrity.Verifier {
 // project id and assurance block — the shape the project-resolution
 // middleware stamps on every served request.
 func assuranceCtx(projectID string, cfg ProjectAssuranceConfig) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     projectID,
 		Assurance:     cfg,
-	})
+	}))
 }
 
 // iosBlock is a valid per-project App Attest identity.
@@ -262,7 +262,7 @@ func TestAssuranceResolver_ScopeWithoutBlockTakesDefaults(t *testing.T) {
 
 	// Exactly the shape internal/middleware/project.go builds for the pin:
 	// a project id and access mode, no Assurance block.
-	pin := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-default"})
+	pin := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-default"}))
 	if got := r.For(pin); got.AppAttest != defaults.AppAttest {
 		t.Fatal("the default-project pin must fall back to the env identity")
 	}
@@ -287,7 +287,7 @@ func TestAssuranceResolver_DefaultProjectPathsAgree(t *testing.T) {
 	defaults := AssuranceProviders{AppAttest: iosDefault, PlayIntegrity: probePlayVerifier(t)}
 	r := NewAssuranceResolver("proj-default", defaults, nil, nil)
 
-	pin := r.For(WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-default"}))
+	pin := r.For(WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-default"})))
 	resolved := r.For(assuranceCtx("proj-default", iosBlock("TEAMOWNAAA", "com.example.own")))
 
 	if (pin.PlayIntegrity != nil) != (resolved.PlayIntegrity != nil) {

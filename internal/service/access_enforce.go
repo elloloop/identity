@@ -413,7 +413,7 @@ func (s *AuthService) accessAllowsCodeSend(ctx context.Context, email canonicalE
 		exists := s.userExists(ctx, email)
 		var admission *signupAdmission
 		refusal := domainJoinPasswordlessOff
-		if s.cfg.PasswordlessSignupEnabled {
+		if s.authPolicy(ctx).PasswordlessSignupEnabled() {
 			admission, refusal = s.provenSignupAdmission(ctx, scope, email)
 		}
 		if !exists {

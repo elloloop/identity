@@ -151,11 +151,11 @@ func requestRecoveryEmailAt(t *testing.T, minimize bool, ageYears int) (int, err
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
 		AgeGate: ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
-	})
+	}))
 	err = svc.RequestRecoveryEmail(ctx, uid, SessionSignIn{AuthTimeSec: svc.nowMs() / 1000}, "spare@example.net")
 	return mailer.count(), err
 }

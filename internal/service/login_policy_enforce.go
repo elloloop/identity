@@ -345,17 +345,21 @@ func (g *LoginGovernance) resolvePolicy(ctx context.Context, projectID string, l
 	return tenant, policy, nil
 }
 
-// passwordStrengthPolicy returns the per-tenant password StrengthPolicy for the
-// org that owns email's domain. When no governed policy applies it returns the
-// zero StrengthPolicy, which is the global default — so callers can always
-// validate without a nil check and a tenant only ever tightens the global
-// baseline.
-func (g *LoginGovernance) passwordStrengthPolicy(ctx context.Context, projectID string, logger *zap.Logger, email string) passwords.StrengthPolicy {
-	_, policy, _ := g.resolvePolicy(ctx, projectID, logger, email)
-	if policy == nil {
-		return passwords.StrengthPolicy{}
+// passwordStrengthPolicy returns the password StrengthPolicy for the org that
+// owns email's domain, inside a project whose own minimum length is
+// projectMinLength. The project's minimum is the floor and a tenant only ever
+// raises it, so the longer of the two governs. A nil g, or no governed
+// policy, leaves the project's minimum alone.
+func (g *LoginGovernance) passwordStrengthPolicy(ctx context.Context, projectID string, logger *zap.Logger, email string, projectMinLength int) passwords.StrengthPolicy {
+	policy := passwords.StrengthPolicy{MinLength: projectMinLength}
+	if g == nil {
+		return policy
 	}
-	return passwords.StrengthPolicy{MinLength: policy.PasswordMinLength}
+	_, tenant, _ := g.resolvePolicy(ctx, projectID, logger, email)
+	if tenant != nil {
+		policy.MinLength = max(policy.MinLength, tenant.PasswordMinLength)
+	}
+	return policy
 }
 
 // validatePasswordStrength checks pw against the per-tenant password policy for
@@ -363,8 +367,8 @@ func (g *LoginGovernance) passwordStrengthPolicy(ctx context.Context, projectID 
 // governed policy applies. It is shared by every credential-setting path —
 // signup, reset, passwordless, and the profile password change — so an org's
 // tightened complexity rules are enforced for its members on all of them.
-func (g *LoginGovernance) validatePasswordStrength(ctx context.Context, projectID string, logger *zap.Logger, email, pw string) error {
-	policy := g.passwordStrengthPolicy(ctx, projectID, logger, email)
+func (g *LoginGovernance) validatePasswordStrength(ctx context.Context, projectID string, logger *zap.Logger, email, pw string, projectMinLength int) error {
+	policy := g.passwordStrengthPolicy(ctx, projectID, logger, email, projectMinLength)
 	return passwordIssuesToErr(passwords.ValidateStrengthWithPolicy(pw, policy))
 }
 

@@ -68,7 +68,7 @@ func (r *recordingDial) addresses() []string {
 	return append([]string(nil), r.dials...)
 }
 
-func newTestDialer(p *Policy, r resolver, d dialFunc) *Dialer {
+func newTestDialer(p *Policy, r Resolver, d dialFunc) *Dialer {
 	return &Dialer{policy: p, resolver: r, dial: d}
 }
 
@@ -382,5 +382,26 @@ func TestHTTPClientRefusesNameResolvingToMetadata(t *testing.T) {
 	}
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("Get = %v, want ErrBlocked", err)
+	}
+}
+
+func TestCheckHostChecksEveryResolvedAddressWithoutDialing(t *testing.T) {
+	r := &scriptedResolver{script: map[string][][]string{
+		"public.example.com": {{"93.184.216.34"}},
+		"mixed.example.com":  {{"93.184.216.34", "10.0.0.7"}},
+		"meta.example.com":   {{"169.254.169.254"}},
+	}}
+	rec := &recordingDial{}
+	d := newTestDialer(nil, r, rec.dial)
+	if err := d.CheckHost(context.Background(), "public.example.com"); err != nil {
+		t.Fatalf("CheckHost(public) = %v, want nil", err)
+	}
+	for _, host := range []string{"mixed.example.com", "meta.example.com", "127.0.0.1", "::1"} {
+		if err := d.CheckHost(context.Background(), host); !errors.Is(err, ErrBlocked) {
+			t.Fatalf("CheckHost(%s) = %v, want ErrBlocked", host, err)
+		}
+	}
+	if got := rec.addresses(); len(got) != 0 {
+		t.Fatalf("CheckHost dialed %v; it must only resolve", got)
 	}
 }

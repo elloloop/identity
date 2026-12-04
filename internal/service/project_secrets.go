@@ -79,6 +79,9 @@ const (
 	// ProjectSecretWebCaptchaSecret is the secret key of the project's own
 	// CAPTCHA site (assurance.web.site_key), the one that checks a token.
 	ProjectSecretWebCaptchaSecret = "assurance.web.secret"
+	// ProjectSecretIDVAzureKey is the key of the project's own Azure AI Face
+	// resource (idv.azure.endpoint).
+	ProjectSecretIDVAzureKey = "idv.azure.key" // #nosec G101 -- the name of a secret, not a credential.
 )
 
 // ProjectSecretDef declares one secret a project can hold.
@@ -202,6 +205,20 @@ var projectSecretDefs = []ProjectSecretDef{
 		// The secret checks tokens for one site of one provider.
 		BoundTo: []SecretBinding{{Path: "assurance.web.provider"}, {Path: "assurance.web.site_key"}},
 		usedBy:  func(c ProjectConfig) bool { return c.Assurance.Web.source() == IntegrationSourceProject },
+	},
+	{
+		Name: ProjectSecretIDVAzureKey,
+		Description: "The key of the project's own Azure AI Face resource, which its identity verifications are made with. Write-only, set with " +
+			"AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " + ProjectSecretIDVAzureKey +
+			". Needed once idv.source is project with idv.provider azure. It is entered after the endpoint it is for and kept for that endpoint: " +
+			"changing idv.azure.endpoint while the key is stored and idv.source is project is refused, and the key never opens for another " +
+			"endpoint, so clear it, change the endpoint, and enter it again.",
+		validate: validateNoWhitespace,
+		// The key and the people's selfies go to the endpoint, so another
+		// endpoint is another destination: a member who could repoint it
+		// would receive both.
+		BoundTo: []SecretBinding{{Path: "idv.azure.endpoint"}},
+		usedBy:  func(c ProjectConfig) bool { return c.IDV.Source == IntegrationSourceProject },
 	},
 }
 
@@ -424,7 +441,7 @@ func (p *ProjectSecrets) Set(ctx context.Context, projectID, name, value string)
 		if err != nil {
 			return ProjectSecretStatus{}, err
 		}
-		if err := validateProjectConfigJSON(next); err != nil {
+		if err := validateProjectConfigJSON(nil, next); err != nil {
 			return ProjectSecretStatus{}, err
 		}
 		_, _, err = p.store.UpdateProjectConfig(ctx, projectID, version, next)

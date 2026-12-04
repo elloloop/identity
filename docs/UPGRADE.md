@@ -1,5 +1,61 @@
 # Upgrade guide
 
+## Next — v6.2.0: each project's identity-verification provider (no migration; `GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; `idv.source`, `idv.provider` and `idv.azure.endpoint` in `config_json`, and the write-only secret `idv.azure.key`; **behaviour change for a project created after the upgrade, and for a project calling identity verification with a provider other than the host's**)
+
+Who verifies a project's people is now the project's own setting, through
+the `source` mechanism of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md), beside the
+requirement of the entry below. `GATEWAY_IDV_PROVIDER` and its settings
+(`GATEWAY_IDV_AZURE_*`) become the host's provider: a host default, which the
+host pays for.
+
+### What changes
+
+- `idv.source` is `project` (the project's own provider), `host_default`
+  (the server's `GATEWAY_IDV_PROVIDER`) or `none` (no identity
+  verification). Empty is `none`, except in the host's own projects (the
+  default, developer and staff projects), which take `host_default`, as on a
+  deployment with no control plane.
+- `project` needs `idv.provider` (`azure`), `idv.azure.endpoint` and the key
+  `idv.azure.key`, set with `AdminSetProjectSecret` or, by owners who may
+  edit `idv`, `SetProjectSecret`; a config without them is refused. The
+  endpoint must be the https origin of an Azure AI services resource
+  (`https://NAME.cognitiveservices.azure.com`, no path, port or query), and
+  every connection to it goes through the outbound address guard. One
+  project's key never opens in another. The key is kept for the endpoint it
+  was entered for: changing `idv.azure.endpoint` while it is stored and
+  `idv.source` is `project` is refused, and it never opens for another
+  endpoint, so clear it, change the endpoint, and enter it again.
+- The operator assigns `host_default`; a project's owners may choose it only
+  when the server sets `GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT`
+  (default `false`).
+- `idv.required: true` with `idv.source` `none` is refused.
+- A project with no provider answers `BeginIdentityVerification` and
+  `GetIdentityVerificationStatus` with `FAILED_PRECONDITION` (before, a
+  server with no provider answered `UNIMPLEMENTED` for every project, and a
+  server with one served every project).
+- A status check asks the provider the project uses now: changing
+  `idv.source` or the provider expires the verifications still pending at
+  the one it left.
+
+### What happens to existing projects (postgres)
+
+At the first boot of this release a one-time step,
+`host_default_sources.idv_provider` in `upgrade_steps`, records
+`idv.source: host_default` on every project that existed before it and has
+chosen no source, **only if the host has a provider**, with an audit event
+per project. They keep verifying with the host's provider. A project created
+afterwards starts at `none`; give it its own provider, or assign it
+`host_default`.
+
+SQLite and memory have the default project alone, which keeps the host's
+provider; nothing changes there.
+
+### Go API
+
+`service.IdentityVerificationService` gains `WithProjectProviders`, and
+`service.ErrIDVUnavailable` is new; `service.HostDefaults` gains
+`IDVProvider`.
 ## Next — v6.2.0: return-URL allowlist per project (migration `0091_exempt_return_urls_from_delegation_revocation`, schema 91; SQLite `0045`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
 
 The app URLs a sign-in may send a browser back to are now each project's
@@ -321,6 +377,172 @@ sender. `config.ValidWebSiteKey` is the rule a CAPTCHA site key is held to. `Pro
 New package `pkg/sms` functions: `ValidateTwilioAccountSID`,
 `ValidateAWSRegion`, `ValidateAWSAccessKeyID`, `ValidateSNSSenderID`,
 `ValidateSender` and `ValidateAzureConnectionString`.
+
+## Next — v6.2.0: per-project sign-up rules, password policy, session lengths, lockout and code lifetimes (migration `0092_exempt_policy_settings_from_delegation_revocation`, schema 92; SQLite `0046`; additive; `GATEWAY_PROJECT_POLICY_BOUNDS`, `GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_PASSWORD_MIN_LENGTH`, `GATEWAY_CODE_GUESS_BUDGET`; new `sessions`, `lifetimes` and `cooldowns` sections and new `login` settings in `config_json`; **a cooldown below 5 seconds is no longer reachable by a project**; the throttle keys are per project; `NewDirectoryService` changes shape (Go API))
+
+Each project now sets its own sign-up rules, password rule, lockout, session
+lengths, link and code lifetimes and message cooldowns. **Projects share
+nothing with the host by default**: a project that has not opted in runs on the
+compiled defaults, whatever the server's `GATEWAY_*` values say. The server's
+values are only a host default, used by a project whose section sets
+`source: host_default`. The mechanism is the same `source` setting as in the
+integrations entry below.
+
+### What changes
+
+- New settings in `config_json`, each listed in the settings catalog and on the
+  console's Settings page:
+  - `login`: `source`, `require_verified_email`, `password_signup`,
+    `passkey_signup`, `passwordless_signup`, `password_reset` (each `on`,
+    `off` or unset), `password_min_length`, `lockout_max_failed_attempts` and
+    `lockout_seconds`.
+  - `sessions`: `source`, `access_token_seconds`, `refresh_token_seconds` and
+    `managed_access_token_seconds`.
+  - `lifetimes`: `source`, the emailed link and code lifetimes, the QR
+    sign-in and organization-invitation lifetimes, the wrong-guess limits of
+    an emailed and a phone code, and `code_guess_budget`.
+  - `cooldowns`: `source`, and the waits between emails, sign-ups and phone
+    codes to one address.
+- An unset value is the compiled default under `none`, and the server's own
+  value under `host_default`. Zero means unset.
+- **The operator sets bounds per value.** `GATEWAY_PROJECT_POLICY_BOUNDS` is a
+  JSON object of `{"<setting path>": {"min": n, "max": n}}`, each side
+  optional, for example `{"login.password_min_length": {"min": 12},
+  "sessions.refresh_token_seconds": {"max": 2592000}}`. A project may pick any
+  value inside them; a write outside them is refused with
+  `INVALID_ARGUMENT` that says which limit it broke. A switch counts as 0
+  (off) and 1 (on), so `{"min": 1}` keeps it on. A bound must lie inside what
+  no project may ever leave (for example 8 to 72 for the password length, and 5
+  to 3600 seconds for a cooldown). A bound holds a value a project leaves
+  unset as well as one it sets, so a project with an empty config gets the
+  compiled default only as far as the bounds allow: bounding the verified-email
+  switch to on, or the password length to at least 12, applies to every
+  project. A value a project stored before a bound tightened is held to the
+  new bound when it is read. A cooldown the server itself runs without (0) is
+  still allowed.
+- Boot refuses bounds that allow no value, bounds outside what no project may
+  ever leave, and a server whose own value for a setting lies outside the
+  bounds the operator set, naming the setting. With no bounds set, boot checks
+  nothing about the server's own values: a server that already runs on a
+  cooldown of 1 second, a lockout of 10 seconds or a 30-second access token
+  boots and keeps running on it, and a project on `host_default` gets it as it
+  is. The compiled ranges apply to what a project chooses and to the bounds an
+  operator sets.
+- **New projects ignore the server-wide sign-up switches.** A project created
+  after the upgrade, and an existing project that does not get `host_default`,
+  takes the compiled default for each switch (sign-up on, password reset on)
+  whatever `GATEWAY_PASSWORD_SIGNUP_ENABLED`, `GATEWAY_PASSKEY_SIGNUP_ENABLED`,
+  `GATEWAY_PASSWORDLESS_SIGNUP_ENABLED` and `GATEWAY_PASSWORD_RESET_ENABLED`
+  say. To keep a kind of sign-up off for every project, bound it off:
+  `GATEWAY_PROJECT_POLICY_BOUNDS='{"login.password_signup":{"max":0}}'`, and
+  likewise `login.passkey_signup`, `login.passwordless_signup` and
+  `login.password_reset`. A bound holds a project that sets nothing as well as
+  one that does.
+- Where the server revokes by token expiry alone (the default revocation
+  mode), an access token may not be longer than the 900-second revocation
+  cache, so a project's `access_token_seconds` is capped there; with
+  `GATEWAY_REVOCATION_MODE=session` it may go to a day.
+- `GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`)
+  decides whether a project's owners may choose `host_default` for these four
+  sections. By default only the operator can.
+- `GATEWAY_PASSWORD_MIN_LENGTH` (default 8) is the host default for the
+  minimum password length. It must lie inside the bounds. An organization's own
+  policy can still raise the minimum for its members, never lower it.
+- **A budget of wrong guesses per address.** A code's own limit
+  (`email_code_max_attempts`, `phone_code_max_attempts`, at most 10) resets with
+  every new code, so asking for a code again every few seconds allowed
+  thousands of guesses at one address in an hour. `lifetimes.code_guess_budget`
+  (compiled default 20, from 5 to 50, host default `GATEWAY_CODE_GUESS_BUDGET`)
+  now caps the wrong guesses at emailed sign-in, phone and recovery-email codes
+  per address (an email address, or a phone number) per hour in the project,
+  across every code sent to it there. The first wrong guess opens a one-hour
+  window; once the budget is spent, verification for that address in that
+  project is refused with the same error as a wrong code until the window ends, even with the right code,
+  and sending a new code does not reset it. The first refusal in a window is
+  audited as `login_failure` with `reason` `code_guess_budget_exhausted`. A
+  right guess, and a guess when no code is pending, spend nothing. The count is
+  kept in memory in each replica, like the cooldowns. A project sets the value
+  inside the operator's bounds; a project that sets nothing gets the default.
+  Projects share nothing, so the count is each project's own: guesses in one
+  project spend none of another's. A caller can use up an address's budget in a
+  project by guessing wrong, which ends that address's code sign-in there for the
+  hour (password and passkey sign-in are unaffected); the threat model records
+  the trade.
+- The in-memory trackers behind the cooldowns now forget, when full, the keys
+  whose own window has passed before any other, then the least recently used,
+  where they dropped an arbitrary key; the one-hour retention is gone, so a
+  cooldown longer than an hour is held for its whole length.
+- The wait between emails to one address, and between sign-ups and phone codes,
+  is now kept per project: the same address in two projects is two cooldowns,
+  where one project's message used to hold back another's, and nothing shared
+  is left to hold back a project's mail: a caller who has one project send to an
+  address every few seconds would otherwise keep every other project's mail to
+  it from going out. The mail one address receives is therefore the sum of what
+  each project sends it. A project cannot choose a cooldown below 5 seconds or
+  turn it off; a server can still set `GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS=0`
+  for its own default. **Deployments that let people create their own projects
+  (`console.self_service_projects`) should set a minimum for
+  `cooldowns.email_send_seconds` in `GATEWAY_PROJECT_POLICY_BOUNDS`**, for
+  example `{"cooldowns.email_send_seconds":{"min":60}}`: the least a project
+  may choose is otherwise 5 seconds, and with many projects the mail one
+  address can receive is the sum of what each sends it. Do the same for
+  `cooldowns.signup_email_seconds` and `cooldowns.phone_code_seconds` if you
+  want the same limit on sign-up emails and phone codes.
+- **The in-memory trackers are held per project.** The cooldowns and the guess
+  budget keep each project's keys in a store of its own (10,000 keys), and at
+  most 200 projects' stores at once, so a busy or hostile project can forget
+  only its own keys and never another project's spent budget or cooldown. When
+  more projects than that are active, the store of the least recently active
+  project is dropped.
+- The directory lookup reads the credential's project's
+  `login.require_verified_email`, not the server's. A project whose policy cannot
+  be read is held to requiring a verified address.
+
+### Migration
+
+`0092` (SQLite `0046`) replaces one function (a trigger in SQLite) so that a
+change to `sessions`, `lifetimes` or `cooldowns` does not revoke a project's
+delegated non-human identity grants, as the other sections that delegation
+never reads do. A grant's end is stored when the human approves it, and the
+live session lifetime is only ever read against that end, so raising a
+project's lifetime never extends a grant already issued, and lowering it ends
+grants sooner. A change to `login.source` alone, which is what the step below
+writes, is ignored the same way, so the first boot after the upgrade does not
+revoke any delegated grant; any other change to `login` still revokes. It
+rewrites no row and takes no table lock.
+
+### What happens to existing projects
+
+One-time steps of their own, recorded as `host_default_sources.login`,
+`host_default_sources.sessions`, `host_default_sources.lifetimes` and
+`host_default_sources.cooldowns` (each source setting has its own step, so a
+database that already ran the others still runs these), each with its own start
+time in `<step>_cutoff` and the same rules as those steps, record
+`source: host_default` in each of
+`login`, `sessions`, `lifetimes` and `cooldowns` for a project that has not
+chosen a source, **only for a section where the server runs with a value
+different from the compiled default**: a server with every `GATEWAY_*` value on
+its default changes nothing here. It writes a `project_config_updated` audit event
+for each project it changes. Projects created after the upgrade start at `none`.
+
+The host's own projects (the default, developer and staff projects) take the
+server's values for each of these sections that names no `source`, with or
+without a stored config, by the same rule (`sourceForProject`) as every other
+setting with a source. A section of one that names a source keeps it.
+
+A project that does not get `host_default` now runs on the compiled defaults,
+which are the same as the server's own defaults: verified email required,
+password and passkey sign-up, passwordless sign-up and password reset on, 15-minute
+access tokens, 7-day refresh tokens, a lockout after 5 failures for 15 minutes.
+Check that nothing in your deployment relied on a project differing from them.
+
+### Go API
+
+`service.NewDirectoryService` takes the server's configuration and a
+`ProjectScopeReader` where it took a `requireVerifiedEmail` bool.
+`ProjectScope`, `ResolvedProject` and `AdminProject` gain the `Sessions`,
+`Lifetimes` and `Cooldowns` sections. `ProfileService` gains `WithServerConfig`
+and `WithActiveProjects`.
 
 ## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, and new `branding` fields in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding and the TOTP issuer**)
 

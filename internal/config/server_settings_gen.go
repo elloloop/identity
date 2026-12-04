@@ -399,6 +399,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Other",
 	},
 	{
+		Name:        "GATEWAY_CODE_GUESS_BUDGET",
+		Value:       func(c *Config) any { return c.CodeGuessBudget },
+		Type:        SettingTypeInteger,
+		Default:     "20",
+		Description: "is the most wrong guesses at emailed or texted codes one address takes in an hour in a project, across every code sent to it there, before the address is refused until the hour ends.",
+		Category:    "Other",
+	},
+	{
 		Name:        "GATEWAY_CONNECT_PORT",
 		Value:       func(c *Config) any { return c.ConnectPort },
 		Type:        SettingTypeInteger,
@@ -751,7 +759,16 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_IDV_PROVIDER",
 		Value:       func(c *Config) any { return c.IDVProvider },
 		Type:        SettingTypeString,
-		Description: "selects the IDV backend — \"azure\", \"stub\", or \"\" (disabled; the IDV RPCs return CodeUnimplemented).",
+		Required:    true,
+		Description: "selects the host's IDV backend — \"azure\", \"stub\", or \"\" (none).",
+		Category:    "Identity verification",
+	},
+	{
+		Name:        "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.IDVProviderOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins, where they may edit its idv settings, choose the host's provider for their project (idv.source \"host_default\"), whose calls the host pays for.",
 		Category:    "Identity verification",
 	},
 	{
@@ -1402,6 +1419,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Passwordless email login",
 	},
 	{
+		Name:        "GATEWAY_PASSWORD_MIN_LENGTH",
+		Value:       func(c *Config) any { return c.PasswordMinLength },
+		Type:        SettingTypeInteger,
+		Default:     "8",
+		Description: "is the shortest password a project on the host's defaults accepts, where zero selects the default of 8 (the least the service ever allows); it must lie within what lets a project choose.",
+		Category:    "Password & lockout",
+	},
+	{
 		Name:        "GATEWAY_PASSWORD_RESET_ENABLED",
 		Value:       func(c *Config) any { return c.PasswordResetEnabled },
 		Type:        SettingTypeBoolean,
@@ -1480,6 +1505,21 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "25",
 		Description: "is the connection-pool size.",
 		Category:    "Datastore",
+	},
+	{
+		Name:        "GATEWAY_PROJECT_POLICY_BOUNDS",
+		Value:       func(c *Config) any { return c.ProjectPolicyBoundsJSON },
+		Type:        SettingTypeString,
+		Description: "limits what a project may choose for its own policy values: a JSON object of {\"<setting path>\": {\"min\": n, \"max\": n}}, each side optional, such as {\"login.password_min_length\": {\"min\": 12}, \"sessions.refresh_token_seconds\": {\"max\": 2592000}}.",
+		Category:    "Other",
+	},
+	{
+		Name:        "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.ProjectPolicyOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners choose for themselves to use the server's values for the policy settings they leave unset (the sign-up switches, session lengths, lockout, code and link lifetimes and cooldowns).",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES",
@@ -2345,6 +2385,7 @@ const (
 	EnvAuthAllowLocal                                    = "GATEWAY_AUTH_ALLOW_LOCAL"
 	EnvAuthRequireVerifiedEmail                          = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
 	EnvBrandingOwnersMayChooseHostDefault                = "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvCodeGuessBudget                                   = "GATEWAY_CODE_GUESS_BUDGET"
 	EnvConnectPort                                       = "GATEWAY_CONNECT_PORT"
 	EnvConsoleEnabled                                    = "GATEWAY_CONSOLE_ENABLED"
 	EnvCookieDomain                                      = "GATEWAY_COOKIE_DOMAIN"
@@ -2392,6 +2433,7 @@ const (
 	EnvIdvAzureSessionTtlSeconds                         = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
 	EnvIdvOwnersMayChooseHostDefault                     = "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvIdvProvider                                       = "GATEWAY_IDV_PROVIDER"
+	EnvIdvProviderOwnersMayChooseHostDefault             = "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvIdvRequired                                       = "GATEWAY_IDV_REQUIRED"
 	EnvJwtAudience                                       = "GATEWAY_JWT_AUDIENCE"
 	EnvJwtExpirySeconds                                  = "GATEWAY_JWT_EXPIRY_SECONDS"
@@ -2477,6 +2519,7 @@ const (
 	EnvPasswordlessCodeTtlSeconds                        = "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS"
 	EnvPasswordlessMagicLinkTtlSeconds                   = "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS"
 	EnvPasswordlessSignupEnabled                         = "GATEWAY_PASSWORDLESS_SIGNUP_ENABLED"
+	EnvPasswordMinLength                                 = "GATEWAY_PASSWORD_MIN_LENGTH"
 	EnvPasswordResetEnabled                              = "GATEWAY_PASSWORD_RESET_ENABLED"
 	EnvPasswordResetExpirySeconds                        = "GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS"
 	EnvPasswordSignupEnabled                             = "GATEWAY_PASSWORD_SIGNUP_ENABLED"
@@ -2487,6 +2530,8 @@ const (
 	EnvPostgresConnTimeoutMs                             = "GATEWAY_POSTGRES_CONN_TIMEOUT_MS"
 	EnvPostgresDsn                                       = "GATEWAY_POSTGRES_DSN"
 	EnvPostgresMaxConns                                  = "GATEWAY_POSTGRES_MAX_CONNS"
+	EnvProjectPolicyBounds                               = "GATEWAY_PROJECT_POLICY_BOUNDS"
+	EnvProjectPolicyOwnersMayChooseHostDefault           = "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvProjectResolutionCacheMaxEntries                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES"
 	EnvProjectResolutionCacheTtlSeconds                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
 	EnvProjectSecretsKey                                 = "GATEWAY_PROJECT_SECRETS_KEY"

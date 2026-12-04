@@ -90,6 +90,11 @@ func newRecoveryEmailHarness(t *testing.T, policy service.ProjectRecoveryEmailsC
 		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: policy,
+		// The server's own sign-in policy, as the default project has it.
+		LoginDefaults: service.ProjectLoginConfig{Source: service.IntegrationSourceHostDefault},
+		Sessions:      service.ProjectSessionsConfig{Source: service.IntegrationSourceHostDefault},
+		Lifetimes:     service.ProjectLifetimesConfig{Source: service.IntegrationSourceHostDefault},
+		Cooldowns:     service.ProjectCooldownsConfig{Source: service.IntegrationSourceHostDefault},
 	}
 	mux.Handle(path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, r.WithContext(service.WithProjectScope(r.Context(), scope)))

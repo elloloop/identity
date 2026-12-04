@@ -731,6 +731,35 @@ func runProjectStoreSmoke(t *testing.T, dsn string) {
 	require.Equal(t, "no-reply@acme.test", branded.Branding.EmailFrom)
 	require.Equal(t, "https://signin.acme.test", branded.Branding.EmailLinkBaseURL)
 
+	// Its auth policy comes along too, on both paths that scope a request, so
+	// what a project chose is what its sign-ins read.
+	policyID, err := store.createProject(ctx, &Project{
+		StorageScopeID: "scope-policy", Name: "Policy",
+		ConfigJSON: `{"login":{"source":"host_default","require_verified_email":"off","password_min_length":12,"lockout_seconds":600},` +
+			`"sessions":{"access_token_seconds":120},"lifetimes":{"magic_link_seconds":600},"cooldowns":{"email_send_seconds":30}}`,
+	})
+	require.NoError(t, err)
+	policyCred, err := store.createProjectCredential(ctx, &ProjectCredential{ProjectID: policyID, Kind: "publishable", PublicID: "pk_policy"})
+	require.NoError(t, err)
+	require.NotEmpty(t, policyCred)
+	policyActive, err := store.ActiveProjectByID(ctx, policyID)
+	require.NoError(t, err)
+	require.NotNil(t, policyActive)
+	policyResolved, err := store.ResolveByCredential(ctx, "pk_policy")
+	require.NoError(t, err)
+	require.NotNil(t, policyResolved)
+	require.Equal(t, service.IntegrationSourceHostDefault, policyActive.Login.Source)
+	require.Equal(t, service.PolicySwitchOff, policyActive.Login.RequireVerifiedEmail)
+	require.Equal(t, 12, policyActive.Login.PasswordMinLength)
+	require.Equal(t, 600, policyActive.Login.LockoutSeconds)
+	require.Equal(t, 120, policyActive.Sessions.AccessTokenSeconds)
+	require.Equal(t, 600, policyActive.Lifetimes.MagicLinkSeconds)
+	require.Equal(t, 30, policyActive.Cooldowns.EmailSendSeconds)
+	require.Equal(t, policyActive.Login, policyResolved.LoginDefaults)
+	require.Equal(t, policyActive.Sessions, policyResolved.Sessions)
+	require.Equal(t, policyActive.Lifetimes, policyResolved.Lifetimes)
+	require.Equal(t, policyActive.Cooldowns, policyResolved.Cooldowns)
+
 	// ── credential round-trip ───────────────────────────────────────
 	credID, err := store.createProjectCredential(ctx, &ProjectCredential{
 		ProjectID: projID,

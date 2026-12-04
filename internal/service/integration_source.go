@@ -85,7 +85,7 @@ type integrationSourceSetting struct {
 	AdoptionStep string
 }
 
-var integrationSourceSettings = append([]integrationSourceSetting{
+var integrationSourceSettings = append(append([]integrationSourceSetting{
 	{
 		Path:                       "phone.whatsapp.source",
 		Source:                     func(c ProjectConfig) string { return c.Phone.WhatsApp.Source },
@@ -146,6 +146,17 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		InUse:          func(c ProjectConfig) bool { return !c.EmailDelivery.Disabled },
 		HostHasDefault: func(h HostDefaults) bool { return h.Email },
 		AdoptionStep:   "host_default_sources.email",
+	},
+	{
+		Path:                       "idv.source",
+		Source:                     func(c ProjectConfig) string { return c.IDV.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.IDVProviderOwnersMayChooseHostDefault },
+		Setting:                    config.EnvIdvProviderOwnersMayChooseHostDefault,
+		// Every project could verify its people with the host's provider
+		// before the provider became the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.IDVProvider },
+		AdoptionStep:   "host_default_sources.idv_provider",
 	},
 	{
 		Path:                       "branding.source",
@@ -214,7 +225,7 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.ReturnURLs },
 		AdoptionStep:   "host_default_sources.return_urls",
 	},
-}, oauthSourceSettings()...)
+}, oauthSourceSettings()...), policyIntegrationSources()...)
 
 // oauthSourceSettings are the OAuth providers' source settings: one per
 // built-in provider, in the one adoption step of the area. The section is

@@ -195,7 +195,7 @@ func managedMemberFixture(t *testing.T) *membershipFixture {
 }
 
 func TestMembership_RefusesAManagedAccountsSelfServicePaths(t *testing.T) {
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}, Tenants: ProjectTenantsConfig{SelfService: true}})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}, Tenants: ProjectTenantsConfig{SelfService: true}}))
 
 	f := managedMemberFixture(t)
 	_, err := f.svc.CreateTenant(ctx, mInviteeID, "Side project", "", "")
@@ -458,7 +458,7 @@ func TestRecoveryEmail_ManagedAccountAddsNone(t *testing.T) {
 	repo := newFakeRepo()
 	svc := newTestAuthService(t, repo)
 	managed := seedManaged(repo, "ann@acme.example.com", StatusActive)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}, RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true}})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: mTestProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}, RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true}}))
 	signIn := SessionSignIn{AuthTimeSec: svc.nowMs() / 1000}
 
 	err := svc.RequestRecoveryEmail(ctx, managed.ID, signIn, "ann@example.net")

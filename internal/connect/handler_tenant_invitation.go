@@ -51,7 +51,7 @@ func (h *IdentityHandler) SignUpWithTenantInvitation(
 	ctx context.Context,
 	req *connect.Request[identitypb.SignUpWithTenantInvitationRequest],
 ) (*connect.Response[identitypb.SignUpWithTenantInvitationResponse], error) {
-	if h.cfg != nil && !h.cfg.PasswordSignupEnabled && !h.cfg.ManagedAccountsEnabled {
+	if !h.auth.PasswordSignupEnabled(ctx) && (h.cfg == nil || !h.cfg.ManagedAccountsEnabled) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, service.ErrSignupDisabled)
 	}
 	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordSignup); err != nil {

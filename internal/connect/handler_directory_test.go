@@ -22,7 +22,7 @@ func startDirectoryServer(t *testing.T, repo *fakeRepo, withDirectory bool) iden
 	admin, store, _ := newAdminControlSvc(handlerAdminSecret)
 	var directory *service.DirectoryService
 	if withDirectory {
-		directory = service.NewDirectoryService(store, repo, true, nil)
+		directory = service.NewDirectoryService(store, repo, nil, nil, nil)
 	}
 	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, admin, directory, testConfig())
 	mux := http.NewServeMux()
@@ -135,7 +135,7 @@ func TestMatchTenantMemberPhones_OverConnect(t *testing.T) {
 	ctx := context.Background()
 	admin, store, _ := newAdminControlSvc(handlerAdminSecret)
 	members := &connectMembershipStore{phoneTenant: "t-acme", phoneMatches: []string{"user-1", "user-2"}}
-	directory := service.NewDirectoryService(store, newFakeRepo(), true, nil).WithTenantMemberPhones(members, 2, 60_000)
+	directory := service.NewDirectoryService(store, newFakeRepo(), nil, nil, nil).WithTenantMemberPhones(members, 2, 60_000)
 	h := NewIdentityHandler(nil, nil, nil, nil, nil, nil, nil, nil, admin, directory, testConfig())
 	mux := http.NewServeMux()
 	path, handler := identityconnectgen.NewIdentityServiceHandler(h)

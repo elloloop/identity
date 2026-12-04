@@ -283,9 +283,18 @@ func newRedesignTestConfig(dsn, projectID, tenantID, brandedAuthDomain string) c
 	return *base
 }
 
+// hostPolicySources is the config_json fragment that gives a project the
+// server's own values for its sign-up rules, session lengths, link and code
+// lifetimes and message cooldowns: a project runs on the compiled defaults
+// (a verified email required, a minute between messages) until its sources
+// say otherwise, and a test that signs people up and mails them runs on the
+// server's configuration, which the operator assigns.
+const hostPolicySources = `"login":{"source":"host_default"},"sessions":{"source":"host_default"},"lifetimes":{"source":"host_default"},"cooldowns":{"source":"host_default"}`
+
 // openProjectAccess writes an open access mode into a project's config_json so
-// control-plane (branded-host) resolution permits auth. Without it the project
-// resolves with no access block and the default-DENY gate rejects every signup.
+// control-plane (branded-host) resolution permits auth, on the server's policy
+// values (hostPolicySources). Without it the project resolves with no access
+// block and the default-DENY gate rejects every signup.
 func openProjectAccess(t *testing.T, cp service.ControlPlaneProjectStore, projectID string) {
 	t.Helper()
 	ctx := context.Background()
@@ -293,7 +302,7 @@ func openProjectAccess(t *testing.T, cp service.ControlPlaneProjectStore, projec
 	if err != nil {
 		t.Fatalf("GetProjectConfig(%q): %v", projectID, err)
 	}
-	if _, _, err := cp.UpdateProjectConfig(ctx, projectID, version, `{"access":{"mode":"open"}}`); err != nil {
+	if _, _, err := cp.UpdateProjectConfig(ctx, projectID, version, `{"access":{"mode":"open"},`+hostPolicySources+`}`); err != nil {
 		t.Fatalf("UpdateProjectConfig(%q): %v", projectID, err)
 	}
 }

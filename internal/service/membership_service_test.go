@@ -403,12 +403,12 @@ func TestCreateTenantInvitation_EmailLinkLandsOnTheConfiguredPage(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipFixtureWith(true, &config.Config{AppBaseURL: tc.appBase, TenantInvitationPageURL: tc.page})
 			f.seedAdmin(mTestProject, mTestTenant, mAdminID)
-			ctx := WithProjectScope(context.Background(), &ProjectScope{
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 				EmailDelivery:     testHostMail,
 				ProjectID:         mTestProject,
 				PrimaryAuthDomain: tc.primaryAuthDomain,
 				Access:            ProjectAccessConfig{Mode: AccessModeOpen},
-			})
+			}))
 
 			out, err := f.svc.CreateTenantInvitation(ctx, mAdminID, SessionSignIn{}, mTestTenant, mInvitee, RoleMember, "")
 			require.NoError(t, err)
@@ -870,7 +870,9 @@ func TestAcceptTenantInvitation_ExpiredTokenDeniedAndMarkedExpired(t *testing.T)
 	f.users.put(mTestProject, mInviteeID, mInvitee)
 
 	// Fast-forward time past the invitation expiry.
-	f.svc.nowFunc = func() time.Time { return time.Now().Add(defaultInvitationTTL + time.Hour) }
+	f.svc.nowFunc = func() time.Time {
+		return time.Now().Add(time.Duration(config.DefaultTenantInvitationExpirySeconds)*time.Second + time.Hour)
+	}
 
 	_, err := f.svc.AcceptTenantInvitation(withProject(mTestProject), mInviteeID, SessionSignIn{}, rawToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
@@ -1084,7 +1086,7 @@ func TestNewMembershipService_DefaultsLogger(t *testing.T) {
 	require.NotNil(t, svc.logger, "a nil logger must default to a no-op")
 	require.NotNil(t, svc.nowFunc)
 	// invitationTTL falls back to the default when cfg is nil.
-	require.Equal(t, defaultInvitationTTL, svc.invitationTTL())
+	require.Equal(t, time.Duration(config.DefaultTenantInvitationExpirySeconds)*time.Second, svc.invitationTTL(context.Background()))
 }
 
 func TestMembershipService_InvitationTTLFromConfig(t *testing.T) {
@@ -1093,7 +1095,7 @@ func TestMembershipService_InvitationTTLFromConfig(t *testing.T) {
 		newFakeInvitationStore(), newFakeMembershipStore(), newFakeTenantStore(),
 		newFakeUserDirectory(), &recordingMailer{}, false, cfg, nil,
 	)
-	require.Equal(t, time.Hour, svc.invitationTTL())
+	require.Equal(t, time.Hour, svc.invitationTTL(context.Background()))
 }
 
 // Accepting an invitation never lowers a role the invitee already holds: an

@@ -53,7 +53,7 @@ func secretAfter(t *testing.T, config string) string {
 func FuzzReplacementConfig(f *testing.F) {
 	fuzzSeeds(f)
 	f.Fuzz(func(t *testing.T, written string) {
-		next, err := replacementConfig(fuzzStoredConfig, written)
+		next, err := replacementConfig(nil, fuzzStoredConfig, written)
 		if err != nil {
 			return
 		}
@@ -72,7 +72,7 @@ func FuzzApplyMemberSettings(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if validateProjectConfigJSON(next) != nil {
+		if validateProjectConfigJSON(nil, next) != nil {
 			return
 		}
 		if got := secretAfter(t, next); got != fuzzStoredSecret {
