@@ -167,6 +167,16 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 			return nil, fmt.Errorf("repo build: %w", buildErr)
 		}
 		authRepo, dbAdapter = built.Repository, built.DB
+		// A repository New built is New's to release: Shutdown closes its
+		// connection pool, or a process that builds and shuts down servers
+		// (tests, an embedder that restarts identity) leaks one pool each.
+		// One the embedder supplied is the embedder's.
+		if closer, ok := built.Repository.(interface{ Close() }); ok {
+			s.shutdownFns = append(s.shutdownFns, func(context.Context) error {
+				closer.Close()
+				return nil
+			})
+		}
 		projectResolver = built.ProjectResolver()
 		tenantAutoFormer = built.TenantAutoFormer()
 		domainStore = built.DomainStoreIface()
