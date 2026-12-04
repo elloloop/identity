@@ -50,12 +50,17 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 		return err
 	}
 
+	ctx, err = projectPolicyContext(ctx, s.serverConfig, s.activeProjects, s.projectID(ctx), s.logger)
+	if err != nil {
+		return err
+	}
 	// Enforce the owning tenant's password policy (an org may tighten the
 	// global minimum length) for the account's own email domain — the same
 	// resolution signup/reset/passwordless use — so a member of a governed
 	// tenant cannot set a password weaker than their org allows.
 	if err := s.governance.validatePasswordStrength(
 		ctx, s.projectID(ctx), s.logger, pstr(userNode.Payload, ufEmail), newPassword,
+		resolveAuthPolicy(s.serverConfig, ProjectScopeFromContext(ctx)).PasswordMinLength(),
 	); err != nil {
 		return err
 	}

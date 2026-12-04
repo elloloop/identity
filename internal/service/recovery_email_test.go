@@ -11,6 +11,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -37,7 +38,7 @@ func newRecoveryEmailFixture(t *testing.T, cfg ProjectRecoveryEmailsConfig) *rec
 	f.svc.nowFunc = func() time.Time { return f.now }
 	f.profile = NewProfileService(f.repo, f.db, "project-a", audit.NewLogger(nil, "project-a", zap.NewNop()), zap.NewNop())
 	f.profile.nowFunc = func() time.Time { return f.now }
-	f.ctx = WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", RecoveryEmails: cfg})
+	f.ctx = WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", RecoveryEmails: cfg}))
 	return f
 }
 
@@ -201,7 +202,8 @@ func TestRecoveryEmail_CodeHoldsBackNoSignInOrResetToTheAddress(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
-			f.svc.emailThrottle = newKeyCooldown(60_000, 0)
+			f.svc.emailThrottle = newKeyCooldown(0)
+			f.svc.cfg.EmailSendCooldownSeconds = 60
 			asker := seedVerified(f.repo, "asker@example.com", "")
 			seedVerified(f.repo, "victim@example.net", hashPW(t, accessTestPassword))
 			if err := f.svc.RequestRecoveryEmail(f.ctx, asker.ID, f.signedInNow(), "victim@example.net"); err != nil {
@@ -329,7 +331,7 @@ func TestRecoveryEmail_CodeIsBoundToItsAddressAndItsAttempts(t *testing.T) {
 	if code == wrong {
 		wrong = "111111"
 	}
-	for i := 0; i < defaultCodeMaxAttempts; i++ {
+	for i := 0; i < config.DefaultCodeMaxAttempts; i++ {
 		if _, err := f.svc.VerifyRecoveryEmail(f.ctx, user.ID, f.signedInNow(), "spare@example.net", wrong); !errors.Is(err, ErrRecoveryEmailCodeInvalid) {
 			t.Fatalf("wrong guess %d: want ErrRecoveryEmailCodeInvalid, got %v", i, err)
 		}
@@ -344,7 +346,7 @@ func TestRecoveryEmail_CodeIsBoundToItsAddressAndItsAttempts(t *testing.T) {
 		t.Fatalf("second Request: %v", err)
 	}
 	code = f.codeMailedTo(t, "spare@example.net")
-	f.now = f.now.Add(f.svc.emailCodeTTL())
+	f.now = f.now.Add(f.svc.authPolicy(f.ctx).EmailCodeTTL())
 	if _, err := f.svc.VerifyRecoveryEmail(f.ctx, user.ID, f.signedInNow(), "spare@example.net", code); !errors.Is(err, ErrRecoveryEmailCodeInvalid) {
 		t.Fatalf("expired code: want ErrRecoveryEmailCodeInvalid, got %v", err)
 	}
@@ -355,7 +357,8 @@ func TestRecoveryEmail_CodeIsBoundToItsAddressAndItsAttempts(t *testing.T) {
 
 func TestRecoveryEmail_CapAndSendCooldown(t *testing.T) {
 	f := newRecoveryEmailFixture(t, ProjectRecoveryEmailsConfig{Enabled: true, Max: 1})
-	f.svc.emailThrottle = newKeyCooldown(60_000, 0)
+	f.svc.emailThrottle = newKeyCooldown(0)
+	f.svc.cfg.EmailSendCooldownSeconds = 60
 	user := seedVerified(f.repo, "owner@example.com", "")
 
 	if err := f.svc.RequestRecoveryEmail(f.ctx, user.ID, f.signedInNow(), "first@example.net"); err != nil {
@@ -407,7 +410,7 @@ func TestRecoveryEmail_RemoveTellsEveryAddress(t *testing.T) {
 	}
 
 	// A project that turned the feature off still lets an owner remove.
-	off := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a"})
+	off := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a"}))
 	if _, err := f.svc.RemoveRecoveryEmail(off, user.ID, f.signedInNow(), "keep@example.net"); err != nil {
 		t.Fatalf("Remove with the feature off: %v", err)
 	}

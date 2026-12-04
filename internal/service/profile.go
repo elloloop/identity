@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 
@@ -31,6 +32,13 @@ type ProfileService struct {
 	// the same tightened complexity rules the login path does. Nil for drivers
 	// without a governance plane, in which case the global baseline applies.
 	governance *LoginGovernance
+	// serverConfig supplies the host's bounds and defaults for the project's
+	// own password policy. Nil leaves the compiled minimum.
+	serverConfig *config.Config
+	// activeProjects reads the stored policy of the project a request the
+	// transport pinned to the default project belongs to. Nil for drivers
+	// without a control plane.
+	activeProjects ActiveProjectStore
 
 	// hostBounds is what the host lets a project choose for how long it
 	// keeps what it holds about its people (WithHostBounds): the self-service
@@ -81,6 +89,20 @@ func (s *ProfileService) nowMs() int64 { return s.nowFunc().UnixMilli() }
 // Returns the service for chaining. Off by default (zero-value is a no-op).
 func (s *ProfileService) WithMinorDataMinimizer(m MinorDataMinimizer) *ProfileService {
 	s.minorData = m
+	return s
+}
+
+// WithServerConfig wires the server's configuration, which the project's
+// password policy resolves against (AuthService reads the same).
+func (s *ProfileService) WithServerConfig(cfg *config.Config) *ProfileService {
+	s.serverConfig = cfg
+	return s
+}
+
+// WithActiveProjects wires authoritative project policy, which a request
+// pinned to the default project reads its password policy from.
+func (s *ProfileService) WithActiveProjects(projects ActiveProjectStore) *ProfileService {
+	s.activeProjects = projects
 	return s
 }
 

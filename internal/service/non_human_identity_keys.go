@@ -133,7 +133,7 @@ func (s *AuthService) requireEnrollmentSession(ctx context.Context, c NonHumanId
 	if err != nil {
 		return fmt.Errorf("read the caller's session: %w", err)
 	}
-	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID || s.sessionPastLife(session) {
+	if session == nil || session.RevokedAtMs != 0 || session.UserID != c.UserID || s.sessionPastLife(ctx, session) {
 		return refuse("session_ended", ErrNonHumanIdentityReauthenticationRequired)
 	}
 	if !signedInWithin(time.UnixMilli(s.nowMs()), c.SignIn.AuthTimeSec, maxAge) {
@@ -183,6 +183,10 @@ var nonHumanIdentityOpAddKey = nonHumanIdentityOperation{event: audit.EventNonHu
 // enrollment an ownership change overtook is refused as any other call the
 // caller has no authority for, and one the change follows is ended by it.
 func (s *AuthService) AddNonHumanIdentityKey(ctx context.Context, c NonHumanIdentityCaller, req NonHumanIdentityKeyRequest) (*NonHumanIdentityKey, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	op := nonHumanIdentityOpAddKey
 	authority, identity, err := s.authorizeNonHumanIdentity(ctx, op, c, req.IdentityID)
 	if err != nil {

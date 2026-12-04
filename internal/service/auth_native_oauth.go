@@ -214,7 +214,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -278,6 +278,7 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 			ProjectID: p.ID, StorageScopeID: p.StorageScopeID, OAuth: p.OAuth, Access: p.Access,
 			Products: p.Products, Jurisdictions: p.Jurisdictions, Accounts: p.Accounts, Branding: p.Branding,
 			AgeGate: p.AgeGate, Guardian: p.Guardian, EmailDelivery: p.EmailDelivery,
+			LoginDefaults: p.Login, Sessions: p.Sessions, Lifetimes: p.Lifetimes, Cooldowns: p.Cooldowns,
 		}, nil
 	}
 

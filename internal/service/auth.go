@@ -1700,6 +1700,9 @@ type AuthService struct {
 	// replayedRefusalAudits paces the audit rows of refusals a caller can
 	// replay at will (replayedRefusalAuditWindow).
 	replayedRefusalAudits *keyCooldown
+	// guessBudget caps the wrong guesses at emailed and texted codes per
+	// address in a project across every code (lifetimes.code_guess_budget).
+	guessBudget *guessBudget
 	// usernameProbes caps "username taken" answers per client IP
 	// (config.RateLimitUsernameTakenPerIP).
 	usernameProbes *probeBudget
@@ -2031,11 +2034,12 @@ func NewAuthServiceWithOAuth(
 		smsSender:              smsSender,
 		logger:                 logger,
 		oauthResolver:          newOAuthResolver(cfg, oauthRegistry, logger).withOutboundPolicy(outboundPolicy),
-		emailThrottle:          newKeyCooldown(int64(cfg.EmailSendCooldownSeconds)*1000, 0),
-		replayedRefusalAudits:  newKeyCooldown(replayedRefusalAuditWindow.Milliseconds(), 0),
-		signupThrottle:         newKeyCooldown(int64(cfg.SignupEmailCooldownSeconds)*1000, 0),
+		emailThrottle:          newKeyCooldown(0),
+		replayedRefusalAudits:  newKeyCooldown(0),
+		guessBudget:            newGuessBudget(0, 0, config.CodeGuessWindow),
+		signupThrottle:         newKeyCooldown(0),
 		usernameProbes:         newProbeBudget(cfg.RateLimitWindow().Milliseconds(), cfg.RateLimitUsernameTakenPerIP),
-		phoneThrottle:          newKeyCooldown(int64(cfg.PhoneCodeCooldownSeconds)*1000, 0),
+		phoneThrottle:          newKeyCooldown(0),
 		newWhatsAppSender:      templatemsg.NewWhatsAppCloud,
 		nowFunc:                time.Now,
 	}
@@ -2398,8 +2402,8 @@ func (s *AuthService) issueSignInTokens(ctx context.Context, user *User, ipAddr,
 // keeps user from a session: the account has an address and it is unproven.
 // An account with no address (a username account) or an anonymous one has
 // nothing to verify.
-func (s *AuthService) needsEmailVerification(user *User) bool {
-	return s.cfg != nil && s.cfg.AuthRequireVerifiedEmail &&
+func (s *AuthService) needsEmailVerification(ctx context.Context, user *User) bool {
+	return s.authPolicy(ctx).RequireVerifiedEmail() &&
 		user.Email != "" && !user.EmailVerified && !user.IsAnonymous
 }
 
@@ -2426,16 +2430,16 @@ const replayedRefusalAuditWindow = 10 * time.Minute
 // refusalAuditDue reports whether a gate's refusal is to be audited: a
 // sign-in's always is; a replayable step's at most once per account, step
 // and reason per replayedRefusalAuditWindow on each replica.
-func (s *AuthService) refusalAuditDue(user *User, gate sessionGate, reason refusal.Reason) bool {
+func (s *AuthService) refusalAuditDue(ctx context.Context, user *User, gate sessionGate, reason refusal.Reason) bool {
 	return gate == sessionGateSignIn ||
-		s.replayedRefusalAudits.allow(user.ID+"\x00"+string(gate)+"\x00"+string(reason), s.nowMs())
+		s.replayedRefusalAudits.allow(s.projectID(ctx), user.ID+"\x00"+string(gate)+"\x00"+string(reason), replayedRefusalAuditWindow, s.nowMs())
 }
 
 // auditSessionRefusal records a gate's refusal to issue a session as
 // login_failure with its reason and the step that refused, when
 // refusalAuditDue.
 func (s *AuthService) auditSessionRefusal(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate, reason refusal.Reason) {
-	if !s.refusalAuditDue(user, gate, reason) {
+	if !s.refusalAuditDue(ctx, user, gate, reason) {
 		return
 	}
 	s.audit.Log(
@@ -2454,11 +2458,11 @@ func (s *AuthService) auditSessionRefusal(ctx context.Context, user *User, ipAdd
 // QR poll replays the refusal at will, and the mail goes out like the other
 // credential mail, off the request path when async dispatch is on.
 func (s *AuthService) enforceVerifiedEmail(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate) error {
-	if !s.needsEmailVerification(user) {
+	if !s.needsEmailVerification(ctx, user) {
 		return nil
 	}
 	s.auditSessionRefusal(ctx, user, ipAddr, userAgent, gate, refusal.EmailNotVerified)
-	if gate != sessionGateRefresh && s.emailThrottle.allow(strings.ToLower(user.Email), s.nowMs()) {
+	if gate != sessionGateRefresh && s.admitEmail(ctx, strings.ToLower(user.Email)) {
 		recipient := *user
 		s.dispatchEmailSend(ctx, "email_verification", func(ctx context.Context) {
 			if err := s.mailEmailVerification(ctx, &recipient, emailLink{}); err != nil {
@@ -2513,7 +2517,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 	// The verified-email gate's backstop: every path that mints a session (and
 	// any added later) honours it. Sign-ins and refreshes run the audited gate
 	// before reaching here, so this refuses silently.
-	if s.needsEmailVerification(user) {
+	if s.needsEmailVerification(ctx, user) {
 		return "", "", ErrEmailVerificationRequired
 	}
 	// A managed account holds a session only while it is set up and active
@@ -2594,7 +2598,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		claims.SID = sid
 	}
 
-	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(user))
+	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.accessTokenExpiry(ctx, user))
 	if err != nil {
 		return "", "", fmt.Errorf("creating access token: %w", err)
 	}
@@ -2609,7 +2613,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 		DeviceName:                    devName,
 		IPAddress:                     ipAddr,
 		UserAgent:                     truncate(userAgent, maxStoredUserAgentBytes),
-		ExpiresAt:                     now + s.cfg.RefreshExpiry().Milliseconds(),
+		ExpiresAt:                     now + s.authPolicy(ctx).RefreshExpiry().Milliseconds(),
 		CreatedAt:                     now,
 		LastUsedAt:                    now,
 		SessionStartedAt:              sessionStart,
@@ -2644,9 +2648,10 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 			zap.String("user_id", user.ID), zap.Error(err))
 		return 0, false, err
 	}
-	if int(newCount) >= s.cfg.MaxFailedLogins() {
+	if int(newCount) >= s.authPolicy(ctx).MaxFailedLogins() {
 		now := s.nowMs()
-		lockedUntil := now + s.cfg.LoginLockout().Milliseconds()
+		policy := s.authPolicy(ctx)
+		lockedUntil := now + policy.LoginLockout().Milliseconds()
 		if lockErr := s.repo(ctx).SetUserLockedUntil(ctx, user.ID, lockedUntil); lockErr != nil {
 			s.logger.Warn("set_locked_until_failed",
 				zap.String("user_id", user.ID), zap.Error(lockErr))
@@ -2655,7 +2660,7 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 		s.logger.Warn(
 			"account_locked",
 			zap.String("user_id", user.ID),
-			zap.Int("lockout_seconds", int(s.cfg.LoginLockout().Seconds())),
+			zap.Int("lockout_seconds", int(policy.LoginLockout().Seconds())),
 		)
 		return newCount, true, nil
 	}
@@ -2795,11 +2800,18 @@ func validatePasswordStrength(pw string) error {
 	return passwordIssuesToErr(passwords.ValidateStrength(pw))
 }
 
+// validateProjectPassword checks pw against the request's project's minimum
+// length and the global character rules, before anything is looked up. The
+// owning tenant's tightening runs later (validatePasswordStrengthForEmail).
+func (s *AuthService) validateProjectPassword(ctx context.Context, pw string) error {
+	return passwordIssuesToErr(passwords.ValidateStrengthWithPolicy(pw, passwords.StrengthPolicy{MinLength: s.authPolicy(ctx).PasswordMinLength()}))
+}
+
 // validatePasswordStrengthForEmail checks password requirements against the
 // per-tenant policy for the org that owns email's domain, binding the request's
 // project scope to the shared governance validation.
 func (s *AuthService) validatePasswordStrengthForEmail(ctx context.Context, email, pw string) error {
-	return s.governance.validatePasswordStrength(ctx, s.projectID(ctx), s.logger, email, pw)
+	return s.governance.validatePasswordStrength(ctx, s.projectID(ctx), s.logger, email, pw, s.authPolicy(ctx).PasswordMinLength())
 }
 
 func passwordIssuesToErr(issues []string) error {

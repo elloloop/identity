@@ -37,12 +37,12 @@ func newInvitationRoleFixture(t *testing.T) *invitationRoleFixture {
 	f.users.set(mTestProject, &User{ID: invOwnerID, Email: "owner@acme.com", Status: StatusActive})
 	f.users.set(mTestProject, &User{ID: mAdminID, Email: "admin@acme.com", Status: StatusActive})
 	f.users.set(mTestProject, &User{ID: invBotID, Kind: UserKindNonHuman, OwnerUserID: invOwnerID, Role: RoleAdmin, Status: StatusActive})
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:      testHostMail,
 		ProjectID:          mTestProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-	})
+	}))
 	return &invitationRoleFixture{membershipFixture: f, audit: writer, ctx: ctx}
 }
 

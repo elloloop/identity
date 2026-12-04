@@ -220,6 +220,10 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	if err := requireProjectEmailDelivery(ctx, s.cfg, projectID, s.projects); err != nil {
 		return refuse("email_delivery", err)
 	}
+	ctx, err = s.policyContext(ctx, projectID)
+	if err != nil {
+		return refuse("policy_unavailable", err)
+	}
 
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
@@ -227,7 +231,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	done, err := s.managed.ResetManaged(ctx, ManagedReset{
 		ProjectID: projectID, TenantID: tenantID, UserID: userID, By: callerID,
 		DeliveryEmail: delivery, TokenHash: sha256Hex(rawToken),
-		ExpiresAtMs: now.Add(s.invitationTTL()).UnixMilli(), NowMs: now.UnixMilli(),
+		ExpiresAtMs: now.Add(s.invitationTTL(ctx)).UnixMilli(), NowMs: now.UnixMilli(),
 		Limits:              limits,
 		MaxPerDeliveryEmail: limits.MaxPerRecipient,
 	})

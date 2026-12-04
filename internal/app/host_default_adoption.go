@@ -46,6 +46,10 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
 		AgeBands:                 cfg.AgeBandsChosen(),
 		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
+		LoginPolicy:              service.HostConfiguresPolicy(cfg, "login"),
+		Sessions:                 service.HostConfiguresPolicy(cfg, "sessions"),
+		Lifetimes:                service.HostConfiguresPolicy(cfg, "lifetimes"),
+		Cooldowns:                service.HostConfiguresPolicy(cfg, "cooldowns"),
 	}
 }
 

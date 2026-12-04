@@ -142,7 +142,7 @@ func assertDirectoryLookupServed(t *testing.T, cfg *config.Config) {
 	h, repo := newDirectoryChainApp(t, cfg)
 	ctx := context.Background()
 	if _, err := repo.WithProject(chainDirectoryProject).CreateUser(ctx, &service.User{
-		Email: "member@corp.test", Name: "Member", Status: service.StatusActive, PhoneNumber: "+15550100",
+		Email: "member@corp.test", Name: "Member", Status: service.StatusActive, PhoneNumber: "+15550100", EmailVerified: true,
 	}); err != nil {
 		t.Fatalf("seed directory project: %v", err)
 	}

@@ -210,7 +210,7 @@ func TestProjectUsers_AdmitOnlyMembers(t *testing.T) {
 	}
 	// A token of the project itself is not a console account's, even when
 	// its user id is a member's.
-	projectCtx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testUsersProject})
+	projectCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: testUsersProject}))
 	if err := read(projectCtx, testConsoleOwner, testUsersProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Errorf("a request for another project: err = %v, want ErrPermissionDenied", err)
 	}
@@ -512,12 +512,17 @@ func TestProjectUsers_SendPasswordReset(t *testing.T) {
 		t.Errorf("a server whose mail is not delivered: err = %v, want ErrEmailDeliveryDisabled", err)
 	}
 	f.svc.mailDelivers = true
+	// The project's own switch decides, not the server's.
 	f.svc.accounts.cfg.PasswordResetEnabled = false
-	if err := f.svc.SendProjectUserPasswordReset(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, testUserAlice); !errors.Is(err, ErrPasswordResetUnavailable) {
-		t.Errorf("a server with resets off: err = %v, want ErrPasswordResetUnavailable", err)
+	if err := f.svc.SendProjectUserPasswordReset(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, testUserAlice); err != nil {
+		t.Errorf("a server with resets off, a project that has not opted in: err = %v, want the reset sent", err)
 	}
-	if len(f.resets.sent) != 1 {
-		t.Errorf("a refused reset was sent: %v", f.resets.sent)
+	f.projects.byID[testUsersProject].LoginDefaults.PasswordReset = PolicySwitchOff
+	if err := f.svc.SendProjectUserPasswordReset(consoleCtx(), testConsoleOwner, f.recentSignIn(), testUsersProject, testUserAlice); !errors.Is(err, ErrPasswordResetUnavailable) {
+		t.Errorf("a project with resets off: err = %v, want ErrPasswordResetUnavailable", err)
+	}
+	if len(f.resets.sent) != 2 {
+		t.Errorf("sent = %v, want the first reset and the one the server's switch did not stop", f.resets.sent)
 	}
 }
 

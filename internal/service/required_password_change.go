@@ -87,6 +87,10 @@ func (s *AuthService) requirePasswordChange(ctx context.Context, user *User, pol
 // one. Then the password is set, every existing session ends, and a new one
 // is issued.
 func (s *AuthService) CompleteRequiredPasswordChange(ctx context.Context, completionToken, newPassword, secondFactorCode, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	claims, err := s.verifyPurposeTicket(ctx, completionToken, tokenPurposePasswordChange)
 	if err != nil {
 		return nil, err
@@ -190,7 +194,7 @@ func (s *AuthService) CompleteRequiredPasswordChange(ctx context.Context, comple
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -209,8 +213,8 @@ func (s *AuthService) countFailedSecondFactor(ctx context.Context, user *User, i
 			audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 			audit.WithSuccess(false),
 			audit.WithDetails(map[string]any{
-				"lockout_seconds": int(s.cfg.LoginLockout().Seconds()),
-				"max_attempts":    s.cfg.MaxFailedLogins(),
+				"lockout_seconds": int(s.authPolicy(ctx).LoginLockout().Seconds()),
+				"max_attempts":    s.authPolicy(ctx).MaxFailedLogins(),
 			}),
 		)
 	}

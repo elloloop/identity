@@ -56,6 +56,16 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		AgeGateChildMaxAge: config.DefaultAgeGateChildMaxAge,
 		AgeGateAdultAge:    config.DefaultAgeGateAdultAge,
 		TOTPIssuer:         config.DefaultTOTPIssuer,
+		// The sign-up rules and message cooldowns a server runs on when its
+		// operator set none.
+		AuthRequireVerifiedEmail:   true,
+		PasswordSignupEnabled:      true,
+		PasskeySignupEnabled:       true,
+		PasswordlessSignupEnabled:  true,
+		PasswordResetEnabled:       true,
+		EmailSendCooldownSeconds:   config.DefaultEmailSendCooldownSeconds,
+		SignupEmailCooldownSeconds: config.DefaultSignupEmailCooldownSeconds,
+		PhoneCodeCooldownSeconds:   config.DefaultPhoneCodeCooldownSeconds,
 	}
 	assert.Equal(t, service.HostDefaults{}, hostDefaultsOf(untouched, outboundSenders{}))
 
@@ -72,6 +82,10 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		"identity verification": {func(c *config.Config) { c.IDVRequired = true }, service.HostDefaults{IDVRequired: true}},
 		"a brand":               {func(c *config.Config) { c.EmailBrandProductName = "Acme" }, service.HostDefaults{Branding: true}},
 		"an authenticator name": {func(c *config.Config) { c.TOTPIssuer = "Acme" }, service.HostDefaults{Branding: true}},
+		"a sign-up switch":      {func(c *config.Config) { c.PasswordSignupEnabled = false }, service.HostDefaults{LoginPolicy: true}},
+		"a session length":      {func(c *config.Config) { c.RefreshExpirySeconds = 7200 }, service.HostDefaults{Sessions: true}},
+		"a code lifetime":       {func(c *config.Config) { c.PasswordlessCodeTTLSeconds = 120 }, service.HostDefaults{Lifetimes: true}},
+		"a cooldown":            {func(c *config.Config) { c.EmailSendCooldownSeconds = 0 }, service.HostDefaults{Cooldowns: true}},
 	} {
 		cfg := *untouched
 		tc.mutate(&cfg)

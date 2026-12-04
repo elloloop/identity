@@ -386,15 +386,19 @@ const sourceTail = " A project never uses the server's value unless this says ho
 // #nosec G101 -- config section names ("passkey" among them) and prose about
 // them, not credentials.
 var projectSectionDescriptions = map[string]string{
-	"guardian":             "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
-	"age_gate":             "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
-	"email_delivery":       "Whether the project sends email at all.",
-	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
-	"cors":                 "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
-	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
-	"branding":             "How the project's emails are branded and where their links lead.",
-	"passkey":              "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
-	"login":                "The sign-in methods open to users no tenant's login policy governs.",
+	"guardian":       "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
+	"age_gate":       "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
+	"email_delivery": "Whether the project sends email at all.",
+	"idv":            "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
+	"cors":           "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
+	"return_urls":    "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
+	"branding":       "How the project's emails are branded and where their links lead.",
+	"passkey":        "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
+	"login":          "The sign-in methods open to users no tenant's login policy governs, who may sign up, the password rule and when an account is locked.",
+	"sessions":       "How long the project's access and refresh tokens last.",
+	"lifetimes":      "How long the links and codes the project sends last, and how many wrong guesses a code takes.",
+	"cooldowns":      "How long the project waits between messages to one address.",
+
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
 	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
@@ -1026,6 +1030,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 	}
 
 	addOAuthSourceSettings(meta)
+	addPolicySettings(meta)
 	addConsoleSettings(meta)
 	const (
 		emptyUnset        = "Empty leaves it unset."

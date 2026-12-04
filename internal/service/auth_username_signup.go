@@ -8,6 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
@@ -41,7 +42,11 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	if !s.cfg.AuthAllowLocal {
 		return nil, ErrLocalAuthDisabled
 	}
-	if !s.cfg.PasswordSignupEnabled {
+	ctx, policyErr := s.activeProjectPolicyContext(ctx)
+	if policyErr != nil {
+		return nil, policyErr
+	}
+	if !s.authPolicy(ctx).PasswordSignupEnabled() {
 		return nil, ErrSignupDisabled
 	}
 	if err := usernameSelfSignupRefusal(ProjectScopeFromContext(ctx)); err != nil {
@@ -57,10 +62,6 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	name, err := NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
-	}
-	ctx, policyErr := s.activeProjectPolicyContext(ctx)
-	if policyErr != nil {
-		return nil, policyErr
 	}
 	if err := s.requireAgeGateForDOB(ctx); err != nil {
 		return nil, err
@@ -98,7 +99,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	// The per-identifier signup throttle PasswordSignup keys on the email,
 	// keyed here on the project and the username, so a username never shares a
 	// bucket with an email or with the same username in another project.
-	if !s.signupThrottle.allow(usernameThrottleKey(s.projectID(ctx), username), s.nowMs()) {
+	if !s.admitMessage(ctx, s.signupThrottle, config.PolicySignupEmailCooldownSeconds, usernameThrottleKey(s.projectID(ctx), username)) {
 		s.logger.Info("username_signup_throttled", zap.String("project_id", s.projectID(ctx)))
 		return nil, ErrSignupThrottled
 	}
@@ -159,7 +160,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

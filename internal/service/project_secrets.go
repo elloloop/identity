@@ -376,7 +376,7 @@ func (p *ProjectSecrets) Set(ctx context.Context, projectID, name, value string)
 		if err != nil {
 			return ProjectSecretStatus{}, err
 		}
-		if err := validateProjectConfigJSON(next); err != nil {
+		if err := validateProjectConfigJSON(nil, next); err != nil {
 			return ProjectSecretStatus{}, err
 		}
 		_, _, err = p.store.UpdateProjectConfig(ctx, projectID, version, next)

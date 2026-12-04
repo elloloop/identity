@@ -56,7 +56,7 @@ func startRecordingGitHubMock(t *testing.T) (*httptest.Server, func() []tokenReq
 func TestHostedOAuth_HostClient_StartAndCallbackUseTheSameClient(t *testing.T) {
 	svc := perProjectOAuthService(t, newFakeRepo(), "env-google")
 	srv, tokenRequests := startRecordingGitHubMock(t)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "gh-proj",
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
@@ -72,7 +72,7 @@ func TestHostedOAuth_HostClient_StartAndCallbackUseTheSameClient(t *testing.T) {
 				hostB: {oauthProviderGitHub: {ClientID: "host-b-github", ClientSecretEnc: encForProject(t, "host-b-secret")}},
 			},
 		},
-	})
+	}))
 
 	for _, tc := range []struct{ callback, clientID, secret string }{
 		{"https://auth.b.example/oauth/callback/github", "host-b-github", "host-b-secret"},
@@ -115,7 +115,7 @@ func TestOAuthLogin_HostClient_HeadlessRedirectURI(t *testing.T) {
 func TestHostedUIOptions_HostClientStartsOnThePageHost(t *testing.T) {
 	svc := hubService(t, newFakeRepo())
 	svc.cfg.DefaultProjectAuthDomains = "auth.hub.test"
-	scope := &ProjectScope{
+	scope := hostPolicyScope(&ProjectScope{
 		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: hostA,
@@ -130,7 +130,7 @@ func TestHostedUIOptions_HostClientStartsOnThePageHost(t *testing.T) {
 				},
 			},
 		},
-	}
+	})
 	ctx := WithProjectScope(context.Background(), scope)
 	starts := func(pageOrigin string) map[string]HostedUIProvider {
 		byKey := map[string]HostedUIProvider{}

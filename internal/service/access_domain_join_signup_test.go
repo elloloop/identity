@@ -40,7 +40,7 @@ func domainJoinScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts})
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Accounts: cfg.Accounts}))
 }
 
 // An address on a domain an operator-made tenant verified and opened to

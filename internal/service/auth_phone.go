@@ -146,7 +146,7 @@ func (s *AuthService) messageSender(ctx context.Context, cfg ProjectPhoneConfig)
 // will, so unpaced it would write a row per request.
 func (s *AuthService) auditDeliveryRefused(ctx context.Context, integration, reason string) {
 	projectID := s.projectID(ctx)
-	if !s.replayedRefusalAudits.allow(projectID+"\x00delivery\x00"+integration+"\x00"+reason, s.nowMs()) {
+	if !s.replayedRefusalAudits.allow(projectID, "delivery\x00"+integration+"\x00"+reason, replayedRefusalAuditWindow, s.nowMs()) {
 		return
 	}
 	s.audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{
@@ -313,24 +313,6 @@ func (s *AuthService) sendMessageCode(ctx context.Context, cfg ProjectPhoneConfi
 	})
 }
 
-const (
-	defaultPhoneCodeTTL = 5 * time.Minute
-)
-
-func (s *AuthService) phoneCodeTTL() time.Duration {
-	if s.cfg.PhoneCodeTTLSeconds > 0 {
-		return time.Duration(s.cfg.PhoneCodeTTLSeconds) * time.Second
-	}
-	return defaultPhoneCodeTTL
-}
-
-func (s *AuthService) phoneCodeMaxAttempts() int64 {
-	if s.cfg.PhoneCodeMaxAttempts > 0 {
-		return int64(s.cfg.PhoneCodeMaxAttempts)
-	}
-	return defaultCodeMaxAttempts
-}
-
 // normalizePhone trims whitespace from a phone number and reports
 // whether it is minimally well-formed (a leading '+' and at least one
 // digit). The authoritative validation is the provider's; this guards
@@ -363,6 +345,10 @@ func normalizePhone(raw string) (string, bool) {
 // A number another account holds is sent a code like any other: whether a
 // number is taken is told only by VerifyPhoneCode, to whoever proves it.
 func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID string, signIn SessionSignIn, phoneNumber string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return err
 	}
@@ -420,21 +406,21 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 
 	// Per-user send cooldown so a single account cannot pump SMS at a
 	// victim number or burn the provider budget.
-	if !s.phoneThrottle.allow(userID, s.nowMs()) {
+	if !s.admitMessage(ctx, s.phoneThrottle, config.PolicyPhoneCodeCooldownSeconds, s.throttleKey(ctx, userID)) {
 		s.logger.Info("phone_verification_throttled", zap.String("user_id", userID))
 		return nil
 	}
 
 	code := generateEmailLoginCode() // shared 6-digit crypto/rand generator
 	now := s.nowMs()
-	ttl := s.phoneCodeTTL()
+	ttl := s.authPolicy(ctx).PhoneCodeTTL()
 	if _, err := s.repo(ctx).UpsertPhoneVerificationCode(ctx, &PhoneVerificationCodeRecord{
 		UserID:      userID,
 		PhoneNumber: phone,
 		CodeHash:    sha256Hex(code),
 		ExpiresAt:   now + ttl.Milliseconds(),
 		CreatedAt:   now,
-		MaxAttempts: s.phoneCodeMaxAttempts(),
+		MaxAttempts: s.authPolicy(ctx).MaxPhoneCodeAttempts(),
 	}); err != nil {
 		return fmt.Errorf("storing phone verification code: %w", err)
 	}
@@ -502,15 +488,21 @@ func (s *AuthService) VerifyPhoneCode(ctx context.Context, userID string, signIn
 		return nil, err
 	}
 
+	budgetKey := s.codeGuessPhoneKey(ctx, phone)
+	if !s.reserveCodeGuess(ctx, budgetKey, "phone_code", audit.WithActor(userID)) {
+		return nil, ErrPhoneCodeInvalid
+	}
 	rec, err := s.repo(ctx).CountPhoneVerificationCodeAttempt(ctx, userID, s.nowMs())
 	if err != nil {
+		s.refundCodeGuess(ctx, budgetKey)
 		return nil, fmt.Errorf("looking up phone verification code: %w", err)
 	}
 	if rec == nil || rec.PhoneNumber != phone {
+		s.refundCodeGuess(ctx, budgetKey)
 		return nil, ErrPhoneCodeInvalid
 	}
 	if _, err := s.settleGuess(ctx, oneTimeCode{
-		kind: "phone_code", hash: rec.CodeHash,
+		kind: "phone_code", hash: rec.CodeHash, budgetKey: budgetKey,
 		attempts: rec.AttemptCount, maxAttempts: rec.MaxAttempts,
 		invalid: ErrPhoneCodeInvalid,
 		consume: func(ctx context.Context) error {

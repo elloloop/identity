@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -60,6 +61,10 @@ func (s *AuthService) recoveryEmailCaller(ctx context.Context, userID string, si
 // sign-in, a recovery hold on the session, the caller's own address, and a
 // full list.
 func (s *AuthService) RequestRecoveryEmail(ctx context.Context, userID string, signIn SessionSignIn, emailAddr string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	if err := s.requireEmailDelivery(ctx); err != nil {
 		return err
 	}
@@ -157,19 +162,19 @@ func recoveryEmailAddressKey(ctx context.Context, addr string) string {
 // throttled, unrendered or undelivered code is logged, never surfaced.
 func (s *AuthService) sendRecoveryEmailCodeNow(ctx context.Context, userID, addr string) {
 	now := s.nowMs()
-	if !s.emailThrottle.allowAll(now, recoveryEmailSenderKey(userID), recoveryEmailAddressKey(ctx, addr)) {
+	if !s.admitMessage(ctx, s.emailThrottle, config.PolicyEmailSendCooldownSeconds, recoveryEmailSenderKey(userID), recoveryEmailAddressKey(ctx, addr)) {
 		s.logger.Info("recovery_email_code_throttled", zap.String("user_id", userID))
 		return
 	}
 	code := generateEmailLoginCode()
-	ttl := s.emailCodeTTL()
+	ttl := s.authPolicy(ctx).EmailCodeTTL()
 	if _, err := s.repo(ctx).UpsertRecoveryEmailCode(ctx, &RecoveryEmailCodeRecord{
 		UserID:      userID,
 		Email:       addr,
 		CodeHash:    sha256Hex(code),
 		ExpiresAt:   now + ttl.Milliseconds(),
 		CreatedAt:   now,
-		MaxAttempts: s.emailCodeMaxAttempts(),
+		MaxAttempts: s.authPolicy(ctx).MaxEmailCodeAttempts(),
 	}); err != nil {
 		s.logger.Warn("recovery_email_code_create_failed", zap.String("user_id", userID), zap.Error(err))
 		return
@@ -253,15 +258,21 @@ func (s *AuthService) VerifyRecoveryEmail(ctx context.Context, userID string, si
 // write that reads the code, so concurrent guesses never pass the cap, then
 // settled like every one-time code (settleGuess).
 func (s *AuthService) verifyAndConsumeRecoveryEmailCode(ctx context.Context, userID, addr, code string) error {
+	budgetKey := s.codeGuessEmailKey(ctx, addr)
+	if !s.reserveCodeGuess(ctx, budgetKey, "recovery_email_code", audit.WithActor(userID)) {
+		return ErrRecoveryEmailCodeInvalid
+	}
 	rec, err := s.repo(ctx).CountRecoveryEmailCodeAttempt(ctx, userID, s.nowMs())
 	if err != nil {
+		s.refundCodeGuess(ctx, budgetKey)
 		return fmt.Errorf("looking up recovery email code: %w", err)
 	}
 	if rec == nil || FoldEmail(rec.Email) != FoldEmail(addr) {
+		s.refundCodeGuess(ctx, budgetKey)
 		return ErrRecoveryEmailCodeInvalid
 	}
 	_, err = s.settleGuess(ctx, oneTimeCode{
-		kind: "recovery_email_code", hash: rec.CodeHash,
+		kind: "recovery_email_code", hash: rec.CodeHash, budgetKey: budgetKey,
 		attempts: rec.AttemptCount, maxAttempts: rec.MaxAttempts,
 		invalid: ErrRecoveryEmailCodeInvalid,
 		consume: func(ctx context.Context) error {

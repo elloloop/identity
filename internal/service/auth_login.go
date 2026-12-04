@@ -109,18 +109,19 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	if !s.cfg.AuthAllowLocal {
 		return nil, ErrLocalAuthDisabled
 	}
-	if !s.cfg.PasswordSignupEnabled {
+	ctx, policyErr := s.activeProjectPolicyContext(ctx)
+	if policyErr != nil {
+		return nil, policyErr
+	}
+	policy := s.authPolicy(ctx)
+	if !policy.PasswordSignupEnabled() {
 		return nil, ErrSignupDisabled
 	}
 	link, err := s.checkEmailLinkParams(ctx, linkParams)
 	if err != nil {
 		return nil, err
 	}
-	ctx, policyErr := s.activeProjectPolicyContext(ctx)
-	if policyErr != nil {
-		return nil, policyErr
-	}
-	if s.cfg.AuthRequireVerifiedEmail {
+	if policy.RequireVerifiedEmail() {
 		if err := s.requireEmailDelivery(ctx); err != nil {
 			return nil, err
 		}
@@ -173,7 +174,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	// cannot be used to probe which addresses have been recently
 	// targeted. Complements the per-IP rate limit at the middleware
 	// layer (which is keyed on resolved client IP).
-	if !s.signupThrottle.allow(email, s.nowMs()) {
+	if !s.admitMessage(ctx, s.signupThrottle, config.PolicySignupEmailCooldownSeconds, s.throttleKey(ctx, email)) {
 		s.logger.Info("signup_throttled", zap.String("email", redactEmail(email)))
 		return s.newDuplicateSignupResult(ctx, email, fallbackDisplayName(email, name))
 	}
@@ -285,7 +286,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	// is not a failed sign-in, so it returns the user (so the client can drive
 	// "check your email") with no tokens, audited as a success; the proto
 	// response shape is preserved, the tokens are simply empty.
-	if s.needsEmailVerification(user) {
+	if s.needsEmailVerification(ctx, user) {
 		s.audit.Log(
 			ctx, audit.EventLoginSuccess,
 			audit.WithActor(userID),
@@ -311,7 +312,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -428,7 +429,7 @@ func (s *AuthService) newDuplicateSignupResult(ctx context.Context, email, displ
 	// decoy MUST mirror that exactly: otherwise empty-vs-non-empty tokens
 	// would disclose whether the address is already registered — the precise
 	// account-enumeration oracle this decoy exists to prevent.
-	if s.cfg != nil && s.cfg.AuthRequireVerifiedEmail {
+	if s.authPolicy(ctx).RequireVerifiedEmail() {
 		return &LoginResult{User: user}, nil
 	}
 	return s.duplicateSignupDecoyResult(ctx, user)
@@ -451,7 +452,7 @@ func (s *AuthService) duplicateSignupDecoyResult(ctx context.Context, user *User
 	// shape would give the duplicate away.
 	claims := s.accessTokenClaims(ctx, user, s.nowMs())
 	claims.AMR = (credentialEnrollment{Trusted: true}).amr()
-	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.cfg.JWTExpiry())
+	accessToken, err := s.signer.SignAccessToken(ctx, claims, s.authPolicy(ctx).AccessTokenExpiry())
 	if err != nil {
 		return nil, fmt.Errorf("creating duplicate-signup decoy token: %w", err)
 	}
@@ -460,7 +461,7 @@ func (s *AuthService) duplicateSignupDecoyResult(ctx context.Context, user *User
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -521,7 +522,7 @@ func (s *AuthService) PasswordLogin(ctx context.Context, email, password, ipAddr
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -676,8 +677,8 @@ func (s *AuthService) verifyPasswordCredential(ctx context.Context, email, passw
 				audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
 				audit.WithSuccess(false),
 				audit.WithDetails(map[string]any{
-					"lockout_seconds": int(s.cfg.LoginLockout().Seconds()),
-					"max_attempts":    s.cfg.MaxFailedLogins(),
+					"lockout_seconds": int(s.authPolicy(ctx).LoginLockout().Seconds()),
+					"max_attempts":    s.authPolicy(ctx).MaxFailedLogins(),
 				}),
 			)
 		}
@@ -957,7 +958,7 @@ func (s *AuthService) OAuthLogin(
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 
@@ -1691,7 +1692,7 @@ func (s *AuthService) linkOAuthIdentity(ctx context.Context, userID string, iden
 // session read it once.
 func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr, userAgent string, gate sessionGate) error {
 	if user.LockedUntil > 0 && user.LockedUntil > s.nowMs() {
-		if s.refusalAuditDue(user, gate, refusal.AccountLocked) {
+		if s.refusalAuditDue(ctx, user, gate, refusal.AccountLocked) {
 			s.audit.Log(
 				ctx, audit.EventLoginLocked,
 				audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
@@ -1740,19 +1741,23 @@ func (s *AuthService) checkAccountStatus(ctx context.Context, user *User, ipAddr
 
 // AcceptInvitation completes an admin-issued invitation.
 func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, password, name, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if invitationToken == "" {
 		return nil, fmt.Errorf("%w: invitation token is required", ErrInvalidArgument)
 	}
 	if password == "" {
 		return nil, fmt.Errorf("%w: password is required", ErrInvalidArgument)
 	}
-	name, err := NormalizeHumanName("name", name)
+	name, err = NormalizeHumanName("name", name)
 	if err != nil {
 		return nil, err
 	}
 	// Global baseline check up front (before any token lookup); the
 	// tenant-specific tightening runs once the owning user is resolved.
-	if err := validatePasswordStrength(password); err != nil {
+	if err := s.validateProjectPassword(ctx, password); err != nil {
 		return nil, err
 	}
 
@@ -1873,7 +1878,7 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	// so redeeming it proves nothing about the address. While verification is
 	// required, an unproven invitee gets no session: like a new sign-up, it is
 	// sent a verification email and signs in once that is redeemed.
-	if s.needsEmailVerification(user) {
+	if s.needsEmailVerification(ctx, user) {
 		if err := s.sendEmailVerification(ctx, user.ID, emailLink{}); err != nil {
 			s.logger.Warn("invitation_verification_email_failed",
 				zap.String("user_id", user.ID), zap.Error(err))
@@ -1893,7 +1898,7 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }
 

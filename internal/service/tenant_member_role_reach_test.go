@@ -11,12 +11,12 @@ import (
 // adminRolesOn is a request in ssProject whose project lets a non-human
 // identity hold an admin role.
 func adminRolesOn() context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:      testHostMail,
 		ProjectID:          ssProject,
 		Access:             ProjectAccessConfig{Mode: AccessModeOpen},
 		NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-	})
+	}))
 }
 
 // seedIdentity makes an active identity owned by ownerID a member of

@@ -90,10 +90,10 @@ func accountsScope(t *testing.T, domain string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(`{"access":{"mode":"open"},"accounts":{"domain":"` + domain + `"}}`)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", Access: cfg.Access, Accounts: cfg.Accounts,
-	})
+	}))
 }
 
 func TestAccountAddress_IssuedOnceTheEmailIsVerified(t *testing.T) {

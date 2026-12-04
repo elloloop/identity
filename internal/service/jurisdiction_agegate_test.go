@@ -34,14 +34,14 @@ func jurisdictionScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a",
 		Access:        cfg.Access,
 		Products:      cfg.Products,
 		Jurisdictions: cfg.Jurisdictions,
 		AgeGate:       cfg.AgeGate,
-	})
+	}))
 }
 
 // bandAt classifies a DOB (in whole years at the fixed test clock) under the
@@ -318,7 +318,7 @@ func TestDeterminerForUser_InvalidThresholdsFallBackStrictest(t *testing.T) {
 	// "XX" is invalid (adult <= child_max); "IN" is a valid, stricter pair.
 	// The synthetic worst case across the two — child_max 17, adult 18 — is
 	// what the fallback must land on.
-	scope := &ProjectScope{
+	scope := hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a",
 		Jurisdictions: ProjectJurisdictionsConfig{
@@ -328,7 +328,7 @@ func TestDeterminerForUser_InvalidThresholdsFallBackStrictest(t *testing.T) {
 				"IN": {ChildMaxAge: 17, AdultAge: 18},
 			},
 		},
-	}
+	})
 	ctx := WithProjectScope(context.Background(), scope)
 
 	d := svc.determinerForUser(ctx, &User{Market: "XX"})

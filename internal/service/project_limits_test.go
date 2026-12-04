@@ -210,9 +210,9 @@ func TestUsernameSignup_TakenAnswersAreBudgetedPerProject(t *testing.T) {
 	scoped := func(project, blob string) context.Context {
 		cfg, err := ParseProjectConfig(blob)
 		require.NoError(t, err)
-		return WithProjectScope(context.Background(), &ProjectScope{
+		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			ProjectID: project, Access: cfg.Access, Accounts: cfg.Accounts, RateLimits: cfg.RateLimits,
-		})
+		}))
 	}
 	a := scoped("acme", open+`}`)
 	b := scoped("globex", open+`}`)

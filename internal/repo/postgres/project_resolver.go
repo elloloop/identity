@@ -113,6 +113,9 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Phone:              cfg.Phone,
 		NonHumanIdentities: cfg.NonHumanIdentities,
 		OIDCProvider:       cfg.OIDCProvider,
+		Sessions:           cfg.Sessions,
+		Lifetimes:          cfg.Lifetimes,
+		Cooldowns:          cfg.Cooldowns,
 	}, nil
 }
 

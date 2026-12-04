@@ -1005,6 +1005,8 @@ func New(deps Deps) (*Built, error) {
 	profileSvc := service.NewProfileService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, logger).
 		WithMinorDataMinimizer(minorData).
 		WithLoginGovernance(deps.LoginGovernance).
+		WithServerConfig(deps.Config).
+		WithActiveProjects(deps.ActiveProjects).
 		WithHostBounds(service.NewHostBounds(deps.Config)).
 		WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps))
 
@@ -1782,11 +1784,12 @@ func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *servic
 		if err != nil {
 			return ui.ConsoleOptions{}, err
 		}
-		open := signIn.HostedUIOptions(r.Context(), ui.RequestOrigin(r).String()).PasswordSignupEnabled
+		hosted := signIn.HostedUIOptions(r.Context(), ui.RequestOrigin(r).String())
 		return ui.ConsoleOptions{
 			ProjectKey:    key,
-			SignUp:        ui.ConsoleSignUp(cfg, open),
-			PasswordReset: ui.ConsolePasswordReset(cfg),
+			SignUp:        ui.ConsoleSignUp(cfg, hosted.PasswordSignupEnabled),
+			PasswordReset: ui.ConsolePasswordReset(cfg, hosted.PasswordResetEnabled),
+			PolicyRanges:  ui.ConsolePolicyRanges(cfg),
 			// A saved setting governs sign-ins once the project-resolution
 			// cache has let go of the project's old config, so the page tells
 			// its user that lifetime rather than letting a change look as if
@@ -1839,10 +1842,9 @@ func buildDirectoryService(deps Deps, users service.Repository, auditLog *audit.
 	logger.Info("directory_lookup_enabled",
 		zap.Int("rate_limit_per_ip", deps.Config.RateLimitDirectoryPerIP),
 		zap.Duration("rate_limit_window", window),
-		zap.Bool("require_verified_email", deps.Config.AuthRequireVerifiedEmail),
 		zap.Bool("tenant_member_phone_match", deps.MembershipStore != nil),
 		zap.Int("phone_match_per_tenant", deps.Config.RateLimitPhoneMatchPerTenant))
-	directory := service.NewDirectoryService(deps.DirectoryCredentials, users, deps.Config.AuthRequireVerifiedEmail, auditLog)
+	directory := service.NewDirectoryService(deps.DirectoryCredentials, users, deps.Config, deps.ProjectScopes, auditLog)
 	if deps.MembershipStore != nil {
 		directory.WithTenantMemberPhones(deps.MembershipStore, deps.Config.RateLimitPhoneMatchPerTenant, window.Milliseconds())
 	}

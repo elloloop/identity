@@ -51,7 +51,11 @@ func (s *AuthService) newPasskeySignupUserID() string {
 // CompletePasskeySignup, after the OTP is verified, and never disclosed). The
 // per-email send cooldown is honoured exactly as RequestEmailLoginCode does.
 func (s *AuthService) BeginPasskeySignup(ctx context.Context, email, deviceName string) (string, string, error) {
-	if s.cfg != nil && !s.cfg.PasskeySignupEnabled {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if !s.authPolicy(ctx).PasskeySignupEnabled() {
 		return "", "", ErrPasskeySignupDisabled
 	}
 	if err := s.requireEmailDelivery(ctx); err != nil {
@@ -152,7 +156,11 @@ func (s *AuthService) CompletePasskeySignup(
 	ctx context.Context,
 	challengeID, credentialJSON, email, otpCode, deviceName, ipAddr, userAgent string,
 ) (*LoginResult, error) {
-	if s.cfg != nil && !s.cfg.PasskeySignupEnabled {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !s.authPolicy(ctx).PasskeySignupEnabled() {
 		return nil, ErrPasskeySignupDisabled
 	}
 	if challengeID == "" || credentialJSON == "" {
@@ -344,6 +352,6 @@ func (s *AuthService) CompletePasskeySignup(
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }

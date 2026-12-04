@@ -677,7 +677,7 @@ func (s *AdminService) ResetUserPassword(
 			Type: graph.OpCreateNode, TypeID: typePasswordReset,
 			Data: map[string]any{
 				prfTokenHash: tokenHash, prfUserID: targetUserID, prfEmail: target.Email,
-				prfExpiresAt: now + s.cfg.PasswordResetExpiry().Milliseconds(),
+				prfExpiresAt: now + resolveAuthPolicy(s.cfg, ProjectScopeFromContext(ctx)).PasswordResetExpiry().Milliseconds(),
 				prfCreatedAt: now,
 			},
 		}

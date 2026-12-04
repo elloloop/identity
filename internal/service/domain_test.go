@@ -1202,11 +1202,11 @@ func TestDomainService_RefusesANonHumanIdentity(t *testing.T) {
 			id := f.seedPendingDomain(t, testProject, testTenant, testDomain)
 			_, want := dnsTXTChallenge(testProject, testTenant, testDomain)
 			f.resolver.records[testDomain] = []string{want}
-			ctx := WithProjectScope(context.Background(), &ProjectScope{
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 				EmailDelivery:      testHostMail,
 				ProjectID:          testProject,
 				NonHumanIdentities: ProjectNonHumanIdentitiesConfig{AllowAdminRoles: true},
-			})
+			}))
 
 			_, err := f.svc.VerifyDomain(ctx, bot, SessionSignIn{}, id)
 			require.ErrorIs(t, err, ErrPermissionDenied)

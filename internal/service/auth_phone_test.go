@@ -6,13 +6,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/passkeys"
 	"github.com/elloloop/identity/pkg/sms"
@@ -175,7 +173,7 @@ func TestPhoneVerification_LogsWhyItIsUnavailable(t *testing.T) {
 			core, logs := observer.New(zapcore.InfoLevel)
 			svc.logger = zap.New(core)
 			uid := seedPhoneUser(t, repo, "p-unavailable@example.com")
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Phone: tc.cfg})
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Phone: tc.cfg}))
 
 			if err := svc.RequestPhoneVerification(ctx, uid, SessionSignIn{}, "+14155550123"); !errors.Is(err, ErrPhoneVerificationUnavailable) {
 				t.Fatalf("RequestPhoneVerification = %v, want ErrPhoneVerificationUnavailable", err)
@@ -392,25 +390,6 @@ func TestNormalizePhone(t *testing.T) {
 	}
 }
 
-func TestPhoneCodeTTLAndAttempts(t *testing.T) {
-	// Configured values win.
-	s := &AuthService{cfg: &config.Config{PhoneCodeTTLSeconds: 120, PhoneCodeMaxAttempts: 7}}
-	if got := s.phoneCodeTTL(); got != 120*time.Second {
-		t.Errorf("phoneCodeTTL configured = %v, want 120s", got)
-	}
-	if got := s.phoneCodeMaxAttempts(); got != 7 {
-		t.Errorf("phoneCodeMaxAttempts configured = %d, want 7", got)
-	}
-	// Zero falls back to defaults.
-	d := &AuthService{cfg: &config.Config{}}
-	if got := d.phoneCodeTTL(); got != defaultPhoneCodeTTL {
-		t.Errorf("phoneCodeTTL default = %v, want %v", got, defaultPhoneCodeTTL)
-	}
-	if got := d.phoneCodeMaxAttempts(); got != defaultCodeMaxAttempts {
-		t.Errorf("phoneCodeMaxAttempts default = %d, want %d", got, defaultCodeMaxAttempts)
-	}
-}
-
 func TestVerifyPhoneCode_ErrorBranches(t *testing.T) {
 	t.Run("sms disabled", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -470,13 +449,13 @@ func TestVerifyPhoneCode_ErrorBranches(t *testing.T) {
 		repo := newFakeRepo()
 		sender := &fakeSMSSender{}
 		svc := newTestPhoneService(t, repo, sender)
-		svc.cfg.PhoneCodeMaxAttempts = 2
+		svc.cfg.PhoneCodeMaxAttempts = 3
 		uid := seedPhoneUser(t, repo, "v-burn@example.com")
 		if err := svc.RequestPhoneVerification(context.Background(), uid, SessionSignIn{}, "+14155550123"); err != nil {
 			t.Fatalf("Request: %v", err)
 		}
-		// Two wrong guesses reach the cap and consume the code.
-		for i := 0; i < 2; i++ {
+		// Three wrong guesses reach the cap and consume the code.
+		for i := 0; i < 3; i++ {
 			if _, err := svc.VerifyPhoneCode(context.Background(), uid, SessionSignIn{}, "+14155550123", "000000"); !errors.Is(err, ErrPhoneCodeInvalid) {
 				t.Fatalf("wrong guess %d: want ErrPhoneCodeInvalid, got %v", i, err)
 			}

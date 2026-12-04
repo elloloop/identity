@@ -26,9 +26,9 @@ func TestScopedRepository(t *testing.T) {
 		ctx  context.Context
 		want string
 	}{
-		"request scope wins":       {WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "p-request"}), "p-request"},
+		"request scope wins":       {WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "p-request"})), "p-request"},
 		"no scope → default":       {context.Background(), "default"},
-		"blank scope id → default": {WithProjectScope(context.Background(), &ProjectScope{}), "default"},
+		"blank scope id → default": {WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{})), "default"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, ok := scopedRepository(tc.ctx, base, "default").(*projectBindRepo)

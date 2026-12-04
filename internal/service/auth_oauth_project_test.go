@@ -41,7 +41,7 @@ func TestBeginOAuthLogin_PerProjectIsolation(t *testing.T) {
 
 	// Default project → env provider.
 	defRes, err := svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"}),
+		WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})),
 		"google", "https://app/cb",
 	)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestBeginOAuthLogin_PerProjectIsolation(t *testing.T) {
 
 	// A non-default project without a google config cannot use google.
 	_, err = svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-3"}),
+		WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "proj-3"})),
 		"google", "https://app/cb",
 	)
 	if !errors.Is(err, ErrOAuthDisabled) {
@@ -103,7 +103,7 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 	svc := perProjectOAuthService(t, newFakeRepo(), "env-google")
 	srv := startGitHubMock(t)
 
-	scope := &ProjectScope{
+	scope := hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "gh-proj",
 		// Open access: this test exercises per-project GitHub OAuth, not the
@@ -116,7 +116,7 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 			UserURL:         srv.URL + "/user",
 			UserMailURL:     srv.URL + "/user/emails",
 		}},
-	}
+	})
 	ctx := WithProjectScope(context.Background(), scope)
 
 	begin, err := svc.BeginOAuthLogin(ctx, "github", "https://app/cb")
@@ -149,7 +149,7 @@ func TestOAuthLogin_PerProjectGitHub_EndToEnd(t *testing.T) {
 
 	// A non-default project without a github block cannot begin github login.
 	if _, err := svc.BeginOAuthLogin(
-		WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "no-gh"}),
+		WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "no-gh"})),
 		"github", "https://app/cb",
 	); !errors.Is(err, ErrOAuthDisabled) {
 		t.Errorf("non-default project without github must be disabled, got %v", err)

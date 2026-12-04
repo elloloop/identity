@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
-	"time"
 
 	"go.uber.org/zap"
 
@@ -23,32 +22,8 @@ import (
 // only on verify / redeem, gated by GATEWAY_PASSWORDLESS_SIGNUP_ENABLED.
 
 const (
-	emailLoginCodeDigits   = 6
-	defaultEmailCodeTTL    = 5 * time.Minute
-	defaultMagicLinkTTL    = 15 * time.Minute
-	defaultCodeMaxAttempts = 5
+	emailLoginCodeDigits = 6
 )
-
-func (s *AuthService) emailCodeTTL() time.Duration {
-	if s.cfg.PasswordlessCodeTTLSeconds > 0 {
-		return time.Duration(s.cfg.PasswordlessCodeTTLSeconds) * time.Second
-	}
-	return defaultEmailCodeTTL
-}
-
-func (s *AuthService) emailCodeMaxAttempts() int64 {
-	if s.cfg.PasswordlessCodeMaxAttempts > 0 {
-		return int64(s.cfg.PasswordlessCodeMaxAttempts)
-	}
-	return defaultCodeMaxAttempts
-}
-
-func (s *AuthService) magicLinkTTL() time.Duration {
-	if s.cfg.PasswordlessMagicLinkTTLSeconds > 0 {
-		return time.Duration(s.cfg.PasswordlessMagicLinkTTLSeconds) * time.Second
-	}
-	return defaultMagicLinkTTL
-}
 
 // generateEmailLoginCode returns a zero-padded, cryptographically random
 // 6-digit decimal code. Uniform across [000000, 999999].
@@ -68,6 +43,10 @@ func generateEmailLoginCode() string {
 // difference between a known and an unknown address. The account is NOT
 // created here — only VerifyEmailLoginCode resolves or creates the user.
 func (s *AuthService) RequestEmailLoginCode(ctx context.Context, emailAddr string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	// Canonicalize ONCE and use the canonical form for the access gate, the OTP
 	// storage key, and the send. VerifyEmailLoginCode canonicalizes identically,
 	// so a dotted/tagged variant keys and later looks up the SAME OTP record.
@@ -114,20 +93,20 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 	// Per-email send cooldown — a single inbox can't be flooded. Reuses
 	// the shared transactional-email throttle. A throttled request is
 	// silent (same response as success) so the cooldown can't be probed.
-	if !s.emailThrottle.allow(emailAddr, s.nowMs()) {
+	if !s.admitEmail(ctx, emailAddr) {
 		s.logger.Info("email_login_code_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
 	code := generateEmailLoginCode()
 	now := s.nowMs()
-	ttl := s.emailCodeTTL()
+	ttl := s.authPolicy(ctx).EmailCodeTTL()
 	if _, err := s.repo(ctx).UpsertEmailLoginCode(ctx, &EmailLoginCodeRecord{
 		Email:       emailAddr,
 		CodeHash:    sha256Hex(code),
 		ExpiresAt:   now + ttl.Milliseconds(),
 		CreatedAt:   now,
-		MaxAttempts: s.emailCodeMaxAttempts(),
+		MaxAttempts: s.authPolicy(ctx).MaxEmailCodeAttempts(),
 	}); err != nil {
 		s.logger.Warn("email_login_code_create_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
@@ -170,6 +149,10 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 // guess that reaches it consumes (invalidates) the code to stop a
 // brute-force walk of the 6-digit space.
 func (s *AuthService) VerifyEmailLoginCode(ctx context.Context, emailAddr, code string, ipAddr, userAgent string) (*LoginResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// Canonicalize ONCE: the OTP was stored under the canonical key by
 	// RequestEmailLoginCode, and the resolve/gate downstream require the canonical
 	// form. Reused for both the lookup (string) and completion (canonicalEmail).
@@ -201,15 +184,21 @@ func (s *AuthService) VerifyEmailLoginCode(ctx context.Context, emailAddr, code 
 // space (settleGuess). method tags the failure audit event ("email_code" or
 // "passkey_signup").
 func (s *AuthService) verifyAndConsumeEmailLoginCode(ctx context.Context, emailAddr, code, method, ipAddr, userAgent string) error {
+	budgetKey := s.codeGuessEmailKey(ctx, emailAddr)
+	if !s.reserveCodeGuess(ctx, budgetKey, method, audit.WithIP(ipAddr), audit.WithUserAgent(userAgent)) {
+		return ErrEmailLoginCodeInvalid
+	}
 	rec, err := s.repo(ctx).CountEmailLoginCodeAttempt(ctx, emailAddr, s.nowMs())
 	if err != nil {
+		s.refundCodeGuess(ctx, budgetKey)
 		return fmt.Errorf("looking up email login code: %w", err)
 	}
 	if rec == nil {
+		s.refundCodeGuess(ctx, budgetKey)
 		return ErrEmailLoginCodeInvalid
 	}
 	right, err := s.settleGuess(ctx, oneTimeCode{
-		kind: "email_login_code", hash: rec.CodeHash,
+		kind: "email_login_code", hash: rec.CodeHash, budgetKey: budgetKey,
 		attempts: rec.AttemptCount, maxAttempts: rec.MaxAttempts,
 		invalid: ErrEmailLoginCodeInvalid,
 		consume: func(ctx context.Context) error {
@@ -238,6 +227,10 @@ func (s *AuthService) verifyAndConsumeEmailLoginCode(ctx context.Context, emailA
 // allowlist (the feature is unconfigured) rejects every return_to the same
 // way.
 func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo string) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	allow, err := s.ReturnAllowlist(ctx)
 	if err != nil {
 		return err
@@ -282,14 +275,14 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 	if s.managedAccountWaiting(ctx, emailAddr) {
 		return
 	}
-	if !s.emailThrottle.allow(emailAddr, s.nowMs()) {
+	if !s.admitEmail(ctx, emailAddr) {
 		s.logger.Info("magic_link_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
 	rawToken := randomToken(32)
 	now := s.nowMs()
-	ttl := s.magicLinkTTL()
+	ttl := s.authPolicy(ctx).MagicLinkTTL()
 	if _, err := s.repo(ctx).CreateMagicLinkToken(ctx, &MagicLinkTokenRecord{
 		TokenHash: sha256Hex(rawToken),
 		Email:     emailAddr,
@@ -340,6 +333,10 @@ type MagicLinkResult struct {
 // user keyed by the bound email, and issues a token pair. A replay, an
 // expired token, or an unknown token all return ErrMagicLinkInvalid.
 func (s *AuthService) RedeemMagicLink(ctx context.Context, token, ipAddr, userAgent string) (*MagicLinkResult, error) {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(token) == "" {
 		return nil, ErrMagicLinkInvalid
 	}
@@ -400,7 +397,7 @@ func (s *AuthService) completePasswordlessLogin(ctx context.Context, emailAddr c
 		return nil, err
 	}
 
-	if !s.cfg.PasswordlessSignupEnabled {
+	if !s.authPolicy(ctx).PasswordlessSignupEnabled() {
 		existing, err := s.repo(ctx).FindUserByEmail(ctx, emailStr)
 		if err != nil {
 			return nil, err
@@ -469,6 +466,6 @@ func (s *AuthService) completePasswordlessLogin(ctx context.Context, emailAddr c
 		User:         user,
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresIn:    s.accessTokenExpiresIn(user),
+		ExpiresIn:    s.accessTokenExpiresIn(ctx, user),
 	}, nil
 }

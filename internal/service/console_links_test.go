@@ -37,7 +37,7 @@ func TestConsoleEmailLink(t *testing.T) {
 	}
 
 	// On the developer project's own auth domain, the link is there.
-	onDomain := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject, PrimaryAuthDomain: "console.example.com"})
+	onDomain := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: testConsoleProject, PrimaryAuthDomain: "console.example.com"}))
 	link, ok, err := f.svc.ConsoleEmailLink(onDomain, emailLinkPageVerifyEmail, consoleLinksTestToken)
 	if err != nil || !ok || !strings.HasPrefix(link, "https://console.example.com"+ConsolePagePath+"?") {
 		t.Errorf("on the project's auth domain: link %q, ok %v, err %v; want the console there", link, ok, err)
@@ -52,7 +52,7 @@ func TestConsoleEmailLink_NotTheConsoles(t *testing.T) {
 		ctx  context.Context
 		page string
 	}{
-		"another project":          {WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "acme-project"}), emailLinkPageVerifyEmail},
+		"another project":          {WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "acme-project"})), emailLinkPageVerifyEmail},
 		"no project":               {context.Background(), emailLinkPageResetPassword},
 		"an invitation's page":     {consoleCtx(), emailLinkPageAcceptInvitation},
 		"a page the console lacks": {consoleCtx(), "change-email"},
@@ -89,10 +89,10 @@ func (s *stubConsoleLinks) ConsoleEmailLink(ctx context.Context, _, _ string) (s
 // to /auth/ on the app base.
 func TestEmailLinkURL_Precedence(t *testing.T) {
 	scoped := func(projectID, linkBase string) context.Context {
-		return WithProjectScope(context.Background(), &ProjectScope{
+		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 			EmailDelivery: testHostMail,
 			ProjectID:     projectID, Branding: ProjectBrandingConfig{EmailLinkBaseURL: linkBase},
-		})
+		}))
 	}
 	for _, tc := range []struct {
 		name       string
@@ -123,7 +123,7 @@ func TestEmailLinkURL_Precedence(t *testing.T) {
 // is, send no link there: the first keeps the usual pages, the second fails
 // the send rather than mail a link that works nowhere.
 func TestEmailLinkURL_ConsoleAbsentOrFailing(t *testing.T) {
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"}))
 	cfg := &config.Config{AppBaseURL: "https://app.example"}
 
 	none := &AuthService{cfg: cfg}
@@ -147,7 +147,7 @@ func TestSendEmailVerification_DeveloperAccountLinksToTheConsole(t *testing.T) {
 	svc.WithConsoleLinks(links)
 	user := seedUser(repo, "dev@test.com", "x", "active")
 
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"})
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"}))
 	if err := svc.SendEmailVerification(ctx, user.ID, EmailLinkParams{}); err != nil {
 		t.Fatalf("SendEmailVerification: %v", err)
 	}

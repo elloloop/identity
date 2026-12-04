@@ -1234,6 +1234,12 @@ type Config struct {
 	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
 	PhoneCodeMaxAttempts int
+	// CodeGuessBudget is the most wrong guesses at emailed or texted codes one
+	// address takes in an hour in a project, across every code sent to it there,
+	// before the address is refused until the hour ends. Zero selects the
+	// default; it must lie within what GATEWAY_PROJECT_POLICY_BOUNDS lets a
+	// project choose. Read it through CodeGuessBudgetPerAddress.
+	CodeGuessBudget int
 	// PhoneCodeCooldownSeconds is the per-request cooldown (seconds) between
 	// phone-verification sends. Zero turns the cooldown off; a negative value
 	// is refused at boot.
@@ -1306,6 +1312,21 @@ type Config struct {
 	PasskeyOwnersMayChooseHostDefault bool
 	// passkeyRelyingParties is PasskeyRelyingPartiesJSON parsed, by host.
 	passkeyRelyingParties map[string]PasskeyRelyingParty
+	// ProjectPolicyBoundsJSON limits what a project may choose for its own
+	// policy values: a JSON object of {"<setting path>": {"min": n, "max": n}},
+	// each side optional, such as {"login.password_min_length": {"min": 12},
+	// "sessions.refresh_token_seconds": {"max": 2592000}}. A project's write
+	// outside a bound is refused. A switch counts as 0 (off) and 1 (on). Unset,
+	// a project may hold anything the server allows any project.
+	ProjectPolicyBoundsJSON string
+	// policyBounds is ProjectPolicyBoundsJSON parsed, by setting path.
+	policyBounds map[string]PolicyBound
+	// ProjectPolicyOwnersMayChooseHostDefault lets a project's owners choose
+	// for themselves to use the server's values for the policy settings they
+	// leave unset (the sign-up switches, session lengths, lockout, code and
+	// link lifetimes and cooldowns). Off, only the operator assigns them. A
+	// project that has not been given them uses the compiled defaults.
+	ProjectPolicyOwnersMayChooseHostDefault bool
 	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
 	// and login challenges, where zero selects the default and a negative
 	// value is refused at boot. Read it through PasskeyChallengeExpiry.
@@ -1337,6 +1358,11 @@ type Config struct {
 	// value is refused at boot; the lockout cannot be turned off. Read it
 	// through LoginLockout.
 	LoginLockoutSeconds int
+	// PasswordMinLength is the shortest password a project on the host's
+	// defaults accepts, where zero selects the default of 8 (the least the
+	// service ever allows); it must lie within what GATEWAY_PROJECT_POLICY_BOUNDS
+	// lets a project choose. Read it through PasswordMinLen.
+	PasswordMinLength int
 
 	// DefaultEmailDomain is the DEFAULT project's account domain: when set,
 	// every permanent account in the default project is issued an account
@@ -2205,9 +2231,9 @@ func loadFromEnv() *Config {
 		GuardianStepUpAllowNoPassword: envBool("GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD", false),
 
 		PasswordlessSignupEnabled:       envBool("GATEWAY_PASSWORDLESS_SIGNUP_ENABLED", true),
-		PasswordlessCodeTTLSeconds:      envInt("GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS", 300),
-		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", 5),
-		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", 900),
+		PasswordlessCodeTTLSeconds:      envInt("GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS", DefaultEmailCodeTTLSeconds),
+		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
+		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", DefaultMagicLinkTTLSeconds),
 
 		SMSEnabled:               envBool("GATEWAY_SMS_ENABLED", false),
 		SMSProvider:              strings.ToLower(envStr("GATEWAY_SMS_PROVIDER", "")),
@@ -2235,9 +2261,10 @@ func loadFromEnv() *Config {
 		PasskeyOwnersMayChooseHostDefault:         envBool("GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 		CORSOwnersMayChooseHostDefault:            envBool("GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", 300),
-		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", 5),
-		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", 60),
+		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", DefaultPhoneCodeTTLSeconds),
+		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
+		CodeGuessBudget:          envInt("GATEWAY_CODE_GUESS_BUDGET", DefaultCodeGuessBudget),
+		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", DefaultPhoneCodeCooldownSeconds),
 
 		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
 		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
@@ -2252,18 +2279,21 @@ func loadFromEnv() *Config {
 
 		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
-		PasskeyRPID:                   envStr("GATEWAY_PASSKEY_RP_ID", DefaultPasskeyRPID),
-		PasskeyRPName:                 envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
-		PasskeyOrigin:                 envStr("GATEWAY_PASSKEY_ORIGIN", DefaultPasskeyOrigin),
-		PasskeyRelyingPartiesJSON:     envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
-		PasskeyChallengeExpirySeconds: envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
-		PasskeySignupEnabled:          envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
+		PasskeyRPID:                             envStr("GATEWAY_PASSKEY_RP_ID", DefaultPasskeyRPID),
+		PasskeyRPName:                           envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
+		PasskeyOrigin:                           envStr("GATEWAY_PASSKEY_ORIGIN", DefaultPasskeyOrigin),
+		PasskeyRelyingPartiesJSON:               envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
+		ProjectPolicyBoundsJSON:                 envStr("GATEWAY_PROJECT_POLICY_BOUNDS", ""),
+		ProjectPolicyOwnersMayChooseHostDefault: envBool("GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		PasskeyChallengeExpirySeconds:           envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
+		PasskeySignupEnabled:                    envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
 		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
 		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
 		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
 		LoginLockoutSeconds:    envInt("GATEWAY_LOGIN_LOCKOUT_SECONDS", DefaultLoginLockoutSeconds),
+		PasswordMinLength:      envInt("GATEWAY_PASSWORD_MIN_LENGTH", DefaultPasswordMinLength),
 
 		DefaultEmailDomain: envStr("GATEWAY_DEFAULT_EMAIL_DOMAIN", ""),
 		PublicEmailDomains: envStr("GATEWAY_PUBLIC_EMAIL_DOMAINS", ""),
@@ -2299,12 +2329,12 @@ func loadFromEnv() *Config {
 		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
 		TenantInvitationPageURL: envStr("GATEWAY_TENANT_INVITATION_PAGE_URL", ""),
 		TenantMembersPageURL:    envStr("GATEWAY_TENANT_MEMBERS_PAGE_URL", ""),
-		EmailTokenExpirySeconds: envInt("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", 86400),
-		// 604800 = 7 days; team invitations are less time-sensitive than
-		// password resets.
-		TenantInvitationExpirySeconds: envInt("GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS", 604800),
-		EmailSendCooldownSeconds:      envInt("GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS", 60),
-		SignupEmailCooldownSeconds:    envInt("GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS", 60),
+		EmailTokenExpirySeconds: envInt("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", DefaultEmailTokenExpirySeconds),
+		// Seven days: team invitations are less time-sensitive than password
+		// resets.
+		TenantInvitationExpirySeconds: envInt("GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS", DefaultTenantInvitationExpirySeconds),
+		EmailSendCooldownSeconds:      envInt("GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS", DefaultEmailSendCooldownSeconds),
+		SignupEmailCooldownSeconds:    envInt("GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS", DefaultSignupEmailCooldownSeconds),
 		AuditQueueSize:                envInt("GATEWAY_AUDIT_QUEUE_SIZE", 4096),
 
 		TenantInvitationMaxPerTenant:          envInt("GATEWAY_TENANT_INVITATION_MAX_PER_TENANT", DefaultTenantInvitationMaxPerTenant),
@@ -3054,6 +3084,9 @@ func (c *Config) Validate() error {
 	if err := c.validateLifetimes(); err != nil {
 		return err
 	}
+	if err := c.ValidateProjectPolicyBounds(); err != nil {
+		return err
+	}
 
 	if err := c.validateRateLimits(); err != nil {
 		return err
@@ -3160,6 +3193,8 @@ func (c *Config) validateLifetimes() error {
 		{EnvQrLoginExpirySeconds, int64(c.QRLoginExpirySeconds), defaultNote(DefaultQRLoginExpirySeconds)},
 		{EnvLoginMaxFailedAttempts, int64(c.LoginMaxFailedAttempts), defaultNote(DefaultLoginMaxFailedAttempts)},
 		{EnvLoginLockoutSeconds, int64(c.LoginLockoutSeconds), defaultNote(DefaultLoginLockoutSeconds)},
+		{EnvPasswordMinLength, int64(c.PasswordMinLength), defaultNote(DefaultPasswordMinLength)},
+		{EnvCodeGuessBudget, int64(c.CodeGuessBudget), defaultNote(DefaultCodeGuessBudget)},
 		{EnvHttpMaxBodyBytes, c.HTTPMaxBodyBytes, defaultNote(DefaultHTTPMaxBodyBytes)},
 		{EnvEmailSendCooldownSeconds, int64(c.EmailSendCooldownSeconds), "0 turns it off"},
 		{EnvSignupEmailCooldownSeconds, int64(c.SignupEmailCooldownSeconds), "0 turns it off"},

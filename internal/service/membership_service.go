@@ -29,11 +29,6 @@ import (
 // memory deployments construct no MembershipService and the handler
 // returns Unimplemented.
 
-// defaultInvitationTTL is the fallback validity window for an invitation when
-// config.TenantInvitationExpirySeconds is unset (7 days). Joining a team is
-// less time-sensitive than a password reset, so the window is generous.
-const defaultInvitationTTL = 7 * 24 * time.Hour
-
 // invitationTokenBytes is the entropy of the raw redemption token. 32 bytes
 // (256 bits) matches the password-reset / email-verification tokens.
 const invitationTokenBytes = 32
@@ -285,9 +280,13 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		}
 	}
 
+	ctx, err = s.policyContext(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
 	rawToken := randomToken(invitationTokenBytes)
 	now := s.nowFunc()
-	expiresAtMs := now.Add(s.invitationTTL()).UnixMilli()
+	expiresAtMs := now.Add(s.invitationTTL(ctx)).UnixMilli()
 
 	inv := &TenantInvitation{
 		ProjectID:        projectID,
@@ -841,7 +840,7 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 		"TenantName":  tenantName,
 		"Role":        inv.Role,
 		"Note":        inv.Note,
-		"ExpiresIn":   formatExpiresIn(s.invitationTTL()),
+		"ExpiresIn":   formatExpiresIn(s.invitationTTL(ctx)),
 		"Link":        link,
 	}))
 	if err != nil {
@@ -926,13 +925,16 @@ func tenantNameOf(t *Tenant) string {
 	return strings.TrimSpace(t.PrimaryDomain)
 }
 
-// invitationTTL returns the configured invitation validity window, defaulting
-// to defaultInvitationTTL when unset.
-func (s *MembershipService) invitationTTL() time.Duration {
-	if s.cfg != nil && s.cfg.TenantInvitationExpirySeconds > 0 {
-		return time.Duration(s.cfg.TenantInvitationExpirySeconds) * time.Second
-	}
-	return defaultInvitationTTL
+// policyContext carries the stored policy of the request's project (see
+// projectPolicyContext), which the lifetimes it sends links with are read from.
+func (s *MembershipService) policyContext(ctx context.Context, projectID string) (context.Context, error) {
+	return projectPolicyContext(ctx, s.config(), s.projects, projectID, s.logger)
+}
+
+// invitationTTL is how long an invitation the request's project sends stays
+// valid.
+func (s *MembershipService) invitationTTL(ctx context.Context) time.Duration {
+	return resolveAuthPolicy(s.cfg, ProjectScopeFromContext(ctx)).TenantInvitationExpiry()
 }
 
 // invitationLimits is the per-tenant, per-inviter and per-recipient caps and

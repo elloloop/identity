@@ -902,6 +902,35 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // Where a project's integration takes its settings from (ADR-0027): the
   // Return URLs section and the Message delivery page both read it.
   const SOURCE = Object.freeze({ none: 'none', project: 'project', hostDefault: 'host_default' });
+  const SWITCH = Object.freeze({ unset: '', on: 'on', off: 'off' });
+
+  // The source a policy section takes its unset values from. A project's
+  // owners can choose the server's defaults only where the operator allows it;
+  // the server says so when it refuses.
+  const policySource = (what) => ({
+    key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Where ' + what + ' you leave empty come from',
+    options: [
+      { value: SOURCE.none, title: 'Built-in defaults', text: 'The default. Nothing is borrowed from the server.' },
+      { value: SOURCE.hostDefault, title: "The server's defaults", text: "Whatever the operator configured. Only the operator may choose this, unless the server lets owners." },
+    ],
+  });
+
+  // The least, most and default of a policy value, as the server reports them:
+  // the page copies none of them.
+  const policyRange = (path) => {
+    const range = serverOptions.policyRanges[path];
+    return { min: range.min, max: range.max, fallback: range.default };
+  };
+
+  // A switch the project sets on or off, or leaves to its source.
+  const policySwitch = (key, label, help) => ({
+    key, kind: KIND.choice, label, help,
+    options: [
+      { value: SWITCH.unset, title: 'Follow the source', text: 'Use the default of the source above.' },
+      { value: SWITCH.on, title: 'On' },
+      { value: SWITCH.off, title: 'Off' },
+    ],
+  });
 
   const modeIs = (mode) => (section) => token(section.mode) === mode;
   const modeAdmitsSomeone = (section) => [MODE.open, MODE.allowlist, MODE.invite].includes(token(section.mode));
@@ -1098,6 +1127,101 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         {
           key: 'require_2fa', kind: KIND.toggle, label: 'Require a second factor',
           help: 'After the first step of signing in, everyone these settings apply to must also pass a second factor.',
+        },
+        { kind: KIND.heading, label: 'Sign-up rules' },
+        policySource('the switches, the password rule and the lockout'),
+        policySwitch('require_verified_email', 'Require a verified email',
+          'Someone whose address is not proven gets no session until they verify it.'),
+        policySwitch('password_signup', 'Let people sign up with a password'),
+        policySwitch('passkey_signup', 'Let people sign up with a passkey'),
+        policySwitch('passwordless_signup', 'Let an emailed code or link create an account',
+          'Off means a code or link only signs in someone who already has one.'),
+        policySwitch('password_reset', 'Let people reset their own password'),
+        { kind: KIND.heading, label: 'Passwords and lockout' },
+        {
+          key: 'password_min_length', kind: KIND.number, ...policyRange('login.password_min_length'), label: 'Shortest password',
+          help: "An organization's own policy can raise this for its members, never lower it.",
+        },
+        {
+          key: 'lockout_max_failed_attempts', kind: KIND.number, ...policyRange('login.lockout_max_failed_attempts'), label: 'Failed sign-ins that lock an account',
+          help: 'Consecutive failed password sign-ins.',
+        },
+        {
+          key: 'lockout_seconds', kind: KIND.number, seconds: true, ...policyRange('login.lockout_seconds'), label: 'How long a locked account stays locked',
+          help: 'The server may narrow the range this page shows; it refuses a value outside it.',
+        },
+      ],
+    },
+    sessions: {
+      title: 'Session lengths',
+      summary: 'How long the tokens this project issues last.',
+      fields: [
+        policySource('the lengths'),
+        {
+          key: 'access_token_seconds', kind: KIND.number, seconds: true, ...policyRange('sessions.access_token_seconds'), label: 'Access token',
+          help: 'How long an access token works. Where the server revokes by expiry alone, it may cap this at 15 minutes.',
+        },
+        {
+          key: 'refresh_token_seconds', kind: KIND.number, seconds: true, ...policyRange('sessions.refresh_token_seconds'), label: 'Refresh token',
+          help: 'How long a session lasts when it is not used again.',
+        },
+        {
+          key: 'managed_access_token_seconds', kind: KIND.number, seconds: true, ...policyRange('sessions.managed_access_token_seconds'), label: 'Access token for managed accounts',
+          help: 'For accounts an organization manages.',
+        },
+      ],
+    },
+    lifetimes: {
+      title: 'Links and codes',
+      summary: 'How long the links and codes this project sends last, and how many wrong guesses a code takes.',
+      fields: [
+        policySource('the lifetimes'),
+        {
+          key: 'email_token_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.email_token_seconds'), label: 'Email verification link',
+        },
+        {
+          key: 'password_reset_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.password_reset_seconds'), label: 'Password reset link',
+        },
+        {
+          key: 'magic_link_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.magic_link_seconds'), label: 'Sign-in link',
+        },
+        {
+          key: 'email_code_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.email_code_seconds'), label: 'Emailed code',
+        },
+        {
+          key: 'phone_code_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.phone_code_seconds'), label: 'Phone code',
+        },
+        {
+          key: 'qr_login_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.qr_login_seconds'), label: 'QR sign-in',
+        },
+        {
+          key: 'tenant_invitation_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.tenant_invitation_seconds'), label: 'Organization invitation',
+        },
+        {
+          key: 'email_code_max_attempts', kind: KIND.number, ...policyRange('lifetimes.email_code_max_attempts'), label: 'Wrong guesses of an emailed code',
+        },
+        {
+          key: 'phone_code_max_attempts', kind: KIND.number, ...policyRange('lifetimes.phone_code_max_attempts'), label: 'Wrong guesses of a phone code',
+        },
+        {
+          key: 'code_guess_budget', kind: KIND.number, ...policyRange('lifetimes.code_guess_budget'), label: 'Wrong guesses per address in an hour',
+          help: 'Across every code sent to one address in this project. Past it, that address is refused here until the hour ends, and asking for a new code does not help.',
+        },
+      ],
+    },
+    cooldowns: {
+      title: 'Message cooldowns',
+      summary: 'How long this project waits before it sends another message to the same address.',
+      fields: [
+        policySource('the cooldowns'),
+        {
+          key: 'email_send_seconds', kind: KIND.number, seconds: true, ...policyRange('cooldowns.email_send_seconds'), label: 'Between emails to one address',
+        },
+        {
+          key: 'signup_email_seconds', kind: KIND.number, seconds: true, ...policyRange('cooldowns.signup_email_seconds'), label: 'Between sign-ups with one address',
+        },
+        {
+          key: 'phone_code_seconds', kind: KIND.number, seconds: true, ...policyRange('cooldowns.phone_code_seconds'), label: 'Between codes to one phone number',
         },
       ],
     },
@@ -1378,6 +1502,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends email and phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
+    { id: 'security', title: 'Sessions and codes', lead: 'How long sessions, links and codes last, and the wait between messages.', sections: ['sessions', 'lifetimes', 'cooldowns'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
@@ -1676,12 +1801,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function buildNumber(field, access) {
     const id = uid('field');
     const amount = (count) => (field.seconds ? count + ' seconds (' + spokenSeconds(count) + ')' : String(count));
+    const floor = field.min || 0;
+    const range = floor ? 'At least ' + amount(floor) + ' and at most ' + amount(field.max) + '.' : 'At most ' + amount(field.max) + '.';
     // A field the host bounds has no default the page can state: leaving it
     // empty uses the server operator's value, and the server refuses a value
     // outside the range the operator allows.
     const help = field.host
       ? field.help + ' Leave it empty to use the value the server operator set. The server refuses a value outside the range the operator allows.'
-      : field.help + ' Leave it empty for the default of ' + amount(field.fallback) + '. At most ' + amount(field.max) + '.';
+      : (field.help ? field.help + ' ' : '') + 'Leave it empty for the default of ' + amount(field.fallback) + '. ' + range;
     const hint = h('span', { class: 'input-hint', id: id + '-hint' });
     const problem = problemLine(id);
     const input = h('input', {
@@ -1693,8 +1820,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         const count = Number(text);
         // A browser reports text that is not a number as empty; badInput is
         // what tells that from a box the human cleared.
-        const bad = input.validity.badInput || !Number.isInteger(count) || count < 0 || count > field.max;
-        showProblem(problem, input, bad ? 'Enter a whole number from 0 to ' + field.max + ', or leave it empty.' : '');
+        const bad = input.validity.badInput || !Number.isInteger(count) || count < 0 || count > field.max || (count !== 0 && count < floor);
+        showProblem(problem, input, bad ? 'Enter a whole number from ' + (floor || 0) + ' to ' + field.max + ', or leave it empty.' : '');
         access.setProblem(bad ? problem.textContent : '');
         if (!bad) access.set(count);
         describe();

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/config"
 )
 
 type resolvedProjectPolicyKey struct{}
@@ -12,16 +14,25 @@ type resolvedProjectPolicyKey struct{}
 // Admission reads the project policy even when transport routing
 // used the default pin, or a native gRPC host supplied no project scope.
 func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.Context, error) {
-	if s.activeProjects == nil {
+	return projectPolicyContext(ctx, s.cfg, s.activeProjects, s.projectID(ctx), s.logger)
+}
+
+// projectPolicyContext returns ctx carrying the stored policy of the project
+// projectID from store, which is the one place a request the transport pinned
+// to the default project, or gave no project at all, learns what its project
+// set. A request a credential or host resolved already carries it, and is read
+// again here only so a project suspended since is refused. A nil store (a
+// driver with no control plane) leaves ctx as it is.
+func projectPolicyContext(ctx context.Context, cfg *config.Config, store ActiveProjectStore, projectID string, logger *zap.Logger) (context.Context, error) {
+	if store == nil {
 		return ctx, nil
 	}
-	projectID := s.projectID(ctx)
 	if resolved, ok := ctx.Value(resolvedProjectPolicyKey{}).(string); ok && resolved == projectID {
 		return ctx, nil
 	}
-	project, err := s.activeProjects.ActiveProjectByID(ctx, projectID)
+	project, err := store.ActiveProjectByID(ctx, projectID)
 	if err != nil {
-		s.logger.Warn("project_policy_unavailable", zap.Error(err))
+		logger.Warn("project_policy_unavailable", zap.Error(err))
 		return nil, fmt.Errorf("%w: project policy unavailable", ErrUnavailable)
 	}
 	if project == nil || project.ID != projectID {
@@ -41,8 +52,12 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 	scope.AgeGate = project.AgeGate
 	scope.EmailDelivery = project.EmailDelivery
 	scope.IDV = project.IDV
+	scope.LoginDefaults = project.Login
+	scope.Sessions = project.Sessions
+	scope.Lifetimes = project.Lifetimes
+	scope.Cooldowns = project.Cooldowns
 	scope.Jurisdictions = project.Jurisdictions
-	scope.TakeHostDefaults(s.cfg)
+	scope.TakeHostDefaults(cfg)
 	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
 }
 

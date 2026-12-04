@@ -414,6 +414,15 @@
     "anchor": "other"
   },
   {
+    "name": "GATEWAY_CODE_GUESS_BUDGET",
+    "type": "integer",
+    "default": "20",
+    "required": false,
+    "description": "is the most wrong guesses at emailed or texted codes one address takes in an hour in a project, across every code sent to it there, before the address is refused until the hour ends.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_CONNECT_PORT",
     "type": "integer",
     "default": "80",
@@ -1611,6 +1620,15 @@
     "anchor": "passwordless-email-login"
   },
   {
+    "name": "GATEWAY_PASSWORD_MIN_LENGTH",
+    "type": "integer",
+    "default": "8",
+    "required": false,
+    "description": "is the shortest password a project on the host's defaults accepts, where zero selects the default of 8 (the least the service ever allows); it must lie within what lets a project choose.",
+    "category": "Password \u0026 lockout",
+    "anchor": "password-and-lockout"
+  },
+  {
     "name": "GATEWAY_PASSWORD_RESET_ENABLED",
     "type": "boolean",
     "default": "true",
@@ -1699,6 +1717,24 @@
     "description": "is the connection-pool size.",
     "category": "Datastore",
     "anchor": "datastore"
+  },
+  {
+    "name": "GATEWAY_PROJECT_POLICY_BOUNDS",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "limits what a project may choose for its own policy values: a JSON object of {\"\u003csetting path\u003e\": {\"min\": n, \"max\": n}}, each side optional, such as {\"login.password_min_length\": {\"min\": 12}, \"sessions.refresh_token_seconds\": {\"max\": 2592000}}.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners choose for themselves to use the server's values for the policy settings they leave unset (the sign-up switches, session lengths, lockout, code and link lifetimes and cooldowns).",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES",

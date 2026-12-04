@@ -42,7 +42,7 @@ func productScope(t *testing.T, configJSON, product string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a",
 		Access:        cfg.Access,
@@ -50,7 +50,7 @@ func productScope(t *testing.T, configJSON, product string) context.Context {
 		Anonymous:     cfg.Anonymous,
 		AgeGate:       ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
 		Passkey:       ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
-	})
+	}))
 	return WithProduct(ctx, product)
 }
 
@@ -629,7 +629,7 @@ func scopeFromJSON(t *testing.T, configJSON string) *ProjectScope {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	scope := &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products}
+	scope := hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access, Products: cfg.Products})
 	scope.TakeHostDefaults(&config.Config{DefaultProjectID: scope.ProjectID})
 	return scope
 }

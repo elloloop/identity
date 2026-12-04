@@ -263,6 +263,10 @@ func (s *AuthService) GetManagedChildProfile(
 func (s *AuthService) SetManagedChildPassword(
 	ctx context.Context, guardianUserID string, signIn SessionSignIn, childUserID, newPassword, stepUpPassword string, stepUpPasskey *PasskeyReauthentication, ip, userAgent string,
 ) error {
+	ctx, err := s.activeProjectPolicyContext(ctx)
+	if err != nil {
+		return err
+	}
 	ctx, child, err := s.authorizeGuardianAction(ctx, guardianOpSetPassword, guardianUserID, signIn, childUserID, stepUpPassword, stepUpPasskey, ip, userAgent)
 	if err != nil {
 		return err

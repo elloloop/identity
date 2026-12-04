@@ -12,12 +12,12 @@ import (
 // session that names no recovery email behind it cannot show its address is
 // still the account's.
 func recoverySessionScope(projectID string) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery:  testHostMail,
 		ProjectID:      projectID,
 		Access:         ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
+	}))
 }
 
 // recoverySignIn is the sign-in of a session a recovery email opened that
