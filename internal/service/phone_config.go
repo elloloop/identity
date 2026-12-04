@@ -10,8 +10,8 @@ import (
 // Delivery channels of a phone verification code, as named in a project's
 // phone.channels.
 const (
-	// PhoneChannelSMS texts the code through the deployment's SMS provider
-	// (GATEWAY_SMS_*).
+	// PhoneChannelSMS texts the code through the SMS provider account
+	// phone.sms.source chooses.
 	PhoneChannelSMS = "sms"
 	// PhoneChannelMessage sends the code as a messaging-app template
 	// message, from the sender phone.whatsapp.source chooses.
@@ -30,11 +30,12 @@ const maxPhoneMessageTemplateLen = 128
 const maxPhoneReassignAfterSeconds = 10 * 365 * 24 * 60 * 60
 
 // ProjectPhoneConfig is a project's policy for phone verification. The zero
-// value leaves the deployment's: verification is on wherever the deployment
-// has an SMS provider (GATEWAY_SMS_ENABLED), codes go by SMS, a number may
-// sit on any number of accounts, and every calling code is accepted. A
-// project can only narrow that: it cannot turn on a channel the deployment
-// has no sender for.
+// value leaves verification on, codes go by SMS, a number may sit on any
+// number of accounts, and every calling code is accepted, but no channel has a
+// sender until the project chooses where it comes from (phone.sms.source,
+// phone.whatsapp.source): a project shares no sender with the host by
+// default. A project can only narrow that: it cannot turn on a channel it has
+// no sender for.
 type ProjectPhoneConfig struct {
 	// Enabled, when false, turns phone verification off for this project in
 	// a deployment that has it on. Unset follows the deployment. True
@@ -69,6 +70,8 @@ type ProjectPhoneConfig struct {
 	MessageLanguage string `json:"message_language"`
 	// WhatsApp says whose WhatsApp number the message channel sends from.
 	WhatsApp ProjectPhoneWhatsAppConfig `json:"whatsapp,omitzero"`
+	// SMS says whose SMS provider account the sms channel sends from.
+	SMS ProjectPhoneSMSConfig `json:"sms,omitzero"`
 }
 
 // ProjectPhoneWhatsAppConfig is where the message channel's WhatsApp sender
@@ -161,7 +164,10 @@ func (c ProjectPhoneConfig) validate() error {
 		return fmt.Errorf("%w: phone.channels lists %q with phone.whatsapp.source %q, which needs phone.message_language: "+
 			"a project's own sender does not use the server's language", ErrInvalidArgument, PhoneChannelMessage, IntegrationSourceProject)
 	}
-	return c.WhatsApp.validate()
+	if err := c.WhatsApp.validate(); err != nil {
+		return err
+	}
+	return c.SMS.validate()
 }
 
 // validateCallingCodes checks each entry is a country calling code: one to
@@ -218,21 +224,29 @@ func (c ProjectPhoneConfig) takeOverBefore(nowMs int64) int64 {
 }
 
 // phoneConfig is the request's project's phone policy, the zero policy when
-// the request carries no project scope, with the message channel's sender
-// resolved for the project (sourceForProject): a project of the host's own
-// that lists the channel and chose no sender uses the host's.
+// the request carries no project scope, with the senders resolved for the
+// project (sourceForProject): a project of the host's own that uses a sender
+// and chose no source for it takes the host's.
 func (s *AuthService) phoneConfig(ctx context.Context) ProjectPhoneConfig {
 	var policy ProjectPhoneConfig
 	if scope := ProjectScopeFromContext(ctx); scope != nil {
 		policy = scope.Phone
 	}
-	policy.WhatsApp.Source = sourceForProject(s.cfg, s.projectID(ctx), policy.WhatsApp.Source, policy.usesMessageChannel())
+	projectID := s.projectID(ctx)
+	policy.WhatsApp.Source = sourceForProject(s.cfg, projectID, policy.WhatsApp.Source, policy.usesMessageChannel())
+	policy.SMS.Source = sourceForProject(s.cfg, projectID, policy.SMS.Source, policy.usesSMS())
 	return policy
 }
 
 // usesMessageChannel reports whether the project lists the message channel.
 func (c ProjectPhoneConfig) usesMessageChannel() bool {
 	return slices.Contains(c.Channels, PhoneChannelMessage)
+}
+
+// usesSMS reports whether the project texts codes: phone verification is on
+// and its channels list SMS, which is where they start.
+func (c ProjectPhoneConfig) usesSMS() bool {
+	return !c.off() && slices.Contains(c.channels(), PhoneChannelSMS)
 }
 
 // phoneSatisfies reports whether user's verified phone meets a login

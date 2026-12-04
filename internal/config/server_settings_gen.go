@@ -113,6 +113,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AnonymousRequireAssurance },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
+		Required:    true,
 		Description: "makes SignInAnonymously require a valid assurance token, exactly like the six enforce flags on the identified auth endpoints.",
 		Category:    "Anonymous identity",
 	},
@@ -201,6 +202,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
+		Required:    true,
 		Description: "Client assurance (App Attest / Play Integrity / web captcha exchange).",
 		Category:    "Client assurance",
 	},
@@ -209,6 +211,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforceEmailLoginCode },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on the RequestEmailLoginCode endpoint.",
 		Category:    "Client assurance",
 	},
@@ -217,6 +220,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforceMagicLink },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on the RequestMagicLink endpoint.",
 		Category:    "Client assurance",
 	},
@@ -225,6 +229,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforcePasskeySignup },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on the BeginPasskeySignup endpoint.",
 		Category:    "Client assurance",
 	},
@@ -233,6 +238,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforcePasswordLogin },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on the PasswordLogin endpoint.",
 		Category:    "Client assurance",
 	},
@@ -241,6 +247,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforcePasswordReset },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on the RequestPasswordReset endpoint.",
 		Category:    "Client assurance",
 	},
@@ -249,6 +256,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.AssuranceEnforcePasswordSignup },
 		Type:        SettingTypeBoolean,
 		Default:     "true",
+		Required:    true,
 		Description: "requires an assurance token on every RPC that creates a password account: PasswordSignup, UsernameSignup, SignUpWithTenantInvitation and UpgradeAnonymousAccount.",
 		Category:    "Client assurance",
 	},
@@ -314,6 +322,24 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Required:    true,
 		Description: "is the Cloudflare Turnstile PUBLIC site key (provider \"turnstile\").",
+		Category:    "Client assurance",
+	},
+	{
+		Name:        "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.AssuranceWebOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host default captcha for their project in the console (assurance.web.source \"host_default\").",
+		Category:    "Client assurance",
+	},
+	{
+		Name:        "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN",
+		Value:       func(c *Config) any { return c.AssuranceWebOwnersMayChooseOwn },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins bring their own captcha site (assurance.web.source \"project\") in the console, and set its site key, provider, threshold and secret key.",
 		Category:    "Client assurance",
 	},
 	{
@@ -1904,7 +1930,16 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SMSEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "turns on the SMS channel of phone verification.",
+		Description: "turns on the host default SMS sender, which only a project whose phone.sms.source is \"host_default\" uses: a project sends from its own Twilio, SNS or Azure account (phone.sms.source \"project\") or not at all.",
+		Category:    "Phone / SMS verification",
+	},
+	{
+		Name:        "GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.SMSOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Required:    true,
+		Description: "lets a project's owners and admins choose the host default SMS sender for their project in the console (phone.sms.source \"host_default\").",
 		Category:    "Phone / SMS verification",
 	},
 	{
@@ -2324,6 +2359,8 @@ const (
 	EnvAssuranceTokenTtlSeconds                          = "GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS"
 	EnvAssuranceTurnstileSecret                          = "GATEWAY_ASSURANCE_TURNSTILE_SECRET"
 	EnvAssuranceTurnstileSiteKey                         = "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY"
+	EnvAssuranceWebOwnersMayChooseHostDefault            = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvAssuranceWebOwnersMayChooseOwn                    = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN"
 	EnvAssuranceWebProvider                              = "GATEWAY_ASSURANCE_WEB_PROVIDER"
 	EnvAssuranceWebTokenTtlSeconds                       = "GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS"
 	EnvAuditQueueSize                                    = "GATEWAY_AUDIT_QUEUE_SIZE"
@@ -2530,6 +2567,7 @@ const (
 	EnvSmsAzureConnectionString                          = "GATEWAY_SMS_AZURE_CONNECTION_STRING"
 	EnvSmsAzureFrom                                      = "GATEWAY_SMS_AZURE_FROM"
 	EnvSmsEnabled                                        = "GATEWAY_SMS_ENABLED"
+	EnvSmsOwnersMayChooseHostDefault                     = "GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvSmsProvider                                       = "GATEWAY_SMS_PROVIDER"
 	EnvSmsTwilioAccountSid                               = "GATEWAY_SMS_TWILIO_ACCOUNT_SID"
 	EnvSmsTwilioAuthToken                                = "GATEWAY_SMS_TWILIO_AUTH_TOKEN"

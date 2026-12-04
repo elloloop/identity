@@ -140,6 +140,9 @@ func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call Conso
 		return ProjectSecretStatus{}, fmt.Errorf("%w: %q is a section a project's owners cannot change, so neither can they set %q",
 			ErrPermissionDenied, def.Section(), def.Name)
 	}
+	if err := refuseUnpermittedSecret(def.Name, s.serverConfig); err != nil {
+		return ProjectSecretStatus{}, err
+	}
 	return s.secrets.Set(ctx, projectID, name, value)
 }
 

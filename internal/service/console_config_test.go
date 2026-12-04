@@ -150,11 +150,10 @@ func TestConsoleConfig_Validation(t *testing.T) {
 		"every identity action":           {`{"owner_non_human_identity_actions": ["create", "update", "deactivate", "reactivate", "delete", "transfer", "add_key", "revoke_key", "revoke_sessions", "set_role", "set_allowed_networks", "suspend_all"]}`, ""},
 		"unknown identity action":         {`{"owner_non_human_identity_actions": ["rotate_key"]}`, "console.owner_non_human_identity_actions"},
 		"identity action twice":           {`{"owner_non_human_identity_actions": ["add_key", "add_key"]}`, "more than once"},
-		"a section members get":           {`{"owner_editable_settings": ["access", "branding", "passkey", "products", "phone", "email_delivery"]}`, ""},
+		"a section members get":           {`{"owner_editable_settings": ["access", "branding", "passkey", "products", "phone", "email_delivery", "assurance"]}`, ""},
 		"unknown section":                 {`{"owner_editable_settings": ["acess"]}`, "console.owner_editable_settings"},
 		"section twice":                   {`{"owner_editable_settings": ["access", "access"]}`, "more than once"},
 		"oauth is above the ceiling":      {`{"owner_editable_settings": ["access", "oauth"]}`, `cannot name "oauth"`},
-		"assurance is above the ceiling":  {`{"owner_editable_settings": ["assurance"]}`, `cannot name "assurance"`},
 		"console is above the ceiling":    {`{"owner_editable_settings": ["console"]}`, `cannot name "console"`},
 		"a number where a list belongs":   {`{"owner_admission": 3}`, "parse project config"},
 	} {

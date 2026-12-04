@@ -32,11 +32,18 @@ var OIDCProviderProcedures = []string{
 }
 
 // buildOIDCProvider builds the provider GATEWAY_OIDC_PROVIDER_ENABLED turns
-// on; with it off the app builds none.
-func buildOIDCProvider(deps Deps, auth *service.AuthService, groups *service.GroupService, memberships *service.MembershipService) (*service.OIDCProviderService, error) {
+// on, and hands it to the control-plane admin service when there is one. With
+// the setting off the app builds none and returns nil.
+func buildOIDCProvider(deps Deps, auth *service.AuthService, groups *service.GroupService, memberships *service.MembershipService, controlAdmin *service.ControlPlaneAdminService) (*service.OIDCProviderService, error) {
+	if !deps.Config.OIDCProviderEnabled {
+		return nil, nil //nolint:nilnil // a nil provider is how the app says the feature is off; every consumer takes nil to mean that
+	}
 	provider, err := service.NewOIDCProviderService(auth, deps.Repo, deps.ProjectScopes, groups, memberships)
 	if err != nil {
 		return nil, fmt.Errorf("OpenID Connect provider: %w", err)
+	}
+	if controlAdmin != nil {
+		controlAdmin.WithOIDCProvider(provider, deps.ProjectScopes)
 	}
 	return provider, nil
 }
@@ -48,7 +55,7 @@ func mountOIDCProvider(mux *http.ServeMux, cfg *config.Config, provider *service
 		return
 	}
 	(&oidcProviderProtocol{service: provider}).register(mux)
-	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(cfg, options))
+	mux.Handle(service.OIDCSignInPagePath, ui.OIDCSignInHandler(options))
 	mux.Handle(service.OIDCSignedOutPagePath, ui.OIDCSignedOutHandler())
 }
 

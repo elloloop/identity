@@ -120,7 +120,7 @@
     "name": "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE",
     "type": "boolean",
     "default": "false",
-    "required": false,
+    "required": true,
     "description": "makes SignInAnonymously require a valid assurance token, exactly like the six enforce flags on the identified auth endpoints.",
     "category": "Anonymous identity",
     "anchor": "anonymous-identity"
@@ -219,7 +219,7 @@
     "name": "GATEWAY_ASSURANCE_ENABLED",
     "type": "boolean",
     "default": "false",
-    "required": false,
+    "required": true,
     "description": "Client assurance (App Attest / Play Integrity / web captcha exchange).",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -228,7 +228,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on the RequestEmailLoginCode endpoint.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -237,7 +237,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on the RequestMagicLink endpoint.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -246,7 +246,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on the BeginPasskeySignup endpoint.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -255,7 +255,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on the PasswordLogin endpoint.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -264,7 +264,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on the RequestPasswordReset endpoint.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -273,7 +273,7 @@
     "name": "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP",
     "type": "boolean",
     "default": "true",
-    "required": false,
+    "required": true,
     "description": "requires an assurance token on every RPC that creates a password account: PasswordSignup, UsernameSignup, SignUpWithTenantInvitation and UpgradeAnonymousAccount.",
     "category": "Client assurance",
     "anchor": "client-assurance"
@@ -347,6 +347,24 @@
     "default": "",
     "required": true,
     "description": "is the Cloudflare Turnstile PUBLIC site key (provider \"turnstile\").",
+    "category": "Client assurance",
+    "anchor": "client-assurance"
+  },
+  {
+    "name": "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins choose the host default captcha for their project in the console (assurance.web.source \"host_default\").",
+    "category": "Client assurance",
+    "anchor": "client-assurance"
+  },
+  {
+    "name": "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins bring their own captcha site (assurance.web.source \"project\") in the console, and set its site key, provider, threshold and secret key.",
     "category": "Client assurance",
     "anchor": "client-assurance"
   },
@@ -2200,7 +2218,16 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "turns on the SMS channel of phone verification.",
+    "description": "turns on the host default SMS sender, which only a project whose phone.sms.source is \"host_default\" uses: a project sends from its own Twilio, SNS or Azure account (phone.sms.source \"project\") or not at all.",
+    "category": "Phone / SMS verification",
+    "anchor": "phone-sms-verification"
+  },
+  {
+    "name": "GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": true,
+    "description": "lets a project's owners and admins choose the host default SMS sender for their project in the console (phone.sms.source \"host_default\").",
     "category": "Phone / SMS verification",
     "anchor": "phone-sms-verification"
   },

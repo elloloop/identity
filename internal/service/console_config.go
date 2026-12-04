@@ -125,7 +125,11 @@ var (
 	//     identities an operator vouches for.
 	//   - idv sends every person of the project through the host's identity
 	//     verification provider, which the host pays for.
-	//   - oauth, assurance, console and saml_idp are above the ceiling
+	//   - assurance, when the developer project names it, is theirs only in
+	//     its web captcha and the endpoints that demand a token
+	//     (memberRestrictedFields): the app identities and the Play
+	//     service-account key stay the operator's.
+	//   - oauth, console and saml_idp are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
 		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
@@ -136,10 +140,9 @@ var (
 	// ownerSettingsCeiling are the sections no owner_editable_settings may
 	// name, each with the reason it stays the host's.
 	ownerSettingsCeiling = map[string]string{
-		"assurance": "it carries a service-account key",
-		"console":   "it decides what owners may do",
-		"oauth":     "it carries provider secrets and lends the deployment's own OAuth clients",
-		"saml_idp":  "it presents the project to service providers and holds the key it signs with",
+		"console":  "it decides what owners may do",
+		"oauth":    "it carries provider secrets and lends the deployment's own OAuth clients",
+		"saml_idp": "it presents the project to service providers and holds the key it signs with",
 	}
 
 	// projectConfigSections are the top-level keys of a project's config.
@@ -209,8 +212,8 @@ type ProjectConsoleConfig struct {
 	OwnerIntegrations []string `json:"owner_integrations"`
 	// OwnerEditableSettings lists the sections of their projects' config
 	// owners may edit. Unset selects defaultOwnerEditableSettings. It never
-	// names a section above the ceiling (ownerSettingsCeiling), and accounts,
-	// when named, stays restricted to its member fields
+	// names a section above the ceiling (ownerSettingsCeiling), and accounts
+	// and assurance, when named, stay restricted to their member fields
 	// (memberRestrictedFields).
 	OwnerEditableSettings []string `json:"owner_editable_settings"`
 	// ReauthenticationMaxAgeSeconds is how recent an owner's sign-in must be

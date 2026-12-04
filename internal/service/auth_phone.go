@@ -87,28 +87,39 @@ func (s *AuthService) messageChannelRefusal(cfg ProjectPhoneConfig) string {
 	}
 }
 
+// channelRefusal says why channel ch cannot send for the project whose phone
+// policy is cfg, naming the integration it would have sent through, or ""
+// when it can. A channel the policy does not know has none to refuse with.
+func (s *AuthService) channelRefusal(cfg ProjectPhoneConfig, ch string) (integration, reason string) {
+	switch ch {
+	case PhoneChannelSMS:
+		return smsIntegration, s.smsChannelRefusal(cfg)
+	case PhoneChannelMessage:
+		return messageIntegration, s.messageChannelRefusal(cfg)
+	default:
+		return "", ""
+	}
+}
+
 // phoneChannelUsable reports whether the project whose phone policy is cfg
 // has a sender for ch.
 func (s *AuthService) phoneChannelUsable(cfg ProjectPhoneConfig, ch string) bool {
-	switch ch {
-	case PhoneChannelSMS:
-		return s.cfg.SMSEnabled
-	case PhoneChannelMessage:
-		return s.messageChannelRefusal(cfg) == ""
-	default:
+	if !slices.Contains(phoneChannels, ch) {
 		return false
 	}
+	_, reason := s.channelRefusal(cfg, ch)
+	return reason == ""
 }
 
 // capturesPhoneCodes reports whether ch's codes are mailed to the account
 // instead of sent. Capture takes precedence over a sender the embedder wired.
-// On the message channel capture is the host's default, so it applies to a
-// project that chose the host default, never to one with its own number.
+// Capture is the host's default on either channel, so it applies to a project
+// that chose the host default, never to one with its own number or account.
 func (s *AuthService) capturesPhoneCodes(cfg ProjectPhoneConfig, ch string) bool {
 	if ch == PhoneChannelMessage {
 		return cfg.WhatsApp.source() == IntegrationSourceHostDefault && s.cfg.CapturesTemplateMessages()
 	}
-	return s.cfg.CapturesSMS()
+	return cfg.SMS.source() == IntegrationSourceHostDefault && s.cfg.CapturesSMS()
 }
 
 // messageSender returns the sender of the project's message channel, as its
@@ -149,6 +160,10 @@ func (s *AuthService) auditDeliveryRefused(ctx context.Context, integration, rea
 	if !s.replayedRefusalAudits.allow(projectID, "delivery\x00"+integration+"\x00"+reason, replayedRefusalAuditWindow, s.nowMs()) {
 		return
 	}
+	// Logged under the same pacing, so an operator reading the log sees the
+	// refusal and why, without a line per request.
+	s.logger.Warn("project_delivery_refused",
+		zap.String("project_id", projectID), zap.String("integration", integration), zap.String("reason", reason))
 	s.audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{
 		"project_id":  projectID,
 		"integration": integration,
@@ -239,9 +254,11 @@ func (s *AuthService) refusePhoneVerificationOff(ctx context.Context, cfg Projec
 		zap.String("reason", reason),
 		zap.String("project_id", s.projectID(ctx)), zap.Strings("channels", cfg.channels()),
 	}
-	if refusal := s.messageChannelRefusal(cfg); slices.Contains(cfg.channels(), PhoneChannelMessage) && refusal != "" {
-		fields = append(fields, zap.String("message_channel_refused", refusal))
-		s.auditDeliveryRefused(ctx, messageIntegration, refusal)
+	for _, ch := range cfg.channels() {
+		if integration, refusal := s.channelRefusal(cfg, ch); refusal != "" {
+			fields = append(fields, zap.String(ch+"_channel_refused", refusal))
+			s.auditDeliveryRefused(ctx, integration, refusal)
+		}
 	}
 	log("phone_verification_unavailable", fields...)
 	return ErrPhoneVerificationUnavailable
@@ -275,10 +292,8 @@ func (s *AuthService) phoneUnverifiableReason(cfg ProjectPhoneConfig) string {
 // provider's and is not the caller's to read.
 func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConfig, user *User, phone, code string, ttl time.Duration) error {
 	for _, ch := range cfg.channels() {
-		if !s.phoneChannelUsable(cfg, ch) {
-			if ch == PhoneChannelMessage {
-				s.auditDeliveryRefused(ctx, messageIntegration, s.messageChannelRefusal(cfg))
-			}
+		if integration, refusal := s.channelRefusal(cfg, ch); refusal != "" {
+			s.auditDeliveryRefused(ctx, integration, refusal)
 			continue
 		}
 		var sendErr error
@@ -288,8 +303,7 @@ func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConf
 		case ch == PhoneChannelMessage:
 			sendErr = s.sendMessageCode(ctx, cfg, phone, code)
 		default:
-			body := fmt.Sprintf("Your verification code is %s. It expires in %s.", code, formatExpiresIn(ttl))
-			sendErr = s.smsSender.Send(ctx, sms.Message{To: phone, Body: body})
+			sendErr = s.sendSMSCode(ctx, cfg, phone, code, ttl)
 		}
 		if sendErr == nil {
 			return nil
@@ -299,6 +313,17 @@ func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConf
 			zap.String("channel", ch), zap.Error(sendErr))
 	}
 	return ErrPhoneVerificationUnavailable
+}
+
+// sendSMSCode texts code to phone from the account the project's source
+// chooses.
+func (s *AuthService) sendSMSCode(ctx context.Context, cfg ProjectPhoneConfig, phone, code string, ttl time.Duration) error {
+	sender, err := s.smsSenderFor(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	body := fmt.Sprintf("Your verification code is %s. It expires in %s.", code, formatExpiresIn(ttl))
+	return sender.Send(ctx, sms.Message{To: phone, Body: body})
 }
 
 // sendMessageCode sends code to phone as the project's template, from the

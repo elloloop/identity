@@ -300,6 +300,9 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
 	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
+	{"phone.sms.source", `{"phone":{"sms":{"provider":"twilio","twilio":{"account_sid":"` + testTwilioSID + `","from":"+14155550000","auth_token_enc":"enc"}}}}`},
+	{"assurance.web.source", `{"assurance":{"web":{"provider":"turnstile","site_key":"site-key","secret_enc":"enc"}}}`},
+	{"assurance.web.score_threshold_percent", `{"assurance":{"web":{"provider":"recaptcha_v3"}}}`},
 	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
 	// key_source project needs the key it names.
@@ -655,6 +658,9 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
 		"email_delivery.source":                  strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
 		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
+		"phone.sms.source":                       strconv.Quote(ProjectPhoneSMSConfig{}.source()),
+		"assurance.web.source":                   strconv.Quote(ProjectAssuranceWeb{}.source()),
+		"assurance.web.score_threshold_percent":  strconv.Itoa(int(ProjectAssuranceWeb{}.scoreThreshold() * percentOfOne)),
 		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
 		"saml_idp.key_source":                    strconv.Quote(IntegrationSourceNone),
@@ -835,7 +841,10 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 			continue
 		}
 		if s.Kind != SettingKindString && s.Kind != SettingKindStringList {
-			t.Fatalf("%s: this test probes strings and string lists only", s.Path)
+			if s.Secret {
+				t.Fatalf("%s: this test probes strings and string lists only", s.Path)
+			}
+			continue
 		}
 		probes[s.Path] = probeValue(s, i)
 		config = configWith(t, config, s, asValue(s, probes[s.Path]))
@@ -869,6 +878,12 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 	for _, s := range catalog.Settings {
 		probe, probed := probes[s.Path]
 		if !probed {
+			continue
+		}
+		// The web CAPTCHA's plain values are read with the project's
+		// settings; GetProjectAssurance lists the app identities. Its secret
+		// is probed all the same: no read shows it.
+		if strings.HasPrefix(s.Path, "assurance.web.") && !s.Secret {
 			continue
 		}
 		// The probe is compared as it sits in JSON, so that a character JSON

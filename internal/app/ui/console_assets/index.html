@@ -1531,12 +1531,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGE_SSO = 'sso';
   const PAGE_DELIVERY = 'delivery';
   const PAGE_INTEGRATIONS = 'integrations';
+  const PAGE_PROTECTION = 'protection';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
     { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
     { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends email and phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_INTEGRATIONS, title: 'Webhooks & SCIM', lead: 'Where this project\'s account events are sent, and the token an identity provider provisions its accounts with.', integrations: true },
+    { id: PAGE_PROTECTION, title: 'Bot protection', lead: 'How this project tells people from bots on its sign-in pages, and which requests must prove it.', protection: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
     { id: 'security', title: 'Sessions and codes', lead: 'How long sessions, links and codes last, and the wait between messages.', sections: ['sessions', 'lifetimes', 'cooldowns'] },
@@ -2332,7 +2334,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (entered) loadSettings(project.projectId);
     if (project && view.page === PAGE_USERS) loadUsersPage(project.projectId);
     if (project && view.page === PAGE_SSO && oidcFor(project.projectId).status === LOAD.idle) loadOIDCClients(project.projectId, false);
-    if (project && view.page === PAGE_DELIVERY && deliveryFor(project.projectId).status === LOAD.idle) loadSecrets(project.projectId);
+    if (project && onSecretsPage() && deliveryFor(project.projectId).status === LOAD.idle) loadSecrets(project.projectId);
     if (project && view.page === PAGE_INTEGRATIONS && integrationsFor(project.projectId).webhooks.status === LOAD.idle) loadIntegrations(project.projectId);
     renderSidebar(project);
     renderMain(options);
@@ -2398,6 +2400,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (page.sso) return ssoPage(project, page);
     if (page.delivery) return deliveryPage(project, page);
     if (page.integrations) return integrationsPage(project, page);
+    if (page.protection) return protectionPage(project, page);
     return page.sections ? settingsPage(project, page) : overviewPage(project, page);
   }
 
@@ -3949,10 +3952,15 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { value: SOURCE.hostDefault, title: "The server's mail relay", text: "Email is sent through the relay the server's operator set up for everyone. The operator may reserve this choice for themselves." },
   ]);
 
+  // The pages that keep write-only secrets beside their settings.
+  function onSecretsPage() {
+    return view.page === PAGE_DELIVERY || view.page === PAGE_PROTECTION;
+  }
+
   function deliveryFor(projectId) {
     let delivery = state.delivery.get(projectId);
     if (!delivery) {
-      delivery = { status: LOAD.idle, secrets: [], failure: null, notice: null, busy: false, draft: null, emailDraft: null };
+      delivery = { status: LOAD.idle, secrets: [], failure: null, notice: null, busy: false, draft: null, emailDraft: null, smsDraft: null, webDraft: null };
       state.delivery.set(projectId, delivery);
     }
     return delivery;
@@ -3984,7 +3992,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       delivery.status = LOAD.failed;
       delivery.failure = err;
     }
-    if (state.session === session && view.projectId === projectId && view.page === PAGE_DELIVERY) renderMain();
+    if (state.session === session && view.projectId === projectId && onSecretsPage()) renderMain();
   }
 
   // Runs one change, then reads the project's secrets again. One runs at a
@@ -4001,6 +4009,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       delivery.notice = { kind: 'ok', problem: { text: done } };
       delivery.draft = null;
       delivery.emailDraft = null;
+      delivery.smsDraft = null;
+      delivery.webDraft = null;
     } catch (err) {
       if (err.code === Code.sessionEnded) return;
       delivery.notice = { kind: 'error', problem: deliveryProblem(err) };
@@ -4095,6 +4105,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         showIn(message, 'error', { text: 'A ' + secret.noun + ' has no spaces in it.' });
         return;
       }
+      const shape = secret.check ? secret.check(value) : '';
+      if (shape) {
+        showIn(message, 'error', { text: shape });
+        return;
+      }
       actOnDelivery(project.projectId, async () => {
         await authed('SetProjectSecret', { projectId: project.projectId, name: secret.name, value });
       }, 'The ' + secret.noun + ' was saved.');
@@ -4130,9 +4145,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     clearText: 'This project can no longer send from its own WhatsApp number until a token is set again.',
   };
 
-  function deliveryForm(project, record, delivery) {
-    const draft = deliveryDraft(record, delivery);
-    const id = (name) => 'delivery-' + name;
+  // The pieces every form on these pages is made of, for the draft it edits.
+  function formKit(prefix, draft) {
+    const id = (name) => prefix + '-' + name;
     const field = (name, label, control, help) => h('div', { class: 'stack' },
       h('label', { class: 'field-label', for: id(name), text: label }), control,
       help && h('p', { class: 'help', id: id(name) + '-help', text: help }));
@@ -4141,17 +4156,35 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       placeholder, value: draft[key], 'aria-describedby': id(name) + '-help',
       input: (event) => { draft[key] = event.target.value; },
     });
-    const check = (name, key, label) => h('label', { class: 'check', for: id(name) },
+    const check = (name, key, label, help) => h('label', { class: 'check', for: id(name) },
       h('input', { id: id(name), type: 'checkbox', checked: draft[key], change: (event) => { draft[key] = event.target.checked; renderMain(); } }),
-      h('span', { text: label }));
-    const choices = h('fieldset', { class: 'stack' },
-      h('legend', { class: 'field-label', text: 'Send WhatsApp messages from' }),
-      SOURCE_CHOICES.map((choice) => h('label', { class: 'check', for: id('source-' + choice.value) },
+      help ? h('span', null, h('strong', { text: label }), h('br'), h('span', { class: 'help', text: help })) : h('span', { text: label }));
+    const choices = (legend, key, options) => h('fieldset', { class: 'stack' },
+      h('legend', { class: 'field-label', text: legend }),
+      options.map((choice) => h('label', { class: 'check', for: id(key + '-' + choice.value) },
         h('input', {
-          id: id('source-' + choice.value), type: 'radio', name: id('source'), value: choice.value, checked: draft.source === choice.value,
-          change: () => { draft.source = choice.value; renderMain(); },
+          id: id(key + '-' + choice.value), type: 'radio', name: id(key), value: choice.value, checked: draft[key] === choice.value,
+          change: () => { draft[key] = choice.value; renderMain(); },
         }),
         h('span', null, h('strong', { text: choice.title }), h('br'), h('span', { class: 'help', text: choice.text })))));
+    return { field, text, check, choices };
+  }
+
+  // A card whose form saves a draft, or throws it away.
+  function draftCard(title, lead, controls, message, delivery, submit, discard) {
+    return h('form', { class: 'card', method: 'post', novalidate: true, submit },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: title }), h('p', { text: lead }))),
+      h('div', { class: 'detail-form card-pad' },
+        controls,
+        message,
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn btn-primary', type: 'submit', disabled: delivery.busy }, 'Save'),
+          h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: discard }, 'Discard'))));
+  }
+
+  function deliveryForm(project, record, delivery) {
+    const draft = deliveryDraft(record, delivery);
+    const kit = formKit('delivery', draft);
     const message = h('div', { hidden: true });
     const tokenIsSet = secretStatus(delivery, WHATSAPP_TOKEN).set;
     const submit = (event) => {
@@ -4163,22 +4196,188 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       }
       saveDelivery(project, draft);
     };
-    return h('form', { class: 'card', method: 'post', novalidate: true, submit },
-      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Phone codes by WhatsApp' }),
-        h('p', { text: 'A project shares nothing with the server unless you choose to. With Off, no code is sent this way.' }))),
-      h('div', { class: 'detail-form card-pad' },
-        check('send-codes', 'sendCodes', 'Send phone verification codes as WhatsApp messages'),
-        field('template', 'Approved message template', text('template', 'template', 'verification_code'), 'The name of the message template WhatsApp approved for sending a code. It takes the code as its one parameter.'),
-        field('language', draft.source === SOURCE.project ? 'Template language' : 'Template language (optional)', text('language', 'language', 'en_US'),
-          draft.source === SOURCE.project ? 'The template\'s language code. Required for the project\'s own number.' : 'The template\'s language code. Blank uses the server\'s.'),
-        choices,
-        draft.source === SOURCE.project && field('number-id', 'WhatsApp phone number id', text('number-id', 'phoneNumberId', '104500000000001', 'numeric'),
-          'The id WhatsApp Manager shows for the number, digits only. It is not the phone number itself.'),
-        draft.source === SOURCE.project && check('code-button', 'codeButton', 'Add a copy-code button to the message'),
-        message,
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn btn-primary', type: 'submit', disabled: delivery.busy }, 'Save'),
-          h('button', { class: 'btn', type: 'button', disabled: delivery.busy, click: () => { delivery.draft = null; renderMain(); } }, 'Discard'))));
+    const controls = [
+      kit.check('send-codes', 'sendCodes', 'Send phone verification codes as WhatsApp messages'),
+      kit.field('template', 'Approved message template', kit.text('template', 'template', 'verification_code'), 'The name of the message template WhatsApp approved for sending a code. It takes the code as its one parameter.'),
+      kit.field('language', draft.source === SOURCE.project ? 'Template language' : 'Template language (optional)', kit.text('language', 'language', 'en_US'),
+        draft.source === SOURCE.project ? 'The template\'s language code. Required for the project\'s own number.' : 'The template\'s language code. Blank uses the server\'s.'),
+      kit.choices('Send WhatsApp messages from', 'source', SOURCE_CHOICES),
+      draft.source === SOURCE.project && kit.field('number-id', 'WhatsApp phone number id', kit.text('number-id', 'phoneNumberId', '104500000000001', 'numeric'),
+        'The id WhatsApp Manager shows for the number, digits only. It is not the phone number itself.'),
+      draft.source === SOURCE.project && kit.check('code-button', 'codeButton', 'Add a copy-code button to the message'),
+    ];
+    return draftCard('Phone codes by WhatsApp', 'A project shares nothing with the server unless you choose to. With Off, no code is sent this way.',
+      controls, message, delivery, submit, () => { delivery.draft = null; renderMain(); });
+  }
+
+  // ── Text messages ────────────────────────────────────────────────────
+  //
+  // The same rule for the sms channel: the project's own Twilio, Amazon SNS or
+  // Azure account, the server's, or none. The provider's credential is a
+  // write-only secret, kept by the card below the form.
+
+  const SMS_CHANNEL = 'sms';
+  const SMS_SECTION_KEY = 'sms';
+  const SMS_PROVIDER = Object.freeze({ twilio: 'twilio', sns: 'sns', azure: 'azure' });
+  const SMS_SOURCE_CHOICES = Object.freeze([
+    { value: SOURCE.none, title: 'Off', text: 'Phone codes are not sent as text messages.' },
+    { value: SOURCE.project, title: "This project's own account", text: 'Codes are texted through a Twilio, Amazon SNS or Azure Communication Services account this project owns.' },
+    { value: SOURCE.hostDefault, title: "The server's account", text: "Codes are texted through the account the server's operator set up for everyone. The operator may reserve this choice for themselves." },
+  ]);
+  const SMS_PROVIDER_CHOICES = Object.freeze([
+    { value: SMS_PROVIDER.twilio, title: 'Twilio', text: 'An account SID, a sender and an auth token.' },
+    { value: SMS_PROVIDER.sns, title: 'Amazon SNS', text: 'An AWS region and an IAM access key.' },
+    { value: SMS_PROVIDER.azure, title: 'Azure Communication Services', text: "A sender and the resource's connection string." },
+  ]);
+  const SMS_SECRET_NAME = Object.freeze({
+    [SMS_PROVIDER.twilio]: 'phone.sms.twilio.auth_token',
+    [SMS_PROVIDER.sns]: 'phone.sms.sns.secret_access_key',
+    [SMS_PROVIDER.azure]: 'phone.sms.azure.connection_string',
+  });
+  const AZURE_CONNECTION_SHAPE = /^endpoint=https:\/\/[^;\s/]+\.communication\.azure\.com\/?;accesskey=\S+$/i;
+  const TWILIO_SID_SHAPE = /^AC[0-9a-fA-F]{32}$/;
+  const AWS_REGION_SHAPE = /^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$/;
+  const SMS_SENDER_SHAPE = /^[A-Za-z0-9+._-]{1,32}$/;
+  const SNS_SENDER_SHAPE = /^[A-Za-z0-9-]{1,11}$/;
+  const SMS_SECRET_CARDS = Object.freeze({
+    [SMS_PROVIDER.twilio]: Object.freeze({
+      name: SMS_SECRET_NAME[SMS_PROVIDER.twilio], noun: 'auth token', title: 'Twilio auth token', label: 'Auth token',
+      placeholder: 'Paste the auth token', spaces: false,
+      help: "The auth token of the project's Twilio account. Save the account SID first, then enter the token for it: it is kept for that account, so changing the SID needs the token entered again. Changing it needs a recent sign-in.",
+      clearText: 'This project can no longer text from its own Twilio account until a token is set again.',
+    }),
+    [SMS_PROVIDER.sns]: Object.freeze({
+      name: SMS_SECRET_NAME[SMS_PROVIDER.sns], noun: 'secret access key', title: 'AWS secret access key', label: 'Secret access key',
+      placeholder: 'Paste the secret access key', spaces: false,
+      help: 'The secret half of the IAM access key, which may publish to SNS. Save the access key id and region first, then enter the secret for them: it is kept for that key and region, so changing either needs the secret entered again. Changing it needs a recent sign-in.',
+      clearText: 'This project can no longer text from its own AWS account until a key is set again.',
+    }),
+    [SMS_PROVIDER.azure]: Object.freeze({
+      name: SMS_SECRET_NAME[SMS_PROVIDER.azure], noun: 'connection string', title: 'Azure connection string', label: 'Connection string',
+      placeholder: 'Paste the connection string', spaces: false,
+      check: (value) => (AZURE_CONNECTION_SHAPE.test(value) ? '' : 'The connection string is the one the Azure portal shows: endpoint=, the resource address on communication.azure.com, then ;accesskey= and the key.'),
+      help: "The resource's connection string. Its endpoint must be on communication.azure.com, and it is entered whole: a different endpoint is a different connection string. Changing it needs a recent sign-in.",
+      clearText: 'This project can no longer text from its own Azure resource until one is set again.',
+    }),
+  });
+
+  function smsOf(record) {
+    const stored = storedSection(record, PHONE_SECTION);
+    return isRecord(stored[SMS_SECTION_KEY]) ? stored[SMS_SECTION_KEY] : {};
+  }
+
+  function smsDraft(record, delivery) {
+    if (!delivery.smsDraft) {
+      const phone = storedSection(record, PHONE_SECTION);
+      const sms = smsOf(record);
+      const twilio = isRecord(sms.twilio) ? sms.twilio : {};
+      const sns = isRecord(sms.sns) ? sms.sns : {};
+      const azure = isRecord(sms.azure) ? sms.azure : {};
+      const own = (value) => (typeof value === 'string' ? value : '');
+      delivery.smsDraft = {
+        source: token(sms.source) || SOURCE.none,
+        provider: token(sms.provider) || SMS_PROVIDER.twilio,
+        // No channels listed is the default, which is sms alone.
+        sendCodes: !Array.isArray(phone.channels) || phone.channels.length === 0 || phone.channels.includes(SMS_CHANNEL),
+        twilioSid: own(twilio.account_sid), twilioFrom: own(twilio.from),
+        snsRegion: own(sns.region), snsKeyId: own(sns.access_key_id), snsSender: own(sns.sender_id),
+        azureFrom: own(azure.from),
+      };
+    }
+    return delivery.smsDraft;
+  }
+
+  // The sms block to write: the source, and for the project's own account the
+  // provider chosen and that provider's settings. The secrets are not in it
+  // and the server keeps the ones it holds.
+  function smsBlockFrom(draft) {
+    const sms = { source: draft.source };
+    if (draft.source !== SOURCE.project) return sms;
+    sms.provider = draft.provider;
+    if (draft.provider === SMS_PROVIDER.twilio) sms.twilio = { account_sid: draft.twilioSid.trim(), from: draft.twilioFrom.trim() };
+    if (draft.provider === SMS_PROVIDER.sns) {
+      sms.sns = { region: draft.snsRegion.trim(), access_key_id: draft.snsKeyId.trim() };
+      if (draft.snsSender.trim()) sms.sns.sender_id = draft.snsSender.trim();
+    }
+    if (draft.provider === SMS_PROVIDER.azure) sms.azure = { from: draft.azureFrom.trim() };
+    return sms;
+  }
+
+  // The phone section to write: what the server stores, with the sms block
+  // and whether the sms channel is used laid over it.
+  function phoneSectionWithSMS(record, draft) {
+    const phone = Object.assign({}, storedSection(record, PHONE_SECTION));
+    const listed = Array.isArray(phone.channels) ? phone.channels : [];
+    const others = listed.filter((channel) => channel !== SMS_CHANNEL);
+    phone.channels = draft.sendCodes ? others.concat(SMS_CHANNEL) : others;
+    // No channel listed means sms alone, so a project that stops using it and
+    // uses nothing else says so by choosing no account.
+    phone[SMS_SECTION_KEY] = smsBlockFrom(draft.sendCodes || others.length ? draft : Object.assign({}, draft, { source: SOURCE.none }));
+    return phone;
+  }
+
+  function smsChecks(draft, secretIsSet) {
+    if (draft.source !== SOURCE.project) return '';
+    const bad = (shape, value) => !shape.test(value.trim());
+    if (draft.provider === SMS_PROVIDER.twilio) {
+      if (bad(TWILIO_SID_SHAPE, draft.twilioSid)) return 'Enter the Twilio account SID: AC and 32 hexadecimal digits.';
+      if (bad(SMS_SENDER_SHAPE, draft.twilioFrom)) return 'Enter the number or messaging service the texts come from.';
+    }
+    if (draft.provider === SMS_PROVIDER.sns) {
+      if (bad(AWS_REGION_SHAPE, draft.snsRegion)) return 'Enter the AWS region, such as us-east-1.';
+      if (!draft.snsKeyId.trim()) return 'Enter the IAM access key id.';
+      if (draft.snsSender.trim() && bad(SNS_SENDER_SHAPE, draft.snsSender)) return 'A sender id is 1 to 11 letters, digits or hyphens.';
+    }
+    if (draft.provider === SMS_PROVIDER.azure && bad(SMS_SENDER_SHAPE, draft.azureFrom)) return 'Enter the number or sender id the texts come from.';
+    if (!secretIsSet) return "Set the account's secret first: this project's own account cannot send without it.";
+    return '';
+  }
+
+  async function saveSMS(project, draft) {
+    const record = recordFor(project.projectId);
+    await actOnDelivery(project.projectId, async () => {
+      const answer = await authed('UpdateProjectSettings', {
+        projectId: project.projectId,
+        settingsJson: JSON.stringify({ [PHONE_SECTION]: phoneSectionWithSMS(record, draft) }),
+        expectedVersion: record.version,
+      });
+      acceptSettings(record, answer);
+    }, 'Text message settings saved.');
+  }
+
+  function smsForm(project, record, delivery) {
+    const draft = smsDraft(record, delivery);
+    const kit = formKit('sms', draft);
+    const message = h('div', { hidden: true });
+    const secretIsSet = secretStatus(delivery, SMS_SECRET_NAME[draft.provider]).set;
+    const submit = (event) => {
+      event.preventDefault();
+      const problem = smsChecks(draft, secretIsSet);
+      if (problem) {
+        showIn(message, 'error', { text: problem });
+        return;
+      }
+      saveSMS(project, draft);
+    };
+    const own = draft.source === SOURCE.project;
+    const controls = [
+      kit.check('send-codes', 'sendCodes', 'Send phone verification codes as text messages'),
+      kit.choices('Send text messages from', 'source', SMS_SOURCE_CHOICES),
+      own && kit.choices('Provider', 'provider', SMS_PROVIDER_CHOICES),
+      own && draft.provider === SMS_PROVIDER.twilio && [
+        kit.field('twilio-sid', 'Account SID', kit.text('twilio-sid', 'twilioSid', 'ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'), 'AC and 32 hexadecimal digits, from the Twilio console.'),
+        kit.field('twilio-from', 'Sender', kit.text('twilio-from', 'twilioFrom', '+14155550100'), 'A Twilio number, or the id of a messaging service.'),
+      ],
+      own && draft.provider === SMS_PROVIDER.sns && [
+        kit.field('sns-region', 'AWS region', kit.text('sns-region', 'snsRegion', 'us-east-1'), 'The region SNS is called in.'),
+        kit.field('sns-key', 'Access key id', kit.text('sns-key', 'snsKeyId', 'AKIA…'), 'The IAM access key id. It names the key and is not a secret.'),
+        kit.field('sns-sender', 'Sender id (optional)', kit.text('sns-sender', 'snsSender', 'Acme'), '1 to 11 letters, digits or hyphens, where the destination allows one.'),
+      ],
+      own && draft.provider === SMS_PROVIDER.azure &&
+        kit.field('azure-from', 'Sender', kit.text('azure-from', 'azureFrom', '+14155550100'), 'The number or sender id the texts come from.'),
+    ];
+    return draftCard('Phone codes by text message', 'A project shares nothing with the server unless you choose to. With Off, no code is sent this way.',
+      controls, message, delivery, submit, () => { delivery.smsDraft = null; renderMain(); });
   }
 
   function emailDraftOf(record, delivery) {
@@ -4294,28 +4493,184 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const record = recordFor(project.projectId);
     const delivery = deliveryFor(project.projectId);
     const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    const settled = secretsPageState(project, record, delivery, head, [PHONE_SECTION, EMAIL_SECTION], 'how this project sends messages');
+    if (settled) return settled;
+    const phone = editableIn(record, PHONE_SECTION);
+    const email = editableIn(record, EMAIL_SECTION);
+    const sms = phone && smsDraft(record, delivery);
+    return [
+      head,
+      delivery.notice && alertBox(delivery.notice.kind, delivery.notice.problem),
+      phone && smsForm(project, record, delivery),
+      phone && sms.source === SOURCE.project && secretCard(project, delivery, SMS_SECRET_CARDS[sms.provider]),
+      phone && deliveryForm(project, record, delivery),
+      phone && secretCard(project, delivery, WHATSAPP_SECRET),
+      email && emailForm(project, record, delivery),
+      email && secretCard(project, delivery, SMTP_SECRET),
+    ];
+  }
+
+  // Whether the operator lets the project's members edit a section.
+  const editableIn = (record, section) => !record.editable || record.editable.includes(section);
+
+  // What a page of settings with secrets shows while it cannot show its forms:
+  // a failed or pending load, or sections the operator keeps. null when the
+  // forms may be drawn.
+  function secretsPageState(project, record, delivery, head, sections, what) {
     if (record.status === LOAD.failed) return [head, loadFailure(project, record)];
     if (delivery.status === LOAD.failed) {
       const again = h('button', { class: 'btn', type: 'button', click: () => { loadSecrets(project.projectId); renderMain(); } }, 'Try again');
       return [head, alertBox('error', loadProblem(delivery.failure), [again])];
     }
     if (record.status !== LOAD.ready || delivery.status !== LOAD.ready) {
-      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading delivery settings.' }), h('div', { class: 'skeleton skeleton-block' })];
+      return [head, h('p', { class: 'visually-hidden', role: 'status', text: 'Loading settings.' }), h('div', { class: 'skeleton skeleton-block' })];
     }
-    const editable = (section) => !record.editable || record.editable.includes(section);
-    if (!editable(PHONE_SECTION) && !editable(EMAIL_SECTION)) {
+    if (!sections.some((section) => editableIn(record, section))) {
       return [head, h('section', { class: 'card empty' },
         h('span', { class: 'empty-mark' }, icon('lock')),
         h('h2', { text: 'Managed by the server' }),
-        h('p', { text: 'The operator of this server sets how this project sends messages. Ask them if something here needs to change.' }))];
+        h('p', { text: 'The operator of this server sets ' + what + '. Ask them if something here needs to change.' }))];
     }
+    return null;
+  }
+
+  // ── Bot protection ───────────────────────────────────────────────────
+  //
+  // The CAPTCHA that tells this project's people from bots on its sign-in
+  // pages, and which requests must prove it. The CAPTCHA site's secret key is
+  // write-only. The server may already require a proof on some requests, and
+  // a project can only add to those.
+
+  const ASSURANCE_SECTION = 'assurance';
+  const WEB_PROVIDER = Object.freeze({ turnstile: 'turnstile', recaptcha: 'recaptcha_v3' });
+  const WEB_SOURCE_CHOICES = Object.freeze([
+    { value: SOURCE.none, title: 'Off', text: 'This project has no CAPTCHA: a browser cannot prove it is not a bot here.' },
+    { value: SOURCE.project, title: "This project's own CAPTCHA site", text: 'People solve a CAPTCHA from a site this project registered with Cloudflare Turnstile or Google reCAPTCHA v3.' },
+    { value: SOURCE.hostDefault, title: "The server's CAPTCHA", text: "People solve the CAPTCHA the server's operator set up for everyone. The operator may reserve this choice for themselves." },
+  ]);
+  const WEB_PROVIDER_CHOICES = Object.freeze([
+    { value: WEB_PROVIDER.turnstile, title: 'Cloudflare Turnstile', text: 'The sign-in pages this server hosts show its widget.' },
+    { value: WEB_PROVIDER.recaptcha, title: 'Google reCAPTCHA v3', text: 'For apps that call the API themselves: the hosted pages show no widget for it.' },
+  ]);
+  const WEB_SECRET_CARD = Object.freeze({
+    name: 'assurance.web.secret', noun: 'secret key', title: 'CAPTCHA secret key', label: 'Secret key',
+    placeholder: 'Paste the secret key', spaces: false,
+    help: "The secret key of the project's CAPTCHA site, which checks what a browser presents. Save the provider and site key first, then enter the secret key for them: it is kept for that site, so changing either needs the key entered again. Changing it needs a recent sign-in.",
+    clearText: "This project's CAPTCHA can no longer check anyone until a key is set again.",
+  });
+  const SCORE_THRESHOLD_MAX = 100;
+  const SITE_KEY_MAX_LENGTH = 128;
+  const ENFORCED_REQUESTS = Object.freeze([
+    { key: 'password_login', title: 'Signing in with a password' },
+    { key: 'password_signup', title: 'Creating an account with a password', help: 'Also covers accepting an invitation with a password and upgrading an anonymous account.' },
+    { key: 'password_reset', title: 'Asking for a password reset' },
+    { key: 'magic_link', title: 'Asking for a sign-in link by email' },
+    { key: 'email_login_code', title: 'Asking for a sign-in code by email' },
+    { key: 'passkey_signup', title: 'Starting to sign up with a passkey' },
+    { key: 'anonymous', title: 'Signing in anonymously' },
+  ]);
+
+  function assuranceStored(record, key) {
+    const stored = storedSection(record, ASSURANCE_SECTION);
+    return isRecord(stored[key]) ? stored[key] : {};
+  }
+
+  function protectionDraft(record, delivery) {
+    if (!delivery.webDraft) {
+      const web = assuranceStored(record, 'web');
+      const enforce = assuranceStored(record, 'enforce');
+      const own = (value) => (typeof value === 'string' ? value : '');
+      delivery.webDraft = {
+        source: token(web.source) || SOURCE.none,
+        provider: token(web.provider) || WEB_PROVIDER.turnstile,
+        siteKey: own(web.site_key),
+        threshold: Number(web.score_threshold_percent) > 0 ? String(web.score_threshold_percent) : '',
+      };
+      for (const request of ENFORCED_REQUESTS) delivery.webDraft[request.key] = enforce[request.key] === true;
+    }
+    return delivery.webDraft;
+  }
+
+  // The assurance fields to write. A write replaces both web and enforce, so
+  // each carries what the form shows. The apps are not in it: they are not
+  // the project's to set here, and the server keeps them.
+  function assuranceFieldsFrom(draft) {
+    const web = { source: draft.source };
+    if (draft.source === SOURCE.project) {
+      web.provider = draft.provider;
+      web.site_key = draft.siteKey.trim();
+      if (draft.provider === WEB_PROVIDER.recaptcha && draft.threshold.trim()) web.score_threshold_percent = Number(draft.threshold);
+    }
+    const enforce = {};
+    for (const request of ENFORCED_REQUESTS) if (draft[request.key]) enforce[request.key] = true;
+    return { web, enforce };
+  }
+
+  function protectionChecks(draft, secretIsSet) {
+    if (draft.source !== SOURCE.project) return '';
+    const siteKey = draft.siteKey.trim();
+    if (!siteKey || siteKey.length > SITE_KEY_MAX_LENGTH || /\s/.test(siteKey)) return 'Enter the CAPTCHA site key, the public one, with no spaces.';
+    if (draft.provider === WEB_PROVIDER.recaptcha && draft.threshold.trim()) {
+      const score = Number(draft.threshold);
+      if (!Number.isInteger(score) || score < 0 || score > SCORE_THRESHOLD_MAX) return 'The lowest passing score is a whole number from 0 to 100, in hundredths.';
+    }
+    if (!secretIsSet) return "Set the site's secret key first: this project's own CAPTCHA cannot check anyone without it.";
+    return '';
+  }
+
+  async function saveProtection(project, draft) {
+    const record = recordFor(project.projectId);
+    await actOnDelivery(project.projectId, async () => {
+      const answer = await authed('UpdateProjectSettings', {
+        projectId: project.projectId,
+        settingsJson: JSON.stringify({ [ASSURANCE_SECTION]: assuranceFieldsFrom(draft) }),
+        expectedVersion: record.version,
+      });
+      acceptSettings(record, answer);
+    }, 'Bot protection settings saved.');
+  }
+
+  function protectionForm(project, record, delivery) {
+    const draft = protectionDraft(record, delivery);
+    const kit = formKit('protection', draft);
+    const message = h('div', { hidden: true });
+    const secretIsSet = secretStatus(delivery, WEB_SECRET_CARD.name).set;
+    const submit = (event) => {
+      event.preventDefault();
+      const problem = protectionChecks(draft, secretIsSet);
+      if (problem) {
+        showIn(message, 'error', { text: problem });
+        return;
+      }
+      saveProtection(project, draft);
+    };
+    const own = draft.source === SOURCE.project;
+    const controls = [
+      kit.choices('Check browsers with', 'source', WEB_SOURCE_CHOICES),
+      own && kit.choices('Provider', 'provider', WEB_PROVIDER_CHOICES),
+      own && kit.field('site-key', 'Site key', kit.text('site-key', 'siteKey', '0x4AAAAAAA…'), 'The public key the sign-in page shows the widget with. It is not a secret.'),
+      own && draft.provider === WEB_PROVIDER.recaptcha &&
+        kit.field('threshold', 'Lowest passing score (optional)', kit.text('threshold', 'threshold', '50', 'numeric'), 'In hundredths, 0 to 100. Blank uses the default.'),
+      h('fieldset', { class: 'stack' },
+        h('legend', { class: 'field-label', text: 'Requests that must prove they are not a bot' }),
+        h('p', { class: 'help', text: "The server may already require a proof on some of these for every project. Ticking one here adds it for this project; nothing here takes a request off the server's list. Nothing is required until the server turns its assurance layer on." }),
+        ENFORCED_REQUESTS.map((request) => kit.check('enforce-' + request.key, request.key, request.title, request.help))),
+    ];
+    return draftCard('Bot protection', 'A project shares nothing with the server unless you choose to. With Off, no browser can prove itself here.',
+      controls, message, delivery, submit, () => { delivery.webDraft = null; renderMain(); });
+  }
+
+  function protectionPage(project, page) {
+    const record = recordFor(project.projectId);
+    const delivery = deliveryFor(project.projectId);
+    const head = pageHead(project.name || project.projectId, page.title, page.lead);
+    const settled = secretsPageState(project, record, delivery, head, [ASSURANCE_SECTION], 'how this project tells people from bots');
+    if (settled) return settled;
     return [
       head,
       delivery.notice && alertBox(delivery.notice.kind, delivery.notice.problem),
-      editable(PHONE_SECTION) && deliveryForm(project, record, delivery),
-      editable(PHONE_SECTION) && secretCard(project, delivery, WHATSAPP_SECRET),
-      editable(EMAIL_SECTION) && emailForm(project, record, delivery),
-      editable(EMAIL_SECTION) && secretCard(project, delivery, SMTP_SECRET),
+      protectionForm(project, record, delivery),
+      protectionDraft(record, delivery).source === SOURCE.project && secretCard(project, delivery, WEB_SECRET_CARD),
     ];
   }
 

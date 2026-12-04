@@ -153,7 +153,7 @@ func (h *IdentityHandler) RequestPasswordReset(
 	// The assurance gate runs before the enumeration-safe stub. A missing or
 	// invalid assurance token is not an account-existence oracle — it is the
 	// same rejection for any email — so returning the error here is safe.
-	if err := h.requireAssurance(ctx, h.assuranceEnforcePasswordReset(), req.Header()); err != nil {
+	if err := h.requireAssurance(ctx, req.Header(), service.AssuranceEndpointPasswordReset); err != nil {
 		return nil, toConnectError(err)
 	}
 	// The service returns nil for every account-dependent outcome (unknown

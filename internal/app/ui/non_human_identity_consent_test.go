@@ -7,12 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 )
 
 func TestNonHumanIdentityConsentHandlerUsesPrivatePerRequestConfiguration(t *testing.T) {
-	h := NonHumanIdentityConsentHandler(&config.Config{}, scopeOptions{})
+	h := NonHumanIdentityConsentHandler(scopeOptions{})
 	for _, project := range []string{"proj-google", "default"} {
 		req := httptest.NewRequest(http.MethodGet, "/auth/non-human-identity-consent?request_id=private-request", nil)
 		req = req.WithContext(service.WithProjectScope(req.Context(), &service.ProjectScope{ProjectID: project}))
@@ -40,8 +39,7 @@ func TestNonHumanIdentityConsentHandlerUsesPrivatePerRequestConfiguration(t *tes
 }
 
 func TestNonHumanIdentityConsentConfigurationEscapesOperatorText(t *testing.T) {
-	cfg := &config.Config{AssuranceEnabled: true, AssuranceWebProvider: config.AssuranceWebProviderTurnstile, AssuranceTurnstileSiteKey: `</script><script>alert(1)</script>`, AssuranceEnforcePasswordLogin: true}
-	h := NonHumanIdentityConsentHandler(cfg, allEnabled())
+	h := NonHumanIdentityConsentHandler(captchaOptions(`</script><script>alert(1)</script>`))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/auth/non-human-identity-consent", nil))
 	if strings.Contains(rec.Body.String(), `</script><script>alert(1)</script>`) || !strings.Contains(rec.Body.String(), `\u003c/script\u003e`) {
@@ -54,7 +52,7 @@ func TestNonHumanIdentityConsentConfigurationEscapesOperatorText(t *testing.T) {
 
 func TestNonHumanIdentityConsentHandlerRejectsMutation(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NonHumanIdentityConsentHandler(&config.Config{}, allEnabled()).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/auth/non-human-identity-consent", nil))
+	NonHumanIdentityConsentHandler(allEnabled()).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/auth/non-human-identity-consent", nil))
 	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != http.MethodGet {
 		t.Fatal("consent HTML must never accept a mutation")
 	}
@@ -85,7 +83,7 @@ func TestNonHumanIdentityConsentOAuthReturnPolicyAndScopedProviders(t *testing.T
 				r.Header.Set("X-Forwarded-Proto", tc.forwardedProto)
 			}
 			w := httptest.NewRecorder()
-			NonHumanIdentityConsentHandler(&config.Config{}, opts).ServeHTTP(w, r)
+			NonHumanIdentityConsentHandler(opts).ServeHTTP(w, r)
 			want := `"hostedOAuthEnabled":false`
 			if tc.enabled {
 				want = `"hostedOAuthEnabled":true`

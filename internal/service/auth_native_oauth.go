@@ -109,7 +109,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 				"reason":   "token_verification_failed",
 			}),
 		)
-		return nil, s.mapOAuthErr(err)
+		return nil, s.mapOAuthErr(ctx, provider, err)
 	}
 	identity := verified.Identity
 

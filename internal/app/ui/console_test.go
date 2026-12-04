@@ -395,20 +395,19 @@ func TestConsoleScriptKeepsTokensOutOfStorage(t *testing.T) {
 // can show; where the developer project lets nobody sign up, it offers no way.
 func TestConsoleSignUp(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		cfg  config.Config
-		open bool
-		want string
+		name    string
+		captcha service.HostedUICaptcha
+		open    bool
+		want    string
 	}{
-		{"closed", config.Config{}, false, ConsoleSignUpNone},
-		{"open", config.Config{}, true, ConsoleSignUpHere},
-		{"open, a check enforced with assurance off", config.Config{AssuranceEnforcePasswordSignup: true}, true, ConsoleSignUpHere},
-		{"open, a check asked at sign-in only", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordLogin: true}, true, ConsoleSignUpHere},
-		{"open, a check asked at sign-up", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordSignup: true}, true, ConsoleSignUpHosted},
-		{"closed, a check asked at sign-up", config.Config{AssuranceEnabled: true, AssuranceEnforcePasswordSignup: true}, false, ConsoleSignUpNone},
+		{"closed", service.HostedUICaptcha{}, false, ConsoleSignUpNone},
+		{"open", service.HostedUICaptcha{}, true, ConsoleSignUpHere},
+		{"open, a check asked at sign-in only", service.HostedUICaptcha{EnforceLogin: true}, true, ConsoleSignUpHere},
+		{"open, a check asked at sign-up", service.HostedUICaptcha{EnforceSignup: true}, true, ConsoleSignUpHosted},
+		{"closed, a check asked at sign-up", service.HostedUICaptcha{EnforceSignup: true}, false, ConsoleSignUpNone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ConsoleSignUp(&tc.cfg, tc.open); got != tc.want {
+			if got := ConsoleSignUp(tc.captcha, tc.open); got != tc.want {
 				t.Fatalf("ConsoleSignUp = %q, want %q", got, tc.want)
 			}
 		})
@@ -419,17 +418,18 @@ func TestConsoleSignUp(t *testing.T) {
 // for a check the page cannot show.
 func TestConsolePasswordReset(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		cfg  config.Config
-		want bool
+		name    string
+		cfg     config.Config
+		captcha service.HostedUICaptcha
+		want    bool
 	}{
-		{"resets off", config.Config{}, false},
-		{"resets on", config.Config{PasswordResetEnabled: true}, true},
-		{"resets on, a check enforced with assurance off", config.Config{PasswordResetEnabled: true, AssuranceEnforcePasswordReset: true}, true},
-		{"resets on, a check asked", config.Config{PasswordResetEnabled: true, AssuranceEnabled: true, AssuranceEnforcePasswordReset: true}, false},
+		{"resets off", config.Config{}, service.HostedUICaptcha{}, false},
+		{"resets on", config.Config{PasswordResetEnabled: true}, service.HostedUICaptcha{}, true},
+		{"resets on, a check asked at sign-in only", config.Config{PasswordResetEnabled: true}, service.HostedUICaptcha{EnforceLogin: true}, true},
+		{"resets on, a check asked", config.Config{PasswordResetEnabled: true}, service.HostedUICaptcha{EnforceReset: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ConsolePasswordReset(&tc.cfg, tc.cfg.PasswordResetEnabled); got != tc.want {
+			if got := ConsolePasswordReset(tc.cfg.PasswordResetEnabled, tc.captcha); got != tc.want {
 				t.Fatalf("ConsolePasswordReset = %v, want %v", got, tc.want)
 			}
 		})
@@ -579,6 +579,33 @@ func TestConsoleScriptRecognisesTheRegistrationRefusals(t *testing.T) {
 		}
 		if !strings.Contains(strings.ToLower(err.Error()), found[1]) {
 			t.Errorf("%s %q is not in the server's %q", mark, found[1], err.Error())
+		}
+	}
+}
+
+// The text message and bot protection pages name each secret and each setting
+// the way the server does, so a renamed one cannot leave a box that sets
+// nothing or a form the server refuses.
+func TestConsoleScriptSpeaksTheSMSAndCaptchaSettings(t *testing.T) {
+	script := servedConsole(t).script
+	for _, secret := range []string{
+		service.ProjectSecretSMSTwilioAuthToken,
+		service.ProjectSecretSMSSNSSecretAccessKey,
+		service.ProjectSecretSMSAzureConnectionString,
+		service.ProjectSecretWebCaptchaSecret,
+	} {
+		if !strings.Contains(script, "'"+secret+"'") {
+			t.Errorf("the script does not name the secret %q", secret)
+		}
+	}
+	for _, key := range []string{
+		"account_sid", "access_key_id", "sender_id", "site_key", "score_threshold_percent", "region",
+		"password_login", "password_signup", "password_reset", "magic_link", "email_login_code", "passkey_signup", "anonymous",
+		"'" + service.PhoneChannelSMS + "'",
+		"'" + service.IntegrationSourceHostDefault + "'",
+	} {
+		if !strings.Contains(script, key) {
+			t.Errorf("the script does not say %q", key)
 		}
 	}
 }
