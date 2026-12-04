@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -173,6 +175,43 @@ func (s *ProjectStore) ListAuthDomains(ctx context.Context, projectID string) ([
 		out = append(out, authDomainToService(d))
 	}
 	return out, nil
+}
+
+// VerifiedAuthHostnames returns the lower-cased hostnames of a project's
+// verified auth domains, in a stable order, whether or not the project is
+// active (service.ProjectAuthDomainReader). The resolver's own read of them,
+// authHostnames, applies the same rule: verified_at_ms > 0.
+func (s *ProjectStore) VerifiedAuthHostnames(ctx context.Context, projectID string) ([]string, error) {
+	rows, err := s.ListProjectAuthDomains(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	hostnames := make([]string, 0, len(rows))
+	for _, d := range rows {
+		if d.VerifiedAtMs > 0 {
+			hostnames = append(hostnames, strings.ToLower(d.Hostname))
+		}
+	}
+	slices.Sort(hostnames)
+	return hostnames, nil
+}
+
+// AnotherProjectVerifiedUnder reports whether a project other than projectID
+// has a verified auth domain that is domain or a subdomain of it, whether or
+// not that project is active. The suffix test compares text rather than using
+// LIKE, so no character of domain is a pattern.
+func (s *ProjectStore) AnotherProjectVerifiedUnder(ctx context.Context, projectID, domain string) (bool, error) {
+	domain = strings.ToLower(domain)
+	var found bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM project_auth_domains
+		WHERE project_id <> $1 AND verified_at_ms > 0
+		  AND (lower(hostname) = $2 OR right(lower(hostname), length($2) + 1) = '.' || $2))`,
+		projectID, domain).Scan(&found)
+	if err != nil {
+		return false, wrapPgErr("AnotherProjectVerifiedUnder", err)
+	}
+	return found, nil
 }
 
 // SetAuthDomainVerified stamps verifiedAtMs on a project's own auth-domain,

@@ -168,7 +168,7 @@ type ProjectMemberStore interface {
 
 // ProjectSettingsStore is the part of the control-plane project store the
 // console reads and writes a project's config through. See
-// ControlPlaneProjectStore for the contract of both methods.
+// ControlPlaneProjectStore for the contract of its methods.
 type ProjectSettingsStore interface {
 	GetProjectConfig(ctx context.Context, projectID string) (configJSON string, version int64, err error)
 	UpdateProjectConfig(ctx context.Context, projectID string, expectedVersion int64, configJSON string) (stored string, version int64, err error)
@@ -205,7 +205,10 @@ type ProjectConsoleDeps struct {
 	// what it is called.
 	Projects ActiveProjectStore
 	Scopes   ProjectScopeReader
-	Users    UserDirectory
+	// AuthDomains reads a project's verified auth domains, which bound the
+	// relying party an owner may give it.
+	AuthDomains ProjectAuthDomainReader
+	Users       UserDirectory
 	// Accounts carries out what an owner does to a project's users, with the
 	// logic the project's own admins use.
 	Accounts *AdminService
@@ -256,6 +259,7 @@ type ProjectConsoleService struct {
 	settings           ProjectSettingsStore
 	projects           ActiveProjectStore
 	scopes             ProjectScopeReader
+	authDomains        ProjectAuthDomainReader
 	users              UserDirectory
 	accounts           *AdminService
 	resets             PasswordResetSender
@@ -291,6 +295,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		settings:           deps.Settings,
 		projects:           deps.Projects,
 		scopes:             deps.Scopes,
+		authDomains:        deps.AuthDomains,
 		users:              deps.Users,
 		accounts:           deps.Accounts,
 		resets:             deps.Resets,
@@ -559,7 +564,13 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err := refuseBoundSecretChanges(current, next); err != nil {
 		return "", 0, err
 	}
+	if err := checkPasskeyWrite(ctx, s.authDomains, s.serverConfig, project.ID, current, next); err != nil {
+		return "", 0, err
+	}
 	if err := checkNewHostKeys(current, next); err != nil {
+		return "", 0, err
+	}
+	if err := checkNewEmailFromDomains(ctx, s.authDomains, project.ID, current, next); err != nil {
 		return "", 0, err
 	}
 	if len(changed) == 0 {

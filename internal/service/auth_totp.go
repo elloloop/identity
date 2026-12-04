@@ -71,7 +71,7 @@ func (s *AuthService) BeginTotpSetup(ctx context.Context, userID string, signIn 
 	if email == "" {
 		email = userID
 	}
-	qrURI := totp.GenerateQRURI(secret, email, s.cfg.TOTPIssuer)
+	qrURI := totp.GenerateQRURI(secret, email, resolveBranding(ctx, s.cfg, ProductFromContext(ctx)).totpIssuer)
 
 	recoveryCodes := totp.GenerateRecoveryCodes(10)
 	if err := s.storeRecoveryCodes(ctx, userID, recoveryCodes); err != nil {

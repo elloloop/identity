@@ -1182,6 +1182,7 @@ func buildDefaultProject(deps Deps, logger *zap.Logger) (middleware.DefaultProje
 		Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
 		Accounts:  defaultAccounts,
 		Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
+		Host:      deps.Config,
 	}, nil
 }
 
@@ -1756,6 +1757,7 @@ func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool,
 		Settings:           deps.ControlPlaneStore,
 		Projects:           deps.ActiveProjects,
 		Scopes:             deps.ProjectScopes,
+		AuthDomains:        deps.ControlPlaneStore,
 		Users:              accounts.users,
 		Accounts:           accounts.admin,
 		Resets:             accounts.auth,

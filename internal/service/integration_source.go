@@ -148,6 +148,62 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		AdoptionStep:   "host_default_sources.email",
 	},
 	{
+		Path:                       "branding.source",
+		Source:                     func(c ProjectConfig) string { return c.Branding.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.BrandingOwnersMayChooseHostDefault },
+		Setting:                    config.EnvBrandingOwnersMayChooseHostDefault,
+		// Every project's email carried the host's branding before it was
+		// the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.Branding },
+		AdoptionStep:   adoptionStepBranding,
+	},
+	{
+		Path:                       "cors.source",
+		Source:                     func(c ProjectConfig) string { return c.CORS.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.CORSOwnersMayChooseHostDefault },
+		Setting:                    config.EnvCorsOwnersMayChooseHostDefault,
+		InUse:                      func(ProjectConfig) bool { return true },
+		HostHasDefault:             func(h HostDefaults) bool { return h.CORSOrigins },
+		AdoptionStep:               "host_default_sources.cors",
+	},
+	{
+		Path:                       "passkey.source",
+		Source:                     func(c ProjectConfig) string { return c.Passkey.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.PasskeyOwnersMayChooseHostDefault },
+		Setting:                    config.EnvPasskeyOwnersMayChooseHostDefault,
+		InUse:                      func(c ProjectConfig) bool { return !c.Passkey.hasOwnRelyingParty() },
+		HostHasDefault:             func(h HostDefaults) bool { return h.Passkeys },
+		AdoptionStep:               "host_default_sources.passkey",
+	},
+	{
+		Path:                       "age_gate.source",
+		Source:                     func(c ProjectConfig) string { return c.AgeGate.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.AgeGateOwnersMayChooseHostDefault },
+		Setting:                    config.EnvAgegateOwnersMayChooseHostDefault,
+		InUse:                      func(ProjectConfig) bool { return true },
+		HostHasDefault:             func(h HostDefaults) bool { return h.AgeRules },
+		AdoptionStep:               "host_default_sources.age_gate",
+	},
+	{
+		Path:                       "jurisdictions.source",
+		Source:                     func(c ProjectConfig) string { return c.Jurisdictions.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.AgeGateOwnersMayChooseHostDefault },
+		Setting:                    config.EnvAgegateOwnersMayChooseHostDefault,
+		InUse:                      func(c ProjectConfig) bool { return !c.Jurisdictions.configured() },
+		HostHasDefault:             func(h HostDefaults) bool { return h.AgeBands },
+		AdoptionStep:               "host_default_sources.jurisdictions",
+	},
+	{
+		Path:                       "guardian.source",
+		Source:                     func(c ProjectConfig) string { return c.Guardian.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.GuardianOwnersMayChooseHostDefault },
+		Setting:                    config.EnvGuardianOwnersMayChooseHostDefault,
+		InUse:                      func(c ProjectConfig) bool { return !c.Guardian.RequireStepUp },
+		HostHasDefault:             func(h HostDefaults) bool { return h.GuardianNoPasswordStepUp },
+		AdoptionStep:               "host_default_sources.guardian",
+	},
+	{
 		Path:                       "return_urls.source",
 		Source:                     func(c ProjectConfig) string { return c.ReturnURLs.Source },
 		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.OAuthReturnURLsOwnersMayChooseHostDefault },
@@ -243,6 +299,9 @@ func (s integrationSourceSetting) ownersMayBringTheirOwn(cfg *config.Config) boo
 	}
 	return cfg != nil && s.OwnersMayChooseProject(cfg)
 }
+
+// usesHostDefault reports whether a source setting chooses the host's default.
+func usesHostDefault(source string) bool { return source == IntegrationSourceHostDefault }
 
 // refuseUnpermittedHostDefaults refuses a change a project's member makes to
 // what the host reserves. A source of host_default is refused for an

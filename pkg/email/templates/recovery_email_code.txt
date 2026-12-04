@@ -10,3 +10,4 @@ If you didn't ask for this, ignore this email and share the code with no one: wi
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}
+{{template "legal" .}}

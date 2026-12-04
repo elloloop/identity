@@ -347,6 +347,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		if err != nil {
 			return "", err
 		}
+		if err := checkPasskeyWrite(ctx, s.projects, s.serverConfig, projectID, current, next); err != nil {
+			return "", err
+		}
 		if err := validateProjectConfigWithin(current, next, NewHostBounds(s.serverConfig)); err != nil {
 			return "", err
 		}
@@ -360,6 +363,9 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 			}
 		}
 		if err := checkNewHostKeys(current, next); err != nil {
+			return "", err
+		}
+		if err := checkNewEmailFromDomains(ctx, s.projects, projectID, current, next); err != nil {
 			return "", err
 		}
 		return next, nil

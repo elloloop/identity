@@ -32,9 +32,10 @@ var _ TenantAutoFormStore = (*fakeAutoFormer)(nil)
 // gate), which under default-DENY must be set explicitly.
 func withProject(projectID string) context.Context {
 	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID:     projectID,
 		EmailDelivery: testHostMail,
+		ProjectID:     projectID,
 		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
+		AgeGate:       ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
 	})
 }
 

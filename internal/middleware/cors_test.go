@@ -201,17 +201,17 @@ func TestCORS_NoOriginHeader_PassesThroughUnchanged(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
-// ── per-project CORS (layered on the global floor) ─────────────────────
+// ── per-project CORS ───────────────────────────────────────────────────
 
-func TestCORS_ProjectOrigin_Allowed_GlobalFloorPreserved(t *testing.T) {
-	// Global floor allows localhost; project A additionally allows its own
-	// app origin. Both must be accepted on a request resolved to project A.
+func TestCORS_ProjectOrigin_Allowed_HostDefaultAddsHostList(t *testing.T) {
+	// The host lists localhost; project A lists its own app origin and chose
+	// the host default. Both are accepted on a request resolved to project A.
 	handler := CORSMiddleware(mustParse(t, "http://localhost:9002"))(nopHandler())
 
 	for _, origin := range []string{"http://localhost:9002", "https://app-a.example.com"} {
 		req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/GetCurrentUser", nil)
 		req.Header.Set("Origin", origin)
-		req = withProjectOrigins(t, req, "https://app-a.example.com")
+		req = withProjectScope(t, req, projectCORS{hostDefault: true, origins: []string{"https://app-a.example.com"}})
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		assert.Equal(t, origin, rec.Header().Get("Access-Control-Allow-Origin"), origin)

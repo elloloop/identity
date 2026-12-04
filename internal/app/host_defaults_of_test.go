@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/assurance"
 )
 
@@ -16,7 +15,7 @@ type stubVerifier struct{ assurance.Verifier }
 // The host has a default for what it has configured, whether or not the
 // assurance layer is on at this boot: skipping it then would still mark the
 // step done, and no project would ever be given the captcha it was using.
-func TestHostDefaultsOf_AConfiguredCaptchaIsAHostDefaultWhetherOrNotTheLayerIsOn(t *testing.T) {
+func TestWebCaptchaIsHostDefault_AConfiguredCaptchaIsOneWhetherOrNotTheLayerIsOn(t *testing.T) {
 	cases := map[string]struct {
 		cfg  config.Config
 		deps Deps
@@ -30,7 +29,7 @@ func TestHostDefaultsOf_AConfiguredCaptchaIsAHostDefaultWhetherOrNotTheLayerIsOn
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			tc.deps.Config = &tc.cfg
-			assert.Equal(t, tc.want, hostDefaultsOf(tc.deps, outboundSenders{}, service.ReturnAllowlist{}).WebCaptcha)
+			assert.Equal(t, tc.want, webCaptchaIsHostDefault(tc.deps))
 		})
 	}
 }
@@ -41,7 +40,7 @@ func TestHostDefaultsOf_AConfiguredCaptchaIsAHostDefaultWhetherOrNotTheLayerIsOn
 func TestHostDefaultsOf_SMSIsTheConfigsOneAnswer(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		cfg := &config.Config{SMSEnabled: enabled}
-		assert.Equal(t, cfg.HasDefaultSMS(), hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}, service.ReturnAllowlist{}).SMS)
+		assert.Equal(t, cfg.HasDefaultSMS(), hostDefaultsOf(cfg, outboundSenders{}).SMS)
 	}
 }
 
@@ -49,5 +48,5 @@ func TestHostDefaultsOf_SMSIsTheConfigsOneAnswer(t *testing.T) {
 // adopts, alongside the integrations added here.
 func TestHostDefaultsOf_KeepsTheIdentityVerificationRequirement(t *testing.T) {
 	cfg := &config.Config{IDVRequired: true}
-	assert.True(t, hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}, service.ReturnAllowlist{}).IDVRequired)
+	assert.True(t, hostDefaultsOf(cfg, outboundSenders{}).IDVRequired)
 }

@@ -12,10 +12,11 @@ import (
 	"github.com/elloloop/identity/internal/config"
 )
 
-const (
-	projectLinkBase = "https://signin.acme.example.test"
-	projectFrom     = "no-reply@acme.example.test"
-)
+const projectLinkBase = "https://signin.acme.example.test"
+
+// projectFromOn is the project's sender on its own auth domain: a From address
+// is accepted only on a domain the project has verified.
+func projectFromOn(h *RedesignHarness) string { return "no-reply@" + h.BrandedAuthDomain }
 
 // TestEmailLink_ProjectBase_OverTheWire: an operator gives a project a link base
 // of its own through UpsertProjectConfig, and the reset and verification links
@@ -35,7 +36,7 @@ func TestEmailLink_ProjectBase_OverTheWire(t *testing.T) {
 	}
 	if _, err := admin.UpsertProjectConfig(ctx, connect.NewRequest(&identitypb.UpsertProjectConfigRequest{
 		ProjectId: h.ProjectID,
-		ConfigJson: `{"access":{"mode":"open"},"branding":{"email_from":"` + projectFrom +
+		ConfigJson: `{"access":{"mode":"open"},"branding":{"email_from":"` + projectFromOn(h) +
 			`","email_link_base_url":"` + projectLinkBase + `/"}}`,
 	})); err != nil {
 		t.Fatalf("UpsertProjectConfig: %v", err)
@@ -82,8 +83,8 @@ func assertProjectLink(t *testing.T, h *RedesignHarness, page string) string {
 		t.Fatalf("expected 1 email for %s, got %d", page, len(sent))
 	}
 	h.Mailer.Reset()
-	if sent[0].From != projectFrom {
-		t.Errorf("%s From = %q, want %q", page, sent[0].From, projectFrom)
+	if want := projectFromOn(h); sent[0].From != want {
+		t.Errorf("%s From = %q, want %q", page, sent[0].From, want)
 	}
 	tok := extractToken(t, sent[0].Text)
 	want := projectLinkBase + "/" + page + "?token=" + tok

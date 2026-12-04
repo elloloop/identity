@@ -17,50 +17,59 @@ import (
 // exactly one place. Only the CHILD band triggers minimization; teens and
 // adults are unaffected, matching the COPPA scope (issue #257).
 //
-// When minimization is disabled (the default) BlocksChild always returns false,
-// so behavior is identical to a deployment that never heard of the feature.
+// Whether minimization applies is the request's project's to say
+// (age_gate.minor_data_minimization). The server's
+// GATEWAY_MINOR_DATA_MINIMIZATION is a host default: it reaches only a project
+// whose age_gate.source is host_default.
 type MinorDataMinimizer struct {
-	enabled    bool
-	determiner agegate.Determiner
-	now        func() time.Time
+	hostDefault bool
+	determiner  agegate.Determiner
+	now         func() time.Time
 }
 
 // NewMinorDataMinimizer builds the minimizer from the resolved age-gate
-// determiner and the GATEWAY_MINOR_DATA_MINIMIZATION flag. now supplies the
-// reference instant for age math; when nil it defaults to time.Now.
+// determiner and the GATEWAY_MINOR_DATA_MINIMIZATION flag, the host default.
+// now supplies the reference instant for age math; when nil it defaults to
+// time.Now.
 //
 // Minimization is only ever active when the age gate itself is enabled — a
-// CHILD band can only be derived from a DOB under an enabled gate — so a caller
-// that flips GATEWAY_MINOR_DATA_MINIMIZATION on without age-gating gets a safe
-// no-op rather than a half-wired control.
-func NewMinorDataMinimizer(enabled bool, determiner agegate.Determiner, now func() time.Time) MinorDataMinimizer {
+// CHILD band can only be derived from a DOB under an enabled gate — so a
+// project that asks for minimization without age-gating gets a safe no-op
+// rather than a half-wired control.
+func NewMinorDataMinimizer(hostDefault bool, determiner agegate.Determiner, now func() time.Time) MinorDataMinimizer {
 	if now == nil {
 		now = time.Now
 	}
 	if determiner == nil {
 		determiner = agegate.NewNoop()
 	}
-	return MinorDataMinimizer{
-		enabled:    enabled && determiner.Enabled(),
-		determiner: determiner,
-		now:        now,
-	}
+	return MinorDataMinimizer{hostDefault: hostDefault, determiner: determiner, now: now}
 }
 
-// Enabled reports whether data-minimization is active for this deployment.
-func (m MinorDataMinimizer) Enabled() bool { return m.enabled }
+// activeFor reports whether minimization applies to the request in ctx: the
+// project asks for it, or took the host default and the host asks for it.
+// With no project in scope there is no one else for the host's value to reach.
+func (m MinorDataMinimizer) activeFor(ctx context.Context) bool {
+	if m.determiner == nil || !m.determiner.Enabled() {
+		return false
+	}
+	scope := ProjectScopeFromContext(ctx)
+	if scope == nil {
+		return m.hostDefault
+	}
+	return scope.AgeGate.MinorDataMinimization || (usesHostDefault(scope.AgeGate.Source) && m.hostDefault)
+}
 
 // BlocksChildFor reports whether u is a COPPA-protected child under the
 // thresholds that apply to it on THIS request — the account's market, the
-// project's configured jurisdictions, then the deployment-wide pair. It is
-// the entry point every call site should use: classifying with the
-// deployment-wide thresholds alone would leave an account the project calls
-// a child un-minimized under a stricter jurisdiction, i.e. two definitions of
-// "child" inside one service.
+// project's configured jurisdictions, then the project's source for them. It is
+// the entry point every call site should use: classifying with one fixed pair
+// alone would leave an account the project calls a child un-minimized under a
+// stricter jurisdiction, i.e. two definitions of "child" inside one service.
 //
-// Always false when minimization is disabled.
+// Always false when minimization does not apply to the request's project.
 func (m MinorDataMinimizer) BlocksChildFor(ctx context.Context, u *User) bool {
-	if !m.enabled || u == nil {
+	if u == nil || !m.activeFor(ctx) {
 		return false
 	}
 	return determinerForUserWith(ctx, m.determiner, nil, u).

@@ -21,6 +21,7 @@ func newRecoverySignInFixture(t *testing.T, access ProjectAccessConfig) *recover
 	f := newRecoveryEmailFixture(t, ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true})
 	scope := *ProjectScopeFromContext(f.ctx)
 	scope.Access = access
+	scope.AgeGate = ProjectAgeGateConfig{Source: IntegrationSourceHostDefault}
 	f.ctx = WithProjectScope(context.Background(), &scope)
 	return f
 }

@@ -422,6 +422,8 @@ func runProjectResolverSmoke(t *testing.T, dsn string) {
 		got.CORSAllowedOrigins.Exact(),
 		"resolver parses+validates the per-project CORS allow-list from config_json",
 	)
+	require.NotEqual(t, service.IntegrationSourceHostDefault, got.CORSSource, "a project that did not choose the host's origins does not get them")
+	require.Equal(t, []string{"auth.live.test"}, got.AuthDomains, "the resolver carries the project's verified auth domains, which bound its passkey relying party")
 
 	// Unknown / blank key → clean miss.
 	miss, err := store.ResolveByCredential(ctx, "pk_unknown")
@@ -462,6 +464,23 @@ func runProjectResolverSmoke(t *testing.T, dsn string) {
 	require.NoError(t, err)
 	require.NotNil(t, got, "a verified custom domain resolves")
 	require.Equal(t, projID, got.ID)
+	require.Equal(t, []string{"auth.live.test", "pending.live.test"}, got.AuthDomains, "a domain counts once verified, lower-cased")
+
+	// A project whose config chooses the host's origins resolves with them.
+	hostedID, err := store.createProject(ctx, &Project{
+		StorageScopeID: "scope-hosted", Name: "Hosted",
+		ConfigJSON: `{"cors":{"source":"host_default"}}`,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateProjectAuthDomain(ctx, &ProjectAuthDomain{
+		ProjectID: hostedID, Hostname: "auth.hosted.test", IsPrimary: true, VerifiedAtMs: 1,
+	})
+	require.NoError(t, err)
+	hosted, err := store.ResolveByHostname(ctx, "auth.hosted.test")
+	require.NoError(t, err)
+	require.NotNil(t, hosted)
+	require.Equal(t, service.IntegrationSourceHostDefault, hosted.CORSSource)
+	require.Empty(t, hosted.CORSAllowedOrigins.Exact(), "choosing the host's origins adds none of the project's own")
 
 	// Unknown / blank host → clean miss.
 	miss, err = store.ResolveByHostname(ctx, "nope.test")
@@ -491,6 +510,72 @@ func runProjectResolverSmoke(t *testing.T, dsn string) {
 	miss, err = store.ResolveByHostname(ctx, "auth.susp.test")
 	require.NoError(t, err)
 	require.Nil(t, miss, "a suspended project must not resolve by hostname")
+
+	// The write-time check of a passkey relying party reads the same verified
+	// domains as the resolver, for any project, suspended or not.
+	verified, err := store.VerifiedAuthHostnames(ctx, projID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"auth.live.test", "pending.live.test"}, verified)
+	verified, err = store.VerifiedAuthHostnames(ctx, suspID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"auth.susp.test"}, verified, "a suspended project's domains are read the same way")
+	_, err = store.CreateProjectAuthDomain(ctx, &ProjectAuthDomain{ProjectID: projID, Hostname: "Later.Live.Test"})
+	require.NoError(t, err)
+	verified, err = store.VerifiedAuthHostnames(ctx, projID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"auth.live.test", "pending.live.test"}, verified, "an unverified domain is not one")
+	none, err := store.VerifiedAuthHostnames(ctx, "no-such-project")
+	require.NoError(t, err)
+	require.Empty(t, none)
+
+	// Another project's verified domain at or under a name is found, whatever
+	// that project's status; the project's own, an unverified one, and a name
+	// that merely ends the same are not.
+	for name, tc := range map[string]struct {
+		project, domain string
+		want            bool
+	}{
+		"a parent of another project's domain":   {projID, "susp.test", true},
+		"another project's domain itself":        {projID, "auth.susp.test", true},
+		"in another case":                        {projID, "AUTH.Susp.Test", true},
+		"a parent of an active project's domain": {suspID, "live.test", true},
+		"a project's own domain":                 {suspID, "auth.susp.test", false},
+		"a parent of only its own domain":        {projID, "live.test", false},
+		"a name that only ends the same":         {projID, "usp.test", false},
+		"a child of another project's domain":    {projID, "x.auth.susp.test", false},
+		"an unverified domain":                   {suspID, "later.live.test", false},
+		"a pattern is not a pattern":             {projID, "%", false},
+		"an underscore is not a pattern":         {projID, "_uth.susp.test", false},
+		"a name no project has anything under":   {projID, "globex.test", false},
+		"a parent of another project's unproven": {suspID, "pending.live", false},
+	} {
+		got, err := store.AnotherProjectVerifiedUnder(ctx, tc.project, tc.domain)
+		require.NoError(t, err, name)
+		require.Equal(t, tc.want, got, name)
+	}
+
+	// A project whose own rp_id covers another project's verified domain
+	// resolves flagged, and one whose rp_id covers only its own does not, so
+	// a domain another project verifies later stops its passkeys; the lookup
+	// runs only for a project that names an rp_id.
+	passkeyProject := func(name, rpID, host string) *service.ResolvedProject {
+		id, err := store.createProject(ctx, &Project{
+			StorageScopeID: "scope-" + name, Name: name,
+			ConfigJSON: `{"passkey":{"rp_id":"` + rpID + `","origin":"https://` + host + `"}}`,
+		})
+		require.NoError(t, err)
+		_, err = store.CreateProjectAuthDomain(ctx, &ProjectAuthDomain{
+			ProjectID: id, Hostname: host, IsPrimary: true, VerifiedAtMs: 1,
+		})
+		require.NoError(t, err)
+		resolved, err := store.ResolveByHostname(ctx, host)
+		require.NoError(t, err)
+		require.NotNil(t, resolved)
+		return resolved
+	}
+	require.True(t, passkeyProject("covers", "live.test", "auth.covers.live.test").PasskeyRPIDShared, "live.test covers another project's auth.live.test")
+	require.False(t, passkeyProject("alone", "alone.test", "auth.alone.test").PasskeyRPIDShared)
+	require.False(t, hosted.PasskeyRPIDShared, "a project with no rp_id is not looked up")
 }
 
 // TestPrimaryAuthDomainPolicy_Smoke runs the verified-auth-domain policy body

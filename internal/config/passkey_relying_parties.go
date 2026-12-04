@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,6 +29,19 @@ type PasskeyRelyingParty struct {
 	// reports that origin for itself. An Android native app reports an
 	// android:apk-key-hash: origin, which this setting does not accept.
 	Origins []string `json:"origins"`
+}
+
+// ValidatePasskeyRPID holds GATEWAY_PASSKEY_RP_ID to the same rule as every
+// other relying-party id: a lower-case DNS name. The sharing guard that keeps a
+// project's own rp_id away from the host's compares against it, and a value
+// that is not in the one canonical spelling is a value that guard could be
+// walked around with. Unset is allowed: the host then has no single relying
+// party.
+func (c *Config) ValidatePasskeyRPID() error {
+	if c.PasskeyRPID == "" || origin.IsDNSName(c.PasskeyRPID) {
+		return nil
+	}
+	return fmt.Errorf("config: GATEWAY_PASSKEY_RP_ID %q must be a lower-case DNS name with no scheme, port or path", c.PasskeyRPID)
 }
 
 // ValidatePasskeyRelyingParties parses GATEWAY_PASSKEY_RELYING_PARTIES and holds
@@ -59,6 +73,29 @@ func (c *Config) PasskeyRelyingPartiesConfigured() bool {
 func (c *Config) PasskeyRelyingPartyForHost(host string) (PasskeyRelyingParty, bool) {
 	party, ok := c.passkeyRelyingParties[host]
 	return party, ok
+}
+
+// PasskeyHostRPIDs returns the relying-party ids the host may serve passkeys
+// under: GATEWAY_PASSKEY_RP_ID and the rp_id of every
+// GATEWAY_PASSKEY_RELYING_PARTIES entry, lower-cased, sorted and without
+// repeats. A project's own relying party may not be one of them or a parent of
+// one, whichever of the two the operator currently uses, so choosing the other
+// later never leaves a project sharing the host's passkeys. Boot refuses a
+// value that is not lower-case; lower-casing here keeps the guard
+// case-insensitive for a Config that skipped boot. It is nil for a nil Config.
+func (c *Config) PasskeyHostRPIDs() []string {
+	if c == nil {
+		return nil
+	}
+	var ids []string
+	if c.PasskeyRPID != "" {
+		ids = append(ids, strings.ToLower(c.PasskeyRPID))
+	}
+	for _, party := range c.passkeyRelyingParties {
+		ids = append(ids, strings.ToLower(party.RPID))
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // PasskeyRelyingPartyHosts returns the configured hosts in a stable order.

@@ -67,7 +67,9 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		}
 		return nil
 	}
-	host := hostDefaultsOf(deps, senders, hostReturnAllow)
+	host := hostDefaultsOf(deps.Config, senders)
+	host.WebCaptcha = webCaptchaIsHostDefault(deps)
+	host.ReturnURLs = hostReturnAllow.Enabled()
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {
@@ -101,14 +103,18 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 }
 
 // hostDefaultsOf says which integrations the host has a default for.
-func hostDefaultsOf(deps Deps, senders outboundSenders, hostReturnAllow service.ReturnAllowlist) service.HostDefaults {
+func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
 	return service.HostDefaults{
-		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
-		SMS:              deps.Config.HasDefaultSMS(),
-		WebCaptcha:       webCaptchaIsHostDefault(deps),
-		IDVRequired:      deps.Config.IDVRequired,
-		Email:            senders.mailDelivers,
-		ReturnURLs:       hostReturnAllow.Enabled(),
+		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
+		SMS:                      cfg.HasDefaultSMS(),
+		IDVRequired:              cfg.IDVRequired,
+		Email:                    senders.mailDelivers,
+		Branding:                 cfg.HasBrandingHostDefault(),
+		CORSOrigins:              cfg.AllowedOrigins != "",
+		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
+		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
+		AgeBands:                 cfg.AgeBandsChosen(),
+		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
 	}
 }
 
