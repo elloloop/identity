@@ -87,8 +87,12 @@ if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && runs realpostgres; then
   profiles+=(cover.realpostgres.out)
 fi
 
+# The postgres package migrates a fresh database for each of its migration
+# tests, so its run grows with every migration: on a shared runner under -race
+# and coverage it has taken from two minutes to past five. Its budget is the
+# real-Postgres suite's order rather than a quick suite's.
 if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && runs postgres; then
-  go test -count=1 -race -timeout=300s \
+  go test -count=1 -race -timeout=600s \
     -coverprofile=cover.postgres.out \
     -coverpkg="$tagged_coverpkg" \
     ./internal/repo/postgres/...
