@@ -44,8 +44,11 @@ func TestDisabledProjectEmailDoesNotMintCredentials(t *testing.T) {
 		ProjectID: "restricted", Access: ProjectAccessConfig{Mode: AccessModeOpen},
 		RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
 	})
+	// The stored project's return URLs are the ones its magic links check.
+	returnURLs, err := ProjectReturnURLsConfig{Source: IntegrationSourceProject, Allowed: []string{"https://app.test/"}}.Resolve()
+	require.NoError(t, err)
 	svc.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{
-		"restricted": {ID: "restricted", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true}},
+		"restricted": {ID: "restricted", EmailDelivery: ProjectEmailDeliveryConfig{Disabled: true}, ReturnURLs: returnURLs},
 	}})
 	const knownAddress = "known@example.test"
 	const newAddress = "new@example.test"

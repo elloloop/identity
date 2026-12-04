@@ -116,7 +116,7 @@ var (
 	defaultOwnerEditableSettings = []string{
 		"access", "accounts", "age_gate", "anonymous", "cors", "guardian",
 		"invitations", "jurisdictions", "login", "managed_help", "rate_limits",
-		"recovery_emails", "retention", "tenants",
+		"recovery_emails", "retention", "return_urls", "tenants",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may

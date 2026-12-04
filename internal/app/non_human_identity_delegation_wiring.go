@@ -22,7 +22,7 @@ func configureNonHumanIdentityDelegationSweep(sweep *sweeper, deps Deps) {
 }
 
 func mountIdentityService(
-	mux *http.ServeMux, deps Deps, authSvc *service.AuthService, handler *identityconnect.IdentityHandler, returnAllow service.ReturnAllowlist,
+	mux *http.ServeMux, deps Deps, authSvc *service.AuthService, handler *identityconnect.IdentityHandler,
 ) error {
 	connectOpts, err := buildConnectHandlerOptions(deps.Config)
 	if err != nil {
@@ -39,7 +39,7 @@ func mountIdentityService(
 	handler.WithNonHumanIdentityDelegation(nonHumanIdentityDelegation)
 	if nonHumanIdentityDelegation != nil {
 		(&nonHumanIdentityDelegationProtocol{service: nonHumanIdentityDelegation, auth: authSvc, issuer: deps.Config.JWTIssuer}).register(mux)
-		mux.Handle(nonHumanIdentityDelegationConsentPath, ui.NonHumanIdentityConsentHandler(authSvc, returnAllow))
+		mux.Handle(nonHumanIdentityDelegationConsentPath, ui.NonHumanIdentityConsentHandler(authSvc))
 	}
 	path, svcHandler := identityconnectgen.NewIdentityServiceHandler(handler, connectOpts...)
 	mux.Handle(path, svcHandler)

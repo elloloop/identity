@@ -301,6 +301,7 @@ var settingContexts = []struct{ prefix, config string }{
 	{"phone.sms.source", `{"phone":{"sms":{"provider":"twilio","twilio":{"account_sid":"` + testTwilioSID + `","from":"+14155550000","auth_token_enc":"enc"}}}}`},
 	{"assurance.web.source", `{"assurance":{"web":{"provider":"turnstile","site_key":"site-key","secret_enc":"enc"}}}`},
 	{"assurance.web.score_threshold_percent", `{"assurance":{"web":{"provider":"recaptcha_v3"}}}`},
+	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -638,6 +639,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"phone.sms.source":                       strconv.Quote(ProjectPhoneSMSConfig{}.source()),
 		"assurance.web.source":                   strconv.Quote(ProjectAssuranceWeb{}.source()),
 		"assurance.web.score_threshold_percent":  strconv.Itoa(int(ProjectAssuranceWeb{}.scoreThreshold() * percentOfOne)),
+		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 

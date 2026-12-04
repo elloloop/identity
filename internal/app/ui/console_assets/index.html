@@ -590,6 +590,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const DOMAIN_LABEL = /^[a-z0-9-]{1,63}$/;
   const NON_ASCII = /[^\u0000-\u007f]/;
   const ORIGIN_SHAPE = /^[a-z][a-z0-9+.-]*:\/\/[^\s\/?#]+$/;
+  // A return URL: https, or http to a loopback host, with no userinfo, query
+  // or fragment. A wildcard is one leading label of an https host. The server
+  // checks the rest, such as a public-suffix parent.
+  const RETURN_URL_SHAPE = /^https:\/\/(\*\.)?[^\s\/?#@*\\]+(\/[^\s?#\\]*)?$/;
+  const LOOPBACK_RETURN_URL_SHAPE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/[^\s?#\\]*)?$/;
   const MAX_DOMAIN_LENGTH = 253;
   const COPIED_NOTICE_MS = 2500;
   const JSON_INDENT = 2;
@@ -893,7 +898,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   });
   const MODE = Object.freeze({ open: 'open', allowlist: 'allowlist', invite: 'invite', closed: 'closed' });
   const SIGNUP = Object.freeze({ self: 'self', admin: 'admin', off: 'off' });
-  const ENTRY = Object.freeze({ email: 'email', domain: 'domain', origin: 'origin' });
+  const ENTRY = Object.freeze({ email: 'email', domain: 'domain', origin: 'origin', returnURL: 'return_url' });
+  // Where a project's integration takes its settings from (ADR-0027): the
+  // Return URLs section and the Message delivery page both read it.
+  const SOURCE = Object.freeze({ none: 'none', project: 'project', hostDefault: 'host_default' });
 
   const modeIs = (mode) => (section) => token(section.mode) === mode;
   const modeAdmitsSomeone = (section) => [MODE.open, MODE.allowlist, MODE.invite].includes(token(section.mode));
@@ -915,6 +923,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function refuseOrigin(origin) {
     if (origin === '*' || origin === 'null') return 'List each origin by name: this entry would let every website in.';
     return ORIGIN_SHAPE.test(origin) ? '' : 'Enter a scheme and host with nothing after it, such as https://app.example.com.';
+  }
+
+  function refuseReturnURL(url) {
+    if (url === '*') return 'List each app by its URL: this entry would let every website in.';
+    return RETURN_URL_SHAPE.test(url) || LOOPBACK_RETURN_URL_SHAPE.test(url)
+      ? ''
+      : 'Enter an https URL with no query or fragment, such as https://app.example.com/auth. http is taken only for localhost.';
   }
 
   function refuseThresholds(value) {
@@ -941,6 +956,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     },
     [ENTRY.domain]: { clean: (text) => text.toLowerCase(), refuse: refuseDomain },
     [ENTRY.origin]: { clean: (text) => text, refuse: refuseOrigin },
+    [ENTRY.returnURL]: { clean: (text) => text, refuse: refuseReturnURL },
   });
 
   const SECTIONS = Object.freeze({
@@ -1284,6 +1300,27 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
       ],
     },
+    return_urls: {
+      title: 'Return URLs',
+      summary: "Where this project's hosted sign-in, magic links and emailed links may send a person back to when they finish. No other project's apps are ever accepted.",
+      check: (section) => (token(section.source) === SOURCE.project && !hasItems(section.allowed)
+        ? ['Your own list needs at least one URL. To allow none, choose Off.']
+        : []),
+      fields: [
+        {
+          key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Return URLs come from',
+          options: [
+            { value: SOURCE.none, title: 'Off', text: 'The default. No return URL is accepted, so the hosted sign-in and links that return to an app are refused.' },
+            { value: SOURCE.project, title: "This project's list", text: 'The URLs below.' },
+            { value: SOURCE.hostDefault, title: "The server's list", text: "The return URLs the server's operator set. Unless the server lets owners choose it, only the operator can." },
+          ],
+        },
+        {
+          key: 'allowed', kind: KIND.list, entry: ENTRY.returnURL, label: 'Return URLs', placeholder: 'https://app.example.com/auth',
+          help: "Used when this project's list is chosen. An https origin, or an https path that also covers the paths under it. https://*.example.com covers every subdomain one level down. http is taken only for localhost.",
+        },
+      ],
+    },
   });
 
   const PAGE_OVERVIEW = 'overview';
@@ -1303,7 +1340,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
-    { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser.', sections: ['cors'] },
+    { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser, and the apps its sign-ins may return to.', sections: ['cors', 'return_urls'] },
   ]);
 
   // ── State ────────────────────────────────────────────────────────────
@@ -3485,7 +3522,6 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // sends it once and afterwards can only say whether it is set and when. It
   // is never kept here, written to storage or put in the address.
 
-  const SOURCE = Object.freeze({ none: 'none', project: 'project', hostDefault: 'host_default' });
   const SOURCE_CHOICES = Object.freeze([
     { value: SOURCE.none, title: 'Off', text: 'Phone codes are not sent as WhatsApp messages.' },
     { value: SOURCE.project, title: "This project's own WhatsApp number", text: 'Codes are sent from a WhatsApp Business number this project owns, with its own access token.' },

@@ -37,7 +37,7 @@ func serveIndex(t *testing.T, h http.Handler, mutate func(*http.Request)) *httpt
 // only reachable path — the fs.Sub error branch cannot trigger because the
 // static tree is embedded at build time.
 func TestHandler_ServesEmbeddedIndex(t *testing.T) {
-	rec := serveIndex(t, Handler(allEnabled(), false), nil)
+	rec := serveIndex(t, Handler(allEnabled()), nil)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /auth/: status = %d, want 200", rec.Code)
@@ -50,7 +50,7 @@ func TestHandler_ServesEmbeddedIndex(t *testing.T) {
 // The dynamic page carries per-project options that can change at runtime,
 // so it must never be cached.
 func TestHandler_IndexIsUncacheable(t *testing.T) {
-	rec := serveIndex(t, Handler(allEnabled(), false), nil)
+	rec := serveIndex(t, Handler(allEnabled()), nil)
 
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)
@@ -62,10 +62,9 @@ func TestHandler_IndexIsUncacheable(t *testing.T) {
 // enables (hide signup, hide the password form, list providers).
 func TestHandler_InjectsServerConfig(t *testing.T) {
 	cases := []struct {
-		name   string
-		opts   service.HostedUIOptions
-		hosted bool
-		want   []string
+		name string
+		opts service.HostedUIOptions
+		want []string
 	}{
 		{
 			name: "password only",
@@ -92,8 +91,7 @@ func TestHandler_InjectsServerConfig(t *testing.T) {
 			opts: service.HostedUIOptions{OAuthProviders: []service.HostedUIProvider{
 				{Key: "github"},
 				{Key: "google", StartOrigin: "https://auth.hub.test", NeedsProjectKey: true},
-			}},
-			hosted: true,
+			}, ReturnAllowlist: mustAllowlist(t, "https://app.example.test")},
 			want: []string{
 				`"passwordLoginEnabled":false`,
 				`{"key":"github","startOrigin":"","needsProjectKey":false}`,
@@ -104,7 +102,7 @@ func TestHandler_InjectsServerConfig(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := Handler(stubOptions{opts: tc.opts}, tc.hosted)
+			h := Handler(stubOptions{opts: tc.opts})
 			body := serveIndex(t, h, nil).Body.String()
 			for _, want := range tc.want {
 				if !strings.Contains(body, want) {
@@ -127,7 +125,7 @@ func (scopeOptions) HostedUIOptions(ctx context.Context, _ string) service.Hoste
 }
 
 func TestHandler_RendersPerRequestProjectOptions(t *testing.T) {
-	h := Handler(scopeOptions{}, true)
+	h := Handler(scopeOptions{})
 
 	withScope := serveIndex(t, h, func(r *http.Request) {
 		ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: "proj-google"})
@@ -192,7 +190,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := Handler(stubOptions{opts: service.HostedUIOptions{PasswordLoginEnabled: true, Captcha: tc.captcha}}, false)
+			h := Handler(stubOptions{opts: service.HostedUIOptions{PasswordLoginEnabled: true, Captcha: tc.captcha}})
 			body := serveIndex(t, h, nil).Body.String()
 			for _, want := range tc.want {
 				if !strings.Contains(body, want) {
@@ -209,7 +207,7 @@ func TestHandler_InjectsCaptchaConfig(t *testing.T) {
 // Two projects on one server get their own widgets: the page renders what the
 // request's project resolves, never another project's key.
 func TestHandler_CaptchaFollowsTheRequestsProject(t *testing.T) {
-	h := Handler(scopeCaptcha{}, false)
+	h := Handler(scopeCaptcha{})
 	a := serveIndex(t, h, inProjectScope("acme")).Body.String()
 	b := serveIndex(t, h, inProjectScope("globex")).Body.String()
 	none := serveIndex(t, h, nil).Body.String()
@@ -266,8 +264,8 @@ func TestHandlers_PassThePageOrigin(t *testing.T) {
 	var origins []string
 	rec := originRecorder{origins: &origins}
 	pages := map[string]http.Handler{
-		"/auth/":                           Handler(rec, true),
-		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(rec, service.ReturnAllowlist{}),
+		"/auth/":                           Handler(rec),
+		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(rec),
 	}
 	for path, h := range pages {
 		origins = origins[:0]
@@ -294,7 +292,7 @@ func TestHandler_ASiteKeyCannotCloseTheConfigScript(t *testing.T) {
 	h := Handler(stubOptions{opts: service.HostedUIOptions{
 		PasswordLoginEnabled: true,
 		Captcha:              service.HostedUICaptcha{Provider: "turnstile", SiteKey: breakout},
-	}}, false)
+	}})
 	body := serveIndex(t, h, nil).Body.String()
 
 	if strings.Contains(body, breakout) || strings.Contains(body, "<script>window.pwned") {

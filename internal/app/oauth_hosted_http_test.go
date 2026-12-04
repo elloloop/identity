@@ -69,6 +69,13 @@ func newHostedTestHandlerWith(t *testing.T, allowlist string, reg *oauth.Registr
 
 func newHostedTestHandlerOn(t *testing.T, repo service.Repository, db service.DB, allowlist string, reg *oauth.Registry, configure func(*config.Config)) http.Handler {
 	t.Helper()
+	return startHostedTestHandler(t, hostedTestDeps(t, repo, db, allowlist, reg, configure))
+}
+
+// hostedTestDeps is the server a hosted-flow test runs: the env default
+// project open, with allowlist as the host's return URLs.
+func hostedTestDeps(t *testing.T, repo service.Repository, db service.DB, allowlist string, reg *oauth.Registry, configure func(*config.Config)) Deps {
+	t.Helper()
 	signer := jwttest.NewSigner(t, "hosted-app-test")
 	pkSvc, err := passkeys.NewWebAuthnService(passkeys.Config{
 		RPID: "localhost", RPName: "Test", Origin: "http://localhost:9002",
@@ -93,7 +100,7 @@ func newHostedTestHandlerOn(t *testing.T, repo service.Repository, db service.DB
 		OAuthAllowedReturnURLs:   allowlist,
 	}
 	configure(cfg)
-	built, err := New(Deps{
+	return Deps{
 		Config:             cfg,
 		Logger:             zap.NewNop(),
 		Signer:             signer,
@@ -103,7 +110,13 @@ func newHostedTestHandlerOn(t *testing.T, repo service.Repository, db service.DB
 		TOTPKey:            []byte("01234567890123456789012345678901"),
 		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		OAuthRegistry:      reg,
-	})
+	}
+}
+
+// startHostedTestHandler builds and starts the server deps describe.
+func startHostedTestHandler(t *testing.T, deps Deps) http.Handler {
+	t.Helper()
+	built, err := New(deps)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

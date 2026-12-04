@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/elloloop/identity/internal/service"
-
 	"github.com/elloloop/identity/internal/config"
 )
 
@@ -20,12 +18,12 @@ var nonHumanIdentityConsentFS embed.FS
 // NonHumanIdentityConsentHandler serves the human review screen.
 // Authentication is kept in page memory; project-scoped RPCs independently
 // enforce the live session.
-func NonHumanIdentityConsentHandler(options OptionsSource, returnAllow service.ReturnAllowlist) http.Handler {
+func NonHumanIdentityConsentHandler(options OptionsSource) http.Handler {
 	page, err := nonHumanIdentityConsentFS.ReadFile("non_human_identity_assets/consent.html")
 	if err != nil {
 		panic(err)
 	}
-	return hostedSignInPage(options, returnAllow, hostedSignInPageSpec{
+	return hostedSignInPage(options, hostedSignInPageSpec{
 		page: page, placeholder: "<!--IDENTITY_NON_HUMAN_IDENTITY_CONFIG-->", configID: "non-human-identity-config",
 		path: "/auth/non-human-identity-consent",
 	})
@@ -46,7 +44,7 @@ type hostedSignInPageSpec struct {
 // options. Every script runs by a per-response nonce; the page connects only
 // to its own origin (and the CAPTCHA provider's, when the page must show its
 // widget), submits no form, cannot be framed and sends no referrer.
-func hostedSignInPage(options OptionsSource, returnAllow service.ReturnAllowlist, spec hostedSignInPageSpec) http.Handler {
+func hostedSignInPage(options OptionsSource, spec hostedSignInPageSpec) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -60,7 +58,7 @@ func hostedSignInPage(options OptionsSource, returnAllow service.ReturnAllowlist
 		settings := configData{
 			PasswordLoginEnabled: opts.PasswordLoginEnabled,
 			OAuthProviders:       opts.OAuthProviders,
-			HostedOAuthEnabled:   returnAllow.Allows(returnURL.String()),
+			HostedOAuthEnabled:   opts.ReturnAllowlist.Allows(returnURL.String()),
 			UsernameLoginEnabled: opts.UsernameLoginEnabled,
 			CaptchaProvider:      opts.Captcha.Provider,
 			CaptchaSiteKey:       opts.Captcha.SiteKey,

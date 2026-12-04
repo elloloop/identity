@@ -11,7 +11,7 @@ import (
 )
 
 func TestOIDCSignInHandlerServesALockedDownPage(t *testing.T) {
-	h := OIDCSignInHandler(scopeOptions{}, service.ReturnAllowlist{})
+	h := OIDCSignInHandler(scopeOptions{})
 	for _, project := range []string{"proj-google", "default"} {
 		req := httptest.NewRequest(http.MethodGet, service.OIDCSignInPagePath+"?request_id=private-request", nil)
 		req = req.WithContext(service.WithProjectScope(req.Context(), &service.ProjectScope{ProjectID: project}))
@@ -68,7 +68,7 @@ func TestOIDCSignInHandlerServesALockedDownPage(t *testing.T) {
 }
 
 func TestOIDCSignInHandlerNoncesAreFreshPerResponse(t *testing.T) {
-	h := OIDCSignInHandler(allEnabled(), service.ReturnAllowlist{})
+	h := OIDCSignInHandler(allEnabled())
 	seen := map[string]bool{}
 	for range 3 {
 		rec := httptest.NewRecorder()
@@ -82,7 +82,7 @@ func TestOIDCSignInHandlerNoncesAreFreshPerResponse(t *testing.T) {
 }
 
 func TestOIDCSignInConfigurationEscapesOperatorText(t *testing.T) {
-	h := OIDCSignInHandler(captchaOptions(`</script><script>alert(1)</script>"'&`), service.ReturnAllowlist{})
+	h := OIDCSignInHandler(captchaOptions(`</script><script>alert(1)</script>"'&`))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, service.OIDCSignInPagePath, nil))
 	body := rec.Body.String()
@@ -98,7 +98,7 @@ func TestOIDCSignInConfigurationEscapesOperatorText(t *testing.T) {
 func TestOIDCSignInProviderNamesAreInertJSON(t *testing.T) {
 	opts := stubOptions{opts: service.HostedUIOptions{PasswordLoginEnabled: true, OAuthProviders: []service.HostedUIProvider{{Key: `x</script><script>alert(1)</script>`, StartOrigin: `https://hub.example.test"onload="`}}}}
 	rec := httptest.NewRecorder()
-	OIDCSignInHandler(opts, service.ReturnAllowlist{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, service.OIDCSignInPagePath, nil))
+	OIDCSignInHandler(opts).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, service.OIDCSignInPagePath, nil))
 	body := rec.Body.String()
 	if strings.Contains(body, `x</script>`) || strings.Contains(body, `"onload="`) {
 		t.Fatal("provider data broke out of the configuration")
@@ -116,7 +116,7 @@ func TestOIDCSignInHostedSocialReturnPolicy(t *testing.T) {
 		"http://auth.example.test" + service.OIDCSignInPagePath:   false,
 	} {
 		rec := httptest.NewRecorder()
-		OIDCSignInHandler(allEnabled(), allow).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, address, nil))
+		OIDCSignInHandler(stubOptions{opts: service.HostedUIOptions{PasswordLoginEnabled: true, ReturnAllowlist: allow}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, address, nil))
 		want := `"hostedOAuthEnabled":false`
 		if enabled {
 			want = `"hostedOAuthEnabled":true`
@@ -129,7 +129,7 @@ func TestOIDCSignInHostedSocialReturnPolicy(t *testing.T) {
 
 func TestOIDCPagesRefuseEverythingButGet(t *testing.T) {
 	for name, h := range map[string]http.Handler{
-		"sign-in":    OIDCSignInHandler(allEnabled(), service.ReturnAllowlist{}),
+		"sign-in":    OIDCSignInHandler(allEnabled()),
 		"signed-out": OIDCSignedOutHandler(),
 	} {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {

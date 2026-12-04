@@ -41,9 +41,9 @@ type configData struct {
 	// resolve (own config, or the hub's under hub sharing), each with the
 	// origin its flow must start on.
 	OAuthProviders []service.HostedUIProvider `json:"oauthProviders"`
-	// HostedOAuthEnabled reports whether the /oauth/start routes are
-	// registered (GATEWAY_OAUTH_ALLOWED_RETURN_URLS non-empty); without
-	// them provider buttons would 404 and are not rendered.
+	// HostedOAuthEnabled reports whether the request's project allows any
+	// return URL, which hosted OAuth needs; without one provider buttons
+	// could not start a flow and are not rendered.
 	HostedOAuthEnabled bool `json:"hostedOAuthEnabled"`
 	// CaptchaProvider is the CAPTCHA provider the hosted auth UI should render
 	// a widget for. Only "turnstile" has widget support, so the injected value
@@ -63,9 +63,8 @@ type configData struct {
 // come from the embedded FS; index.html is a template re-rendered per
 // request so the injected server config reflects the request's resolved
 // project (the project middleware runs before this handler). options
-// resolves those per-project capabilities; hostedOAuthEnabled reports
-// whether the hosted OAuth routes are mounted at all.
-func Handler(options OptionsSource, hostedOAuthEnabled bool) http.Handler {
+// resolves those per-project capabilities.
+func Handler(options OptionsSource) http.Handler {
 	tmpl, err := template.ParseFS(staticFS, "static/index.html")
 	if err != nil {
 		panic(err)
@@ -89,7 +88,7 @@ func Handler(options OptionsSource, hostedOAuthEnabled bool) http.Handler {
 			UsernameSignupEnabled: opts.UsernameSignupEnabled,
 			UsernameLoginEnabled:  opts.UsernameLoginEnabled,
 			OAuthProviders:        providers,
-			HostedOAuthEnabled:    hostedOAuthEnabled,
+			HostedOAuthEnabled:    opts.ReturnAllowlist.Enabled(),
 			CaptchaProvider:       opts.Captcha.Provider,
 			CaptchaSiteKey:        opts.Captcha.SiteKey,
 			CaptchaEnforceLogin:   opts.Captcha.Renders() && opts.Captcha.EnforceLogin,

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/assurance"
 )
 
@@ -29,7 +30,7 @@ func TestHostDefaultsOf_AConfiguredCaptchaIsAHostDefaultWhetherOrNotTheLayerIsOn
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			tc.deps.Config = &tc.cfg
-			assert.Equal(t, tc.want, hostDefaultsOf(tc.deps, outboundSenders{}).WebCaptcha)
+			assert.Equal(t, tc.want, hostDefaultsOf(tc.deps, outboundSenders{}, service.ReturnAllowlist{}).WebCaptcha)
 		})
 	}
 }
@@ -40,7 +41,7 @@ func TestHostDefaultsOf_AConfiguredCaptchaIsAHostDefaultWhetherOrNotTheLayerIsOn
 func TestHostDefaultsOf_SMSIsTheConfigsOneAnswer(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		cfg := &config.Config{SMSEnabled: enabled}
-		assert.Equal(t, cfg.HasDefaultSMS(), hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}).SMS)
+		assert.Equal(t, cfg.HasDefaultSMS(), hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}, service.ReturnAllowlist{}).SMS)
 	}
 }
 
@@ -48,5 +49,5 @@ func TestHostDefaultsOf_SMSIsTheConfigsOneAnswer(t *testing.T) {
 // adopts, alongside the integrations added here.
 func TestHostDefaultsOf_KeepsTheIdentityVerificationRequirement(t *testing.T) {
 	cfg := &config.Config{IDVRequired: true}
-	assert.True(t, hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}).IDVRequired)
+	assert.True(t, hostDefaultsOf(Deps{Config: cfg}, outboundSenders{}, service.ReturnAllowlist{}).IDVRequired)
 }

@@ -806,7 +806,7 @@ func newHubLinkAuthSvc(t *testing.T) (*AuthService, *fakeRepo, *recordingTranspo
 	t.Helper()
 	svc, repo, rec := newAuthSvcWithMailer(t)
 	svc.cfg.EmailLinkBaseURL = hubLinkBase + "/"
-	svc.returnAllow = mustReturnAllowlist(t, "https://acme.example.test")
+	svc.hostReturnAllow = mustReturnAllowlist(t, "https://acme.example.test")
 	return svc, repo, rec
 }
 

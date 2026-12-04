@@ -36,11 +36,11 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 // wireHostIntegrations attaches the host's web CAPTCHA to the auth service,
 // gives the projects already using the host's defaults a source for them, and
 // warns of a requirement that is now only a default.
-func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []string, authSvc *service.AuthService, auditLog *audit.Logger, logger *zap.Logger) error {
+func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []string, hostReturnAllow service.ReturnAllowlist, authSvc *service.AuthService, auditLog *audit.Logger, logger *zap.Logger) error {
 	if err := wireAssurance(deps, authSvc, logger); err != nil {
 		return err
 	}
-	if err := adoptHostDefaults(deps, senders, oauthProviders, auditLog, logger); err != nil {
+	if err := adoptHostDefaults(deps, senders, oauthProviders, hostReturnAllow, auditLog, logger); err != nil {
 		return err
 	}
 	warnHostIDVRequirement(deps.Config, logger)
@@ -49,9 +49,9 @@ func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []s
 
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
-// identity-verification requirement) as they were, now that a project's
-// source starts unset. Without a control plane there are no projects to
-// adopt.
+// identity-verification requirement, its return URLs: hostReturnAllow) as
+// they were, now that a project's source starts unset. Without a control
+// plane there are no projects to adopt.
 //
 // oauthProviders are the providers the host's OAuth registry holds. Hub
 // sharing, which let every project without a provider of its own use them,
@@ -60,14 +60,14 @@ func wireHostIntegrations(deps Deps, senders outboundSenders, oauthProviders []s
 // this one upgrade; once it is recorded the setting is ignored and logged as a
 // warning, so the other replicas of a rolling upgrade start (a server with no
 // control plane has nothing to share and refuses it).
-func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []string, auditLog *audit.Logger, logger *zap.Logger) error {
+func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []string, hostReturnAllow service.ReturnAllowlist, auditLog *audit.Logger, logger *zap.Logger) error {
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
 		if deps.Config.OAuthHubSharing {
 			return service.ErrOAuthHubSharingWithoutProjects
 		}
 		return nil
 	}
-	host := hostDefaultsOf(deps, senders)
+	host := hostDefaultsOf(deps, senders, hostReturnAllow)
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {
@@ -101,13 +101,14 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 }
 
 // hostDefaultsOf says which integrations the host has a default for.
-func hostDefaultsOf(deps Deps, senders outboundSenders) service.HostDefaults {
+func hostDefaultsOf(deps Deps, senders outboundSenders, hostReturnAllow service.ReturnAllowlist) service.HostDefaults {
 	return service.HostDefaults{
 		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
 		SMS:              deps.Config.HasDefaultSMS(),
 		WebCaptcha:       webCaptchaIsHostDefault(deps),
 		IDVRequired:      deps.Config.IDVRequired,
 		Email:            senders.mailDelivers,
+		ReturnURLs:       hostReturnAllow.Enabled(),
 	}
 }
 

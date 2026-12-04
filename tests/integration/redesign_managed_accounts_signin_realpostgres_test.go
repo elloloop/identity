@@ -80,12 +80,9 @@ func signInMethods(h *RedesignHarness, addr string) map[string]func(t *testing.T
 
 const managedReturnTo = "https://app.example.com/done"
 
-// enableManagedSignIn is enableManagedAccounts with a return URL a magic
-// link may name.
-func enableManagedSignIn(c *config.Config) {
-	enableManagedAccounts(c)
-	c.OAuthAllowedReturnURLs = "https://app.example.com/"
-}
+// managedSignInConfig is managedAccountsConfig with the project's own return
+// URL, which a magic link may name.
+const managedSignInConfig = `{"access":{"mode":"open","admit_managed_accounts":true},"return_urls":{"source":"project","allowed":["https://app.example.com/"]}}`
 
 // refresh rotates refreshToken on the branded host.
 func refresh(h *RedesignHarness, refreshToken string) (*identitypb.RefreshTokenResponse, error) {
@@ -103,8 +100,8 @@ func refresh(h *RedesignHarness, refreshToken string) (*identitypb.RefreshTokenR
 // refreshed token; restored, each signs in again; and removed from the
 // tenant, none does.
 func TestRedesign_ManagedAccounts_SignInNeedsAnActiveMembership(t *testing.T) {
-	h := startRedesignHarnessWith(t, enableManagedSignIn)
-	setProjectConfig(t, h, managedAccountsConfig)
+	h := startRedesignHarnessWith(t, enableManagedAccounts)
+	setProjectConfig(t, h, managedSignInConfig)
 	ctx := context.Background()
 	mt := newManagedTenant(t, h, "managed-signin")
 	userID, refreshToken := setUpManagedAccount(t, h, mt, "kim")
@@ -156,8 +153,8 @@ func TestRedesign_ManagedAccounts_SignInNeedsAnActiveMembership(t *testing.T) {
 // account with two-step sign-in passes its password step, and its code mints
 // no session once its membership is suspended.
 func TestRedesign_ManagedAccounts_TotpSignInNeedsAnActiveMembership(t *testing.T) {
-	h := startRedesignHarnessWith(t, enableManagedSignIn)
-	setProjectConfig(t, h, managedAccountsConfig)
+	h := startRedesignHarnessWith(t, enableManagedAccounts)
+	setProjectConfig(t, h, managedSignInConfig)
 	ctx := context.Background()
 	mt := newManagedTenant(t, h, "managed-totp")
 	userID, _ := setUpManagedAccount(t, h, mt, "lee")
@@ -196,8 +193,8 @@ func TestRedesign_ManagedAccounts_TotpSignInNeedsAnActiveMembership(t *testing.T
 // account taken back to invited after it was set up, as a reset leaves it,
 // holds no session by any method, nor by refreshing a session it had.
 func TestRedesign_ManagedAccounts_InvitedAfterResetSignsNothingIn(t *testing.T) {
-	h := startRedesignHarnessWith(t, enableManagedSignIn)
-	setProjectConfig(t, h, managedAccountsConfig)
+	h := startRedesignHarnessWith(t, enableManagedAccounts)
+	setProjectConfig(t, h, managedSignInConfig)
 	mt := newManagedTenant(t, h, "managed-reset")
 	userID, refreshToken := setUpManagedAccount(t, h, mt, "max")
 	ctx := context.Background()
@@ -296,10 +293,10 @@ func identitySessionLive(t *testing.T, h *RedesignHarness, identityID, sid strin
 // suspended tenant still holds its managed owner out of every session.
 func TestRedesign_ManagedAccounts_NonHumanIdentitiesDoNotFollowTheirOwnersStanding(t *testing.T) {
 	h := startRedesignHarnessWith(t, func(c *config.Config) {
-		enableManagedSignIn(c)
+		enableManagedAccounts(c)
 		enableNonHumanIdentities(c)
 	})
-	setProjectConfig(t, h, managedAccountsConfig)
+	setProjectConfig(t, h, managedSignInConfig)
 	ctx := context.Background()
 	mt := newManagedTenant(t, h, "managed-non-human-identity")
 	ownerID, _ := setUpManagedAccount(t, h, mt, "pat")
