@@ -456,3 +456,46 @@ func TestToConnectErrorManagedStandingUnread(t *testing.T) {
 		t.Fatalf("not active = %v, want FailedPrecondition", got)
 	}
 }
+
+// Every sentinel in sentinelCodes reaches its own entry, wrapped or not: no
+// sentinel is listed twice, so none is shadowed by an earlier entry, and each
+// maps to the entry's code (or the code the entry's builder gives).
+func TestSentinelCodes_EachSentinelReachesItsEntry(t *testing.T) {
+	seen := map[error]int{}
+	for i, entry := range sentinelCodes {
+		want := entry.code
+		if entry.build != nil {
+			want = connect.CodeOf(entry.build(entry.errs[0]))
+		}
+		for _, sentinel := range entry.errs {
+			if first, dup := seen[sentinel]; dup {
+				t.Errorf("%v is in entries %d and %d", sentinel, first, i)
+			}
+			seen[sentinel] = i
+			for _, err := range []error{sentinel, fmt.Errorf("wrapped: %w", sentinel)} {
+				if got := connect.CodeOf(toConnectError(err)); got != want {
+					t.Errorf("toConnectError(%v) = %v, want %v (entry %d)", err, got, want, i)
+				}
+			}
+		}
+	}
+}
+
+// The resource-server and webhook refusals, a SAML key rotation inside a
+// running overlap, and a project with no link base map to the codes their RPC
+// documentation names.
+func TestToConnectErrorProjectRecordsAndLinks(t *testing.T) {
+	for err, want := range map[error]connect.Code{
+		service.ErrResourceServersUnmanaged:        connect.CodeFailedPrecondition,
+		service.ErrResourceServerLimit:             connect.CodeResourceExhausted,
+		service.ErrWebhookSubscriptionLimit:        connect.CodeResourceExhausted,
+		service.ErrSAMLKeyOverlapRunning:           connect.CodeFailedPrecondition,
+		service.ErrLinkBaseUnavailable:             connect.CodeFailedPrecondition,
+		service.ErrNonHumanIdentityDelegationGrant: connect.CodePermissionDenied,
+		service.ErrOIDCGrant:                       connect.CodeNotFound,
+	} {
+		if got := connect.CodeOf(toConnectError(err)); got != want {
+			t.Errorf("toConnectError(%v) = %v, want %v", err, got, want)
+		}
+	}
+}

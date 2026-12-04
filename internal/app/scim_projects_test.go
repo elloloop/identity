@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -421,4 +422,26 @@ func TestSCIM_SingleProjectBoot(t *testing.T) {
 			t.Fatalf("wrong token: status = %d, want 401", rec.Code)
 		}
 	})
+}
+
+// unreadableSCIMTokenStore is a token store that cannot be read.
+type unreadableSCIMTokenStore struct{ *memSCIMTokenStore }
+
+func (unreadableSCIMTokenStore) SCIMTokenDigest(context.Context, string) ([]byte, int64, error) {
+	return nil, 0, errors.New("store down")
+}
+
+// A project whose token cannot be read is answered 503, never let through or
+// refused as if its token were wrong, and nothing is provisioned.
+func TestSCIM_UnreadableTokenAnswersUnavailable(t *testing.T) {
+	m := newMultiProjectSCIM(t)
+	m.served.tokens = service.NewStoredSCIMTokens(unreadableSCIMTokenStore{newMemSCIMTokenStore()})
+
+	rec := m.do(t, scimProjectA, http.MethodPost, "/scim/v2/Users", m.tokens[scimProjectA], scimUserBody("ann@acme.example.com"))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	if m.hasUser(t, scimProjectA, "ann@acme.example.com") {
+		t.Fatal("a request whose token could not be checked provisioned a user")
+	}
 }
