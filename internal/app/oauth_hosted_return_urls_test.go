@@ -39,9 +39,13 @@ func returnURLProject(t *testing.T, id string, urls service.ProjectReturnURLsCon
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Each project signs in with the host's Google client, which it takes as
+	// its own source for the provider (ADR-0027), so the start reaches the
+	// return-URL check.
 	return &service.ResolvedProject{
 		ID: id, StorageScopeID: id,
 		Access:     service.ProjectAccessConfig{Mode: service.AccessModeOpen},
+		OAuth:      service.ProjectOAuthConfig{Google: &service.ProjectOAuthGoogle{Source: service.IntegrationSourceHostDefault}},
 		ReturnURLs: resolved,
 	}
 }
@@ -51,9 +55,7 @@ func returnURLProject(t *testing.T, id string, urls service.ProjectReturnURLsCon
 // list only where the project chose it.
 func TestHostedHTTP_StartChecksTheProjectsOwnReturnURLs(t *testing.T) {
 	repo := memory.New()
-	deps := hostedTestDeps(t, repo, repo, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}), func(c *config.Config) {
-		c.OAuthHubSharing = true
-	})
+	deps := hostedTestDeps(t, repo, repo, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
 	deps.ProjectResolver = returnURLProjects{
 		projectAHost: returnURLProject(t, "project-a", service.ProjectReturnURLsConfig{
 			Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"},
@@ -102,9 +104,7 @@ func TestHostedHTTP_StartChecksTheProjectsOwnReturnURLs(t *testing.T) {
 // their own, and a project with none is refused rather than 404'd.
 func TestHostedHTTP_RoutesServedForProjectsWithoutAHostList(t *testing.T) {
 	repo := memory.New()
-	deps := hostedTestDeps(t, repo, repo, "", hostedTestRegistry(&appTestStubProvider{}), func(c *config.Config) {
-		c.OAuthHubSharing = true
-	})
+	deps := hostedTestDeps(t, repo, repo, "", hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
 	deps.ProjectResolver = returnURLProjects{
 		projectAHost: returnURLProject(t, "project-a", service.ProjectReturnURLsConfig{
 			Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"},
