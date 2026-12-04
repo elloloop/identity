@@ -1,4 +1,4 @@
--- 0089_add_project_webhooks_and_scim_tokens.down.sql
+-- 0093_add_project_webhooks_and_scim_tokens.down.sql
 --
 -- Drops every project's webhook subscriptions and SCIM token, and the
 -- records that the environment's were imported, so upgrading again imports

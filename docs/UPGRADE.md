@@ -1,6 +1,6 @@
 # Upgrade guide
 
-## Next — v6.2.0: per-project webhook subscriptions and SCIM tokens (migration `0089_add_project_webhooks_and_scim_tokens`, schema 89; additive; `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` become import sources on postgres; fourteen additive RPCs; seven audit events; **behaviour changes for webhooks on a private address and for SCIM at a project other than the default**)
+## Next — v6.2.0: per-project webhook subscriptions and SCIM tokens (migration `0093_add_project_webhooks_and_scim_tokens`, schema 93; additive; `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` become import sources on postgres; fourteen additive RPCs; seven audit events; **behaviour changes for webhooks on a private address and for SCIM at a project other than the default**)
 
 Webhook subscriptions and the SCIM token now belong to one project each,
 under the integration model of [ADR-0027](adr/0027-project-integrations-and-secrets.md).

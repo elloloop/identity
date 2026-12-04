@@ -391,14 +391,14 @@ func TestProjectWebhooksAndSCIMRowLevelSecurity(t *testing.T) {
 	}
 }
 
-// Rolled back, migration 0089 takes the records of the imports with the
+// Rolled back, migration 0093 takes the records of the imports with the
 // tables, so upgrading again imports the environment afresh.
-func TestMigration0089_DownClearsTheImportRecords(t *testing.T) {
+func TestMigration0093_DownClearsTheImportRecords(t *testing.T) {
 	adminDSN := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
 	if adminDSN == "" {
 		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset")
 	}
-	const version, previous = 89, 88
+	const version, previous = 93, 92
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	dsn := ownedScratchDatabase(ctx, t, adminDSN)

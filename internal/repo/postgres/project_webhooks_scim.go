@@ -11,7 +11,7 @@ import (
 	"github.com/elloloop/identity/internal/service"
 )
 
-// A project's webhook subscriptions and SCIM token (migration 0089). Every
+// A project's webhook subscriptions and SCIM token (migration 0093). Every
 // statement names its project, so no call reads or changes another
 // project's rows.
 var (
