@@ -81,6 +81,15 @@
     "anchor": "age-gating-coppa"
   },
   {
+    "name": "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's age rules for their project in the console (age_gate.source and jurisdictions.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
+  },
+  {
     "name": "GATEWAY_AGEGATE_REQUIRE_DOB",
     "type": "boolean",
     "default": "false",
@@ -396,6 +405,15 @@
     "anchor": "authentication"
   },
   {
+    "name": "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_CODE_GUESS_BUDGET",
     "type": "integer",
     "default": "20",
@@ -446,6 +464,15 @@
     "default": "false",
     "required": false,
     "description": "sets the Secure attribute on auth cookies; enable in prod (HTTPS-only).",
+    "category": "HTTP, CORS \u0026 cookies",
+    "anchor": "http-cors-and-cookies"
+  },
+  {
+    "name": "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's allowed origins for their project in the console (cors.source \"host_default\").",
     "category": "HTTP, CORS \u0026 cookies",
     "anchor": "http-cors-and-cookies"
   },
@@ -745,6 +772,15 @@
     "description": "is the fewest audit events a project may choose for its own users' data exports to include (retention.export_max_audit_events), default 1.",
     "category": "Other",
     "anchor": "other"
+  },
+  {
+    "name": "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's guardian step-up rule for their project in the console (guardian.source \"host_default\").",
+    "category": "Age gating (COPPA)",
+    "anchor": "age-gating-coppa"
   },
   {
     "name": "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD",
@@ -1494,6 +1530,15 @@
     "anchor": "passkeys-webauthn"
   },
   {
+    "name": "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's relying party for their project in the console (passkey.source \"host_default\").",
+    "category": "Passkeys / WebAuthn",
+    "anchor": "passkeys-webauthn"
+  },
+  {
     "name": "GATEWAY_PASSKEY_RELYING_PARTIES",
     "type": "string",
     "default": "",
@@ -1507,7 +1552,7 @@
     "type": "string",
     "default": "localhost",
     "required": false,
-    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com).",
+    "description": "is the WebAuthn relying-party ID — must match the registrable domain (e.g. example.com), written as a lower-case DNS name: boot refuses any other spelling, since a project's own relying party is compared against it.",
     "category": "Passkeys / WebAuthn",
     "anchor": "passkeys-webauthn"
   },
@@ -2515,7 +2560,7 @@
     "type": "string",
     "default": "Identity",
     "required": false,
-    "description": "is the issuer name shown in users' authenticator apps.",
+    "description": "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
     "category": "TOTP / 2FA",
     "anchor": "totp-2fa"
   },

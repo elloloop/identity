@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/config"
 )
 
 type resolvedProjectPolicyKey struct{}
@@ -12,7 +14,7 @@ type resolvedProjectPolicyKey struct{}
 // Admission reads the project policy even when transport routing
 // used the default pin, or a native gRPC host supplied no project scope.
 func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.Context, error) {
-	return projectPolicyContext(ctx, s.activeProjects, s.projectID(ctx), s.logger)
+	return projectPolicyContext(ctx, s.cfg, s.activeProjects, s.projectID(ctx), s.logger)
 }
 
 // projectPolicyContext returns ctx carrying the stored policy of the project
@@ -21,7 +23,7 @@ func (s *AuthService) activeProjectPolicyContext(ctx context.Context) (context.C
 // set. A request a credential or host resolved already carries it, and is read
 // again here only so a project suspended since is refused. A nil store (a
 // driver with no control plane) leaves ctx as it is.
-func projectPolicyContext(ctx context.Context, store ActiveProjectStore, projectID string, logger *zap.Logger) (context.Context, error) {
+func projectPolicyContext(ctx context.Context, cfg *config.Config, store ActiveProjectStore, projectID string, logger *zap.Logger) (context.Context, error) {
 	if store == nil {
 		return ctx, nil
 	}
@@ -55,12 +57,20 @@ func projectPolicyContext(ctx context.Context, store ActiveProjectStore, project
 	scope.Lifetimes = project.Lifetimes
 	scope.Cooldowns = project.Cooldowns
 	scope.Jurisdictions = project.Jurisdictions
+	scope.TakeHostDefaults(cfg)
 	return context.WithValue(WithProjectScope(ctx, &scope), resolvedProjectPolicyKey{}, projectID), nil
 }
 
+// requiresDateOfBirth is whether the request's project makes every account give
+// a date of birth: its own age_gate.require_dob, or the server's
+// GATEWAY_AGEGATE_REQUIRE_DOB where the project took the host default. With no
+// project in scope there is no one else for the server's value to reach.
 func (s *AuthService) requiresDateOfBirth(ctx context.Context) bool {
 	scope := ProjectScopeFromContext(ctx)
-	return s.cfg.AgeGateRequireDOB || (scope != nil && scope.AgeGate.RequireDOB)
+	if scope == nil {
+		return s.cfg.AgeGateRequireDOB
+	}
+	return scope.AgeGate.RequireDOB || (usesHostDefault(scope.AgeGate.Source) && s.cfg.AgeGateRequireDOB)
 }
 
 // requiresIdentityVerification reports whether the request's project makes

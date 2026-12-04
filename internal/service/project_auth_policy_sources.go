@@ -19,8 +19,13 @@ func HostConfiguresPolicy(cfg *config.Config, section string) bool {
 	return false
 }
 
-// adoptionStepPolicy records that the policy sections' adoption finished.
-const adoptionStepPolicy = "host_default_sources.policy"
+// policyAdoptionStep is the upgrade step that records the adoption of one
+// policy section's host default (section is login, sessions, lifetimes or
+// cooldowns). Each section has its own, like every other source setting, so a
+// section added by a later release is adopted once on its own first boot.
+func policyAdoptionStep(section string) string {
+	return adoptionStepName + settingPathSeparator + section
+}
 
 // policyIntegrationSources declares the source of each policy section for the
 // shared source machinery: who may choose its host default, and the upgrade
@@ -29,30 +34,29 @@ func policyIntegrationSources() []integrationSourceSetting {
 	const setting = config.EnvProjectPolicyOwnersMayChooseHostDefault
 	owners := func(c *config.Config) bool { return c.ProjectPolicyOwnersMayChooseHostDefault }
 	inUse := func(ProjectConfig) bool { return true }
-	step := adoptionStepPolicy
 	return []integrationSourceSetting{
 		{
 			Path:                       "login.source",
 			Source:                     func(c ProjectConfig) string { return c.Login.Source },
-			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: step,
+			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: policyAdoptionStep("login"),
 			HostHasDefault: func(h HostDefaults) bool { return h.LoginPolicy },
 		},
 		{
 			Path:                       "sessions.source",
 			Source:                     func(c ProjectConfig) string { return c.Sessions.Source },
-			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: step,
+			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: policyAdoptionStep("sessions"),
 			HostHasDefault: func(h HostDefaults) bool { return h.Sessions },
 		},
 		{
 			Path:                       "lifetimes.source",
 			Source:                     func(c ProjectConfig) string { return c.Lifetimes.Source },
-			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: step,
+			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: policyAdoptionStep("lifetimes"),
 			HostHasDefault: func(h HostDefaults) bool { return h.Lifetimes },
 		},
 		{
 			Path:                       "cooldowns.source",
 			Source:                     func(c ProjectConfig) string { return c.Cooldowns.Source },
-			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: step,
+			OwnersMayChooseHostDefault: owners, Setting: setting, InUse: inUse, AdoptionStep: policyAdoptionStep("cooldowns"),
 			HostHasDefault: func(h HostDefaults) bool { return h.Cooldowns },
 		},
 	}

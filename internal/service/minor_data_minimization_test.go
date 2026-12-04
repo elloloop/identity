@@ -31,9 +31,6 @@ func childMinimizer(t *testing.T, enabled bool) MinorDataMinimizer {
 func TestMinorDataMinimizer_Disabled_NeverBlocks(t *testing.T) {
 	t.Parallel()
 	m := childMinimizer(t, false)
-	if m.Enabled() {
-		t.Fatal("Enabled() = true; want false")
-	}
 	if m.BlocksChildFor(context.Background(), &User{DateOfBirthMs: new(dobAgeMs(8))}) {
 		t.Fatal("BlocksChildFor(child) = true while disabled; want false")
 	}
@@ -44,9 +41,6 @@ func TestMinorDataMinimizer_GateOff_DisablesEvenIfFlagOn(t *testing.T) {
 	// A nil/no-op determiner means the age gate is off; minimization must
 	// stay a no-op even when the flag is set.
 	m := NewMinorDataMinimizer(true, agegate.NewNoop(), func() time.Time { return ageGateNow })
-	if m.Enabled() {
-		t.Fatal("Enabled() = true with age gate off; want false")
-	}
 	if m.BlocksChildFor(context.Background(), &User{DateOfBirthMs: new(dobAgeMs(8))}) {
 		t.Fatal("BlocksChildFor = true with age gate off; want false")
 	}
@@ -55,9 +49,6 @@ func TestMinorDataMinimizer_GateOff_DisablesEvenIfFlagOn(t *testing.T) {
 func TestMinorDataMinimizer_Enabled_BlocksOnlyChild(t *testing.T) {
 	t.Parallel()
 	m := childMinimizer(t, true)
-	if !m.Enabled() {
-		t.Fatal("Enabled() = false; want true")
-	}
 	if !m.BlocksChildFor(context.Background(), &User{DateOfBirthMs: new(dobAgeMs(8))}) {
 		t.Fatal("BlocksChildFor(child) = false; want true")
 	}
@@ -163,6 +154,7 @@ func requestRecoveryEmailAt(t *testing.T, minimize bool, ageYears int) (int, err
 	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "project-a", RecoveryEmails: ProjectRecoveryEmailsConfig{Enabled: true},
+		AgeGate: ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
 	}))
 	err = svc.RequestRecoveryEmail(ctx, uid, SessionSignIn{AuthTimeSec: svc.nowMs() / 1000}, "spare@example.net")
 	return mailer.count(), err
@@ -375,7 +367,7 @@ func TestMinorDataMinimizer_UsesJurisdictionThresholds(t *testing.T) {
 	}
 
 	// The same account, under a project that classifies under-18s as children.
-	ctx := jurisdictionScope(t, `{"access":{"mode":"open"},"jurisdictions":{"default":"IN","thresholds":{`+
+	ctx := jurisdictionScope(t, `{"access":{"mode":"open"},"age_gate":{"minor_data_minimization":true},"jurisdictions":{"default":"IN","thresholds":{`+
 		`"IN":{"child_max_age":17,"adult_age":18},`+
 		`"US":{"child_max_age":12,"adult_age":18}}}}`)
 	if !m.BlocksChildFor(ctx, teenUnderEnv) {

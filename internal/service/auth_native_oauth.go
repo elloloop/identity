@@ -299,6 +299,7 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 		Access:   s.defaultProjectAccess,
 		Accounts: s.defaultProjectAccounts,
 	}
+	scope.TakeHostDefaults(s.cfg)
 	return scope, nil
 }
 

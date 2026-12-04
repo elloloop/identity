@@ -753,7 +753,7 @@ func (s *AdminService) sendInvitationEmail(ctx context.Context, mail invitationM
 		org = brand.productName
 	}
 	if strings.TrimSpace(org) == "" {
-		org = s.cfg.TOTPIssuer
+		org = brand.totpIssuer
 	}
 	html, text, err := email.Render(email.TemplateInvitation, brand.templateData(map[string]any{
 		"UserName":    mail.Name,

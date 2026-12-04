@@ -105,3 +105,77 @@ func TestPasskeyRelyingPartyHosts_Sorted(t *testing.T) {
 		t.Errorf("hosts = %v, want %v", got, want)
 	}
 }
+
+// The relying parties the host may serve are GATEWAY_PASSKEY_RP_ID and the
+// table's entries together: a project's own relying party is held away from
+// whichever the operator uses now or switches to.
+func TestPasskeyHostRPIDs(t *testing.T) {
+	t.Parallel()
+	var none *Config
+	assert.Empty(t, none.PasskeyHostRPIDs())
+	assert.Empty(t, (&Config{}).PasskeyHostRPIDs())
+	assert.Equal(t, []string{"acme.example"}, (&Config{PasskeyRPID: "acme.example"}).PasskeyHostRPIDs())
+
+	table := &Config{
+		PasskeyRPID: "acme.example",
+		PasskeyRelyingPartiesJSON: `[` +
+			`{"host":"id.globex.example","rp_id":"globex.example","origins":["https://id.globex.example"]},` +
+			`{"host":"id.acme.example","rp_id":"acme.example","origins":["https://id.acme.example"]},` +
+			`{"host":"app.acme.example","rp_id":"acme.example","origins":["https://app.acme.example"]}]`,
+	}
+	require.NoError(t, table.ValidatePasskeyRelyingParties())
+	assert.Equal(t, []string{"acme.example", "globex.example"}, table.PasskeyHostRPIDs(), "both sources, sorted, once each")
+}
+
+// GATEWAY_PASSKEY_RP_ID is held to the one canonical spelling at boot, as an
+// entry of GATEWAY_PASSKEY_RELYING_PARTIES already is, so the guard that keeps a
+// project's rp_id away from the host's cannot be walked around by case.
+func TestValidate_RefusesAPasskeyRPIDThatIsNotALowerCaseDNSName(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		rpID string
+		ok   bool
+	}{
+		"lower case":        {"acme.example", true},
+		"the development":   {DefaultPasskeyRPID, true},
+		"unset":             {"", true},
+		"mixed case":        {"Acme.Example", false},
+		"upper case":        {"ACME.EXAMPLE", false},
+		"with a scheme":     {"https://acme.example", false},
+		"with a port":       {"acme.example:443", false},
+		"with a path":       {"acme.example/app", false},
+		"a trailing dot":    {"acme.example.", false},
+		"an empty label":    {"acme..example", false},
+		"with a wildcard":   {"*.acme.example", false},
+		"with whitespace":   {"acme.example ", false},
+		"a leading hyphen":  {"-acme.example", false},
+		"an underscore":     {"acme_example.test", false},
+		"a non-ASCII label": {"ac\u00e9me.example", false},
+	} {
+		err := (&Config{PasskeyRPID: tc.rpID}).ValidatePasskeyRPID()
+		if tc.ok {
+			require.NoError(t, err, name)
+			continue
+		}
+		require.ErrorContains(t, err, "GATEWAY_PASSKEY_RP_ID", name)
+		require.ErrorContains(t, (&Config{PasskeyRPID: tc.rpID}).Validate(), "GATEWAY_PASSKEY_RP_ID", name+" through Validate")
+	}
+}
+
+func TestValidatePasskeyRelyingParties_RefusesAMixedCaseRPID(t *testing.T) {
+	t.Parallel()
+	for name, entry := range map[string]string{
+		"rp_id":  `{"host":"auth.acme.example","rp_id":"Acme.Example","origins":["https://auth.acme.example"]}`,
+		"host":   `{"host":"Auth.Acme.Example","rp_id":"acme.example","origins":["https://auth.acme.example"]}`,
+		"origin": `{"host":"auth.acme.example","rp_id":"acme.example","origins":["https://Auth.Acme.Example"]}`,
+	} {
+		c := &Config{PasskeyRelyingPartiesJSON: "[" + entry + "]"}
+		require.Error(t, c.ValidatePasskeyRelyingParties(), name)
+	}
+}
+
+// A Config that skipped boot still compares case-insensitively.
+func TestPasskeyHostRPIDs_AreLowerCased(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{"acme.example"}, (&Config{PasskeyRPID: "Acme.Example"}).PasskeyHostRPIDs())
+}

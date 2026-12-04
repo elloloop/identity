@@ -43,7 +43,11 @@ func accessScope(t *testing.T, configJSON string) context.Context {
 	t.Helper()
 	cfg, err := ParseProjectConfig(configJSON)
 	require.NoError(t, err)
-	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-a", Access: cfg.Access}))
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-a", Access: cfg.Access,
+		Passkey: ProjectPasskeyConfig{Source: IntegrationSourceHostDefault},
+	}))
 }
 
 // unconfiguredScope is a resolved project with NO access block — mode "". Under

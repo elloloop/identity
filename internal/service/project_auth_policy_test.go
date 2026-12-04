@@ -767,11 +767,12 @@ func TestAdoptHostDefaults_RecordsThePolicySectionsTheHostConfiguresOnly(t *test
 	assert.Contains(t, next, `"refresh_token_seconds":86400`)
 }
 
-// Upgrade steps run once per name, so the policy adoption has a name of its own:
-// a database that already ran the integrations' adoption still adopts the
-// policy sections, and each step is recorded separately.
+// Upgrade steps run once per name, so each policy section's adoption has a name
+// of its own: a database that already ran the integrations' adoption still
+// adopts the policy sections, and each step is recorded separately.
 func TestHostDefaultAdoption_PolicyStepRunsOnADatabaseThatRanTheIntegrationsStep(t *testing.T) {
-	require.NotEqual(t, adoptionStepName, adoptionStepPolicy)
+	loginStep := policyAdoptionStep("login")
+	require.NotEqual(t, adoptionStepName, loginStep)
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 	f.projects.configs[f.projectID] = `{}`
@@ -783,8 +784,8 @@ func TestHostDefaultAdoption_PolicyStepRunsOnADatabaseThatRanTheIntegrationsStep
 	require.NoError(t, err)
 	assert.Equal(t, 1, adopted.Adopted)
 	assert.Contains(t, f.projects.configs[f.projectID], `"login":{"source":"host_default"}`)
-	assert.Contains(t, steps.done, adoptionStepPolicy)
-	assert.Contains(t, steps.done, adoptionStepPolicy+adoptionCutoffSuffix, "each step keeps its own start time")
+	assert.Contains(t, steps.done, loginStep)
+	assert.Contains(t, steps.done, loginStep+adoptionCutoffSuffix, "each step keeps its own start time")
 
 	again, err := adoption.Run(ctx)
 	require.NoError(t, err)

@@ -928,7 +928,7 @@ func tenantNameOf(t *Tenant) string {
 // policyContext carries the stored policy of the request's project (see
 // projectPolicyContext), which the lifetimes it sends links with are read from.
 func (s *MembershipService) policyContext(ctx context.Context, projectID string) (context.Context, error) {
-	return projectPolicyContext(ctx, s.projects, projectID, s.logger)
+	return projectPolicyContext(ctx, s.config(), s.projects, projectID, s.logger)
 }
 
 // invitationTTL is how long an invitation the request's project sends stays

@@ -10,12 +10,21 @@ import (
 )
 
 func TestProjectGuardianPolicy_StrictBeforeChildAndConsentWrites(t *testing.T) {
-	for _, strict := range []bool{false, true} {
-		t.Run(map[bool]string{false: "deployment policy", true: "project requires proof"}[strict], func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		guard  ProjectGuardianConfig
+		strict bool
+	}{
+		{"host rule taken", ProjectGuardianConfig{Source: IntegrationSourceHostDefault}, false},
+		{"host rule not taken", ProjectGuardianConfig{}, true},
+		{"project requires proof", ProjectGuardianConfig{Source: IntegrationSourceHostDefault, RequireStepUp: true}, true},
+	} {
+		strict := tc.strict
+		t.Run(tc.name, func(t *testing.T) {
 			f := newManagedChildFixture(t, true)
 			f.svc.cfg.GuardianStepUpAllowNoPassword = true
 			f.adult.PasswordHash = ""
-			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: ProjectGuardianConfig{RequireStepUp: strict}}))
+			ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, Guardian: tc.guard}))
 			req := f.req()
 			req.StepUpPassword = ""
 			result, err := f.svc.CreateManagedChildAccount(ctx, f.adult.ID, SessionSignIn{}, req, "", "")
@@ -63,12 +72,19 @@ func TestProjectGuardianPolicy_PasswordProofAndIsolation(t *testing.T) {
 		}
 	}
 	f.adult.PasswordHash = ""
-	ordinary := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-ordinary"}))
+	ordinary := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
+		ProjectID:     "project-ordinary", Guardian: ProjectGuardianConfig{Source: IntegrationSourceHostDefault},
+	})
+	notTaken := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "project-not-taken"})
 	if admitted, _ := f.svc.stepUp(strict, f.adult, "", nil, "guardian.create_child", ""); admitted {
 		t.Fatal("strict project admitted no proof")
 	}
 	if admitted, proved := f.svc.stepUp(ordinary, f.adult, "", nil, "guardian.create_child", ""); !admitted || proved {
 		t.Fatal("strict policy leaked into another project")
+	}
+	if admitted, _ := f.svc.stepUp(notTaken, f.adult, "", nil, "guardian.create_child", ""); admitted {
+		t.Fatal("the host's no-password rule reached a project that did not take it")
 	}
 }
 

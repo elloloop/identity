@@ -50,7 +50,7 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 		return err
 	}
 
-	ctx, err = projectPolicyContext(ctx, s.activeProjects, s.projectID(ctx), s.logger)
+	ctx, err = projectPolicyContext(ctx, s.serverConfig, s.activeProjects, s.projectID(ctx), s.logger)
 	if err != nil {
 		return err
 	}

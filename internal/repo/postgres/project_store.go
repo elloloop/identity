@@ -84,7 +84,7 @@ type ProjectStore struct {
 	pool *tracedPool
 	// requireVerifiedAuthDomain restricts the primary auth-domain (the host
 	// that drives branded link URLs) to DNS-verified hostnames. See
-	// primaryAuthHostname.
+	// authHostnames.
 	requireVerifiedAuthDomain bool
 	logger                    *zap.Logger
 }
@@ -94,7 +94,7 @@ type ProjectStore struct {
 // independently — closing the owning *pgRepository releases the pool for
 // every derived store. requireVerifiedAuthDomain, when true, restricts the
 // resolved primary auth-domain to DNS-verified hostnames (see
-// primaryAuthHostname). logger may be nil (no logging).
+// authHostnames). logger may be nil (no logging).
 func NewProjectStore(r *pgRepository, requireVerifiedAuthDomain bool, logger *zap.Logger) *ProjectStore {
 	if logger == nil {
 		logger = zap.NewNop()
