@@ -4580,11 +4580,16 @@ message OAuthClient {
   string client_id = 1;
   OAuthClientKind kind = 2;
   OAuthClientRegistration registration = 3;
-  // Advances on every update, even disable/re-enable. Delegations must keep
-  // their approved bounds separately, and never expand them from this record.
+  // Advances on every update, even disable/re-enable. An update names it as
+  // expected_revision.
   int64 revision = 4;
   int64 created_at_ms = 5;
   int64 updated_at_ms = 6;
+  // The revision delegated grants are bound to. It advances, revoking every
+  // grant of the client, on every update except one that only adds scopes to
+  // the resources already registered. A grant keeps the scopes it was approved
+  // for: a scope added later reaches it only through a new consent.
+  int64 consent_revision = 7;
 }
 
 message CreateOAuthClientRequest {

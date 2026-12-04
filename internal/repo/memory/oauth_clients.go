@@ -36,18 +36,18 @@ func (r *Repo) UpdateOAuthClient(_ context.Context, id string, expected int64, r
 	if client == nil || client.Revision != expected {
 		return nil, nil
 	}
-	next := *client
-	next.Registration = *registration
-	next.Revision++
-	next.UpdatedAt = atMs
+	next := client.Updated(registration, atMs)
 	r.oauthClients[id] = next.Clone()
+	if next.ConsentRevision == client.ConsentRevision {
+		return next, nil
+	}
 	for _, grant := range r.nonHumanIdentityAuthorizations {
 		if grant.ClientID == id && grant.RevokedAtMs == 0 {
 			grant.RevokedAtMs = atMs
 			grant.Revision++
 		}
 	}
-	return next.Clone(), nil
+	return next, nil
 }
 
 func (r *Repo) ListOAuthClients(_ context.Context, afterID string, limit int) ([]*service.OAuthClient, error) {

@@ -28,7 +28,7 @@ func TestOAuthClientRowLevelSecurity(t *testing.T) {
 	repo, err := New(ctx, Config{DSN: appDSN, MaxConns: 2, ConnTimeout: 5 * time.Second, ProjectID: "oauth-rls-a"})
 	require.NoError(t, err)
 	defer repo.Close()
-	client := &service.OAuthClient{ID: "native-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 100, UpdatedAt: 100, Registration: service.OAuthClientRegistration{Name: "Acme desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: "urn:example:records", Scopes: []string{"read"}}}, GrantTypes: []string{"authorization_code"}}}
+	client := &service.OAuthClient{ID: "native-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 100, UpdatedAt: 100, Registration: service.OAuthClientRegistration{Name: "Acme desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: "urn:example:records", Scopes: []string{"read"}}}, GrantTypes: []string{"authorization_code"}}}
 	require.NoError(t, repo.CreateOAuthClient(ctx, client))
 	raw, err := pgx.Connect(ctx, appDSN)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestOAuthClientRowLevelSecurity(t *testing.T) {
 			tag, err := raw.Exec(ctx, `UPDATE oauth_clients SET revision=revision+1`)
 			require.NoError(t, err)
 			require.Zero(t, tag.RowsAffected())
-			_, err = raw.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,created_at_ms,updated_at_ms) VALUES('oauth-rls-a','injected','native_public','{}',1,100,100)`)
+			_, err = raw.Exec(ctx, `INSERT INTO oauth_clients(project_id,id,kind,registration_json,revision,consent_revision,created_at_ms,updated_at_ms) VALUES('oauth-rls-a','injected','native_public','{}',1,1,100,100)`)
 			require.Error(t, err, "RLS must reject writes into another project")
 		}
 	}

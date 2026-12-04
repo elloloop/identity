@@ -207,6 +207,95 @@ func RunNonHumanIdentityDelegationConformance(t *testing.T, driver Driver) {
 			require.NotNil(t, got)
 		})
 
+		t.Run("AddingScopesKeepsGrants", func(t *testing.T) {
+			base := driver.NewRepo(t)
+			repo, r, m := seedNonHumanIdentityDelegation(t, base)
+			ctx := context.Background()
+			_, err := repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, m)
+			require.NoError(t, err)
+			client, err := base.GetOAuthClient(ctx, r.ClientID)
+			require.NoError(t, err)
+			wider := client.Registration
+			wider.Resources = []service.OAuthResourceBounds{{Resource: wider.Resources[0].Resource, Scopes: []string{"read", "write"}}}
+			updated, err := base.UpdateOAuthClient(ctx, r.ClientID, 1, &wider, m.AtMs+1)
+			require.NoError(t, err)
+			require.EqualValues(t, 2, updated.Revision)
+			require.EqualValues(t, 1, updated.ConsentRevision, "adding a scope keeps the consent revision")
+			stored, err := base.GetOAuthClient(ctx, r.ClientID)
+			require.NoError(t, err)
+			require.Equal(t, updated, stored)
+
+			grant, err := repo.GetNonHumanIdentityAuthorization(ctx, r.ID)
+			require.NoError(t, err)
+			require.Zero(t, grant.RevokedAtMs, "adding a scope does not revoke the grant")
+			require.Equal(t, []string{"read"}, grant.Scopes, "the grant keeps the scopes it was approved for")
+			authority, err := repo.NonHumanIdentityDelegationAuthority(ctx, m.OwnerID, m.NonHumanIdentityID, m.HumanSID, r.ClientID)
+			require.NoError(t, err)
+			require.True(t, authority.Valid(grant))
+			redeem := service.NonHumanIdentityDelegationMutation{Operation: service.NonHumanIdentityDelegationRedeem, AtMs: m.AtMs + 2, AuthorityFingerprint: authority.Fingerprint(), CodeHash: m.CodeHash, SessionID: "delegated-sid", NextRefreshHash: nonHumanIdentityDelegationHash("refresh"), RefreshExpiresAtMs: m.GrantExpiresAtMs}
+			redeemed, err := repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, redeem)
+			require.NoError(t, err)
+			require.Equal(t, []string{"read"}, redeemed.Scopes)
+
+			again := updated.Registration
+			again.Resources = []service.OAuthResourceBounds{{Resource: wider.Resources[0].Resource, Scopes: []string{"read", "write", "export"}}}
+			updated, err = base.UpdateOAuthClient(ctx, r.ClientID, 2, &again, m.AtMs+3)
+			require.NoError(t, err)
+			require.EqualValues(t, 3, updated.Revision)
+			require.EqualValues(t, 1, updated.ConsentRevision)
+			grant, err = repo.GetNonHumanIdentityAuthorization(ctx, r.ID)
+			require.NoError(t, err)
+			require.Zero(t, grant.RevokedAtMs)
+
+			narrower := updated.Registration
+			narrower.Resources = []service.OAuthResourceBounds{{Resource: wider.Resources[0].Resource, Scopes: []string{"read", "write"}}}
+			updated, err = base.UpdateOAuthClient(ctx, r.ClientID, 3, &narrower, m.AtMs+4)
+			require.NoError(t, err)
+			require.EqualValues(t, 4, updated.Revision)
+			require.EqualValues(t, 2, updated.ConsentRevision, "removing a scope advances the consent revision")
+			grant, err = repo.GetNonHumanIdentityAuthorization(ctx, r.ID)
+			require.NoError(t, err)
+			require.NotZero(t, grant.RevokedAtMs, "removing a scope revokes, even one the grant never had")
+		})
+		// An update that is not purely additive revokes, even when it also
+		// adds a scope; so does any change outside the scopes.
+		for name, mutate := range map[string]func(*service.OAuthClientRegistration){
+			"add-and-remove-scope": func(r *service.OAuthClientRegistration) {
+				r.Resources = []service.OAuthResourceBounds{{Resource: r.Resources[0].Resource, Scopes: []string{"write"}}}
+			},
+			"add-scope-and-redirect": func(r *service.OAuthClientRegistration) {
+				r.Resources = []service.OAuthResourceBounds{{Resource: r.Resources[0].Resource, Scopes: []string{"read", "write"}}}
+				r.RedirectURIs = []string{r.RedirectURIs[0], "https://app.example.test/callback"}
+			},
+			"add-scope-and-resource": func(r *service.OAuthClientRegistration) {
+				r.Resources = []service.OAuthResourceBounds{{Resource: r.Resources[0].Resource, Scopes: []string{"read", "write"}}, {Resource: "urn:example:files", Scopes: []string{"read"}}}
+			},
+			"change-redirect": func(r *service.OAuthClientRegistration) { r.RedirectURIs = []string{"http://127.0.0.1/other"} },
+			"change-product": func(r *service.OAuthClientRegistration) {
+				r.Resources = []service.OAuthResourceBounds{{Resource: r.Resources[0].Resource, Product: "records", Scopes: []string{"read"}}}
+			},
+			"drop-refresh": func(r *service.OAuthClientRegistration) { r.GrantTypes = []string{service.OAuthGrantAuthorizationCode} },
+			"rename":       func(r *service.OAuthClientRegistration) { r.Name = "Acme desktop 2" },
+		} {
+			t.Run("client-"+name, func(t *testing.T) {
+				base := driver.NewRepo(t)
+				repo, r, m := seedNonHumanIdentityDelegation(t, base)
+				ctx := context.Background()
+				_, err := repo.MutateNonHumanIdentityAuthorization(ctx, r.ID, m)
+				require.NoError(t, err)
+				client, err := base.GetOAuthClient(ctx, r.ClientID)
+				require.NoError(t, err)
+				changed := client.Clone().Registration
+				mutate(&changed)
+				updated, err := base.UpdateOAuthClient(ctx, r.ClientID, 1, &changed, m.AtMs+1)
+				require.NoError(t, err)
+				require.EqualValues(t, 2, updated.ConsentRevision)
+				got, err := repo.GetNonHumanIdentityAuthorization(ctx, r.ID)
+				require.NoError(t, err)
+				require.NotZero(t, got.RevokedAtMs)
+			})
+		}
+
 		for _, operation := range []string{"owner-status", "non-human-identity-status", "owner-email", "owner-dob", "owner-epoch-dob", "owner-idv", "owner-market", "owner-delete", "sid-revoke", "sid-global", "client-revision", "owner-password", "owner-password-required", "refresh-delete", "refresh-global", "guardian-delete"} {
 			t.Run(operation, func(t *testing.T) {
 				base := driver.NewRepo(t)

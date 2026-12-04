@@ -1,5 +1,55 @@
 # Upgrade guide
 
+## Next — v6.2.1: adding a scope to an OAuth client no longer revokes its delegated grants (migration `0092_add_oauth_client_consent_revision`, schema 92; SQLite `0046`; additive; additive field `consent_revision` on `OAuthClient`; **behaviour change for `UpdateOAuthClient`**; `service.OAuthClient` gains `ConsentRevision` and drivers of `service.Repository` must store it (Go API))
+
+Every `UpdateOAuthClient` used to revoke every delegated grant of the
+client, so an administrator adding an optional scope to a registered
+resource signed out every non-human identity using the client. An OAuth
+client now has two revisions:
+
+- `revision` advances on every update, as before, and is still the
+  `expected_revision` an update names.
+- `consent_revision` is the one delegated grants are bound to. It advances,
+  and revokes every grant of the client, on every update **except** one that
+  only adds scopes to `resources[].scopes` of resources already registered,
+  in the same order, and changes nothing else.
+
+Removing or renaming a scope, an update that adds one scope and removes
+another, and any change to the name, redirects, resources, products, grant
+types or `disabled` still advance `consent_revision` and revoke, as does an
+update the server cannot show to be purely additive. An update that changes
+nothing keeps it.
+
+A grant keeps exactly the scopes it was approved for. Its tokens, issued or
+refreshed after a scope is added, never carry the new scope, and a refresh
+that asks for it is refused with `invalid_grant`. The new scope reaches an
+identity only when the client starts a new authorization request for it and
+the owner approves it on the consent page, as for any other request. A
+request still pending when the scope is added is shown for consent as it was
+asked.
+
+### Upgrading
+
+The migration sets every client's `consent_revision` to its `revision`, the
+revision its grants were approved under, so the upgrade revokes no grant.
+It moves the `non_human_identity_delegation_client_update` trigger from
+`revision` to `consent_revision`, and holds an `ACCESS EXCLUSIVE` lock on
+`oauth_clients`, one row per registered client, for the migration's short
+transaction (PostgreSQL `lock_timeout` 10s; on a timeout, `identity migrate
+force 91` and migrate again).
+
+A custom `service.Repository` stores `ConsentRevision` beside `Revision`,
+creates a client with both at 1, and applies an update as
+`(*service.OAuthClient).Updated` computes it, revoking the client's grants
+when `ConsentRevision` changes; the conformance suite checks it.
+
+### Rolling back
+
+The down migration drops `consent_revision` and moves the trigger back to
+`revision`. A grant approved while the client's two revisions differed is
+bound to a revision the earlier release no longer finds, so that release
+refuses it: the identity's owner approves it again.
+
 ## Next — v6.2.0: return-URL allowlist per project (migration `0091_exempt_return_urls_from_delegation_revocation`, schema 91; SQLite `0045`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
 
 The app URLs a sign-in may send a browser back to are now each project's

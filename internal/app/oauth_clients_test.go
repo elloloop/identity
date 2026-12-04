@@ -43,6 +43,7 @@ func TestOAuthClientRegistryServedChain(t *testing.T) {
 	created, err := client.CreateOAuthClient(ctx, req)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, created.Msg.Client.Revision)
+	require.EqualValues(t, 1, created.Msg.Client.ConsentRevision)
 	require.Equal(t, identitypb.OAuthClientKind_O_AUTH_CLIENT_KIND_NATIVE_PUBLIC, created.Msg.Client.Kind)
 	id := created.Msg.Client.ClientId
 	get := connect.NewRequest(&identitypb.GetOAuthClientRequest{ClientId: id})
@@ -56,6 +57,7 @@ func TestOAuthClientRegistryServedChain(t *testing.T) {
 	updated, err := client.UpdateOAuthClient(ctx, update)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, updated.Msg.Client.Revision)
+	require.EqualValues(t, 2, updated.Msg.Client.ConsentRevision, "disabling revokes the client's grants")
 	require.True(t, updated.Msg.Client.Registration.Disabled)
 	_, err = client.UpdateOAuthClient(ctx, update)
 	require.Equal(t, connect.CodeAborted, connect.CodeOf(err))

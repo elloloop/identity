@@ -3319,12 +3319,9 @@ func (r *MemRepo) UpdateOAuthClient(_ context.Context, id string, expected int64
 	if client == nil || client.Revision != expected {
 		return nil, nil
 	}
-	next := *client
-	next.Registration = *registration
-	next.Revision++
-	next.UpdatedAt = atMs
+	next := client.Updated(registration, atMs)
 	r.oauthClients[id] = next.Clone()
-	return next.Clone(), nil
+	return next, nil
 }
 
 func (r *MemRepo) ListOAuthClients(_ context.Context, afterID string, limit int) ([]*service.OAuthClient, error) {

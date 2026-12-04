@@ -76,7 +76,7 @@ func newGovernanceFixture(ctx context.Context, t *testing.T, dsn, roleDSN string
 	t.Cleanup(func() { _ = raw.Close(context.WithoutCancel(ctx)) })
 
 	client := &service.OAuthClient{
-		ID: "governance-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1,
+		ID: "governance-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 1, UpdatedAt: 1,
 		Registration: service.OAuthClientRegistration{
 			Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"},
 			Resources:  []service.OAuthResourceBounds{{Resource: "urn:example:files", Product: "files", Scopes: []string{"read"}}},

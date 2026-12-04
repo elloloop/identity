@@ -48,7 +48,7 @@ new consent flow requires an explicit normal reauthentication when SID is absent
 Resources authenticate using a dedicated project/resource credential and call
 introspection on every request, including after local signature validation.
 Introspection fails closed on unavailable authority, and checks current agent
-ownership/status, permanent human status, durable human SID, client revision,
+ownership/status, permanent human status, durable human SID, client consent revision,
 project and registered product access/age policy. Credentials are configured as
 SHA-256 digests; the resource retains the original high-entropy secret. A public
 native client ID is never an introspection credential, and no directory key is
@@ -59,7 +59,7 @@ and transactions make consent, code consumption and refresh rotation atomic;
 read-only PostgreSQL admission uses shared locks. Replay of a consumed refresh
 credential commits terminal grant revocation even while returning invalid_grant.
 Credential/identity changes, human signout, guardian loss, agent transfer or
-reactivation, client revision and project changes cannot revive an old grant.
+reactivation, client consent revision and project changes cannot revive an old grant.
 On the PostgreSQL governance plane, sensitive tenant/domain/login-policy changes
 conservatively require fresh consent across that project, including policy
 restoration. Absent policy remains distinct from a failed policy lookup; the
@@ -83,7 +83,9 @@ register exact native bounds and finish the real example journey before enabling
 this feature. A resource must distinguish an inactive
 token from an unavailable introspection server; neither permits a request.
 Resources can still impose narrower application permissions than consent.
-Any client revision, including a name edit, requires fresh consent. There is
+Any client update except one that only adds scopes, including a name edit,
+requires fresh consent (ADR-0015); an added scope reaches a grant only through
+fresh consent. There is
 no transparent restoration after ownership or authority loss.
 
 PostgreSQL migration 0041 and SQLite migration 0024 add grants and hashed refresh

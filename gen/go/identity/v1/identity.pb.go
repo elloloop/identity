@@ -28262,13 +28262,18 @@ type OAuthClient struct {
 	ClientId     string                   `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	Kind         OAuthClientKind          `protobuf:"varint,2,opt,name=kind,proto3,enum=identity.v1.OAuthClientKind" json:"kind,omitempty"`
 	Registration *OAuthClientRegistration `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`
-	// Advances on every update, even disable/re-enable. Delegations must keep
-	// their approved bounds separately, and never expand them from this record.
-	Revision      int64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
-	CreatedAtMs   int64 `protobuf:"varint,5,opt,name=created_at_ms,json=createdAtMs,proto3" json:"created_at_ms,omitempty"`
-	UpdatedAtMs   int64 `protobuf:"varint,6,opt,name=updated_at_ms,json=updatedAtMs,proto3" json:"updated_at_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Advances on every update, even disable/re-enable. An update names it as
+	// expected_revision.
+	Revision    int64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	CreatedAtMs int64 `protobuf:"varint,5,opt,name=created_at_ms,json=createdAtMs,proto3" json:"created_at_ms,omitempty"`
+	UpdatedAtMs int64 `protobuf:"varint,6,opt,name=updated_at_ms,json=updatedAtMs,proto3" json:"updated_at_ms,omitempty"`
+	// The revision delegated grants are bound to. It advances, revoking every
+	// grant of the client, on every update except one that only adds scopes to
+	// the resources already registered. A grant keeps the scopes it was approved
+	// for: a scope added later reaches it only through a new consent.
+	ConsentRevision int64 `protobuf:"varint,7,opt,name=consent_revision,json=consentRevision,proto3" json:"consent_revision,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *OAuthClient) Reset() {
@@ -28339,6 +28344,13 @@ func (x *OAuthClient) GetCreatedAtMs() int64 {
 func (x *OAuthClient) GetUpdatedAtMs() int64 {
 	if x != nil {
 		return x.UpdatedAtMs
+	}
+	return 0
+}
+
+func (x *OAuthClient) GetConsentRevision() int64 {
+	if x != nil {
+		return x.ConsentRevision
 	}
 	return 0
 }
@@ -36714,14 +36726,15 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\tresources\x18\x03 \x03(\v2 .identity.v1.OAuthResourceBoundsR\tresources\x12\x1f\n" +
 	"\vgrant_types\x18\x04 \x03(\tR\n" +
 	"grantTypes\x12\x1a\n" +
-	"\bdisabled\x18\x05 \x01(\bR\bdisabled\"\x8a\x02\n" +
+	"\bdisabled\x18\x05 \x01(\bR\bdisabled\"\xb5\x02\n" +
 	"\vOAuthClient\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x120\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1c.identity.v1.OAuthClientKindR\x04kind\x12H\n" +
 	"\fregistration\x18\x03 \x01(\v2$.identity.v1.OAuthClientRegistrationR\fregistration\x12\x1a\n" +
 	"\brevision\x18\x04 \x01(\x03R\brevision\x12\"\n" +
 	"\rcreated_at_ms\x18\x05 \x01(\x03R\vcreatedAtMs\x12\"\n" +
-	"\rupdated_at_ms\x18\x06 \x01(\x03R\vupdatedAtMs\"d\n" +
+	"\rupdated_at_ms\x18\x06 \x01(\x03R\vupdatedAtMs\x12)\n" +
+	"\x10consent_revision\x18\a \x01(\x03R\x0fconsentRevision\"d\n" +
 	"\x18CreateOAuthClientRequest\x12H\n" +
 	"\fregistration\x18\x01 \x01(\v2$.identity.v1.OAuthClientRegistrationR\fregistration\"M\n" +
 	"\x19CreateOAuthClientResponse\x120\n" +

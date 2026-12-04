@@ -16293,8 +16293,8 @@ components:
           title: revision
           format: int64
           description: |-
-            Advances on every update, even disable/re-enable. Delegations must keep
-             their approved bounds separately, and never expand them from this record.
+            Advances on every update, even disable/re-enable. An update names it as
+             expected_revision.
         createdAtMs:
           type:
             - integer
@@ -16307,6 +16307,17 @@ components:
             - string
           title: updated_at_ms
           format: int64
+        consentRevision:
+          type:
+            - integer
+            - string
+          title: consent_revision
+          format: int64
+          description: |-
+            The revision delegated grants are bound to. It advances, revoking every
+             grant of the client, on every update except one that only adds scopes to
+             the resources already registered. A grant keeps the scopes it was approved
+             for: a scope added later reaches it only through a new consent.
       title: OAuthClient
       additionalProperties: false
     identity.v1.OAuthClientKind:

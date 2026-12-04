@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,16 +50,21 @@ type OAuthClientRegistration struct {
 	Disabled     bool                  `json:"disabled"`
 }
 
-// OAuthClient is a project-scoped registration. Every update advances Revision,
-// including disable/re-enable. A future grant must retain its approved bounds
-// and client revision; rereading this mutable registration never widens consent.
+// OAuthClient is a project-scoped registration with two revisions. Revision
+// advances on every update, disable and re-enable included, and is the
+// revision an update must name. ConsentRevision is the one a delegated grant
+// is bound to: it advances on every update except one that only adds scopes
+// to the registered resources (OnlyAddsScopes), so that adding a scope does
+// not revoke the grants approved before it. A grant keeps the scopes it was
+// approved for; rereading this mutable registration never widens consent.
 type OAuthClient struct {
-	ID           string
-	Kind         string
-	Registration OAuthClientRegistration
-	Revision     int64
-	CreatedAt    int64
-	UpdatedAt    int64
+	ID              string
+	Kind            string
+	Registration    OAuthClientRegistration
+	Revision        int64
+	ConsentRevision int64
+	CreatedAt       int64
+	UpdatedAt       int64
 }
 
 func (c *OAuthClient) Clone() *OAuthClient {
@@ -73,6 +79,42 @@ func (c *OAuthClient) Clone() *OAuthClient {
 		out.Registration.Resources[i].Scopes = slices.Clone(c.Registration.Resources[i].Scopes)
 	}
 	return &out
+}
+
+// Updated is c after an update to registration at atMs: Revision advances,
+// and ConsentRevision with it unless the update only adds scopes.
+func (c *OAuthClient) Updated(registration *OAuthClientRegistration, atMs int64) *OAuthClient {
+	next := *c
+	next.Registration = *registration
+	next.Revision++
+	if !OnlyAddsScopes(&c.Registration, registration) {
+		next.ConsentRevision++
+	}
+	next.UpdatedAt = atMs
+	return next.Clone()
+}
+
+// OnlyAddsScopes reports whether after differs from before only by scopes
+// added to resources before already registers, in the same order. A grant
+// approved under before then asks for nothing after refuses, and gains
+// nothing either: it keeps the scopes it was approved for. Any other
+// difference, a field added to the registration later included, reports
+// false, so an update this cannot show to be purely additive revokes.
+func OnlyAddsScopes(before, after *OAuthClientRegistration) bool {
+	if before == nil || after == nil || len(before.Resources) != len(after.Resources) {
+		return false
+	}
+	narrowed := *after
+	narrowed.Resources = slices.Clone(after.Resources)
+	for i, resource := range narrowed.Resources {
+		for _, scope := range before.Resources[i].Scopes {
+			if !slices.Contains(resource.Scopes, scope) {
+				return false
+			}
+		}
+		narrowed.Resources[i].Scopes = before.Resources[i].Scopes
+	}
+	return reflect.DeepEqual(*before, narrowed)
 }
 
 func invalidOAuthClient(reason string) error {
@@ -283,7 +325,7 @@ func (s *AuthService) CreateOAuthClient(ctx context.Context, caller string, sign
 		return nil, err
 	}
 	now := s.nowMs()
-	client := (&OAuthClient{ID: rand.Text(), Kind: OAuthClientNativePublic, Registration: *registration, Revision: 1, CreatedAt: now, UpdatedAt: now}).Clone()
+	client := (&OAuthClient{ID: rand.Text(), Kind: OAuthClientNativePublic, Registration: *registration, Revision: 1, ConsentRevision: 1, CreatedAt: now, UpdatedAt: now}).Clone()
 	if err := s.repo(ctx).CreateOAuthClient(ctx, client); err != nil {
 		return nil, err
 	}
@@ -349,7 +391,7 @@ func validOAuthClientID(id string) bool {
 }
 
 func ValidateNewOAuthClient(client *OAuthClient) error {
-	if client == nil || !validOAuthClientID(client.ID) || client.Kind != OAuthClientNativePublic || client.Revision != 1 || client.CreatedAt <= 0 || client.CreatedAt != client.UpdatedAt {
+	if client == nil || !validOAuthClientID(client.ID) || client.Kind != OAuthClientNativePublic || client.Revision != 1 || client.ConsentRevision != 1 || client.CreatedAt <= 0 || client.CreatedAt != client.UpdatedAt {
 		return invalidOAuthClient("invalid initial client record")
 	}
 	return client.Registration.Validate()

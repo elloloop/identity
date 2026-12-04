@@ -166,7 +166,7 @@ func (s *NonHumanIdentityDelegationService) Start(ctx context.Context, input Non
 		return nil, ErrPermissionDenied
 	}
 	now := s.auth.nowMs()
-	request := &NonHumanIdentityAuthorization{ID: rand.Text(), ClientID: client.ID, ClientRevision: client.Revision, RedirectURI: input.RedirectURI, State: input.State, Resource: input.Resource, Product: product, Scopes: slices.Clone(input.Scopes), Challenge: input.Challenge, CreatedAtMs: now, ExpiresAtMs: now + config.NonHumanIdentityDelegationRequestLifetime.Milliseconds(), Decision: NonHumanIdentityAuthorizationPending, Revision: 1}
+	request := &NonHumanIdentityAuthorization{ID: rand.Text(), ClientID: client.ID, ClientRevision: client.ConsentRevision, RedirectURI: input.RedirectURI, State: input.State, Resource: input.Resource, Product: product, Scopes: slices.Clone(input.Scopes), Challenge: input.Challenge, CreatedAtMs: now, ExpiresAtMs: now + config.NonHumanIdentityDelegationRequestLifetime.Milliseconds(), Decision: NonHumanIdentityAuthorizationPending, Revision: 1}
 	if err = s.repo(ctx).CreateNonHumanIdentityAuthorization(ctx, request); err != nil {
 		return nil, err
 	}
@@ -320,7 +320,7 @@ func (s *NonHumanIdentityDelegationService) GetConsent(ctx context.Context, huma
 	if err != nil {
 		return nil, err
 	}
-	if client == nil || client.Revision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, OAuthGrantAuthorizationCode) != nil {
+	if client == nil || client.ConsentRevision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, OAuthGrantAuthorizationCode) != nil {
 		return nil, ErrNonHumanIdentityDelegationGrant
 	}
 	choices, err := s.auth.repo(ctx).ListUsers(ctx, UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: owner.ID, Offset: nonHumanIdentityOffset, Limit: nonHumanIdentityDelegationChoicePage})
