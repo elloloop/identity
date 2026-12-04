@@ -75,6 +75,11 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// IDVProvider: the host has an identity-verification provider
+	// (GATEWAY_IDV_PROVIDER, or one an embedder supplied), which every
+	// project could verify its people with before providers became each
+	// project's own.
+	IDVProvider bool
 	// Branding: the host has branding for its projects' emails, or an
 	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
 	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every

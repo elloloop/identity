@@ -1,5 +1,61 @@
 # Upgrade guide
 
+## Next — v6.2.0: each project's identity-verification provider (no migration; `GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; `idv.source`, `idv.provider` and `idv.azure.endpoint` in `config_json`, and the write-only secret `idv.azure.key`; **behaviour change for a project created after the upgrade, and for a project calling identity verification with a provider other than the host's**)
+
+Who verifies a project's people is now the project's own setting, through
+the `source` mechanism of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md), beside the
+requirement of the entry below. `GATEWAY_IDV_PROVIDER` and its settings
+(`GATEWAY_IDV_AZURE_*`) become the host's provider: a host default, which the
+host pays for.
+
+### What changes
+
+- `idv.source` is `project` (the project's own provider), `host_default`
+  (the server's `GATEWAY_IDV_PROVIDER`) or `none` (no identity
+  verification). Empty is `none`, except in the host's own projects (the
+  default, developer and staff projects), which take `host_default`, as on a
+  deployment with no control plane.
+- `project` needs `idv.provider` (`azure`), `idv.azure.endpoint` and the key
+  `idv.azure.key`, set with `AdminSetProjectSecret` or, by owners who may
+  edit `idv`, `SetProjectSecret`; a config without them is refused. The
+  endpoint must be the https origin of an Azure AI services resource
+  (`https://NAME.cognitiveservices.azure.com`, no path, port or query), and
+  every connection to it goes through the outbound address guard. One
+  project's key never opens in another. The key is kept for the endpoint it
+  was entered for: changing `idv.azure.endpoint` while it is stored and
+  `idv.source` is `project` is refused, and it never opens for another
+  endpoint, so clear it, change the endpoint, and enter it again.
+- The operator assigns `host_default`; a project's owners may choose it only
+  when the server sets `GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT`
+  (default `false`).
+- `idv.required: true` with `idv.source` `none` is refused.
+- A project with no provider answers `BeginIdentityVerification` and
+  `GetIdentityVerificationStatus` with `FAILED_PRECONDITION` (before, a
+  server with no provider answered `UNIMPLEMENTED` for every project, and a
+  server with one served every project).
+- A status check asks the provider the project uses now: changing
+  `idv.source` or the provider expires the verifications still pending at
+  the one it left.
+
+### What happens to existing projects (postgres)
+
+At the first boot of this release a one-time step,
+`host_default_sources.idv_provider` in `upgrade_steps`, records
+`idv.source: host_default` on every project that existed before it and has
+chosen no source, **only if the host has a provider**, with an audit event
+per project. They keep verifying with the host's provider. A project created
+afterwards starts at `none`; give it its own provider, or assign it
+`host_default`.
+
+SQLite and memory have the default project alone, which keeps the host's
+provider; nothing changes there.
+
+### Go API
+
+`service.IdentityVerificationService` gains `WithProjectProviders`, and
+`service.ErrIDVUnavailable` is new; `service.HostDefaults` gains
+`IDVProvider`.
 ## Next — v6.2.0: return-URL allowlist per project (migration `0091_exempt_return_urls_from_delegation_revocation`, schema 91; SQLite `0045`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
 
 The app URLs a sign-in may send a browser back to are now each project's

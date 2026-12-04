@@ -71,6 +71,9 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 	}
 	host := hostDefaultsOf(deps.Config, senders)
 	host.ReturnURLs = hostReturnAllow.Enabled()
+	// The host's identity-verification provider is the one the composition
+	// root built (GATEWAY_IDV_PROVIDER) or an embedder supplied.
+	host.IDVProvider = deps.IDVProvider != nil
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {

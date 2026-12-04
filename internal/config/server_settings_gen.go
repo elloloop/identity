@@ -725,7 +725,16 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_IDV_PROVIDER",
 		Value:       func(c *Config) any { return c.IDVProvider },
 		Type:        SettingTypeString,
-		Description: "selects the IDV backend — \"azure\", \"stub\", or \"\" (disabled; the IDV RPCs return CodeUnimplemented).",
+		Required:    true,
+		Description: "selects the host's IDV backend — \"azure\", \"stub\", or \"\" (none).",
+		Category:    "Identity verification",
+	},
+	{
+		Name:        "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.IDVProviderOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins, where they may edit its idv settings, choose the host's provider for their project (idv.source \"host_default\"), whose calls the host pays for.",
 		Category:    "Identity verification",
 	},
 	{
@@ -2355,6 +2364,7 @@ const (
 	EnvIdvAzureSessionTtlSeconds                         = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
 	EnvIdvOwnersMayChooseHostDefault                     = "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvIdvProvider                                       = "GATEWAY_IDV_PROVIDER"
+	EnvIdvProviderOwnersMayChooseHostDefault             = "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
 	EnvIdvRequired                                       = "GATEWAY_IDV_REQUIRED"
 	EnvJwtAudience                                       = "GATEWAY_JWT_AUDIENCE"
 	EnvJwtExpirySeconds                                  = "GATEWAY_JWT_EXPIRY_SECONDS"

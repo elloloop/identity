@@ -63,6 +63,9 @@ const (
 	// ProjectSecretSMTPPassword is the login password of the project's own
 	// SMTP server (email_delivery.smtp.username).
 	ProjectSecretSMTPPassword = "email_delivery.smtp.password"
+	// ProjectSecretIDVAzureKey is the key of the project's own Azure AI Face
+	// resource (idv.azure.endpoint).
+	ProjectSecretIDVAzureKey = "idv.azure.key" // #nosec G101 -- the name of a secret, not a credential.
 )
 
 // ProjectSecretDef declares one secret a project can hold.
@@ -137,6 +140,20 @@ var projectSecretDefs = []ProjectSecretDef{
 			{Path: "email_delivery.smtp.username"},
 		},
 		usedBy: func(c ProjectConfig) bool { return c.EmailDelivery.source() == IntegrationSourceProject },
+	},
+	{
+		Name: ProjectSecretIDVAzureKey,
+		Description: "The key of the project's own Azure AI Face resource, which its identity verifications are made with. Write-only, set with " +
+			"AdminSetProjectSecret or, by a project's owners and admins, SetProjectSecret, under the name " + ProjectSecretIDVAzureKey +
+			". Needed once idv.source is project with idv.provider azure. It is entered after the endpoint it is for and kept for that endpoint: " +
+			"changing idv.azure.endpoint while the key is stored and idv.source is project is refused, and the key never opens for another " +
+			"endpoint, so clear it, change the endpoint, and enter it again.",
+		validate: validateNoWhitespace,
+		// The key and the people's selfies go to the endpoint, so another
+		// endpoint is another destination: a member who could repoint it
+		// would receive both.
+		BoundTo: []SecretBinding{{Path: "idv.azure.endpoint"}},
+		usedBy:  func(c ProjectConfig) bool { return c.IDV.Source == IntegrationSourceProject },
 	},
 }
 

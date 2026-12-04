@@ -101,6 +101,17 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		AdoptionStep:   "host_default_sources.email",
 	},
 	{
+		Path:                       "idv.source",
+		Source:                     func(c ProjectConfig) string { return c.IDV.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.IDVProviderOwnersMayChooseHostDefault },
+		Setting:                    config.EnvIdvProviderOwnersMayChooseHostDefault,
+		// Every project could verify its people with the host's provider
+		// before the provider became the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.IDVProvider },
+		AdoptionStep:   "host_default_sources.idv_provider",
+	},
+	{
 		Path:                       "branding.source",
 		Source:                     func(c ProjectConfig) string { return c.Branding.Source },
 		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.BrandingOwnersMayChooseHostDefault },
